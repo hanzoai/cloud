@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/openapi"
 	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -112,7 +113,10 @@ func endpointTo(t *testing.T, app, addr string) *zip.App {
 	h := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}})
 	client.UseGraph(h, openapi.GraphPath, func() ([]openapi.Part, error) {
 		return openapi.Subsets([]string{app}, fromTree, func(string) string { return "" })
-	}, func(string) (string, string, error) { return addr, "/", nil })
+	}, func(string) (string, string, error) { return addr, "/", nil }, client.Direct{
+		Describe: func() any { return zap.Default().Describe() },
+		Dispatch: zap.Default().DispatchDirect,
+	})
 	if err := h.Build(); err != nil {
 		t.Fatalf("build: %v", err)
 	}

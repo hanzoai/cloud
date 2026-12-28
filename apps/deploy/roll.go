@@ -35,6 +35,7 @@ import (
 	again "k8s.io/client-go/util/retry"
 
 	"github.com/hanzoai/cd/gitops-engine/pkg/health"
+	"hanzo.ai/cloud/sdk/egress"
 )
 
 const (
@@ -476,6 +477,8 @@ func answer(ctx context.Context, u string) error {
 	if err != nil {
 		return err
 	}
+	// A kept connection would stay on the pod it first reached and never see the new one.
+	req.Close = true
 	resp, err := probeClient.Do(req)
 	if err != nil {
 		return err
@@ -487,12 +490,12 @@ func answer(ctx context.Context, u string) error {
 	return nil
 }
 
-// probeClient opens a new connection each time: a kept one would stay on the pod it
-// first reached and never see the new one.
-var probeClient = &http.Client{
-	Transport:     &http.Transport{DisableKeepAlives: true, Proxy: http.ProxyFromEnvironment},
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-}
+// probeClient answers a redirect as it came: one is an answer.
+var probeClient = func() *http.Client {
+	c := egress.Client(probeEvery)
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
+}()
 
 // watchProbes cancels the roll, with the cause, when check misses probeMisses in a row.
 func watchProbes(ctx context.Context, cancel context.CancelCauseFunc, every time.Duration, check func(context.Context) error) {

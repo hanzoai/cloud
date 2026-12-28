@@ -195,7 +195,7 @@ interface workflow {
     getFlowRunEvents() returns (rep: flowRealtimeOut)
     # Lists the scheduled backups: what each saves, whether it is on, its last run and
     # the size of the copy it last checked. A SuperAdmin's alone.
-    get_admin_backup() returns (rep: backupList)
+    get_admin_workflow_backup() returns (rep: backupList)
     # Lists the caller's flows, newest first, paged. The store is the org's
     # own — the page can only ever hold the caller's flows.
     get_flows(req: flowWorkflows) returns (rep: flowWorkflowPage)
@@ -219,7 +219,7 @@ interface workflow {
     patch_flows_by_flow(req: flowUpdate) returns (rep: flowWorkflow)
     # Starts one backup now, whether it is on or off. While one is already running no
     # second one starts. A SuperAdmin's alone.
-    post_admin_backup_by_name_run(req: backupRef) returns (rep: backupDone)
+    post_admin_workflow_backup_by_name_run(req: backupRef) returns (rep: backupDone)
     # Creates a flow in the caller's org. The org comes from the
     # validated principal — there is no field by which a caller could place a flow
     # in another org. A graph, when given, must be a hanzo.flow/v1 document. If
@@ -246,7 +246,7 @@ interface workflow {
     post_flows_runs(req: flowRun)
     # Turns one backup on or off. Off holds across restarts until it is turned on again;
     # a run in progress finishes. A SuperAdmin's alone.
-    put_admin_backup_by_name(req: backupSwitch) returns (rep: backupDone)
+    put_admin_workflow_backup_by_name(req: backupSwitch) returns (rep: backupDone)
 }
 
 # ---------------------------------------------------------------------

@@ -44,9 +44,18 @@ import (
 	"hanzo.ai/cloud/openapi"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
-	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
+
+// Direct is the process's stream engine as the graph uses it. The host passes it in:
+// the engine imports sdk, whose own tests import this package.
+type Direct struct {
+	// Describe answers the zap field.
+	Describe func() any
+	// Dispatch runs the operation when a handler in this process owns it, and says
+	// whether one did. Nil means none does.
+	Dispatch func(ctx context.Context, kind, name string, args map[string]any, headers http.Header) (any, bool, error)
+}
 
 // UseGraph serves the surface schema at path: GET renders it, POST runs a request
 // against it.
@@ -57,7 +66,7 @@ import (
 // Composed lazily and kept, for the reason the index is: composing reads every
 // app's embedded subset, and a deployment that never receives a GraphQL request
 // should not pay for one.
-func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error), at At) {
+func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error), at At, direct Direct) {
 	build := sync.OnceValues(func() (*surface, error) {
 		parts, err := subsets()
 		if err != nil {
@@ -67,7 +76,7 @@ func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error),
 		if err != nil {
 			return nil, err
 		}
-		return &surface{resolve: Resolve(d, at), sdl: openapi.GraphQL(d)}, nil
+		return &surface{resolve: Resolve(d, at, direct), sdl: openapi.GraphQL(d)}, nil
 	})
 	app.MountGraphFor(path,
 		func(ctx context.Context) (string, error) {
@@ -82,7 +91,7 @@ func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error),
 				if kind != "query" {
 					return nil, zip.ErrBadRequest(`"zap" is a query field`)
 				}
-				return zap.Default().Describe(), nil
+				return direct.Describe(), nil
 			}
 			if sel.Name == "base" {
 				return delegate(ctx, at, kind, sel)
@@ -129,7 +138,7 @@ type surface struct {
 
 // Resolve answers the root fields of a composed document's graph: each one is
 // the request its operation stands for, sent to the app that owns it.
-func Resolve(d *spec.Document, at At) zip.Resolver {
+func Resolve(d *spec.Document, at At, direct Direct) zip.Resolver {
 	fields := openapi.Fields(d)
 	return func(ctx context.Context, kind string, sel zip.Selection) (any, error) {
 		f, ok := fields[sel.Name]
@@ -148,8 +157,10 @@ func Resolve(d *spec.Document, at At) zip.Resolver {
 		}
 		// Direct ZAP fast path: if a ZAP-registered handler owns this operation,
 		// dispatch natively in-process without fasthttp or JSON serialization.
-		if res, ok, derr := zap.Default().DispatchDirect(ctx, kind, sel.Name, sel.Args, relayed(ctx)); ok {
-			return res, derr
+		if direct.Dispatch != nil {
+			if res, ok, derr := direct.Dispatch(ctx, kind, sel.Name, sel.Args, relayed(ctx)); ok {
+				return res, derr
+			}
 		}
 		path, err := address(f, sel.Args)
 		if err != nil {

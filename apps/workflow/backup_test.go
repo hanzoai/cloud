@@ -18,9 +18,9 @@ func TestBackupsAreASuperAdminsAlone(t *testing.T) {
 	app := zip.New(zip.Config{})
 	useBackups(app)
 	for _, c := range []struct{ method, path, body string }{
-		{http.MethodGet, "/v1/admin/backup", ""},
-		{http.MethodPut, "/v1/admin/backup/kv-backup", `{"on":false}`},
-		{http.MethodPost, "/v1/admin/backup/kv-backup/run", ""},
+		{http.MethodGet, "/v1/admin/workflow/backup", ""},
+		{http.MethodPut, "/v1/admin/workflow/backup/kv-backup", `{"on":false}`},
+		{http.MethodPost, "/v1/admin/workflow/backup/kv-backup/run", ""},
 	} {
 		r := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
 		r.Header.Set("Content-Type", "application/json")

@@ -102128,99 +102128,6 @@ paths:
       - author
       x-app: author
       x-tool: true
-  /v1/admin/backup:
-    get:
-      description: |-
-        Lists the scheduled backups: what each saves, whether it is on, its last run and
-        the size of the copy it last checked. A SuperAdmin's alone.
-      operationId: get_admin_backup
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/workflow.backupList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Lists the scheduled backups: what each saves, whether it is on, its
-        last run and the size of the copy it last checked.'
-      tags:
-      - workflow
-      x-app: workflow
-      x-tool: true
-  /v1/admin/backup/{name}:
-    put:
-      description: |-
-        Turns one backup on or off. Off holds across restarts until it is turned on again;
-        a run in progress finishes. A SuperAdmin's alone.
-      operationId: put_admin_backup_by_name
-      parameters:
-      - description: Name is the backup, from the path.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/workflow.backupSwitch'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/workflow.backupDone'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Turns one backup on or off.
-      tags:
-      - workflow
-      x-app: workflow
-      x-tool: true
-  /v1/admin/backup/{name}/run:
-    post:
-      description: |-
-        Starts one backup now, whether it is on or off. While one is already running no
-        second one starts. A SuperAdmin's alone.
-      operationId: post_admin_backup_by_name_run
-      parameters:
-      - description: Name is the backup, from the path.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/workflow.backupDone'
-          description: accepted
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Starts one backup now, whether it is on or off.
-      tags:
-      - workflow
-      x-app: workflow
-      x-tool: true
   /v1/admin/dataroom/trust:
     get:
       description: |-
@@ -104177,6 +104084,99 @@ paths:
       tags:
       - triage
       x-app: triage
+      x-tool: true
+  /v1/admin/workflow/backup:
+    get:
+      description: |-
+        Lists the scheduled backups: what each saves, whether it is on, its last run and
+        the size of the copy it last checked. A SuperAdmin's alone.
+      operationId: get_admin_workflow_backup
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workflow.backupList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Lists the scheduled backups: what each saves, whether it is on, its
+        last run and the size of the copy it last checked.'
+      tags:
+      - workflow
+      x-app: workflow
+      x-tool: true
+  /v1/admin/workflow/backup/{name}:
+    put:
+      description: |-
+        Turns one backup on or off. Off holds across restarts until it is turned on again;
+        a run in progress finishes. A SuperAdmin's alone.
+      operationId: put_admin_workflow_backup_by_name
+      parameters:
+      - description: Name is the backup, from the path.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/workflow.backupSwitch'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workflow.backupDone'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Turns one backup on or off.
+      tags:
+      - workflow
+      x-app: workflow
+      x-tool: true
+  /v1/admin/workflow/backup/{name}/run:
+    post:
+      description: |-
+        Starts one backup now, whether it is on or off. While one is already running no
+        second one starts. A SuperAdmin's alone.
+      operationId: post_admin_workflow_backup_by_name_run
+      parameters:
+      - description: Name is the backup, from the path.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workflow.backupDone'
+          description: accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Starts one backup now, whether it is on or off.
+      tags:
+      - workflow
+      x-app: workflow
       x-tool: true
   /v1/affiliate:
     get:

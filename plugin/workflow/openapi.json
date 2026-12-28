@@ -27,9 +27,9 @@
     }
   ],
   "paths": {
-    "/v1/admin/backup": {
+    "/v1/admin/workflow/backup": {
       "get": {
-        "operationId": "get_admin_backup",
+        "operationId": "get_admin_workflow_backup",
         "summary": "Lists the scheduled backups: what each saves, whether it is on, its last run and the size of the copy it last checked.",
         "description": "Lists the scheduled backups: what each saves, whether it is on, its last run and\nthe size of the copy it last checked. A SuperAdmin's alone.",
         "tags": [
@@ -60,9 +60,9 @@
         "x-tool": true
       }
     },
-    "/v1/admin/backup/{name}": {
+    "/v1/admin/workflow/backup/{name}": {
       "put": {
-        "operationId": "put_admin_backup_by_name",
+        "operationId": "put_admin_workflow_backup_by_name",
         "summary": "Turns one backup on or off.",
         "description": "Turns one backup on or off. Off holds across restarts until it is turned on again;\na run in progress finishes. A SuperAdmin's alone.",
         "tags": [
@@ -114,9 +114,9 @@
         "x-tool": true
       }
     },
-    "/v1/admin/backup/{name}/run": {
+    "/v1/admin/workflow/backup/{name}/run": {
       "post": {
-        "operationId": "post_admin_backup_by_name_run",
+        "operationId": "post_admin_workflow_backup_by_name_run",
         "summary": "Starts one backup now, whether it is on or off.",
         "description": "Starts one backup now, whether it is on or off. While one is already running no\nsecond one starts. A SuperAdmin's alone.",
         "tags": [

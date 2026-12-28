@@ -19,7 +19,7 @@ import (
 // the routed path and each op asks again, because MCP and the call plane invoke an op
 // with no route in front of it.
 func useBackups(app cloud.Router) {
-	g := app.Group("/v1/admin/backup", cloud.Gate(cloud.Super))
+	g := app.Group("/v1/admin/workflow/backup", cloud.Gate(cloud.Super))
 	g.Use(cloud.Bridge())
 	g.Get("", listBackups)
 	g.Put("/:name", switchBackup)

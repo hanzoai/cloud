@@ -424,7 +424,7 @@ func TestTheGraphCanAimTheDelete(t *testing.T) {
 	host := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}})
 	host.MountGraphFor(openapi.GraphPath,
 		func(context.Context) (string, error) { return openapi.GraphQL(doc), nil },
-		client.Resolve(doc, func(string) (string, string, error) { return sock, "/", nil }))
+		client.Resolve(doc, func(string) (string, string, error) { return sock, "/", nil }, client.Direct{}))
 	if err := host.Build(); err != nil {
 		t.Fatalf("build: %v", err)
 	}

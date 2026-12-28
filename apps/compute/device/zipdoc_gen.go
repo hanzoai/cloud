@@ -295,6 +295,8 @@ func init() {
 			"HostDevice.execution_classes": "cpu, cuda, rocm, metal, vulkan, inference, train",
 			"HostDevice.fleet":             "the org's application identity linked it: the org owns it",
 			"HostDevice.gpus":              "per-GPU entries for multi-GPU devices (index 0..N-1)",
+			"HostDevice.last_seen":         "unix seconds of last accepted heartbeat (0 if never)",
+			"HostDevice.linked_at":         "unix seconds when the device was linked",
 			"HostDevice.memory_gb":         "unified or accelerator memory in GiB",
 			"HostDevice.name":              "what its owner calls it, for display: never an address, and not unique",
 			"HostDevice.open":              "its owner let teammates' jobs run on it: a switch of its own, off at link",

@@ -1463,7 +1463,10 @@ func graphql(app *zip.App, composed []string) {
 }
 
 func graphqlWith(app *zip.App, composed []string, at client.At) {
-	client.UseGraph(app, openapi.GraphPath, subsets(composed), at)
+	client.UseGraph(app, openapi.GraphPath, subsets(composed), at, client.Direct{
+		Describe: func() any { return zap.Default().Describe() },
+		Dispatch: zap.Default().DispatchDirect,
+	})
 }
 
 // subsets is what this deployment publishes: each app's own document, read from

@@ -4,33 +4,26 @@
 # Fix the code, then delete the word. Kinds are explained in cmd/egress/doc.go.
 apps/ai listen sql
 apps/base listen
-apps/books tls transport
 apps/commerce capture
-apps/deploy exec
 apps/dev dial tls
 apps/event driver
-apps/git exec listen
-apps/ingress listen tls
+apps/git exec
 apps/kms tls transport
 apps/kv driver
-apps/mq driver
-apps/compute/node transport
 apps/o11y capture dial listen sql
-apps/platform capture exec vendor
+apps/platform exec
 apps/plugin transport
 apps/provider capture vendor
 apps/pubsub driver listen
 apps/reward dial transport
 apps/sandbox capture listen transport
-apps/share dial transport
 apps/sites capture dial tls transport
 apps/sync exec
 apps/wallet dial tls
 internal/driver tls
 internal/driver/datastore dial tls
-internal/driver/kv dial tls
-internal/driver/kv/zapclient dial tls
 internal/driver/kv/kvtest dial exec listen
+internal/driver/kv/zapclient dial tls
 internal/driver/ledger driver
 internal/driver/postgres dial driver sql tls
 internal/driver/pq tls
@@ -39,12 +32,10 @@ internal/driver/pubsub/stream driver
 internal/driver/s3 tls
 plugin/account link-nats link-pg link-tls
 plugin/ad link-nats link-pg link-tls
-plugin/admission link-nats link-pg link-tls
 plugin/affiliate link-nats link-pg link-tls
 plugin/agent link-nats link-pg link-tls
 plugin/ai link-aws link-nats link-pg link-tls link-ws
 plugin/allowance link-nats link-pg link-tls
-plugin/amqp link-nats link-pg link-tls
 plugin/analytics link-nats link-pg link-tls
 plugin/audit link-nats link-pg link-tls
 plugin/author link-nats link-pg link-tls
@@ -56,30 +47,26 @@ plugin/blueprint link-nats link-pg link-tls
 plugin/bot link-nats link-pg link-tls
 plugin/campaign link-nats link-pg link-tls
 plugin/captable link-nats link-pg link-tls
+plugin/cd link-nats link-pg link-tls
 plugin/ci link-nats link-pg link-tls
-plugin/cloudflare link-nats link-pg link-tls
 plugin/code link-nats link-pg link-tls
 plugin/commerce link-nats link-pg link-smtp link-tls
-plugin/company link-nats link-pg link-tls link-ws
+plugin/company link-nats link-pg link-tls
 plugin/compute link-nats link-pg link-tls
 plugin/content link-nats link-pg link-tls
 plugin/crawl link-nats link-pg link-tls
 plugin/dataroom link-nats link-pg link-tls
 plugin/dataset link-nats link-pg link-tls
-plugin/deploy link-nats link-pg link-tls
 plugin/destination link-nats link-pg link-tls
 plugin/dns link-nats link-pg link-tls
 plugin/edge link-nats link-pg link-tls
 plugin/engine link-nats link-pg link-tls
 plugin/entitlement link-nats link-pg link-tls
 plugin/environment link-nats link-pg link-tls
-plugin/esign link-nats link-pg link-tls
 plugin/event link-nats link-pg link-tls
 plugin/exec link-nats link-pg link-tls
 plugin/explorer link-nats link-pg link-tls
-plugin/finance link-nats link-pg link-tls
 plugin/flag link-nats link-pg link-tls
-plugin/flow link-nats link-pg link-tls
 plugin/form link-nats link-pg link-tls
 plugin/framework link-nats link-pg link-tls
 plugin/function link-nats link-pg link-tls
@@ -89,7 +76,6 @@ plugin/guide link-nats link-pg link-tls
 plugin/help link-nats link-pg link-tls
 plugin/iam link-nats link-pg link-tls
 plugin/index link-nats link-pg link-tls
-plugin/kafka link-nats link-pg link-tls
 plugin/kms link-nats link-pg link-tls
 plugin/kmsreseal exec link-pg link-tls
 plugin/knowledge link-nats link-pg link-tls
@@ -102,11 +88,9 @@ plugin/marketplace link-nats link-pg link-tls
 plugin/meet link-nats link-pg link-tls
 plugin/metrics link-nats link-pg link-tls
 plugin/ml link-nats link-pg link-tls
-plugin/mq link-nats link-pg link-tls
 plugin/network link-nats link-pg link-tls
 plugin/notify link-nats link-pg link-smtp link-tls
-plugin/o11y link-aws link-nats link-pg link-smtp link-tls link-ws
-plugin/patent link-nats link-pg link-tls
+plugin/o11y link-nats link-pg link-smtp link-tls link-ws
 plugin/patrol link-nats link-pg link-tls
 plugin/platform link-nats link-pg link-tls
 plugin/plugins link-nats link-pg link-tls
@@ -141,10 +125,10 @@ plugin/tool link-nats link-pg link-tls
 plugin/train link-nats link-pg link-tls
 plugin/translate link-nats link-pg link-tls
 plugin/transport link-nats link-pg link-tls
-plugin/treasury link-nats link-pg link-tls link-ws
+plugin/treasury link-nats link-pg link-tls
 plugin/triage link-nats link-pg link-tls
 plugin/usage link-nats link-pg link-tls
-plugin/validator link-nats link-pg link-tls link-ws
+plugin/validator link-nats link-pg link-tls
 plugin/wallet link-nats link-pg link-tls
 plugin/webhook link-nats link-pg link-smtp link-tls
 plugin/websearch link-nats link-pg link-tls
@@ -156,4 +140,4 @@ sdk/botauth capture
 sdk/bus tls
 sdk/coord tls
 sdk/plane dial listen tls
-sdk/zt capture dial tls transport
+sdk/zt tls transport

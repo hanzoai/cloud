@@ -7,7 +7,7 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/workflow GET /v1/admin/backup", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow GET /v1/admin/workflow/backup", zip.Doc{
 		Description: "Lists the scheduled backups: what each saves, whether it is on, its last run and\nthe size of the copy it last checked. A SuperAdmin's alone.",
 		Fields: map[string]string{
 			"Backup.about":       "About says what it saves.",
@@ -28,7 +28,7 @@ func init() {
 			"backupList.backups": "Backups holds one row per scheduled backup, by name.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/workflow POST /v1/admin/backup/:name/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow POST /v1/admin/workflow/backup/:name/run", zip.Doc{
 		Description: "Starts one backup now, whether it is on or off. While one is already running no\nsecond one starts. A SuperAdmin's alone.",
 		Fields: map[string]string{
 			"backupDone.name": "Name is the backup it was made to.",
@@ -58,7 +58,7 @@ func init() {
 			"EnqueueIn.type":      "Type is the job type a worker dispatches on, and only studio.render is accepted.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/workflow PUT /v1/admin/backup/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow PUT /v1/admin/workflow/backup/:name", zip.Doc{
 		Description: "Turns one backup on or off. Off holds across restarts until it is turned on again;\na run in progress finishes. A SuperAdmin's alone.",
 		Fields: map[string]string{
 			"backupDone.name":   "Name is the backup it was made to.",

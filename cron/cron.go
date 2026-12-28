@@ -190,7 +190,7 @@ func start(ctx context.Context, log luxlog.Logger) {
 	log.Info("platform cron live on the durable tasks engine",
 		"org", org(), "namespace", namespace, "queue", taskQueue, "reconcile", reconcileEvery)
 	// Start the cloud-cron worker on every replica so manual triggers
-	// (/v1/workflow/schedules/:id/trigger, /v1/admin/backup/:name/run) and
+	// (/v1/workflow/schedules/:id/trigger, /v1/admin/workflow/backup/:name/run) and
 	// Postgres-deduplicated schedule fires execute immediately on whichever
 	// replica owns the run instead of stranding on non-leader pods.
 	runLeaderWorker(ctx, cli, nil, log)
