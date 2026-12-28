@@ -52,7 +52,7 @@ func planeCatalog(_ context.Context, _ *client.AICatalogIn) (*client.AICatalogOu
 	if err != nil {
 		return &client.AICatalogOut{Models: json.RawMessage("[]")}, nil
 	}
-	return &client.AICatalogOut{Models: json.RawMessage(raw)}, nil
+	return &client.AICatalogOut{Models: json.RawMessage(filterCatalogArray(raw))}, nil
 }
 
 // Answers each Enso tier's one price, dollars a million tokens by class, and the

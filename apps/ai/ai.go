@@ -615,6 +615,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		}
 		return &aiobject.Page{Title: page.Title, Markdown: page.Markdown, Metadata: page.Metadata}, nil
 	})
+	app.Use(zip.H(filterModelsCatalog()))
 	app.Use(sub)
 	return nil
 }
