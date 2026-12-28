@@ -317,8 +317,10 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 		ZooChainID:   zooChainID,
 		HanzoChainID: hanzoChainID,
 	}
-	if cs, cerr := o.loadChain(ctx); cerr == nil {
-		chainSummary.Status = "live"
+	if cs, cerr := o.loadChain(ctx); cerr == nil || cs.Cached || !cs.FetchedAt.IsZero() {
+		if cerr == nil {
+			chainSummary.Status = "live"
+		}
 		if cs.ZooMainnet != nil {
 			chainSummary.ZooHeight = cs.ZooMainnet.Height
 			chainSummary.ZooHasQuorum = cs.ZooMainnet.HasQuorum

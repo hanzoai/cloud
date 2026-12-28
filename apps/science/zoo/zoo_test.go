@@ -911,3 +911,38 @@ func TestFederatedLiveRoundsDatasetsAndFilters(t *testing.T) {
 		t.Fatalf("unexpected health output: %+v", h)
 	}
 }
+
+func TestZooOverviewPreservesCachedChainSnapshotWhenDegraded(t *testing.T) {
+	cached := ChainSnapshot{
+		ZooMainnet:   &ChainNetworkState{ChainID: zooChainID, Height: 10813, HasQuorum: true},
+		HanzoMainnet: &ChainNetworkState{ChainID: hanzoChainID, Height: 3, HasQuorum: true},
+		QChain:       &QChainState{Height: 7451},
+		Quasar:       &QuasarState{Height: 855, HasQuorum: true, StateRoot: "477caebb"},
+		FetchedAt:    time.Date(2026, 12, 28, 8, 33, 0, 0, time.UTC),
+		Cached:       true,
+	}
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: cached, err: errors.New("chain state HTTP 503")},
+		MemoryOnly: true,
+	})
+
+	st, raw := doGET(t, app, "/v1/zoo/overview")
+	if st != http.StatusOK {
+		t.Fatalf("overview status = %d: %s", st, string(raw))
+	}
+	var out OverviewOut
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("unmarshal overview: %v", err)
+	}
+	if out.Chain.Status != "degraded" {
+		t.Fatalf("chain.status = %q, want degraded", out.Chain.Status)
+	}
+	if out.Chain.ZooHeight != 10813 || !out.Chain.ZooHasQuorum ||
+		out.Chain.HanzoHeight != 3 || !out.Chain.HanzoHasQuorum ||
+		out.Chain.QChainHeight != 7451 || !out.Chain.QuasarHasQuorum ||
+		out.Chain.StateRoot != "477caebb" {
+		t.Fatalf("cached chain snapshot was zeroed on degraded upstream: %+v", out.Chain)
+	}
+}
