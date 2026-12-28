@@ -38,24 +38,14 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand">
-      <div class="brand-mark">Z</div>
-      <div>
-        <div class="brand-title">Hanzo × Zoo — Global AI Zoo Dashboard</div>
-        <div class="brand-sub">Zen 1 → Zen 8 Frontier LLM Lineup · 10 AI Species · Dual-Format 12/12 one-gate Tracking Plane</div>
-      </div>
-    </div>
-    <div class="topbar-actions">
-      <button id="mode-pill" class="pill pill-sky pill-btn" type="button" title="Toggle Public Preview vs Internal Workspace"><span class="dot"></span><span>Public Preview</span></button>
-      <span id="conn-badge" class="pill pill-zinc"><span class="dot"></span><span>Connecting…</span></span>
-      <span id="hf-badge" class="pill pill-zinc" style="display:none"></span>
-      <button id="auth-btn" class="btn" type="button">Operator Token</button>
-      <button id="refresh-btn" class="btn" type="button">Refresh</button>
-    </div>
+<header class="topbar"><div class="topbar-inner">
+  <div class="brand"><div class="brand-mark">Z</div><div><div class="brand-title">Hanzo × Zoo — Global AI Zoo Dashboard</div><div class="brand-sub">Zen 1 → Zen 8 Frontier LLM Lineup · 10 AI Species · Dual-Format 12/12 one-gate Tracking Plane</div></div></div>
+  <div class="topbar-actions">
+    <button id="mode-pill" class="pill pill-sky pill-btn" type="button" title="Toggle Public Preview vs Internal Workspace"><span class="dot"></span><span>Public Preview</span></button>
+    <span id="conn-badge" class="pill pill-zinc"><span class="dot"></span><span>Connecting…</span></span><span id="hf-badge" class="pill pill-zinc" style="display:none"></span>
+    <button id="auth-btn" class="btn" type="button">Operator Token</button><button id="refresh-btn" class="btn" type="button">Refresh</button>
   </div>
-</header>
+</div></header>
 
 <main class="shell">
   <section class="kpi-grid" id="kpi-strip"></section>
@@ -68,43 +58,23 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
       <button class="tab" data-tab="species" role="tab">Global Species <span class="tab-count num" id="cnt-species">0</span></button>
       <button class="tab" data-tab="science" role="tab">Science &amp; Baselines <span class="tab-count num" id="cnt-sci">0</span></button>
       <button class="tab" data-tab="feed" role="tab">Live Activity Feed <span class="tab-count num" id="cnt-feed">0</span></button>
+      <button class="tab" id="tab-fleet" data-tab="fleet" role="tab" style="display:none">Autonomous Fleet <span class="tab-count num" id="cnt-fleet">0</span></button>
     </nav>
     <input id="search-input" class="input" type="search" placeholder="Filter models, foundations, HF repos…" autocomplete="off" />
   </div>
-  <section id="view-overview"></section>
-  <section id="view-release-matrix" style="display:none"></section>
-  <section id="view-matrix" style="display:none"></section>
-  <section id="view-specialists" style="display:none"></section>
-  <section id="view-species" style="display:none"></section>
-  <section id="view-science" style="display:none"></section>
-  <section id="view-feed" style="display:none"></section>
+  <section id="view-overview"></section><section id="view-release-matrix" style="display:none"></section><section id="view-matrix" style="display:none"></section><section id="view-specialists" style="display:none"></section><section id="view-species" style="display:none"></section><section id="view-science" style="display:none"></section><section id="view-feed" style="display:none"></section><section id="view-fleet" style="display:none"></section>
 </main>
 
 <div id="drawer-backdrop" class="drawer-backdrop"></div>
-<aside id="drawer" class="drawer" aria-hidden="true">
-  <div class="drawer-head">
-    <div><div id="drawer-title" class="brand-title">Model Inspector</div><div id="drawer-sub" class="brand-sub"></div></div>
-    <button id="drawer-close" class="btn" type="button">Close</button>
-  </div>
-  <div id="drawer-body" class="drawer-body"></div>
-</aside>
+<aside id="drawer" class="drawer" aria-hidden="true"><div class="drawer-head"><div><div id="drawer-title" class="brand-title">Model Inspector</div><div id="drawer-sub" class="brand-sub"></div></div><button id="drawer-close" class="btn" type="button">Close</button></div><div id="drawer-body" class="drawer-body"></div></aside>
 
-<div id="auth-modal" class="modal" role="dialog" aria-modal="true">
-  <div class="modal-card">
-    <div class="brand-title">Operator Authentication (Session Only)</div>
-    <div class="brand-sub">Optional Hanzo IAM Bearer token stored strictly in <code>sessionStorage</code>. Unlocks Internal Workspace mode: live <code>G1..G12</code> tracking, GPU queue metrics, leases, release sign-off, and the Editorial Publication Gate.</div>
-    <div class="field"><label for="token-input">Bearer Token</label><input id="token-input" type="password" placeholder="Paste IAM Bearer token…" autocomplete="off" /></div>
-    <div class="field" style="flex-direction:row;align-items:center;gap:8px">
-      <input id="private-toggle" type="checkbox" style="width:auto" />
-      <label for="private-toggle" style="margin:0;color:var(--text-2)">Open Internal Workspace (<code>include_private=true</code>)</label>
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px">
-      <button id="token-clear" class="btn" type="button">Clear</button>
-      <button id="token-cancel" class="btn" type="button">Cancel</button>
-      <button id="token-save" class="btn btn-primary" type="button">Save &amp; Sync</button>
-    </div>
-  </div>
-</div>
+<div id="auth-modal" class="modal" role="dialog" aria-modal="true"><div class="modal-card">
+  <div class="brand-title">Operator Authentication (Session Only)</div>
+  <div class="brand-sub">Optional Hanzo IAM Bearer token stored strictly in <code>sessionStorage</code>. Unlocks Internal Workspace mode: live <code>G1..G12</code> tracking, Autonomous Fleet, GPU queue metrics, leases, release sign-off, and the Editorial Publication Gate.</div>
+  <div class="field"><label for="token-input">Bearer Token</label><input id="token-input" type="password" placeholder="Paste IAM Bearer token…" autocomplete="off" /></div>
+  <div class="field" style="flex-direction:row;align-items:center;gap:8px"><input id="private-toggle" type="checkbox" style="width:auto" /><label for="private-toggle" style="margin:0;color:var(--text-2)">Open Internal Workspace (<code>include_private=true</code>)</label></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px"><button id="token-clear" class="btn" type="button">Clear</button><button id="token-cancel" class="btn" type="button">Cancel</button><button id="token-save" class="btn btn-primary" type="button">Save &amp; Sync</button></div>
+</div></div>
 
 <script>
 (() => {
@@ -142,54 +112,18 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
       {id:'zen8-adaptive-moe',name:'Zen 8 Adaptive MoE',family:'Zen 8',family_slug:'zen8',generation:8,tier:'core',visibility:'private',status:'private_research',availability:'Private research — weights private; curated SOTA preview published',certified:false,published_summary:ZEN8_CURATED_SUMMARY,published_claims:ZEN8_CURATED_CLAIMS}
     ];
     const specList = [
-      ['zen-image','Zen Image','Vision & Image','vision-image','Diffusion Image Generation','zenlm/zen-image','available',false],
-      ['zen-image-fast','Zen Image Fast','Vision & Image','vision-image','Distilled Few-Step Image Generation','zenlm/zen-image-fast','available',false],
-      ['zen-image-ssd','Zen Image SSD','Vision & Image','vision-image','Single-Step Diffusion Image Model','zenlm/zen-image-ssd','available',false],
-      ['zen-image-edit','Zen Image Edit','Vision & Image','vision-image','Instruction-Guided Image Editing','zenlm/zen-image-edit','available',false],
-      ['zen-designer-235b-a22b-instruct','Zen Designer 235B-A22B Instruct','Vision & Image','vision-image','Multimodal MoE (235B / 22B active)','zenlm/zen-designer-235b-a22b-instruct','staging_gate',false],
-      ['zen-designer-235b-a22b-thinking','Zen Designer 235B-A22B Thinking','Vision & Image','vision-image','Multimodal Reasoning MoE','zenlm/zen-designer-235b-a22b-thinking','staging_gate',false],
-      ['zen-designer-235b-a22b-gguf','Zen Designer 235B-A22B GGUF','Vision & Image','vision-image','Multimodal MoE GGUF','zenlm/zen-designer-235b-a22b-gguf','staging_gate',false],
-      ['zen-ocr','Zen OCR','Vision & Image','vision-image','Document OCR & Layout Parser','zenlm/zen-ocr','available',false],
-      ['zen-asr-0.6b','Zen ASR 0.6B','Speech & Audio','speech-audio','Speech-to-Text Transformer (0.6B)','zenlm/zen-asr-0.6b','available',false],
-      ['zen-asr-1.7b','Zen ASR 1.7B','Speech & Audio','speech-audio','Speech-to-Text Transformer (1.7B)','zenlm/zen-asr-1.7b','available',false],
-      ['zen-aligner-0.6b','Zen Aligner 0.6B','Speech & Audio','speech-audio','Forced Audio-Text Aligner (0.6B)','zenlm/zen-aligner-0.6b','available',false],
-      ['zen-tts-0.6b','Zen TTS 0.6B','Speech & Audio','speech-audio','Compact Neural TTS (0.6B)','zenlm/zen-tts-0.6b','available',false],
-      ['zen-tts-1.7b','Zen TTS 1.7B','Speech & Audio','speech-audio','Expressive Neural TTS (1.7B)','zenlm/zen-tts-1.7b','available',false],
-      ['zen-custom-voice-1.7b','Zen Custom Voice 1.7B','Speech & Audio','speech-audio','Zero-Shot Voice Adaptation (1.7B)','zenlm/zen-custom-voice-1.7b','available',false],
-      ['zen-voice-design-1.7b','Zen Voice Design 1.7B','Speech & Audio','speech-audio','Prompt Voice Designer (1.7B)','zenlm/zen-voice-design-1.7b','available',false],
-      ['zen-voice-mini','Zen Voice Mini','Speech & Audio','speech-audio','Compact Real-Time Voice Specialist','zenlm/zen-voice-mini','available',false],
-      ['zen-dub-live','Zen Dub Live','Speech & Audio','speech-audio','Real-Time Speech Dubbing','zenlm/zen-dub-live','staging_gate',false],
-      ['zen-translator','Zen Translator','Speech & Audio','speech-audio','Speech & Text Translation','zenlm/zen-translator','available',false],
-      ['zen-musician','Zen Musician','Speech & Audio','speech-audio','Audio & Music Generation','zenlm/zen-musician','staging_gate',false],
-      ['zen-video-i2v','Zen Video I2V','Video, 3D & World','video-3d-world','Image-to-Video Diffusion','zenlm/zen-video-i2v','staging_gate',false],
-      ['zen-video-t2v','Zen Video T2V','Video, 3D & World','video-3d-world','Text-to-Video Diffusion','zenlm/zen-video-t2v','staging_gate',false],
-      ['zen-director','Zen Director','Video, 3D & World','video-3d-world','Multi-Shot Video Direction','zenlm/zen-director','staging_gate',false],
-      ['zen-world','Zen World','Video, 3D & World','video-3d-world','Interactive World Simulator','zenlm/zen-world','staging_gate',false],
-      ['zen-3d','Zen 3D','Video, 3D & World','video-3d-world','Mesh & Gaussian Splat 3D','zenlm/zen-3d','available',false],
-      ['zen-embedding-0.6b','Zen Embedding 0.6B','Embeddings & Rerankers','embeddings-rerankers','Dense Retrieval Encoder (0.6B)','zenlm/zen-embedding-0.6b','available',false],
-      ['zen-embedding-4b','Zen Embedding 4B','Embeddings & Rerankers','embeddings-rerankers','Dense Retrieval Encoder (4B)','zenlm/zen-embedding-4b','available',false],
-      ['zen-embedding-8b','Zen Embedding 8B','Embeddings & Rerankers','embeddings-rerankers','Frontier Retrieval Encoder (8B)','zenlm/zen-embedding-8b','available',false],
-      ['zen-embedding-2','Zen Embedding 2','Embeddings & Rerankers','embeddings-rerankers','Multimodal Embedding Encoder','zenlm/zen-embedding-2','staging_gate',false],
-      ['zen-reranker-0.6b','Zen Reranker 0.6B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (0.6B)','zenlm/zen-reranker-0.6b','available',false],
-      ['zen-reranker-4b','Zen Reranker 4B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (4B)','zenlm/zen-reranker-4b','available',false],
-      ['zen-reranker-8b','Zen Reranker 8B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (8B)','zenlm/zen-reranker-8b','available',false],
-      ['zen-guard-5.8b','Zen Guard 5.8B','Safety & Guardrails','safety-guardrails','Classifier Safety Guardrail (5.8B)','zenlm/zen-guard-5.8b','available',false],
-      ['zen-guard-gen-4b','Zen Guard Gen 4B','Safety & Guardrails','safety-guardrails','Generative Safety Judge (4B)','zenlm/zen-guard-gen-4b','available',false],
-      ['zen-guard-gen-8b','Zen Guard Gen 8B','Safety & Guardrails','safety-guardrails','Frontier Generative Judge (8B)','zenlm/zen-guard-gen-8b','available',false],
-      ['zen-guard-stream-0.6b','Zen Guard Stream 0.6B','Safety & Guardrails','safety-guardrails','Streaming Token Guardrail (0.6B)','zenlm/zen-guard-stream-0.6b','available',false],
-      ['zen-guard-stream-4b','Zen Guard Stream 4B','Safety & Guardrails','safety-guardrails','Streaming Token Guardrail (4B)','zenlm/zen-guard-stream-4b','available',false],
-      ['zen-agent-4b','Zen Agent 4B','Agents & Domain Presets','agents-domain','Tool-Use & Planning Agent (4B)','zenlm/zen-agent-4b','available',false],
-      ['zen-eco-4b-instruct','Zen Eco 4B Instruct','Agents & Domain Presets','agents-domain','Low-Power Efficiency Instruct (4B)','zenlm/zen-eco-4b-instruct','available',false],
-      ['zen-router-0.6b','Zen Router 0.6B','Agents & Domain Presets','agents-domain','Intent & Tier Router (0.6B)','zenlm/zen-router-0.6b','available',false],
-      ['zen-blog-8b','Zen Blog 8B','Agents & Domain Presets','agents-domain','Technical Writing Model (8B)','zenlm/zen-blog-8b','available',false],
-      ['zen-scribe','Zen Scribe','Agents & Domain Presets','agents-domain','Document Drafting Specialist [Hold]','zenlm/zen-scribe','hold',false],
-      ['zen-pro','Zen Pro','Agents & Domain Presets','agents-domain','Shared-8B Enterprise Preset','zenlm/zen3','available',true],
-      ['zen-finance','Zen Finance','Agents & Domain Presets','agents-domain','Shared-8B Finance Preset','zenlm/zen3','available',true],
-      ['zen-legal','Zen Legal','Agents & Domain Presets','agents-domain','Shared-8B Legal Preset','zenlm/zen3','available',true],
-      ['zen-medical','Zen Medical','Agents & Domain Presets','agents-domain','Shared-8B Medical Preset','zenlm/zen3','available',true],
-      ['zen-multilingual','Zen Multilingual','Agents & Domain Presets','agents-domain','Shared-8B Multilingual Preset','zenlm/zen3','available',true],
-      ['zen-sql','Zen SQL','Agents & Domain Presets','agents-domain','Shared-8B SQL Preset','zenlm/zen3','available',true],
-      ['zen-translate','Zen Translate','Agents & Domain Presets','agents-domain','Shared-8B Translation Preset','zenlm/zen3','available',true]
+      ['zen-image','Zen Image','Vision & Image','vision-image','Diffusion Image Generation','zenlm/zen-image','available',false],['zen-image-fast','Zen Image Fast','Vision & Image','vision-image','Distilled Few-Step Image Generation','zenlm/zen-image-fast','available',false],['zen-image-ssd','Zen Image SSD','Vision & Image','vision-image','Single-Step Diffusion Image Model','zenlm/zen-image-ssd','available',false],['zen-image-edit','Zen Image Edit','Vision & Image','vision-image','Instruction-Guided Image Editing','zenlm/zen-image-edit','available',false],
+      ['zen-designer-235b-a22b-instruct','Zen Designer 235B-A22B Instruct','Vision & Image','vision-image','Multimodal MoE (235B / 22B active)','zenlm/zen-designer-235b-a22b-instruct','staging_gate',false],['zen-designer-235b-a22b-thinking','Zen Designer 235B-A22B Thinking','Vision & Image','vision-image','Multimodal Reasoning MoE','zenlm/zen-designer-235b-a22b-thinking','staging_gate',false],['zen-designer-235b-a22b-gguf','Zen Designer 235B-A22B GGUF','Vision & Image','vision-image','Multimodal MoE GGUF','zenlm/zen-designer-235b-a22b-gguf','staging_gate',false],['zen-ocr','Zen OCR','Vision & Image','vision-image','Document OCR & Layout Parser','zenlm/zen-ocr','available',false],
+      ['zen-asr-0.6b','Zen ASR 0.6B','Speech & Audio','speech-audio','Speech-to-Text Transformer (0.6B)','zenlm/zen-asr-0.6b','available',false],['zen-asr-1.7b','Zen ASR 1.7B','Speech & Audio','speech-audio','Speech-to-Text Transformer (1.7B)','zenlm/zen-asr-1.7b','available',false],['zen-aligner-0.6b','Zen Aligner 0.6B','Speech & Audio','speech-audio','Forced Audio-Text Aligner (0.6B)','zenlm/zen-aligner-0.6b','available',false],['zen-tts-0.6b','Zen TTS 0.6B','Speech & Audio','speech-audio','Compact Neural TTS (0.6B)','zenlm/zen-tts-0.6b','available',false],
+      ['zen-tts-1.7b','Zen TTS 1.7B','Speech & Audio','speech-audio','Expressive Neural TTS (1.7B)','zenlm/zen-tts-1.7b','available',false],['zen-custom-voice-1.7b','Zen Custom Voice 1.7B','Speech & Audio','speech-audio','Zero-Shot Voice Adaptation (1.7B)','zenlm/zen-custom-voice-1.7b','available',false],['zen-voice-design-1.7b','Zen Voice Design 1.7B','Speech & Audio','speech-audio','Prompt Voice Designer (1.7B)','zenlm/zen-voice-design-1.7b','available',false],['zen-voice-mini','Zen Voice Mini','Speech & Audio','speech-audio','Compact Real-Time Voice Specialist','zenlm/zen-voice-mini','available',false],
+      ['zen-dub-live','Zen Dub Live','Speech & Audio','speech-audio','Real-Time Speech Dubbing','zenlm/zen-dub-live','staging_gate',false],['zen-translator','Zen Translator','Speech & Audio','speech-audio','Speech & Text Translation','zenlm/zen-translator','available',false],['zen-musician','Zen Musician','Speech & Audio','speech-audio','Audio & Music Generation','zenlm/zen-musician','staging_gate',false],['zen-video-i2v','Zen Video I2V','Video, 3D & World','video-3d-world','Image-to-Video Diffusion','zenlm/zen-video-i2v','staging_gate',false],
+      ['zen-video-t2v','Zen Video T2V','Video, 3D & World','video-3d-world','Text-to-Video Diffusion','zenlm/zen-video-t2v','staging_gate',false],['zen-director','Zen Director','Video, 3D & World','video-3d-world','Multi-Shot Video Direction','zenlm/zen-director','staging_gate',false],['zen-world','Zen World','Video, 3D & World','video-3d-world','Interactive World Simulator','zenlm/zen-world','staging_gate',false],['zen-3d','Zen 3D','Video, 3D & World','video-3d-world','Mesh & Gaussian Splat 3D','zenlm/zen-3d','available',false],
+      ['zen-embedding-0.6b','Zen Embedding 0.6B','Embeddings & Rerankers','embeddings-rerankers','Dense Retrieval Encoder (0.6B)','zenlm/zen-embedding-0.6b','available',false],['zen-embedding-4b','Zen Embedding 4B','Embeddings & Rerankers','embeddings-rerankers','Dense Retrieval Encoder (4B)','zenlm/zen-embedding-4b','available',false],['zen-embedding-8b','Zen Embedding 8B','Embeddings & Rerankers','embeddings-rerankers','Frontier Retrieval Encoder (8B)','zenlm/zen-embedding-8b','available',false],['zen-embedding-2','Zen Embedding 2','Embeddings & Rerankers','embeddings-rerankers','Multimodal Embedding Encoder','zenlm/zen-embedding-2','staging_gate',false],
+      ['zen-reranker-0.6b','Zen Reranker 0.6B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (0.6B)','zenlm/zen-reranker-0.6b','available',false],['zen-reranker-4b','Zen Reranker 4B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (4B)','zenlm/zen-reranker-4b','available',false],['zen-reranker-8b','Zen Reranker 8B','Embeddings & Rerankers','embeddings-rerankers','Cross-Encoder Reranker (8B)','zenlm/zen-reranker-8b','available',false],['zen-guard-5.8b','Zen Guard 5.8B','Safety & Guardrails','safety-guardrails','Classifier Safety Guardrail (5.8B)','zenlm/zen-guard-5.8b','available',false],
+      ['zen-guard-gen-4b','Zen Guard Gen 4B','Safety & Guardrails','safety-guardrails','Generative Safety Judge (4B)','zenlm/zen-guard-gen-4b','available',false],['zen-guard-gen-8b','Zen Guard Gen 8B','Safety & Guardrails','safety-guardrails','Frontier Generative Judge (8B)','zenlm/zen-guard-gen-8b','available',false],['zen-guard-stream-0.6b','Zen Guard Stream 0.6B','Safety & Guardrails','safety-guardrails','Streaming Token Guardrail (0.6B)','zenlm/zen-guard-stream-0.6b','available',false],['zen-guard-stream-4b','Zen Guard Stream 4B','Safety & Guardrails','safety-guardrails','Streaming Token Guardrail (4B)','zenlm/zen-guard-stream-4b','available',false],
+      ['zen-agent-4b','Zen Agent 4B','Agents & Domain Presets','agents-domain','Tool-Use & Planning Agent (4B)','zenlm/zen-agent-4b','available',false],['zen-eco-4b-instruct','Zen Eco 4B Instruct','Agents & Domain Presets','agents-domain','Low-Power Efficiency Instruct (4B)','zenlm/zen-eco-4b-instruct','available',false],['zen-router-0.6b','Zen Router 0.6B','Agents & Domain Presets','agents-domain','Intent & Tier Router (0.6B)','zenlm/zen-router-0.6b','available',false],['zen-blog-8b','Zen Blog 8B','Agents & Domain Presets','agents-domain','Technical Writing Model (8B)','zenlm/zen-blog-8b','available',false],
+      ['zen-scribe','Zen Scribe','Agents & Domain Presets','agents-domain','Document Drafting Specialist [Hold]','zenlm/zen-scribe','hold',false],['zen-pro','Zen Pro','Agents & Domain Presets','agents-domain','Shared-8B Enterprise Preset','zenlm/zen3','available',true],['zen-finance','Zen Finance','Agents & Domain Presets','agents-domain','Shared-8B Finance Preset','zenlm/zen3','available',true],['zen-legal','Zen Legal','Agents & Domain Presets','agents-domain','Shared-8B Legal Preset','zenlm/zen3','available',true],
+      ['zen-medical','Zen Medical','Agents & Domain Presets','agents-domain','Shared-8B Medical Preset','zenlm/zen3','available',true],['zen-multilingual','Zen Multilingual','Agents & Domain Presets','agents-domain','Shared-8B Multilingual Preset','zenlm/zen3','available',true],['zen-sql','Zen SQL','Agents & Domain Presets','agents-domain','Shared-8B SQL Preset','zenlm/zen3','available',true],['zen-translate','Zen Translate','Agents & Domain Presets','agents-domain','Shared-8B Translation Preset','zenlm/zen3','available',true]
     ].map(([id,name,family,family_slug,architecture,hf,status,shared]) => ({
       id,name,family,family_slug,tier:'specialist',visibility:'public',availability:status==='hold'?'Hold (under review)':'Open weights (Apache-2.0)',
       architecture,license:'Apache-2.0',status,shared_weights:shared,shared_weights_base:shared?'zen3-8b':'',hf_repos:[hf],certified:false
@@ -205,7 +139,7 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
     selectedCheckDetail:null, query:'', mode:'connecting',
     apiBase:(location.hostname.endsWith('hanzo.app') || location.protocol === 'file:') ? 'https://api.hanzo.ai' : '',
     home:null, species:[], releaseIndex:null, models:[], updates:[], hfMap:new Map(), gpuLive:null,
-    drawerModelId:null, drawerFormTab:'status', es:null
+    fleetData:null, computeFleet:null, gpuQueue:null, drawerModelId:null, drawerFormTab:'status', es:null
   };
 
   const $ = s => document.querySelector(s);
@@ -279,16 +213,25 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
   }
 
   async function hydrateGPU() {
-    if (!isInternalView()) { state.gpuLive = null; return; }
+    if (!isInternalView()) { state.gpuLive = null; state.fleetData = null; state.computeFleet = null; state.gpuQueue = null; return; }
     try {
-      const [gpus, queue] = await Promise.all([fetchJSON('/v1/gpus').catch(() => null), fetchJSON('/v1/gpus/queue').catch(() => null)]);
+      const [gpus, queue, fleet, compute] = await Promise.all([
+        fetchJSON('/v1/gpus').catch(() => null),
+        fetchJSON('/v1/gpus/queue').catch(() => null),
+        fetchJSON('/v1/zoo/fleet').catch(() => null),
+        fetchJSON('/v1/compute/fleet').catch(() => null)
+      ]);
       const jobs = (queue && Array.isArray(queue.jobs)) ? queue.jobs : [];
+      state.gpuQueue = jobs;
+      state.fleetData = fleet || null;
+      state.computeFleet = (compute && Array.isArray(compute.units)) ? compute.units : [];
       state.gpuLive = {
         active: jobs.filter(j => j.status === 'running').length,
         queued: jobs.filter(j => j.status === 'queued' || j.status === 'pending').length,
         total: (gpus && Array.isArray(gpus.gpus)) ? gpus.gpus.length : ((gpus && gpus.total) || 0)
       };
       renderKPIs();
+      if (state.tab === 'fleet') renderFleet();
     } catch (_) {}
   }
 
@@ -300,7 +243,7 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
       state.es = es;
       es.addEventListener('snapshot', () => setConnBadge('sse'));
       const onMut = () => loadLiveData(true);
-      ['model_updated','gate_updated','generation_updated','status_update','update_posted','publication_updated','lease_claimed','lease_renewed','lease_released','audit_updated','audit_confirmed'].forEach(ev => es.addEventListener(ev, onMut));
+      ['model_updated','gate_updated','generation_updated','status_update','update_posted','publication_updated','lease_claimed','lease_renewed','lease_released','audit_updated','audit_confirmed','agent_heartbeat'].forEach(ev => es.addEventListener(ev, onMut));
       es.onerror = () => { if (state.mode === 'sse') setConnBadge('api'); };
     } catch (_) {}
   }
@@ -402,6 +345,8 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
     $('#cnt-species').textContent = state.species.length || 10;
     $('#cnt-release').textContent = (state.releaseIndex && state.releaseIndex.total) || 0;
     $('#cnt-sci').textContent = sci.length; $('#cnt-feed').textContent = state.updates.length;
+    $('#tab-fleet').style.display = internal ? '' : 'none';
+    $('#cnt-fleet').textContent = (state.fleetData && state.fleetData.agents) ? state.fleetData.agents.length : 0;
 
     if (!internal) {
       $('#kpi-strip').innerHTML = `
@@ -823,22 +768,104 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
     $('#drawer-backdrop').classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false');
   }
 
+  function renderFleet() {
+    if (!isInternalView()) { $('#view-fleet').innerHTML = ''; return; }
+    const fl = state.fleetData || {summary:{}, agents:[], alerts:[], leases:[]}, units = state.computeFleet || [], jobs = state.gpuQueue || [], q = state.query.trim().toLowerCase();
+    const activeJobs = jobs.filter(j => j.status === 'running').length, queuedJobs = jobs.filter(j => j.status === 'queued' || j.status === 'pending').length;
+    const banners = [...(fl.alerts || [])];
+    if (state.gpuQueue && activeJobs === 0) banners.push({kind:'0_active_gpu_jobs', severity:'warning', message:`0 active GPU jobs (${queuedJobs} queued in /v1/gpus/queue)`});
+    const unitByKey = new Map();
+    units.forEach(u => { [u.unit, u.host, u.label].filter(Boolean).forEach(k => unitByKey.set(String(k).toLowerCase(), u)); });
+    const jobById = new Map(jobs.map(j => [String(j.id||'').toLowerCase(), j]));
+    const claimedUnits = new Set();
+    const agents = (fl.agents || []).filter(a => !q || [a.agent_id,a.session_name,a.agent_harness,a.agent_llm,a.machine_id,a.hardware_class,a.target_model,a.phase,a.job_id,a.last_metric].join(' ').toLowerCase().includes(q));
+    const idleUnits = units.filter(u => {
+      const hit = (fl.agents || []).some(a => a.machine_id && [u.unit,u.host,u.label].some(k => k && String(k).toLowerCase() === a.machine_id.toLowerCase()));
+      if (hit) claimedUnits.add(u.unit);
+      return !hit && (!q || [u.unit,u.host,u.label,u.kind,u.status,u.spec&&u.spec.gpuModel].join(' ').toLowerCase().includes(q));
+    });
+    const relAge = ts => { const ms = Date.now() - Date.parse(ts || ''); if (isNaN(ms)) return '—'; const s = Math.max(0, Math.round(ms/1000)); return s < 60 ? `${s}s ago` : (s < 3600 ? `${Math.round(s/60)}m ago` : `${Math.round(s/3600)}h ago`); };
+    const sum = fl.summary || {};
+    $('#view-fleet').innerHTML = `
+      ${banners.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">${banners.map(al => {
+        const crit = al.severity === 'critical' || al.kind === 'duplicate_model_claim' || al.kind === 'expired_lease';
+        return `<div class="notice" style="border-color:${crit?'var(--rose-bd)':'var(--amber-bd)'};background:${crit?'var(--rose-bg)':'var(--amber-bg)'};color:${crit?'#fda4af':'#fcd34d'};display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span><strong class="mono">${esc(al.kind)}</strong> — ${esc(al.message)}</span>
+          ${al.target_model?`<span class="pill ${crit?'pill-rose':'pill-amber'} mono">${esc(al.target_model)}</span>`:''}
+        </div>`;
+      }).join('')}</div>` : ''}
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">Autonomous Science Fleet &amp; Agent Attribution (Internal Workspace Only)</div>
+            <div class="panel-sub">Active Agents: ${sum.active_agents||0} · Stale: ${sum.stale_agents||0} · Idle Machines: ${sum.idle_machines||0} · Active Models: ${sum.active_models||0} · Compute Units: ${units.length} · GPU Queue: ${activeJobs} running / ${queuedJobs} queued</div></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="pill ${(sum.alerts_count||0)>0?'pill-rose':'pill-emerald'} num">${sum.alerts_count||0} alerts</span>
+            <button type="button" class="btn btn-primary" id="open-hb-drawer">Send Heartbeat</button>
+          </div>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Computer / Hardware</th><th>Agent Session</th><th>Driving LLM</th><th>Target Model</th><th>Phase &amp; Progress</th><th>Last Metric</th><th>Lease Health</th></tr></thead>
+          <tbody>${agents.map(a => {
+            const u = a.machine_id ? unitByKey.get(a.machine_id.toLowerCase()) : null;
+            const gpuPct = u && u.metrics && u.metrics.gpuUtil != null ? `${Math.round(u.metrics.gpuUtil*100)}% GPU` : '';
+            const job = a.job_id ? jobById.get(a.job_id.toLowerCase()) : null;
+            const pct = a.step_total > 0 ? Math.min(100, Math.round((a.step_current / a.step_total) * 100)) : 0;
+            const sm = statusMeta(a.status==='active'?'active':(a.status==='stale'?'hold':(a.status==='expired'||a.status==='failed'?'fail':'available')));
+            const matchedLeases = (fl.leases || []).filter(l => a.target_model && (a.target_model.toLowerCase().startsWith(l.generation.toLowerCase()) || l.holder.toLowerCase().includes(a.agent_id.toLowerCase())));
+            return `<tr>
+              <td><div class="model-title mono">${esc(a.machine_id || (u && (u.label||u.unit)) || '—')} ${a.gpu_backend?`<span class="chip">${esc(a.gpu_backend)}</span>`:''}</div><div class="model-sub">${esc(a.hardware_class || (u && u.spec && u.spec.gpuModel) || '—')}${gpuPct?` · ${gpuPct}`:''}</div></td>
+              <td><div class="model-title">${esc(a.session_name || a.agent_id)} ${a.agent_harness?`<span class="pill pill-sky mono">${esc(a.agent_harness)}</span>`:''}</div><div class="model-sub mono">${esc(a.agent_id)}${a.actor?` · ${esc(a.actor)}`:''}</div></td>
+              <td><span class="pill pill-violet mono">${esc(a.agent_llm || '—')}</span></td>
+              <td>${a.target_model?`<a href="#" class="hf-link" data-open-model="${esc(a.target_model)}">${esc(a.target_model)}</a>`:'<span class="model-sub">—</span>'}${a.study_id?`<div class="model-sub mono">${esc(a.study_id)}</div>`:''}</td>
+              <td><div style="display:flex;align-items:center;gap:6px"><span class="chip mono">${esc(a.phase || '—')}</span>${a.eta?`<span class="model-sub mono">ETA ${esc(a.eta)}</span>`:''}</div>${a.step_total>0?`<div class="prog-row" style="margin-top:4px;min-width:120px"><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:var(--sky)"></div></div><span class="prog-val mono" style="width:auto">${a.step_current}/${a.step_total}</span></div>`:''}</td>
+              <td><div class="mono" style="font-size:12px">${esc(a.last_metric || '—')}</div>${a.job_id?`<div class="model-sub mono">job:${esc(a.job_id)}${job?` (${esc(job.status)})`:''}</div>`:''}</td>
+              <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="pill ${sm.cls}"><span class="dot"></span>${esc(a.status)}</span><button type="button" class="btn btn-danger" data-del-agent="${esc(a.agent_id)}">End</button></div><div class="model-sub mono">${relAge(a.last_heartbeat_at)} · TTL ${a.ttl_seconds}s</div>${matchedLeases.length?`<div class="chip-row">${leaseBadgesHTML(matchedLeases)}</div>`:''}</td>
+            </tr>`;
+          }).join('')}${idleUnits.map(u => `<tr>
+              <td><div class="model-title mono">${esc(u.label || u.host || u.unit)} <span class="chip">${esc(u.source)}</span></div><div class="model-sub">${esc((u.spec && u.spec.gpuModel) || u.kind || 'compute unit')}${u.metrics&&u.metrics.gpuUtil!=null?` · ${Math.round(u.metrics.gpuUtil*100)}% GPU`:''}</div></td>
+              <td class="model-sub">No attributed agent</td><td>—</td><td>—</td><td><span class="chip">idle</span></td>
+              <td class="model-sub mono">${u.running||0} running · ${u.queued||0} queued</td>
+              <td><span class="pill ${u.status==='online'?'pill-emerald':'pill-zinc'}">${esc(u.status || 'unknown')}</span></td>
+            </tr>`).join('')}${(!agents.length && !idleUnits.length) ? '<tr><td colspan="7" class="model-sub" style="padding:24px;text-align:center">No autonomous agents or compute units reported yet. Click <strong>Send Heartbeat</strong> to register a session.</td></tr>' : ''}</tbody>
+        </table></div>
+      </div>`;
+  }
+
+  function openHeartbeatDrawer() {
+    state.drawerModelId = null;
+    $('#drawer-title').textContent = 'Send Agent Heartbeat';
+    $('#drawer-sub').textContent = 'POST /v1/zoo/agents/heartbeat (Internal Workspace · Org-Scoped)';
+    $('#drawer-body').innerHTML = `<form id="drawer-hb-form" class="form-stack">
+      <div class="form-row"><div class="field"><label>Agent ID *</label><input name="agent_id" required placeholder="e.g. ag-worker-01" /></div><div class="field"><label>Session Name</label><input name="session_name" placeholder="zen7-gate-runner" /></div></div>
+      <div class="form-row"><div class="field"><label>Agent Harness</label><select name="agent_harness">${['antigravity','claude','codex','hanzo-agent','custom'].map(x => `<option value="${x}">${x}</option>`).join('')}</select></div><div class="field"><label>Driving LLM</label><input name="agent_llm" value="gemini-neon" placeholder="gemini-neon / claude-opus / gpt-5 / zen7" /></div></div>
+      <div class="form-row"><div class="field"><label>Machine ID</label><input name="machine_id" placeholder="e.g. gpu-node-01" /></div><div class="field"><label>Hardware Class</label><input name="hardware_class" placeholder="NVIDIA GB10 122GB / Apple M4 Max 128GB" /></div></div>
+      <div class="form-row"><div class="field"><label>GPU Backend</label><select name="gpu_backend">${['cuda','metal','rocm','vulkan','cpu'].map(x => `<option value="${x}">${x}</option>`).join('')}</select></div><div class="field"><label>Target Model Slug</label><input name="target_model" placeholder="zen7-35b-a3b" /></div></div>
+      <div class="form-row"><div class="field"><label>Phase</label><select name="phase">${['gate','train','distill','quantize','bench','audit','eval','idle','blocked'].map(x => `<option value="${x}">${x}</option>`).join('')}</select></div><div class="field"><label>Study ID</label><input name="study_id" placeholder="optional study slug" /></div></div>
+      <div class="form-row"><div class="field"><label>Step Current / Total</label><div style="display:flex;gap:6px"><input name="step_current" type="number" min="0" placeholder="0" style="flex:1" /><input name="step_total" type="number" min="0" placeholder="12" style="flex:1" /></div></div><div class="field"><label>TTL Seconds (max 3600)</label><input name="ttl_seconds" type="number" value="300" min="15" max="3600" /></div></div>
+      <div class="form-row"><div class="field"><label>Last Metric</label><input name="last_metric" placeholder="e.g. 11/12 gates · loss 0.42" /></div><div class="field"><label>Job ID / ETA</label><div style="display:flex;gap:6px"><input name="job_id" placeholder="gpu-job id" style="flex:1" /><input name="eta" placeholder="15m" style="width:84px" /></div></div></div>
+      <button class="btn btn-primary" type="submit">Send Heartbeat</button><div id="drawer-hb-msg" class="model-sub"></div>
+    </form>`;
+    $('#drawer-backdrop').classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false');
+  }
+
   function closeDrawer() { state.drawerModelId = null; $('#drawer-backdrop').classList.remove('open'); $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
   function renderAll() {
+    if (!isInternalView() && state.tab === 'fleet') { state.tab = 'overview'; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'overview')); }
     renderKPIs();
-    ['overview','release-matrix','matrix','specialists','species','science','feed'].forEach(t => { $('#view-' + t).style.display = state.tab === t ? 'block' : 'none'; });
-    if (state.tab === 'overview') renderOverview();
-    if (state.tab === 'release-matrix') renderReleaseMatrix();
-    if (state.tab === 'matrix') renderMatrix();
-    if (state.tab === 'specialists') renderSpecialists();
-    if (state.tab === 'species') renderSpecies();
-    if (state.tab === 'science') renderScience();
-    if (state.tab === 'feed') renderFeed();
+    ['overview','release-matrix','matrix','specialists','species','science','feed','fleet'].forEach(t => { $('#view-' + t).style.display = state.tab === t ? 'block' : 'none'; });
+    ({overview:renderOverview,'release-matrix':renderReleaseMatrix,matrix:renderMatrix,specialists:renderSpecialists,species:renderSpecies,science:renderScience,feed:renderFeed,fleet:renderFleet})[state.tab]?.();
   }
 
   document.addEventListener('click', async e => {
     const tabBtn = e.target.closest('.tab[data-tab]');
-    if (tabBtn) { state.tab = tabBtn.dataset.tab; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === tabBtn)); renderAll(); return; }
+    if (tabBtn) { state.tab = tabBtn.dataset.tab; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === tabBtn)); renderAll(); if (state.tab === 'fleet') hydrateGPU(); return; }
+    if (e.target.id === 'open-hb-drawer') { openHeartbeatDrawer(); return; }
+    const delAg = e.target.closest('[data-del-agent]');
+    if (delAg) {
+      try { await fetchJSON('/v1/zoo/agents/' + encodeURIComponent(delAg.dataset.delAgent), {method:'DELETE'}); await hydrateGPU(); }
+      catch (err) { alert('Deregister failed: ' + err.message); }
+      return;
+    }
     const relSp = e.target.closest('[data-rel-sp]');
     if (relSp) { state.releaseSpecies = relSp.dataset.relSp; renderReleaseMatrix(); return; }
     const relSt = e.target.closest('[data-rel-st]');
@@ -922,6 +949,15 @@ a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}butto
       try {
         await fetchJSON('/v1/zoo/models/' + encodeURIComponent(state.drawerModelId) + '/status', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))});
         msg.textContent = 'Status saved.'; await loadLiveData(true); openDrawer(state.drawerModelId);
+      } catch (err) { msg.textContent = 'Failed: ' + err.message; }
+    } else if (e.target.id === 'drawer-hb-form') {
+      e.preventDefault(); const msg = $('#drawer-hb-msg');
+      if (!getToken()) { msg.textContent = 'Set an Operator Token first.'; return; }
+      const v = Object.fromEntries(new FormData(e.target).entries());
+      const body = {...v, step_current:Number(v.step_current||0), step_total:Number(v.step_total||0), ttl_seconds:Number(v.ttl_seconds||300)};
+      try {
+        await fetchJSON('/v1/zoo/agents/heartbeat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+        msg.textContent = 'Heartbeat sent.'; await hydrateGPU();
       } catch (err) { msg.textContent = 'Failed: ' + err.message; }
     } else if (e.target.id === 'drawer-gate-form' && state.drawerModelId) {
       e.preventDefault(); const msg = $('#drawer-form-msg');

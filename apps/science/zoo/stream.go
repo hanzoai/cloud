@@ -167,7 +167,7 @@ func subAllowsEvent(sub *subscriber, ev streamEvent) bool {
 		return false
 	}
 	if !sub.allowPrivate {
-		if isPrivateVisibility(ev.Visibility) {
+		if isPrivateVisibility(ev.Visibility) || ev.Event == "agent_heartbeat" || ev.Event == "agent_deregistered" {
 			return false
 		}
 		if ev.Event != "publication_updated" {

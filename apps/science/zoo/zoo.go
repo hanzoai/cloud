@@ -162,6 +162,9 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/memory-banks/:id", o.getMemoryBank)
 	g.Get("/commons", o.listCommons)
 	g.Get("/commons/:id", o.getCommonsArtifact)
+	g.Get("/fleet", o.getFleet)
+	g.Post("/agents/heartbeat", o.postAgentHeartbeat)
+	g.Delete("/agents/:agent_id", o.deleteAgentHeartbeat)
 	g.Raw(http.MethodGet, "/stream", o.stream)
 	g.Raw(http.MethodGet, "/dashboard", o.dashboard)
 }

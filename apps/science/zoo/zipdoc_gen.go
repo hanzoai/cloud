@@ -7,6 +7,9 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo DELETE /v1/zoo/agents/:agent_id", zip.Doc{
+		Description: "Cleanly deregisters an autonomous agent session and\nbroadcasts an internal-only agent_heartbeat completion frame.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo DELETE /v1/zoo/models/:id/publish/:claim_id", zip.Doc{
 		Description: "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated on /v1/zoo/stream.",
 		Fields: map[string]string{
@@ -54,6 +57,17 @@ func init() {
 		Fields: map[string]string{
 			"ScopeIn.include_private": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
 			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/fleet", zip.Doc{
+		Description: "Returns the authenticated Autonomous Science Fleet summary, live\nagent attribution table, correlated active leases, and structured alerts.",
+		Fields: map[string]string{
+			"AgentHeartbeat.agent_harness": "antigravity | claude | codex | hanzo-agent | custom",
+			"AgentHeartbeat.gpu_backend":   "metal | cuda | rocm | vulkan | cpu",
+			"AgentHeartbeat.phase":         "train | distill | quantize | gate | bench | audit | eval | idle | blocked",
+			"AgentHeartbeat.status":        "active | stale | expired | completed | failed",
+			"FleetAlert.kind":              "stale_heartbeat | expired_lease | duplicate_model_claim",
+			"FleetAlert.severity":          "warning | critical",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/generations", zip.Doc{
@@ -154,6 +168,15 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/updates", zip.Doc{
 		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/agents/heartbeat", zip.Doc{
+		Description: "Upserts an autonomous agent heartbeat into OrgStore and\nbroadcasts an internal-only agent_heartbeat SSE event.",
+		Fields: map[string]string{
+			"AgentHeartbeat.agent_harness": "antigravity | claude | codex | hanzo-agent | custom",
+			"AgentHeartbeat.gpu_backend":   "metal | cuda | rocm | vulkan | cpu",
+			"AgentHeartbeat.phase":         "train | distill | quantize | gate | bench | audit | eval | idle | blocked",
+			"AgentHeartbeat.status":        "active | stale | expired | completed | failed",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/audits", zip.Doc{
 		Description: "Upserts a per-weight audit record strictly bound to\nweight_sha256, rejects 2-bit ternary pretenders (422), automatically flags\nstale/copied receipts when measured_sha256 != weight_sha256, and broadcasts\nan event-driven SSE audit_updated event.",

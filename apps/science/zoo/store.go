@@ -118,6 +118,33 @@ CREATE TABLE IF NOT EXISTS zoo_weight_audits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_zoo_weight_audits_fg ON zoo_weight_audits(org, family, generation);
+
+CREATE TABLE IF NOT EXISTS zoo_agent_heartbeats (
+	org               TEXT NOT NULL DEFAULT 'hanzo',
+	agent_id          TEXT NOT NULL,
+	session_name      TEXT NOT NULL DEFAULT '',
+	agent_harness     TEXT NOT NULL DEFAULT '',
+	agent_llm         TEXT NOT NULL DEFAULT '',
+	machine_id        TEXT NOT NULL DEFAULT '',
+	hardware_class    TEXT NOT NULL DEFAULT '',
+	gpu_backend       TEXT NOT NULL DEFAULT '',
+	target_model      TEXT NOT NULL DEFAULT '',
+	study_id          TEXT NOT NULL DEFAULT '',
+	phase             TEXT NOT NULL DEFAULT '',
+	step_current      INTEGER NOT NULL DEFAULT 0,
+	step_total        INTEGER NOT NULL DEFAULT 0,
+	last_metric       TEXT NOT NULL DEFAULT '',
+	job_id            TEXT NOT NULL DEFAULT '',
+	eta               TEXT NOT NULL DEFAULT '',
+	ttl_seconds       INTEGER NOT NULL DEFAULT 300,
+	status            TEXT NOT NULL DEFAULT 'active',
+	actor             TEXT NOT NULL DEFAULT '',
+	last_heartbeat_at TEXT NOT NULL DEFAULT '',
+	updated_at        TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (org, agent_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_zoo_agent_heartbeats_org ON zoo_agent_heartbeats(org, updated_at DESC);
 `
 
 // GenerationOverride holds durable mutable overrides layered on top of the
@@ -202,11 +229,12 @@ type zooStore struct {
 	now      func() time.Time
 	leaseMu  sync.Mutex
 
-	memMu      sync.RWMutex
-	memStates  map[string]map[string]GenerationOverride // org -> "family/gen" -> override
-	memUpdates map[string][]StatusUpdate                // org -> updates
-	memLeases  map[string]map[string]leaseRow           // org -> "family/gen/track" -> leaseRow
-	memAudits  map[string]map[string]WeightAudit        // org -> "family/gen/artifact_key" -> audit
+	memMu         sync.RWMutex
+	memStates     map[string]map[string]GenerationOverride // org -> "family/gen" -> override
+	memUpdates    map[string][]StatusUpdate                // org -> updates
+	memLeases     map[string]map[string]leaseRow           // org -> "family/gen/track" -> leaseRow
+	memAudits     map[string]map[string]WeightAudit        // org -> "family/gen/artifact_key" -> audit
+	memHeartbeats map[string]map[string]AgentHeartbeat     // org -> agent_id -> heartbeat
 }
 
 func newZooStore(b cloud.Base, opt Options) (*zooStore, error) {
@@ -215,12 +243,13 @@ func newZooStore(b cloud.Base, opt Options) (*zooStore, error) {
 		nowFn = time.Now
 	}
 	st := &zooStore{
-		log:        b.Log,
-		now:        nowFn,
-		memStates:  map[string]map[string]GenerationOverride{},
-		memUpdates: map[string][]StatusUpdate{},
-		memLeases:  map[string]map[string]leaseRow{},
-		memAudits:  map[string]map[string]WeightAudit{},
+		log:           b.Log,
+		now:           nowFn,
+		memStates:     map[string]map[string]GenerationOverride{},
+		memUpdates:    map[string][]StatusUpdate{},
+		memLeases:     map[string]map[string]leaseRow{},
+		memAudits:     map[string]map[string]WeightAudit{},
+		memHeartbeats: map[string]map[string]AgentHeartbeat{},
 	}
 	if opt.DB != nil {
 		db, err := initSQLZooDB(opt.DB, false)
