@@ -308,13 +308,17 @@ type Run struct {
 	// record does not say.
 	By string `json:"by"`
 	// AgentModel identifies the AI model that executed or authored this run
-	// (e.g. "gpt6.3-astra", "fable-5.2", "zen7", "antigravity"). Persisted and
+	// (e.g. "gpt6.3-astra", "fable-5.2", "zen7", "gemini-neon-high"). Persisted and
 	// queryable via ?agent_model= and grouped in GET /v1/research/correlate.
 	AgentModel string `json:"agent_model,omitempty"`
 	// AgentHarness identifies the agent harness or runtime that drove execution
 	// (e.g. "antigravity", "claude-code", "codex", "hanzo-dev", "gen"). Persisted
 	// and queryable via ?agent_harness= and grouped in GET /v1/research/correlate.
 	AgentHarness string `json:"agent_harness,omitempty"`
+	// Scientist carries normalized structured attribution (harness, model,
+	// model_revision, host), kept synchronized with agent_harness/agent_model
+	// and X-Agent-*/X-Scientist-* request headers on write.
+	Scientist *Scientist `json:"scientist,omitempty"`
 	// MCPClient identifies the MCP client that submitted this run (e.g. "hanzo-mcp@1.1.43",
 	// "antigravity@1.0"), confirming native Hanzo MCP execution provenance.
 	MCPClient string `json:"mcp_client,omitempty"`
@@ -949,7 +953,12 @@ func (o ops) fileRuns(ctx context.Context, st *store, org, proj string, in []Run
 			return nil, zip.Errorf(http.StatusUnprocessableEntity, "run hypothesis is the hypothesis_id it tests, sha256:<64 lowercase hex>")
 		}
 	}
-	runs, resolvedIDs, err := st.resolveRunIDs(ctx, proj, in)
+	normIn := make([]Run, len(in))
+	copy(normIn, in)
+	for i := range normIn {
+		applyRunScientist(ctx, &normIn[i])
+	}
+	runs, resolvedIDs, err := st.resolveRunIDs(ctx, proj, normIn)
 	if err != nil {
 		o.s.Log.Error("research run id resolution failed", "org", org, "err", err)
 		return nil, zip.Errorf(http.StatusInternalServerError, "research run write failed")
@@ -995,7 +1004,7 @@ func clientRun(r Run) Run {
 		Prompt: r.Prompt, PromptDigest: r.PromptDigest, DatasetDigest: r.DatasetDigest,
 		StoreDigest: r.StoreDigest, FactsDigest: r.FactsDigest,
 		Candidate: r.Candidate, Hypothesis: r.Hypothesis, Commit: r.Commit,
-		AgentModel: r.AgentModel, AgentHarness: r.AgentHarness, MCPClient: r.MCPClient, ExperimentGroup: r.ExperimentGroup,
+		AgentModel: r.AgentModel, AgentHarness: r.AgentHarness, Scientist: r.Scientist, MCPClient: r.MCPClient, ExperimentGroup: r.ExperimentGroup,
 		HoldoutInfluencedSelection: r.HoldoutInfluencedSelection,
 		ProvenanceAuditRef:         r.ProvenanceAuditRef, ReplicatedFrom: r.ReplicatedFrom, DiscoveryKind: r.DiscoveryKind,
 		Notes: r.Notes, Revision: r.Revision,
@@ -1103,6 +1112,12 @@ type runsIn struct {
 	// publishable, each measure without the interval and counts it does not
 	// state, and the listing without gaps. Anything else is refused.
 	View string `json:"view"`
+	// Sort orders the returned runs: newest (default; aliases when_desc,
+	// created_at_desc, recent) orders newest-first by run timestamp with
+	// deterministic (project, id) tie-breaking; oldest (when_asc, created_at_asc)
+	// orders oldest-first; id (id_asc) orders alphabetically by (project, id);
+	// id_desc orders reverse alphabetically.
+	Sort string `json:"sort"`
 	// Limit is how many runs one page carries, 1 to 200. Absent or 0, it is
 	// 100: a listing longer than that is read by its `next`.
 	Limit int `json:"limit"`

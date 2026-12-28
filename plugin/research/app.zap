@@ -58,9 +58,13 @@ struct DispatchRequest {
     Command        text @24
     StudyID        text @32
     ExperimentID   text @40
-    BudgetMicroUSD i64  @48
-    TimeoutSeconds i64  @56
-    IdempotencyKey text @64
+    ZooFamily      text @48
+    Species        text @56
+    LineageID      text @64
+    HypothesisID   text @72
+    BudgetMicroUSD i64  @80
+    TimeoutSeconds i64  @88
+    IdempotencyKey text @96
 }
 
 struct DispatchResponse {
@@ -72,6 +76,10 @@ struct DispatchResponse {
     BudgetMicroUSD      i64  @40
     TimeoutSeconds      i64  @48
     Deduplicated        bool @56
+    ZooFamily           text @64
+    Species             text @72
+    LineageID           text @80
+    HypothesisID        text @88
 }
 
 struct Evaluation {
@@ -164,6 +172,37 @@ struct IngestRequest {
     Attempts    list<bytes> @8
 }
 
+struct LiveScientist {
+    Host          text @0
+    AgentID       text @8
+    Harness       text @16
+    Model         text @24
+    ModelRevision text @32
+    CWD           text @40
+    Repo          text @48
+    StudyID       text @56
+    ActiveJobID   text @64
+    TaskSummary   text @72
+    Status        text @80
+    LastSeen      text @88
+    ExpiresAt     text @96
+    TTLSeconds    i64  @104
+    Project       text @112
+    FiledBy       text @120
+}
+
+struct LiveScientistsOut {
+    AsOf              text        @0
+    DefaultTTLSeconds i64         @8
+    Scientists        list<bytes> @16
+    TotalScientists   i64         @24
+    FleetWorkers      list<bytes> @32
+    OnlineWorkers     i64         @40
+    ActiveJobs        list<bytes> @48
+    TotalActiveJobs   i64         @56
+    RecentRuns        list<bytes> @64
+}
+
 struct Or_hanzo_ai_cloud_apps_research_runsOut_hanzo_ai_cloud_apps_research_runsSummary_ {
     A bytes @0
     B bytes @8
@@ -242,6 +281,21 @@ struct ResearchTotals {
     Benchmarks          i64         @56
     CostUSD             f64         @64
     ByKind              list<bytes> @72
+}
+
+struct ScientistHeartbeatIn {
+    Host          text @0
+    AgentID       text @8
+    Harness       text @16
+    Model         text @24
+    ModelRevision text @32
+    CWD           text @40
+    Repo          text @48
+    StudyID       text @56
+    ActiveJobID   text @64
+    TaskSummary   text @72
+    Status        text @80
+    TTLSeconds    i64  @88
 }
 
 struct StandardManifest {
@@ -467,6 +521,18 @@ struct listIn {
     ExperimentGroup text @48
 }
 
+struct liveScientistsIn {
+    Project      text @0
+    Host         text @8
+    Harness      text @16
+    Model        text @24
+    StudyID      text @32
+    Status       text @40
+    IncludeStale bool @48
+    TTLSeconds   i64  @56
+    RecentLimit  i64  @64
+}
+
 struct paperBatch {
     Papers list<bytes> @0
 }
@@ -570,8 +636,9 @@ struct runsIn {
     Category        text @120
     Metric          text @128
     View            text @136
-    Limit           i64  @144
-    Cursor          text @152
+    Sort            text @144
+    Limit           i64  @152
+    Cursor          text @160
 }
 
 struct studiesIn {
@@ -772,6 +839,12 @@ interface research {
     # families and Kai are built from; its `key` is derived over what it serves. The
     # org's own read is the full record.
     get_research_runs(req: runsIn) returns (rep: Or_hanzo_ai_cloud_apps_research_runsOut_hanzo_ai_cloud_apps_research_runsSummary_)
+    # Returns the live fleet-wide scientist snapshot for
+    # the caller's organization: TTL-fresh scientist agent heartbeats across
+    # machines combined with live BYO fleet workers, active gpu-jobs and managed
+    # dispatch jobs, and the newest canonical runs with normalized scientist
+    # attribution.
+    get_research_scientists_live(req: liveScientistsIn) returns (rep: LiveScientistsOut)
     # Returns the HIP-1400 component conformance manifest for
     # the research, evolution, evidence, and XP plane.
     get_research_standard() returns (rep: StandardManifest)
@@ -929,12 +1002,18 @@ interface research {
     # regression record. Supplying gate_test_ref advances status to gated; supplying
     # a qualified fix_candidate_ref advances status to fixed.
     post_research_regressions(req: RegressionRecord) returns (rep: RegressionRecord)
+    # Registers or refreshes a live scientist agent's
+    # TTL-backed presence record across machines (host, agent_id, canonical harness,
+    # canonical model, model_revision, cwd, repo, study_id, active_job_id,
+    # task_summary, status). Heartbeats default to a 5-minute TTL and are scoped to
+    # the caller's validated organization.
+    post_research_scientists_heartbeat(req: ScientistHeartbeatIn) returns (rep: LiveScientist)
 }
 
 # ---------------------------------------------------------------------
-# 49 op(s) here. What follows is what this schema does not carry.
+# 51 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (13) — the op is absent; the field has no wire form:
+# blocked (14) — the op is absent; the field has no wire form:
 #   get_research_correlate  correlateOut.Groups  []research.AgentCorrelationGroup  (no wire form)
 #   get_research_summary  ResearchSummary.FalsificationBreakdown  map[string]int  (map)
 #   get_research_xp  xpOut.Balances  []research.XPBalance  (no wire form)
@@ -946,10 +1025,11 @@ interface research {
 #   post_research_runs  recordBatch  research.recordBatch  (reaches one)
 #   post_research_studies  recordBatch  research.recordBatch  (reaches one)
 #   post_research_verify-input  verifyOut.Hypotheses  map[string]research.HypothesisRecord  (map)
+#   post_research_verify-input  verifyOut.MemoryProvenance  map[string][]research.MemoryReceiptProof  (map)
 #   post_research_verify-input  verifyOut.Receipts  map[string]jsontext.Value  (map)
 #   post_research_verify-input  verifyOut.Reports  map[string][]research.ReportTouch  (map)
 #
-# opaque (54) — crosses, arrives without its name:
+# opaque (58) — crosses, arrives without its name:
 #   Comparison.A  research.Run
 #   Comparison.B  research.Run
 #   Comparison.Config  research.Difference (list element)
@@ -969,6 +1049,10 @@ interface research {
 #   HypothesisRecord.Budget  research.HypothesisBudget
 #   IngestRequest.Attempts  research.Attempt (list element)
 #   IngestRequest.Experiments  research.Experiment (list element)
+#   LiveScientistsOut.ActiveJobs  research.LiveQueueJob (list element)
+#   LiveScientistsOut.FleetWorkers  research.LiveFleetWorker (list element)
+#   LiveScientistsOut.RecentRuns  research.RecentRunBrief (list element)
+#   LiveScientistsOut.Scientists  research.LiveScientist (list element)
 #   Or_hanzo_ai_cloud_apps_research_runsOut_hanzo_ai_cloud_apps_research_runsSummary_.A  research.runsOut
 #   Or_hanzo_ai_cloud_apps_research_runsOut_hanzo_ai_cloud_apps_research_runsSummary_.B  research.runsSummary
 #   ResearchClaim.Contributors  research.AttributionShare (list element)

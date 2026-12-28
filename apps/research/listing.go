@@ -13,7 +13,9 @@ package research
 import (
 	"encoding/base64"
 	"net/http"
+	"sort"
 	"strings"
+	"time"
 
 	"zap-proto.io/zip"
 )
@@ -28,20 +30,118 @@ const (
 // viewSummary is the one view besides the full record.
 const viewSummary = "summary"
 
+// runSortOrder names the deterministic ordering of GET /v1/research/runs.
+type runSortOrder string
+
+const (
+	sortNewest runSortOrder = "newest"
+	sortOldest runSortOrder = "oldest"
+	sortIDAsc  runSortOrder = "id"
+	sortIDDesc runSortOrder = "id_desc"
+)
+
+func parseRunSort(raw string) (runSortOrder, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "newest", "when_desc", "created_at_desc", "recent":
+		return sortNewest, nil
+	case "oldest", "when_asc", "created_at_asc":
+		return sortOldest, nil
+	case "id", "id_asc":
+		return sortIDAsc, nil
+	case "id_desc":
+		return sortIDDesc, nil
+	default:
+		return "", zip.Errorf(http.StatusUnprocessableEntity,
+			"sort must be newest, oldest, id, or id_desc")
+	}
+}
+
+func runSortTimestamp(r Run) (time.Time, bool) {
+	if s := strings.TrimSpace(r.When); s != "" {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	if s := strings.TrimSpace(r.Ended); s != "" {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+func runSortTimestampString(r Run) string {
+	if t, ok := runSortTimestamp(r); ok {
+		return t.Format(time.RFC3339Nano)
+	}
+	return ""
+}
+
+// runLess defines the strict total ordering over canonical runs for order.
+func runLess(a, b Run, order runSortOrder) bool {
+	switch order {
+	case sortIDAsc:
+		if a.Project != b.Project {
+			return a.Project < b.Project
+		}
+		return a.ID < b.ID
+	case sortIDDesc:
+		if a.Project != b.Project {
+			return a.Project > b.Project
+		}
+		return a.ID > b.ID
+	case sortOldest:
+		ta, oka := runSortTimestamp(a)
+		tb, okb := runSortTimestamp(b)
+		if oka != okb {
+			return oka
+		}
+		if oka && !ta.Equal(tb) {
+			return ta.Before(tb)
+		}
+		if a.Project != b.Project {
+			return a.Project < b.Project
+		}
+		return a.ID < b.ID
+	default: // sortNewest
+		ta, oka := runSortTimestamp(a)
+		tb, okb := runSortTimestamp(b)
+		if oka != okb {
+			return oka
+		}
+		if oka && !ta.Equal(tb) {
+			return ta.After(tb)
+		}
+		if a.Project != b.Project {
+			return a.Project < b.Project
+		}
+		return a.ID < b.ID
+	}
+}
+
+func sortRuns(rs []Run, order runSortOrder) {
+	sort.Slice(rs, func(i, j int) bool {
+		return runLess(rs[i], rs[j], order)
+	})
+}
+
 // listQuery is a run listing's query, parsed and checked once.
 type listQuery struct {
 	filter     runFilter
 	categories []string
 	metrics    []string
+	sort       runSortOrder
 	summary    bool
 	limit      int
 	after      *cursor
 }
 
-// cursor is where the previous page ended: the last run's project and id, the
-// two keys the listing is ordered by.
+// cursor is where the previous page ended: the last run's sort key, timestamp,
+// project, and id.
 type cursor struct {
 	project, id string
+	sort        runSortOrder
+	ts          string
 }
 
 // query parses a listing's query, refusing a completion outside the closed set,
@@ -56,6 +156,10 @@ func (in runsIn) query() (listQuery, error) {
 	if in.View != "" && in.View != viewSummary {
 		return listQuery{}, zip.Errorf(http.StatusUnprocessableEntity, "view must be summary, or absent for the full record")
 	}
+	order, err := parseRunSort(in.Sort)
+	if err != nil {
+		return listQuery{}, err
+	}
 	q := listQuery{
 		filter: runFilter{
 			Project: in.Project, IDs: items(in.ID), Key: in.Key, Benchmarks: items(in.Benchmark),
@@ -65,6 +169,7 @@ func (in runsIn) query() (listQuery, error) {
 		},
 		categories: items(in.Category),
 		metrics:    items(in.Metric),
+		sort:       order,
 		summary:    in.View == viewSummary,
 	}
 	if in.Limit < 0 || in.Limit > pageMax {
@@ -76,7 +181,7 @@ func (in runsIn) query() (listQuery, error) {
 	}
 	if in.Cursor != "" {
 		c, ok := readCursor(in.Cursor)
-		if !ok {
+		if !ok || (c.sort != "" && c.sort != q.sort) {
 			return listQuery{}, zip.Errorf(http.StatusUnprocessableEntity, "cursor is not one this listing issued")
 		}
 		q.after = &c
@@ -88,6 +193,7 @@ func (in runsIn) query() (listQuery, error) {
 // counted whole, then cut to the page, each run's measures narrowed, in the view
 // asked for.
 func (q listQuery) answer(rs []Run) *zip.Or[runsOut, runsSummary] {
+	sortRuns(rs, q.sort)
 	total, census := len(rs), censusOf(rs)
 	var gaps []Gap
 	if !q.summary {
@@ -111,9 +217,10 @@ func (q listQuery) answer(rs []Run) *zip.Or[runsOut, runsSummary] {
 // reads the rest — empty when nothing is left.
 func (q listQuery) page(rs []Run) ([]Run, string) {
 	if q.after != nil {
+		sentinel := Run{Project: q.after.project, ID: q.after.id, When: q.after.ts}
 		at := len(rs)
 		for i, r := range rs {
-			if r.Project > q.after.project || (r.Project == q.after.project && r.ID > q.after.id) {
+			if runLess(sentinel, r, q.sort) {
 				at = i
 				break
 			}
@@ -124,7 +231,12 @@ func (q listQuery) page(rs []Run) ([]Run, string) {
 		return rs, ""
 	}
 	last := rs[q.limit-1]
-	return rs[:q.limit], writeCursor(cursor{project: last.Project, id: last.ID})
+	return rs[:q.limit], writeCursor(cursor{
+		project: last.Project,
+		id:      last.ID,
+		sort:    q.sort,
+		ts:      runSortTimestampString(last),
+	})
 }
 
 // narrow keeps the measures whose category is one asked for or lies under one,
@@ -178,7 +290,10 @@ func items(v string) []string {
 }
 
 func writeCursor(c cursor) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(c.project + "\x00" + c.id))
+	if c.sort == "" && c.ts == "" {
+		return base64.RawURLEncoding.EncodeToString([]byte(c.project + "\x00" + c.id))
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(c.project + "\x00" + c.id + "\x00" + string(c.sort) + "\x00" + c.ts))
 }
 
 // readCursor parses a cursor writeCursor issued. A run id is never empty, so a
@@ -188,11 +303,30 @@ func readCursor(s string) (cursor, bool) {
 	if err != nil {
 		return cursor{}, false
 	}
-	project, id, ok := strings.Cut(string(b), "\x00")
-	if !ok || id == "" || strings.Contains(id, "\x00") {
+	parts := strings.Split(string(b), "\x00")
+	switch len(parts) {
+	case 2:
+		if parts[1] == "" {
+			return cursor{}, false
+		}
+		return cursor{project: parts[0], id: parts[1]}, true
+	case 4:
+		if parts[1] == "" {
+			return cursor{}, false
+		}
+		ord, err := parseRunSort(parts[2])
+		if err != nil {
+			return cursor{}, false
+		}
+		if parts[3] != "" {
+			if _, err := time.Parse(time.RFC3339Nano, parts[3]); err != nil {
+				return cursor{}, false
+			}
+		}
+		return cursor{project: parts[0], id: parts[1], sort: ord, ts: parts[3]}, true
+	default:
 		return cursor{}, false
 	}
-	return cursor{project: project, id: id}, true
 }
 
 // runsSummary is a run listing in the summary view: what a page draws of each
@@ -240,6 +374,9 @@ type RunSummary struct {
 	AgentModel string `json:"agent_model,omitempty"`
 	// AgentHarness is the agent harness that drove this run, when stated.
 	AgentHarness string `json:"agent_harness,omitempty"`
+	// Scientist is the normalized structured scientist attribution block (harness,
+	// model, model_revision, host), when attributed.
+	Scientist *Scientist `json:"scientist,omitempty"`
 	// MCPClient is the MCP client that submitted this run, when stated.
 	MCPClient string `json:"mcp_client,omitempty"`
 	// ExperimentGroup ties head-to-head agent runs together, when stated.
@@ -302,7 +439,7 @@ func summarize(r Run) RunSummary {
 	return RunSummary{
 		Project: r.Project, ID: r.ID, Benchmark: r.Benchmark, Split: r.Split, System: r.System,
 		Version: r.Version, Baseline: r.Baseline, Study: r.Study,
-		AgentModel: r.AgentModel, AgentHarness: r.AgentHarness, MCPClient: r.MCPClient, ExperimentGroup: r.ExperimentGroup,
+		AgentModel: r.AgentModel, AgentHarness: r.AgentHarness, Scientist: r.Scientist, MCPClient: r.MCPClient, ExperimentGroup: r.ExperimentGroup,
 		Commit:    r.Commit,
 		Questions: r.Questions, Answered: r.Answered, Ended: r.Ended, Completion: r.Completion,
 		Measures: ms, Notes: r.Notes, Revision: r.Revision, Canonical: r.Canonical, Visibility: r.Visibility,

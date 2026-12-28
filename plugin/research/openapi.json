@@ -3249,6 +3249,15 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Sort orders the returned runs: newest (default; aliases when_desc,\ncreated_at_desc, recent) orders newest-first by run timestamp with\ndeterministic (project, id) tie-breaking; oldest (when_asc, created_at_asc)\norders oldest-first; id (id_asc) orders alphabetically by (project, id);\nid_desc orders reverse alphabetically.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -3333,6 +3342,178 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/research.recordBatch"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/research/scientists/heartbeat": {
+      "post": {
+        "operationId": "post_research_scientists_heartbeat",
+        "summary": "Registers or refreshes a live scientist agent's TTL-backed presence record across machines (host, agent_id, canonical harness, canonical model, model_revision, cwd, repo, study_id, active_job_id, task_summary, status).",
+        "description": "Registers or refreshes a live scientist agent's\nTTL-backed presence record across machines (host, agent_id, canonical harness,\ncanonical model, model_revision, cwd, repo, study_id, active_job_id,\ntask_summary, status). Heartbeats default to a 5-minute TTL and are scoped to\nthe caller's validated organization.",
+        "tags": [
+          "research"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "agent_id": "ag-dgx-1",
+                "harness": "antigravity",
+                "host": "dgx",
+                "model": "gemini-neon-high",
+                "status": "running",
+                "study_id": "zen7-qual",
+                "task_summary": "evaluating gpqa holdout"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/research.ScientistHeartbeatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/research.LiveScientist"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/research/scientists/live": {
+      "get": {
+        "operationId": "get_research_scientists_live",
+        "summary": "Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normalized scientist attribution.",
+        "description": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active gpu-jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
+        "tags": [
+          "research"
+        ],
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "description": "Project narrows scientists and recent runs to one project inside the org.\nEmpty returns the whole org.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "description": "Host narrows live scientists to one hostname (case-insensitive).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "harness",
+            "in": "query",
+            "required": false,
+            "description": "Harness narrows live scientists to one canonical harness identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "description": "Model narrows live scientists to one canonical model identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "required": false,
+            "description": "StudyID narrows live scientists, active jobs, and recent runs to one study id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows live scientists to one status (active, running, idle, busy,\nblocked, or offline).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_stale",
+            "in": "query",
+            "required": false,
+            "description": "IncludeStale includes expired or offline scientist heartbeats when true.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "ttl_seconds",
+            "in": "query",
+            "required": false,
+            "description": "TTLSeconds optionally overrides the liveness window in seconds when\nevaluating heartbeat freshness (0 uses each heartbeat's recorded TTL,\ndefaulting to 300 seconds).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "recent_limit",
+            "in": "query",
+            "required": false,
+            "description": "RecentLimit bounds how many recent runs appear in recent_runs (1 to 50;\ndefault 10).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/research.LiveScientistsOut"
                 }
               }
             },
@@ -4379,12 +4560,20 @@
             "description": "ExperimentID links this dispatch to a specific experiment stable id. Optional.",
             "type": "string"
           },
+          "hypothesis_id": {
+            "description": "HypothesisID links this dispatch to a preregistered Science hypothesis id. Optional.",
+            "type": "string"
+          },
           "idempotency_key": {
             "description": "IdempotencyKey makes duplicate submissions return the original job without\ndouble-charging budgets or launching a second scheduler job. Also read from the\nIdempotency-Key HTTP header.",
             "type": "string"
           },
           "kind": {
             "description": "Kind classifies the managed science workload: build, test, train, or bench.",
+            "type": "string"
+          },
+          "lineage_id": {
+            "description": "LineageID links this dispatch to a Zoo model lineage or specimen ancestry id. Optional.",
             "type": "string"
           },
           "ref": {
@@ -4395,6 +4584,10 @@
             "description": "Repo names the target repository slug or clone address for this workload.",
             "type": "string"
           },
+          "species": {
+            "description": "Species identifies the canonical Zoo top-level AI species (e.g. \"zen\", \"kai\", \"satori\"). Optional.",
+            "type": "string"
+          },
           "study_id": {
             "description": "StudyID links this dispatch to a Hanzo Research study record. Optional.",
             "type": "string"
@@ -4403,6 +4596,10 @@
             "description": "TimeoutSeconds caps wall-clock execution time in seconds. Unset defaults to 900;\nvalues above 900 are refused server-side.",
             "format": "int64",
             "type": "integer"
+          },
+          "zoo_family": {
+            "description": "ZooFamily identifies the canonical Zoo model family (e.g. \"zen6\", \"zen7\", \"kai\", \"satori\"). Optional.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -4418,6 +4615,10 @@
             "description": "Deduplicated is true when this response returned an already-recorded dispatch rather\nthan creating or re-launching a new job.",
             "type": "boolean"
           },
+          "hypothesis_id": {
+            "description": "HypothesisID is the preregistered Science hypothesis identifier recorded on this dispatch, when set.",
+            "type": "string"
+          },
           "id": {
             "description": "ID is the durable dispatch job identifier assigned by the server.",
             "type": "string"
@@ -4430,8 +4631,16 @@
             "description": "LedgerReceiptSHA256 is the server-computed SHA-256 hex digest of the canonical Science Ledger receipt.",
             "type": "string"
           },
+          "lineage_id": {
+            "description": "LineageID is the Zoo model lineage identifier recorded on this dispatch, when set.",
+            "type": "string"
+          },
           "scheduler_id": {
             "description": "SchedulerID is the durable identifier issued by the managed scheduler for this job.",
+            "type": "string"
+          },
+          "species": {
+            "description": "Species is the canonical Zoo top-level AI species recorded on this dispatch, when set.",
             "type": "string"
           },
           "status": {
@@ -4442,6 +4651,10 @@
             "description": "TimeoutSeconds is the server-enforced execution timeout cap in seconds.",
             "format": "int64",
             "type": "integer"
+          },
+          "zoo_family": {
+            "description": "ZooFamily is the canonical Zoo model family recorded on this dispatch, when set.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -4778,7 +4991,7 @@
             "type": "string"
           },
           "agent_model": {
-            "description": "AgentModel identifies the AI model that authored or executed this experiment\n(e.g. \"gpt6.3-astra\", \"fable-5.2\", \"zen7\", \"antigravity\"). Persisted and queryable.",
+            "description": "AgentModel identifies the AI model that authored or executed this experiment\n(e.g. \"gpt6.3-astra\", \"fable-5.2\", \"zen7\", \"gemini-neon-high\"). Persisted and queryable.",
             "type": "string"
           },
           "canonical": {
@@ -4867,6 +5080,10 @@
           "revision": {
             "description": "Revision is the producer's declared kind of this version: original,\ncorrected or retracted. Anything else, including empty, is read as\noriginal. A retracted latest version WITHDRAWS the id — it has no canonical\nversion at all — and every earlier version is still retained.",
             "type": "string"
+          },
+          "scientist": {
+            "$ref": "#/components/schemas/research.Scientist",
+            "description": "Scientist carries normalized structured attribution (harness, model,\nmodel_revision, host), kept synchronized with agent_harness/agent_model\nand X-Agent-*/X-Scientist-* request headers on write."
           },
           "seq": {
             "description": "Seq is the server-assigned monotone append clock stamped when this version\nwas recorded. Ignored on ingest; returned on reads so supersession order is\nexternally auditable.",
@@ -5220,6 +5437,206 @@
         },
         "type": "object"
       },
+      "research.LiveFleetWorker": {
+        "properties": {
+          "busy": {
+            "description": "Busy is true when the worker reports a local GPU lock or high utilization.",
+            "type": "boolean"
+          },
+          "busy_reason": {
+            "description": "BusyReason explains why Busy is true, when set.",
+            "type": "string"
+          },
+          "gpus": {
+            "description": "GPUs lists accelerator model names reported by this worker.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "description": "Hostname is the hostname reported by the worker.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the fleet worker identifier (sanitized hostname).",
+            "type": "string"
+          },
+          "last_heartbeat": {
+            "description": "LastHeartbeat is the UTC RFC3339 timestamp of the worker's last fleet heartbeat.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is \"online\" when the worker heartbeated within 90s, else \"offline\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.LiveQueueJob": {
+        "properties": {
+          "experiment_id": {
+            "description": "ExperimentID is the linked experiment id, when set.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the job identifier (workflow activity id or dispatch id).",
+            "type": "string"
+          },
+          "source": {
+            "description": "Source identifies which queue produced this job: \"gpu-jobs\" or \"dispatch\".",
+            "type": "string"
+          },
+          "started_at": {
+            "description": "StartedAt is the UTC RFC3339 timestamp when the job was queued or started.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the active lifecycle state: \"queued\" or \"running\".",
+            "type": "string"
+          },
+          "study_id": {
+            "description": "StudyID is the linked Hanzo Research study id, when set.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the job handler or dispatch kind (e.g. \"research.bench\", \"train\", \"bench\").",
+            "type": "string"
+          },
+          "worker": {
+            "description": "Worker is the hostname or worker id currently claiming this job, if assigned.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.LiveScientist": {
+        "properties": {
+          "active_job_id": {
+            "description": "ActiveJobID is the active gpu-jobs or dispatch job id linked to this scientist.",
+            "type": "string"
+          },
+          "agent_id": {
+            "description": "AgentID uniquely identifies this scientist agent instance on Host.",
+            "type": "string"
+          },
+          "cwd": {
+            "description": "CWD is the agent's current working directory on Host.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "ExpiresAt is the UTC RFC3339 timestamp when this heartbeat expires if not refreshed.",
+            "type": "string"
+          },
+          "filed_by": {
+            "description": "FiledBy is the validated IAM caller that submitted this heartbeat.",
+            "type": "string"
+          },
+          "harness": {
+            "description": "Harness is the canonical lowercase agent harness identifier.",
+            "type": "string"
+          },
+          "host": {
+            "description": "Host is the sanitized machine hostname where this scientist agent runs.",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "LastSeen is the server-stamped UTC RFC3339 timestamp of the last heartbeat.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model is the canonical AI model identifier.",
+            "type": "string"
+          },
+          "model_revision": {
+            "description": "ModelRevision is the specific dated or pinned model revision, when stated.",
+            "type": "string"
+          },
+          "project": {
+            "description": "Project is the project sub-scope under which this heartbeat was recorded.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the git repository slug or remote the scientist is working in.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the scientist's activity state (active, running, idle, busy,\nblocked, or offline).",
+            "type": "string"
+          },
+          "study_id": {
+            "description": "StudyID is the Hanzo Research study id this scientist is advancing.",
+            "type": "string"
+          },
+          "task_summary": {
+            "description": "TaskSummary is a concise summary of what this scientist is doing right now.",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "description": "TTLSeconds is the heartbeat liveness window in seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "research.LiveScientistsOut": {
+        "properties": {
+          "active_jobs": {
+            "description": "ActiveJobs are currently queued or running gpu-jobs and managed dispatch jobs.",
+            "items": {
+              "$ref": "#/components/schemas/research.LiveQueueJob"
+            },
+            "type": "array"
+          },
+          "as_of": {
+            "description": "AsOf is the server UTC RFC3339 timestamp when this snapshot was assembled.",
+            "type": "string"
+          },
+          "default_ttl_seconds": {
+            "description": "DefaultTTLSeconds is the default scientist heartbeat TTL window in seconds (300).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fleet_workers": {
+            "description": "FleetWorkers are the org's linked BYO compute fleet workers.",
+            "items": {
+              "$ref": "#/components/schemas/research.LiveFleetWorker"
+            },
+            "type": "array"
+          },
+          "online_workers": {
+            "description": "OnlineWorkers is the count of FleetWorkers currently online.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recent_runs": {
+            "description": "RecentRuns are the newest canonical runs in the scope with normalized\nscientist attribution.",
+            "items": {
+              "$ref": "#/components/schemas/research.RecentRunBrief"
+            },
+            "type": "array"
+          },
+          "scientists": {
+            "description": "Scientists are the active (within TTL) scientist agents across machines,\nordered by last_seen descending.",
+            "items": {
+              "$ref": "#/components/schemas/research.LiveScientist"
+            },
+            "type": "array"
+          },
+          "total_active_jobs": {
+            "description": "TotalActiveJobs is len(active_jobs).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_scientists": {
+            "description": "TotalScientists is len(scientists).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "research.Measure": {
         "properties": {
           "category": {
@@ -5292,6 +5709,46 @@
             "description": "Value is the number, in whatever unit Metric names.",
             "format": "double",
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "research.MemoryReceiptProof": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the cryptographic signature algorithm (\"ML-DSA-65\").",
+            "type": "string"
+          },
+          "commit_order": {
+            "description": "CommitOrder lists the exact ordered memory_id@commit_hash sequence the run observed.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "description": "Digest is the canonical SHA-256 recall digest over query_hash, ordered hits, timestamp, tenant, and session_id.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error explains why verification failed when Valid is false.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the signer's mldsa65 fingerprint.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID uniquely identifies the verified recall receipt.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID is the agent session bound inside the receipt, if any.",
+            "type": "string"
+          },
+          "valid": {
+            "description": "Valid is true when the canonical digest and ML-DSA-65 signature both verify.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -5656,6 +6113,55 @@
           },
           "sha256": {
             "description": "SHA256 is the receipt's content address. GET /v1/research/artifacts/{sha256}\nreturns its bytes.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.RecentRunBrief": {
+        "properties": {
+          "agent_harness": {
+            "description": "AgentHarness is the normalized canonical agent harness identifier, when attributed.",
+            "type": "string"
+          },
+          "agent_model": {
+            "description": "AgentModel is the normalized canonical AI model identifier, when attributed.",
+            "type": "string"
+          },
+          "benchmark": {
+            "description": "Benchmark is the benchmark task measured by this run.",
+            "type": "string"
+          },
+          "completion": {
+            "description": "Completion is the derived completion state: complete, partial, inconsistent, or unknown.",
+            "type": "string"
+          },
+          "ended": {
+            "description": "Ended is the RFC3339 timestamp when the run stopped.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the canonical run identifier.",
+            "type": "string"
+          },
+          "project": {
+            "description": "Project is the project sub-scope the run belongs to.",
+            "type": "string"
+          },
+          "scientist": {
+            "$ref": "#/components/schemas/research.Scientist",
+            "description": "Scientist is the normalized structured scientist attribution block, when attributed."
+          },
+          "study": {
+            "description": "Study is the study id this run belongs to, when set.",
+            "type": "string"
+          },
+          "system": {
+            "description": "System is the system under test, when stated.",
+            "type": "string"
+          },
+          "when": {
+            "description": "When is the RFC3339 timestamp when the run started.",
             "type": "string"
           }
         },
@@ -6228,7 +6734,7 @@
             "type": "string"
           },
           "agent_model": {
-            "description": "AgentModel identifies the AI model that executed or authored this run\n(e.g. \"gpt6.3-astra\", \"fable-5.2\", \"zen7\", \"antigravity\"). Persisted and\nqueryable via ?agent_model= and grouped in GET /v1/research/correlate.",
+            "description": "AgentModel identifies the AI model that executed or authored this run\n(e.g. \"gpt6.3-astra\", \"fable-5.2\", \"zen7\", \"gemini-neon-high\"). Persisted and\nqueryable via ?agent_model= and grouped in GET /v1/research/correlate.",
             "type": "string"
           },
           "answered": {
@@ -6419,6 +6925,10 @@
             "description": "Revision is this version's declared kind: original, corrected or\nretracted. Anything else, including empty, reads as original. A\nretracted latest version WITHDRAWS the id; every earlier version stays\nretained.",
             "type": "string"
           },
+          "scientist": {
+            "$ref": "#/components/schemas/research.Scientist",
+            "description": "Scientist carries normalized structured attribution (harness, model,\nmodel_revision, host), kept synchronized with agent_harness/agent_model\nand X-Agent-*/X-Scientist-* request headers on write."
+          },
           "split": {
             "description": "Split is which of the benchmark's declared splits the run covered.\nEmpty means the record does not say, and two runs cannot be compared\nacross differing splits.",
             "type": "string"
@@ -6539,6 +7049,10 @@
             "description": "Revision is this version's declared kind: original, corrected or\nretracted.",
             "type": "string"
           },
+          "scientist": {
+            "$ref": "#/components/schemas/research.Scientist",
+            "description": "Scientist is the normalized structured scientist attribution block (harness,\nmodel, model_revision, host), when attributed."
+          },
           "split": {
             "description": "Split is which of the benchmark's splits the run covered. Empty means the\nrecord does not say.",
             "type": "string"
@@ -6558,6 +7072,81 @@
           "visibility": {
             "description": "Visibility is private, org or public.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.Scientist": {
+        "properties": {
+          "harness": {
+            "description": "Harness is the canonical lowercase agent harness identifier (e.g.\n\"antigravity\", \"claude-code\", \"codex\", \"hanzo-dev\", \"gemini-cli\", \"cli\").",
+            "type": "string"
+          },
+          "host": {
+            "description": "Host is the machine hostname where the scientist agent ran (e.g. \"dgx\",\n\"ra\", \"isis\", \"evo\").",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model is the canonical AI model identifier (e.g. \"gemini-neon-high\",\n\"gpt-6\", \"claude-opus-5-5\", \"zen7\").",
+            "type": "string"
+          },
+          "model_revision": {
+            "description": "ModelRevision is the specific dated or pinned model revision when distinct\nfrom Model (e.g. \"gemini-neon-high-202612\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.ScientistHeartbeatIn": {
+        "properties": {
+          "active_job_id": {
+            "description": "ActiveJobID is the active gpu-jobs or dispatch job id currently owned or\nawaited by this scientist.",
+            "type": "string"
+          },
+          "agent_id": {
+            "description": "AgentID uniquely identifies this scientist agent instance on Host (e.g.\nsession id, PID, or worker label). Required.",
+            "type": "string"
+          },
+          "cwd": {
+            "description": "CWD is the agent's current working directory on Host.",
+            "type": "string"
+          },
+          "harness": {
+            "description": "Harness is the agent harness driving execution (e.g. \"antigravity\",\n\"claude-code\", \"codex\", \"hanzo-dev\"). Normalized canonically on write;\nfalls back to X-Agent-Harness header when omitted.",
+            "type": "string"
+          },
+          "host": {
+            "description": "Host is the machine hostname running this scientist agent (e.g. \"dgx\",\n\"ra\", \"isis\", \"evo\"). Falls back to X-Scientist-Host header when omitted;\nrequired.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model is the AI model powering this scientist agent (e.g.\n\"gemini-neon-high\", \"gpt-6\", \"claude-opus-5-5\"). Normalized canonically\non write; falls back to X-Agent-Model header when omitted.",
+            "type": "string"
+          },
+          "model_revision": {
+            "description": "ModelRevision is the specific dated or pinned model revision when distinct\nfrom Model. Falls back to X-Agent-Model-Revision header when omitted.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the git repository slug or remote the scientist is working in.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the scientist's current activity state: active (default),\nrunning, idle, busy, blocked, or offline.",
+            "type": "string"
+          },
+          "study_id": {
+            "description": "StudyID is the Hanzo Research study id this scientist is advancing.",
+            "type": "string"
+          },
+          "task_summary": {
+            "description": "TaskSummary is a concise human-readable summary of what the scientist is\ndoing right now.",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "description": "TTLSeconds optionally overrides the heartbeat liveness window in seconds\n(10 to 3600; default 300).",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -7613,6 +8202,16 @@
               "$ref": "#/components/schemas/research.HypothesisRecord"
             },
             "description": "Hypotheses holds the hypothesis asked about, by id, as the server registered\nit: when, by whom, and the dataset digests fixed with it. Present when\nhypothesis_id was given.",
+            "type": "object"
+          },
+          "memory_provenance": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/research.MemoryReceiptProof"
+              },
+              "type": "array"
+            },
+            "description": "MemoryProvenance holds independent Pure-PQ ML-DSA-65 verification proofs for\nevery memory recall receipt embedded in the requested run receipts.",
             "type": "object"
           },
           "receipts": {

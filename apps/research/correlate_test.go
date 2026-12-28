@@ -94,13 +94,13 @@ func TestCrossAgentProvenanceAndDuplicateRunIDRetry(t *testing.T) {
 			t.Fatalf("r2 retry: %d %v, want recorded=0 canonical=2", code, m)
 		}
 
-		// 6. Add antigravity and zen7 (hanzo-dev) in one batch, both sharing the same task id.
+		// 6. Add antigravity (gemini-neon-high) and zen7 (hanzo-dev) in one batch, both sharing the same task id.
 		r3 := Run{
 			ID:              "head-to-head-swe-01",
 			Benchmark:       "swe_bench_verified",
 			Split:           "test",
-			System:          "antigravity",
-			AgentModel:      "antigravity",
+			System:          "gemini-neon-high",
+			AgentModel:      "gemini-neon-high",
 			AgentHarness:    "antigravity",
 			MCPClient:       "hanzo-mcp@1.1.43",
 			ExperimentGroup: "arena-2026-q4",
@@ -158,7 +158,7 @@ func TestCrossAgentProvenanceAndDuplicateRunIDRetry(t *testing.T) {
 		}
 		groups := corr["groups"].([]any)
 		wantOrder := [][2]string{
-			{"antigravity", "antigravity"},
+			{"gemini-neon-high", "antigravity"},
 			{"fable-5.2", "claude-code"},
 			{"gpt6.3-astra", "codex"},
 			{"zen7", "hanzo-dev"},
@@ -193,7 +193,7 @@ func TestExperimentsProvenanceAndCorrelate(t *testing.T) {
 			{
 				ID: "exp:zap:p50", Kind: "benchmark", Subject: "zap-pq", Task: "rpc_256b",
 				Metric: "speedup_x", Value: 2.33, N: 10000, CostUSD: 0.12, DurationMS: 4200,
-				AgentModel: "antigravity", AgentHarness: "antigravity", MCPClient: "hanzo-mcp@1.1.43",
+				AgentModel: "gemini-neon-high", AgentHarness: "antigravity", MCPClient: "hanzo-mcp@1.1.43",
 				ExperimentGroup: "zap-pq-suite",
 			},
 			{
@@ -209,7 +209,7 @@ func TestExperimentsProvenanceAndCorrelate(t *testing.T) {
 		}
 
 		// Filter GET /v1/research/experiments by agent_model & experiment_group.
-		code, list := do(t, app, http.MethodGet, "/v1/research/experiments?experiment_group=zap-pq-suite&agent_model=antigravity", "hanzo", "infra", nil)
+		code, list := do(t, app, http.MethodGet, "/v1/research/experiments?experiment_group=zap-pq-suite&agent_model=gemini-neon-high", "hanzo", "infra", nil)
 		if code != http.StatusOK || list["total"].(float64) != 1 {
 			t.Fatalf("filtered experiments: %d %v", code, list)
 		}
@@ -220,7 +220,7 @@ func TestExperimentsProvenanceAndCorrelate(t *testing.T) {
 			t.Fatalf("correlate experiments: %d %v", code, corr)
 		}
 		top := corr["groups"].([]any)[0].(map[string]any)
-		if top["agent_model"] != "antigravity" || math.Abs(top["delta_vs_baseline"].(float64)-0.23) > 1e-6 {
+		if top["agent_model"] != "gemini-neon-high" || math.Abs(top["delta_vs_baseline"].(float64)-0.23) > 1e-6 {
 			t.Fatalf("unexpected top experiment group: %v", top)
 		}
 	})

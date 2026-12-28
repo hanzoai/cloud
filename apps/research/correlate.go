@@ -7,7 +7,6 @@ package research
 
 import (
 	"context"
-	"encoding/json"
 	"math"
 	"net/http"
 	"slices"
@@ -29,36 +28,14 @@ type byScientist struct {
 	AgentModel    string `json:"agent_model"`
 	Harness       string `json:"harness"`
 	AgentHarness  string `json:"agent_harness"`
-}
-
-// knownPlainHarnesses maps recognized plain-string agent harness names and
-// aliases stored in Run.By to their canonical lowercase harness identifier.
-// Non-matching plain strings (humans, emails, cron/ci/system jobs) remain
-// unattributed rather than being misclassified as agents.
-var knownPlainHarnesses = map[string]string{
-	"antigravity": "antigravity",
-	"codex":       "codex",
-	"codex-cli":   "codex",
-	"claude-code": "claude-code",
-	"claude_code": "claude-code",
-	"claudecode":  "claude-code",
-	"hanzo-dev":   "hanzo-dev",
-	"hanzo_dev":   "hanzo-dev",
-	"hanzo-code":  "hanzo-dev",
-	"cursor":      "cursor",
-	"aider":       "aider",
-	"opencode":    "opencode",
-	"windsurf":    "windsurf",
-	"gemini-cli":  "gemini-cli",
-	"gemini_cli":  "gemini-cli",
-	"gen":         "gen",
+	Host          string `json:"host"`
 }
 
 // cleanAttribution trims whitespace and treats sentinel placeholders
 // ("unknown", "unattributed") as absent so fallback attribution can resolve.
 func cleanAttribution(s string) string {
 	s = strings.TrimSpace(s)
-	if s == "" || strings.EqualFold(s, "unknown") || strings.EqualFold(s, "unattributed") {
+	if isAttributionSentinel(s) {
 		return ""
 	}
 	return s
@@ -73,81 +50,63 @@ func firstAttribution(vals ...string) string {
 	return ""
 }
 
-func normalizeKnownHarness(s string) string {
-	s = cleanAttribution(s)
-	if s == "" {
-		return ""
-	}
-	if canonical, ok := knownPlainHarnesses[strings.ToLower(s)]; ok {
-		return canonical
-	}
-	return s
-}
-
-// parseByAttribution extracts fallback (agent_model, agent_harness) attribution
-// from a Run.By value. JSON objects (e.g. scientist/v1 envelopes) are parsed for
-// model/model_revision/agent_model and harness/agent_harness/agent_id. Known
-// plain-string harness values (and safe "<harness>/<model>", "<model>/<harness>",
-// or "<harness>@<version>" forms) are normalized; empty, malformed, human, and
-// system values return ("", "").
-func parseByAttribution(by string) (model, harness string) {
-	raw := strings.TrimSpace(by)
-	if raw == "" {
-		return "", ""
-	}
-	if strings.HasPrefix(raw, "{") {
-		var doc byScientist
-		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-			return "", ""
-		}
-		return firstAttribution(doc.Model, doc.ModelRevision, doc.AgentModel),
-			normalizeKnownHarness(firstAttribution(doc.Harness, doc.AgentHarness, doc.AgentID))
-	}
-	if strings.ContainsAny(raw, " \t\r\n[]{}\"'") {
-		return "", ""
-	}
-	if canonical, ok := knownPlainHarnesses[strings.ToLower(raw)]; ok {
-		return "", canonical
-	}
-	if left, _, ok := strings.Cut(raw, "@"); ok {
-		if canonical, ok := knownPlainHarnesses[strings.ToLower(left)]; ok {
-			return "", canonical
-		}
-		return "", ""
-	}
-	if left, right, ok := strings.Cut(raw, "/"); ok && !strings.Contains(right, "/") {
-		if canonical, ok := knownPlainHarnesses[strings.ToLower(left)]; ok {
-			return cleanAttribution(right), canonical
-		}
-		if canonical, ok := knownPlainHarnesses[strings.ToLower(right)]; ok {
-			return cleanAttribution(left), canonical
-		}
-	}
-	return "", ""
-}
-
-// resolveAgentAttribution returns the effective (agent_model, agent_harness)
-// for correlation. Explicit non-empty values (other than "unknown"/"unattributed")
-// take precedence; missing fields independently fall back to Run.By.
+// resolveAgentAttribution returns the effective canonical (agent_model, agent_harness)
+// for correlation. Explicit non-empty values take precedence over Run.By; aliases
+// are collapsed, bogus agent_model == agent_harness placeholders are demoted, and
+// raw CLI command strings in agent_harness are bucketed to "cli".
 func resolveAgentAttribution(explicitModel, explicitHarness, by string) (string, string) {
-	model := cleanAttribution(explicitModel)
-	harness := cleanAttribution(explicitHarness)
-	if model != "" && harness != "" {
-		return model, harness
-	}
-	byModel, byHarness := parseByAttribution(by)
-	if model == "" {
-		model = byModel
-	}
-	if harness == "" {
-		harness = byHarness
-	}
-	return model, harness
+	norm := normalizeScientistAttribution(scientistInput{
+		AgentModel:   explicitModel,
+		AgentHarness: explicitHarness,
+		By:           by,
+	})
+	return norm.Model, norm.Harness
 }
 
-func matchesAnyFold(want []string, got string) bool {
+func matchesNormalizedModel(want []string, explicitModel string, sci *Scientist, by string) bool {
+	norm := normalizeScientistAttribution(scientistInput{
+		AgentModel: explicitModel,
+		Scientist:  sci,
+		By:         by,
+	})
+	got := norm.Model
+	if got == "" {
+		got = "unattributed"
+	}
 	for _, w := range want {
-		if strings.EqualFold(w, got) {
+		nw, _ := normalizeAgentModel(w)
+		if nw == "" {
+			if strings.EqualFold(strings.TrimSpace(w), "unattributed") && got == "unattributed" {
+				return true
+			}
+			continue
+		}
+		if strings.EqualFold(nw, got) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesNormalizedHarness(want []string, explicitHarness string, sci *Scientist, by string) bool {
+	norm := normalizeScientistAttribution(scientistInput{
+		AgentHarness: explicitHarness,
+		Scientist:    sci,
+		By:           by,
+	})
+	got := norm.Harness
+	if got == "" {
+		got = "unattributed"
+	}
+	for _, w := range want {
+		nh, _ := normalizeAgentHarness(w)
+		if nh == "" {
+			if strings.EqualFold(strings.TrimSpace(w), "unattributed") && got == "unattributed" {
+				return true
+			}
+			continue
+		}
+		if strings.EqualFold(nh, got) {
 			return true
 		}
 	}
@@ -157,7 +116,11 @@ func matchesAnyFold(want []string, got string) bool {
 // agentIdentityKey returns the normalized (agent_model, agent_harness) identity
 // of a run or experiment. Both empty means legacy/unattributed provenance.
 func agentIdentityKey(model, harness string) (string, string) {
-	return strings.TrimSpace(model), strings.TrimSpace(harness)
+	norm := normalizeScientistAttribution(scientistInput{
+		AgentModel:   model,
+		AgentHarness: harness,
+	})
+	return norm.Model, norm.Harness
 }
 
 func sameAgentIdentity(m1, h1, m2, h2 string) bool {
@@ -608,19 +571,17 @@ func (o ops) correlateAgents(ctx context.Context, in *correlateIn) (*correlateOu
 			if len(wantVisibilities) > 0 && !slices.Contains(wantVisibilities, vis) {
 				continue
 			}
-			effModel, effHarness := resolveAgentAttribution(r.AgentModel, r.AgentHarness, r.By)
-			matchModel := effModel
-			if matchModel == "" {
-				matchModel = "unattributed"
-			}
-			matchHarness := effHarness
-			if matchHarness == "" {
-				matchHarness = "unattributed"
-			}
-			if len(wantModels) > 0 && !matchesAnyFold(wantModels, matchModel) {
+			effNorm := normalizeScientistAttribution(scientistInput{
+				AgentModel:   r.AgentModel,
+				AgentHarness: r.AgentHarness,
+				Scientist:    r.Scientist,
+				By:           r.By,
+			})
+			effModel, effHarness := effNorm.Model, effNorm.Harness
+			if len(wantModels) > 0 && !matchesNormalizedModel(wantModels, effModel, nil, "") {
 				continue
 			}
-			if len(wantHarnesses) > 0 && !matchesAnyFold(wantHarnesses, matchHarness) {
+			if len(wantHarnesses) > 0 && !matchesNormalizedHarness(wantHarnesses, effHarness, nil, "") {
 				continue
 			}
 			s := corrSample{
@@ -696,19 +657,16 @@ func (o ops) correlateAgents(ctx context.Context, in *correlateIn) (*correlateOu
 					continue
 				}
 			}
-			effModel, effHarness := resolveAgentAttribution(e.AgentModel, e.AgentHarness, "")
-			matchModel := effModel
-			if matchModel == "" {
-				matchModel = "unattributed"
-			}
-			matchHarness := effHarness
-			if matchHarness == "" {
-				matchHarness = "unattributed"
-			}
-			if len(wantModels) > 0 && !matchesAnyFold(wantModels, matchModel) {
+			effNorm := normalizeScientistAttribution(scientistInput{
+				AgentModel:   e.AgentModel,
+				AgentHarness: e.AgentHarness,
+				Scientist:    e.Scientist,
+			})
+			effModel, effHarness := effNorm.Model, effNorm.Harness
+			if len(wantModels) > 0 && !matchesNormalizedModel(wantModels, effModel, nil, "") {
 				continue
 			}
-			if len(wantHarnesses) > 0 && !matchesAnyFold(wantHarnesses, matchHarness) {
+			if len(wantHarnesses) > 0 && !matchesNormalizedHarness(wantHarnesses, effHarness, nil, "") {
 				continue
 			}
 			comp := completionComplete
@@ -857,8 +815,14 @@ func (o ops) correlateAgents(ctx context.Context, in *correlateIn) (*correlateOu
 
 	groups := make([]AgentCorrelationGroup, 0, len(accums))
 	baselineIdx := -1
-	wantBaseModel := strings.TrimSpace(in.BaselineModel)
-	wantBaseHarness := strings.TrimSpace(in.BaselineHarness)
+	wantBaseModel, _ := normalizeAgentModel(in.BaselineModel)
+	if wantBaseModel == "" && strings.EqualFold(strings.TrimSpace(in.BaselineModel), "unattributed") {
+		wantBaseModel = "unattributed"
+	}
+	wantBaseHarness, _ := normalizeAgentHarness(in.BaselineHarness)
+	if wantBaseHarness == "" && strings.EqualFold(strings.TrimSpace(in.BaselineHarness), "unattributed") {
+		wantBaseHarness = "unattributed"
+	}
 
 	sortedKeys := func(m map[string]bool) []string {
 		if len(m) == 0 {

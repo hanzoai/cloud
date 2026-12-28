@@ -142,11 +142,15 @@ type Experiment struct {
 	// Included in ContentHash only when non-empty so pre-existing untagged hashes never move.
 	Tags []string `json:"tags,omitempty"`
 	// AgentModel identifies the AI model that authored or executed this experiment
-	// (e.g. "gpt6.3-astra", "fable-5.2", "zen7", "antigravity"). Persisted and queryable.
+	// (e.g. "gpt6.3-astra", "fable-5.2", "zen7", "gemini-neon-high"). Persisted and queryable.
 	AgentModel string `json:"agent_model,omitempty"`
 	// AgentHarness identifies the agent harness or runtime that drove execution
 	// (e.g. "antigravity", "claude-code", "codex", "hanzo-dev", "gen"). Persisted and queryable.
 	AgentHarness string `json:"agent_harness,omitempty"`
+	// Scientist carries normalized structured attribution (harness, model,
+	// model_revision, host), kept synchronized with agent_harness/agent_model
+	// and X-Agent-*/X-Scientist-* request headers on write.
+	Scientist *Scientist `json:"scientist,omitempty"`
 	// MCPClient identifies the MCP client that submitted this experiment (e.g. "hanzo-mcp@1.1.43",
 	// "antigravity@1.0"), confirming native Hanzo MCP execution provenance.
 	MCPClient string `json:"mcp_client,omitempty"`
@@ -469,6 +473,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	promotionRoutes(app, o)
 	receiptRoutes(app, o)
 	dispatchRoutes(app, o)
+	scientistRoutes(app, o)
 	// UNTYPED, and it has to be: this route streams the artifact's raw BYTES with the
 	// artifact's own Content-Type (image/png for a snapshot, application/octet-stream
 	// otherwise). A typed op answers application/json from a Go value — it has no
@@ -626,6 +631,7 @@ func (o ops) postExperiments(ctx context.Context, in *IngestRequest) (*ingestOut
 				return nil, zip.Errorf(http.StatusUnprocessableEntity, "%s", err.Error())
 			}
 		}
+		applyExperimentScientist(ctx, e)
 	}
 	for i := range in.Attempts {
 		a := &in.Attempts[i]
