@@ -439,26 +439,6 @@ func buildMemoryBanks(research ResearchData, models []ZooModel, publicOnly bool)
 	return banks
 }
 
-// ── On-chain PoAI anchor derivation ──────────────────────────────────────────
-
-func buildPoAIAnchors(research ResearchData) []PoAIAnchor {
-	out := []PoAIAnchor{}
-	for _, a := range research.Artifacts {
-		low := strings.ToLower(a.Kind + " " + a.ArtifactID + " " + a.Ref)
-		if !containsAny(low, "poai", "anchor", "chain", "receipt", "merkle") {
-			continue
-		}
-		out = append(out, PoAIAnchor{
-			ID:           a.ArtifactID,
-			Kind:         a.Kind,
-			ArtifactSHA:  a.SHA256,
-			ChainID:      zooChainID,
-			AnchorStatus: "recorded",
-		})
-	}
-	return out
-}
-
 // ── Utility helpers ──────────────────────────────────────────────────────────
 
 func countDiscoveries(research ResearchData) (confirmed, falsifications int) {

@@ -708,11 +708,13 @@ func (o ops) federated(ctx context.Context, in *ScopeIn) (*FederatedOut, error) 
 }
 
 // chain returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL
-// cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+// cached, graceful degradation on timeout), the newest Proof-of-AI claims the
+// Hanzo chain settled, and ZIP links.
 func (o ops) chain(ctx context.Context, _ *noIn) (*ChainOut, error) {
 	snap, err := o.loadChain(ctx)
-	res, _ := o.loadResearch(ctx, defaultPublicOrg(), false)
-
+	if snap.Anchors == nil {
+		snap.Anchors = []PoAIAnchor{}
+	}
 	out := &ChainOut{
 		Status:       "live",
 		Cached:       snap.Cached,
@@ -720,7 +722,7 @@ func (o ops) chain(ctx context.Context, _ *noIn) (*ChainOut, error) {
 		HanzoMainnet: snap.HanzoMainnet,
 		QChain:       snap.QChain,
 		Quasar:       snap.Quasar,
-		PoAIAnchors:  buildPoAIAnchors(res),
+		PoAIAnchors:  snap.Anchors,
 		Governance:   liveGovernanceLinks(),
 	}
 	if !snap.FetchedAt.IsZero() {

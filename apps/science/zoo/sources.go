@@ -20,6 +20,7 @@ import (
 
 const (
 	defaultChainStateURL = "https://api.hanzo.network/v1/cloud/state"
+	defaultChainRPCURL   = "https://api.hanzo.network/v1/chain/hanzo/rpc"
 	defaultChainTTL      = 15 * time.Second
 	defaultHTTPTimeout   = 2500 * time.Millisecond
 	maxChainStateBytes   = 2 << 20
@@ -44,6 +45,7 @@ type ChainSnapshot struct {
 	HanzoMainnet *ChainNetworkState
 	QChain       *QChainState
 	Quasar       *QuasarState
+	Anchors      []PoAIAnchor
 	FetchedAt    time.Time
 	Cached       bool
 }
@@ -295,6 +297,7 @@ func fetchModelsHTTP(ctx context.Context, hc *http.Client, url string) ([]Catalo
 // cache and zero background goroutines.
 type cachedChainSource struct {
 	url        string
+	rpc        string
 	ttl        time.Duration
 	httpClient *http.Client
 	now        func() time.Time
@@ -312,6 +315,7 @@ func newDefaultChainSource() *cachedChainSource {
 	}
 	return &cachedChainSource{
 		url:        u,
+		rpc:        defaultChainRPCURL,
 		ttl:        defaultChainTTL,
 		httpClient: &http.Client{Timeout: defaultHTTPTimeout},
 		now:        time.Now,
@@ -337,7 +341,7 @@ func (c *cachedChainSource) State(ctx context.Context) (ChainSnapshot, error) {
 			stale.Cached = true
 			return stale, err
 		}
-		return ChainSnapshot{}, err
+		return snap, err
 	}
 	c.mu.Lock()
 	c.cached = snap
@@ -456,7 +460,10 @@ func (c *cachedChainSource) fetch(ctx context.Context) (ChainSnapshot, error) {
 			}
 		}
 	}
-	return snap, nil
+	if snap.HanzoMainnet != nil {
+		snap.Anchors, err = c.anchors(ctx, snap.HanzoMainnet)
+	}
+	return snap, err
 }
 
 func isNoPeerErr(err error) bool {

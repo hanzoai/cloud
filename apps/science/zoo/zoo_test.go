@@ -689,6 +689,40 @@ func TestRunsPaginationAndCommonsEndpoints(t *testing.T) {
 	}
 }
 
+// creditedLogs is a reply of the live chain: one settled claim, one log of
+// another event and one the chain withdrew.
+const creditedLogs = `{"jsonrpc":"2.0","id":1,"result":[
+	{"topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"],"data":"0x","blockNumber":"0x2","transactionHash":"0x01"},
+	{"topics":["0x4d241bc0db1312c4f937e5b022747d731bb51e48d47cff8adb0cdc38d0291e9b","0x02","0x03","0x04"],"data":"0x","blockNumber":"0x2","transactionHash":"0x02","removed":true},
+	{"topics":["0x4d241bc0db1312c4f937e5b022747d731bb51e48d47cff8adb0cdc38d0291e9b","0x166f485bc1cade4b2e0f5ce4f5a1d672e0688fc79b99888eaa656120eb11f0ea","0x000000000000000000000000f20a4a55c634f793cb69173768dd948b15a65915","0x000000000000000000000000f20a4a55c634f793cb69173768dd948b15a65915"],"data":"0x00000000000000000000000000000000000000000000000009b6e64a8ec600000000000000000000000000000000000000000000000000000429d069189e0000","blockNumber":"0x3","blockTimestamp":"0x6b31b7ba","transactionHash":"0x7d2cf5d9ce833dd6876f14bdc0a4019ea08f6ce9d72a604051aefaa845bedaf7"}
+]}`
+
+// A chain whose logs cannot be read still reports its heights, says it is
+// degraded, and names no anchors.
+func TestChainWithoutLogsIsDegraded(t *testing.T) {
+	state := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"committee":{"chains":[{"key":"hanzo/mainnet","chainId":36963,"height":3}]}}`))
+	}))
+	defer state.Close()
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"error":{"code":-32603,"message":"no"}}`))
+	}))
+	defer rpc.Close()
+	app := mountTestApp(t, Options{
+		Research: stubResearch{data: fixtureResearch()},
+		Models:   stubModels{rows: fixtureCatalog()},
+		Chain:    &cachedChainSource{url: state.URL, rpc: rpc.URL, httpClient: state.Client(), now: time.Now},
+	})
+	st, body := doGET(t, app, "/v1/zoo/chain")
+	var out ChainOut
+	if err := json.Unmarshal(body, &out); err != nil || st != http.StatusOK {
+		t.Fatalf("chain = %d %s: %v", st, body, err)
+	}
+	if out.Status != "degraded" || out.HanzoMainnet == nil || out.HanzoMainnet.Height != 3 || out.PoAIAnchors == nil || len(out.PoAIAnchors) != 0 {
+		t.Fatalf("unexpected chain: %s", body)
+	}
+}
+
 func TestChainTTLCacheAndResilientDegradation(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -704,9 +738,18 @@ func TestChainTTLCacheAndResilientDegradation(t *testing.T) {
 		}`))
 	}))
 	defer srv.Close()
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"fromBlock":"0x20a"`) {
+			t.Errorf("logs asked from the wrong block: %s", body)
+		}
+		_, _ = w.Write([]byte(creditedLogs))
+	}))
+	defer rpc.Close()
 
 	cs := &cachedChainSource{
 		url:        srv.URL,
+		rpc:        rpc.URL,
 		ttl:        15 * time.Second,
 		httpClient: srv.Client(),
 		now:        time.Now,
@@ -732,8 +775,19 @@ func TestChainTTLCacheAndResilientDegradation(t *testing.T) {
 	if c1.Quasar == nil || c1.Quasar.KV == nil || c1.Quasar.SQL == nil || !c1.Quasar.HasQuorum {
 		t.Fatalf("missing quasar HA fields: %+v", c1.Quasar)
 	}
-	if len(c1.PoAIAnchors) != 1 || c1.PoAIAnchors[0].ArtifactSHA != "deadbeef01" {
-		t.Fatalf("unexpected PoAI anchors: %+v", c1.PoAIAnchors)
+	want := PoAIAnchor{
+		Claim:       "0x166f485bc1cade4b2e0f5ce4f5a1d672e0688fc79b99888eaa656120eb11f0ea",
+		ChainID:     36963,
+		Block:       3,
+		Tx:          "0x7d2cf5d9ce833dd6876f14bdc0a4019ea08f6ce9d72a604051aefaa845bedaf7",
+		User:        "0xf20a4a55c634f793cb69173768dd948b15a65915",
+		Provider:    "0xf20a4a55c634f793cb69173768dd948b15a65915",
+		UserWei:     "700000000000000000",
+		ProviderWei: "300000000000000000",
+		SettledAt:   "2026-12-28T01:13:30Z",
+	}
+	if len(c1.PoAIAnchors) != 1 || c1.PoAIAnchors[0] != want {
+		t.Fatalf("anchors = %+v, want the one settled claim", c1.PoAIAnchors)
 	}
 
 	// 2nd call hits 15s TTL cache

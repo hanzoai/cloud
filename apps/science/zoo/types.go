@@ -516,15 +516,18 @@ type QuasarState struct {
 	SQL                   *QuasarServiceLease `json:"sql,omitempty"`
 }
 
-// PoAIAnchor records an on-chain Proof-of-AI or research artifact anchor receipt.
+// PoAIAnchor is one Proof-of-AI claim the Hanzo chain settled, read from the
+// Credited log of its mint. Anyone can check it against the chain by Tx.
 type PoAIAnchor struct {
-	ID            string `json:"id"`
-	Kind          string `json:"kind"`
-	ArtifactSHA   string `json:"artifact_sha256"`
-	Study         string `json:"study,omitempty"`
-	ChainID       int64  `json:"chain_id"`
-	AnchorStatus  string `json:"anchor_status"`
-	RecordedAt    string `json:"recorded_at,omitempty"`
+	Claim       string `json:"claim"`
+	ChainID     int64  `json:"chain_id"`
+	Block       uint64 `json:"block"`
+	Tx          string `json:"tx"`
+	User        string `json:"user"`
+	Provider    string `json:"provider"`
+	UserWei     string `json:"user_wei"`
+	ProviderWei string `json:"provider_wei"`
+	SettledAt   string `json:"settled_at,omitempty"`
 }
 
 // ZooGovernanceContract binds a live on-chain DAO Safe, NetworkParamsV1, and

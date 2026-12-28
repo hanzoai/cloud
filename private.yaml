@@ -83464,20 +83464,25 @@ components:
       type: object
     science.PoAIAnchor:
       properties:
-        anchor_status:
-          type: string
-        artifact_sha256:
-          type: string
+        block:
+          format: uint64
+          type: integer
         chain_id:
           format: int64
           type: integer
-        id:
+        claim:
           type: string
-        kind:
+        provider:
           type: string
-        recorded_at:
+        provider_wei:
           type: string
-        study:
+        settled_at:
+          type: string
+        tx:
+          type: string
+        user:
+          type: string
+        user_wei:
           type: string
       type: object
     science.PoAIReceipt:
