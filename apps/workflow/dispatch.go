@@ -19,7 +19,7 @@ import (
 
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/client"
-	devicespeer "hanzo.ai/cloud/client/devices"
+	computepeer "hanzo.ai/cloud/client/compute"
 	iampeer "hanzo.ai/cloud/client/iam"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
@@ -213,7 +213,7 @@ func callerPlane(ctx context.Context) who {
 var hostsOf = func(ctx context.Context, org, user, id, subject string) ([]client.HostDevice, error) {
 	ctx, cancel := context.WithTimeout(cloud.For(ctx, org), registryWithin)
 	defer cancel()
-	out, err := devicespeer.DevicesHosts(zip.WithCaller(ctx, zip.Caller{Org: org, User: user}),
+	out, err := computepeer.DevicesHosts(zip.WithCaller(ctx, zip.Caller{Org: org, User: user}),
 		&client.HostIn{ID: id, Subject: subject})
 	if err != nil {
 		return nil, err

@@ -61,9 +61,10 @@ test:
     run: |
       set -euo pipefail
       GOWORK=off go run ./plugin/gen-app-cmds
-      stale=$(git status --porcelain -- 'plugin/*/main.go')
+      GOWORK=off go run ./client/gen
+      stale=$(git status --porcelain -- 'plugin/*/main.go' client)
       if [ -n "$stale" ]; then
-        echo "::error::a manifest app has no plugin/<app> (or one is stale) — run 'make generate' and commit."
+        echo "::error::a manifest app has no plugin/<app>, or a plugin or peer client is stale — run 'make generate' and commit."
         echo "$stale"
         exit 1
       fi

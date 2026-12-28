@@ -7,7 +7,7 @@ import (
 
 	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/client"
-	emailpeer "hanzo.ai/cloud/client/email"
+	notifypeer "hanzo.ai/cloud/client/notify"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -18,7 +18,7 @@ import (
 //
 // Org tenancy comes strictly from rc.Org (validated principal) — never from
 // step input. Package var emailSend is overridden only in unit tests.
-var emailSend = emailpeer.EmailSend
+var emailSend = notifypeer.EmailSend
 
 func init() {
 	provider.RegisterActions("email", "Hanzo Email", map[string]*provider.Action{

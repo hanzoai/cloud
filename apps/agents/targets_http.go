@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	devicespeer "hanzo.ai/cloud/client/devices"
+	computepeer "hanzo.ai/cloud/client/compute"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
@@ -70,7 +70,7 @@ const ownsWithin = 5 * time.Second
 var ownsDevice = func(ctx context.Context, org, subject, id string) error {
 	ctx, cancel := context.WithTimeout(cloud.For(ctx, org), ownsWithin)
 	defer cancel()
-	out, err := devicespeer.DevicesOwns(zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}),
+	out, err := computepeer.DevicesOwns(zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}),
 		&client.SourceOwnsIn{ID: id, Subject: subject})
 	if err != nil {
 		return zip.Errorf(http.StatusServiceUnavailable, "device registry: %v", err)

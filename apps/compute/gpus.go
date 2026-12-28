@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	devicespeer "hanzo.ai/cloud/client/devices"
+	computepeer "hanzo.ai/cloud/client/compute"
 	"hanzo.ai/cloud/samples"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
@@ -205,7 +205,7 @@ type gpuRef struct {
 // caller. A device the org does not hold is a refusal and a registry that cannot answer
 // is an error, never a job or a reservation that skips the check. A test replaces it.
 var deviceOf = func(ctx context.Context, org, id string) (client.HostDevice, error) {
-	out, err := devicespeer.DevicesHosts(asCaller(ctx, org), &client.HostIn{ID: id})
+	out, err := computepeer.DevicesHosts(asCaller(ctx, org), &client.HostIn{ID: id})
 	if err != nil {
 		return client.HostDevice{}, zip.Errorf(http.StatusServiceUnavailable, "device registry: %v", err)
 	}
@@ -219,7 +219,7 @@ var deviceOf = func(ctx context.Context, org, id string) (client.HostDevice, err
 // device registry over the internal ZAP plane. Fail-soft on /v1/gpus inventory
 // reads. A test replaces it.
 var orgDevices = func(ctx context.Context, org string) ([]client.HostDevice, error) {
-	out, err := devicespeer.DevicesHosts(asCaller(ctx, org), &client.HostIn{All: true})
+	out, err := computepeer.DevicesHosts(asCaller(ctx, org), &client.HostIn{All: true})
 	if err != nil {
 		return nil, err
 	}

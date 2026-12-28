@@ -34,7 +34,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	devicespeer "hanzo.ai/cloud/client/devices"
+	computepeer "hanzo.ai/cloud/client/compute"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/principal"
@@ -89,7 +89,7 @@ func init() {
 var lookupDeviceOwner = defaultLookupDeviceOwner
 
 func defaultLookupDeviceOwner(ctx context.Context, org, subject, deviceID string) (owned bool, pubKey string, err error) {
-	out, err := devicespeer.DevicesOwns(
+	out, err := computepeer.DevicesOwns(
 		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}),
 		&client.SourceOwnsIn{ID: deviceID, Subject: subject},
 	)

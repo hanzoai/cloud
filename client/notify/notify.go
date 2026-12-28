@@ -20,7 +20,15 @@ const App = "notify"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.EmailSend,
 	client.NotifySend,
+}
+
+// EmailSend send one commercial email for an org through its provider.
+//
+// Calls client.EmailSend on notify over the peer plane.
+func EmailSend(ctx context.Context, in *client.EmailLetter) (*client.EmailPosted, error) {
+	return plane.Call[client.EmailLetter, client.EmailPosted](ctx, App, client.EmailSend, in)
 }
 
 // NotifySend deliver one message on the org's configured provider.

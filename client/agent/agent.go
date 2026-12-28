@@ -20,15 +20,46 @@ const App = "agent"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.AgentsCodingPublish,
+	client.AgentsCodingStart,
+	client.AgentsCodingSteer,
 	client.AgentsLineage,
 	client.AgentsQuestionAnswer,
+	client.AgentsResolveTarget,
 	client.AgentsRoster,
+	client.AgentsRouteRun,
 	client.AgentsRunOnBehalf,
+	client.AgentsSessionClose,
 	client.AgentsSessionControl,
+	client.AgentsSessionEvent,
+	client.AgentsSessionOpen,
+	client.AgentsSessionTag,
 	client.AgentsSessionsCount,
 	client.AgentsSessionsStop,
+	client.AgentsTargetGate,
 	client.AgentsTurnEvents,
 	client.AgentsTurnStart,
+}
+
+// AgentsCodingPublish build one of the caller's projects from its repository in a sandbox and publish it.
+//
+// Calls client.AgentsCodingPublish on agent over the peer plane.
+func AgentsCodingPublish(ctx context.Context, in *client.PublishIn) (*client.Publishing, error) {
+	return plane.Call[client.PublishIn, client.Publishing](ctx, App, client.AgentsCodingPublish, in)
+}
+
+// AgentsCodingStart start one coding run as the caller.
+//
+// Calls client.AgentsCodingStart on agent over the peer plane.
+func AgentsCodingStart(ctx context.Context, in *client.CodingStartIn) (*client.CodingStarted, error) {
+	return plane.Call[client.CodingStartIn, client.CodingStarted](ctx, App, client.AgentsCodingStart, in)
+}
+
+// AgentsCodingSteer give a coding run a new instruction, or continue a paused one, as its person.
+//
+// Calls client.AgentsCodingSteer on agent over the peer plane.
+func AgentsCodingSteer(ctx context.Context, in *client.CodingSteerIn) (*client.CodingAck, error) {
+	return plane.Call[client.CodingSteerIn, client.CodingAck](ctx, App, client.AgentsCodingSteer, in)
 }
 
 // AgentsLineage one of the caller's agents and the agents that spawned it.
@@ -45,11 +76,25 @@ func AgentsQuestionAnswer(ctx context.Context, in *client.AnswerIn) (*client.Ans
 	return plane.Call[client.AnswerIn, client.Answered](ctx, App, client.AgentsQuestionAnswer, in)
 }
 
+// AgentsResolveTarget resolve an `on <machine>` reference to one of the org's targets.
+//
+// Calls client.AgentsResolveTarget on agent over the peer plane.
+func AgentsResolveTarget(ctx context.Context, in *client.TargetRefIn) (*client.TargetRef, error) {
+	return plane.Call[client.TargetRefIn, client.TargetRef](ctx, App, client.AgentsResolveTarget, in)
+}
+
 // AgentsRoster the agents of the caller's org, as a membership projection reads them.
 //
 // Calls client.AgentsRoster on agent over the peer plane.
 func AgentsRoster(ctx context.Context, in *client.RosterIn) (*client.AgentRoster, error) {
 	return plane.Call[client.RosterIn, client.AgentRoster](ctx, App, client.AgentsRoster, in)
+}
+
+// AgentsRouteRun enqueue a routed coding run on the durable engine.
+//
+// Calls client.AgentsRouteRun on agent over the peer plane.
+func AgentsRouteRun(ctx context.Context, in *client.RouteRunIn) (*client.CodingAck, error) {
+	return plane.Call[client.RouteRunIn, client.CodingAck](ctx, App, client.AgentsRouteRun, in)
 }
 
 // AgentsRunOnBehalf run one agent turn as a linked user, for a chat bridge in another process.
@@ -59,11 +104,39 @@ func AgentsRunOnBehalf(ctx context.Context, in *client.RunOnBehalfIn) (*client.R
 	return plane.Call[client.RunOnBehalfIn, client.RunOnBehalfOut](ctx, App, client.AgentsRunOnBehalf, in)
 }
 
+// AgentsSessionClose transition a live session to its terminal status.
+//
+// Calls client.AgentsSessionClose on agent over the peer plane.
+func AgentsSessionClose(ctx context.Context, in *client.SessionCloseIn) (*client.CodingAck, error) {
+	return plane.Call[client.SessionCloseIn, client.CodingAck](ctx, App, client.AgentsSessionClose, in)
+}
+
 // AgentsSessionControl stop, pause, resume or say something to one session, as the person it belongs to.
 //
 // Calls client.AgentsSessionControl on agent over the peer plane.
 func AgentsSessionControl(ctx context.Context, in *client.SessionControlIn) (*client.SessionControlled, error) {
 	return plane.Call[client.SessionControlIn, client.SessionControlled](ctx, App, client.AgentsSessionControl, in)
+}
+
+// AgentsSessionEvent append one event to a live session.
+//
+// Calls client.AgentsSessionEvent on agent over the peer plane.
+func AgentsSessionEvent(ctx context.Context, in *client.SessionEventIn) (*client.CodingAck, error) {
+	return plane.Call[client.SessionEventIn, client.CodingAck](ctx, App, client.AgentsSessionEvent, in)
+}
+
+// AgentsSessionOpen open the live session a coding run streams into.
+//
+// Calls client.AgentsSessionOpen on agent over the peer plane.
+func AgentsSessionOpen(ctx context.Context, in *client.SessionOpenIn) (*client.SessionOpened, error) {
+	return plane.Call[client.SessionOpenIn, client.SessionOpened](ctx, App, client.AgentsSessionOpen, in)
+}
+
+// AgentsSessionTag record what run a live session is the view of.
+//
+// Calls client.AgentsSessionTag on agent over the peer plane.
+func AgentsSessionTag(ctx context.Context, in *client.SessionTagIn) (*client.CodingAck, error) {
+	return plane.Call[client.SessionTagIn, client.CodingAck](ctx, App, client.AgentsSessionTag, in)
 }
 
 // AgentsSessionsCount count the live sessions a match selects.
@@ -78,6 +151,13 @@ func AgentsSessionsCount(ctx context.Context, in *client.SessionMatchIn) (*clien
 // Calls client.AgentsSessionsStop on agent over the peer plane.
 func AgentsSessionsStop(ctx context.Context, in *client.SessionMatchIn) (*client.SessionCount, error) {
 	return plane.Call[client.SessionMatchIn, client.SessionCount](ctx, App, client.AgentsSessionsStop, in)
+}
+
+// AgentsTargetGate whether a run may be dispatched to a machine right now.
+//
+// Calls client.AgentsTargetGate on agent over the peer plane.
+func AgentsTargetGate(ctx context.Context, in *client.TargetGateIn) (*client.CodingAck, error) {
+	return plane.Call[client.TargetGateIn, client.CodingAck](ctx, App, client.AgentsTargetGate, in)
 }
 
 // AgentsTurnEvents read what a turn has said since a sequence number.

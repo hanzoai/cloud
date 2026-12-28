@@ -30,7 +30,6 @@ import (
 
 	"hanzo.ai/cloud/client"
 	computepeer "hanzo.ai/cloud/client/compute"
-	devicespeer "hanzo.ai/cloud/client/devices"
 	workflowpeer "hanzo.ai/cloud/client/workflow"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
@@ -269,7 +268,7 @@ func isFlowEvalType(runType string) bool {
 
 var (
 	flowRunVerifyDevice = func(ctx context.Context, org, deviceID string) error {
-		out, err := devicespeer.DevicesHosts(flowAsCaller(ctx, org), &client.HostIn{ID: deviceID})
+		out, err := computepeer.DevicesHosts(flowAsCaller(ctx, org), &client.HostIn{ID: deviceID})
 		if err != nil {
 			if errors.Is(err, cloud.ErrNoPeer) {
 				return zip.Errorf(http.StatusServiceUnavailable, "device registry unavailable")
