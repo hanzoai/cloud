@@ -28,7 +28,7 @@ func TestEveryPublishedFieldIsDescribed(t *testing.T) {
 	// Mounted exactly as plugin/knowledge mounts it — this subsystem alone. The
 	// other test helper adds framework, whose CRUD surface this app does not
 	// publish and whose fields are another package's to write.
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	compose(app)
 	t.Setenv("CLOUD_DOMAIN", "api.test")
 	if err := Use(app, cloud.Deps{}); err != nil {

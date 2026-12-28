@@ -579,6 +579,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -642,8 +643,64 @@
     "/v1/event/insights/health": {
       "get": {
         "operationId": "get_event_insights_health",
-        "summary": "Reports that the unified insights surface is serving.",
-        "description": "Reports that the unified insights surface is serving. It reads no\ntenant data and consults no dependency, so it answers 200 unconditionally and needs\nno principal — liveness must be probe-able. The warehouse-connectivity probe is a\ndifferent question and lives at GET /v1/event/health.",
+        "summary": "Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live).",
+        "description": "Reports storage readiness and data freshness for the unified\ninsights surface (or pure liveness when mode=live). It runs a bounded-timeout\nquery against the analytics Datastore to verify connectivity and inspect the\nnewest stored fact timestamp, returning 200 when ready and 503 when storage\nis unreachable. It reads no tenant-specific rows and requires no principal.",
+        "tags": [
+          "event"
+        ],
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "description": "Mode selects the probe semantics: \"live\" reports process liveness without\nquerying storage (always 200); empty or \"ready\" verifies Datastore\nconnectivity and data freshness (503 when storage is unreachable).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/event.insightsStatus"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/event.insightsStatus"
+                }
+              }
+            },
+            "description": "service unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/event/insights/livez": {
+      "get": {
+        "operationId": "get_event_insights_livez",
+        "summary": "Reports pure process liveness for the unified insights surface.",
+        "description": "Reports pure process liveness for the unified insights surface.\nIt reads no tenant data and touches no dependency, so it answers 200\nunconditionally without a principal.",
         "tags": [
           "event"
         ],
@@ -657,6 +714,61 @@
               }
             },
             "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/event/insights/readyz": {
+      "get": {
+        "operationId": "get_event_insights_readyz",
+        "summary": "Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live).",
+        "description": "Reports storage readiness and data freshness for the unified\ninsights surface (or pure liveness when mode=live). It runs a bounded-timeout\nquery against the analytics Datastore to verify connectivity and inspect the\nnewest stored fact timestamp, returning 200 when ready and 503 when storage\nis unreachable. It reads no tenant-specific rows and requires no principal.",
+        "tags": [
+          "event"
+        ],
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "description": "Mode selects the probe semantics: \"live\" reports process liveness without\nquerying storage (always 200); empty or \"ready\" verifies Datastore\nconnectivity and data freshness (503 when storage is unreachable).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/event.insightsStatus"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/event.insightsStatus"
+                }
+              }
+            },
+            "description": "service unavailable"
           },
           "default": {
             "content": {
@@ -887,6 +999,7 @@
             }
           }
         },
+        "security": [],
         "x-public": true
       }
     },
@@ -2102,9 +2215,38 @@
             "description": "Engine names the engine serving the surface: hanzo-analytics.",
             "type": "string"
           },
-          "ok": {
-            "description": "OK is always true — reaching this route is the liveness fact it reports.",
+          "error": {
+            "description": "Error carries the human-readable failure or staleness reason when not OK.",
+            "type": "string"
+          },
+          "fresh": {
+            "description": "Fresh reports whether the latest stored fact is within the freshness\nthreshold (or the table is freshly empty).",
             "type": "boolean"
+          },
+          "lag_seconds": {
+            "description": "LagSeconds is the elapsed seconds between now and LatestFactAt, present\nwhen the store answered the readiness query.",
+            "format": "double",
+            "type": "number"
+          },
+          "latest_fact_at": {
+            "description": "LatestFactAt is the RFC3339 UTC timestamp of the newest stored fact,\nomitted when the table is empty or unreachable.",
+            "type": "string"
+          },
+          "live": {
+            "description": "Live is always true — reaching this handler proves the process is serving.",
+            "type": "boolean"
+          },
+          "ok": {
+            "description": "OK is true when the requested check passed: always true for liveness, and\ntrue for readiness when storage is reachable and data is fresh (or empty).",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "Ready reports whether the underlying analytics Datastore answered the\nbounded readiness query. False on readiness checks yields HTTP 503.",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "Status summarizes the surface state: \"ok\" when healthy and fresh,\n\"degraded\" when stale or storage is unreachable.",
+            "type": "string"
           },
           "surface": {
             "description": "Surface is the path prefix this status covers: /v1/event/insights.",

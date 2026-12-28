@@ -1792,6 +1792,7 @@
             "type": "string"
           },
           "consent": {
+            "description": "Consent is the ref of the yes_no field that is the respondent's consent to\nbe contacted. Its answer reaches the CRM exactly as given; unanswered, the\nCRM is told nothing.",
             "type": "string"
           },
           "email": {
@@ -1799,6 +1800,7 @@
             "type": "string"
           },
           "intake": {
+            "description": "Intake files each completed response on arrival as a person plus an\nopportunity, instead of only on an existing person's timeline. It needs a\nclaimed identity and an address or phone to know the person by.",
             "type": "boolean"
           },
           "list": {
@@ -1810,6 +1812,7 @@
             "type": "string"
           },
           "phone": {
+            "description": "Phone is the ref of the phone field whose answer is the person's phone.",
             "type": "string"
           }
         },

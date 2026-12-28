@@ -50,13 +50,7 @@
       "name": "images"
     },
     {
-      "name": "index"
-    },
-    {
       "name": "messages"
-    },
-    {
-      "name": "metrics"
     },
     {
       "name": "models"
@@ -69,9 +63,6 @@
     },
     {
       "name": "responses"
-    },
-    {
-      "name": "search"
     },
     {
       "name": "threads"
@@ -4696,6 +4687,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -6262,34 +6254,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Envelope. `status` is \"ok\" or \"error\" — check it; a handled failure is still HTTP 200."
-          },
-          "401": {
-            "description": "No credential, or one this service does not accept."
-          },
-          "403": {
-            "description": "A valid credential that may not do this."
-          }
-        },
-        "x-public": true
-      }
-    },
-    "/v1/ai/prometheus": {
-      "get": {
-        "operationId": "get_ai_prometheus",
-        "summary": "Prometheus",
-        "tags": [
-          "ai"
-        ],
         "responses": {
           "200": {
             "content": {
@@ -11987,6 +11951,7 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "security": [],
         "x-public": true
       }
     },
@@ -15183,6 +15148,7 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "security": [],
         "x-public": true
       }
     },
@@ -15224,6 +15190,7 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "security": [],
         "x-public": true
       }
     },
@@ -16637,23 +16604,6 @@
         },
         "type": "object"
       },
-      "DocStatsResponse": {
-        "properties": {
-          "documentCount": {
-            "type": "integer"
-          },
-          "fields": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object"
-          },
-          "isIndexing": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
       "EnvVariable": {
         "properties": {
           "name": {
@@ -17805,6 +17755,9 @@
           "name": {
             "type": "string"
           },
+          "organization": {
+            "type": "string"
+          },
           "owner": {
             "type": "string"
           },
@@ -18182,6 +18135,9 @@
           "name": {
             "type": "string"
           },
+          "organization": {
+            "type": "string"
+          },
           "owner": {
             "type": "string"
           },
@@ -18532,6 +18488,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "organization": {
             "type": "string"
           },
           "owner": {
@@ -19287,17 +19246,6 @@
           "input_tokens",
           "output_tokens"
         ],
-        "type": "object"
-      },
-      "ai.DocHits": {
-        "properties": {
-          "hits": {
-            "items": {
-              "$ref": "#/components/schemas/DocSearchResult"
-            },
-            "type": "array"
-          }
-        },
         "type": "object"
       },
       "ai.HistoryDay": {
@@ -21021,6 +20969,10 @@
           },
           "fallback": {
             "description": "Fallback is the model that answered in place of the one asked, in limited\nmode (X-Hanzo-Fallback).",
+            "type": "string"
+          },
+          "jin_shadow": {
+            "description": "JinShadow is the validated non-mutating hanzo.enso.shadow_decision.v1\nobservation (X-Hanzo-Jin-Shadow), present only when shadow mode ran with\nroute_override == false.",
             "type": "string"
           },
           "paid_by": {

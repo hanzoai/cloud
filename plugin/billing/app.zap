@@ -450,6 +450,14 @@ struct Transactions {
     User  text        @16
 }
 
+struct Transferred {
+    Ref    text  @0
+    Out    text  @8
+    In     text  @16
+    Amount bytes @24
+    Posted bool  @32
+}
+
 struct WireCredit {
     Reference   text @0
     Subject     text @8
@@ -659,20 +667,23 @@ struct transactionRef {
     ID text @0
 }
 
-struct usageReceipt {
-    ID      text  @0
-    Org     text  @8
-    Account text  @16
-    Amount  bytes @24
+struct transferIn {
+    FromOrg     text  @0
+    FromSubject text  @8
+    ToOrg       text  @16
+    ToSubject   text  @24
+    Amount      bytes @32
+    Ref         text  @40
+    Notes       text  @48
 }
 
-struct usageReport {
-    ID      text  @0
-    Org     text  @8
-    Amount  bytes @16
-    Service text  @24
-    Model   text  @32
-    Project text  @40
+struct usageReceipt {
+    ID        text  @0
+    Org       text  @8
+    Account   text  @16
+    Amount    bytes @24
+    ReceiptID text  @32
+    Finality  text  @40
 }
 
 struct window {
@@ -1173,20 +1184,17 @@ interface billing {
     # the first receipt. An org selected with X-Org-Id that the sign-in does not list
     # is 409, and nothing is charged.
     post_billing_topup_token(req: topupIn) returns (rep: Charged)
-    # Debits one act an application metered to the org it acts for, and
-    # answers the receipt.
-    # The caller is an application acting as itself — an IAM client_credentials
-    # token — and the org is the one that token acts in: the application's own, or
-    # one that granted it membership, selected with X-Org-Id and named again in
-    # `org`. A person, an API key, an unauthenticated caller, and a body naming an
-    # org the token does not act in are all refused before anything is debited.
-    # The debit lands in the same ledger every other meter writes, in the wallet GET
-    # /v1/billing/balance reports for the same caller. It is exactly-once on `id`: a
-    # retry answers the same receipt, and the same id for a different amount is 409.
-    # Recording does not gate — the work already happened — so a caller that must
-    # refuse unfunded work asks GET /v1/billing/balance and GET
-    # /v1/billing/alerts/authorize first.
-    post_billing_usage(req: usageReport) returns (rep: usageReceipt)
+    # Carries credit from one wallet to another, in one org's books or two, once per ref: the
+    # way a balance left where its owner no longer works is moved to where they do. The amount
+    # leaves the source and arrives exactly, as a transfer. Nothing is minted and nothing is
+    # revenue, and only credit moves; a wallet whose credit does not cover the amount is 400.
+    # A repeat answers the first and posts nothing, and a ref already naming another amount or
+    # another pair of wallets is 409. A transfer that stopped between the books is finished by
+    # asking it again.
+    # SuperAdmin only. Every transfer, and every refusal of one, is on the audit trail as
+    # billing.transferred, naming both ends, the amount, the ref and who attested it.
+    # A named handler, not a closure, so zipdoc can lift this prose into the registry.
+    post_billing_transfer(req: transferIn) returns (rep: Transferred)
     # Credits the wallet that holds a wire's reference with the cents the bank received, once.
     # A reference nobody was given credits nothing (404), a repeat posts nothing and answers
     # `credited: false`, and a repeat for another amount is 409.
@@ -1267,12 +1275,13 @@ interface billing {
 # ---------------------------------------------------------------------
 # 63 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (3) — the op is absent; the field has no wire form:
+# blocked (4) — the op is absent; the field has no wire form:
 #   get_billing_checkouts_by_id  checkoutView.Links  map[string]string  (map)
 #   patch_billing_checkouts_by_id  checkoutView  billing.checkoutView  (reaches one)
 #   post_billing_checkouts  checkoutView  billing.checkoutView  (reaches one)
+#   post_billing_usage  usageReport.Receipt  billing.ReceiptEnvelopeV1  (reaches one)
 #
-# opaque (52) — crosses, arrives without its name:
+# opaque (53) — crosses, arrives without its name:
 #   AgentOrder.Token  client.TokenRoom
 #   AgentPayment.Error  client.AgentError
 #   AgentPayment.Invoice  client.Invoice
@@ -1312,6 +1321,7 @@ interface billing {
 #   TokenSupplied.Token  client.TokenRoom
 #   TopupIntentOut.Quote  client.PriceQuote
 #   Transactions.Rows  client.Transaction (list element)
+#   Transferred.Amount  client.Money
 #   accounts.Accounts  link.RoutedUsage (list element)
 #   accounts.Total  link.AccountsTotal
 #   assignment.Assigned  client.SubscriptionSeat (list element)
@@ -1323,8 +1333,8 @@ interface billing {
 #   signedPayment.Authorization  client.GatewayAuthorization
 #   topupIn.Billing  client.BillingAddress
 #   topupIntentIn.Billing  client.BillingAddress
+#   transferIn.Amount  client.Money
 #   usageReceipt.Amount  client.Money
-#   usageReport.Amount  client.Money
 #
 # renamed (5) — spelled differently here than on every other surface:
 #   get_billing_credit-balance  ->  get_billing_credit_balance

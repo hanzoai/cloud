@@ -52,7 +52,7 @@ func (g *gateAI) Embed(ctx context.Context, r *infer.EmbedRequest) ([][]float32,
 func before(t *testing.T, dir string) string {
 	t.Helper()
 	runDir(t)
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	compose(app)
 	planetest.Manager(t)
 	planetest.Entitled(t, func(_, product string) bool { return product == Module })

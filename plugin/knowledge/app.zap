@@ -4,6 +4,37 @@
 
 package knowledge
 
+struct CommitDiff {
+    MemoryID        text        @0
+    FromHash        text        @8
+    ToHash          text        @16
+    FromVersion     i64         @24
+    ToVersion       i64         @32
+    TitleChanged    bool        @40
+    OldTitle        text        @48
+    NewTitle        text        @56
+    MetadataChanged bool        @64
+    OldMetadata     text        @72
+    NewMetadata     text        @80
+    Lines           list<bytes> @88
+}
+
+struct CompiledRecord {
+    ID              text        @0
+    Title           text        @8
+    Body            text        @16
+    Claims          list<bytes> @24
+    Edges           list<bytes> @32
+    Status          text        @40
+    ContentHash     text        @48
+    Version         i64         @56
+    SourceMemoryIDs list<text>  @64
+    CreatedBy       text        @72
+    UpdatedBy       text        @80
+    CreatedAt       text        @88
+    UpdatedAt       text        @96
+}
+
 struct File {
     ID       text @0
     Name     text @8
@@ -28,6 +59,76 @@ struct File {
     Updated  i64  @160
 }
 
+struct MIFBundle {
+    Context    text        @0
+    Type       text        @8
+    Version    text        @16
+    Tenant     text        @24
+    ExportedAt text        @32
+    Memories   list<bytes> @40
+    Compiled   list<bytes> @48
+    Edges      list<bytes> @56
+    Receipts   list<bytes> @64
+}
+
+struct MemoryCommit {
+    CommitHash text @0
+    ParentHash text @8
+    MemoryID   text @16
+    Version    i64  @24
+    ChangeType text @32
+    Title      text @40
+    Content    text @48
+    Metadata   text @56
+    Actor      text @64
+    Timestamp  text @72
+}
+
+struct RecallReceipt {
+    ReceiptID    text        @0
+    Tenant       text        @8
+    SessionID    text        @16
+    QueryHash    text        @24
+    Hits         list<bytes> @32
+    Timestamp    text        @40
+    Digest       text        @48
+    SignatureAlg text        @56
+    KeyID        text        @64
+    PublicKey    text        @72
+    Signature    text        @80
+}
+
+struct SessionInjection {
+    ID             text @0
+    SessionID      text @8
+    MemoryID       text @16
+    CommitHash     text @24
+    ReceiptID      text @32
+    RelevanceScore f64  @40
+    InjectedAt     text @48
+}
+
+struct auditChainOut {
+    MemoryID text        @0
+    Valid    bool        @8
+    Error    text        @16
+    Entries  list<bytes> @24
+    Total    i64         @32
+}
+
+struct auditVerifyOut {
+    MemoryID       text @0
+    Valid          bool @8
+    EntriesChecked i64  @16
+    Error          text @24
+}
+
+struct backlinksOut {
+    TargetID  text        @0
+    Backlinks list<bytes> @8
+    Total     i64         @16
+}
+
 struct callbackIn {
     Provider text @0
     Code     text @8
@@ -39,10 +140,68 @@ struct catalogOut {
     Connectors list<bytes> @0
 }
 
+struct checkoutCommitIn {
+    ID   text @0
+    Hash text @8
+}
+
+struct commitDiffIn {
+    ID   text @0
+    From text @8
+    To   text @16
+}
+
+struct commitLogIn {
+    ID    text @0
+    Limit i64  @8
+}
+
+struct commitLogOut {
+    MemoryID text        @0
+    Commits  list<bytes> @8
+    Total    i64         @16
+}
+
+struct commitWithAuditOut {
+    Commit     bytes @0
+    AuditEntry bytes @8
+}
+
+struct compiledDetailOut {
+    Record    bytes       @0
+    Backlinks list<bytes> @8
+}
+
+struct compiledIDIn {
+    ID text @0
+}
+
 struct connectionOut {
     Provider text @0
     Status   text @8
     Account  text @16
+}
+
+struct createCommitIn {
+    MemoryID      text       @0
+    ChangeType    text       @8
+    Title         text       @16
+    Content       text       @24
+    Metadata      text       @32
+    AuditRequired list<bool> @40
+}
+
+struct createCompiledIn {
+    ID              text        @0
+    Title           text        @8
+    Body            text        @16
+    Claims          list<bytes> @24
+    Edges           list<bytes> @32
+    SourceMemoryIDs list<text>  @40
+}
+
+struct exportMIFIn {
+    IncludeReceipts bool @0
 }
 
 struct fileGraph {
@@ -96,6 +255,12 @@ struct graphOut {
     Degraded bool        @16
 }
 
+struct importMIFOut {
+    ImportedMemories i64 @0
+    ImportedCompiled i64 @8
+    ImportedReceipts i64 @16
+}
+
 struct kbAuthorizeOut {
     AuthorizeURL text @0
 }
@@ -109,8 +274,70 @@ struct kbSyncOut {
     Ingested i64  @8
 }
 
+struct listCompiledIn {
+    Status text @0
+}
+
+struct listCompiledOut {
+    Records list<bytes> @0
+    Total   i64         @8
+}
+
+struct listInjectionsIn {
+    SessionID  text @0
+    MemoryID   text @8
+    CommitHash text @16
+    ReceiptID  text @24
+    Limit      i64  @32
+}
+
+struct listInjectionsOut {
+    Injections       list<bytes> @0
+    AffectedSessions list<text>  @8
+    Total            i64         @16
+}
+
+struct listReceiptsIn {
+    SessionID text @0
+    Limit     i64  @8
+}
+
+struct listReceiptsOut {
+    Receipts list<bytes> @0
+    Total    i64         @8
+}
+
+struct memoryIDPathIn {
+    ID text @0
+}
+
+struct memorySearchIn {
+    Query     text @0
+    Limit     i64  @8
+    SessionID text @16
+    TraceID   text @24
+    RunID     text @32
+}
+
+struct memorySearchOut {
+    Hits          list<bytes> @0
+    RecallReceipt bytes       @8
+}
+
 struct providerIn {
     Provider text @0
+}
+
+struct receiptIDIn {
+    ID text @0
+}
+
+struct recordInjectionIn {
+    SessionID      text @0
+    MemoryID       text @8
+    CommitHash     text @16
+    ReceiptID      text @24
+    RelevanceScore f64  @32
 }
 
 struct reindexOut {
@@ -134,16 +361,26 @@ struct retrieveOut {
     Degraded bool        @24
 }
 
+struct revertCommitIn {
+    ID               text       @0
+    TargetCommitHash text       @8
+    AuditRequired    list<bool> @16
+}
+
 struct searchIn {
-    Query    text       @0
-    Limit    i64        @8
-    Project  text       @16
-    DocTypes list<text> @24
+    Query     text       @0
+    Limit     i64        @8
+    Project   text       @16
+    DocTypes  list<text> @24
+    SessionID text       @32
+    TraceID   text       @40
+    RunID     text       @48
 }
 
 struct searchOut {
-    Hits     list<bytes> @0
-    Degraded bool        @8
+    Hits          list<bytes> @0
+    Degraded      bool        @8
+    RecallReceipt bytes       @16
 }
 
 struct sectionOut {
@@ -164,6 +401,37 @@ struct sectionRef {
 struct tocOut {
     File     bytes       @0
     Sections list<bytes> @8
+}
+
+struct transitionCompiledIn {
+    ID                  text @0
+    ExpectedContentHash text @8
+}
+
+struct updateCompiledIn {
+    ID                  text        @0
+    ExpectedContentHash text        @8
+    Title               text        @16
+    Body                text        @24
+    Claims              list<bytes> @32
+    Edges               list<bytes> @40
+    SourceMemoryIDs     list<text>  @48
+}
+
+struct verifyRecallReceiptIn {
+    Receipt           bytes @0
+    ReceiptID         text  @8
+    ExpectedPublicKey text  @16
+}
+
+struct verifyRecallReceiptOut {
+    Valid       bool       @0
+    ReceiptID   text       @8
+    Digest      text       @16
+    Algorithm   text       @24
+    KeyID       text       @32
+    CommitOrder list<text> @40
+    Error       text       @48
 }
 
 interface knowledge {
@@ -242,6 +510,37 @@ interface knowledge {
     # renders as its own "unresolved" node instead of vanishing. ?project= narrows
     # it. A store outage degrades to an honest empty graph, never a 5xx.
     get_knowledge_graph(req: graphIn) returns (rep: graphOut)
+    # Returns the full per-memory hash-chained ML-DSA-65 audit
+    # trail alongside its cryptographic verification status.
+    get_knowledge_memory_audit_by_id(req: memoryIDPathIn) returns (rep: auditChainOut)
+    # Returns the exact verified immutable snapshot of a memory
+    # at commit_hash, failing closed if the stored hash does not match its content.
+    get_knowledge_memory_commits_by_id_checkout_by_hash(req: checkoutCommitIn) returns (rep: MemoryCommit)
+    # Computes a deterministic line-level and metadata diff between
+    # two immutable commits of a memory.
+    get_knowledge_memory_commits_by_id_diff(req: commitDiffIn) returns (rep: CommitDiff)
+    # Returns the immutable content-addressed version history
+    # (newest first) for one memory.
+    get_knowledge_memory_commits_by_id_log(req: commitLogIn) returns (rep: commitLogOut)
+    # Lists compiled knowledge records for the caller's org.
+    get_knowledge_memory_compiled(req: listCompiledIn) returns (rep: listCompiledOut)
+    # Returns one compiled knowledge record alongside its
+    # query-time derived backlinks.
+    get_knowledge_memory_compiled_by_id(req: compiledIDIn) returns (rep: compiledDetailOut)
+    # Computes incoming links_to, cites, and supersedes edges
+    # dynamically at query time for any compiled record or memory ID.
+    get_knowledge_memory_compiled_by_id_backlinks(req: compiledIDIn) returns (rep: backlinksOut)
+    # Queries session_memory_injections by session_id,
+    # memory_id, commit_hash, or receipt_id for poisoned-memory blast-radius forensics.
+    get_knowledge_memory_injections(req: listInjectionsIn) returns (rep: listInjectionsOut)
+    # Exports the caller org's latest memory commits, compiled records,
+    # derived semantic edges, and optional recall receipts as a MIF 1.0 JSON-LD
+    # bundle for interop with NCZ MNEMOS and zoo.network memory banks.
+    get_knowledge_memory_mif_export(req: exportMIFIn) returns (rep: MIFBundle)
+    # Lists stored Signed Recall Receipts for the caller's org.
+    get_knowledge_memory_receipts(req: listReceiptsIn) returns (rep: listReceiptsOut)
+    # Fetches one stored Signed Recall Receipt by ID.
+    get_knowledge_memory_receipts_by_id(req: receiptIDIn) returns (rep: RecallReceipt)
     # Pulls the provider's documents for the caller's org and files
     # them as knowledge sources, which the store's own hook then indexes — so a
     # synced document is retrievable exactly like a hand-written page. The org is the
@@ -282,6 +581,45 @@ interface knowledge {
     # query with every embedded passage and a full-text leg finds the passages
     # holding its words; the two are fused, so a passage both found comes first.
     post_knowledge_files_search(req: fileSearchIn) returns (rep: fileSearchOut)
+    # Cryptographically validates a memory's entire SHA-256
+    # hash chain and FIPS 204 ML-DSA-65 signatures from GenesisHash to HEAD.
+    post_knowledge_memory_audit_by_id_verify(req: memoryIDPathIn) returns (rep: auditVerifyOut)
+    # Appends an immutable content-addressed commit to a memory's
+    # DAG and atomically chains a FIPS 204 ML-DSA-65 signed audit entry. When
+    # audit_required is true (the default), any signing or audit write failure rolls
+    # back the entire transaction so no unaudited mutation can ever land.
+    post_knowledge_memory_commits(req: createCommitIn) returns (rep: commitWithAuditOut)
+    # Restores a historical commit snapshot by appending a new
+    # immutable revert commit on top of HEAD (never rewriting history) and signing
+    # the revert into the per-memory ML-DSA-65 audit chain.
+    post_knowledge_memory_commits_by_id_revert(req: revertCommitIn) returns (rep: commitWithAuditOut)
+    # Validates a compiled draft through the hard
+    # verbatim-span quote firewall (ValidateCompiledDrafts) and stores it in draft
+    # state with an optimistic content_hash lock and ML-DSA-65 audit entry.
+    post_knowledge_memory_compiled(req: createCompiledIn) returns (rep: CompiledRecord)
+    # Promotes a verified compiled record to published
+    # (rejects draft records with 409 Conflict).
+    post_knowledge_memory_compiled_by_id_publish(req: transitionCompiledIn) returns (rep: CompiledRecord)
+    # Promotes a compiled record from draft to verified
+    # after verifying its optimistic content_hash lock and re-running the verbatim
+    # quote firewall against current source commits.
+    post_knowledge_memory_compiled_by_id_verify(req: transitionCompiledIn) returns (rep: CompiledRecord)
+    # Logs one memory commit injected into an agent session
+    # so poisoned or stale memories can always be traced back to affected sessions.
+    post_knowledge_memory_injections(req: recordInjectionIn) returns (rep: SessionInjection)
+    # Validates and imports a MIF 1.0 JSON-LD bundle (verifying commit
+    # hashes, verbatim quote grounding, and recall receipt signatures) into the
+    # caller org's signed memory DAG.
+    post_knowledge_memory_mif_import(req: MIFBundle) returns (rep: importMIFOut)
+    # Cryptographically verifies a Pure-PQ ML-DSA-65 Signed
+    # Recall Receipt (canonical digest over query_hash, ordered hits, timestamp,
+    # tenant, and session_id plus ML-DSA-65 signature).
+    post_knowledge_memory_receipts_verify(req: verifyRecallReceiptIn) returns (rep: verifyRecallReceiptOut)
+    # Searches the caller org's immutable memory commits and returns
+    # a FIPS 204 ML-DSA-65 Signed Recall Receipt. When session_id is supplied, every
+    # recalled commit is recorded in session_memory_injections, and a verified
+    # provenance span event is emitted to Hanzo O11y.
+    post_knowledge_memory_search(req: memorySearchIn) returns (rep: memorySearchOut)
     # Rebuilds the caller org's retrieval from its documents: every passage
     # is removed, and every page, memory and source is cut into passages and
     # embedded again with the configured model; the lexical index is reconciled to
@@ -304,13 +642,34 @@ interface knowledge {
     # failed leg answers 200 with what the other leg found and degraded=true, never
     # a 5xx.
     post_knowledge_search(req: searchIn) returns (rep: searchOut)
+    # Applies a manual edit guarded by an optimistic
+    # content_hash lock (409 on stale hash), re-runs the verbatim-span quote gate,
+    # and demotes verified or published records back to draft.
+    put_knowledge_memory_compiled_by_id(req: updateCompiledIn) returns (rep: CompiledRecord)
 }
 
 # ---------------------------------------------------------------------
-# 18 op(s) here. What follows is what this schema does not carry.
+# 40 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (19) — crosses, arrives without its name:
+# opaque (45) — crosses, arrives without its name:
+#   CommitDiff.Lines  memproof.DiffLine (list element)
+#   CompiledRecord.Claims  memproof.CompiledClaim (list element)
+#   CompiledRecord.Edges  memproof.CompiledEdge (list element)
+#   MIFBundle.Compiled  memproof.CompiledRecord (list element)
+#   MIFBundle.Edges  memproof.MIFEdge (list element)
+#   MIFBundle.Memories  memproof.MemoryCommit (list element)
+#   MIFBundle.Receipts  memproof.RecallReceipt (list element)
+#   RecallReceipt.Hits  memproof.RecallHit (list element)
+#   auditChainOut.Entries  memproof.AuditEntry (list element)
+#   backlinksOut.Backlinks  memproof.Backlink (list element)
 #   catalogOut.Connectors  knowledge.catalogEntry (list element)
+#   commitLogOut.Commits  memproof.MemoryCommit (list element)
+#   commitWithAuditOut.AuditEntry  memproof.AuditEntry
+#   commitWithAuditOut.Commit  memproof.MemoryCommit
+#   compiledDetailOut.Backlinks  memproof.Backlink (list element)
+#   compiledDetailOut.Record  memproof.CompiledRecord
+#   createCompiledIn.Claims  memproof.CompiledClaim (list element)
+#   createCompiledIn.Edges  memproof.CompiledEdge (list element)
 #   fileGraph.Entities  knowledge.fileEntity (list element)
 #   fileGraph.File  knowledge.File
 #   fileGraph.Links  knowledge.fileLink (list element)
@@ -319,9 +678,15 @@ interface knowledge {
 #   graphOut.Edges  knowledge.graphEdge (list element)
 #   graphOut.Nodes  knowledge.graphNode (list element)
 #   kbConnectorsOut.Connectors  knowledge.connectorView (list element)
+#   listCompiledOut.Records  memproof.CompiledRecord (list element)
+#   listInjectionsOut.Injections  knowledge.SessionInjection (list element)
+#   listReceiptsOut.Receipts  memproof.RecallReceipt (list element)
+#   memorySearchOut.Hits  knowledge.memorySearchHit (list element)
+#   memorySearchOut.RecallReceipt  memproof.RecallReceipt
 #   retrieveOut.Passages  knowledge.citedPassage (list element)
 #   retrieveOut.Sections  knowledge.pickedSection (list element)
 #   searchOut.Hits  knowledge.hit (list element)
+#   searchOut.RecallReceipt  memproof.RecallReceipt
 #   sectionOut.Children  knowledge.tocEntry (list element)
 #   sectionOut.Entities  knowledge.fileEntity (list element)
 #   sectionOut.File  knowledge.fileBrief
@@ -329,3 +694,6 @@ interface knowledge {
 #   sectionOut.Section  knowledge.sectionBrief
 #   tocOut.File  knowledge.File
 #   tocOut.Sections  knowledge.tocEntry (list element)
+#   updateCompiledIn.Claims  memproof.CompiledClaim (list element)
+#   updateCompiledIn.Edges  memproof.CompiledEdge (list element)
+#   verifyRecallReceiptIn.Receipt  memproof.RecallReceipt

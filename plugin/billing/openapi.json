@@ -397,6 +397,7 @@
         "tags": [
           "billing"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -1093,6 +1094,7 @@
         "tags": [
           "billing"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -3248,6 +3250,50 @@
         "x-tool": true
       }
     },
+    "/v1/billing/transfer": {
+      "post": {
+        "operationId": "post_billing_transfer",
+        "summary": "Carries credit from one wallet to another, in one org's books or two, once per ref: the way a balance left where its owner no longer works is moved to where they do.",
+        "description": "Carries credit from one wallet to another, in one org's books or two, once per ref: the\nway a balance left where its owner no longer works is moved to where they do. The amount\nleaves the source and arrives exactly, as a transfer. Nothing is minted and nothing is\nrevenue, and only credit moves; a wallet whose credit does not cover the amount is 400.\n\nA repeat answers the first and posts nothing, and a ref already naming another amount or\nanother pair of wallets is 409. A transfer that stopped between the books is finished by\nasking it again.\n\nSuperAdmin only. Every transfer, and every refusal of one, is on the audit trail as\nbilling.transferred, naming both ends, the amount, the ref and who attested it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+        "tags": [
+          "billing"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/billing.transferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing.Transferred"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/billing/usage": {
       "get": {
         "operationId": "get_billing_usage",
@@ -5003,6 +5049,49 @@
         },
         "type": "object"
       },
+      "billing.PlacementEvidence": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "evicted_domain": {
+            "type": "string"
+          },
+          "evicted_node": {
+            "type": "string"
+          },
+          "execution_class": {
+            "type": "string"
+          },
+          "failure_domain": {
+            "type": "string"
+          },
+          "manifest_digest": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replacement_node": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "trust_tier": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "billing.PlanLink": {
         "properties": {
           "at": {
@@ -5171,6 +5260,197 @@
           },
           "userId": {
             "description": "UserID identifies the customer being billed, within the caller's own org.\nRequired — an invoice with no addressee is not an invoice.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.ReceiptConsumption": {
+        "properties": {
+          "cpu_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "egress_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gpu_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "input_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memory_gb_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "output_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "storage_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unit_name": {
+            "type": "string"
+          },
+          "units": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "billing.ReceiptEnvelopeV1": {
+        "properties": {
+          "attempt_id": {
+            "type": "string"
+          },
+          "consumption": {
+            "$ref": "#/components/schemas/billing.ReceiptConsumption"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "fencing_token": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "finality": {
+            "type": "string"
+          },
+          "input_commitment": {
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "lease_id": {
+            "type": "string"
+          },
+          "lease_key": {
+            "type": "string"
+          },
+          "network_id": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "output_commitment": {
+            "type": "string"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/billing.ReceiptPricing"
+          },
+          "protocol_version": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string"
+          },
+          "service_kind": {
+            "type": "string"
+          },
+          "settlement_ref": {
+            "type": "string"
+          },
+          "signature": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "signature_alg": {
+            "type": "string"
+          },
+          "signer_key_id": {
+            "type": "string"
+          },
+          "signer_public_key": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/billing.ReceiptVerification"
+          },
+          "worker_id": {
+            "type": "string"
+          },
+          "workload_commitment": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.ReceiptPricing": {
+        "properties": {
+          "amount_decimal": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "payee_account": {
+            "type": "string"
+          },
+          "payer_account": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "unit_price_decimal": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.ReceiptVerification": {
+        "properties": {
+          "attestation_root": {
+            "type": "string"
+          },
+          "evidence_digest": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/billing.PlacementEvidence"
+          },
+          "quasar_epoch": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "verifier_id": {
             "type": "string"
           }
         },
@@ -5955,6 +6235,26 @@
         },
         "type": "object"
       },
+      "billing.Transferred": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/billing.Money"
+          },
+          "in": {
+            "type": "string"
+          },
+          "out": {
+            "type": "string"
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "billing.WireCredit": {
         "properties": {
           "amountCents": {
@@ -6517,6 +6817,36 @@
         },
         "type": "object"
       },
+      "billing.transferIn": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/billing.Money",
+            "description": "Amount is exact: \"199.993897001\" is 199.993897001 dollars, to the last digit."
+          },
+          "fromOrg": {
+            "description": "FromOrg and FromSubject name the wallet the credit leaves; ToOrg and ToSubject the\nwallet it arrives in. A subject is \"\u003cowner\u003e/\u003cname\u003e\" for a person in the signup org\nand empty for an org's own pool.",
+            "type": "string"
+          },
+          "fromSubject": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "Notes says why; it is on both entries.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Ref names the transfer in both books and is what makes asking twice safe.",
+            "type": "string"
+          },
+          "toOrg": {
+            "type": "string"
+          },
+          "toSubject": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "billing.usageReceipt": {
         "properties": {
           "account": {
@@ -6527,12 +6857,20 @@
             "$ref": "#/components/schemas/billing.Money",
             "description": "Amount is the debit, exactly as recorded."
           },
+          "finality": {
+            "description": "Finality is the receipt's settlement finality status.",
+            "type": "string"
+          },
           "id": {
             "description": "ID is the act's name, echoed.",
             "type": "string"
           },
           "org": {
             "description": "Org is the organization whose ledger holds the debit.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the deterministic canonical ReceiptEnvelopeV1 identifier bound\nto this settlement entry.",
             "type": "string"
           }
         },
@@ -6559,6 +6897,10 @@
           "project": {
             "description": "Project attributes the debit to one project of the org. Empty is the org's\ndefault project.",
             "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/billing.ReceiptEnvelopeV1",
+            "description": "Receipt optionally carries a canonical signed ReceiptEnvelopeV1 binding\ncommitments, Quasar fencing token, and ML-DSA-65 signature to this debit."
           },
           "service": {
             "description": "Service scopes the debit for spend caps and attributes it to a product, as\na lowercase slug. Empty takes the reporting application's name.",

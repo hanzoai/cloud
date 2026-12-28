@@ -28,6 +28,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/cmd/cloud/full"
+	"hanzo.ai/cloud/internal/confine"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/kit"
@@ -37,6 +38,19 @@ import (
 )
 
 const wakeChildEnv = "CLOUD_WAKE_CHILD"
+
+// buildLauncher puts the launcher beside the test binary, where the host looks for
+// it. go test runs the binary from a directory of its own, removed with it.
+func buildLauncher() error {
+	at := confine.Launcher()
+	if _, err := os.Stat(at); err == nil {
+		return nil
+	}
+	if out, err := exec.Command("go", "build", "-o", at, "hanzo.ai/cloud/cmd/confine").CombinedOutput(); err != nil {
+		return fmt.Errorf("build %s: %w\n%s", at, err, out)
+	}
+	return nil
+}
 
 // TestMain lets this binary act as the lazy plugin the host starts.
 //
@@ -48,6 +62,10 @@ func TestMain(m *testing.M) {
 	name := strings.TrimSpace(os.Getenv(wakeChildEnv))
 	if name == "" {
 		full.Register(Register)
+		if err := buildLauncher(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		os.Exit(m.Run())
 	}
 	app := zip.New(zip.Config{AppName: name})

@@ -117,7 +117,7 @@ func mountKBWith(t *testing.T, ai infer.Client) *zip.App { return mountKBAt(t, t
 // mountKBAt mounts them over the data in dir, as a restarted host finds it.
 func mountKBAt(t *testing.T, dir string, ai infer.Client) *zip.App {
 	t.Helper()
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	compose(app)
 	// The lane is enabled for every org here; the gate is tested in apps/framework.
 	planetest.Manager(t)

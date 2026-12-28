@@ -16,26 +16,24 @@ struct captableCompany {
 }
 
 struct captableCompanyUpdate {
-    SizedIn              bytes @0
-    IncorporationCountry text  @8
-    IncorporationState   text  @16
-    IncorporationType    text  @24
-    Name                 text  @32
+    IncorporationCountry text @0
+    IncorporationState   text @8
+    IncorporationType    text @16
+    Name                 text @24
 }
 
 struct captableConvertibleIn {
-    SizedIn           bytes @0
-    PublicID          text  @8
-    StakeholderID     text  @16
-    Capital           text  @24
-    Type              text  @32
-    Status            text  @40
-    IssueDate         text  @48
-    BoardApprovalDate text  @56
-    ConversionCap     text  @64
-    DiscountRate      text  @72
-    InterestRate      text  @80
-    AdditionalTerms   text  @88
+    PublicID          text @0
+    StakeholderID     text @8
+    Capital           text @16
+    Type              text @24
+    Status            text @32
+    IssueDate         text @40
+    BoardApprovalDate text @48
+    ConversionCap     text @56
+    DiscountRate      text @64
+    InterestRate      text @72
+    AdditionalTerms   text @80
 }
 
 struct captableCreated {
@@ -49,14 +47,13 @@ struct captableDeleted {
 }
 
 struct captableEquityPlanIn {
-    SizedIn                    bytes @0
-    Name                       text  @8
-    BoardApprovalDate          text  @16
-    InitialSharesReserved      text  @24
-    ShareClassID               text  @32
-    DefaultCancellatonBehavior text  @40
-    PlanEffectiveDate          text  @48
-    Comments                   text  @56
+    Name                       text @0
+    BoardApprovalDate          text @8
+    InitialSharesReserved      text @16
+    ShareClassID               text @24
+    DefaultCancellatonBehavior text @32
+    PlanEffectiveDate          text @40
+    Comments                   text @48
 }
 
 struct captableEquityPlans {
@@ -72,12 +69,11 @@ struct captableInvested {
 }
 
 struct captableInvestmentIn {
-    SizedIn       bytes @0
-    ID            text  @8
-    StakeholderID text  @16
-    Amount        text  @24
-    Date          text  @32
-    Comments      text  @40
+    ID            text @0
+    StakeholderID text @8
+    Amount        text @16
+    Date          text @24
+    Comments      text @32
 }
 
 struct captableInvestments {
@@ -93,22 +89,21 @@ struct captableNotes {
 }
 
 struct captableOptionIn {
-    SizedIn           bytes @0
-    GrantID           text  @8
-    StakeholderID     text  @16
-    EquityPlanID      text  @24
-    Quantity          text  @32
-    ExercisePrice     text  @40
-    Type              text  @48
-    Status            text  @56
-    CliffYears        text  @64
-    VestingYears      text  @72
-    IssueDate         text  @80
-    ExpirationDate    text  @88
-    VestingStartDate  text  @96
-    BoardApprovalDate text  @104
-    Rule144Date       text  @112
-    Notes             text  @120
+    GrantID           text @0
+    StakeholderID     text @8
+    EquityPlanID      text @16
+    Quantity          text @24
+    ExercisePrice     text @32
+    Type              text @40
+    Status            text @48
+    CliffYears        text @56
+    VestingYears      text @64
+    IssueDate         text @72
+    ExpirationDate    text @80
+    VestingStartDate  text @88
+    BoardApprovalDate text @96
+    Rule144Date       text @104
+    Notes             text @112
 }
 
 struct captableOptions {
@@ -116,9 +111,8 @@ struct captableOptions {
 }
 
 struct captableRoundCloseRequest {
-    SizedIn   bytes @0
-    CloseDate text  @8
-    ID        text  @16
+    CloseDate text @0
+    ID        text @8
 }
 
 struct captableRoundDetail {
@@ -128,13 +122,12 @@ struct captableRoundDetail {
 }
 
 struct captableRoundIn {
-    SizedIn           bytes @0
-    Name              text  @8
-    RoundType         text  @16
-    TargetAmount      text  @24
-    ShareClassID      text  @32
-    PricePerShare     text  @40
-    PreMoneyValuation text  @48
+    Name              text @0
+    RoundType         text @8
+    TargetAmount      text @16
+    ShareClassID      text @24
+    PricePerShare     text @32
+    PreMoneyValuation text @40
 }
 
 struct captableRounds {
@@ -142,17 +135,16 @@ struct captableRounds {
 }
 
 struct captableSafeIn {
-    SizedIn           bytes @0
-    PublicID          text  @8
-    StakeholderID     text  @16
-    Capital           text  @24
-    Type              text  @32
-    Status            text  @40
-    IssueDate         text  @48
-    BoardApprovalDate text  @56
-    ValuationCap      text  @64
-    DiscountRate      text  @72
-    AdditionalTerms   text  @80
+    PublicID          text @0
+    StakeholderID     text @8
+    Capital           text @16
+    Type              text @24
+    Status            text @32
+    IssueDate         text @40
+    BoardApprovalDate text @48
+    ValuationCap      text @56
+    DiscountRate      text @64
+    AdditionalTerms   text @72
 }
 
 struct captableSafes {
@@ -160,69 +152,65 @@ struct captableSafes {
 }
 
 struct captableShareClassAmend {
-    SizedIn                       bytes @0
-    ID                            text  @8
-    ClassType                     text  @16
-    Name                          text  @24
-    InitialSharesAuthorized       text  @32
-    BoardApprovalDate             text  @40
-    StockholderApprovalDate       text  @48
-    VotesPerShare                 text  @56
-    ParValue                      text  @64
-    PricePerShare                 text  @72
-    Seniority                     text  @80
-    ConversionRights              text  @88
-    ConvertsToShareClassID        text  @96
-    LiquidationPreferenceMultiple text  @104
-    ParticipationCapMultiple      text  @112
+    ID                            text @0
+    ClassType                     text @8
+    Name                          text @16
+    InitialSharesAuthorized       text @24
+    BoardApprovalDate             text @32
+    StockholderApprovalDate       text @40
+    VotesPerShare                 text @48
+    ParValue                      text @56
+    PricePerShare                 text @64
+    Seniority                     text @72
+    ConversionRights              text @80
+    ConvertsToShareClassID        text @88
+    LiquidationPreferenceMultiple text @96
+    ParticipationCapMultiple      text @104
 }
 
 struct captableShareClassIn {
-    SizedIn                       bytes @0
-    ClassType                     text  @8
-    Name                          text  @16
-    InitialSharesAuthorized       text  @24
-    BoardApprovalDate             text  @32
-    StockholderApprovalDate       text  @40
-    VotesPerShare                 text  @48
-    ParValue                      text  @56
-    PricePerShare                 text  @64
-    Seniority                     text  @72
-    ConversionRights              text  @80
-    ConvertsToShareClassID        text  @88
-    LiquidationPreferenceMultiple text  @96
-    ParticipationCapMultiple      text  @104
+    ClassType                     text @0
+    Name                          text @8
+    InitialSharesAuthorized       text @16
+    BoardApprovalDate             text @24
+    StockholderApprovalDate       text @32
+    VotesPerShare                 text @40
+    ParValue                      text @48
+    PricePerShare                 text @56
+    Seniority                     text @64
+    ConversionRights              text @72
+    ConvertsToShareClassID        text @80
+    LiquidationPreferenceMultiple text @88
+    ParticipationCapMultiple      text @96
 }
 
 struct captableShareIn {
-    SizedIn             bytes      @0
-    StakeholderID       text       @8
-    ShareClassID        text       @16
-    CertificateID       text       @24
-    Quantity            text       @32
-    Status              text       @40
-    PricePerShare       text       @48
-    CapitalContribution text       @56
-    IPContribution      text       @64
-    DebtCancelled       text       @72
-    OtherContributions  text       @80
-    CliffYears          text       @88
-    VestingYears        text       @96
-    CompanyLegends      list<text> @104
-    IssueDate           text       @112
-    Rule144Date         text       @120
-    VestingStartDate    text       @128
-    BoardApprovalDate   text       @136
+    StakeholderID       text       @0
+    ShareClassID        text       @8
+    CertificateID       text       @16
+    Quantity            text       @24
+    Status              text       @32
+    PricePerShare       text       @40
+    CapitalContribution text       @48
+    IPContribution      text       @56
+    DebtCancelled       text       @64
+    OtherContributions  text       @72
+    CliffYears          text       @80
+    VestingYears        text       @88
+    CompanyLegends      list<text> @96
+    IssueDate           text       @104
+    Rule144Date         text       @112
+    VestingStartDate    text       @120
+    BoardApprovalDate   text       @128
 }
 
 struct captableShareTransfer {
-    SizedIn         bytes @0
-    ShareID         text  @8
-    ToStakeholderID text  @16
-    Quantity        text  @24
-    CertificateID   text  @32
-    Date            text  @40
-    PricePerShare   text  @48
+    ShareID         text @0
+    ToStakeholderID text @8
+    Quantity        text @16
+    CertificateID   text @24
+    Date            text @32
+    PricePerShare   text @40
 }
 
 struct captableShares {
@@ -230,18 +218,17 @@ struct captableShares {
 }
 
 struct captableStakeholderPatch {
-    SizedIn             bytes @0
-    City                text  @8
-    CurrentRelationship text  @16
-    Email               text  @24
-    ID                  text  @32
-    InstitutionName     text  @40
-    Name                text  @48
-    StakeholderType     text  @56
-    State               text  @64
-    StreetAddress       text  @72
-    TaxID               text  @80
-    Zipcode             text  @88
+    City                text @0
+    CurrentRelationship text @8
+    Email               text @16
+    ID                  text @24
+    InstitutionName     text @32
+    Name                text @40
+    StakeholderType     text @48
+    State               text @56
+    StreetAddress       text @64
+    TaxID               text @72
+    Zipcode             text @80
 }
 
 struct captableSummary {
@@ -520,46 +507,18 @@ interface captable {
 # ---------------------------------------------------------------------
 # 31 op(s) here. What follows is what this schema does not carry.
 #
-# dropped (13) — the value does not cross, and nothing fails:
-#   captableCompanyUpdate.SizedIn  goja.SizedIn  (empty message)
-#   captableConvertibleIn.SizedIn  goja.SizedIn  (empty message)
-#   captableEquityPlanIn.SizedIn  goja.SizedIn  (empty message)
-#   captableInvestmentIn.SizedIn  goja.SizedIn  (empty message)
-#   captableOptionIn.SizedIn  goja.SizedIn  (empty message)
-#   captableRoundCloseRequest.SizedIn  goja.SizedIn  (empty message)
-#   captableRoundIn.SizedIn  goja.SizedIn  (empty message)
-#   captableSafeIn.SizedIn  goja.SizedIn  (empty message)
-#   captableShareClassAmend.SizedIn  goja.SizedIn  (empty message)
-#   captableShareClassIn.SizedIn  goja.SizedIn  (empty message)
-#   captableShareIn.SizedIn  goja.SizedIn  (empty message)
-#   captableShareTransfer.SizedIn  goja.SizedIn  (empty message)
-#   captableStakeholderPatch.SizedIn  goja.SizedIn  (empty message)
-#
-# opaque (30) — crosses, arrives without its name:
-#   captableCompanyUpdate.SizedIn  goja.SizedIn
-#   captableConvertibleIn.SizedIn  goja.SizedIn
-#   captableEquityPlanIn.SizedIn  goja.SizedIn
+# opaque (17) — crosses, arrives without its name:
 #   captableEquityPlans.Data  captable.captableEquityPlan (list element)
-#   captableInvestmentIn.SizedIn  goja.SizedIn
 #   captableInvestments.Data  captable.captableInvestment (list element)
 #   captableLedger.Data  captable.captableLedgerEntry (list element)
 #   captableNotes.Data  captable.captableNote (list element)
-#   captableOptionIn.SizedIn  goja.SizedIn
 #   captableOptions.Data  captable.captableOption (list element)
-#   captableRoundCloseRequest.SizedIn  goja.SizedIn
 #   captableRoundDetail.Conversions  captable.captableConversion (list element)
 #   captableRoundDetail.Investments  captable.captableRoundInvestment (list element)
 #   captableRoundDetail.Round  captable.captableRound
-#   captableRoundIn.SizedIn  goja.SizedIn
 #   captableRounds.Data  captable.captableRound (list element)
-#   captableSafeIn.SizedIn  goja.SizedIn
 #   captableSafes.Data  captable.captableSafe (list element)
-#   captableShareClassAmend.SizedIn  goja.SizedIn
-#   captableShareClassIn.SizedIn  goja.SizedIn
-#   captableShareIn.SizedIn  goja.SizedIn
-#   captableShareTransfer.SizedIn  goja.SizedIn
 #   captableShares.Data  captable.captableShare (list element)
-#   captableStakeholderPatch.SizedIn  goja.SizedIn
 #   captableSummary.ByShareClass  captable.captableClassHolding (list element)
 #   captableSummary.ByStakeholder  captable.captableHolding (list element)
 #   captableSummary.Company  captable.captableSummaryCompany

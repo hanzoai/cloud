@@ -399,10 +399,12 @@ struct gpuList {
 }
 
 struct gpuQuery {
-    DeviceID    text @0
-    Backend     text @8
-    Idle        bool @16
-    MinMemoryGB i64  @24
+    DeviceID       text @0
+    Backend        text @8
+    Idle           bool @16
+    MinMemoryGB    i64  @24
+    IncludeOffline bool @32
+    All            bool @33
 }
 
 struct gpuQueueFilter {
@@ -1158,7 +1160,10 @@ interface compute {
     # machines), each as an independently addressable GPU object. Multi-GPU devices
     # emit one entry per accelerator (index 0..N-1); legacy single-GPU devices
     # synthesize index 0; CPU-only devices emit none.
-    # Supports query filters ?device_id=, ?backend=, ?idle=true, and ?min_memory_gb=.
+    # Supports query filters ?device_id=, ?backend=, ?idle=true, ?min_memory_gb=,
+    # ?include_offline=true, and ?all=true. By default, duplicate registrations for
+    # the same physical (hostname, index, backend) collapse to the freshest active
+    # registration and stale offline BYO worker rows are omitted.
     listOrgGpus(req: gpuQuery) returns (rep: orgGPUList)
     # Updates the opt-in sharing scope (`private`, `devices`, `team`, or
     # `org`) of one of the signed-in person's own KMS-sealed API key accounts. Strictly

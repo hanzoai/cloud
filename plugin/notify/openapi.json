@@ -17,293 +17,23 @@
   ],
   "tags": [
     {
+      "name": "email"
+    },
+    {
       "name": "notify"
+    },
+    {
+      "name": "tel"
     }
   ],
   "paths": {
-    "/v1/notify/credentials/{provider}/{key}": {
-      "delete": {
-        "operationId": "delete_notify_credentials_by_provider_by_key",
-        "summary": "Removes one of your org's notify provider credentials.",
-        "description": "Removes one of your org's notify provider credentials.\n\nThe value is forgotten in KMS. A provider missing a key it cannot send\nwithout is no longer picked for its channel, and a send that pins it fails\nwith the key it lacks. Removing a key that is not set succeeds, since what was\nasked for is already true. Org admin only.",
-        "tags": [
-          "notify"
-        ],
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "description": "Provider is the delivery provider the credential is for.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "description": "Key is the credential's name within that provider.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "put": {
-        "operationId": "put_notify_credentials_by_provider_by_key",
-        "summary": "Sets one of your org's notify provider credentials.",
-        "description": "Sets one of your org's notify provider credentials.\n\nThe value is sealed in KMS under your org and read by notify alone, at the\nmoment it sends; no route answers it back, this one included. Setting a key\nthat is already set replaces it, which is how a credential is rotated, and the\nnext send uses the new value. The key must be one the provider reads \u2014 Twilio's\naccount-sid, auth-token and from-number, say \u2014 and anything else is a 400\nnaming the keys it does read. An unknown provider is a 404.\n\nOrg admin only: a credential set here is what every message the org sends\ngoes out with.",
-        "tags": [
-          "notify"
-        ],
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "description": "Provider is the delivery provider the credential is for: twilio, plivo,\ntwilio_email or mail.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "twilio"
-          },
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "description": "Key is one of the credentials that provider reads, such as auth-token or\nsmtp-host. A key the provider does not read is refused.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "auth-token"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "key": "auth-token",
-                "provider": "twilio",
-                "value": "\u2026"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/notify.notifyCredential"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/notify.notifyStored"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/notify/health": {
-      "get": {
-        "operationId": "get_notify_health",
-        "summary": "Reports that the notify send surface is mounted.",
-        "description": "Reports that the notify send surface is mounted.\n\nIt is a pure liveness probe: it answers 200 whenever this subsystem is mounted\nand checks nothing downstream, so an \"ok\" here says the routes are reachable, not\nthat any provider credential is configured. The body is notifyd's verbatim, so\nprobes and clients that keyed on the standalone service keep working unchanged.",
-        "tags": [
-          "notify"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/notify.notifyHealth"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/notify/send": {
-      "post": {
-        "operationId": "post_notify_send",
-        "summary": "Delivers one transactional message by email or SMS through the caller org's own provider credential.",
-        "description": "Delivers one transactional message by email or SMS through the caller\norg's own provider credential.\n\nThe channel comes from the body \u2014 sms or email \u2014 and the provider credential is\nread from KMS at orgs/<org>/notify/<service>/<key>, never from the environment.\nThe org is the validated principal's, never a client-supplied value, so a caller\ncan only ever send as their own tenant; an unauthenticated caller gets 401.\nNaming no provider picks the one whose credentials are actually configured\n(Twilio, then Plivo for SMS; Twilio Email, then SMTP for email) and fails closed\nwhen none is. Delivery is synchronous and per recipient: one recipient answers\nthe bare {message_id,status} outcome, several answer the {items:[\u2026]} envelope. A\nterminal provider failure is a 200 whose status is failed with the reason in\nerror, never a transport error. sync=true is REQUIRED \u2014 an async dispatch\nanswers 503, because the queue plane that would run it is owned elsewhere. The\nmessage body wins verbatim when present; otherwise template_id (or the event\nname) selects a built-in template rendered against template_vars.",
-        "tags": [
-          "notify"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/notify.notifySend"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/notify/send/email": {
-      "post": {
-        "operationId": "post_notify_send_email",
-        "summary": "Delivers one transactional email through the caller org's own provider credential.",
-        "description": "Delivers one transactional email through the caller org's own\nprovider credential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to email, OVERRIDING whatever the body names \u2014\nso a body that says sms still goes out as mail. The provider is the org's own\nemail credential from KMS (Twilio Email, then SMTP), resolved for the validated\nprincipal's org; an unauthenticated caller gets 401. Subject is carried on the\nemail channel only.",
-        "tags": [
-          "notify"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/notify.notifySend"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/notify/send/sms": {
-      "post": {
-        "operationId": "post_notify_send_sms",
-        "summary": "Delivers one transactional SMS through the caller org's own provider credential.",
-        "description": "Delivers one transactional SMS through the caller org's own provider\ncredential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to sms, OVERRIDING whatever the body names \u2014\nso a body that says email still goes out as a text message. The provider is the\norg's own SMS credential from KMS (Twilio, then Plivo), resolved for the\nvalidated principal's org; an unauthenticated caller gets 401.",
-        "tags": [
-          "notify"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/notify.notifySend"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/email": {
       "get": {
         "operationId": "get_email",
         "summary": "Reads a page of the org's ledger, newest first: every message sent through POST /v1/email, and every message SES or SendGrid told of by its events, sent from anywhere on the org's account.",
         "description": "Reads a page of the org's ledger, newest first: every message sent\nthrough POST /v1/email, and every message SES or SendGrid told of by its events,\nsent from anywhere on the org's account. It narrows by status, provider, a range\nof send time (since, until) and one recipient, and pages by cursor: pass the\nanswer's next to read the page after.\n\nGET /v1/email",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
@@ -376,7 +106,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.ListMessagesResult"
+                  "$ref": "#/components/schemas/notify.ListMessagesResult"
                 }
               }
             },
@@ -398,10 +128,10 @@
       },
       "post": {
         "operationId": "post_email",
-        "summary": "Sends commercial email from the org through SES or SendGrid: one message per recipient, each carrying its own signed unsubscribe link in the footer and in List-Unsubscribe and List-Unsubscribe-Post (RFC 8058), and every http(s) link tagged with utm_source=email, utm_medium=<provider>, utm_campaign=<campaign>, utm_content=link<n> and from=<message id>, each only where the link does not carry it already.",
-        "description": "Sends commercial email from the org through SES or SendGrid: one\nmessage per recipient, each carrying its own signed unsubscribe link in the\nfooter and in List-Unsubscribe and List-Unsubscribe-Post (RFC 8058), and every\nhttp(s) link tagged with utm_source=email, utm_medium=<provider>,\nutm_campaign=<campaign>, utm_content=link<n> and from=<message id>, each only\nwhere the link does not carry it already. Every recipient is first asked of the\none suppression check (marketing_clearance): an address the org's list holds,\nwhose company unsubscribed, or that the platform blocks is not sent to, and is\nanswered in refused with status 422 and the reason; when every recipient is\nrefused the request is 422. A list that cannot answer sends nothing (503).\n\nThe rail is the provider the request pins (ses or sendgrid), else the org's\ndefault (PUT /v1/email/provider), else SES, else SendGrid, whichever the org\nholds credentials for; anything else is 400. Every message is kept in the org's\nledger (GET /v1/email), counted (GET /v1/email/stats), stated on the event\nstream as email_sent, and put on the CRM record of the person the org holds for\nthe address. The same idempotency key and recipient send once. Transactional\nmail (a code, a receipt) is not this route's: it goes by /v1/notify, which no\nopt-out stops.\n\nPOST /v1/email",
+        "summary": "Sends commercial email from the org through SES or SendGrid: one message per recipient, each carrying its own signed unsubscribe link in the footer and in List-Unsubscribe and List-Unsubscribe-Post (RFC 8058), and every http(s) link tagged with utm_source=email, utm_medium=\u003cprovider\u003e, utm_campaign=\u003ccampaign\u003e, utm_content=link\u003cn\u003e and from=\u003cmessage id\u003e, each only where the link does not carry it already.",
+        "description": "Sends commercial email from the org through SES or SendGrid: one\nmessage per recipient, each carrying its own signed unsubscribe link in the\nfooter and in List-Unsubscribe and List-Unsubscribe-Post (RFC 8058), and every\nhttp(s) link tagged with utm_source=email, utm_medium=\u003cprovider\u003e,\nutm_campaign=\u003ccampaign\u003e, utm_content=link\u003cn\u003e and from=\u003cmessage id\u003e, each only\nwhere the link does not carry it already. Every recipient is first asked of the\none suppression check (marketing_clearance): an address the org's list holds,\nwhose company unsubscribed, or that the platform blocks is not sent to, and is\nanswered in refused with status 422 and the reason; when every recipient is\nrefused the request is 422. A list that cannot answer sends nothing (503).\n\nThe rail is the provider the request pins (ses or sendgrid), else the org's\ndefault (PUT /v1/email/provider), else SES, else SendGrid, whichever the org\nholds credentials for; anything else is 400. Every message is kept in the org's\nledger (GET /v1/email), counted (GET /v1/email/stats), stated on the event\nstream as email_sent, and put on the CRM record of the person the org holds for\nthe address. The same idempotency key and recipient send once. Transactional\nmail (a code, a receipt) is not this route's: it goes by /v1/notify, which no\nopt-out stops.\n\nPOST /v1/email",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
@@ -418,7 +148,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/email.SendMessageInput"
+                "$ref": "#/components/schemas/notify.SendMessageInput"
               }
             }
           },
@@ -429,7 +159,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.Dispatch"
+                  "$ref": "#/components/schemas/notify.Dispatch"
                 }
               }
             },
@@ -456,13 +186,13 @@
         "summary": "Sets the provider the org's mail leaves by when a send pins none: ses or sendgrid.",
         "description": "Sets the provider the org's mail leaves by when a send pins none:\nses or sendgrid. With none set it is SES, else SendGrid, whichever the org holds\ncredentials for; a send that pins one goes by it. Org admin only, and on the\naudit trail (email.provider.set) before it takes effect.\n\nPUT /v1/email/provider",
         "tags": [
-          "notify"
+          "email"
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/email.Choice"
+                "$ref": "#/components/schemas/notify.Choice"
               }
             }
           },
@@ -473,7 +203,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.Choice"
+                  "$ref": "#/components/schemas/notify.Choice"
                 }
               }
             },
@@ -496,11 +226,11 @@
     },
     "/v1/email/relay/status": {
       "get": {
-        "operationId": "get_email_sendgrid_status",
+        "operationId": "get_email_relay_status",
         "summary": "Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain.",
         "description": "Reports the org's SendGrid configuration: whether it holds the\ncredentials a send needs, the account's credits as SendGrid answers them, what\nthe org's ledger counted sent by SendGrid in the last 24 hours, and the DNS\nrecords of the sending domain.\n\nGET /v1/email/relay/status",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
@@ -518,7 +248,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.SendGridStatusResult"
+                  "$ref": "#/components/schemas/notify.SendGridStatusResult"
                 }
               }
             },
@@ -545,7 +275,7 @@
         "summary": "Reports the org's Amazon SES configuration: whether it holds the credentials a send needs, the account's limits as SES answers them (sandbox, sending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's ledger counted sent by SES in the last 24 hours, and the DNS records of the sending domain.",
         "description": "Reports the org's Amazon SES configuration: whether it holds the\ncredentials a send needs, the account's limits as SES answers them (sandbox,\nsending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's\nledger counted sent by SES in the last 24 hours, and the DNS records of the\nsending domain.\n\nGET /v1/email/ses/status",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
@@ -563,7 +293,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.SESStatusResult"
+                  "$ref": "#/components/schemas/notify.SESStatusResult"
                 }
               }
             },
@@ -590,7 +320,7 @@
         "summary": "Counts the org's mail over a range: sent, delivered, opened, clicked, bounced, complained and unsubscribed, each a count of messages, in all, by provider, by campaign and by day or hour (UTC).",
         "description": "Counts the org's mail over a range: sent, delivered, opened, clicked,\nbounced, complained and unsubscribed, each a count of messages, in all, by\nprovider, by campaign and by day or hour (UTC). Mail sent around this API, from\nthe org's own tools on its SES or SendGrid account, is counted from the\nproviders' events like mail sent through it.\n\nGET /v1/email/stats",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
@@ -644,7 +374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.Stats"
+                  "$ref": "#/components/schemas/notify.Stats"
                 }
               }
             },
@@ -671,13 +401,13 @@
         "summary": "Evaluates an email address using explicitly selected, composable checks.",
         "description": "Evaluates an email address using explicitly selected, composable checks.\n\nA signed-in caller only: the SMTP check connects to the address's mail server\nfrom ours, so an anonymous caller could probe mailboxes and get our addresses\nblocked. Each caller may run 120 checks an hour and 20 of them SMTP probes, and\nthe deployment 6,000 and 400; past either is 429.\n\nPOST /v1/email/verify",
         "tags": [
-          "notify"
+          "email"
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/email.VerificationInput"
+                "$ref": "#/components/schemas/notify.VerificationInput"
               }
             }
           },
@@ -688,7 +418,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.VerificationResult"
+                  "$ref": "#/components/schemas/notify.VerificationResult"
                 }
               }
             },
@@ -713,9 +443,9 @@
       "post": {
         "operationId": "post_email_webhooks_sendgrid",
         "summary": "Receives SendGrid's Signed Event Webhook: the delivery is an array of events, signed (ECDSA P-256, SHA-256) over its timestamp header followed by the body, under the public key the organization holds (the webhook-public-key credential).",
-        "description": "Receives SendGrid's Signed Event Webhook: the delivery is an\narray of events, signed (ECDSA P-256, SHA-256) over its timestamp header\nfollowed by the body, under the public key the organization holds\n(the webhook-public-key credential). A delivery signed more than ten minutes\nfrom now is refused, so a captured one cannot be replayed.\n\nPOST /v1/email/webhooks/sendgrid?org=<org>",
+        "description": "Receives SendGrid's Signed Event Webhook: the delivery is an\narray of events, signed (ECDSA P-256, SHA-256) over its timestamp header\nfollowed by the body, under the public key the organization holds\n(the webhook-public-key credential). A delivery signed more than ten minutes\nfrom now is refused, so a captured one cannot be replayed.\n\nPOST /v1/email/webhooks/sendgrid?org=\u003corg\u003e",
         "tags": [
-          "notify"
+          "email"
         ],
         "x-public": true
       }
@@ -724,9 +454,9 @@
       "post": {
         "operationId": "post_email_webhooks_ses",
         "summary": "Receives Amazon SES events as an SNS HTTPS subscription delivers them.",
-        "description": "Receives Amazon SES events as an SNS HTTPS subscription delivers\nthem. The organization is named in the address (?org=) and holds the SNS topic\nits events arrive on (the sns-topic-arn credential): a message is accepted when\nit is signed by SNS, is from that topic, and its certificate comes from that\ntopic's region. A subscription confirmation is completed the same way and\nrecords nothing.\n\nPOST /v1/email/webhooks/ses?org=<org>",
+        "description": "Receives Amazon SES events as an SNS HTTPS subscription delivers\nthem. The organization is named in the address (?org=) and holds the SNS topic\nits events arrive on (the sns-topic-arn credential): a message is accepted when\nit is signed by SNS, is from that topic, and its certificate comes from that\ntopic's region. A subscription confirmation is completed the same way and\nrecords nothing.\n\nPOST /v1/email/webhooks/ses?org=\u003corg\u003e",
         "tags": [
-          "notify"
+          "email"
         ],
         "x-public": true
       }
@@ -737,14 +467,14 @@
         "summary": "Reads one message of the org's ledger, sent through this API or told of by its provider, with what became of it.",
         "description": "Reads one message of the org's ledger, sent through this API or told of\nby its provider, with what became of it.\n\nGET /v1/email/:id",
         "tags": [
-          "notify"
+          "email"
         ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is our id for the message (msg_\u2026).",
+            "description": "ID is our id for the message (msg_…).",
             "schema": {
               "type": "string"
             }
@@ -755,8 +485,315 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/email.MessageRecord"
+                  "$ref": "#/components/schemas/notify.MessageRecord"
                 }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/notify/credentials/{provider}/{key}": {
+      "delete": {
+        "operationId": "delete_notify_credentials_by_provider_by_key",
+        "summary": "Removes one of your org's notify provider credentials.",
+        "description": "Removes one of your org's notify provider credentials.\n\nThe value is forgotten in KMS. A provider missing a key it cannot send\nwithout is no longer picked for its channel, and a send that pins it fails\nwith the key it lacks. Removing a key that is not set succeeds, since what was\nasked for is already true. Org admin only.",
+        "tags": [
+          "notify"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "description": "Provider is the delivery provider the credential is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Key is the credential's name within that provider.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_notify_credentials_by_provider_by_key",
+        "summary": "Sets one of your org's notify provider credentials.",
+        "description": "Sets one of your org's notify provider credentials.\n\nThe value is sealed in KMS under your org and read by notify alone, at the\nmoment it sends; no route answers it back, this one included. Setting a key\nthat is already set replaces it, which is how a credential is rotated, and the\nnext send uses the new value. The key must be one the provider reads — Twilio's\naccount-sid, auth-token and from-number, say — and anything else is a 400\nnaming the keys it does read. An unknown provider is a 404.\n\nOrg admin only: a credential set here is what every message the org sends\ngoes out with.",
+        "tags": [
+          "notify"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "description": "Provider is the delivery provider the credential is for: twilio, plivo,\ntwilio_email or mail.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "twilio"
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Key is one of the credentials that provider reads, such as auth-token or\nsmtp-host. A key the provider does not read is refused.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "auth-token"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "key": "auth-token",
+                "provider": "twilio",
+                "value": "…"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/notify.notifyCredential"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/notify.notifyStored"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/notify/health": {
+      "get": {
+        "operationId": "get_notify_health",
+        "summary": "Reports that the notify send surface is mounted.",
+        "description": "Reports that the notify send surface is mounted.\n\nIt is a pure liveness probe: it answers 200 whenever this subsystem is mounted\nand checks nothing downstream, so an \"ok\" here says the routes are reachable, not\nthat any provider credential is configured. The body is notifyd's verbatim, so\nprobes and clients that keyed on the standalone service keep working unchanged.",
+        "tags": [
+          "notify"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/notify.notifyHealth"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/notify/send": {
+      "post": {
+        "operationId": "post_notify_send",
+        "summary": "Delivers one transactional message by email or SMS through the caller org's own provider credential.",
+        "description": "Delivers one transactional message by email or SMS through the caller\norg's own provider credential.\n\nThe channel comes from the body — sms or email — and the provider credential is\nread from KMS at orgs/\u003corg\u003e/notify/\u003cservice\u003e/\u003ckey\u003e, never from the environment.\nThe org is the validated principal's, never a client-supplied value, so a caller\ncan only ever send as their own tenant; an unauthenticated caller gets 401.\nNaming no provider picks the one whose credentials are actually configured\n(Twilio, then Plivo for SMS; Twilio Email, then SMTP for email) and fails closed\nwhen none is. Delivery is synchronous and per recipient: one recipient answers\nthe bare {message_id,status} outcome, several answer the {items:[…]} envelope. A\nprovider failure is a 200 whose status is failed, when the message provably did\nnot leave, or unknown, when the provider was reached and did not answer and may\nhave delivered, with the reason in error; never a transport error. sync=true is REQUIRED — an async dispatch\nanswers 503, because the queue plane that would run it is owned elsewhere. The\nmessage body wins verbatim when present; otherwise template_id (or the event\nname) selects a built-in template rendered against template_vars.\n\nAn Idempotency-Key header makes a retry safe. The same key with the same\nmessage, in this org, answers what the first send answered and sends nothing;\nthe same key with another message is 409, and so is a send under a key another\nsend is still using. A key under which every recipient failed is given back, so\nit can send again, when no provider was asked or the provider refused the request\n(a 4xx). A key whose provider did not answer (a timeout, a dropped connection, a\n5xx) stays claimed, as does one whose first send stopped before it finished: both\nanswer 409 with code idempotency_key_stuck, unless another recipient was sent, and\nthen the answer is the batch's, with the status unknown on the recipient that may\nhave received it. Find out whether the message arrived before sending it again\nunder a new key. A key is at most 128 characters.",
+        "tags": [
+          "notify"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/notify.notifySend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/notify/send/email": {
+      "post": {
+        "operationId": "post_notify_send_email",
+        "summary": "Delivers one transactional email through the caller org's own provider credential.",
+        "description": "Delivers one transactional email through the caller org's own\nprovider credential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to email, OVERRIDING whatever the body names —\nso a body that says sms still goes out as mail. The provider is the org's own\nemail credential from KMS (Twilio Email, then SMTP), resolved for the validated\nprincipal's org; an unauthenticated caller gets 401. Subject is carried on the\nemail channel only.\n\nAn Idempotency-Key header makes a retry safe, as on the generic send: a repeat\nwith the same key and message answers the first send and sends nothing.",
+        "tags": [
+          "notify"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/notify.notifySend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/notify/send/sms": {
+      "post": {
+        "operationId": "post_notify_send_sms",
+        "summary": "Delivers one transactional SMS through the caller org's own provider credential.",
+        "description": "Delivers one transactional SMS through the caller org's own provider\ncredential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to sms, OVERRIDING whatever the body names —\nso a body that says email still goes out as a text message. The provider is the\norg's own SMS credential from KMS (Twilio, then Plivo), resolved for the\nvalidated principal's org; an unauthenticated caller gets 401.\n\nAn Idempotency-Key header makes a retry safe, as on the generic send: a repeat\nwith the same key and message answers the first send and sends nothing.",
+        "tags": [
+          "notify"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/notify.notifySend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             },
             "description": "ok"
@@ -780,16 +817,27 @@
       "get": {
         "operationId": "get_tel_calls",
         "summary": "Lists the calls this org has placed or received, newest first.",
-        "description": "Lists the calls this org has placed or received, newest first. Like the\nmessage list beside it, these are our own records rather than the carrier's.",
+        "description": "Lists the calls this org has placed or received, newest first. Like the\nmessage list beside it, these are our own records rather than the carrier's.\n\n`clientRef` lists only the calls placed under that reference, inside this org:\none that was never placed answers an empty list, which is how a caller whose\nanswer was lost learns the call was not made.",
         "tags": [
-          "notify"
+          "tel"
+        ],
+        "parameters": [
+          {
+            "name": "ClientRef",
+            "in": "query",
+            "required": false,
+            "description": "ClientRef lists only the records made under this clientRef. Absent lists all.",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.callList"
+                  "$ref": "#/components/schemas/notify.callList"
                 }
               }
             },
@@ -812,15 +860,25 @@
       "post": {
         "operationId": "post_tel_calls",
         "summary": "Dials.",
-        "description": "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it.",
+        "description": "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it.\n\nSend an Idempotency-Key to make a retry the same call: dialled once, and a\nrepeat answers the first call. The same key with another request is 409. A key\nwhose first call stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the call was placed before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the call again by your own reference.",
         "tags": [
-          "notify"
+          "tel"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/tel.callInput"
+                "$ref": "#/components/schemas/notify.callInput"
               }
             }
           },
@@ -831,7 +889,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.Call"
+                  "$ref": "#/components/schemas/notify.Call"
                 }
               }
             },
@@ -858,7 +916,7 @@
         "summary": "Ends a call this org placed.",
         "description": "Ends a call this org placed. The holding is read for THIS org before the\ncarrier is asked, for the reason releaseNumber gives one surface up: an id\nbelonging to another tenant would otherwise be hung up by whoever guessed it.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "parameters": [
           {
@@ -893,16 +951,27 @@
       "get": {
         "operationId": "get_tel_messages",
         "summary": "Lists the messages this org has sent or received, newest first.",
-        "description": "Lists the messages this org has sent or received, newest first. Records from\nour own store, not the carrier's \u2014 so it is what this platform did on the\norg's behalf, which is the set an audit or a bill has to agree with.",
+        "description": "Lists the messages this org has sent or received, newest first. Records from\nour own store, not the carrier's — so it is what this platform did on the\norg's behalf, which is the set an audit or a bill has to agree with.\n\n`clientRef` lists only the messages sent under that reference, inside this org.",
         "tags": [
-          "notify"
+          "tel"
+        ],
+        "parameters": [
+          {
+            "name": "ClientRef",
+            "in": "query",
+            "required": false,
+            "description": "ClientRef lists only the records made under this clientRef. Absent lists all.",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.messageList"
+                  "$ref": "#/components/schemas/notify.messageList"
                 }
               }
             },
@@ -925,15 +994,25 @@
       "post": {
         "operationId": "post_tel_messages",
         "summary": "Sends a message from one of this org's own numbers.",
-        "description": "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust \u2014 a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something.",
+        "description": "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust — a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something.\n\nSend an Idempotency-Key to make a retry the same message: sent once, and a\nrepeat answers the first. The same key with another message is 409. A key whose\nfirst send stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the message arrived before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the message again by your own reference.",
         "tags": [
-          "notify"
+          "tel"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/tel.messageInput"
+                "$ref": "#/components/schemas/notify.messageInput"
               }
             }
           },
@@ -944,7 +1023,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.SMS"
+                  "$ref": "#/components/schemas/notify.SMS"
                 }
               }
             },
@@ -968,17 +1047,17 @@
     "/v1/tel/numbers": {
       "get": {
         "operationId": "get_tel_numbers",
-        "summary": "Lists the phone numbers this org HOLDS \u2014 the ones it has bought and not released.",
-        "description": "Lists the phone numbers this org HOLDS \u2014 the ones it has bought and not\nreleased. Distinct from the availability search one path down\n(`/numbers/available`), which asks the carrier what could be bought: this\nanswers only from our own store, so it is what an org owns rather than what\nit could own.",
+        "summary": "Lists the phone numbers this org HOLDS — the ones it has bought and not released.",
+        "description": "Lists the phone numbers this org HOLDS — the ones it has bought and not\nreleased. Distinct from the availability search one path down\n(`/numbers/available`), which asks the carrier what could be bought: this\nanswers only from our own store, so it is what an org owns rather than what\nit could own.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.numberList"
+                  "$ref": "#/components/schemas/notify.numberList"
                 }
               }
             },
@@ -1003,13 +1082,13 @@
         "summary": "Provisions with the carrier FIRST and records second.",
         "description": "Provisions with the carrier FIRST and records second. The other order\nrecords a holding that may not exist, and a number the platform believes it owns\nbut cannot use is worse than one it failed to buy.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/tel.buyInput"
+                "$ref": "#/components/schemas/notify.buyInput"
               }
             }
           },
@@ -1020,7 +1099,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.Number"
+                  "$ref": "#/components/schemas/notify.Number"
                 }
               }
             },
@@ -1045,9 +1124,9 @@
       "get": {
         "operationId": "get_tel_numbers_available",
         "summary": "Asks the carrier what is available to buy.",
-        "description": "Asks the carrier what is available to buy. Nothing is recorded \u2014\na search is not a holding, and treating it as one is how inventory leaks.",
+        "description": "Asks the carrier what is available to buy. Nothing is recorded —\na search is not a holding, and treating it as one is how inventory leaks.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "parameters": [
           {
@@ -1089,7 +1168,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.numberList"
+                  "$ref": "#/components/schemas/notify.numberList"
                 }
               }
             },
@@ -1116,7 +1195,7 @@
         "summary": "Checks the holding is THIS org's before it reaches the carrier.",
         "description": "Checks the holding is THIS org's before it reaches the carrier.\nWithout that read, an id belonging to another tenant would be released by\nwhoever guessed it.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "parameters": [
           {
@@ -1153,14 +1232,14 @@
         "summary": "Counts what this org holds on the telephony plane: its numbers, its calls and its messages.",
         "description": "Counts what this org holds on the telephony plane: its numbers, its calls and\nits messages. The one read a dashboard makes before it asks for any list, so\nit answers three totals and no rows.",
         "tags": [
-          "notify"
+          "tel"
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tel.summary"
+                  "$ref": "#/components/schemas/notify.summary"
                 }
               }
             },
@@ -1184,129 +1263,40 @@
   },
   "components": {
     "schemas": {
-      "notify.notifyCredential": {
+      "notify.Call": {
         "properties": {
-          "key": {
-            "description": "Key is one of the credentials that provider reads, such as auth-token or\nsmtp-host. A key the provider does not read is refused.",
+          "agent": {
+            "description": "Agent names the Hanzo assistant handling the call. Set means the call was\nanswered by that assistant rather than connected to a person.",
             "type": "string"
           },
-          "provider": {
-            "description": "Provider is the delivery provider the credential is for: twilio, plivo,\ntwilio_email or mail.",
+          "clientRef": {
+            "description": "ClientRef is the caller's own reference for this call, kept as given and\nlisted by (GET /v1/tel/calls?clientRef=), so a caller whose answer was lost\ncan tell whether the call was placed. It is the org's alone.",
             "type": "string"
           },
-          "value": {
-            "description": "Value is sealed in KMS and never answered, logged or echoed. It is never\nread from a query string, because a URL is logged in more places than a\nbody is.",
+          "from": {
+            "description": "From is the calling number in E.164. It must be one this org holds: a carrier\nrefuses an origination from a number nobody proved they own.",
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "notify.notifyHealth": {
-        "properties": {
-          "service": {
-            "description": "Service names the subsystem answering \u2014 always \"notify\".",
+          },
+          "id": {
+            "description": "ID is the carrier's handle for the call — what a hangup or a lookup names.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the tenant the call was placed for or received by.",
             "type": "string"
           },
           "status": {
-            "description": "Status is \"ok\"; the route answers 200 whenever the subsystem is mounted.",
+            "description": "Status is where the call is: \"queued\", \"ringing\", \"answered\", \"completed\" or\n\"failed\". Only the last two are terminal.",
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "notify.notifySend": {
-        "properties": {
-          "body": {
-            "description": "Body is the message text, sent verbatim when present \u2014 the no-template path.",
-            "type": "string"
-          },
-          "channel": {
-            "description": "Channel selects the delivery channel, sms or email. The per-channel routes\n(/send/sms, /send/email) pin it, overriding whatever the body names; on the\ngeneric route it is required.",
-            "type": "string"
-          },
-          "event": {
-            "description": "Event is the event name, which doubles as the template id when TemplateID is\nempty \u2014 the IAM OTP path sends event=iam.otp_sent and nothing else.",
-            "type": "string"
-          },
-          "provider": {
-            "description": "Provider pins a provider service name (twilio, plivo, twilio_email, mail).\nEmpty picks the one whose org credentials are actually configured in KMS.",
-            "type": "string"
-          },
-          "subject": {
-            "description": "Subject is the message subject, carried on the email channel only.",
-            "type": "string"
-          },
-          "sync": {
-            "description": "Sync must be exactly \"true\": delivery here is synchronous, and anything else\nanswers 503 because the queue plane that would run an async dispatch is owned\nelsewhere. Over REST it rides as ?sync=true (the URL binds over the body); a\nby-name call states it in its arguments.",
-            "type": "string"
-          },
-          "template_id": {
-            "description": "TemplateID selects a built-in template when Body is empty.",
-            "type": "string"
-          },
-          "template_vars": {
-            "description": "TemplateVars carries the values the selected template renders against, as\na raw JSON object. Raw on purpose: the by-name call plane computes an\ninput's layout before reading any payload and refuses a map field\noutright, which would make every typed call to these ops fail \u2014 and that\ncall is the reason they are typed at all (IAM's OTP sender). deliver\ndecodes it right before the template renders, so REST bodies decode\nbyte-identically to the map this replaced."
           },
           "to": {
-            "description": "To is the destination address per recipient \u2014 a phone number for sms, an\nemail address for email. Several recipients fan out into one provider call\neach, and the response shape follows the count (see the items field).",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+            "description": "To is the called number in E.164.",
+            "type": "string"
           }
         },
         "type": "object"
       },
-      "notify.notifyStored": {
-        "properties": {
-          "key": {
-            "description": "Key is the credential that was set.",
-            "type": "string"
-          },
-          "provider": {
-            "description": "Provider is the provider the credential was set for.",
-            "type": "string"
-          },
-          "stored": {
-            "description": "Stored is true: the value is sealed and the next send reads it.",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "problem-details": {
-        "description": "An RFC 9457 problem document.",
-        "properties": {
-          "code": {
-            "description": "A stable token a client can branch on, when the refusal names one.",
-            "type": "string"
-          },
-          "detail": {
-            "description": "What was refused, for a person to read.",
-            "type": "string"
-          },
-          "status": {
-            "description": "The HTTP status.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "title": {
-            "description": "The status's reason phrase.",
-            "type": "string"
-          },
-          "type": {
-            "description": "about:blank",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "status",
-          "detail"
-        ],
-        "type": "object"
-      },
-      "email.Choice": {
+      "notify.Choice": {
         "properties": {
           "provider": {
             "description": "Provider is ses or sendgrid.",
@@ -1315,7 +1305,7 @@
         },
         "type": "object"
       },
-      "email.ClassificationCheck": {
+      "notify.ClassificationCheck": {
         "properties": {
           "disposable": {
             "description": "Disposable reports whether the domain belongs to a temporary or throwaway provider.",
@@ -1340,26 +1330,26 @@
         },
         "type": "object"
       },
-      "email.Dispatch": {
+      "notify.Dispatch": {
         "properties": {
           "messages": {
             "description": "Messages is one message per recipient that was sent, each with its own\nunsubscribe link; a message the provider refused is here with status failed.",
             "items": {
-              "$ref": "#/components/schemas/email.MessageRecord"
+              "$ref": "#/components/schemas/notify.MessageRecord"
             },
             "type": "array"
           },
           "refused": {
             "description": "Refused is every recipient the suppression check refused. Nothing was sent\nto them.",
             "items": {
-              "$ref": "#/components/schemas/email.Refused"
+              "$ref": "#/components/schemas/notify.Refused"
             },
             "type": "array"
           }
         },
         "type": "object"
       },
-      "email.DomainCheck": {
+      "notify.DomainCheck": {
         "properties": {
           "reason": {
             "description": "Reason describes the failure or skip reason when Status is not pass.",
@@ -1372,12 +1362,12 @@
         },
         "type": "object"
       },
-      "email.ListMessagesResult": {
+      "notify.ListMessagesResult": {
         "properties": {
           "messages": {
             "description": "Messages is the page.",
             "items": {
-              "$ref": "#/components/schemas/email.MessageRecord"
+              "$ref": "#/components/schemas/notify.MessageRecord"
             },
             "type": "array"
           },
@@ -1388,7 +1378,7 @@
         },
         "type": "object"
       },
-      "email.MXCheck": {
+      "notify.MXCheck": {
         "properties": {
           "reason": {
             "description": "Reason describes the failure or skip reason when Status is not pass.",
@@ -1408,7 +1398,7 @@
         },
         "type": "object"
       },
-      "email.MessageRecord": {
+      "notify.MessageRecord": {
         "properties": {
           "bounce": {
             "description": "Bounce is hard or soft, for a message that bounced.",
@@ -1452,7 +1442,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is our id for the message (msg_\u2026): every link in it carries it as from=,\nand the event stream names it by it.",
+            "description": "ID is our id for the message (msg_…): every link in it carries it as from=,\nand the event stream names it by it.",
             "type": "string"
           },
           "idempotency_key": {
@@ -1503,20 +1493,61 @@
         },
         "type": "object"
       },
-      "email.Part": {
+      "notify.Number": {
+        "properties": {
+          "capable": {
+            "description": "Capable is what the number can carry: any of \"voice\", \"sms\", \"mms\", \"fax\". A\nnumber missing \"sms\" cannot send one no matter what this platform does.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "country": {
+            "description": "Country is the ISO 3166-1 alpha-2 code the number is issued under. Numbering is\nnational, so this is what makes a search answerable at all.",
+            "type": "string"
+          },
+          "currency": {
+            "description": "Currency is the ISO 4217 code Monthly is denominated in. Without it the number\nbeside it means nothing, so the two are always read together.",
+            "type": "string"
+          },
+          "e164": {
+            "description": "E164 is the number in E.164: a leading + and digits only, no spaces or dashes.\nThat is what a carrier accepts and what a search result must be bought by.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the carrier's handle for the number, and the id every route here\naddresses it by. It is not the number itself — see E164.",
+            "type": "string"
+          },
+          "monthly": {
+            "description": "Monthly is the recurring rental in the MINOR unit of Currency (cents for USD),\nexactly as the carrier quoted it. It is a price, not a charge: nothing is billed\nby this field.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "description": "Org is the tenant holding the number. A search result carries none — nobody\nholds it yet — which is how an available number is told from a held one.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is what kind of number it is: \"local\", \"national\", \"tollfree\" or \"mobile\".\nIt decides both price and what a carrier will let it originate.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "notify.Part": {
         "properties": {
           "name": {
             "description": "Name is the provider (ses, sendgrid) or the campaign.",
             "type": "string"
           },
           "tally": {
-            "$ref": "#/components/schemas/email.Tally",
+            "$ref": "#/components/schemas/notify.Tally",
             "description": "Tally is its mail counted over the range."
           }
         },
         "type": "object"
       },
-      "email.Point": {
+      "notify.Point": {
         "properties": {
           "at": {
             "description": "At is the start of the day or hour, UTC.",
@@ -1524,13 +1555,13 @@
             "type": "string"
           },
           "tally": {
-            "$ref": "#/components/schemas/email.Tally",
+            "$ref": "#/components/schemas/notify.Tally",
             "description": "Tally is its mail counted."
           }
         },
         "type": "object"
       },
-      "email.Refused": {
+      "notify.Refused": {
         "properties": {
           "address": {
             "description": "Address is the recipient.",
@@ -1548,7 +1579,7 @@
         },
         "type": "object"
       },
-      "email.SESDNSRecord": {
+      "notify.SESDNSRecord": {
         "properties": {
           "host": {
             "description": "Host is the DNS record host or subdomain name.",
@@ -1578,7 +1609,7 @@
         },
         "type": "object"
       },
-      "email.SESStatusResult": {
+      "notify.SESStatusResult": {
         "properties": {
           "active_provider": {
             "description": "ActiveProvider is the provider the org's mail leaves by when a request pins none.",
@@ -1595,7 +1626,7 @@
           "dns_records": {
             "description": "DNSRecords lists the Easy DKIM, SPF, MX, and DMARC records for the sending domain.",
             "items": {
-              "$ref": "#/components/schemas/email.SESDNSRecord"
+              "$ref": "#/components/schemas/notify.SESDNSRecord"
             },
             "type": "array"
           },
@@ -1612,7 +1643,7 @@
             "type": "string"
           },
           "mail_from_domain": {
-            "description": "MailFromDomain is the custom MAIL FROM subdomain (bounce.<domain>).",
+            "description": "MailFromDomain is the custom MAIL FROM subdomain (bounce.\u003cdomain\u003e).",
             "type": "string"
           },
           "max_24_hour_send": {
@@ -1658,7 +1689,40 @@
         },
         "type": "object"
       },
-      "email.SMTPCheck": {
+      "notify.SMS": {
+        "properties": {
+          "clientRef": {
+            "description": "ClientRef is the caller's own reference for this message, kept as given and\nlisted by (GET /v1/tel/messages?clientRef=). It is the org's alone.",
+            "type": "string"
+          },
+          "from": {
+            "description": "From is the sending number in E.164, and must be one this org holds.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the carrier's handle for the message.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the tenant the message was sent for or received by.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is where the message is: \"queued\", \"sent\", \"delivered\" or \"failed\".\n\"sent\" means the carrier took it; \"delivered\" means the handset got it, and\nnot every carrier or destination reports that.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text is the message body. Empty is legal when the message carried only media.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the receiving number in E.164.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "notify.SMTPCheck": {
         "properties": {
           "catch_all": {
             "description": "CatchAll reports whether the host accepts all recipient addresses.",
@@ -1691,7 +1755,7 @@
         },
         "type": "object"
       },
-      "email.SendGridStatusResult": {
+      "notify.SendGridStatusResult": {
         "properties": {
           "active_provider": {
             "description": "ActiveProvider is the provider the org's mail leaves by when a request pins none.",
@@ -1723,7 +1787,7 @@
           "dns_records": {
             "description": "DNSRecords lists the required SendGrid Domain Authentication CNAME, Link Branding, SPF, and DMARC DNS records.",
             "items": {
-              "$ref": "#/components/schemas/email.SESDNSRecord"
+              "$ref": "#/components/schemas/notify.SESDNSRecord"
             },
             "type": "array"
           },
@@ -1767,7 +1831,7 @@
         },
         "type": "object"
       },
-      "email.SendMessageInput": {
+      "notify.SendMessageInput": {
         "properties": {
           "body": {
             "description": "Body is an alias for Text for backward compatibility.",
@@ -1829,7 +1893,7 @@
         },
         "type": "object"
       },
-      "email.Stats": {
+      "notify.Stats": {
         "properties": {
           "campaign": {
             "description": "Campaign is the one campaign counted, when the request named one.",
@@ -1838,7 +1902,7 @@
           "campaigns": {
             "description": "Campaigns is the range by campaign, the most sent first, at most 200; empty\nwhen the request named a campaign.",
             "items": {
-              "$ref": "#/components/schemas/email.Part"
+              "$ref": "#/components/schemas/notify.Part"
             },
             "type": "array"
           },
@@ -1853,14 +1917,14 @@
           "providers": {
             "description": "Providers is the range by provider.",
             "items": {
-              "$ref": "#/components/schemas/email.Part"
+              "$ref": "#/components/schemas/notify.Part"
             },
             "type": "array"
           },
           "series": {
             "description": "Series is every day or hour of the range in order, empty ones included.",
             "items": {
-              "$ref": "#/components/schemas/email.Point"
+              "$ref": "#/components/schemas/notify.Point"
             },
             "type": "array"
           },
@@ -1870,7 +1934,7 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/email.Tally",
+            "$ref": "#/components/schemas/notify.Tally",
             "description": "Totals is the whole range."
           },
           "until": {
@@ -1881,7 +1945,7 @@
         },
         "type": "object"
       },
-      "email.Suggestion": {
+      "notify.Suggestion": {
         "properties": {
           "email": {
             "description": "Email is the suggested alternative address.",
@@ -1894,7 +1958,7 @@
         },
         "type": "object"
       },
-      "email.SyntaxCheck": {
+      "notify.SyntaxCheck": {
         "properties": {
           "domain": {
             "description": "Domain is the domain-part of the email address.",
@@ -1915,7 +1979,7 @@
         },
         "type": "object"
       },
-      "email.Tally": {
+      "notify.Tally": {
         "properties": {
           "bounced": {
             "description": "Bounced is messages that bounced, hard or soft (SendGrid's dropped included).",
@@ -1955,32 +2019,32 @@
         },
         "type": "object"
       },
-      "email.VerificationChecks": {
+      "notify.VerificationChecks": {
         "properties": {
           "classification": {
-            "$ref": "#/components/schemas/email.ClassificationCheck",
+            "$ref": "#/components/schemas/notify.ClassificationCheck",
             "description": "Classification details account attributes (disposable, free, role)."
           },
           "domain": {
-            "$ref": "#/components/schemas/email.DomainCheck",
+            "$ref": "#/components/schemas/notify.DomainCheck",
             "description": "Domain details DNS domain host resolution."
           },
           "mx": {
-            "$ref": "#/components/schemas/email.MXCheck",
+            "$ref": "#/components/schemas/notify.MXCheck",
             "description": "MX details DNS mail exchanger lookup."
           },
           "smtp": {
-            "$ref": "#/components/schemas/email.SMTPCheck",
+            "$ref": "#/components/schemas/notify.SMTPCheck",
             "description": "SMTP details explicit mailbox probing."
           },
           "syntax": {
-            "$ref": "#/components/schemas/email.SyntaxCheck",
+            "$ref": "#/components/schemas/notify.SyntaxCheck",
             "description": "Syntax details RFC 5322 structure verification."
           }
         },
         "type": "object"
       },
-      "email.VerificationInput": {
+      "notify.VerificationInput": {
         "properties": {
           "checks": {
             "description": "Checks explicitly selects which checks to run.\nDefaults to [\"syntax\", \"domain\", \"mx\", \"classification\"].",
@@ -2012,10 +2076,10 @@
         },
         "type": "object"
       },
-      "email.VerificationResult": {
+      "notify.VerificationResult": {
         "properties": {
           "checks": {
-            "$ref": "#/components/schemas/email.VerificationChecks",
+            "$ref": "#/components/schemas/notify.VerificationChecks",
             "description": "Checks contains the outcomes of all requested checks."
           },
           "email": {
@@ -2025,113 +2089,14 @@
           "suggestions": {
             "description": "Suggestions lists potential corrections when requested.",
             "items": {
-              "$ref": "#/components/schemas/email.Suggestion"
+              "$ref": "#/components/schemas/notify.Suggestion"
             },
             "type": "array"
           }
         },
         "type": "object"
       },
-      "tel.Call": {
-        "properties": {
-          "agent": {
-            "description": "Agent names the Hanzo assistant handling the call. Set means the call was\nanswered by that assistant rather than connected to a person.",
-            "type": "string"
-          },
-          "from": {
-            "description": "From is the calling number in E.164. It must be one this org holds: a carrier\nrefuses an origination from a number nobody proved they own.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is the carrier's handle for the call \u2014 what a hangup or a lookup names.",
-            "type": "string"
-          },
-          "org": {
-            "description": "Org is the tenant the call was placed for or received by.",
-            "type": "string"
-          },
-          "status": {
-            "description": "Status is where the call is: \"queued\", \"ringing\", \"answered\", \"completed\" or\n\"failed\". Only the last two are terminal.",
-            "type": "string"
-          },
-          "to": {
-            "description": "To is the called number in E.164.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "tel.Number": {
-        "properties": {
-          "capable": {
-            "description": "Capable is what the number can carry: any of \"voice\", \"sms\", \"mms\", \"fax\". A\nnumber missing \"sms\" cannot send one no matter what this platform does.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "country": {
-            "description": "Country is the ISO 3166-1 alpha-2 code the number is issued under. Numbering is\nnational, so this is what makes a search answerable at all.",
-            "type": "string"
-          },
-          "currency": {
-            "description": "Currency is the ISO 4217 code Monthly is denominated in. Without it the number\nbeside it means nothing, so the two are always read together.",
-            "type": "string"
-          },
-          "e164": {
-            "description": "E164 is the number in E.164: a leading + and digits only, no spaces or dashes.\nThat is what a carrier accepts and what a search result must be bought by.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is the carrier's handle for the number, and the id every route here\naddresses it by. It is not the number itself \u2014 see E164.",
-            "type": "string"
-          },
-          "monthly": {
-            "description": "Monthly is the recurring rental in the MINOR unit of Currency (cents for USD),\nexactly as the carrier quoted it. It is a price, not a charge: nothing is billed\nby this field.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "org": {
-            "description": "Org is the tenant holding the number. A search result carries none \u2014 nobody\nholds it yet \u2014 which is how an available number is told from a held one.",
-            "type": "string"
-          },
-          "type": {
-            "description": "Type is what kind of number it is: \"local\", \"national\", \"tollfree\" or \"mobile\".\nIt decides both price and what a carrier will let it originate.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "tel.SMS": {
-        "properties": {
-          "from": {
-            "description": "From is the sending number in E.164, and must be one this org holds.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is the carrier's handle for the message.",
-            "type": "string"
-          },
-          "org": {
-            "description": "Org is the tenant the message was sent for or received by.",
-            "type": "string"
-          },
-          "status": {
-            "description": "Status is where the message is: \"queued\", \"sent\", \"delivered\" or \"failed\".\n\"sent\" means the carrier took it; \"delivered\" means the handset got it, and\nnot every carrier or destination reports that.",
-            "type": "string"
-          },
-          "text": {
-            "description": "Text is the message body. Empty is legal when the message carried only media.",
-            "type": "string"
-          },
-          "to": {
-            "description": "To is the receiving number in E.164.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "tel.buyInput": {
+      "notify.buyInput": {
         "properties": {
           "e164": {
             "description": "E164 is the number to buy, in E.164 (a leading + and digits), exactly as the\nsearch returned it. This is the number itself, not the id from a search result.",
@@ -2140,10 +2105,14 @@
         },
         "type": "object"
       },
-      "tel.callInput": {
+      "notify.callInput": {
         "properties": {
           "agent": {
             "description": "Agent hands the answered call to a Hanzo assistant by name instead of\nconnecting it to a person. Empty places an ordinary call.",
+            "type": "string"
+          },
+          "clientRef": {
+            "description": "ClientRef is your own reference for this call, kept as given: a short opaque\nstring of at most 128 characters, returned on the call and found again with\nGET /v1/tel/calls?clientRef=. Optional.",
             "type": "string"
           },
           "from": {
@@ -2165,26 +2134,30 @@
         },
         "type": "object"
       },
-      "tel.callList": {
+      "notify.callList": {
         "properties": {
           "data": {
-            "description": "Data is this org's own calls, newest first \u2014 what this platform placed or\nreceived on its behalf, which is our record rather than the carrier's.",
+            "description": "Data is this org's own calls, newest first — what this platform placed or\nreceived on its behalf, which is our record rather than the carrier's.",
             "items": {
-              "$ref": "#/components/schemas/tel.Call"
+              "$ref": "#/components/schemas/notify.Call"
             },
             "type": "array"
           }
         },
         "type": "object"
       },
-      "tel.messageInput": {
+      "notify.messageInput": {
         "properties": {
+          "clientRef": {
+            "description": "ClientRef is your own reference for this message, kept as given: a short\nopaque string of at most 128 characters, returned on the message and found\nagain with GET /v1/tel/messages?clientRef=. Optional.",
+            "type": "string"
+          },
           "from": {
             "description": "From is the number to send FROM, in E.164. It must be one this org holds and it\nmust be sms-capable.",
             "type": "string"
           },
           "media": {
-            "description": "Media are URLs to attach. A message with any is an MMS to the carrier \u2014 the\ndistinction is the carrier's to make, not something the caller declares.",
+            "description": "Media are URLs to attach. A message with any is an MMS to the carrier — the\ndistinction is the carrier's to make, not something the caller declares.",
             "items": {
               "type": "string"
             },
@@ -2201,34 +2174,124 @@
         },
         "type": "object"
       },
-      "tel.messageList": {
+      "notify.messageList": {
         "properties": {
           "data": {
-            "description": "Data is this org's own messages, newest first \u2014 from our store rather than the\ncarrier's, so it is the set an audit or a bill has to agree with.",
+            "description": "Data is this org's own messages, newest first — from our store rather than the\ncarrier's, so it is the set an audit or a bill has to agree with.",
             "items": {
-              "$ref": "#/components/schemas/tel.SMS"
+              "$ref": "#/components/schemas/notify.SMS"
             },
             "type": "array"
           }
         },
         "type": "object"
       },
-      "tel.numberList": {
+      "notify.notifyCredential": {
+        "properties": {
+          "key": {
+            "description": "Key is one of the credentials that provider reads, such as auth-token or\nsmtp-host. A key the provider does not read is refused.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider is the delivery provider the credential is for: twilio, plivo,\ntwilio_email or mail.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is sealed in KMS and never answered, logged or echoed. It is never\nread from a query string, because a URL is logged in more places than a\nbody is.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "notify.notifyHealth": {
+        "properties": {
+          "service": {
+            "description": "Service names the subsystem answering — always \"notify\".",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is \"ok\"; the route answers 200 whenever the subsystem is mounted.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "notify.notifySend": {
+        "properties": {
+          "body": {
+            "description": "Body is the message text, sent verbatim when present — the no-template path.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel selects the delivery channel, sms or email. The per-channel routes\n(/send/sms, /send/email) pin it, overriding whatever the body names; on the\ngeneric route it is required.",
+            "type": "string"
+          },
+          "event": {
+            "description": "Event is the event name, which doubles as the template id when TemplateID is\nempty — the IAM OTP path sends event=iam.otp_sent and nothing else.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider pins a provider service name (twilio, plivo, twilio_email, mail).\nEmpty picks the one whose org credentials are actually configured in KMS.",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the message subject, carried on the email channel only.",
+            "type": "string"
+          },
+          "sync": {
+            "description": "Sync must be exactly \"true\": delivery here is synchronous, and anything else\nanswers 503 because the queue plane that would run an async dispatch is owned\nelsewhere. Over REST it rides as ?sync=true (the URL binds over the body); a\nby-name call states it in its arguments.",
+            "type": "string"
+          },
+          "template_id": {
+            "description": "TemplateID selects a built-in template when Body is empty.",
+            "type": "string"
+          },
+          "template_vars": {
+            "description": "TemplateVars carries the values the selected template renders against, as\na raw JSON object. Raw on purpose: the by-name call plane computes an\ninput's layout before reading any payload and refuses a map field\noutright, which would make every typed call to these ops fail — and that\ncall is the reason they are typed at all (IAM's OTP sender). deliver\ndecodes it right before the template renders, so REST bodies decode\nbyte-identically to the map this replaced."
+          },
+          "to": {
+            "description": "To is the destination address per recipient — a phone number for sms, an\nemail address for email. Several recipients fan out into one provider call\neach, and the response shape follows the count (see the items field).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "notify.notifyStored": {
+        "properties": {
+          "key": {
+            "description": "Key is the credential that was set.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider is the provider the credential was set for.",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Stored is true: the value is sealed and the next send reads it.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "notify.numberList": {
         "properties": {
           "data": {
             "description": "Data is the numbers, and which numbers depends on the route: a search answers\nwhat the carrier has available, a list answers what this org already holds.",
             "items": {
-              "$ref": "#/components/schemas/tel.Number"
+              "$ref": "#/components/schemas/notify.Number"
             },
             "type": "array"
           }
         },
         "type": "object"
       },
-      "tel.summary": {
+      "notify.summary": {
         "properties": {
           "calls": {
-            "description": "Calls is how many calls this org has placed or received, over its whole\nhistory \u2014 a running total, not a window.",
+            "description": "Calls is how many calls this org has placed or received, over its whole\nhistory — a running total, not a window.",
             "format": "int64",
             "type": "integer"
           },
@@ -2244,13 +2307,45 @@
           }
         },
         "type": "object"
+      },
+      "problem-details": {
+        "description": "An RFC 9457 problem document.",
+        "properties": {
+          "code": {
+            "description": "A stable token a client can branch on, when the refusal names one.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What was refused, for a person to read.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The status's reason phrase.",
+            "type": "string"
+          },
+          "type": {
+            "description": "about:blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "detail"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's credential, sent as `Authorization: Bearer <token>`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
       }
     }
   }

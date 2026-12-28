@@ -126,11 +126,11 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 	composed := []string{
 		"skills", "commerce", "dns",
 		"iam", "workflow", "task", "project", "billing",
-		"event", "auto", "flow", "base", "flag", "settings", "allowance",
-		"prompt", "webhook", "usage", "destination", "pref", "devices",
-		"notify", "entitlement", "registry", "compliance", "reward", "triage",
+		"event", "auto", "base", "flag", "settings", "allowance",
+		"prompt", "webhook", "usage", "destination", "compute",
+		"notify", "entitlement", "registry", "security", "reward", "triage",
 		"o11y", "s3", "agent", "environment", "git", "transport",
-		"websearch", "crawl", "research", "science", "zoo", "train", "tool", "ai",
+		"websearch", "crawl", "research", "science", "train", "tool", "ai",
 	}
 	for _, want := range composed {
 		if !embeddedSet[want] {
@@ -203,22 +203,28 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		}
 	}
 
-	// 3. GET /v1/dns/health reaches the embedded dns handler directly (OwnsHealth: true
-	// fails closed 401 JSON when unauthenticated, never console HTML and never 404/503).
-	dnsReq := httptest.NewRequest(http.MethodGet, "/v1/dns/health", nil)
-	dnsReq.Header.Set("X-Org-Id", "forged-org")
-	dnsReq.Header.Set("X-User-Id", "forged-user")
-	dnsResp, err := app.Test(dnsReq)
-	if err != nil {
-		t.Fatalf("GET /v1/dns/health: %v", err)
-	}
-	dnsBody, _ := io.ReadAll(dnsResp.Body)
-	_ = dnsResp.Body.Close()
-	if dnsResp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("GET /v1/dns/health = %d, want 401 (embedded dns owns /v1/dns/health and strips forged headers): %s", dnsResp.StatusCode, dnsBody)
-	}
-	if strings.Contains(string(dnsBody), "<html") || !strings.Contains(string(dnsBody), `"unauthorized"`) {
-		t.Fatalf("unexpected /v1/dns/health body: %s", dnsBody)
+	// 3. The embedded dns handler answers for itself. Health reports the DNS plane, which
+	// is not running here: 502 in dns's own envelope, never console HTML. A zone read with
+	// forged identity headers is 401: the headers name nobody.
+	for path, want := range map[string]struct {
+		status int
+		code   string
+	}{
+		"/v1/dns/health": {http.StatusBadGateway, `"bad_gateway"`},
+		"/v1/dns/zones":  {http.StatusUnauthorized, `"unauthorized"`},
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Org-Id", "forged-org")
+		req.Header.Set("X-User-Id", "forged-user")
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != want.status || !strings.Contains(string(body), want.code) {
+			t.Fatalf("GET %s = %d %s, want %d %s", path, resp.StatusCode, body, want.status, want.code)
+		}
 	}
 
 	// 4. GET /.well-known/agent-skills/index.json answers 200 JSON from embedded skills.

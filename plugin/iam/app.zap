@@ -40,16 +40,17 @@ struct Cert {
     Scope            text  @40
     Type             text  @48
     CryptoAlgorithm  text  @56
-    BitSize          i64   @64
-    ExpireInYears    i64   @72
-    ExpireTime       text  @80
-    DomainExpireTime text  @88
-    Provider         text  @96
-    Account          text  @104
-    AccessKey        text  @112
-    AccessSecret     text  @120
-    Certificate      text  @128
-    PrivateKey       text  @136
+    LegacyInterop    bool  @64
+    BitSize          i64   @72
+    ExpireInYears    i64   @80
+    ExpireTime       text  @88
+    DomainExpireTime text  @96
+    Provider         text  @104
+    Account          text  @112
+    AccessKey        text  @120
+    AccessSecret     text  @128
+    Certificate      text  @136
+    PrivateKey       text  @144
 }
 
 struct CreateOrganizationInput {
@@ -433,15 +434,16 @@ struct Token {
     Requested           i64   @192
     Polled              i64   @200
     LoginHint           text  @208
-    RedirectUri         text  @216
-    Nonce               text  @224
-    RefreshFamily       text  @232
-    RefreshConsumed     bool  @240
-    RefreshExpireIn     i64   @248
-    PublicGrant         bool  @256
-    Device              bool  @257
-    Actor               text  @264
-    Reason              text  @272
+    Minter              text  @216
+    RedirectUri         text  @224
+    Nonce               text  @232
+    RefreshFamily       text  @240
+    RefreshConsumed     bool  @248
+    RefreshExpireIn     i64   @256
+    PublicGrant         bool  @264
+    Device              bool  @265
+    Actor               text  @272
+    Reason              text  @280
 }
 
 struct Tombstone {
@@ -826,6 +828,26 @@ struct roles_Ref {
 struct screen {
     ClientId     text @0
     ResponseType text @8
+}
+
+struct setupRequest {
+    Token       text @0
+    Username    text @8
+    Email       text @16
+    Password    text @24
+    DisplayName text @32
+}
+
+struct setupResponse {
+    ID          text @0
+    Owner       text @8
+    Name        text @16
+    DisplayName text @24
+    Email       text @32
+    IsAdmin     bool @40
+    ClientID    text @48
+    TOTPSecret  text @56
+    OTPAuthURL  text @64
 }
 
 struct teams_DeleteOutput {
@@ -1232,6 +1254,7 @@ interface iam {
     # your team changes: add someone to the role and they inherit everything it can
     # do. A name already used in your organization is refused.
     post_iam_roles(req: roles_Input) returns (rep: Role)
+    post_iam_setup(req: setupRequest) returns (rep: setupResponse)
     # Makes a team — a named set of people that roles and permissions grant
     # to. Granting to a team rather than to each person keeps access correct as
     # people come and go: add someone and they inherit what the team can do. A name
@@ -1348,7 +1371,7 @@ interface iam {
 }
 
 # ---------------------------------------------------------------------
-# 78 op(s) here. What follows is what this schema does not carry.
+# 79 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (38) — the op is absent; the field has no wire form:
 #   addProvider  Provider.HttpHeaders  map[string]string  (map)

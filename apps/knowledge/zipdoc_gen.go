@@ -254,7 +254,7 @@ func init() {
 			"graphOut.nodes":    "Nodes are the pages, memories, sources, connectors and unresolved link targets.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/audit/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/audit/:id", zip.Doc{
 		Description: "Returns the full per-memory hash-chained ML-DSA-65 audit\ntrail alongside its cryptographic verification status.",
 		Fields: map[string]string{
 			"AuditEntry.actor":           "Actor is the validated principal that initiated the operation.",
@@ -279,7 +279,7 @@ func init() {
 			"memoryIDPathIn.id":          "ID is the memory_id from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/commits/:id/checkout/:hash", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/commits/:id/checkout/:hash", zip.Doc{
 		Description: "Returns the exact verified immutable snapshot of a memory\nat commit_hash, failing closed if the stored hash does not match its content.",
 		Fields: map[string]string{
 			"MemoryCommit.actor":       "Actor is the validated principal that authored this commit.",
@@ -296,7 +296,7 @@ func init() {
 			"checkoutCommitIn.id":      "ID is the memory_id from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/commits/:id/diff", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/commits/:id/diff", zip.Doc{
 		Description: "Computes a deterministic line-level and metadata diff between\ntwo immutable commits of a memory.",
 		Fields: map[string]string{
 			"CommitDiff.from_hash":        "FromHash is the base commit_hash.",
@@ -318,7 +318,7 @@ func init() {
 			"commitDiffIn.to":             "To is the target commit_hash (defaults to HEAD when omitted).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/commits/:id/log", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/commits/:id/log", zip.Doc{
 		Description: "Returns the immutable content-addressed version history\n(newest first) for one memory.",
 		Fields: map[string]string{
 			"MemoryCommit.actor":       "Actor is the validated principal that authored this commit.",
@@ -338,7 +338,7 @@ func init() {
 			"commitLogOut.total":       "Total is the number of commits returned.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/compiled", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/compiled", zip.Doc{
 		Description: "Lists compiled knowledge records for the caller's org.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":         "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -368,7 +368,7 @@ func init() {
 			"listCompiledOut.total":            "Total is the number of records returned.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/compiled/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/compiled/:id", zip.Doc{
 		Description: "Returns one compiled knowledge record alongside its\nquery-time derived backlinks.",
 		Fields: map[string]string{
 			"Backlink.relation":                "Relation is the semantic edge type: links_to, cites, or supersedes.",
@@ -402,7 +402,7 @@ func init() {
 			"compiledIDIn.id":                  "ID is the compiled record identifier from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/compiled/:id/backlinks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/compiled/:id/backlinks", zip.Doc{
 		Description: "Computes incoming links_to, cites, and supersedes edges\ndynamically at query time for any compiled record or memory ID.",
 		Fields: map[string]string{
 			"Backlink.relation":      "Relation is the semantic edge type: links_to, cites, or supersedes.",
@@ -415,7 +415,7 @@ func init() {
 			"compiledIDIn.id":        "ID is the compiled record identifier from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/injections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/injections", zip.Doc{
 		Description: "Queries session_memory_injections by session_id,\nmemory_id, commit_hash, or receipt_id for poisoned-memory blast-radius forensics.",
 		Fields: map[string]string{
 			"SessionInjection.commit_hash":        "CommitHash pins the exact immutable commit_hash injected into the session.",
@@ -435,7 +435,7 @@ func init() {
 			"listInjectionsOut.total":             "Total is the number of injection records returned.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/mif/export", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/mif/export", zip.Doc{
 		Description: "Exports the caller org's latest memory commits, compiled records,\nderived semantic edges, and optional recall receipts as a MIF 1.0 JSON-LD\nbundle for interop with NCZ MNEMOS and zoo.network memory banks.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":         "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -501,7 +501,7 @@ func init() {
 			"exportMIFIn.include_receipts":     "IncludeReceipts includes recent ML-DSA-65 signed recall receipts in the MIF 1.0 archive when true.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/receipts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/receipts", zip.Doc{
 		Description: "Lists stored Signed Recall Receipts for the caller's org.",
 		Fields: map[string]string{
 			"RecallHit.commit_hash":       "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
@@ -525,7 +525,7 @@ func init() {
 			"listReceiptsOut.total":       "Total is the number of receipts returned.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/memory/receipts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge GET /v1/knowledge/memory/receipts/:id", zip.Doc{
 		Description: "Fetches one stored Signed Recall Receipt by ID.",
 		Fields: map[string]string{
 			"RecallHit.commit_hash":       "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
@@ -674,54 +674,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/import", zip.Doc{
 		Description: "Reads the uploaded export, dispatches to the format normalizer, and\nfiles the resulting pages. `format` (query) selects the normalizer; `project`\n(query, optional) scopes every imported page to a project.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/reindex", zip.Doc{
-		Description: "Rebuilds the caller org's retrieval from its documents: every passage\nis removed, and every page, memory and source is cut into passages and\nembedded again with the configured model; the lexical index is reconciled to\nthe same documents. It is what an operator runs after the embedding model\nchanges — passages of another model are never compared with the query, so\nuntil then they are unread — and what puts an org's retrieval right after an\noutage of the ai plane. It requires ORG ADMIN and runs inline: an org's\nknowledge is a few thousand documents, and the answer is the count.\n\nThe request has no body. Response: {\"vectors\": 412, \"lexical\": 412, \"removed\": 3, \"failed\": 0}",
-		Fields: map[string]string{
-			"reindexOut.failed":  "Failed is how many documents could not be indexed; each is logged with its\nname and has no passages — the rest of the rebuild went on without it.",
-			"reindexOut.lexical": "Lexical is how many rows the org's lexical index holds now; 0 in a\ndeployment without the index app.",
-			"reindexOut.removed": "Removed is how many rows the lexical index held for documents that no\nlonger exist; 0 without the index app.",
-			"reindexOut.vectors": "Vectors is how many documents were read back, cut into passages, embedded\nand written to the org's passage store, which was emptied first — so it now\nholds these documents' passages and nothing else.",
-		},
-	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/search", zip.Doc{
-		Description: "Runs a hybrid search over the caller org's own knowledge —\nits wiki pages, its agent memories and everything its connectors have synced.\nThis is the RAG entry point: an agent asks \"what does this org know about X\"\nand the org's OWN knowledge answers. Two legs run and are fused by reciprocal\nrank: a semantic leg that embeds the query and compares it with every passage\nof every document in reach (a document is cut into passages of about 2000\nbytes, so a fact deep in a long page is found), and a keyword leg over the\norg's knowledge index. The org comes from the validated principal and its\npassages live in its own database, so cross-tenant retrieval is impossible. A\nfailed leg answers 200 with what the other leg found and degraded=true, never\na 5xx.",
-		Fields: map[string]string{
-			"RecallHit.commit_hash":       "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
-			"RecallHit.memory_id":         "MemoryID identifies the recalled memory document.",
-			"RecallHit.rank":              "Rank is the 1-based position of this hit in the returned recall order.",
-			"RecallHit.score":             "Score is the relevance score assigned to this hit during retrieval.",
-			"RecallReceipt.digest":        "Digest is the canonical SHA-256 hex digest over (query_hash, hits, timestamp, tenant, session_id).",
-			"RecallReceipt.hits":          "Hits is the exact ordered list of recalled (memory_id, commit_hash, rank, score) entries.",
-			"RecallReceipt.key_id":        "KeyID is the mldsa65:<fingerprint> identifier of the signing key.",
-			"RecallReceipt.public_key":    "PublicKey is the standard base64-encoded ML-DSA-65 public key.",
-			"RecallReceipt.query_hash":    "QueryHash is the SHA-256 hex digest of the normalized recall query.",
-			"RecallReceipt.receipt_id":    "ReceiptID uniquely identifies this signed recall receipt.",
-			"RecallReceipt.session_id":    "SessionID optionally identifies the agent or user session receiving the recalled memories.",
-			"RecallReceipt.signature":     "Signature is the base64-encoded deterministic ML-DSA-65 signature over Digest.",
-			"RecallReceipt.signature_alg": "SignatureAlg is the FIPS 204 algorithm name (\"ML-DSA-65\").",
-			"RecallReceipt.tenant":        "Tenant is the validated org slug that executed the recall.",
-			"RecallReceipt.timestamp":     "Timestamp is the RFC3339Nano UTC timestamp when the recall occurred.",
-			"hit.doctype":                 "DocType is which kind of knowledge matched, by address: kb.page (a wiki\npage), kb.memory (a unit of agent memory) or kb.source (a document a\nconnector ingested).\nThose three are the whole indexed set, and searchIn.DocTypes filters on them.",
-			"hit.name":                    "Name is the document's name in the framework store — the id to read or open\nit with. Unique per (org, doctype), so it identifies the document with\nDocType and not alone.",
-			"hit.project":                 "Project is the project scope the document was saved under. Absent for a\ndocument saved with none, which is also why a project-scoped query cannot\nreach it.",
-			"hit.provider":                "Provider is the connector that ingested the document — github, slack, google\nor notion. Absent for a page or memory written in the product, which came\nfrom no connector.",
-			"hit.score":                   "Score is the cosine similarity between the query's embedding and the\ndocument's BEST-matching passage, from -1 to 1, higher being closer. A\ndocument is cut into passages of about 2000 bytes, each embedded on its own,\nso a fact deep in a long page scores as high as one in its first paragraph.\n0 for a document only the lexical leg found, which has no similarity to\nreport. There is no absolute cutoff: what counts as a good score moves with\nthe query and the embedding model, so compare scores within one response and\nnot across queries.",
-			"hit.title":                   "Title is the document's title. Empty for a document saved without one; it\nis a label to show, never the id (that is Name).",
-			"hit.url":                     "URL is the document's link back into the app it was ingested from. Absent\nwhen the document carries none, which is the normal case for pages and\nmemories.",
-			"searchIn.doctypes":           "DocTypes restricts retrieval to a subset of the indexed knowledge doctypes\n(kb.page, kb.memory, kb.source). An empty or foreign list reads all of them.",
-			"searchIn.limit":              "Limit bounds the hits returned. Default 10, maximum 50.",
-			"searchIn.project":            "Project narrows retrieval to one project scope.",
-			"searchIn.query":              "Query is the natural-language question. Required.",
-			"searchIn.run_id":             "RunID optionally correlates the O11y memory provenance span with a Hanzo Science run.",
-			"searchIn.session_id":         "SessionID optionally records recalled hits into session_memory_injections and binds them into recall_receipt.",
-			"searchIn.trace_id":           "TraceID optionally correlates the O11y memory provenance span with an active trace.",
-			"searchOut.degraded":          "Degraded is true when a leg FAILED — the query could not be embedded, or a\nstore could not be read — and Hits are what the other leg found, possibly\nnothing. A RAG caller continues with what it got instead of failing the turn.\nAbsent on a normal answer, including one from a deployment that runs only\none of the legs.",
-			"searchOut.hits":              "Hits are the matching documents, most relevant first: the order is the two\nlegs fused, so a document both the semantic and the keyword leg found comes\nbefore one only a single leg found.",
-			"searchOut.recall_receipt":    "RecallReceipt is the Pure-PQ ML-DSA-65 signed receipt proving exact query,\nreturned hit order, commit hashes, timestamp, tenant, and session_id.",
-		},
-		Example: json.RawMessage(`{"query":"how do we rotate the signing key","limit":5}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/audit/:id/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/audit/:id/verify", zip.Doc{
 		Description: "Cryptographically validates a memory's entire SHA-256\nhash chain and FIPS 204 ML-DSA-65 signatures from GenesisHash to HEAD.",
 		Fields: map[string]string{
 			"auditVerifyOut.entries_checked": "EntriesChecked is the total number of chain links verified.",
@@ -731,7 +684,7 @@ func init() {
 			"memoryIDPathIn.id":              "ID is the memory_id from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/commits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/commits", zip.Doc{
 		Description: "Appends an immutable content-addressed commit to a memory's\nDAG and atomically chains a FIPS 204 ML-DSA-65 signed audit entry. When\naudit_required is true (the default), any signing or audit write failure rolls\nback the entire transaction so no unaudited mutation can ever land.",
 		Fields: map[string]string{
 			"AuditEntry.actor":               "Actor is the validated principal that initiated the operation.",
@@ -768,7 +721,7 @@ func init() {
 			"createCommitIn.title":           "Title is the short display label for this memory revision.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/commits/:id/revert", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/commits/:id/revert", zip.Doc{
 		Description: "Restores a historical commit snapshot by appending a new\nimmutable revert commit on top of HEAD (never rewriting history) and signing\nthe revert into the per-memory ML-DSA-65 audit chain.",
 		Fields: map[string]string{
 			"AuditEntry.actor":                  "Actor is the validated principal that initiated the operation.",
@@ -802,7 +755,7 @@ func init() {
 			"revertCommitIn.target_commit_hash": "TargetCommitHash is the historical commit_hash whose state should be restored as a new revert commit.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/compiled", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/compiled", zip.Doc{
 		Description: "Validates a compiled draft through the hard\nverbatim-span quote firewall (ValidateCompiledDrafts) and stores it in draft\nstate with an optimistic content_hash lock and ML-DSA-65 audit entry.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":           "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -835,7 +788,7 @@ func init() {
 			"createCompiledIn.title":             "Title is the heading for this compiled knowledge record. Required.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/compiled/:id/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/compiled/:id/publish", zip.Doc{
 		Description: "Promotes a verified compiled record to published\n(rejects draft records with 409 Conflict).",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":                   "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -864,7 +817,7 @@ func init() {
 			"transitionCompiledIn.id":                    "ID is the compiled record identifier from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/compiled/:id/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/compiled/:id/verify", zip.Doc{
 		Description: "Promotes a compiled record from draft to verified\nafter verifying its optimistic content_hash lock and re-running the verbatim\nquote firewall against current source commits.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":                   "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -893,7 +846,7 @@ func init() {
 			"transitionCompiledIn.id":                    "ID is the compiled record identifier from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/injections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/injections", zip.Doc{
 		Description: "Logs one memory commit injected into an agent session\nso poisoned or stale memories can always be traced back to affected sessions.",
 		Fields: map[string]string{
 			"SessionInjection.commit_hash":      "CommitHash pins the exact immutable commit_hash injected into the session.",
@@ -910,7 +863,7 @@ func init() {
 			"recordInjectionIn.session_id":      "SessionID identifies the agent session that received the memory context. Required.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/mif/import", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/mif/import", zip.Doc{
 		Description: "Validates and imports a MIF 1.0 JSON-LD bundle (verifying commit\nhashes, verbatim quote grounding, and recall receipt signatures) into the\ncaller org's signed memory DAG.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":         "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
@@ -978,7 +931,7 @@ func init() {
 			"importMIFOut.imported_receipts":   "ImportedReceipts is the number of verified ML-DSA-65 recall receipts imported.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/receipts/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/receipts/verify", zip.Doc{
 		Description: "Cryptographically verifies a Pure-PQ ML-DSA-65 Signed\nRecall Receipt (canonical digest over query_hash, ordered hits, timestamp,\ntenant, and session_id plus ML-DSA-65 signature).",
 		Fields: map[string]string{
 			"RecallHit.commit_hash":                     "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
@@ -1008,7 +961,7 @@ func init() {
 			"verifyRecallReceiptOut.valid":              "Valid is true when canonical digest and FIPS 204 ML-DSA-65 signature both verify.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/memory/search", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/memory/search", zip.Doc{
 		Description: "Searches the caller org's immutable memory commits and returns\na FIPS 204 ML-DSA-65 Signed Recall Receipt. When session_id is supplied, every\nrecalled commit is recorded in session_memory_injections, and a verified\nprovenance span event is emitted to Hanzo O11y.",
 		Fields: map[string]string{
 			"RecallHit.commit_hash":          "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
@@ -1042,7 +995,54 @@ func init() {
 			"memorySearchOut.recall_receipt": "RecallReceipt is the FIPS 204 ML-DSA-65 signed receipt proving exact query, hit order, and commit hashes.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/knowledge PUT /v1/memory/compiled/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/reindex", zip.Doc{
+		Description: "Rebuilds the caller org's retrieval from its documents: every passage\nis removed, and every page, memory and source is cut into passages and\nembedded again with the configured model; the lexical index is reconciled to\nthe same documents. It is what an operator runs after the embedding model\nchanges — passages of another model are never compared with the query, so\nuntil then they are unread — and what puts an org's retrieval right after an\noutage of the ai plane. It requires ORG ADMIN and runs inline: an org's\nknowledge is a few thousand documents, and the answer is the count.\n\nThe request has no body. Response: {\"vectors\": 412, \"lexical\": 412, \"removed\": 3, \"failed\": 0}",
+		Fields: map[string]string{
+			"reindexOut.failed":  "Failed is how many documents could not be indexed; each is logged with its\nname and has no passages — the rest of the rebuild went on without it.",
+			"reindexOut.lexical": "Lexical is how many rows the org's lexical index holds now; 0 in a\ndeployment without the index app.",
+			"reindexOut.removed": "Removed is how many rows the lexical index held for documents that no\nlonger exist; 0 without the index app.",
+			"reindexOut.vectors": "Vectors is how many documents were read back, cut into passages, embedded\nand written to the org's passage store, which was emptied first — so it now\nholds these documents' passages and nothing else.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/knowledge POST /v1/knowledge/search", zip.Doc{
+		Description: "Runs a hybrid search over the caller org's own knowledge —\nits wiki pages, its agent memories and everything its connectors have synced.\nThis is the RAG entry point: an agent asks \"what does this org know about X\"\nand the org's OWN knowledge answers. Two legs run and are fused by reciprocal\nrank: a semantic leg that embeds the query and compares it with every passage\nof every document in reach (a document is cut into passages of about 2000\nbytes, so a fact deep in a long page is found), and a keyword leg over the\norg's knowledge index. The org comes from the validated principal and its\npassages live in its own database, so cross-tenant retrieval is impossible. A\nfailed leg answers 200 with what the other leg found and degraded=true, never\na 5xx.",
+		Fields: map[string]string{
+			"RecallHit.commit_hash":       "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
+			"RecallHit.memory_id":         "MemoryID identifies the recalled memory document.",
+			"RecallHit.rank":              "Rank is the 1-based position of this hit in the returned recall order.",
+			"RecallHit.score":             "Score is the relevance score assigned to this hit during retrieval.",
+			"RecallReceipt.digest":        "Digest is the canonical SHA-256 hex digest over (query_hash, hits, timestamp, tenant, session_id).",
+			"RecallReceipt.hits":          "Hits is the exact ordered list of recalled (memory_id, commit_hash, rank, score) entries.",
+			"RecallReceipt.key_id":        "KeyID is the mldsa65:<fingerprint> identifier of the signing key.",
+			"RecallReceipt.public_key":    "PublicKey is the standard base64-encoded ML-DSA-65 public key.",
+			"RecallReceipt.query_hash":    "QueryHash is the SHA-256 hex digest of the normalized recall query.",
+			"RecallReceipt.receipt_id":    "ReceiptID uniquely identifies this signed recall receipt.",
+			"RecallReceipt.session_id":    "SessionID optionally identifies the agent or user session receiving the recalled memories.",
+			"RecallReceipt.signature":     "Signature is the base64-encoded deterministic ML-DSA-65 signature over Digest.",
+			"RecallReceipt.signature_alg": "SignatureAlg is the FIPS 204 algorithm name (\"ML-DSA-65\").",
+			"RecallReceipt.tenant":        "Tenant is the validated org slug that executed the recall.",
+			"RecallReceipt.timestamp":     "Timestamp is the RFC3339Nano UTC timestamp when the recall occurred.",
+			"hit.doctype":                 "DocType is which kind of knowledge matched, by address: kb.page (a wiki\npage), kb.memory (a unit of agent memory) or kb.source (a document a\nconnector ingested).\nThose three are the whole indexed set, and searchIn.DocTypes filters on them.",
+			"hit.name":                    "Name is the document's name in the framework store — the id to read or open\nit with. Unique per (org, doctype), so it identifies the document with\nDocType and not alone.",
+			"hit.project":                 "Project is the project scope the document was saved under. Absent for a\ndocument saved with none, which is also why a project-scoped query cannot\nreach it.",
+			"hit.provider":                "Provider is the connector that ingested the document — github, slack, google\nor notion. Absent for a page or memory written in the product, which came\nfrom no connector.",
+			"hit.score":                   "Score is the cosine similarity between the query's embedding and the\ndocument's BEST-matching passage, from -1 to 1, higher being closer. A\ndocument is cut into passages of about 2000 bytes, each embedded on its own,\nso a fact deep in a long page scores as high as one in its first paragraph.\n0 for a document only the lexical leg found, which has no similarity to\nreport. There is no absolute cutoff: what counts as a good score moves with\nthe query and the embedding model, so compare scores within one response and\nnot across queries.",
+			"hit.title":                   "Title is the document's title. Empty for a document saved without one; it\nis a label to show, never the id (that is Name).",
+			"hit.url":                     "URL is the document's link back into the app it was ingested from. Absent\nwhen the document carries none, which is the normal case for pages and\nmemories.",
+			"searchIn.doctypes":           "DocTypes restricts retrieval to a subset of the indexed knowledge doctypes\n(kb.page, kb.memory, kb.source). An empty or foreign list reads all of them.",
+			"searchIn.limit":              "Limit bounds the hits returned. Default 10, maximum 50.",
+			"searchIn.project":            "Project narrows retrieval to one project scope.",
+			"searchIn.query":              "Query is the natural-language question. Required.",
+			"searchIn.run_id":             "RunID optionally correlates the O11y memory provenance span with a Hanzo Science run.",
+			"searchIn.session_id":         "SessionID optionally records recalled hits into session_memory_injections and binds them into recall_receipt.",
+			"searchIn.trace_id":           "TraceID optionally correlates the O11y memory provenance span with an active trace.",
+			"searchOut.degraded":          "Degraded is true when a leg FAILED — the query could not be embedded, or a\nstore could not be read — and Hits are what the other leg found, possibly\nnothing. A RAG caller continues with what it got instead of failing the turn.\nAbsent on a normal answer, including one from a deployment that runs only\none of the legs.",
+			"searchOut.hits":              "Hits are the matching documents, most relevant first: the order is the two\nlegs fused, so a document both the semantic and the keyword leg found comes\nbefore one only a single leg found.",
+			"searchOut.recall_receipt":    "RecallReceipt is the Pure-PQ ML-DSA-65 signed receipt proving exact query,\nreturned hit order, commit hashes, timestamp, tenant, and session_id.",
+		},
+		Example: json.RawMessage(`{"query":"how do we rotate the signing key","limit":5}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/knowledge PUT /v1/knowledge/memory/compiled/:id", zip.Doc{
 		Description: "Applies a manual edit guarded by an optimistic\ncontent_hash lock (409 on stale hash), re-runs the verbatim-span quote gate,\nand demotes verified or published records back to draft.",
 		Fields: map[string]string{
 			"CompiledClaim.end_offset":               "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",

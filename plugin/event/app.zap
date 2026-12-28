@@ -105,10 +105,21 @@ struct historyOut {
     Degraded list<text> @32
 }
 
+struct insightsHealthQuery {
+    Mode text @0
+}
+
 struct insightsStatus {
-    OK      bool @0
-    Engine  text @8
-    Surface text @16
+    OK           bool      @0
+    Live         bool      @1
+    Ready        bool      @2
+    Fresh        bool      @3
+    Status       text      @8
+    Engine       text      @16
+    Surface      text      @24
+    LatestFactAt text      @32
+    LagSeconds   list<f64> @40
+    Error        text      @48
 }
 
 struct lensQuery {
@@ -252,11 +263,22 @@ interface event {
     # real bearer, never the write-only publishable key. 401 without a validated bearer,
     # 400 on an unknown impersonated value, 503 when the warehouse is unreachable.
     get_event_insights_events(req: recentQuery) returns (rep: eventList)
-    # Reports that the unified insights surface is serving. It reads no
-    # tenant data and consults no dependency, so it answers 200 unconditionally and needs
-    # no principal — liveness must be probe-able. The warehouse-connectivity probe is a
-    # different question and lives at GET /v1/event/health.
-    get_event_insights_health() returns (rep: insightsStatus)
+    # Reports storage readiness and data freshness for the unified
+    # insights surface (or pure liveness when mode=live). It runs a bounded-timeout
+    # query against the analytics Datastore to verify connectivity and inspect the
+    # newest stored fact timestamp, returning 200 when ready and 503 when storage
+    # is unreachable. It reads no tenant-specific rows and requires no principal.
+    get_event_insights_health(req: insightsHealthQuery) returns (rep: insightsStatus)
+    # Reports pure process liveness for the unified insights surface.
+    # It reads no tenant data and touches no dependency, so it answers 200
+    # unconditionally without a principal.
+    get_event_insights_livez() returns (rep: insightsStatus)
+    # Reports storage readiness and data freshness for the unified
+    # insights surface (or pure liveness when mode=live). It runs a bounded-timeout
+    # query against the analytics Datastore to verify connectivity and inspect the
+    # newest stored fact timestamp, returning 200 when ready and 503 when storage
+    # is unreachable. It reads no tenant-specific rows and requires no principal.
+    get_event_insights_readyz(req: insightsHealthQuery) returns (rep: insightsStatus)
     # Returns the caller org's analytics KPIs for one time window. Three lenses
     # over one warehouse: llm is the live per-org LLM usage ledger (requests, tokens,
     # spend, models, providers, errors) and is always real; web (pageviews, visitors,
@@ -299,7 +321,7 @@ interface event {
 }
 
 # ---------------------------------------------------------------------
-# 12 op(s) here. What follows is what this schema does not carry.
+# 14 op(s) here. What follows is what this schema does not carry.
 #
 # opaque (23) — crosses, arrives without its name:
 #   Economics.Disputes  client.EconomicDispute (list element)

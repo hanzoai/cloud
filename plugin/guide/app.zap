@@ -4,34 +4,6 @@
 
 package guide
 
-struct VentureRecord {
-    Slug                  text        @0
-    VentureOrg            text        @8
-    StudioOrg             text        @16
-    Title                 text        @24
-    Thesis                text        @32
-    Sponsor               text        @40
-    Owner                 text        @48
-    Stage                 text        @56
-    Status                text        @64
-    Imported              bool        @72
-    PlaybookVersion       text        @80
-    InitialBudgetMicroUSD i64         @88
-    SpendMicroUSD         i64         @96
-    PendingDecisions      i64         @104
-    FailedRuns            i64         @112
-    Evidence              list<text>  @120
-    LatestEvidence        text        @128
-    FormationID           text        @136
-    Members               list<text>  @144
-    Setup                 bytes       @152
-    Progress              bytes       @160
-    Templates             list<bytes> @168
-    Resumed               bool        @176
-    CreatedAt             i64         @184
-    UpdatedAt             i64         @192
-}
-
 struct actionsView {
     Data list<bytes> @0
 }
@@ -64,32 +36,17 @@ struct corpusView {
 
 struct createVentureIn {
     Slug                  text       @0
-    VentureOrg            text       @8
-    Title                 text       @16
-    Thesis                text       @24
-    Sponsor               text       @32
-    Owner                 text       @40
-    InitialBudgetMicroUSD i64        @48
-    Evidence              list<text> @56
-    Playbook              text       @64
-    Stage                 text       @72
-    Imported              bool       @80
-    TeamSeeded            bool       @81
-    Members               list<text> @88
-}
-
-struct portfolioView {
-    StudioOrg           text        @0
-    TotalVentures       i64         @8
-    ActiveVentures      i64         @16
-    PausedVentures      i64         @24
-    FormedVentures      i64         @32
-    OffboardedVentures  i64         @40
-    TotalBudgetMicroUSD i64         @48
-    TotalSpendMicroUSD  i64         @56
-    PendingDecisions    i64         @64
-    FailedRuns          i64         @72
-    Ventures            list<bytes> @80
+    Title                 text       @8
+    Thesis                text       @16
+    Sponsor               text       @24
+    Owner                 text       @32
+    InitialBudgetMicroUSD i64        @40
+    Evidence              list<text> @48
+    Playbook              text       @56
+    Stage                 text       @64
+    Imported              bool       @72
+    TeamSeeded            bool       @73
+    Members               list<text> @80
 }
 
 struct stepRef {
@@ -123,10 +80,6 @@ struct ventureLifecycleIn {
     Member           text       @72
 }
 
-struct ventureList {
-    Ventures list<bytes> @0
-}
-
 struct ventureRef {
     Slug text @0
 }
@@ -150,10 +103,6 @@ interface guide {
     # plane. The history is listable even when the current stored document no longer
     # parses, so a schema-drifted row can still be diagnosed.
     get_guide_blueprint_versions() returns (rep: blueprintVersionsView)
-    # Returns the studio's portfolio operations rollup: stage, status,
-    # checklist progress, decisions waiting on people, latest evidence, failed runs,
-    # and spend for every venture operated by the studio organization.
-    get_guide_portfolio() returns (rep: portfolioView)
     # Returns the ENABLED tactics corpus for the caller's org: the tactics
     # library narrowed by the explicit category/workload filters AND by the org's
     # OBSERVED growth stage and capability signals (a tactic's tags are
@@ -170,13 +119,6 @@ interface guide {
     # an AI plane is wired. READ-ONLY: it advises and never runs a step — the only
     # executing path is POST /v1/guide/steps/{id}/do.
     get_guide_suggest() returns (rep: suggestResponse)
-    # Returns every venture in the caller studio organization's
-    # portfolio that the caller is authorized to access, with its live checklist
-    # progress and shared studio templates.
-    get_guide_ventures() returns (rep: ventureList)
-    # Returns one venture from the caller studio's portfolio by slug,
-    # including its setup checkpoints, live checklist progress, and shared templates.
-    get_guide_ventures_by_slug(req: ventureRef) returns (rep: VentureRecord)
     # Answers a founder's question about their launch journey as the Business AI
     # coach: it grounds the reply in the org's REAL progress, its ranked available
     # quests and its analytics funnel, and returns those candidate quests alongside so
@@ -185,41 +127,34 @@ interface guide {
     # /v1/guide/steps/{id}/do. One AI completion per call, billed to the caller's own
     # payer.
     post_guide_chat(req: chatRequest) returns (rep: chatResponse)
-    # Creates or imports a venture under the caller studio's portfolio,
-    # captures its thesis, sponsor, owner, initial budget and seed evidence, and
-    # enrolls its isolated venture organization in a versioned Guide playbook
-    # (defaulting to venture). Repeated or interrupted calls with the same slug
-    # resume idempotently without duplicating the venture, its team checkpoint, or
-    # its initial budget.
-    post_guide_ventures(req: createVentureIn) returns (rep: VentureRecord)
 }
 
 # ---------------------------------------------------------------------
-# 10 op(s) here. What follows is what this schema does not carry.
+# 6 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (10) — the op is absent; the field has no wire form:
+# blocked (15) — the op is absent; the field has no wire form:
 #   delete_guide_curriculum  curriculumView.Curriculum  guide.Curriculum  (reaches one)
 #   get_guide  overviewView.Steps  []guide.stepView  (no wire form)
 #   get_guide_blueprint  blueprintView.Blueprint  guide.Blueprint  (reaches one)
 #   get_guide_curriculum  curriculumView  guide.curriculumView  (reaches one)
+#   get_guide_portfolio  portfolioView.Ventures  []guide.VentureRecord  (no wire form)
 #   get_guide_profile  profileResponse.Signals  guide.SignalSet  (map)
+#   get_guide_ventures  ventureList.Ventures  []guide.VentureRecord  (no wire form)
+#   get_guide_ventures_by_slug  VentureRecord.Setup  guide.VentureSetupState  (reaches one)
 #   post_guide_steps_by_id_done  overviewView  guide.overviewView  (reaches one)
 #   post_guide_steps_by_id_reset  overviewView  guide.overviewView  (reaches one)
 #   post_guide_steps_by_id_skip  overviewView  guide.overviewView  (reaches one)
 #   post_guide_steps_by_id_start  overviewView  guide.overviewView  (reaches one)
+#   post_guide_ventures  VentureRecord  guide.VentureRecord  (reaches one)
 #   post_guide_ventures_by_slug_lifecycle  ventureLifecycleOut.Export  guide.ventureExportBundle  (reaches one)
+#   post_guide_ventures_by_slug_lifecycle  ventureLifecycleOut.Venture  guide.VentureRecord  (reaches one)
 #
-# opaque (13) — crosses, arrives without its name:
-#   VentureRecord.Progress  guide.progressView
-#   VentureRecord.Setup  guide.VentureSetupState
-#   VentureRecord.Templates  guide.Page (list element)
+# opaque (8) — crosses, arrives without its name:
 #   actionsView.Data  guide.ActionRecord (list element)
 #   analyticsView.Funnel  guide.Funnel
 #   blueprintVersionsView.Versions  guide.VersionMeta (list element)
 #   chatResponse.Funnel  guide.Funnel
 #   chatResponse.Suggestions  guide.suggestion (list element)
 #   corpusView.Strategies  guide.strategyView (list element)
-#   portfolioView.Ventures  guide.VentureRecord (list element)
 #   suggestResponse.Funnel  guide.Funnel
 #   suggestResponse.Suggestions  guide.suggestion (list element)
-#   ventureList.Ventures  guide.VentureRecord (list element)

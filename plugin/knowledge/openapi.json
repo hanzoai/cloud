@@ -791,6 +791,1108 @@
         "x-public": true
       }
     },
+    "/v1/knowledge/memory/audit/{id}": {
+      "get": {
+        "operationId": "get_knowledge_memory_audit_by_id",
+        "summary": "Returns the full per-memory hash-chained ML-DSA-65 audit trail alongside its cryptographic verification status.",
+        "description": "Returns the full per-memory hash-chained ML-DSA-65 audit\ntrail alongside its cryptographic verification status.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.auditChainOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/audit/{id}/verify": {
+      "post": {
+        "operationId": "post_knowledge_memory_audit_by_id_verify",
+        "summary": "Cryptographically validates a memory's entire SHA-256 hash chain and FIPS 204 ML-DSA-65 signatures from GenesisHash to HEAD.",
+        "description": "Cryptographically validates a memory's entire SHA-256\nhash chain and FIPS 204 ML-DSA-65 signatures from GenesisHash to HEAD.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.auditVerifyOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/commits": {
+      "post": {
+        "operationId": "post_knowledge_memory_commits",
+        "summary": "Appends an immutable content-addressed commit to a memory's DAG and atomically chains a FIPS 204 ML-DSA-65 signed audit entry.",
+        "description": "Appends an immutable content-addressed commit to a memory's\nDAG and atomically chains a FIPS 204 ML-DSA-65 signed audit entry. When\naudit_required is true (the default), any signing or audit write failure rolls\nback the entire transaction so no unaudited mutation can ever land.",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.createCommitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.commitWithAuditOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/commits/{id}/checkout/{hash}": {
+      "get": {
+        "operationId": "get_knowledge_memory_commits_by_id_checkout_by_hash",
+        "summary": "Returns the exact verified immutable snapshot of a memory at commit_hash, failing closed if the stored hash does not match its content.",
+        "description": "Returns the exact verified immutable snapshot of a memory\nat commit_hash, failing closed if the stored hash does not match its content.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "description": "Hash is the immutable commit_hash to check out from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.MemoryCommit"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/commits/{id}/diff": {
+      "get": {
+        "operationId": "get_knowledge_memory_commits_by_id_diff",
+        "summary": "Computes a deterministic line-level and metadata diff between two immutable commits of a memory.",
+        "description": "Computes a deterministic line-level and metadata diff between\ntwo immutable commits of a memory.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "From is the base commit_hash (defaults to parent of To when omitted).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "To is the target commit_hash (defaults to HEAD when omitted).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.CommitDiff"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/commits/{id}/log": {
+      "get": {
+        "operationId": "get_knowledge_memory_commits_by_id_log",
+        "summary": "Returns the immutable content-addressed version history (newest first) for one memory.",
+        "description": "Returns the immutable content-addressed version history\n(newest first) for one memory.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the number of commits returned, newest first (default 50, max 200).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.commitLogOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/commits/{id}/revert": {
+      "post": {
+        "operationId": "post_knowledge_memory_commits_by_id_revert",
+        "summary": "Restores a historical commit snapshot by appending a new immutable revert commit on top of HEAD (never rewriting history) and signing the revert into the per-memory ML-DSA-65 audit chain.",
+        "description": "Restores a historical commit snapshot by appending a new\nimmutable revert commit on top of HEAD (never rewriting history) and signing\nthe revert into the per-memory ML-DSA-65 audit chain.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the memory_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.revertCommitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.commitWithAuditOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/compiled": {
+      "get": {
+        "operationId": "get_knowledge_memory_compiled",
+        "summary": "Lists compiled knowledge records for the caller's org.",
+        "description": "Lists compiled knowledge records for the caller's org.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status optionally filters compiled records to draft, verified, or published.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.listCompiledOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_knowledge_memory_compiled",
+        "summary": "Validates a compiled draft through the hard verbatim-span quote firewall (ValidateCompiledDrafts) and stores it in draft state with an optimistic content_hash lock and ML-DSA-65 audit entry.",
+        "description": "Validates a compiled draft through the hard\nverbatim-span quote firewall (ValidateCompiledDrafts) and stores it in draft\nstate with an optimistic content_hash lock and ML-DSA-65 audit entry.",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.createCompiledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.CompiledRecord"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/compiled/{id}": {
+      "get": {
+        "operationId": "get_knowledge_memory_compiled_by_id",
+        "summary": "Returns one compiled knowledge record alongside its query-time derived backlinks.",
+        "description": "Returns one compiled knowledge record alongside its\nquery-time derived backlinks.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the compiled record identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.compiledDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_knowledge_memory_compiled_by_id",
+        "summary": "Applies a manual edit guarded by an optimistic content_hash lock (409 on stale hash), re-runs the verbatim-span quote gate, and demotes verified or published records back to draft.",
+        "description": "Applies a manual edit guarded by an optimistic\ncontent_hash lock (409 on stale hash), re-runs the verbatim-span quote gate,\nand demotes verified or published records back to draft.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the compiled record identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.updateCompiledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.CompiledRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/compiled/{id}/backlinks": {
+      "get": {
+        "operationId": "get_knowledge_memory_compiled_by_id_backlinks",
+        "summary": "Computes incoming links_to, cites, and supersedes edges dynamically at query time for any compiled record or memory ID.",
+        "description": "Computes incoming links_to, cites, and supersedes edges\ndynamically at query time for any compiled record or memory ID.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the compiled record identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.backlinksOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/compiled/{id}/publish": {
+      "post": {
+        "operationId": "post_knowledge_memory_compiled_by_id_publish",
+        "summary": "Promotes a verified compiled record to published (rejects draft records with 409 Conflict).",
+        "description": "Promotes a verified compiled record to published\n(rejects draft records with 409 Conflict).",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the compiled record identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.transitionCompiledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.CompiledRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/compiled/{id}/verify": {
+      "post": {
+        "operationId": "post_knowledge_memory_compiled_by_id_verify",
+        "summary": "Promotes a compiled record from draft to verified after verifying its optimistic content_hash lock and re-running the verbatim quote firewall against current source commits.",
+        "description": "Promotes a compiled record from draft to verified\nafter verifying its optimistic content_hash lock and re-running the verbatim\nquote firewall against current source commits.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the compiled record identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.transitionCompiledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.CompiledRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/injections": {
+      "get": {
+        "operationId": "get_knowledge_memory_injections",
+        "summary": "Queries session_memory_injections by session_id, memory_id, commit_hash, or receipt_id for poisoned-memory blast-radius forensics.",
+        "description": "Queries session_memory_injections by session_id,\nmemory_id, commit_hash, or receipt_id for poisoned-memory blast-radius forensics.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "description": "SessionID filters injections to one agent session.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "query",
+            "required": false,
+            "description": "MemoryID filters injections to one memory (blast-radius forensics).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commit_hash",
+            "in": "query",
+            "required": false,
+            "description": "CommitHash filters injections to one exact commit_hash (poisoned-commit forensics).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "receipt_id",
+            "in": "query",
+            "required": false,
+            "description": "ReceiptID filters injections to one Signed Recall Receipt.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the number of rows returned (default 100, max 500).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.listInjectionsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_knowledge_memory_injections",
+        "summary": "Logs one memory commit injected into an agent session so poisoned or stale memories can always be traced back to affected sessions.",
+        "description": "Logs one memory commit injected into an agent session\nso poisoned or stale memories can always be traced back to affected sessions.",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.recordInjectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.SessionInjection"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/mif/export": {
+      "get": {
+        "operationId": "get_knowledge_memory_mif_export",
+        "summary": "Exports the caller org's latest memory commits, compiled records, derived semantic edges, and optional recall receipts as a MIF 1.0 JSON-LD bundle for interop with NCZ MNEMOS and zoo.network memory banks.",
+        "description": "Exports the caller org's latest memory commits, compiled records,\nderived semantic edges, and optional recall receipts as a MIF 1.0 JSON-LD\nbundle for interop with NCZ MNEMOS and zoo.network memory banks.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "include_receipts",
+            "in": "query",
+            "required": false,
+            "description": "IncludeReceipts includes recent ML-DSA-65 signed recall receipts in the MIF 1.0 archive when true.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.MIFBundle"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/mif/import": {
+      "post": {
+        "operationId": "post_knowledge_memory_mif_import",
+        "summary": "Validates and imports a MIF 1.0 JSON-LD bundle (verifying commit hashes, verbatim quote grounding, and recall receipt signatures) into the caller org's signed memory DAG.",
+        "description": "Validates and imports a MIF 1.0 JSON-LD bundle (verifying commit\nhashes, verbatim quote grounding, and recall receipt signatures) into the\ncaller org's signed memory DAG.",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.MIFBundle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.importMIFOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/receipts": {
+      "get": {
+        "operationId": "get_knowledge_memory_receipts",
+        "summary": "Lists stored Signed Recall Receipts for the caller's org.",
+        "description": "Lists stored Signed Recall Receipts for the caller's org.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "description": "SessionID filters recall receipts to one agent session.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the number of receipts returned (default 50, max 200).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.listReceiptsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/receipts/verify": {
+      "post": {
+        "operationId": "post_knowledge_memory_receipts_verify",
+        "summary": "Cryptographically verifies a Pure-PQ ML-DSA-65 Signed Recall Receipt (canonical digest over query_hash, ordered hits, timestamp, tenant, and session_id plus ML-DSA-65 signature).",
+        "description": "Cryptographically verifies a Pure-PQ ML-DSA-65 Signed\nRecall Receipt (canonical digest over query_hash, ordered hits, timestamp,\ntenant, and session_id plus ML-DSA-65 signature).",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.verifyRecallReceiptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.verifyRecallReceiptOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/receipts/{id}": {
+      "get": {
+        "operationId": "get_knowledge_memory_receipts_by_id",
+        "summary": "Fetches one stored Signed Recall Receipt by ID.",
+        "description": "Fetches one stored Signed Recall Receipt by ID.",
+        "tags": [
+          "knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the receipt_id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.RecallReceipt"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/knowledge/memory/search": {
+      "post": {
+        "operationId": "post_knowledge_memory_search",
+        "summary": "Searches the caller org's immutable memory commits and returns a FIPS 204 ML-DSA-65 Signed Recall Receipt.",
+        "description": "Searches the caller org's immutable memory commits and returns\na FIPS 204 ML-DSA-65 Signed Recall Receipt. When session_id is supplied, every\nrecalled commit is recorded in session_memory_injections, and a verified\nprovenance span event is emitted to Hanzo O11y.",
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knowledge.memorySearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/knowledge.memorySearchOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/knowledge/reindex": {
       "post": {
         "operationId": "post_knowledge_reindex",
@@ -876,6 +1978,275 @@
   },
   "components": {
     "schemas": {
+      "knowledge.AuditEntry": {
+        "properties": {
+          "actor": {
+            "description": "Actor is the validated principal that initiated the operation.",
+            "type": "string"
+          },
+          "commit_hash": {
+            "description": "CommitHash is the immutable memory commit or content hash associated with this operation.",
+            "type": "string"
+          },
+          "entry_hash": {
+            "description": "EntryHash is SHA256(prev_entry_hash || \"\\n\" || canonical_payload).",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID uniquely identifies this audit entry.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the mldsa65:\u003cfingerprint\u003e identifier of the signing key.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the memory whose hash chain owns this entry.",
+            "type": "string"
+          },
+          "operation": {
+            "description": "Operation names the audited mutation (create, update, delete, revert, compile, verify, publish).",
+            "type": "string"
+          },
+          "payload_hash": {
+            "description": "PayloadHash is the SHA-256 hex digest of the canonical operation payload.",
+            "type": "string"
+          },
+          "prev_entry_hash": {
+            "description": "PrevEntryHash is the previous entry's EntryHash, or 64 zeroes for seq 1.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PublicKey is the standard base64-encoded ML-DSA-65 public key.",
+            "type": "string"
+          },
+          "seq": {
+            "description": "Seq is the strictly increasing 1-based sequence number within MemoryID's chain.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "signature": {
+            "description": "Signature is the base64-encoded deterministic ML-DSA-65 signature over EntryHash.",
+            "type": "string"
+          },
+          "signature_alg": {
+            "description": "SignatureAlg is the FIPS 204 algorithm name (\"ML-DSA-65\").",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp is the RFC3339Nano UTC time this entry was recorded.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.Backlink": {
+        "properties": {
+          "relation": {
+            "description": "Relation is the semantic edge type: links_to, cites, or supersedes.",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "SourceID identifies the record that links to, cites, or supersedes TargetID.",
+            "type": "string"
+          },
+          "source_type": {
+            "description": "SourceType classifies SourceID (e.g. \"compiled\").",
+            "type": "string"
+          },
+          "target_id": {
+            "description": "TargetID is the target record whose incoming backlinks were queried.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.CommitDiff": {
+        "properties": {
+          "from_hash": {
+            "description": "FromHash is the base commit_hash.",
+            "type": "string"
+          },
+          "from_version": {
+            "description": "FromVersion is the revision number of the base commit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lines": {
+            "description": "Lines holds the ordered line-level diff operations between the two contents.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.DiffLine"
+            },
+            "type": "array"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the memory being diffed.",
+            "type": "string"
+          },
+          "metadata_changed": {
+            "description": "MetadataChanged reports whether the metadata JSON changed between commits.",
+            "type": "boolean"
+          },
+          "new_metadata": {
+            "description": "NewMetadata is the metadata JSON at ToHash when MetadataChanged is true.",
+            "type": "string"
+          },
+          "new_title": {
+            "description": "NewTitle is the title at ToHash when TitleChanged is true.",
+            "type": "string"
+          },
+          "old_metadata": {
+            "description": "OldMetadata is the metadata JSON at FromHash when MetadataChanged is true.",
+            "type": "string"
+          },
+          "old_title": {
+            "description": "OldTitle is the title at FromHash when TitleChanged is true.",
+            "type": "string"
+          },
+          "title_changed": {
+            "description": "TitleChanged reports whether the title changed between FromHash and ToHash.",
+            "type": "boolean"
+          },
+          "to_hash": {
+            "description": "ToHash is the target commit_hash.",
+            "type": "string"
+          },
+          "to_version": {
+            "description": "ToVersion is the revision number of the target commit.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.CompiledClaim": {
+        "properties": {
+          "end_offset": {
+            "description": "EndOffset is the optional exclusive byte end offset of Quote inside the source content.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quote": {
+            "description": "Quote must be a byte-exact substring of the cited source memory's content.",
+            "type": "string"
+          },
+          "source_commit": {
+            "description": "SourceCommit optionally pins the immutable commit_hash of the cited source memory.",
+            "type": "string"
+          },
+          "source_memory_id": {
+            "description": "SourceMemoryID names the source memory in the compilation input set supporting this claim.",
+            "type": "string"
+          },
+          "start_offset": {
+            "description": "StartOffset is the optional inclusive byte start offset of Quote inside the source content.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "statement": {
+            "description": "Statement is the synthesized factual claim derived from the cited memory.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.CompiledEdge": {
+        "properties": {
+          "relation": {
+            "description": "Relation classifies the directed edge: links_to, cites, or supersedes.",
+            "type": "string"
+          },
+          "target_id": {
+            "description": "TargetID identifies the target compiled record or memory.",
+            "type": "string"
+          },
+          "target_type": {
+            "description": "TargetType classifies TargetID (\"compiled\" or \"memory\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.CompiledRecord": {
+        "properties": {
+          "body": {
+            "description": "Body is the synthesized markdown or prose summary.",
+            "type": "string"
+          },
+          "claims": {
+            "description": "Claims holds every verbatim-span grounded claim backed by a cited source memory.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledClaim"
+            },
+            "type": "array"
+          },
+          "content_hash": {
+            "description": "ContentHash is the SHA-256 optimistic concurrency lock digest over title, body, claims, and edges.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "CreatedAt is the RFC3339Nano UTC creation timestamp.",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "CreatedBy is the validated principal that created this compiled record.",
+            "type": "string"
+          },
+          "edges": {
+            "description": "Edges holds explicit outgoing links_to, cites, or supersedes semantic edges.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledEdge"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "ID uniquely identifies this compiled knowledge record.",
+            "type": "string"
+          },
+          "source_memory_ids": {
+            "description": "SourceMemoryIDs lists the sorted deduplicated source memory IDs cited by Claims.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Status tracks the lifecycle state: draft, verified, or published.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the human-readable heading for the compiled record.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UpdatedAt is the RFC3339Nano UTC last update timestamp.",
+            "type": "string"
+          },
+          "updated_by": {
+            "description": "UpdatedBy is the validated principal that last modified or transitioned this record.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version is the strictly monotonic revision counter incremented on every edit or state transition.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.DiffLine": {
+        "properties": {
+          "line": {
+            "description": "Line is the text of this line.",
+            "type": "string"
+          },
+          "op": {
+            "description": "Op is the diff operation: equal, add, or del.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "knowledge.File": {
         "properties": {
           "bucket": {
@@ -974,6 +2345,307 @@
         },
         "type": "object"
       },
+      "knowledge.MIFBundle": {
+        "properties": {
+          "@context": {
+            "description": "Context is the MIF 1.0 JSON-LD @context URI (\"https://hanzo.ai/ns/mif/1.0\").",
+            "type": "string"
+          },
+          "@type": {
+            "description": "Type is the JSON-LD bundle type (\"MIFMemoryBank\").",
+            "type": "string"
+          },
+          "compiled": {
+            "description": "Compiled holds the verbatim-grounded compiled knowledge records.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledRecord"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "description": "Edges holds the derived links_to, cites, and supersedes semantic edges.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.MIFEdge"
+            },
+            "type": "array"
+          },
+          "exported_at": {
+            "description": "ExportedAt is the RFC3339Nano UTC timestamp when this bundle was exported.",
+            "type": "string"
+          },
+          "memories": {
+            "description": "Memories holds the content-addressed memory commits included in the bank.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.MemoryCommit"
+            },
+            "type": "array"
+          },
+          "receipts": {
+            "description": "Receipts holds optional Pure-PQ ML-DSA-65 signed recall receipts.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.RecallReceipt"
+            },
+            "type": "array"
+          },
+          "tenant": {
+            "description": "Tenant is the originating organization slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version is the MIF specification version (\"1.0\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.MIFEdge": {
+        "properties": {
+          "@type": {
+            "description": "Type is the JSON-LD node type (\"MIFEdge\").",
+            "type": "string"
+          },
+          "from": {
+            "description": "From is the source record or memory identifier.",
+            "type": "string"
+          },
+          "relation": {
+            "description": "Relation is the semantic edge relation: links_to, cites, or supersedes.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the target record or memory identifier.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.MemoryCommit": {
+        "properties": {
+          "actor": {
+            "description": "Actor is the validated principal that authored this commit.",
+            "type": "string"
+          },
+          "change_type": {
+            "description": "ChangeType classifies the mutation: create, update, delete, revert, or compile.",
+            "type": "string"
+          },
+          "commit_hash": {
+            "description": "CommitHash is the immutable SHA-256 content address SHA256(memory_id|version|content|metadata|ts).",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the immutable memory body recorded at this commit.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID uniquely identifies the memory document within the tenant.",
+            "type": "string"
+          },
+          "metadata": {
+            "description": "Metadata is the canonical JSON metadata payload recorded at this commit.",
+            "type": "string"
+          },
+          "parent_hash": {
+            "description": "ParentHash is the commit_hash of the immediately preceding version, empty for version 1.",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp is the RFC3339Nano UTC creation time included in commit_hash.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the short human-readable title of the memory at this commit.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version is the strictly monotonic 1-based revision number of this memory.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.RecallHit": {
+        "properties": {
+          "commit_hash": {
+            "description": "CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the recalled memory document.",
+            "type": "string"
+          },
+          "rank": {
+            "description": "Rank is the 1-based position of this hit in the returned recall order.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "score": {
+            "description": "Score is the relevance score assigned to this hit during retrieval.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.RecallReceipt": {
+        "properties": {
+          "digest": {
+            "description": "Digest is the canonical SHA-256 hex digest over (query_hash, hits, timestamp, tenant, session_id).",
+            "type": "string"
+          },
+          "hits": {
+            "description": "Hits is the exact ordered list of recalled (memory_id, commit_hash, rank, score) entries.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.RecallHit"
+            },
+            "type": "array"
+          },
+          "key_id": {
+            "description": "KeyID is the mldsa65:\u003cfingerprint\u003e identifier of the signing key.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PublicKey is the standard base64-encoded ML-DSA-65 public key.",
+            "type": "string"
+          },
+          "query_hash": {
+            "description": "QueryHash is the SHA-256 hex digest of the normalized recall query.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID uniquely identifies this signed recall receipt.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID optionally identifies the agent or user session receiving the recalled memories.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Signature is the base64-encoded deterministic ML-DSA-65 signature over Digest.",
+            "type": "string"
+          },
+          "signature_alg": {
+            "description": "SignatureAlg is the FIPS 204 algorithm name (\"ML-DSA-65\").",
+            "type": "string"
+          },
+          "tenant": {
+            "description": "Tenant is the validated org slug that executed the recall.",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp is the RFC3339Nano UTC timestamp when the recall occurred.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.SessionInjection": {
+        "properties": {
+          "commit_hash": {
+            "description": "CommitHash pins the exact immutable commit_hash injected into the session.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID uniquely identifies this injection ledger row.",
+            "type": "string"
+          },
+          "injected_at": {
+            "description": "InjectedAt is the RFC3339Nano UTC timestamp when injection was recorded.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the injected memory document.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID links back to the Signed Recall Receipt that surfaced this memory.",
+            "type": "string"
+          },
+          "relevance_score": {
+            "description": "RelevanceScore is the retrieval score assigned at recall/injection time.",
+            "format": "double",
+            "type": "number"
+          },
+          "session_id": {
+            "description": "SessionID identifies the agent or user session that received the memory.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.auditChainOut": {
+        "properties": {
+          "entries": {
+            "description": "Entries holds the chronological per-memory signed audit chain entries.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.AuditEntry"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Error explains the first verification failure when Valid is false.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the memory whose signed audit chain was read.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is the number of audit entries in the chain.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "valid": {
+            "description": "Valid is true when every sequence, prev_entry_hash, entry_hash, and ML-DSA-65 signature verifies.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.auditVerifyOut": {
+        "properties": {
+          "entries_checked": {
+            "description": "EntriesChecked is the total number of chain links verified.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Error describes the exact integrity failure when Valid is false.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the audited memory.",
+            "type": "string"
+          },
+          "valid": {
+            "description": "Valid is true when every entry hash, chain link, and ML-DSA-65 signature passed verification.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.backlinksOut": {
+        "properties": {
+          "backlinks": {
+            "description": "Backlinks holds incoming links_to, cites, and supersedes edges derived at query time.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.Backlink"
+            },
+            "type": "array"
+          },
+          "target_id": {
+            "description": "TargetID is the record or memory ID whose incoming backlinks were derived.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is the number of derived backlinks.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "knowledge.catalogEntry": {
         "properties": {
           "configured": {
@@ -1050,6 +2722,56 @@
         },
         "type": "object"
       },
+      "knowledge.commitLogOut": {
+        "properties": {
+          "commits": {
+            "description": "Commits holds the immutable commits in reverse chronological order (newest first).",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.MemoryCommit"
+            },
+            "type": "array"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the memory whose commit history was queried.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is the number of commits returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.commitWithAuditOut": {
+        "properties": {
+          "audit_entry": {
+            "$ref": "#/components/schemas/knowledge.AuditEntry",
+            "description": "AuditEntry is the Pure-PQ ML-DSA-65 signed audit chain link recorded atomically with Commit."
+          },
+          "commit": {
+            "$ref": "#/components/schemas/knowledge.MemoryCommit",
+            "description": "Commit is the immutable content-addressed memory commit created."
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.compiledDetailOut": {
+        "properties": {
+          "backlinks": {
+            "description": "Backlinks holds incoming links_to, cites, and supersedes edges derived dynamically at query time.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.Backlink"
+            },
+            "type": "array"
+          },
+          "record": {
+            "$ref": "#/components/schemas/knowledge.CompiledRecord",
+            "description": "Record is the compiled knowledge record."
+          }
+        },
+        "type": "object"
+      },
       "knowledge.connectionOut": {
         "properties": {
           "account": {
@@ -1100,6 +2822,73 @@
           },
           "status": {
             "description": "Status is connected, disconnected, syncing or error.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.createCommitIn": {
+        "properties": {
+          "audit_required": {
+            "description": "AuditRequired enforces fail-closed transactional rollback if ML-DSA-65 audit signing fails. Defaults to true.",
+            "type": "boolean"
+          },
+          "change_type": {
+            "description": "ChangeType classifies the commit: create, update, delete, revert, or compile. Defaults to create/update.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the immutable memory body hashed into commit_hash.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID uniquely identifies the memory within the caller's org. Generated if empty on create.",
+            "type": "string"
+          },
+          "metadata": {
+            "description": "Metadata is optional JSON metadata serialized into commit_hash.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the short display label for this memory revision.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.createCompiledIn": {
+        "properties": {
+          "body": {
+            "description": "Body is the synthesized prose summary. Required.",
+            "type": "string"
+          },
+          "claims": {
+            "description": "Claims holds verbatim-grounded claims; every quote must be a byte-exact substring of its cited memory.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledClaim"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "description": "Edges holds explicit outgoing links_to, cites, or supersedes edges.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledEdge"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "ID is an optional client-specified compiled record identifier.",
+            "type": "string"
+          },
+          "source_memory_ids": {
+            "description": "SourceMemoryIDs restricts the allowed input source memory set (defaults to unique IDs in Claims).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Title is the heading for this compiled knowledge record. Required.",
             "type": "string"
           }
         },
@@ -1384,6 +3173,26 @@
         },
         "type": "object"
       },
+      "knowledge.importMIFOut": {
+        "properties": {
+          "imported_compiled": {
+            "description": "ImportedCompiled is the number of verbatim-verified compiled drafts imported.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported_memories": {
+            "description": "ImportedMemories is the number of memory commits imported into the org's signed DAG.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported_receipts": {
+            "description": "ImportedReceipts is the number of verified ML-DSA-65 recall receipts imported.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "knowledge.kbAuthorizeOut": {
         "properties": {
           "authorizeUrl": {
@@ -1419,6 +3228,142 @@
         },
         "type": "object"
       },
+      "knowledge.listCompiledOut": {
+        "properties": {
+          "records": {
+            "description": "Records holds the matching compiled knowledge records.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledRecord"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of records returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.listInjectionsOut": {
+        "properties": {
+          "affected_sessions": {
+            "description": "AffectedSessions lists the deduplicated session IDs that saw the matched commits.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "injections": {
+            "description": "Injections holds matching session injection ledger entries, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.SessionInjection"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of injection records returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.listReceiptsOut": {
+        "properties": {
+          "receipts": {
+            "description": "Receipts holds the matching signed recall receipts, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.RecallReceipt"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of receipts returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.memorySearchHit": {
+        "properties": {
+          "commit_hash": {
+            "description": "CommitHash is the exact immutable commit_hash returned.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the memory content at this commit.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID uniquely identifies the matched memory.",
+            "type": "string"
+          },
+          "rank": {
+            "description": "Rank is the 1-based retrieval rank.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "score": {
+            "description": "Score is the relevance score for this query.",
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "description": "Title is the memory title at this commit.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version is the commit revision number.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.memorySearchIn": {
+        "properties": {
+          "limit": {
+            "description": "Limit bounds the returned memory hits (default 10, max 50).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "query": {
+            "description": "Query is the search query text. Required.",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "RunID optionally links the O11y provenance event to a Hanzo Science run.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID optionally binds recalled commits to an agent session in session_memory_injections.",
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "TraceID optionally links the O11y provenance event to an active trace.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.memorySearchOut": {
+        "properties": {
+          "hits": {
+            "description": "Hits holds the ranked memories matching Query.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.memorySearchHit"
+            },
+            "type": "array"
+          },
+          "recall_receipt": {
+            "$ref": "#/components/schemas/knowledge.RecallReceipt",
+            "description": "RecallReceipt is the FIPS 204 ML-DSA-65 signed receipt proving exact query, hit order, and commit hashes."
+          }
+        },
+        "type": "object"
+      },
       "knowledge.pickedSection": {
         "properties": {
           "file": {
@@ -1431,6 +3376,32 @@
           },
           "summary": {
             "description": "Summary is its one-line account.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.recordInjectionIn": {
+        "properties": {
+          "commit_hash": {
+            "description": "CommitHash pins the exact immutable commit_hash injected. Required.",
+            "type": "string"
+          },
+          "memory_id": {
+            "description": "MemoryID identifies the injected memory. Required.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID optionally links to the Signed Recall Receipt that returned this commit.",
+            "type": "string"
+          },
+          "relevance_score": {
+            "description": "RelevanceScore is the retrieval relevance score at injection time.",
+            "format": "double",
+            "type": "number"
+          },
+          "session_id": {
+            "description": "SessionID identifies the agent session that received the memory context. Required.",
             "type": "string"
           }
         },
@@ -1513,6 +3484,23 @@
         },
         "type": "object"
       },
+      "knowledge.revertCommitIn": {
+        "properties": {
+          "audit_required": {
+            "description": "AuditRequired enforces fail-closed rollback on audit signing failure (default true).",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the memory_id from the URL path.",
+            "type": "string"
+          },
+          "target_commit_hash": {
+            "description": "TargetCommitHash is the historical commit_hash whose state should be restored as a new revert commit.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "knowledge.searchIn": {
         "properties": {
           "doctypes": {
@@ -1534,6 +3522,18 @@
           "query": {
             "description": "Query is the natural-language question. Required.",
             "type": "string"
+          },
+          "run_id": {
+            "description": "RunID optionally correlates the O11y memory provenance span with a Hanzo Science run.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID optionally records recalled hits into session_memory_injections and binds them into recall_receipt.",
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "TraceID optionally correlates the O11y memory provenance span with an active trace.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1550,6 +3550,10 @@
               "$ref": "#/components/schemas/knowledge.hit"
             },
             "type": "array"
+          },
+          "recall_receipt": {
+            "$ref": "#/components/schemas/knowledge.RecallReceipt",
+            "description": "RecallReceipt is the Pure-PQ ML-DSA-65 signed receipt proving exact query,\nreturned hit order, commit hashes, timestamp, tenant, and session_id."
           }
         },
         "type": "object"
@@ -1684,6 +3688,114 @@
               "$ref": "#/components/schemas/knowledge.tocEntry"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.transitionCompiledIn": {
+        "properties": {
+          "expected_content_hash": {
+            "description": "ExpectedContentHash is the optimistic concurrency lock token matching the current content_hash. Required.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the compiled record identifier from the URL path.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.updateCompiledIn": {
+        "properties": {
+          "body": {
+            "description": "Body is the updated summary prose. Required.",
+            "type": "string"
+          },
+          "claims": {
+            "description": "Claims holds the updated verbatim-grounded claims.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledClaim"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "description": "Edges holds the updated outgoing semantic edges.",
+            "items": {
+              "$ref": "#/components/schemas/knowledge.CompiledEdge"
+            },
+            "type": "array"
+          },
+          "expected_content_hash": {
+            "description": "ExpectedContentHash is the optimistic concurrency lock token matching the current content_hash. Required.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the compiled record identifier from the URL path.",
+            "type": "string"
+          },
+          "source_memory_ids": {
+            "description": "SourceMemoryIDs restricts allowed source memories (defaults to unique IDs in Claims).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Title is the updated heading. Required.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.verifyRecallReceiptIn": {
+        "properties": {
+          "expected_public_key": {
+            "description": "ExpectedPublicKey optionally pins the expected base64 ML-DSA-65 signer public key.",
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/knowledge.RecallReceipt",
+            "description": "Receipt is the signed recall receipt to verify. Optional if ReceiptID is supplied."
+          },
+          "receipt_id": {
+            "description": "ReceiptID looks up a stored recall receipt by ID when Receipt is omitted.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "knowledge.verifyRecallReceiptOut": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the verified signature algorithm (\"ML-DSA-65\").",
+            "type": "string"
+          },
+          "commit_order": {
+            "description": "CommitOrder lists the exact ordered memory_id@commit_hash sequence proven by the receipt.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "description": "Digest is the recomputed canonical SHA-256 recall digest.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error describes why verification failed when Valid is false.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the signer's mldsa65 fingerprint.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the verified receipt's identifier.",
+            "type": "string"
+          },
+          "valid": {
+            "description": "Valid is true when canonical digest and FIPS 204 ML-DSA-65 signature both verify.",
+            "type": "boolean"
           }
         },
         "type": "object"

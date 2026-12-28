@@ -282,6 +282,7 @@
         "tags": [
           "commerce"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -501,6 +502,7 @@
         "tags": [
           "commerce"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -1449,6 +1451,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -2005,6 +2008,7 @@
         "tags": [
           "commerce"
         ],
+        "security": [],
         "x-public": true
       }
     },

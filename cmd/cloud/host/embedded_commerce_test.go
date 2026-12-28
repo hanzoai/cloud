@@ -124,7 +124,10 @@ func TestEmbeddedCommerceMountsOnceServesAllOrgsInProcess(t *testing.T) {
 		defer cancel()
 		_ = emb.Shutdown(ctx)
 		_ = app.ShutdownWithContext(ctx)
-		readiness.Clear("commerce")
+		// Commerce opens iam's store, absent here, and says so for the process.
+		for name := range readiness.Degradations() {
+			readiness.Clear(name)
+		}
 	})
 	if err := webui.Use(app, consoleBundle()); err != nil {
 		t.Fatalf("webui.Use: %v", err)

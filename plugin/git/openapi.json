@@ -315,6 +315,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -322,8 +323,8 @@
     "/v1/git/keys": {
       "get": {
         "operationId": "get_git_keys",
-        "summary": "Reads the keys the caller may see: their own, or every key of the org for an org admin.",
-        "description": "Reads the keys the caller may see: their own, or every key of the org\nfor an org admin. `repo` narrows to one repository's deploy keys.",
+        "summary": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
+        "description": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
         "tags": [
           "git"
         ],
@@ -365,18 +366,14 @@
       },
       "post": {
         "operationId": "post_git_keys",
-        "summary": "Registers an SSH public key: the caller's own, or — with `repo` — a deploy key for one repository.",
-        "description": "Registers an SSH public key: the caller's own, or — with `repo` — a deploy\nkey for one repository. Answers 201. A key already registered anywhere is a 409,\nand a repository outside the caller's scope is not found. Deploy keys are an\nadmin's to register; a user key authenticates its owner into this org only.",
+        "summary": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
+        "description": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
         "tags": [
           "git"
         ],
         "requestBody": {
           "content": {
             "application/json": {
-              "example": {
-                "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… me@laptop",
-                "title": "laptop"
-              },
               "schema": {
                 "$ref": "#/components/schemas/git.keyIn"
               }
@@ -413,8 +410,8 @@
     "/v1/git/keys/{id}": {
       "delete": {
         "operationId": "delete_git_keys_by_id",
-        "summary": "Removes a key; a push or fetch with it fails from the next connection.",
-        "description": "Removes a key; a push or fetch with it fails from the next connection.\nAnswers 204. The person who registered it or an org admin may remove it; any\nother caller, and an id that is not this org's, is not found.",
+        "summary": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
+        "description": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
         "tags": [
           "git"
         ],
@@ -426,8 +423,7 @@
             "description": "ID is the key's identifier, from the :id path segment.",
             "schema": {
               "type": "string"
-            },
-            "example": "key_7c2e"
+            }
           }
         ],
         "responses": {
@@ -1318,7 +1314,7 @@
       "post": {
         "operationId": "post_git_repos_by_name_link",
         "summary": "Records that a repository's history lives on another host, making the repository first when the org has none of that name.",
-        "description": "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds.",
+        "description": "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds. It takes an\norg admin (403), as /link and /home do.",
         "tags": [
           "git"
         ],
@@ -2437,6 +2433,66 @@
         "x-tool": true
       }
     },
+    "/v1/git/runs/{id}/cancel": {
+      "post": {
+        "operationId": "post_git_runs_by_id_cancel",
+        "summary": "Stops a run of a forge repository that has not finished.",
+        "description": "Stops a run of a forge repository that has not finished.\n\nThe forge's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run to read, from the :id path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "25603"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "25603",
+                "repo": "hanzoai/cli"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.runRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.workflowRun"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/git/runs/{id}/logs": {
       "get": {
         "operationId": "get_git_runs_by_id_logs",
@@ -2483,6 +2539,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/git.runLogs"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/runs/{id}/rerun": {
+      "post": {
+        "operationId": "post_git_runs_by_id_rerun",
+        "summary": "Starts a finished run of a forge repository again.",
+        "description": "Starts a finished run of a forge repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run to read, from the :id path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "25603"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "25603",
+                "repo": "hanzoai/cli"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.runRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.workflowRun"
                 }
               }
             },
@@ -4572,6 +4688,19 @@
           "run": {
             "$ref": "#/components/schemas/git.workflowRun",
             "description": "Run is the run the logs belong to."
+          }
+        },
+        "type": "object"
+      },
+      "git.runRef": {
+        "properties": {
+          "id": {
+            "description": "ID is the run to read, from the :id path segment.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the forge repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
+            "type": "string"
           }
         },
         "type": "object"

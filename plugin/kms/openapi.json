@@ -150,6 +150,95 @@
         "x-tool": true
       }
     },
+    "/v1/kms/keys/import": {
+      "post": {
+        "operationId": "post_kms_keys_import",
+        "summary": "Imports an existing private signing key into non-exportable KMS custody (`signing-keys/*`) for seamless key custody migration.",
+        "description": "Imports an existing private signing key into non-exportable KMS\ncustody (`signing-keys/*`) for seamless key custody migration.\n\nStrictly SuperAdmin-only (`owner == \"admin\"` IAM predicate via `cloud.Super`,\nrequiring an authenticated access token holder): customer org admins and\nnon-SuperAdmin members are refused with HTTP 403. Private material is\ndecrypted in-memory when encrypted (for example an encrypted Tauri minisign\nkey), sealed immediately under a per-key AES-256-GCM DEK with AAD binding,\nand zeroized before returning.\n\nWrite-only: the response returns ONLY public key metadata (`key_id`,\n`key_version`, `algorithm`, `public_key`, `fingerprint`, `allowed_callers`)\nand NEVER returns private key bytes. Any `/v1/kms/secrets` read, write, or\ndelete targeting `signing-keys/*` remains refused with HTTP 403.",
+        "tags": [
+          "kms"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kms.kmsImportKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kms.kmsKeyMetadata"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/kms/keys/{keyRef}/public": {
+      "get": {
+        "operationId": "get_kms_keys_by_keyref_public",
+        "summary": "Returns the public key, algorithm, and version for a non-exportable signing key in your org.",
+        "description": "Returns the public key, algorithm, and version for a non-exportable\nsigning key in your org.\n\nZero private key material is touched or returned. Publish and verification\npipelines fetch the public half here to verify release signatures offline.",
+        "tags": [
+          "kms"
+        ],
+        "parameters": [
+          {
+            "name": "keyRef",
+            "in": "path",
+            "required": true,
+            "description": "KeyRef is the non-exportable signing key identifier in the caller's org.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kms.kmsPublicKey"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/kms/secrets": {
       "get": {
         "operationId": "get_kms_secrets",
@@ -377,6 +466,94 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/kms/sign": {
+      "post": {
+        "operationId": "post_kms_sign",
+        "summary": "Signs an attestation-bound artifact digest using a non-exportable signing key in your org.",
+        "description": "Signs an attestation-bound artifact digest using a non-exportable\nsigning key in your org.\n\nPrivate signing keys never leave KMS: CI and release services submit immutable\nartifact and provenance digests (`artifact_sha256`, `repo_id`, `commit_sha`,\n`provenance_digest`) with a short-lived authenticated IAM/OIDC workload token,\nand receive an immutable SignReceipt after policy and tamper-evident audit\nenforcement pass.\n\nAdmission is strictly fail-closed: the caller must be a SuperAdmin holding an\naccess token, hold a declared `sign` grant for `/signing-keys/\u003ckey_ref\u003e@signing`,\nor be explicitly listed in the key's `allowed_callers` policy. Every allowed\nand denied signing attempt is appended to the audit trail before any signature\nleaves the process.",
+        "tags": [
+          "kms"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kms.kmsSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kms.kmsSignReceipt"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/kms/verify": {
+      "post": {
+        "operationId": "post_kms_verify",
+        "summary": "Verifies an artifact signature against a non-exportable key's public half in your org with zero private key access.",
+        "description": "Verifies an artifact signature against a non-exportable key's\npublic half in your org with zero private key access.\n\nPublish and verification stages call this endpoint to confirm that a signed\nartifact digest and attestation bindings match the org's public key before\npublishing artifacts.",
+        "tags": [
+          "kms"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kms.kmsVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kms.kmsVerifyOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
@@ -464,6 +641,146 @@
         },
         "type": "object"
       },
+      "kms.kmsImportKeyIn": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm names the signing scheme for the imported key (ed25519,\ned25519-minisign, tauri-minisign, ecdsa-p256, ecdsa-p384, ml-dsa-65).",
+            "type": "string"
+          },
+          "allowed_callers": {
+            "description": "AllowedCallers restricts signing to these authenticated caller subjects\nwhen non-empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_modes": {
+            "description": "AllowedModes restricts signing to listed SignModes (\"envelope\", \"digest\")\nwhen non-empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_repos": {
+            "description": "AllowedRepos restricts signing to these repository IDs when non-empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_workflows": {
+            "description": "AllowedWorkflows restricts signing to these CI workflow references when\nnon-empty (requires immutable workflow_sha on sign requests).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key_id": {
+            "description": "KeyID is the path-safe non-exportable signing key identifier within the\ncaller's org (stored under `signing-keys/\u003ckey_id\u003e`).",
+            "type": "string"
+          },
+          "minisign_key_id": {
+            "description": "MinisignKeyID optionally pins the 16-hex minisign key ID when importing a\nraw Ed25519 seed as ed25519-minisign. Ignored when importing a minisign\nsecret key file, whose authenticated key ID is preserved verbatim.",
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "Passphrase optionally decrypts an encrypted minisign private key in-memory\nbefore immediately re-sealing into KMS AES-256-GCM custody. Zeroized on\nreturn and never stored or echoed.",
+            "type": "string"
+          },
+          "private_key": {
+            "description": "PrivateKey carries the private signing key material to seal into\nnon-exportable custody (raw/base64/hex seed, encrypted or unencrypted\nminisign/Tauri secret key, PKCS#8/SEC1 PEM/DER, or ML-DSA-65 private key).\nZeroized immediately after sealing and never returned or logged.",
+            "type": "string"
+          },
+          "require_approval": {
+            "description": "RequireApproval requires a non-empty approval_id on every sign request.",
+            "type": "boolean"
+          },
+          "rotate": {
+            "description": "Rotate permits replacing an existing key of the same algorithm by\nincrementing key_version (v -\u003e v+1). When false, existing key_ids are\nrefused with HTTP 409 Conflict.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "kms.kmsKeyMetadata": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the normalized signing algorithm bound to this key.",
+            "type": "string"
+          },
+          "allowed_callers": {
+            "description": "AllowedCallers lists caller subjects permitted to sign with this key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_modes": {
+            "description": "AllowedModes lists signing modes permitted for this key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_repos": {
+            "description": "AllowedRepos lists repository IDs permitted to sign with this key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowed_workflows": {
+            "description": "AllowedWorkflows lists CI workflow references permitted to sign with this key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "CreatedAt is the UTC timestamp when this key version was sealed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "Disabled reports whether the key is disabled from signing.",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "description": "Fingerprint is the lowercase hex SHA-256 digest of the canonical public key.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the non-exportable signing key identifier.",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "KeyVersion is the active version number of this key.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "minisign_key_id": {
+            "description": "MinisignKeyID is the 16-hex minisign key identifier for ed25519-minisign keys.",
+            "type": "string"
+          },
+          "minisign_public_key": {
+            "description": "MinisignPublicKey is the 2-line minisign public key text for\ned25519-minisign keys.",
+            "type": "string"
+          },
+          "non_exportable": {
+            "description": "NonExportable is always true: private key material never leaves KMS.",
+            "type": "boolean"
+          },
+          "public_key": {
+            "description": "PublicKey is the public verification key material.",
+            "type": "string"
+          },
+          "require_approval": {
+            "description": "RequireApproval reports whether sign requests require an approval_id.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "kms.kmsLogin": {
         "properties": {
           "clientId": {
@@ -472,6 +789,53 @@
           },
           "clientSecret": {
             "description": "ClientSecret is that identity's secret. It is never logged, never echoed,\nand never carried in an error.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kms.kmsPublicKey": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the signing algorithm bound to this key.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "CreatedAt is the UTC timestamp when this non-exportable key was minted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "Disabled reports whether the key has been disabled from signing.",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "description": "Fingerprint is the lowercase hex SHA-256 digest of the canonical public key.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the non-exportable signing key identifier.",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "KeyVersion is the active version number of this key.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "minisign_key_id": {
+            "description": "MinisignKeyID is the 16-hex minisign key identifier for ed25519-minisign\nkeys.",
+            "type": "string"
+          },
+          "minisign_public_key": {
+            "description": "MinisignPublicKey is the 2-line minisign public key text for\ned25519-minisign keys.",
+            "type": "string"
+          },
+          "non_exportable": {
+            "description": "NonExportable is always true: private key material never leaves KMS.",
+            "type": "boolean"
+          },
+          "public_key": {
+            "description": "PublicKey is the public verification key material.",
             "type": "string"
           }
         },
@@ -556,6 +920,142 @@
         },
         "type": "object"
       },
+      "kms.kmsSignIn": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm optionally pins the expected signing algorithm (ed25519,\ned25519-minisign, ecdsa-p256, ecdsa-p384, ml-dsa-65). When omitted, the\nkey's registered algorithm is used; when set, a mismatch is refused.",
+            "type": "string"
+          },
+          "approval_id": {
+            "description": "ApprovalID identifies the release approval record when the target key's\npolicy requires human or quorum approval.",
+            "type": "string"
+          },
+          "artifact_blake2b512": {
+            "description": "ArtifactBLAKE2b512 is the optional 128-hex (64-byte) BLAKE2b-512 digest\nof the release artifact, used for Tauri updater prehashed (\"ED\") minisign\nsignatures so desktop clients verify the release bundle directly.",
+            "type": "string"
+          },
+          "artifact_sha256": {
+            "description": "ArtifactSHA256 is the required 64-hex (32-byte) SHA-256 digest of the\nartifact being signed.",
+            "type": "string"
+          },
+          "artifact_sha384": {
+            "description": "ArtifactSHA384 is the optional 96-hex (48-byte) SHA-384 digest of the\nartifact, used for Cosign-compatible ECDSA P-384 digest signing.",
+            "type": "string"
+          },
+          "caller_sub": {
+            "description": "CallerSub optionally echoes the authenticated workload subject; when\nsupplied it must match the holder minted from the verified IAM token.",
+            "type": "string"
+          },
+          "commit_sha": {
+            "description": "CommitSHA is the required immutable 40-hex (SHA-1) or 64-hex (SHA-256)\nGit commit SHA. Mutable refs such as branch names or tags are refused.",
+            "type": "string"
+          },
+          "key_ref": {
+            "description": "KeyRef names the non-exportable signing key within the caller's org.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode selects \"envelope\" (domain-separated canonical attestation envelope,\ndefault) or \"digest\" (Cosign / Tauri minisign digest signing).",
+            "type": "string"
+          },
+          "provenance_digest": {
+            "description": "ProvenanceDigest is the required 64-hex (32-byte) SHA-256 digest of the\nbuild provenance statement binding this artifact.",
+            "type": "string"
+          },
+          "release_version": {
+            "description": "ReleaseVersion is the optional semantic release version bound into the\nsignature envelope or minisign trusted comment.",
+            "type": "string"
+          },
+          "repo_id": {
+            "description": "RepoID is the required repository identifier (for example \"hanzoai/desktop\")\nvalidated against the key's allowed repository policy.",
+            "type": "string"
+          },
+          "workflow_ref": {
+            "description": "WorkflowRef is the optional CI workflow reference validated against the\nkey's allowed workflow policy.",
+            "type": "string"
+          },
+          "workflow_sha": {
+            "description": "WorkflowSHA is the optional immutable 40-hex or 64-hex commit SHA pinning\nthe workflow definition. Required when the key restricts allowed workflows.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kms.kmsSignReceipt": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the signing algorithm used to produce Signature.",
+            "type": "string"
+          },
+          "approval_id": {
+            "description": "ApprovalID is the approval record bound into the signature, when present.",
+            "type": "string"
+          },
+          "artifact_sha256": {
+            "description": "ArtifactSHA256 is the normalized 64-hex SHA-256 digest that was signed.",
+            "type": "string"
+          },
+          "audit_id": {
+            "description": "AuditID is the unique random identifier correlating this receipt with the\ntamper-evident KMS audit trail.",
+            "type": "string"
+          },
+          "caller_sub": {
+            "description": "CallerSub is the authenticated workload identity recorded for this sign.",
+            "type": "string"
+          },
+          "commit_sha": {
+            "description": "CommitSHA is the normalized immutable commit SHA bound into the signature.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the non-exportable signing key identifier.",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "KeyVersion is the version of the signing key that produced Signature.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "minisign_public_key": {
+            "description": "MinisignPublicKey is the 2-line minisign public key text for\ned25519-minisign keys.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode is the signing mode (\"envelope\" or \"digest\") used.",
+            "type": "string"
+          },
+          "provenance_digest": {
+            "description": "ProvenanceDigest is the normalized 64-hex provenance digest bound into\nthe signature.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PublicKey is the public verification key (PEM SPKI for ECDSA, Tauri\nbase64-wrapped minisign pubkey for ed25519-minisign, or base64 raw bytes).",
+            "type": "string"
+          },
+          "release_version": {
+            "description": "ReleaseVersion is the release version bound into the signature, if any.",
+            "type": "string"
+          },
+          "repo_id": {
+            "description": "RepoID is the repository identifier bound into the signature.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Signature is the base64-encoded signature (Tauri `.sig` base64 for\ned25519-minisign, ASN.1 DER for ECDSA, or raw bytes for Ed25519/ML-DSA-65).",
+            "type": "string"
+          },
+          "signed_at": {
+            "description": "SignedAt is the UTC RFC 3339 timestamp when the signature was produced.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "trusted_comment": {
+            "description": "TrustedComment is the signed minisign trusted comment for ed25519-minisign\nsignatures.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "kms.kmsStored": {
         "properties": {
           "env": {
@@ -587,6 +1087,106 @@
           "tokenType": {
             "description": "TokenType is `Bearer`.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kms.kmsVerifyIn": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm optionally pins the expected signing algorithm.",
+            "type": "string"
+          },
+          "approval_id": {
+            "description": "ApprovalID is the approval record bound into an envelope signature.",
+            "type": "string"
+          },
+          "artifact_blake2b512": {
+            "description": "ArtifactBLAKE2b512 is the optional 128-hex BLAKE2b-512 digest for\nverifying prehashed (\"ED\") Tauri minisign signatures.",
+            "type": "string"
+          },
+          "artifact_sha256": {
+            "description": "ArtifactSHA256 is the 64-hex SHA-256 digest of the artifact to verify.",
+            "type": "string"
+          },
+          "artifact_sha384": {
+            "description": "ArtifactSHA384 is the optional 96-hex SHA-384 digest for ECDSA P-384\ndigest verification.",
+            "type": "string"
+          },
+          "caller_sub": {
+            "description": "CallerSub is the caller identity bound into an envelope signature.",
+            "type": "string"
+          },
+          "commit_sha": {
+            "description": "CommitSHA is the immutable commit SHA bound into an envelope signature.",
+            "type": "string"
+          },
+          "key_ref": {
+            "description": "KeyRef names the signing key whose public half verifies Signature.",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "KeyVersion optionally pins the key version bound into an envelope.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "mode": {
+            "description": "Mode selects \"envelope\" (default) or \"digest\" verification.",
+            "type": "string"
+          },
+          "provenance_digest": {
+            "description": "ProvenanceDigest is the 64-hex provenance digest bound into an envelope.",
+            "type": "string"
+          },
+          "release_version": {
+            "description": "ReleaseVersion is the release version bound into an envelope signature.",
+            "type": "string"
+          },
+          "repo_id": {
+            "description": "RepoID is the repository identifier bound into an envelope signature.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Signature is the base64-encoded signature produced by POST /v1/kms/sign.",
+            "type": "string"
+          },
+          "workflow_ref": {
+            "description": "WorkflowRef is the workflow reference bound into an envelope signature.",
+            "type": "string"
+          },
+          "workflow_sha": {
+            "description": "WorkflowSHA is the immutable workflow commit SHA bound into an envelope.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kms.kmsVerifyOut": {
+        "properties": {
+          "algorithm": {
+            "description": "Algorithm is the verified key's signing algorithm.",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "KeyID is the verified key identifier.",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "KeyVersion is the verified key version.",
+            "format": "uint32",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Reason explains why verification failed when Valid is false.",
+            "type": "string"
+          },
+          "trusted_comment": {
+            "description": "TrustedComment is the verified minisign trusted comment when Valid is true\nfor ed25519-minisign signatures.",
+            "type": "string"
+          },
+          "valid": {
+            "description": "Valid is true when the cryptographic signature and bindings verify.",
+            "type": "boolean"
           }
         },
         "type": "object"
