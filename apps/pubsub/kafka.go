@@ -2,18 +2,13 @@ package pubsub
 
 import (
 	"fmt"
-	"net"
-	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
-	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/env"
-	"hanzo.ai/cloud/sdk/readiness"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/kafka/protocol"
 	"hanzo.ai/kafka/types"
@@ -24,90 +19,53 @@ const (
 	defaultAMQPPort  = 5672
 )
 
-// kafkaBroker holds the running Kafka wire adaptor so Shutdown can stop it.
-var kafkaBroker *protocol.Broker
-
-// wireEnabled reports whether a protocol wire adapter is enabled via its
-// explicit CLOUD_*_ENABLED flag, or implicitly when CLOUD_*_PORT is set.
-func wireEnabled(enabledEnv, portEnv string) bool {
-	if v := strings.TrimSpace(os.Getenv(enabledEnv)); v != "" {
-		return strings.EqualFold(v, "true") || v == "1"
-	}
-	return strings.TrimSpace(os.Getenv(portEnv)) != ""
-}
-
-// wirePort parses CLOUD_*_PORT, allowing 0 to request an ephemeral port.
-func wirePort(portEnv string, defaultPort int) (int, error) {
-	raw := strings.TrimSpace(os.Getenv(portEnv))
-	if raw == "" {
-		return defaultPort, nil
-	}
-	p, err := strconv.Atoi(raw)
-	if err != nil || p < 0 || p >= 1<<16 {
-		return 0, fmt.Errorf("%s=%q (want 0..65535)", portEnv, raw)
-	}
-	return p, nil
-}
-
-// startKafka connects the Kafka wire adaptor to the platform bus and listens on
-// :9092 (or CLOUD_KAFKA_PORT). Fails closed if the bus is unreachable or
-// retention config is invalid.
-func startKafka(log luxlog.Logger) error {
+// kafkaAdapter is the Kafka wire adaptor on the platform bus, listening on
+// :9092 (or CLOUD_KAFKA_PORT). It fails on retention or port config it cannot
+// read.
+func kafkaAdapter() (adapter, error) {
 	port, err := wirePort("CLOUD_KAFKA_PORT", defaultKafkaPort)
 	if err != nil {
-		return fmt.Errorf("pubsub.kafka: %w", err)
+		return adapter{}, fmt.Errorf("pubsub.kafka: %w", err)
 	}
 	adminPort := env.Int("CLOUD_KAFKA_ADMIN_PORT", 0)
 	maxAge, err := time.ParseDuration(env.Or("CLOUD_KAFKA_RETENTION", "0s"))
 	if err != nil {
-		return fmt.Errorf("pubsub.kafka: CLOUD_KAFKA_RETENTION: %w", err)
+		return adapter{}, fmt.Errorf("pubsub.kafka: CLOUD_KAFKA_RETENTION: %w", err)
 	}
 	maxBytes, err := strconv.ParseInt(env.Or("CLOUD_KAFKA_RETENTION_BYTES", "0"), 10, 64)
 	if err != nil {
-		return fmt.Errorf("pubsub.kafka: CLOUD_KAFKA_RETENTION_BYTES: %w", err)
+		return adapter{}, fmt.Errorf("pubsub.kafka: CLOUD_KAFKA_RETENTION_BYTES: %w", err)
 	}
 
 	rawURL := bus.URL()
 	credFile := env.Or("CLOUD_KAFKA_PUBSUB_CREDS", "")
-	dialURL, natsOpts, err := prepareKafkaPubSubDial(rawURL, credFile)
-	if err != nil {
-		return fmt.Errorf("pubsub.kafka: %w", err)
-	}
+	host := env.Or("CLOUD_KAFKA_HOST", "cloud")
+	replicas := bus.Replicas()
 
-	cfg := &types.Configuration{
-		PubSubUrl:         dialURL,
-		PubSubCredFile:    credFile,
-		BrokerHost:        env.Or("CLOUD_KAFKA_HOST", "cloud"),
-		BrokerPort:        port,
-		AdminPort:         adminPort,
-		NodeID:            1,
-		StreamReplicas:    bus.Replicas(),
-		StorageType:       "file",
-		RetentionMaxAge:   maxAge,
-		RetentionMaxBytes: maxBytes,
-	}
-
-	b := protocol.NewBroker(cfg)
-	if err := b.Connect(natsOpts...); err != nil {
-		b.Shutdown()
-		return fmt.Errorf("pubsub.kafka: connect to the bus (fail-closed): %w", err)
-	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-	if err != nil {
-		b.Shutdown()
-		return fmt.Errorf("pubsub.kafka: listen :%d: %w", port, err)
-	}
-	where := ln.Addr().String()
-	kafkaBroker = b
-	go func() {
-		if err := b.Accept(ln); err != nil {
-			readiness.Degraded("kafka", err)
-			log.Error("kafka broker accept loop exited", "err", err)
+	connect := func() (wire, error) {
+		dialURL, natsOpts, err := prepareKafkaPubSubDial(rawURL, credFile)
+		if err != nil {
+			return nil, err
 		}
-	}()
-
-	log.Info("kafka adaptor serving", "listen", where, "advertise", fmt.Sprintf("%s:%d", cfg.BrokerHost, cfg.BrokerPort), "pubsub_url", bus.Display())
-	return nil
+		b := protocol.NewBroker(&types.Configuration{
+			PubSubUrl:         dialURL,
+			PubSubCredFile:    credFile,
+			BrokerHost:        host,
+			BrokerPort:        port,
+			AdminPort:         adminPort,
+			NodeID:            1,
+			StreamReplicas:    replicas,
+			StorageType:       "file",
+			RetentionMaxAge:   maxAge,
+			RetentionMaxBytes: maxBytes,
+		})
+		if err := b.Connect(natsOpts...); err != nil {
+			b.Shutdown()
+			return nil, err
+		}
+		return b, nil
+	}
+	return adapter{name: "kafka", port: port, connect: connect}, nil
 }
 
 // prepareKafkaPubSubDial builds the canonical NATS dial URL and options using
@@ -130,12 +88,4 @@ func prepareKafkaPubSubDial(rawURL, credFile string) (string, []nats.Option, err
 		opts = append(opts, nats.SetCustomDialer(ztDialer), nats.SkipHostLookup())
 	}
 	return dialURL, opts, nil
-}
-
-// stopKafka stops the Kafka wire adaptor. Idempotent.
-func stopKafka() {
-	if kafkaBroker != nil {
-		kafkaBroker.Shutdown()
-		kafkaBroker = nil
-	}
 }

@@ -33,6 +33,10 @@
 // Open fails CLOSED: a bind/start error aborts boot rather than serving a phantom
 // messaging plane.
 //
+// The Kafka and AMQP adapters are clients of the plane and never take it down:
+// each connects on its own, reports itself degraded while it cannot, and keeps
+// trying.
+//
 // # THE BUS KNOB
 //
 // URL is where every app in this process reaches that plane, and it is the ONE
