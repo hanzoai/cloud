@@ -37,7 +37,7 @@ const (
 	// rollupTableDDL is the ONE definition of the derived rollup. PARTITION BY month
 	// keeps SummingMergeTree merges (which collapse same-key rows) within a partition;
 	// ORDER BY leads with organization so org-scoped reads are index-efficient AND the
-	// tenant predicate is the leading key. TTL matches the ledger's 2-year retention.
+	// tenant predicate is the leading key.
 	rollupTableDDL = `
 		CREATE TABLE IF NOT EXISTS hanzo.usage_rollup_daily (
 			day Date,
@@ -51,8 +51,7 @@ const (
 			cost_nano Int64
 		) ENGINE = SummingMergeTree()
 		PARTITION BY toYYYYMM(day)
-		ORDER BY (organization, user_id, model, day)
-		TTL day + INTERVAL 2 YEAR`
+		ORDER BY (organization, user_id, model, day)`
 
 	// rollupMVDDL attaches the incremental pre-aggregation to the ledger. Every SELECT
 	// term is type-exact with the target column (see the engine note above).

@@ -100,8 +100,7 @@ var accountUsageDDL = []string{
   ts                  DateTime64(3, 'UTC')
 ) ENGINE = ReplacingMergeTree(ts)
 PARTITION BY toYYYYMM(window_start)
-ORDER BY (org, subject, provider, account, lane, window_start)
-TTL toDateTime(window_start) + INTERVAL 1 YEAR`,
+ORDER BY (org, subject, provider, account, lane, window_start)`,
 
 	// The daily rollup target. It keeps WINDOW-INSTANCE granularity on purpose —
 	// see the MV below for why a coarser key would be wrong — which is still a
@@ -125,8 +124,7 @@ TTL toDateTime(window_start) + INTERVAL 1 YEAR`,
   used_pct            AggregateFunction(max, Float64)
 ) ENGINE = AggregatingMergeTree
 PARTITION BY toYYYYMM(day)
-ORDER BY (org, subject, provider, account, day, lane, window_start)
-TTL day + INTERVAL 1 YEAR`,
+ORDER BY (org, subject, provider, account, day, lane, window_start)`,
 
 	// The rollup, and the ONE subtlety that decides whether it tells the truth:
 	//

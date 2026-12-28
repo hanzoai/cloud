@@ -22,7 +22,7 @@ const (
 	SourceBYO   = "byo"   // a bring-your-own worker or cluster that dialed in
 	SourceCloud = "cloud" // a cloud workload
 	// SourceCompute is the dimension VALUE, and it stays "visor" though the app is
-	// now compute: it is stored on every sample under a 90-day TTL, it is the
+	// now compute: it is stored on every sample for good, it is the
 	// ?source= a caller filters on, and it is the key the fleet board joins a unit
 	// to its latest sample by. Renaming it orphans every row already written.
 	SourceCompute = "visor" // a Hanzo Compute-provisioned machine
@@ -259,7 +259,7 @@ const cols = `org, source, unit, host, kind, ts, cpus, memory, mem_used, mem_fre
 
 // tableDDL is the ONE definition of hanzo.compute_samples: the raw series.
 // MergeTree (append-only — a sample is a fact, never updated), partitioned by
-// month so the TTL expiry drops whole parts instead of mutating, and ordered
+// month, never expiring, and ordered
 // org-FIRST so a tenant's read is a contiguous prefix scan — the same shape
 // eval_traces and cloud_usage use.
 const tableDDL = `
@@ -303,8 +303,7 @@ CREATE TABLE IF NOT EXISTS hanzo.compute_samples (
   kv_cache        Float32
 ) ENGINE = MergeTree
 PARTITION BY toYYYYMM(ts)
-ORDER BY (org, unit, ts)
-TTL toDateTime(ts) + INTERVAL 90 DAY`
+ORDER BY (org, unit, ts)`
 
 // alterDDL adds the columns tableDDL gained after it first shipped to a table
 // created before them: CREATE TABLE IF NOT EXISTS never alters a live table. Each
@@ -336,10 +335,8 @@ ALTER TABLE hanzo.compute_samples
 // rollupDDL is the hourly trend target table. Keyed (org, unit, hour) — org first,
 // same tenancy prefix as the raw table.
 //
-// Its TTL matches the raw table's 90 days ON PURPOSE: this rollup exists to make a
-// long-window trend CHEAP (a 30d read is ~720 rows per unit instead of ~43k), not
-// to retain beyond the raw series. Keeping trends longer than the raw samples is a
-// storage-cost decision the operator owns — it is a one-line TTL change here.
+// It exists to make a long-window trend CHEAP: a 30d read is ~720 rows per unit
+// instead of ~43k. Like the raw series, it never expires.
 const rollupDDL = `
 CREATE TABLE IF NOT EXISTS hanzo.compute_samples_hourly (
   org            LowCardinality(String),
@@ -354,8 +351,7 @@ CREATE TABLE IF NOT EXISTS hanzo.compute_samples_hourly (
   cost_cents_max AggregateFunction(max, UInt64)
 ) ENGINE = AggregatingMergeTree
 PARTITION BY toYYYYMM(hour)
-ORDER BY (org, unit, hour)
-TTL hour + INTERVAL 90 DAY`
+ORDER BY (org, unit, hour)`
 
 // rollupViewDDL feeds the rollup on every insert into the raw table. The TO form
 // (an explicit target table, not an implicit .inner) so the aggregate survives a

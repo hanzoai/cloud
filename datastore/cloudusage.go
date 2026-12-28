@@ -60,8 +60,7 @@ const cloudUsageTableDDL = `
 		unpriced UInt8,
 		cache_saved_nano Int64
 	) ENGINE = ReplacingMergeTree()
-	ORDER BY (timestamp, organization, user_id, id)
-	TTL timestamp + INTERVAL 2 YEAR`
+	ORDER BY (timestamp, organization, user_id, id)`
 
 // cloudUsageColumnMigration brings an ALREADY-EXISTING table up to the current
 // schema in one replicated ALTER: CREATE TABLE IF NOT EXISTS is a no-op on a

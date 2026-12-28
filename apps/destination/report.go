@@ -214,8 +214,7 @@ const reportDDL = `
 		pulled_at DateTime
 	) ENGINE = ReplacingMergeTree(pulled_at)
 	PARTITION BY toYYYYMM(day)
-	ORDER BY (org, platform, campaign, day)
-	TTL day + INTERVAL 2 YEAR`
+	ORDER BY (org, platform, campaign, day)`
 
 // reportColumns is the insert's column list, and reportRow the bound placeholder
 // tuple DERIVED from it, so the two cannot drift into an insert that binds the

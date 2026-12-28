@@ -257,8 +257,7 @@ var analyticsTableDDLs = []AnalyticsDDL{
 		users AggregateFunction(uniq, String)
 	) ENGINE = AggregatingMergeTree()
 	PARTITION BY toYYYYMMDD(minute)
-	ORDER BY (minute, org, model, provider)
-	TTL minute + INTERVAL 48 HOUR`,
+	ORDER BY (minute, org, model, provider)`,
 	},
 	{
 		Name: AnalyticsRollupAIHourlyTable,
@@ -317,8 +316,7 @@ var analyticsTableDDLs = []AnalyticsDDL{
 		p99_ns AggregateFunction(quantileTDigest(0.99), UInt64)
 	) ENGINE = AggregatingMergeTree()
 	PARTITION BY toYYYYMMDD(minute)
-	ORDER BY (minute, org, service)
-	TTL minute + INTERVAL 48 HOUR`,
+	ORDER BY (minute, org, service)`,
 	},
 	{
 		Name: AnalyticsRollupO11yHourlyTable,

@@ -67,13 +67,15 @@ func TestAnalyticsSchemaDDLsAndInvariants(t *testing.T) {
 		}
 	}
 
-	// Verify L1 1-minute real-time rollups have AggregatingMergeTree + 48h TTL.
+	// Verify L1 1-minute real-time rollups have AggregatingMergeTree, and that no table expires.
 	for _, mTbl := range []string{AnalyticsRollupAIMinuteTable, AnalyticsRollupO11yMinuteTable} {
 		if engines[mTbl] != "AggregatingMergeTree" {
 			t.Fatalf("%s engine = %q, want AggregatingMergeTree", mTbl, engines[mTbl])
 		}
-		if !strings.Contains(tableSQL[mTbl], "TTL minute + INTERVAL 48 HOUR") {
-			t.Fatalf("%s missing 48h TTL clause", mTbl)
+	}
+	for name, sql := range tableSQL {
+		if strings.Contains(sql, "TTL ") {
+			t.Errorf("%s deletes its own rows by age", name)
 		}
 	}
 
