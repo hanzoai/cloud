@@ -19,6 +19,7 @@
 package compute
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -248,9 +249,19 @@ func NewQuasarLeaseAuthorityFromEnv(nodeID string, clock func() time.Time) (*Qua
 	if err != nil {
 		return nil, fmt.Errorf("compute: quasar lease PQ TLS config failed (fail-closed): %w", err)
 	}
+	token := cmp.Or(
+		strings.TrimSpace(os.Getenv("HANZO_QUASAR_HA_TOKEN")),
+		strings.TrimSpace(os.Getenv("HA_TOKEN")),
+	)
+	tokenFile := cmp.Or(
+		strings.TrimSpace(os.Getenv("HANZO_QUASAR_HA_TOKEN_FILE")),
+		strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")),
+	)
 	st, err := hanzodlease.NewStore(hanzodlease.Config{
 		Endpoints: eps,
 		Service:   "cloud-compute",
+		Token:     token,
+		TokenFile: tokenFile,
 		TLSConfig: tlsCfg,
 		RequirePQ: true,
 		PurePQ:    true,
