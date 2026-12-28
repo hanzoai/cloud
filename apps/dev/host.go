@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	dev "github.com/hanzoai/dev/go"
+	dev "hanzo.ai/dev/go"
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/client"

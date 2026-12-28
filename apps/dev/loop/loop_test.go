@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	dev "github.com/hanzoai/dev/go"
+	dev "hanzo.ai/dev/go"
 	"hanzo.ai/namespace"
 
 	"hanzo.ai/cloud/harness/sqltest"

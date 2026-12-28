@@ -30,7 +30,6 @@ require (
 	github.com/google/uuid v1.6.1-0.20241114170450-2d3c2a9cc518
 	github.com/hanzo-ds/go v1.0.1
 	github.com/hanzoai/cd/gitops-engine v0.7.3
-	github.com/hanzoai/dev/go v0.7.28
 	github.com/hanzoai/flags/go v0.1.1
 	github.com/hanzoai/flow/core v0.1.0
 	github.com/hanzoai/go-openai v1.41.0
@@ -89,6 +88,7 @@ require (
 	hanzo.ai/commerce v1.50.302-0.20261227091743-8134214d0131
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
+	hanzo.ai/dev/go v0.7.29
 	hanzo.ai/doctype v0.1.6
 	hanzo.ai/fabric v0.1.5
 	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
@@ -115,6 +115,7 @@ require (
 	k8s.io/api v0.36.2
 	k8s.io/apimachinery v0.36.2
 	k8s.io/client-go v0.36.2
+	lux.network/connect/go v0.1.5
 	lux.network/crypto v1.20.19-0.20261227084607-c7391f20e4e2
 	lux.network/ids v1.3.6
 	lux.network/kms v1.12.30-0.20261227074043-4002c5c5b322
@@ -366,7 +367,6 @@ require (
 	github.com/hanzoai/sendgrid-go v1.3.1 // indirect
 	github.com/hanzoai/thinking v0.1.1 // indirect
 	github.com/hanzoai/voice v0.1.5-0.20261220115225-aa1b28070007 // indirect
-	github.com/hanzoai/wasm v0.0.0-20260919121249-5b3376fa4533 // indirect
 	github.com/hanzokv/go/extra/kvcmd/v9 v9.22.0 // indirect
 	github.com/hanzokv/go/extra/kvotel/v9 v9.22.0 // indirect
 	github.com/hanzos3/crc64nvme v1.1.2 // indirect
@@ -646,6 +646,7 @@ require (
 	hanzo.ai/plugin v0.1.3-0.20261227042216-3955a93921c5 // indirect
 	hanzo.ai/pubsub-go v1.53.1 // indirect
 	hanzo.ai/sqlcipher v0.1.2 // indirect
+	hanzo.ai/wasm v0.1.1 // indirect
 	k8s.io/apiextensions-apiserver v0.36.2 // indirect
 	k8s.io/apiserver v0.36.2 // indirect
 	k8s.io/cli-runtime v0.36.2 // indirect
@@ -666,7 +667,6 @@ require (
 	lux.network/cache v1.3.7 // indirect
 	lux.network/compress v0.1.5 // indirect
 	lux.network/concurrent v0.1.3 // indirect
-	lux.network/connect/go v0.1.5 // indirect
 	lux.network/consensus v1.36.100 // indirect
 	lux.network/constants v1.6.8-0.20261227085412-0f8c6a71673e // indirect
 	lux.network/container v0.2.8 // indirect

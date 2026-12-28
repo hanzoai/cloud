@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	dev "github.com/hanzoai/dev/go"
 	"hanzo.ai/account"
+	dev "hanzo.ai/dev/go"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
 
@@ -327,9 +327,9 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 
 	// 2. Subscribe to "fleet.device.updated"
 	if err := quic.WriteEnvelope(st, rpc.BuildRequest(rpc.Call{
-		Method:  zap.MethodSubscribe,
+		Method:    zap.MethodSubscribe,
 		PromiseID: 2,
-		Payload: zap.EncodeSubscribeBin(7, 0, "fleet.device.updated"),
+		Payload:   zap.EncodeSubscribeBin(7, 0, "fleet.device.updated"),
 	})); err != nil {
 		t.Fatal(err)
 	}

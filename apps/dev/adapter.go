@@ -14,8 +14,8 @@ import (
 	"net/http"
 	"time"
 
-	dev "github.com/hanzoai/dev/go"
-	"github.com/hanzoai/dev/go/frame"
+	dev "hanzo.ai/dev/go"
+	"hanzo.ai/dev/go/frame"
 	luxlog "lux.network/log"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"

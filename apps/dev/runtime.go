@@ -14,7 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	dev "github.com/hanzoai/dev/go"
+	dev "hanzo.ai/dev/go"
 	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

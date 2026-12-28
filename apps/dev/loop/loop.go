@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	dev "github.com/hanzoai/dev/go"
+	dev "hanzo.ai/dev/go"
 )
 
 // Host performs what the core asks for.

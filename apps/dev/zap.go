@@ -29,7 +29,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/dev/go/frame"
+	"hanzo.ai/dev/go/frame"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport"
 	"zap-proto.io/go/transport/quic"
