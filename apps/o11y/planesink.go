@@ -167,12 +167,10 @@ const (
 
 // ingested_at IS DELIBERATELY ABSENT FROM BOTH LISTS, and it is the one omission
 // that is a rule rather than a default. The plane's DDL (hanzoai/o11y owns it)
-// declares it `DateTime64(3) DEFAULT now64(3)` and then measures BOTH retention
-// and layout from it — `TTL toDateTime(ingested_at) + toIntervalDay(30)` and
+// declares it `DateTime64(3) DEFAULT now64(3)` and lays the table out by it:
 // `PARTITION BY toDate(ingested_at)` on event.span. A writer that binds it hands
-// the wire control of when its own row expires: a batch stamped 30 days back is
-// accepted, answers 200, and is TTL-eligible before the reply lands. So the
-// server stamps it, always. apps/analytics states the same rule for the four
+// the wire control of where its own row lands and which duplicate survives. So
+// the server stamps it, always. apps/analytics states the same rule for the four
 // warehouse writers and pins it with a test (TestRetentionIsNotARequestParameter);
 // TestPlaneWritersNeverBindIngestedAt below is that pin for these two.
 //
