@@ -68,6 +68,11 @@ func defaultParams() Params {
 
 const testGenesisTime = int64(1_800_000_000)
 
+// genesisAdminHeaders carries the IAM org-admin bit the identity boundary mints.
+// Genesis requires it; it is a bootstrap gate only and grants no post-genesis DAO
+// authority (pinned by TestAdminFlagsDoNotGrantGovernanceAuthority).
+var genesisAdminHeaders = map[string]string{"X-User-IsOrgAdmin": "true"}
+
 func mountGovernance(t *testing.T) (*zip.App, *service, *testClock) {
 	t.Helper()
 	return mountGovernanceAt(t, t.TempDir())
@@ -229,7 +234,7 @@ func decodeBody[T any](t *testing.T, body []byte) T {
 func mustGenesis(t *testing.T, app *zip.App, org string, signers []*testSigner) DAOView {
 	t.Helper()
 	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org,
-		genesisFor(t, org, signers, defaultRules(), defaultParams()), nil)
+		genesisFor(t, org, signers, defaultRules(), defaultParams()), genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	return decodeBody[DAOView](t, body)
 }

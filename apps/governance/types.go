@@ -60,10 +60,15 @@ type Params struct {
 	VerifierMinScoreBps int64 `json:"verifierMinScoreBps"`
 }
 
-// GenesisIn is the one-time founding request for the caller org's DAO. It must
-// carry a valid signature from every founding member over the canonical
-// genesis digest, which binds the org, rules, members, weights and initial
-// parameters. The member set, weights and rules are immutable afterwards.
+// GenesisIn is the one-time founding request for the caller org's DAO. The
+// HTTP caller must be an org admin principal for the caller org (bootstrap
+// gate only) and the body must carry a valid Ed25519 signature from every
+// founding member over the canonical genesis digest, which binds the org,
+// rules, members, weights and initial parameters. Neither layer alone is
+// sufficient: admin flags without member signatures are refused, and member
+// signatures without an org admin caller are refused. After genesis the member
+// set, weights and rules are immutable and org-admin flags grant no DAO
+// authority.
 type GenesisIn struct {
 	// Rules are the immutable voting and timing rules for the DAO.
 	Rules Rules `json:"rules"`

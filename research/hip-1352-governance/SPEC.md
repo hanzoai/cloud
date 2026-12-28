@@ -14,6 +14,20 @@ parameters, through signed proposals, weighted member votes, quorum, threshold,
 a mandatory timelock and bounded emergency pauses, with an append-only
 hash-chained record of every accepted action.
 
+The signing model is two explicit layers:
+
+| action | who authorizes / signs | recorded evidence |
+|---|---|---|
+| one-time genesis | IAM org-admin principal for the caller org **and** every founding member's Ed25519 signature over the genesis document | member-signed `genesis` record; org-admin gate enforced at the HTTP boundary |
+| proposal | proposer member's Ed25519 signature over `proposalIntent` | `proposal` record with signed intent |
+| vote | voter member's Ed25519 signature over `voteIntent` | `vote` record with signed intent |
+| emergency pause | at least `EmergencyThreshold` distinct member Ed25519 signatures over `emergencyIntent` | `emergency` record with signatures |
+| queue / execute | no member signature: a permissionless keeper call by any validated org principal, allowed only after the recorded outcome/timelock/bounds permit it | `queue` / `execute` record; cannot alter votes, rules or outcomes |
+
+There is no second signature scheme and no delegation: member IDs are DAO-local
+labels whose Ed25519 keys are fixed at genesis, not IAM user rows, and keys
+cannot be rotated in v1.
+
 The following are explicitly **not** in v1:
 
 - no treasury custody or treasury writes anywhere in the package;
@@ -21,7 +35,8 @@ The following are explicitly **not** in v1:
 - no hardware attestation, TEE, ZK proof or proof of execution;
 - no membership, weight, rule, delegation or timelock parameters that can be
   changed after genesis; there is no delegation and no weight transfer;
-- no admin, owner, org-admin or platform-admin override of DAO decisions;
+- no admin, owner, org-admin or platform-admin override of post-genesis DAO
+  decisions; the org-admin flag is a one-time genesis bootstrap gate only;
 - no network consensus, no on-chain anchoring, no external timestamping;
 - no production authorization: external audit and explicit governance approval
   are separate prerequisites before this can carry real authority or funds.
@@ -36,9 +51,20 @@ instead of creating a separate authorization stack.
   org principal (`principal.OrgFrom(ctx)`). The org is never read from a request
   body or path. An unauthenticated request is refused with 401; a validated
   identity without an org is refused with 403.
-- **Admin flags:** `X-User-IsAdmin`, `X-User-IsOrgAdmin` and `X-User-Owner` (or
-  any other admin marker) confer no DAO authority. DAO authority comes only
-  from Ed25519 signatures made by keys recorded in genesis membership.
+- **Genesis bootstrap (org admin):** `POST /v1/governance/genesis` requires the
+  request to carry a validated **org-admin** principal for the caller org (the
+  IAM `X-User-IsOrgAdmin` bit, re-injected by the identity boundary and read
+  through `cloud.Request(ctx)`). A non-admin org member, a platform SuperAdmin,
+  an app principal or an off-HTTP caller without the bit is refused with 403.
+  This gate applies only to creating the DAO; after genesis the bit grants no
+  DAO authority.
+- **Post-genesis signing model (member keys):** `X-User-IsAdmin`,
+  `X-User-IsOrgAdmin` and `X-User-Owner` (or any other admin marker) confer no
+  authority over proposals, votes, emergency pauses or execution. After
+  genesis, DAO authority comes only from Ed25519 signatures made by keys
+  recorded in genesis membership. Genesis itself also requires every founding
+  member's signature, so neither org-admin authorization alone nor member
+  signatures alone can found a DAO.
 - **Persistence:** one row per org in `governance_state (org PRIMARY KEY,
   version, state, updated_at)` in the canonical `hanzo.ai/sqlite` driver via
   `locus.Use` and `dialect.Of().Migrate`. Every read and write is scoped by
@@ -104,6 +130,20 @@ broken `prevHash`, and mismatched `hash` before applying a transition.
 a second genesis, including an attempt to replace membership or rules, is
 rejected with 409. `GenesisIn` contains `rules`, `members`, `initialParams`,
 `signatures`; the org is the caller's validated org.
+
+Genesis requires **both** layers of the signing model:
+
+1. the HTTP caller must be a validated org-admin principal for the caller org
+   (`principal.IsOrgAdmin(c)`; missing org admin bit -> 403); and
+2. `signatures` must contain exactly one valid Ed25519 signature from every
+   founding member over `genesisDigest(genesisBody)`.
+
+An org admin with missing/invalid member signatures is refused; member
+signatures from a non-admin caller are refused; a platform SuperAdmin without
+org admin is refused. The org-admin authorization is a request-boundary gate
+and is not stored as an extra signature in the record; the `genesis` record
+carries the member-signed founding document that `Replay` verifies. The org
+admin cannot later replace the DAO, change rules, or override member decisions.
 
 Rules bounds (fixed at genesis, immutable in v1):
 
@@ -282,7 +322,7 @@ internal store text. Status mapping:
 |---|---|
 | missing/invalid request body, unsupported kind, unlisted/out-of-bounds/no-op param, malformed nonce, invalid choice, expired/overlong emergency | 400 |
 | unauthenticated request | 401 |
-| validated identity without org, bad/non-member/duplicate signature, admin flags without member key, cross-org/DAO signed intent | 401 or 403 as produced by the principal/signature checks |
+| validated identity without org, missing org-admin at genesis, bad/non-member/duplicate signature, admin flags without member key, cross-org/DAO signed intent | 401 or 403 as produced by the principal/signature checks |
 | missing DAO/proposal | 404 |
 | duplicate genesis, stale value, duplicate nonce, closed/duplicate vote, queue/execute rule violation, active/overlapping pause, already executed, record/proposal cap | 409 |
 | internal store failure after retries | 500 or 503 busy |
@@ -306,8 +346,9 @@ does not require Hanzo's permission:
    medium (repository commit, transparency log, on-chain hash, signed
    maintainer statement) if you need protection against an operator rewriting
    history. v1 does not do this automatically.
-4. **Found a new DAO.** On a separate deployment/org, submit a new genesis
-   document with the desired members, weights, rules and initial parameters.
+4. **Found a new DAO.** On a separate deployment/org, an org admin for the new
+   org submits a new genesis document with the desired members, weights, rules
+   and initial parameters together with every new founding member's signature.
    Existing records remain evidence of the prior DAO; the new DAO has a new
    `genesisHash` and cannot accept the old DAO's signatures or proposal IDs.
    This is an explicit migration, not an automatic upgrade.

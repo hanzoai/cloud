@@ -56,6 +56,7 @@ CONTRACT_TESTS = (
     "TestGenesisValidation",
     "TestGenesisBoundaryValuesAccepted",
     "TestRequestsRequireValidatedOrgPrincipal",
+    "TestGenesisRequiresOrgAdminAndMemberSignatures",
     "TestAdminFlagsDoNotGrantGovernanceAuthority",
     "TestUseMountsAndShutdown",
     "TestRecordCapsAndTimeMath",

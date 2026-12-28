@@ -130,7 +130,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/governance POST /v1/governance/genesis", zip.Doc{
-		Description: "Records the caller org's one-time DAO founding document. It\nrequires valid Ed25519 signatures from every founding member over the\ncanonical genesis digest binding org, rules, members, weights and initial\nparameters. Membership, weights and rules are immutable afterwards; an\nexisting DAO can never be replaced, and org-admin flags grant no authority.",
+		Description: "Records the caller org's one-time DAO founding document. It\nrequires an org admin principal for the caller org AND valid Ed25519\nsignatures from every founding member over the canonical genesis digest\nbinding org, rules, members, weights and initial parameters. Org-admin\nauthorization is the bootstrap gate only: admin flags alone cannot found a\nDAO without member signatures, and after genesis they grant no proposal,\nvote, emergency or override authority. Membership, weights and rules are\nimmutable afterwards; an existing DAO can never be replaced.",
 		Fields: map[string]string{
 			"DAOView.createdAt":          "CreatedAt is the Unix second at which genesis was recorded.",
 			"DAOView.genesisHash":        "GenesisHash is the SHA-256 hex digest of the canonical founding document\nand the root of the DAO's identity for signatures and records.",

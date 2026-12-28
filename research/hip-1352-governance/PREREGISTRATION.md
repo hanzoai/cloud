@@ -108,6 +108,7 @@ The harness runs the committed tests, not a separate synthetic model:
 - `TestGenesisValidation`
 - `TestGenesisBoundaryValuesAccepted`
 - `TestRequestsRequireValidatedOrgPrincipal`
+- `TestGenesisRequiresOrgAdminAndMemberSignatures`
 - `TestAdminFlagsDoNotGrantGovernanceAuthority`
 - `TestUseMountsAndShutdown`
 - `TestRecordCapsAndTimeMath`
@@ -179,6 +180,27 @@ independent audit of timelock/quorum/delegation/replay/treasury/emergency
 constraints and exact current-main CI/test receipts. Even with all gates above
 passing, the verdict is `POSITIVE_IMPLEMENTATION_ONLY` with the H6 limits
 unproven.
+
+## Amendment after maintainer review (2026-12-28, before the re-run)
+
+Maintainer review of PR #488 asked to require an org admin for genesis, settle
+the signing model and rebase/regenerate specs. The amendment fixes this before
+the re-recorded run and does not change any threshold or acceptance gate:
+
+- **Genesis requires both layers:** a validated org-admin principal for the
+  caller org (IAM org-admin bit read via `cloud.Request(ctx)`; missing bit,
+  platform SuperAdmin or off-HTTP caller is refused with 403) **and** valid
+  Ed25519 signatures from every founding member over the genesis document.
+  Neither admin authorization alone nor member signatures alone may found a DAO.
+- **Post-genesis signing model is fixed and documented:** member Ed25519 keys
+  are the only authority for proposals, votes and emergency pauses; queue and
+  execute are unsigned permissionless keeper calls for a validated org
+  principal; org-admin flags grant no authority after genesis. Member keys are
+  DAO-local immutable keys (no IAM binding or rotation in v1).
+- New test `TestGenesisRequiresOrgAdminAndMemberSignatures` covers both layers;
+  all existing tests use an explicit org-admin header for genesis. The
+  pre-registered question, hypotheses, soundness/scope limits and pass gates
+  are unchanged.
 
 ## Honesty rules
 

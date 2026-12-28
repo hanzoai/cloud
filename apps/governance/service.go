@@ -102,6 +102,19 @@ func (s *service) tenant(ctx context.Context) (string, error) {
 	return org, nil
 }
 
+// requireGenesisAdmin enforces the bootstrap authorization boundary: only an
+// org admin principal (IAM's X-User-IsOrgAdmin, minted by the identity boundary)
+// may submit the one-time genesis document. It fails closed off the HTTP path,
+// where no request and therefore no attested admin bit exists. This is a
+// bootstrap gate only; after genesis the org-admin flag grants no DAO authority.
+func (s *service) requireGenesisAdmin(ctx context.Context) error {
+	c, ok := cloud.Request(ctx)
+	if !ok || !principal.IsOrgAdmin(c) {
+		return forbid("genesis requires an org admin principal")
+	}
+	return nil
+}
+
 func (s *service) clockNow() (int64, error) {
 	fn := s.now
 	if fn == nil {
@@ -142,14 +155,20 @@ func (s *service) fail(err error) error {
 }
 
 // createGenesis records the caller org's one-time DAO founding document. It
-// requires valid Ed25519 signatures from every founding member over the
-// canonical genesis digest binding org, rules, members, weights and initial
-// parameters. Membership, weights and rules are immutable afterwards; an
-// existing DAO can never be replaced, and org-admin flags grant no authority.
+// requires an org admin principal for the caller org AND valid Ed25519
+// signatures from every founding member over the canonical genesis digest
+// binding org, rules, members, weights and initial parameters. Org-admin
+// authorization is the bootstrap gate only: admin flags alone cannot found a
+// DAO without member signatures, and after genesis they grant no proposal,
+// vote, emergency or override authority. Membership, weights and rules are
+// immutable afterwards; an existing DAO can never be replaced.
 func (o governanceOps) createGenesis(ctx context.Context, in *GenesisIn) (*DAOView, error) {
 	org, err := o.s.tenant(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if err := o.s.requireGenesisAdmin(ctx); err != nil {
+		return nil, o.s.fail(err)
 	}
 	if in == nil {
 		return nil, zip.ErrBadRequest("request body is required")

@@ -106,7 +106,7 @@ func TestVoteValidationAndWeightedOutcomes(t *testing.T) {
 	weights := []int64{4, 3, 3}
 	rules := defaultRules()
 	daoIn := genesisWith(t, org, signers, weights, rules, defaultParams())
-	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, daoIn, nil)
+	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, daoIn, genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	dao := decodeBody[DAOView](t, body)
 
@@ -541,7 +541,7 @@ func TestCrossOrgIsolation(t *testing.T) {
 	daoA := mustGenesis(t, app, orgA, signersA)
 	paramsB := Params{FeeBps: 100, RoutingWindowSecs: 120, VerifierMinScoreBps: 5_000}
 	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", orgB, "u-"+orgB,
-		genesisWith(t, orgB, signersB, []int64{1, 1, 1}, defaultRules(), paramsB), nil)
+		genesisWith(t, orgB, signersB, []int64{1, 1, 1}, defaultRules(), paramsB), genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	daoB := decodeBody[DAOView](t, body)
 	if daoA.GenesisHash == daoB.GenesisHash {

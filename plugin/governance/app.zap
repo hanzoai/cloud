@@ -126,10 +126,13 @@ interface governance {
     # expires automatically, after which a fresh certificate is required.
     post_governance_emergency(req: EmergencyIn) returns (rep: EmergencyView)
     # Records the caller org's one-time DAO founding document. It
-    # requires valid Ed25519 signatures from every founding member over the
-    # canonical genesis digest binding org, rules, members, weights and initial
-    # parameters. Membership, weights and rules are immutable afterwards; an
-    # existing DAO can never be replaced, and org-admin flags grant no authority.
+    # requires an org admin principal for the caller org AND valid Ed25519
+    # signatures from every founding member over the canonical genesis digest
+    # binding org, rules, members, weights and initial parameters. Org-admin
+    # authorization is the bootstrap gate only: admin flags alone cannot found a
+    # DAO without member signatures, and after genesis they grant no proposal,
+    # vote, emergency or override authority. Membership, weights and rules are
+    # immutable afterwards; an existing DAO can never be replaced.
     post_governance_genesis(req: GenesisIn) returns (rep: DAOView)
     # Opens a proposal to change one allowlisted noncritical
     # parameter. The proposer must be a genesis member and sign the canonical

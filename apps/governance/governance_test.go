@@ -510,7 +510,7 @@ func TestGenesisValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := genesisFor(t, org, signers, defaultRules(), defaultParams())
 			tc.mutate(t, &in)
-			code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, in, nil)
+			code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, in, genesisAdminHeaders)
 			expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, tc.want)
 			code, body = call(t, app, http.MethodGet, "/v1/governance/dao", org, "u-"+org, nil, nil)
 			expectStatus(t, http.MethodGet, "/v1/governance/dao", code, body, http.StatusNotFound)
@@ -519,7 +519,7 @@ func TestGenesisValidation(t *testing.T) {
 
 	dao := mustGenesis(t, app, org, signers)
 	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org,
-		genesisFor(t, org, signers, defaultRules(), defaultParams()), nil)
+		genesisFor(t, org, signers, defaultRules(), defaultParams()), genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusConflict)
 
 	betaSigners := threeSigners()
@@ -536,7 +536,7 @@ func TestGenesisBoundaryValuesAccepted(t *testing.T) {
 	minRules := Rules{QuorumBps: 1, ThresholdBps: 1, VotingPeriodSecs: 1, TimelockSecs: 1, EmergencyThreshold: 2, EmergencyMaxSecs: 1}
 	minParams := Params{FeeBps: 0, RoutingWindowSecs: 1, VerifierMinScoreBps: 0}
 	in := genesisWith(t, "min-org", signers, []int64{1, 1, maxWeight}, minRules, minParams)
-	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", "min-org", "u-min", in, nil)
+	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", "min-org", "u-min", in, genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	minDAO := decodeBody[DAOView](t, body)
 	if !reflect.DeepEqual(minDAO.Rules, minRules) || minDAO.Params != minParams || minDAO.Members[2].Weight != maxWeight {
@@ -546,7 +546,7 @@ func TestGenesisBoundaryValuesAccepted(t *testing.T) {
 	maxRules := Rules{QuorumBps: 10_000, ThresholdBps: 10_000, VotingPeriodSecs: maxPeriodSecs, TimelockSecs: maxPeriodSecs, EmergencyThreshold: 3, EmergencyMaxSecs: maxEmergencySecs}
 	maxParams := Params{FeeBps: 10_000, RoutingWindowSecs: 86_400, VerifierMinScoreBps: 10_000}
 	in = genesisWith(t, "max-org", signers, []int64{maxWeight, maxWeight, maxWeight}, maxRules, maxParams)
-	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", "max-org", "u-max", in, nil)
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", "max-org", "u-max", in, genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	maxDAO := decodeBody[DAOView](t, body)
 	if !reflect.DeepEqual(maxDAO.Rules, maxRules) || maxDAO.Params != maxParams {
@@ -567,6 +567,62 @@ func TestRequestsRequireValidatedOrgPrincipal(t *testing.T) {
 
 	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", "", "", map[string]any{}, nil)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusUnauthorized)
+}
+
+func TestGenesisRequiresOrgAdminAndMemberSignatures(t *testing.T) {
+	app, _, _ := mountGovernance(t)
+	org := "acme"
+	signers := threeSigners()
+	valid := genesisFor(t, org, signers, defaultRules(), defaultParams())
+
+	// A validated org principal with valid member signatures but without the
+	// IAM org-admin bit cannot found a DAO.
+	code, body := call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, valid, nil)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusForbidden)
+	// Platform-admin authority is not org-admin authority and does not bypass
+	// the genesis bootstrap gate.
+	platformAdmin := map[string]string{"X-User-IsAdmin": "true", "X-User-Owner": "admin"}
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, valid, platformAdmin)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusForbidden)
+	// An org admin cannot found a DAO without every founding member's signature.
+	unsigned := genesisFor(t, org, signers, defaultRules(), defaultParams())
+	unsigned.Signatures = nil
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, unsigned, genesisAdminHeaders)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusForbidden)
+	missing := genesisFor(t, org, signers, defaultRules(), defaultParams())
+	missing.Signatures = missing.Signatures[:len(missing.Signatures)-1]
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, missing, genesisAdminHeaders)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusForbidden)
+	code, body = call(t, app, http.MethodGet, "/v1/governance/dao", org, "u-"+org, nil, nil)
+	expectStatus(t, http.MethodGet, "/v1/governance/dao", code, body, http.StatusNotFound)
+
+	// Both layers together found the DAO once; the genesis record carries the
+	// member-signed founding document for replay.
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org, valid, genesisAdminHeaders)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
+	dao := decodeBody[DAOView](t, body)
+	recs := mustRecords(t, app, org)
+	if len(recs.Records) != 1 || recs.Records[0].Kind != recordKindGenesis {
+		t.Fatalf("genesis records = %+v", recs.Records)
+	}
+	if rep, err := Replay(recs.Records); err != nil || !rep.Valid || rep.GenesisHash != dao.GenesisHash {
+		t.Fatalf("replay genesis = (%+v,%v)", rep, err)
+	}
+	// An org admin still cannot replace the DAO or its rules/members afterwards.
+	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", org, "u-"+org,
+		genesisFor(t, org, signers, Rules{QuorumBps: 1, ThresholdBps: 1, VotingPeriodSecs: 1, TimelockSecs: 1, EmergencyThreshold: 2, EmergencyMaxSecs: 1}, defaultParams()),
+		genesisAdminHeaders)
+	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusConflict)
+	if got := decodeBody[DAOView](t, mustDAO(t, app, org)); got.GenesisHash != dao.GenesisHash || got.Rules != dao.Rules {
+		t.Fatalf("DAO changed after repeated genesis: %+v", got)
+	}
+}
+
+func mustDAO(t *testing.T, app *zip.App, org string) []byte {
+	t.Helper()
+	code, body := call(t, app, http.MethodGet, "/v1/governance/dao", org, "u-"+org, nil, nil)
+	expectStatus(t, http.MethodGet, "/v1/governance/dao", code, body, http.StatusOK)
+	return body
 }
 
 func TestAdminFlagsDoNotGrantGovernanceAuthority(t *testing.T) {
@@ -652,7 +708,7 @@ func TestUseMountsAndShutdown(t *testing.T) {
 
 	signers := threeSigners()
 	code, body = call(t, app, http.MethodPost, "/v1/governance/genesis", "mounted-org", "u-mounted",
-		genesisFor(t, "mounted-org", signers, defaultRules(), defaultParams()), nil)
+		genesisFor(t, "mounted-org", signers, defaultRules(), defaultParams()), genesisAdminHeaders)
 	expectStatus(t, http.MethodPost, "/v1/governance/genesis", code, body, http.StatusCreated)
 	dao := decodeBody[DAOView](t, body)
 	if dao.Org != "mounted-org" {
