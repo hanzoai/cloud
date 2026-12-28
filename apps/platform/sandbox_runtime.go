@@ -30,9 +30,10 @@ const (
 	microVMRuntime         = vmRuntime
 	microVMNodeLabel       = "hanzo.ai/kvm"
 
-	// runnerUID/runnerGID match the non-root "runner" user baked into git-runner images.
-	runnerUID = int64(1001)
-	runnerGID = int64(1001)
+	// runnerUID/runnerGID match the unified non-root "sandbox" user (1000:1000)
+	// baked into oci.hanzo.ai/hanzoai/runner across CI, CD, and /v1/dev + /v1/agent.
+	runnerUID = int64(1000)
+	runnerGID = int64(1000)
 
 	// buildkitUID/buildkitGID match the non-root "user" baked into moby/buildkit:*-rootless.
 	buildkitUID = int64(1000)

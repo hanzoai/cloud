@@ -37,9 +37,10 @@ import (
 
 const (
 	// runnerImageEnv is an optional cluster-manifest image pin when no live
-	// admin.hanzo.ai platform setting overrides RunnerImage. When both are
-	// unset, defaultRunnerImage is used out of the box.
-	runnerImageEnv = "RUNNER_IMAGE"
+	// admin.hanzo.ai platform setting overrides RunnerImage. When unset,
+	// SANDBOX_IMAGE (unified Native Hanzo OS Runner) or defaultRunnerImage is used.
+	runnerImageEnv  = "RUNNER_IMAGE"
+	sandboxImageEnv = "SANDBOX_IMAGE"
 	// The runner image may live on either registry, so the Job carries both.
 	ghcrPullSecret = "ghcr-secret"
 	ociPullSecret  = "oci-hanzo-ai"
@@ -412,7 +413,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	}
 	image := cfg.RunnerImage
 	if image == "" {
-		image = defaultRunnerImage
+		image = resolveDefaultRunnerImage()
 	}
 	ns, err := runnerNamespace(ctx, s)
 	if err != nil {

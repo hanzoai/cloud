@@ -43,9 +43,10 @@ const (
 	// live admin.hanzo.ai override is saved.
 	defaultRunnerNamespace = "hanzo-ci"
 
-	// defaultRunnerImage is the pinned runner container image used out of the
-	// box when no live admin.hanzo.ai override (or cluster manifest pin) is set.
-	defaultRunnerImage = "oci.hanzo.ai/hanzoai/git-runner:9.2.2"
+	// defaultRunnerImage is the pinned Unified Native Hanzo OS Runner image used
+	// out of the box across CI, CD/GitOps, and sandboxes when no live
+	// admin.hanzo.ai override, RUNNER_IMAGE, or SANDBOX_IMAGE env pin is set.
+	defaultRunnerImage = "oci.hanzo.ai/hanzoai/runner:1.0.0"
 
 	// defaultSitesHost is the canonical apex domain under which deployed apps
 	// receive their default HTTPS hostname (<slug>.<sitesHost>).
@@ -123,19 +124,25 @@ func executionMode() string {
 	return "local"
 }
 
+func resolveDefaultRunnerImage() string {
+	if img := strings.TrimSpace(os.Getenv(runnerImageEnv)); img != "" {
+		return img
+	}
+	if img := strings.TrimSpace(os.Getenv(sandboxImageEnv)); img != "" {
+		return img
+	}
+	return defaultRunnerImage
+}
+
 func defaultPlatformSettings() PlatformSettings {
 	ns := ""
 	if inKubernetesCluster() {
 		ns = defaultRunnerNamespace
 	}
-	img := strings.TrimSpace(os.Getenv(runnerImageEnv))
-	if img == "" {
-		img = defaultRunnerImage
-	}
 	return PlatformSettings{
 		RunnerNamespace: ns,
 		RunnerPairs:     slices.Clone(defaultForgeRunnerPairs),
-		RunnerImage:     img,
+		RunnerImage:     resolveDefaultRunnerImage(),
 		BuildNamespace:  defaultBuildNamespace,
 		SitesHost:       defaultSitesHost,
 	}

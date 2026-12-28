@@ -286,3 +286,23 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 		}
 	})
 }
+
+func TestPlatformSettings_UnifiedSandboxRunnerImageFallback(t *testing.T) {
+	t.Setenv(runnerImageEnv, "")
+	t.Setenv(sandboxImageEnv, "")
+	if got := resolveDefaultRunnerImage(); got != "oci.hanzo.ai/hanzoai/runner:1.0.0" {
+		t.Fatalf("zero-env defaultRunnerImage = %q, want oci.hanzo.ai/hanzoai/runner:1.0.0", got)
+	}
+
+	const sharedImg = "oci.hanzo.ai/hanzoai/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	t.Setenv(sandboxImageEnv, sharedImg)
+	if got := resolveDefaultRunnerImage(); got != sharedImg {
+		t.Fatalf("SANDBOX_IMAGE fallback = %q, want %q", got, sharedImg)
+	}
+
+	const explicitRunner = "oci.hanzo.ai/hanzoai/runner:1.0.1"
+	t.Setenv(runnerImageEnv, explicitRunner)
+	if got := resolveDefaultRunnerImage(); got != explicitRunner {
+		t.Fatalf("RUNNER_IMAGE override = %q, want %q", got, explicitRunner)
+	}
+}

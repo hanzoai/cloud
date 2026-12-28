@@ -438,31 +438,37 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 	if cmd := broker["command"].([]any); cmd[len(cmd)-1] != "broker" {
 		t.Fatalf("the broker runs %v", cmd)
 	}
-	var mounted bool
+	var mountedCred, mountedSock bool
 	for _, m := range broker["volumeMounts"].([]any) {
 		m := m.(map[string]any)
-		mounted = m["name"] == "iam-credential" && m["mountPath"] == "/run/secrets/hanzo/iam" && m["readOnly"] == true
+		if m["name"] == "iam-credential" && m["mountPath"] == "/run/secrets/hanzo/iam" && m["readOnly"] == true {
+			mountedCred = true
+		}
+		if m["name"] == "broker-socket" && m["mountPath"] == brokerSocketDir {
+			mountedSock = true
+		}
 	}
-	if !mounted {
-		t.Fatalf("the broker does not mount the credential read only: %v", broker["volumeMounts"])
+	if !mountedCred || !mountedSock {
+		t.Fatalf("the broker must mount iam-credential read-only and broker-socket: %v", broker["volumeMounts"])
 	}
 	benv := map[string]string{}
 	for _, e := range broker["env"].([]any) {
 		m := e.(map[string]any)
 		benv[m["name"].(string)] = m["value"].(string)
 	}
-	if benv["HANZO_RUNNER_JOB"] != "43" || benv["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" || benv["HANZO_IAM_ISSUER"] != iamOrigin() || benv["HANZO_IAM_ASSERTION"] != runnerCredentialDir+"/token" {
+	if benv["HANZO_RUNNER_JOB"] != "43" || benv["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" || benv["HANZO_IAM_ISSUER"] != iamOrigin() || benv["HANZO_IAM_ASSERTION"] != runnerCredentialDir+"/token" || benv["HANZO_RUNNER_BROKER_ADDR"] != brokerAddr {
 		t.Fatalf("the broker is told %v", benv)
 	}
 
-	// the runner container, where the steps run, has no mount of the credential and no credential in its environment
+	// the runner container, where the steps run, mounts only the zap+unix broker socket and never the credential
 	runners := spec["containers"].([]any)
 	if len(runners) != 1 || runners[0].(map[string]any)["name"] != "runner" {
 		t.Fatalf("containers %v", runners)
 	}
 	c := runners[0].(map[string]any)
-	if c["volumeMounts"] != nil {
-		t.Fatalf("the runner mounts %v: only the broker holds the credential", c["volumeMounts"])
+	runnerMounts, _ := c["volumeMounts"].([]any)
+	if len(runnerMounts) != 1 || runnerMounts[0].(map[string]any)["name"] != "broker-socket" || runnerMounts[0].(map[string]any)["mountPath"] != brokerSocketDir {
+		t.Fatalf("the runner must mount only broker-socket at %s, got: %v", brokerSocketDir, c["volumeMounts"])
 	}
 	env := map[string]string{}
 	for _, e := range c["env"].([]any) {

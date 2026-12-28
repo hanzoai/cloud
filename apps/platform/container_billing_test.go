@@ -24,6 +24,7 @@ import (
 // finished build is debited its minutes.
 func TestAContainerDeployIsStillCharged(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		t.Setenv("ZIP_RUNTIME_DIR", "")
 		var available atomic.Int64
 		peer := planetest.Serve(t)
 		balance := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

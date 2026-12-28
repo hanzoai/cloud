@@ -233,7 +233,6 @@ func newRuntime() *runtime {
 		pullTimeout:  coldPull,
 		execTimeout:  time.Duration(atoiOr(env.Or("SANDBOX_EXEC_TIMEOUT_SEC", ""), 14400)) * time.Second,
 		settle:       5 * time.Second,
-		vm:           probeHanzoVM(),
 		s3Native:     !strings.EqualFold(strings.TrimSpace(env.Or("SANDBOX_STORAGE_MODE", "s3")), "pvc"),
 		s3Bucket:     env.Or("SANDBOX_S3_BUCKET", defaultSandboxS3Bucket),
 		s3:           object.Default(),
@@ -248,6 +247,7 @@ func newRuntime() *runtime {
 		return r
 	}
 	r.bound = b
+	r.vm = probeHanzoVM()
 
 	cfg, cerr := rest.InClusterConfig()
 	if cerr != nil {
@@ -280,13 +280,13 @@ func (r *runtime) ready() error {
 	if r == nil {
 		return fmt.Errorf("kubernetes client not configured")
 	}
+	if r.initErr != "" {
+		return fmt.Errorf("%s", r.initErr)
+	}
 	if r.vm != nil {
 		return nil
 	}
 	if r.dyn == nil {
-		if r.initErr != "" {
-			return fmt.Errorf("%s", r.initErr)
-		}
 		return fmt.Errorf("kubernetes client not configured")
 	}
 	return nil
@@ -397,13 +397,28 @@ func (r *runtime) imageFor(class string, super bool) string {
 // pinned is the reference this deployment pins for one image — a class, or
 // `admin` — with no identity in the question. imageFor asks it once the caller
 // is known; archOf asks it of every image to recognise one.
+//
+// When SANDBOX_IMAGE is set (e.g. oci.hanzo.ai/hanzoai/runner:1.0.0), headless
+// execution classes (`exec`, `dev`, `admin`) share that single Unified Native
+// Hanzo OS Runner image with CI and CD/GitOps unless overridden by a per-class
+// digest or tag. GUI classes (`desktop`, `browser`, `android`) keep their
+// class-suffixed display stacks.
 func (r *runtime) pinned(class string) string {
 	if d := r.digestFor(class); d != "" {
 		return r.image + "@" + d
 	}
+	classTag := env.Or("SANDBOX_IMAGE_TAG_"+strings.ToUpper(class), "")
+	if classTag == "" && r.tag == "" {
+		switch class {
+		case "exec", "dev", "admin":
+			if unified := strings.TrimSpace(env.Or("SANDBOX_IMAGE", "")); unified != "" {
+				return unified
+			}
+		}
+	}
 	tag := r.tag
 	if tag == "" {
-		tag = env.Or("SANDBOX_IMAGE_TAG_"+strings.ToUpper(class), "")
+		tag = classTag
 	}
 	if tag == "" {
 		// FALL BACK TO A NAME NOTHING PUBLISHES, on purpose.
@@ -467,6 +482,15 @@ func (r *runtime) digestFor(class string) string {
 // A caller-named image is not recognised, so it gets no constraint: we do not
 // know its architecture, and a guess would refuse images that would have run.
 func (r *runtime) archOf(image string) []string {
+	if unified := strings.TrimSpace(env.Or("SANDBOX_IMAGE", "")); unified != "" && image == unified {
+		var out []string
+		for _, a := range strings.Split(env.Or("SANDBOX_IMAGE_ARCH", "amd64,arm64"), ",") {
+			if a = strings.TrimSpace(a); a != "" {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
 	for _, class := range append(classNames(), "admin") {
 		if r.pinned(class) != image {
 			continue

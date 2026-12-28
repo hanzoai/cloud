@@ -972,8 +972,15 @@ func handshakeHanzoVMPQTLS(ctx context.Context, raw net.Conn, tlsCfg *tls.Config
 // Returns nil without blocking when neither endpoint is present on this host,
 // allowing seamless fallback to the cluster runtime.
 func probeHanzoVM() *HanzoVMClient {
-	if fi, err := os.Stat(defaultHanzoVMSocket); err == nil && fi.Mode()&os.ModeSocket != 0 {
-		return NewHanzoVMUnixClient(defaultHanzoVMSocket, defaultHanzoVMStateDir)
+	sock := strings.TrimSpace(os.Getenv("HANZO_VM_SOCKET"))
+	if strings.EqualFold(sock, "none") || sock == "-" {
+		return nil
+	}
+	if sock == "" {
+		sock = defaultHanzoVMSocket
+	}
+	if fi, err := os.Stat(sock); err == nil && fi.Mode()&os.ModeSocket != 0 {
+		return NewHanzoVMUnixClient(sock, defaultHanzoVMStateDir)
 	}
 	// Check Zero Trust fabric only if a local ZT dialer can reach zt://vm cleanly.
 	if os.Getenv("HANZO_ZT_IDENTITY") != "" || os.Getenv("ZT_IDENTITY") != "" {

@@ -101,9 +101,9 @@ func builderNameForArch(repoURL, arch string) string {
 	return base + "-" + arch
 }
 
-// builderAddr is a builder's gRPC address, by its Service in ns.
+// builderAddr is a builder's mTLS endpoint over native Hanzo ZT (.zt), never .svc.cluster.local.
 func builderAddr(name, ns string) string {
-	return "tcp://" + name + "." + ns + ".svc.cluster.local:" + builderPort
+	return "tcp://" + name + "." + ns + ".zt:" + builderPort
 }
 
 // builderIdle is how long a builder stays awake after it woke and after its

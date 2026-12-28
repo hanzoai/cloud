@@ -29,6 +29,9 @@ import (
 // The free lane answers spent by default for the same reason: a test that empties
 // the wallet is asserting the refusal unless it says otherwise.
 func TestMain(m *testing.M) {
+	if os.Getenv("HANZO_VM_SOCKET") == "" {
+		_ = os.Setenv("HANZO_VM_SOCKET", "none")
+	}
 	balanceCents = func(context.Context, string, string) (int64, error) { return 1_000_000, nil }
 	freeLease = func(context.Context, string, string) (*client.Allowance, error) {
 		return &client.Allowance{Plan: "free", Limit: 20, Used: 20, Spent: true, Window: "day"}, nil

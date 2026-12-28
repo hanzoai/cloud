@@ -17,8 +17,12 @@ import (
 // place in the pod it exists.
 const runnerCredentialDir = "/run/secrets/hanzo/iam"
 
-// brokerAddr is where the runner of a pod finds its broker: the pod's own loopback.
-const brokerAddr = "http://127.0.0.1:8099"
+// brokerSocketDir is the in-memory emptyDir shared between the broker sidecar
+// and the runner container inside the microVM pod (zero TCP / zero plain HTTP).
+const brokerSocketDir = "/run/hanzo-broker"
+
+// brokerAddr is the binary ZAP Unix Domain Socket where the runner reaches its broker.
+const brokerAddr = "zap+unix:///run/hanzo-broker/broker.sock"
 
 // errNoRunnerCredential is an org that has no runner credential: nobody has minted one for it,
 // so no runner starts for its jobs. There is no platform runner to fall back to.
@@ -110,11 +114,17 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 		return nil, fmt.Errorf("runner: no IAM issuer to exchange the runner credential at")
 	}
 	pod["automountServiceAccountToken"] = false
-	pod["volumes"] = append(listOf(pod["volumes"]), map[string]any{"name": "iam-credential", "secret": map[string]any{
-		"secretName": secretName,
-		"items":      []any{map[string]any{"key": "token", "path": "token"}},
-		"optional":   false,
-	}})
+	pod["volumes"] = append(listOf(pod["volumes"]),
+		map[string]any{"name": "iam-credential", "secret": map[string]any{
+			"secretName": secretName,
+			"items":      []any{map[string]any{"key": "token", "path": "token"}},
+			"optional":   false,
+		}},
+		map[string]any{"name": "broker-socket", "emptyDir": map[string]any{
+			"medium":    "Memory",
+			"sizeLimit": "16Mi",
+		}},
+	)
 	broker := map[string]any{
 		"name":          "broker",
 		"image":         image,
@@ -125,12 +135,20 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 			envVar("HANZO_RUNNER_JOB", strconv.FormatInt(ev.ID, 10)),
 			envVar("HANZO_IAM_ISSUER", issuer),
 			envVar("HANZO_IAM_ASSERTION", runnerCredentialDir+"/token"),
+			envVar("HANZO_RUNNER_BROKER_ADDR", brokerAddr),
+			envVar("HANZO_RUNNER_BROKER_MODE", "0600"),
 		},
-		"volumeMounts":    []any{map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true}},
+		"volumeMounts": []any{
+			map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true},
+			map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},
+		},
 		"securityContext": brokerSecurityContext(),
 	}
 	pod["initContainers"] = append([]any{broker}, listOf(pod["initContainers"])...)
 	runner := pod["containers"].([]any)[0].(map[string]any)
+	runner["volumeMounts"] = append(listOf(runner["volumeMounts"]),
+		map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},
+	)
 	runner["env"] = append(runner["env"].([]any),
 		envVar("HANZO_RUNNER_BROKER", brokerAddr),
 		envVar("GIT_RUNNER_EPHEMERAL", "true"))

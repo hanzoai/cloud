@@ -151,3 +151,30 @@ func TestImageForNeverComposesTheBareClassTag(t *testing.T) {
 		}
 	}
 }
+
+func TestUnifiedSandboxImageSharesNativeHanzoOSRunner(t *testing.T) {
+	const unified = "oci.hanzo.ai/hanzoai/runner:1.0.0"
+	t.Setenv("SANDBOX_IMAGE", unified)
+	r := &runtime{image: "oci.hanzo.ai/hanzoai/sandbox"}
+
+	for _, tc := range []struct {
+		class string
+		super bool
+		want  string
+	}{
+		{"exec", false, unified},
+		{"dev", false, unified},
+		{"dev", true, unified},
+		{"desktop", false, "oci.hanzo.ai/hanzoai/sandbox:desktop-unset"},
+	} {
+		if got := r.imageFor(tc.class, tc.super); got != tc.want {
+			t.Fatalf("imageFor(%q, super=%v) with SANDBOX_IMAGE=%q = %q, want %q",
+				tc.class, tc.super, unified, got, tc.want)
+		}
+	}
+
+	archs := r.archOf(unified)
+	if len(archs) != 2 || archs[0] != "amd64" || archs[1] != "arm64" {
+		t.Fatalf("archOf(%q) = %v, want [amd64 arm64]", unified, archs)
+	}
+}

@@ -215,7 +215,7 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 			if podLabels["hanzo.ai/runner"] != tc.wantRunnerLb {
 				t.Errorf("pod label hanzo.ai/runner = %q, want %q", podLabels["hanzo.ai/runner"], tc.wantRunnerLb)
 			}
-			// Verify runner UID matches git-runner non-root user (1001).
+			// Verify runner UID matches unified Native Hanzo OS Runner non-root user (1000).
 			uid, _, _ := unstructured.NestedInt64(podSpec(job.Object), "securityContext", "runAsUser")
 			if uid != runnerUID {
 				t.Errorf("runner runAsUser = %d, want %d", uid, runnerUID)
