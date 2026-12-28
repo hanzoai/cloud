@@ -66,7 +66,10 @@ import (
 //     CLOUD_STATELESS=true), gating PromQL/threshold rule ticks behind the
 //     "o11y:ruler" coord lease so strictly one pod evaluates rules.
 func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *o11yrt.O11y, error) {
-	needsTLS := dsdriver.NeedsTLS(cfg.TelemetryStore.Datastore.DSN, dsdriver.TLSOptions{Role: "o11y"})
+	// Pure-PQ ZAP DSNs (zap+pq://...:9996) are handled natively by o11y's
+	// datastoretelemetrystore, never by github.com/hanzo-ds/go's legacy ParseDSN.
+	needsTLS := !dsdriver.IsZAPURL(cfg.TelemetryStore.Datastore.DSN) &&
+		dsdriver.NeedsTLS(cfg.TelemetryStore.Datastore.DSN, dsdriver.TLSOptions{Role: "o11y"})
 	leaderGated := rulerLeaderGated()
 	if !needsTLS && !leaderGated {
 		return community.NewServer(ctx, cfg)

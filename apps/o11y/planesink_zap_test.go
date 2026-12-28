@@ -136,11 +136,11 @@ func TestNewDatastoreSinkPurePQZAP(t *testing.T) {
 					case 2: // Call
 						qid := binary.LittleEndian.Uint32(seg[24:28])
 						methodID := binary.LittleEndian.Uint16(seg[28:30])
-						if methodID == 0 { // insert
+						if methodID == 0 || methodID == 4 { // insert / insertColumnarBatch
 							insertCalls.Add(1)
 							_, _ = tc.Write(o11yInsertReturn(qid, 2))
 						} else {
-							_, _ = tc.Write(o11yQueryReturn(qid, []byte("1\n")))
+							_, _ = tc.Write(o11yQueryReturn(qid, nil))
 						}
 					}
 				}

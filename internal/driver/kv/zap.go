@@ -7,10 +7,9 @@ package kv
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"fmt"
+	"io"
 	"strconv"
 	"sync"
 	"time"
@@ -20,13 +19,15 @@ import (
 )
 
 const (
-	zapKVMagic       = "ZAP\x00"
-	zapKVVersion     = uint16(1)
-	zapKVHeaderSize  = 16
-	zapKVFieldPath   = 4
-	zapKVFieldBody   = 12
-	zapKVRespStatus  = 0
-	zapKVRespBody    = 4
+	zapKVMagic      = "ZAP\x00"
+	zapKVVersion    = uint16(1)
+	zapKVMsgTypeBin = uint16(302)
+	zapKVHeaderSize = 16
+	zapKVReqDB      = 0
+	zapKVReqOp      = 4
+	zapKVReqArgs    = 12
+	zapKVRespStatus = 0
+	zapKVRespBody   = 4
 )
 
 type (
@@ -34,6 +35,7 @@ type (
 	ZAPOptions     = zapclient.ZAPOptions
 	ZAPCmdReply    = zapclient.ZAPCmdReply
 	ZAPServerError = zapclient.ZAPServerError
+	ZAPValue       = zapclient.ZAPValue
 )
 
 var ErrNotFound = zapclient.ErrNotFound
@@ -47,9 +49,9 @@ func NewZAPClient(opts ZAPOptions) (*ZAPClient, error)      { return zapclient.N
 
 const envHanzoPQTLSDIR = zapclient.EnvHanzoPQTLSDIR
 
-func readZAPKVFrame(r io.Reader) ([]byte, error)               { return zapclient.ReadZAPKVFrame(r) }
-func encodeZAPKVRequest(path string, body []byte) []byte       { return zapclient.EncodeZAPKVRequest(path, body) }
-func decodeZAPKVResponse(frame []byte) (uint32, []byte, error) { return zapclient.DecodeZAPKVResponse(frame) }
+func readZAPKVFrame(r io.Reader) ([]byte, error)                     { return zapclient.ReadZAPKVFrame(r) }
+func encodeZAPKVRequest(db uint32, op string, args [][]byte) []byte  { return zapclient.EncodeZAPKVRequest(db, op, args) }
+func decodeZAPKVResponse(frame []byte) (uint32, []byte, error)       { return zapclient.DecodeZAPKVResponse(frame) }
 
 // ---------------------------------------------------------------------------
 // coord.Backend over Pure-PQ mTLS 1.3 ZAP
@@ -307,9 +309,9 @@ func (b *zapCoordBackend) Spend(ctx context.Context, keys []string, scales []int
 	if err != nil {
 		return 0, time.Time{}, err
 	}
-	var res []int64
-	if err := json.Unmarshal(rep.Raw, &res); err != nil || len(res) != 2 {
-		return 0, time.Time{}, fmt.Errorf("coord: spend answered unexpected payload %s", string(rep.Raw))
+	res, err := rep.Int64Slice()
+	if err != nil || len(res) != 2 {
+		return 0, time.Time{}, fmt.Errorf("coord: spend answered unexpected payload (%v, len=%d)", err, len(res))
 	}
 	return int(res[0]), time.UnixMilli(res[1]), nil
 }
@@ -328,10 +330,10 @@ func (b *zapCoordBackend) Quota(ctx context.Context, keys []string, limits []int
 	if err != nil {
 		return nil, nil, false, err
 	}
-	var res []int64
+	res, err := rep.Int64Slice()
 	n := len(keys)
-	if err := json.Unmarshal(rep.Raw, &res); err != nil || len(res) != 2*n+1 {
-		return nil, nil, false, fmt.Errorf("coord: quota answered %d values for %d windows", len(res), n)
+	if err != nil || len(res) != 2*n+1 {
+		return nil, nil, false, fmt.Errorf("coord: quota answered %d values for %d windows (%v)", len(res), n, err)
 	}
 	used, wait := make([]int, n), make([]time.Duration, n)
 	for i := range keys {
