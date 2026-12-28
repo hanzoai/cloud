@@ -335,3 +335,28 @@ func TestEnqueueNeverResetsAJob(t *testing.T) {
 		t.Fatalf("an enqueue of a claimed job left it %s", got)
 	}
 }
+
+// A job enqueued over HTTP has a run id the engine chose, and the list shows it,
+// so its id alone opens and cancels it.
+func TestAJobOpensByIDWhateverItsRunID(t *testing.T) {
+	srv := linked(t)
+	ctx := cloud.ForCaller(context.Background(), "acme", "u-acme")
+	a, err := srv.View(tasks.Org("acme")).StartActivity(laneNS, "by-id", "", tasks.TypeRef{Name: "echo"}, laneNS,
+		json.RawMessage(`{}`), &tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-acme", "by-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Execution.RunId == "by-id" {
+		t.Fatal("the run id was meant to differ from the activity id")
+	}
+	if _, err := planeActivity(ctx, &client.ActivityIn{Namespace: laneNS, ID: "by-id"}); err != nil {
+		t.Fatalf("planeActivity: %v", err)
+	}
+	other := cloud.ForCaller(context.Background(), "other", "u-other")
+	if _, err := planeActivity(other, &client.ActivityIn{Namespace: laneNS, ID: "by-id"}); httpStatus(err) != http.StatusNotFound {
+		t.Fatalf("another org = %v, want 404", err)
+	}
+	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: laneNS, ID: "by-id"}); err != nil {
+		t.Fatalf("planeCancel: %v", err)
+	}
+}
