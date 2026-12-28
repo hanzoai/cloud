@@ -354,11 +354,13 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 }
 
 func sortExecutions(runs []upstream.Execution) {
+	// Factory allocates run IDs on submission. Queued runs lack a start time,
+	// and a delayed start must not move an older commit ahead of a newer one.
 	sort.Slice(runs, func(i, j int) bool {
-		if !runs[i].StartedAt.Equal(runs[j].StartedAt) {
-			return runs[i].StartedAt.After(runs[j].StartedAt)
+		if runs[i].ID != runs[j].ID {
+			return runs[i].ID > runs[j].ID
 		}
-		return runs[i].ID > runs[j].ID
+		return runs[i].StartedAt.After(runs[j].StartedAt)
 	})
 }
 
