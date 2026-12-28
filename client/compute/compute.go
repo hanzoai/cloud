@@ -21,6 +21,10 @@ const App = "compute"
 // plane_registry_test.go.
 var Ops = []string{
 	client.ComputeReservationCheck,
+	client.DevicesDispatch,
+	client.DevicesHosts,
+	client.DevicesOwns,
+	client.DevicesRelease,
 }
 
 // ComputeReservationCheck check whether a fleet machine is held under an active exclusive reservation.
@@ -28,4 +32,32 @@ var Ops = []string{
 // Calls client.ComputeReservationCheck on compute over the peer plane.
 func ComputeReservationCheck(ctx context.Context, in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
 	return plane.Call[client.FleetReservationCheckIn, client.FleetReservationCheckOut](ctx, App, client.ComputeReservationCheck, in)
+}
+
+// DevicesDispatch resolve and lease a linked desktop login for a /v1/dev session.
+//
+// Calls client.DevicesDispatch on compute over the peer plane.
+func DevicesDispatch(ctx context.Context, in *client.SourceDispatchIn) (*client.SourceRouteOut, error) {
+	return plane.Call[client.SourceDispatchIn, client.SourceRouteOut](ctx, App, client.DevicesDispatch, in)
+}
+
+// DevicesHosts which live devices of the org answer to a host name or belong to a person.
+//
+// Calls client.DevicesHosts on compute over the peer plane.
+func DevicesHosts(ctx context.Context, in *client.HostIn) (*client.HostDevices, error) {
+	return plane.Call[client.HostIn, client.HostDevices](ctx, App, client.DevicesHosts, in)
+}
+
+// DevicesOwns whether a person owns a linked device.
+//
+// Calls client.DevicesOwns on compute over the peer plane.
+func DevicesOwns(ctx context.Context, in *client.SourceOwnsIn) (*client.SourceOwned, error) {
+	return plane.Call[client.SourceOwnsIn, client.SourceOwned](ctx, App, client.DevicesOwns, in)
+}
+
+// DevicesRelease release a lease taken by DevicesDispatch.
+//
+// Calls client.DevicesRelease on compute over the peer plane.
+func DevicesRelease(ctx context.Context, in *client.SourceLeaseIn) (*client.SourceReleasedOut, error) {
+	return plane.Call[client.SourceLeaseIn, client.SourceReleasedOut](ctx, App, client.DevicesRelease, in)
 }

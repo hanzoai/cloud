@@ -41,18 +41,18 @@ func GitInbound(ctx context.Context, in *client.InboundIn) (*client.Synced, erro
 	return plane.Call[client.InboundIn, client.Synced](ctx, App, client.GitInbound, in)
 }
 
-// SyncMirror declare or withdraw a repo's outbound mirror target.
-//
-// Calls client.SyncMirror on sync over the peer plane.
-func SyncMirror(ctx context.Context, in *client.MirrorIn) (*client.Mirrored, error) {
-	return plane.Call[client.MirrorIn, client.Mirrored](ctx, App, client.SyncMirror, in)
-}
-
 // GitStatus which of these repos the forge holds, and which are in conflict.
 //
 // Calls client.GitStatus on sync over the peer plane.
 func GitStatus(ctx context.Context, in *client.StatusIn) (*client.Statuses, error) {
 	return plane.Call[client.StatusIn, client.Statuses](ctx, App, client.GitStatus, in)
+}
+
+// SyncMirror declare or withdraw a repo's outbound mirror target.
+//
+// Calls client.SyncMirror on sync over the peer plane.
+func SyncMirror(ctx context.Context, in *client.MirrorIn) (*client.Mirrored, error) {
+	return plane.Call[client.MirrorIn, client.Mirrored](ctx, App, client.SyncMirror, in)
 }
 
 // SyncRun reconcile the syncs one upstream event fires.

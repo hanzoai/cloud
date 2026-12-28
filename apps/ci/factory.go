@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/authz"
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
-	deployclient "hanzo.ai/cloud/client/deploy"
+	cdpeer "hanzo.ai/cloud/client/cd"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
@@ -24,7 +24,7 @@ import (
 type releaseFetcher func(ctx context.Context, in *client.DeployReleasesIn) (*client.DeployReleasesOut, error)
 
 func defaultFetchReleases(ctx context.Context, in *client.DeployReleasesIn) (*client.DeployReleasesOut, error) {
-	return deployclient.DeployReleases(ctx, in)
+	return cdpeer.DeployReleases(ctx, in)
 }
 
 // RunRef addresses one workflow run on /v1/ci/runs/:id, /jobs, and /artifacts.

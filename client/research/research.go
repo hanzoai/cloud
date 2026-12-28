@@ -20,8 +20,17 @@ const App = "research"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.ResearchCandidateData,
 	client.ResearchEvidenceRecord,
+	client.ResearchRunRecordScored,
 	client.ResearchSnapshot,
+}
+
+// ResearchCandidateData read the training data a candidate named, for server-side decontamination.
+//
+// Calls client.ResearchCandidateData on research over the peer plane.
+func ResearchCandidateData(ctx context.Context, in *client.ResearchCandidateDataIn) (*client.ResearchTrainingSet, error) {
+	return plane.Call[client.ResearchCandidateDataIn, client.ResearchTrainingSet](ctx, App, client.ResearchCandidateData, in)
 }
 
 // ResearchEvidenceRecord record a product's experiment outcomes in its own org's durable research store.
@@ -29,6 +38,13 @@ var Ops = []string{
 // Calls client.ResearchEvidenceRecord on research over the peer plane.
 func ResearchEvidenceRecord(ctx context.Context, in *client.ResearchEvidenceIn) (*client.ResearchEvidenceRecorded, error) {
 	return plane.Call[client.ResearchEvidenceIn, client.ResearchEvidenceRecorded](ctx, App, client.ResearchEvidenceRecord, in)
+}
+
+// ResearchRunRecordScored file a scored run from verdicts the eval service graded; the ledger derives every number.
+//
+// Calls client.ResearchRunRecordScored on research over the peer plane.
+func ResearchRunRecordScored(ctx context.Context, in *client.ResearchScoredIn) (*client.ResearchScoredOut, error) {
+	return plane.Call[client.ResearchScoredIn, client.ResearchScoredOut](ctx, App, client.ResearchRunRecordScored, in)
 }
 
 // ResearchSnapshot read a visibility-enforced snapshot of canonical research runs, studies, benchmarks, artifacts, and experiments.

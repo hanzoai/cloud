@@ -30,7 +30,7 @@ import (
 
 	"hanzo.ai/cloud/apps/crm"
 	"hanzo.ai/cloud/client"
-	leaderboardpeer "hanzo.ai/cloud/client/leaderboard"
+	sciencepeer "hanzo.ai/cloud/client/science"
 	referralpeer "hanzo.ai/cloud/client/referral"
 	"hanzo.ai/cloud/sdk"
 )
@@ -44,7 +44,7 @@ const batch = 5000
 // The sources of legacy counts, as the platform reads them; variables so a test answers them.
 var (
 	tallyFn   = referralpeer.ReferralTallies
-	bountyFn  = leaderboardpeer.LeaderboardBountyTotals
+	bountyFn  = sciencepeer.LeaderboardBountyTotals
 	waitingFn = crm.Waiting
 	installFn = crm.Install
 )

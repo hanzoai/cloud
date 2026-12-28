@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -107,6 +108,9 @@ func run() error {
 			return err
 		}
 	}
+	if err := removeMoved(root, byApp); err != nil {
+		return err
+	}
 	// The second projection: the ZAP codec for every plane type that has declared
 	// its wire. It is the same job — project the one declaration — so it is the
 	// same command, and there is nothing to remember to run separately.
@@ -126,18 +130,60 @@ func run() error {
 	return nil
 }
 
-// appOf returns the app name a package belongs to — the directory under apps/,
-// which is also the name its socket is bound under. A nested package (apps/x/y)
-// belongs to no app: it declares no plane ops of its own and its parent's name
-// would be a guess.
+// removeMoved deletes the generated client of an app whose ops another app now
+// answers. Left in place it still compiles, and every call through it dials a
+// socket nothing binds. A client whose ops are declared outside apps/ is kept.
+func removeMoved(root string, byApp map[string]*client) error {
+	owner := map[string]string{}
+	for n, c := range byApp {
+		for _, o := range c.Ops {
+			owner[o.Ref] = n
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(root, "client", "*", "*.go"))
+	if err != nil {
+		return err
+	}
+	for _, path := range files {
+		dir := filepath.Dir(path)
+		app := filepath.Base(dir)
+		if filepath.Base(path) != app+".go" || byApp[app] != nil {
+			continue
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(string(src), header) {
+			continue
+		}
+		for _, line := range strings.Split(string(src), "\n") {
+			ref := strings.TrimSuffix(strings.TrimSpace(line), ",")
+			if to := owner[ref]; to != "" {
+				fmt.Printf("client/gen: %s is answered by %s now; client/%s removed\n", ref, to, app)
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// appOf returns the app name a package belongs to — the first directory under
+// apps/, as the manifest names it, which is also the name its socket is bound
+// under. A nested package (apps/x/y) is mounted by apps/x, so its plane ops answer
+// on x's socket.
 func appOf(p *packages.Package, root string) string {
 	if len(p.GoFiles) == 0 {
 		return ""
 	}
 	rel, err := filepath.Rel(filepath.Join(root, "apps"), filepath.Dir(p.GoFiles[0]))
-	if err != nil || strings.Contains(rel, string(filepath.Separator)) || rel == "." || rel == ".." {
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return ""
 	}
+	rel, _, _ = strings.Cut(rel, string(filepath.Separator))
 	// The DIRECTORY is not the name. A capability's address and its package are
 	// separate facts (manifest.App.Pkg), so the name comes from the manifest —
 	// the file that owns it — and a directory no app claims yields none.
@@ -251,7 +297,45 @@ func isPlane(p *packages.Package, e ast.Expr) bool {
 			if a, ok := assignedFrom(p, id); ok {
 				return isPlane(p, a)
 			}
+			return planeParam(p, id)
 		}
+	}
+	return false
+}
+
+// planeParam reports whether id is the parameter of the function handed to
+// cloud.PlaneOnce, which calls it with the plane.
+func planeParam(p *packages.Package, id *ast.Ident) bool {
+	for _, f := range p.Syntax {
+		if id.Pos() < f.Pos() || id.Pos() > f.End() {
+			continue
+		}
+		found := false
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 2 {
+				return !found
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			fn, ok := p.TypesInfo.Uses[sel.Sel].(*types.Func)
+			if !ok || fn.Name() != "PlaneOnce" || fn.Pkg() == nil || fn.Pkg().Path() != cloudPkg {
+				return true
+			}
+			lit, ok := call.Args[1].(*ast.FuncLit)
+			if !ok {
+				return true
+			}
+			for _, field := range lit.Type.Params.List {
+				if slices.Contains(field.Names, id) {
+					found = true
+				}
+			}
+			return true
+		})
+		return found
 	}
 	return false
 }

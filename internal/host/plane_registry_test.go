@@ -41,7 +41,7 @@ import (
 	eventpeer "hanzo.ai/cloud/client/event"
 	flagspeer "hanzo.ai/cloud/client/flag"
 	graphpeer "hanzo.ai/cloud/client/graph"
-	leaderboardpeer "hanzo.ai/cloud/client/leaderboard"
+	sciencepeer "hanzo.ai/cloud/client/science"
 	settingspeer "hanzo.ai/cloud/client/settings"
 	referralpeer "hanzo.ai/cloud/client/referral"
 	skillspeer "hanzo.ai/cloud/client/skills"
@@ -227,8 +227,8 @@ func TestGeneratedToolSurfaceIsTheLiveSurface(t *testing.T) {
 // the leaderboard counts referrals from referral. An op that stopped being
 // registered would answer every applicant place 0, or rank without referrals.
 func TestGeneratedLeaderboardSurfaceIsTheLiveSurface(t *testing.T) {
-	live := liveOps(t, leaderboardpeer.App, leaderboard.Use, nil)
-	sameSurface(t, "leaderboard", leaderboardpeer.Ops, live,
+	live := liveOps(t, sciencepeer.App, leaderboard.Use, nil)
+	sameSurface(t, "leaderboard", sciencepeer.Ops, live,
 		"leaderboard registered no plane ops at all — every beta applicant reads place 0. "+
 			"routes must call exposeBetaPlace.")
 }

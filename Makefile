@@ -109,8 +109,9 @@ plugin: ## Build ONE app plugin into ./bin: make plugin APP=iam.
 	@mkdir -p bin
 	$(PLUGIN_BUILD) ./plugin/$(APP)
 
-gen: ## Regenerate plugins, OpenAPI specs, catalogs, and skills.
+gen: ## Regenerate plugins, peer clients, OpenAPI specs, catalogs, and skills.
 	$(GO) run ./plugin/gen-app-cmds
+	$(GO) run ./client/gen
 	@$(MAKE) --no-print-directory documents
 
 generate: gen
