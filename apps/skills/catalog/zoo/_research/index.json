@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 27,
+  "skill_count": 26,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:85a3dbbe6441d52e1564ef09161ba01b490ebb96708f91f4c620d995570e2577",
+      "digest": "sha256:be834b831252fb66833cf2ffbd70264a09e7074fcb1c4f2adb4ead88cf9fa9ae",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -85,14 +85,6 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_decisions/SKILL.md"
-    },
-    {
-      "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:f9f576088c066fad4094fd071745887a88e12d927477937b203bc0588bede85b",
-      "name": "research_dispatch",
-      "service": "research",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/research_dispatch/SKILL.md"
     },
     {
       "description": "Read research evaluations: Answers the org's evaluations, newest first, the latest filing of each Evaluation Run..",

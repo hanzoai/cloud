@@ -1,7 +1,7 @@
 ---
 name: science_runs
 version: "8.0.0"
-description: "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation.."
+description: "Read science runs: Returns one run: its place on the queue when it has one, and the cross-surface lineage recorded under its run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation.."
 ---
 
 # Hanzo · SCIENCE · runs
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/science/runs/{run_id}` — Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation.
+- `GET https://api.hanzo.ai/v1/science/runs/{run_id}` — Returns one run: its place on the queue when it has one, and the cross-surface lineage recorded under its run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation.
 
 ## Parameters
 
@@ -24,7 +24,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/science/runs/{run_id}` → `science.RunLineage` object with fields: `benchmarkIds`, `candidateIds`, `hasFailedOrPartial`, `itemIds`, `memoryCommits`, `memoryReceiptIds`, `operations`, `runId`, `stagesCovered`, `studyIds`, `surfacesTouched`, `traceIds`.
+- `/v1/science/runs/{run_id}` → `science.Run` object with fields: `artifact_paths`, `artifacts`, `asked_by`, `attempt`, `benchmark_id`, `candidate_id`, `command`, `ended_at`, `error`, `exit_code`, `job_id`, `kind`.
 
 ## Example
 

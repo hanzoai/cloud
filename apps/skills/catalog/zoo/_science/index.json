@@ -60,8 +60,8 @@
       "url": "/.well-known/agent-skills/science_protocols/SKILL.md"
     },
     {
-      "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
-      "digest": "sha256:627d751d0725495e8f1aea507b5e91e683d7a2bff839924ecc60c52c64af9737",
+      "description": "Read science runs: Returns one run: its place on the queue when it has one, and the cross-surface lineage recorded under its run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
+      "digest": "sha256:3dd5c2a2d1ec971900d5bf066f30d94d6282dc9d270489fde5a87e2ebdf606b6",
       "name": "science_runs",
       "service": "science",
       "type": "skill-md",

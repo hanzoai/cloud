@@ -17665,58 +17665,6 @@
         },
         "x-public": true,
         "x-tool": true
-      },
-      "post": {
-        "operationId": "post_o11y_settings_ttl",
-        "summary": "Sets the org's retention policy for one signal: the default TTL in days, ordered per-label retention rules, and optional cold-storage settings.",
-        "description": "Sets the org's retention policy for one signal: the default TTL\nin days, ordered per-label retention rules, and optional cold-storage\nsettings.\n\nAdmin only, as the mux tree has always gated it (AdminAccess); the runtime's\nown gate enforces it.",
-        "tags": [
-          "o11y"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/o11y.O11yRetentionSetIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/o11y.O11yRetentionSetOut"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Approval"
-                }
-              }
-            },
-            "description": "held for approval"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
       }
     },
     "/v1/o11y/span_mapper_groups": {
@@ -31415,45 +31363,6 @@
             "description": "TTLDays is the retention applied when it does, in days.",
             "format": "int64",
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.O11yRetentionSetIn": {
-        "properties": {
-          "coldStorageDurationDays": {
-            "description": "ColdStorageDurationDays is how old data must be before it moves, in days.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "coldStorageVolume": {
-            "description": "ColdStorageVolume names the volume aged data moves to, when set.",
-            "type": "string"
-          },
-          "defaultTTLDays": {
-            "description": "DefaultTTLDays is the retention for data no rule matches, in days.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "ttlConditions": {
-            "description": "TTLConditions are ordered per-label rules; the first matching rule wins.",
-            "items": {
-              "$ref": "#/components/schemas/o11y.O11yRetentionRule"
-            },
-            "type": "array"
-          },
-          "type": {
-            "description": "Type is the signal the policy applies to — traces, metrics or logs.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.O11yRetentionSetOut": {
-        "properties": {
-          "message": {
-            "description": "Message says what was done.",
-            "type": "string"
           }
         },
         "type": "object"

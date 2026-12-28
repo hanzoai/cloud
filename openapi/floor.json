@@ -1,6 +1,6 @@
 {
-  "paths": 2416,
-  "operations": 3311,
+  "paths": 2412,
+  "operations": 3306,
   "products": {
     "account": 11,
     "ad": 7,
@@ -61,7 +61,7 @@
     "ml": 7,
     "network": 34,
     "notify": 26,
-    "o11y": 343,
+    "o11y": 342,
     "openapi": 17,
     "patrol": 29,
     "platform": 46,
@@ -75,7 +75,7 @@
     "reference": 6,
     "referral": 5,
     "registry": 6,
-    "research": 64,
+    "research": 60,
     "reward": 33,
     "s3": 21,
     "sandbox": 38,

@@ -16,7 +16,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `GET https://api.zoo.ngo/v1/research/candidates` — Returns the org's canonical EvolutionCandidates, newest sequence number first.
 - `GET https://api.zoo.ngo/v1/research/candidates/frontier` — Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robustness while minimizing cost_per_success_usd and latency_p50_ms.
-- `GET https://api.zoo.ngo/v1/research/candidates/status` — Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.
+- `GET https://api.zoo.ngo/v1/research/candidates/status` — Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.
 
 ## Parameters
 

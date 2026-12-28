@@ -1932,7 +1932,7 @@ interface science {
 #   get_eval_traces  traceList.Data  []eval.traceView  (no wire form)
 #   get_science_credits  ScientificCreditsOut.Agents  []science.AgentCreditRow  (no wire form)
 #   get_science_operations  operationList.Data  []science.Operation  (no wire form)
-#   get_science_runs_by_run_id  RunLineage.Operations  []science.Operation  (no wire form)
+#   get_science_runs_by_run_id  Run.Lineage  science.RunLineage  (reaches one)
 #   get_zoo_commons  CommonsOut.ByKind  map[string]int  (map)
 #   get_zoo_families  FamiliesOut.Data  []zoo.FamilySummary  (no wire form)
 #   get_zoo_families_by_family  FamilyDetailOut.Family  zoo.FamilySummary  (reaches one)

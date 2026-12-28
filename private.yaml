@@ -59984,39 +59984,6 @@ components:
           format: int64
           type: integer
       type: object
-    o11y.O11yRetentionSetIn:
-      properties:
-        coldStorageDurationDays:
-          description: ColdStorageDurationDays is how old data must be before it moves,
-            in days.
-          format: int64
-          type: integer
-        coldStorageVolume:
-          description: ColdStorageVolume names the volume aged data moves to, when
-            set.
-          type: string
-        defaultTTLDays:
-          description: DefaultTTLDays is the retention for data no rule matches, in
-            days.
-          format: int64
-          type: integer
-        ttlConditions:
-          description: TTLConditions are ordered per-label rules; the first matching
-            rule wins.
-          items:
-            $ref: '#/components/schemas/o11y.O11yRetentionRule'
-          type: array
-        type:
-          description: Type is the signal the policy applies to — traces, metrics
-            or logs.
-          type: string
-      type: object
-    o11y.O11yRetentionSetOut:
-      properties:
-        message:
-          description: Message says what was done.
-          type: string
-      type: object
     o11y.O11yRole:
       properties:
         createdAt:
@@ -74197,7 +74164,7 @@ components:
       properties:
         active_jobs:
           description: ActiveJobs lists all live queued or running GPU jobs across
-            the org (gpu-jobs + dispatch).
+            the org (gpu-jobs).
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -74243,8 +74210,8 @@ components:
     research.CandidateSummary:
       properties:
         active_jobs:
-          description: ActiveJobs lists live queued or running GPU jobs (gpu-jobs
-            / dispatch) matched to this candidate.
+          description: ActiveJobs lists live queued or running GPU jobs (gpu-jobs)
+            matched to this candidate.
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -74741,119 +74708,6 @@ components:
           description: |-
             Field is the configuration field, by its wire name: reader, k,
             dataset_digest.
-          type: string
-      type: object
-    research.DispatchRequest:
-      properties:
-        budget_micro_usd:
-          description: |-
-            BudgetMicroUSD caps this job's spending in micro-USD (1 USD = 1_000_000 micro-USD).
-            Unset defaults to 500_000 ($0.50); values above 500_000 are refused server-side.
-          format: int64
-          type: integer
-        command:
-          description: Command is the workload command executed by the managed scheduler.
-          type: string
-        experiment_id:
-          description: ExperimentID links this dispatch to a specific experiment stable
-            id. Optional.
-          type: string
-        hypothesis_id:
-          description: HypothesisID links this dispatch to a preregistered Science
-            hypothesis id. Optional.
-          type: string
-        idempotency_key:
-          description: |-
-            IdempotencyKey makes duplicate submissions return the original job without
-            double-charging budgets or launching a second scheduler job. Also read from the
-            Idempotency-Key HTTP header.
-          type: string
-        kind:
-          description: 'Kind classifies the managed science workload: build, test,
-            train, or bench.'
-          type: string
-        lineage_id:
-          description: LineageID links this dispatch to a Zoo model lineage or specimen
-            ancestry id. Optional.
-          type: string
-        ref:
-          description: Ref names the git branch, tag, or commit SHA to execute against.
-            Optional.
-          type: string
-        repo:
-          description: Repo names the target repository slug or clone address for
-            this workload.
-          type: string
-        species:
-          description: Species identifies the canonical Zoo top-level AI species (e.g.
-            "zen", "kai", "satori"). Optional.
-          type: string
-        study_id:
-          description: StudyID links this dispatch to a Hanzo Research study record.
-            Optional.
-          type: string
-        timeout_seconds:
-          description: |-
-            TimeoutSeconds caps wall-clock execution time in seconds. Unset defaults to 900;
-            values above 900 are refused server-side.
-          format: int64
-          type: integer
-        zoo_family:
-          description: ZooFamily identifies the canonical Zoo model family (e.g. "zen6",
-            "zen7", "kai", "satori"). Optional.
-          type: string
-      type: object
-    research.DispatchResponse:
-      properties:
-        budget_micro_usd:
-          description: BudgetMicroUSD is the server-enforced per-task spending cap
-            in micro-USD.
-          format: int64
-          type: integer
-        deduplicated:
-          description: |-
-            Deduplicated is true when this response returned an already-recorded dispatch rather
-            than creating or re-launching a new job.
-          type: boolean
-        hypothesis_id:
-          description: HypothesisID is the preregistered Science hypothesis identifier
-            recorded on this dispatch, when set.
-          type: string
-        id:
-          description: ID is the durable dispatch job identifier assigned by the server.
-          type: string
-        ledger_receipt_id:
-          description: LedgerReceiptID is the unique identifier of the attributable
-            Science Ledger receipt.
-          type: string
-        ledger_receipt_sha256:
-          description: LedgerReceiptSHA256 is the server-computed SHA-256 hex digest
-            of the canonical Science Ledger receipt.
-          type: string
-        lineage_id:
-          description: LineageID is the Zoo model lineage identifier recorded on this
-            dispatch, when set.
-          type: string
-        scheduler_id:
-          description: SchedulerID is the durable identifier issued by the managed
-            scheduler for this job.
-          type: string
-        species:
-          description: Species is the canonical Zoo top-level AI species recorded
-            on this dispatch, when set.
-          type: string
-        status:
-          description: 'Status is the job''s current lifecycle state: queued, running,
-            completed, cancelled, or failed.'
-          type: string
-        timeout_seconds:
-          description: TimeoutSeconds is the server-enforced execution timeout cap
-            in seconds.
-          format: int64
-          type: integer
-        zoo_family:
-          description: ZooFamily is the canonical Zoo model family recorded on this
-            dispatch, when set.
           type: string
       type: object
     research.Evaluation:
@@ -75799,8 +75653,7 @@ components:
           description: ExperimentID is the linked experiment id, when set.
           type: string
         id:
-          description: ID is the job identifier (workflow activity id or dispatch
-            id).
+          description: ID is the job identifier (workflow activity id).
           type: string
         label:
           description: Label is a short human-readable label for the job, when set.
@@ -75826,8 +75679,7 @@ components:
           format: double
           type: number
         source:
-          description: 'Source identifies which queue produced this job: "gpu-jobs"
-            or "dispatch".'
+          description: 'Source identifies which queue produced this job: "gpu-jobs".'
           type: string
         species:
           description: Species is the canonical Zoo top-level AI species associated
@@ -75844,8 +75696,7 @@ components:
           description: StudyID is the linked Hanzo Research study id, when set.
           type: string
         type:
-          description: Type is the job handler or dispatch kind (e.g. "research.bench",
-            "train", "bench").
+          description: Type is the job handler or dispatch kind (e.g. "research.bench").
           type: string
         worker:
           description: Worker is the hostname or worker id currently claiming this
@@ -75859,8 +75710,7 @@ components:
     research.LiveScientist:
       properties:
         active_job_id:
-          description: ActiveJobID is the active gpu-jobs or dispatch job id linked
-            to this scientist.
+          description: ActiveJobID is the active gpu-jobs job id linked to this scientist.
           type: string
         agent_id:
           description: AgentID uniquely identifies this scientist agent instance on
@@ -75922,8 +75772,7 @@ components:
     research.LiveScientistsOut:
       properties:
         active_jobs:
-          description: ActiveJobs are currently queued or running gpu-jobs and managed
-            dispatch jobs.
+          description: ActiveJobs are currently queued or running gpu-jobs.
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -77548,7 +77397,7 @@ components:
       properties:
         active_job_id:
           description: |-
-            ActiveJobID is the active gpu-jobs or dispatch job id currently owned or
+            ActiveJobID is the active gpu-jobs job id currently owned or
             awaited by this scientist.
           type: string
         agent_id:
@@ -78034,16 +77883,6 @@ components:
           type: string
         uri:
           description: URI is the evidence asked about.
-          type: string
-      type: object
-    research.dispatchResumeIn:
-      properties:
-        id:
-          description: ID is the dispatch job identifier from the URL path.
-          type: string
-        worker_id:
-          description: WorkerID optionally names the successor worker taking over
-            the job.
           type: string
       type: object
     research.evaluationsOut:
@@ -84275,6 +84114,122 @@ components:
             was last updated.
           format: int64
           type: integer
+      type: object
+    science.Run:
+      properties:
+        artifact_paths:
+          description: ArtifactPaths are the files the run was asked to keep.
+          items:
+            type: string
+          type: array
+        artifacts:
+          description: 'Artifacts are the files filed for the run: path, kind, ref,
+            sha256 and bytes.'
+          items: {}
+          type: array
+        asked_by:
+          description: AskedBy is the IAM subject that queued the run.
+          type: string
+        attempt:
+          description: Attempt counts the claims of the job, from 1.
+          format: int64
+          type: integer
+        benchmark_id:
+          description: BenchmarkID is the benchmark the run measures.
+          type: string
+        candidate_id:
+          description: CandidateID is the candidate the run measures.
+          type: string
+        command:
+          description: Command is the shell command the machine runs.
+          type: string
+        ended_at:
+          description: EndedAt is when it ended, RFC3339 UTC.
+          type: string
+        error:
+          description: Error is why it failed.
+          type: string
+        exit_code:
+          description: ExitCode is what the command exited with, once it has.
+          format: int64
+          type: integer
+        job_id:
+          description: JobID is the fleet job that carries the run.
+          type: string
+        kind:
+          description: Kind is build, test, bench, eval, train or serve.
+          type: string
+        lineage:
+          $ref: '#/components/schemas/science.RunLineage'
+          description: Lineage is every operation recorded under the run id, when
+            there is any.
+        machine:
+          description: Machine is the device id the run is for or was claimed by.
+          type: string
+        machine_name:
+          description: MachineName is what that machine is called.
+          type: string
+        memory_gb:
+          description: MemoryGB is the memory held for the run.
+          format: int64
+          type: integer
+        memory_peak_gb:
+          description: MemoryPeakGB is the most memory the worker measured it holding.
+          format: double
+          type: number
+        memory_used_gb:
+          description: MemoryUsedGB is the memory the worker measured at its last
+            report.
+          format: double
+          type: number
+        mode:
+          description: Mode is the study mode the run was asked in.
+          type: string
+        output_tail:
+          description: OutputTail is the end of the output, so far while the run is
+            running.
+          type: string
+        ref:
+          description: Ref is the commit checked out.
+          type: string
+        repo:
+          description: Repo is the repository checked out for the run.
+          type: string
+        required_backend:
+          description: 'RequiredBackend is the accelerator it needs: CPU, CUDA, NVFP4,
+            METAL, ROCM or VULKAN.'
+          type: string
+        run_id:
+          description: RunID is the Science run id.
+          type: string
+        started_at:
+          description: StartedAt is when a worker claimed it, RFC3339 UTC.
+          type: string
+        state:
+          description: |-
+            State is queued, running, stalled, completed, failed or canceled. A run
+            that was never queued has no state and no job, only its lineage.
+          type: string
+        study_id:
+          description: StudyID is the study the run belongs to.
+          type: string
+        submitted_at:
+          description: SubmittedAt is when the run was queued, RFC3339 UTC.
+          type: string
+        target:
+          description: |-
+            Target is the machine the caller named, and is empty when the run did not
+            name one. It and the fields through Mode are what asking again takes.
+          type: string
+        timeout_seconds:
+          description: TimeoutSeconds bounds one attempt.
+          format: int64
+          type: integer
+        waiting:
+          description: |-
+            Waiting says why a queued run is not running: busy, reserved, machine
+            offline, or no worker claims this id.
+          type: string
       type: object
     science.RunDispatch:
       properties:
@@ -192681,47 +192636,6 @@ paths:
       x-app: o11y
       x-public: true
       x-tool: true
-    post:
-      description: |-
-        Sets the org's retention policy for one signal: the default TTL
-        in days, ordered per-label retention rules, and optional cold-storage
-        settings.
-
-        Admin only, as the mux tree has always gated it (AdminAccess); the runtime's
-        own gate enforces it.
-      operationId: post_o11y_settings_ttl
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/o11y.O11yRetentionSetIn'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/o11y.O11yRetentionSetOut'
-          description: ok
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Approval'
-          description: held for approval
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Sets the org''s retention policy for one signal: the default TTL in
-        days, ordered per-label retention rules, and optional cold-storage settings.'
-      tags:
-      - o11y
-      x-app: o11y
-      x-public: true
-      x-tool: true
   /v1/o11y/span_mapper_groups:
     get:
       description: |-
@@ -207122,7 +207036,7 @@ paths:
       description: |-
         Returns the structured 12-gate release matrix, lineage
         provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
-        gpu-jobs and managed dispatch), and ordered path_to_qualified for every
+        gpu-jobs), and ordered path_to_qualified for every
         canonical EvolutionCandidate in the caller's organization.
       operationId: get_research_candidates_status
       parameters:
@@ -207175,9 +207089,9 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Returns the structured 12-gate release matrix, lineage provenance,
-        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs
-        and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate
-        in the caller's organization.
+        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs),
+        and ordered path_to_qualified for every canonical EvolutionCandidate in the
+        caller's organization.
       tags:
       - research
       x-app: research
@@ -207739,161 +207653,6 @@ paths:
           description: refused
       summary: Files a DDT-1.0 Decision record, with its charter and the program bound
         from it when there are.
-      tags:
-      - research
-      x-app: research
-      x-public: true
-      x-tool: true
-  /v1/research/dispatch:
-    post:
-      description: |-
-        Schedules a narrowly authorized build, test, train, or bench
-        workload through the managed scheduler while enforcing server-side per-task
-        ($0.50), monthly ($5.00), timeout (900s), concurrency (1 active run), and
-        idempotency caps, and atomically records an attributable Science Ledger receipt.
-      operationId: post_research_dispatch
-      parameters:
-      - description: |-
-          IdempotencyKey makes duplicate submissions return the original job without
-          double-charging budgets or launching a second scheduler job. Also read from the
-          Idempotency-Key HTTP header.
-        in: header
-        name: Idempotency-Key
-        required: false
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/research.DispatchRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/research.DispatchResponse'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Schedules a narrowly authorized build, test, train, or bench workload
-        through the managed scheduler while enforcing server-side per-task ($0.50),
-        monthly ($5.00), timeout (900s), concurrency (1 active run), and idempotency
-        caps, and atomically records an attributable Science Ledger receipt.
-      tags:
-      - research
-      x-app: research
-      x-public: true
-      x-tool: true
-  /v1/research/dispatch/{id}:
-    get:
-      description: |-
-        Returns the durable state, scheduler_id, and Science Ledger
-        receipt for one managed science dispatch job.
-      operationId: get_research_dispatch_by_id
-      parameters:
-      - description: ID is the dispatch job identifier from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/research.DispatchResponse'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns the durable state, scheduler_id, and Science Ledger receipt
-        for one managed science dispatch job.
-      tags:
-      - research
-      x-app: research
-      x-public: true
-      x-tool: true
-  /v1/research/dispatch/{id}/cancel:
-    post:
-      description: |-
-        Cancels a queued or running science dispatch job,
-        terminates its child process group / cancel hook, and releases its concurrency
-        slot and unspent monthly budget reservation.
-      operationId: post_research_dispatch_by_id_cancel
-      parameters:
-      - description: ID is the dispatch job identifier from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/research.DispatchResponse'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Cancels a queued or running science dispatch job, terminates its child
-        process group / cancel hook, and releases its concurrency slot and unspent
-        monthly budget reservation.
-      tags:
-      - research
-      x-app: research
-      x-public: true
-      x-tool: true
-  /v1/research/dispatch/{id}/resume:
-    post:
-      description: |-
-        Resumes an interrupted in-flight science dispatch job
-        after worker failure from durable state without creating a duplicate job or
-        re-running already-completed or cancelled experiments.
-      operationId: post_research_dispatch_by_id_resume
-      parameters:
-      - description: ID is the dispatch job identifier from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/research.dispatchResumeIn'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/research.DispatchResponse'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Resumes an interrupted in-flight science dispatch job after worker
-        failure from durable state without creating a duplicate job or re-running
-        already-completed or cancelled experiments.
       tags:
       - research
       x-app: research
@@ -212828,9 +212587,10 @@ paths:
   /v1/science/runs/{run_id}:
     get:
       description: |-
-        Returns the complete cross-surface lineage for one shared
-        run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id,
-        and trace_id links as well as every retained failed or partial operation.
+        Returns one run: its place on the queue when it has one, and the
+        cross-surface lineage recorded under its run_id, preserving distinct study_id,
+        benchmark_id, candidate_id, item_id, and trace_id links as well as every
+        retained failed or partial operation.
       operationId: get_science_runs_by_run_id
       parameters:
       - description: RunID is the shared execution identifier from the URL path.
@@ -212844,7 +212604,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/science.RunLineage'
+                $ref: '#/components/schemas/science.Run'
           description: ok
         default:
           content:
@@ -212852,9 +212612,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns the complete cross-surface lineage for one shared run_id, preserving
-        distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links
-        as well as every retained failed or partial operation.
+      summary: 'Returns one run: its place on the queue when it has one, and the cross-surface
+        lineage recorded under its run_id, preserving distinct study_id, benchmark_id,
+        candidate_id, item_id, and trace_id links as well as every retained failed
+        or partial operation.'
       tags:
       - science
       x-app: science

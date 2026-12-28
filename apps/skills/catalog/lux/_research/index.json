@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 27,
+  "skill_count": 26,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:1ad9c823b5c2af3022e427451dd1d90285bfea262fe6de44ae272f32e2403e37",
+      "digest": "sha256:a85de767b07068cf48619f5e553aca5d4d531d50948cbf5c8bad3abfb9e14834",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -85,14 +85,6 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_decisions/SKILL.md"
-    },
-    {
-      "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:03d822eba3d00104a45cf760c2c5ab412e8df1091b0f523189d6a464d81cc107",
-      "name": "research_dispatch",
-      "service": "research",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/research_dispatch/SKILL.md"
     },
     {
       "description": "Read research evaluations: Answers the org's evaluations, newest first, the latest filing of each Evaluation Run..",

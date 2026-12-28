@@ -6285,10 +6285,6 @@
    "doc": "Sets one service's apdex threshold and the status codes excluded\nfrom its score.\n\nAdmin only, as the mux tree has always gated it (AdminAccess); the runtime's\nown gate enforces it."
   },
   {
-   "id": "post_o11y_settings_ttl",
-   "doc": "Sets the org's retention policy for one signal: the default TTL\nin days, ordered per-label retention rules, and optional cold-storage\nsettings.\n\nAdmin only, as the mux tree has always gated it (AdminAccess); the runtime's\nown gate enforces it."
-  },
-  {
    "id": "post_o11y_span_percentile",
    "doc": "Places one span's duration among its peers: the p50/p90/p99\ndurations of like spans, and the percentile the given duration lands at.\n\nCallers need the viewer role; the runtime's own gate enforces it."
   },
@@ -7490,7 +7486,7 @@
   },
   {
    "id": "get_research_candidates_status",
-   "doc": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs and managed dispatch), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+   "doc": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
    "read": true
   },
   {
@@ -7516,11 +7512,6 @@
   {
    "id": "get_research_decisions",
    "doc": "Answers every version of the org's decisions, newest first, each\nwith its ordinal and the version it supersedes. ?decision= narrows to one DDT\ndecision and ?id= to one version. A caller with no org of its own reads the\ndecisions the org ?org= names granted public, and the 404 an unserved address\ngets until that org has granted one.",
-   "read": true
-  },
-  {
-   "id": "get_research_dispatch_by_id",
-   "doc": "Returns the durable state, scheduler_id, and Science Ledger\nreceipt for one managed science dispatch job.",
    "read": true
   },
   {
@@ -7683,18 +7674,6 @@
   {
    "id": "post_research_decisions",
    "doc": "Files a DDT-1.0 Decision record, with its charter and the program\nbound from it when there are. The server checks the record's schemaVersion and\nid, and derives depends from every evidence uri it names. Content that is the\ndecision id's newest version answers that version; any other content files its\nnext version, which names the one it supersedes — a revert to an older\nversion's content too, decided in one transaction against the newest, as\nevidence versions are. A version that changes\nthe filed record's lifecycleState, its agentPermissions, or a member its\nagentPermissions.mayNotChange names is a person's to file: an API key, an\napplication or an agent is refused 403, as DDT's agentPermissions say."
-  },
-  {
-   "id": "post_research_dispatch",
-   "doc": "Schedules a narrowly authorized build, test, train, or bench\nworkload through the managed scheduler while enforcing server-side per-task\n($0.50), monthly ($5.00), timeout (900s), concurrency (1 active run), and\nidempotency caps, and atomically records an attributable Science Ledger receipt."
-  },
-  {
-   "id": "post_research_dispatch_by_id_cancel",
-   "doc": "Cancels a queued or running science dispatch job,\nterminates its child process group / cancel hook, and releases its concurrency\nslot and unspent monthly budget reservation."
-  },
-  {
-   "id": "post_research_dispatch_by_id_resume",
-   "doc": "Resumes an interrupted in-flight science dispatch job\nafter worker failure from durable state without creating a duplicate job or\nre-running already-completed or cancelled experiments."
   },
   {
    "id": "post_research_evaluations",
@@ -8198,7 +8177,7 @@
   },
   {
    "id": "get_science_runs_by_run_id",
-   "doc": "Returns the complete cross-surface lineage for one shared\nrun_id, preserving distinct study_id, benchmark_id, candidate_id, item_id,\nand trace_id links as well as every retained failed or partial operation.",
+   "doc": "Returns one run: its place on the queue when it has one, and the\ncross-surface lineage recorded under its run_id, preserving distinct study_id,\nbenchmark_id, candidate_id, item_id, and trace_id links as well as every\nretained failed or partial operation.",
    "read": true
   },
   {

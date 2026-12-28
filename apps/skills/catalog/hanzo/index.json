@@ -492,7 +492,7 @@
     },
     {
       "name": "research",
-      "skill_count": 27,
+      "skill_count": 26,
       "url": "/.well-known/agent-skills/_research/index.json"
     },
     {
@@ -681,7 +681,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 816,
+  "skill_count": 815,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -5880,7 +5880,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:caadfec7c168237a018d16e65501bd4d46726227ebc50bdd16b8424b905bfc58",
+      "digest": "sha256:d27932cbcbd3598483c45b3cf336fedc72828a95be24ce80a31a6848a3c166b8",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -5928,14 +5928,6 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_decisions/SKILL.md"
-    },
-    {
-      "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:0d98e0e2b6790187c52f54e1d7f15662d68e24a3a467586d52980e940e321021",
-      "name": "research_dispatch",
-      "service": "research",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/research_dispatch/SKILL.md"
     },
     {
       "description": "Read research evaluations: Answers the org's evaluations, newest first, the latest filing of each Evaluation Run..",
@@ -6325,8 +6317,8 @@
       "url": "/.well-known/agent-skills/science_protocols/SKILL.md"
     },
     {
-      "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
-      "digest": "sha256:d946136a0cb44bdc783c40379ce7ed608e9f037a6692d7f47b6a84da7cd5401e",
+      "description": "Read science runs: Returns one run: its place on the queue when it has one, and the cross-surface lineage recorded under its run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
+      "digest": "sha256:1f60ac1b5311a52ff876379dc888e82562db976b7f502212d217575072e70944",
       "name": "science_runs",
       "service": "science",
       "type": "skill-md",

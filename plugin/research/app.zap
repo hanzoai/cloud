@@ -51,37 +51,6 @@ struct Decision {
     Visibility text        @80
 }
 
-struct DispatchRequest {
-    Kind           text @0
-    Repo           text @8
-    Ref            text @16
-    Command        text @24
-    StudyID        text @32
-    ExperimentID   text @40
-    ZooFamily      text @48
-    Species        text @56
-    LineageID      text @64
-    HypothesisID   text @72
-    BudgetMicroUSD i64  @80
-    TimeoutSeconds i64  @88
-    IdempotencyKey text @96
-}
-
-struct DispatchResponse {
-    ID                  text @0
-    SchedulerID         text @8
-    LedgerReceiptID     text @16
-    LedgerReceiptSHA256 text @24
-    Status              text @32
-    BudgetMicroUSD      i64  @40
-    TimeoutSeconds      i64  @48
-    Deduplicated        bool @56
-    ZooFamily           text @64
-    Species             text @72
-    LineageID           text @80
-    HypothesisID        text @88
-}
-
 struct Evaluation {
     ID             text        @0
     Hash           text        @8
@@ -441,15 +410,6 @@ struct dependentsOut {
     Evaluations list<bytes> @24
 }
 
-struct dispatchIDIn {
-    ID text @0
-}
-
-struct dispatchResumeIn {
-    ID       text @0
-    WorkerID text @8
-}
-
 struct evaluationsIn {
     ID       text @0
     Decision text @8
@@ -747,9 +707,6 @@ interface research {
     # decisions the org ?org= names granted public, and the 404 an unserved address
     # gets until that org has granted one.
     get_research_decisions(req: decisionsIn) returns (rep: decisionsOut)
-    # Returns the durable state, scheduler_id, and Science Ledger
-    # receipt for one managed science dispatch job.
-    get_research_dispatch_by_id(req: dispatchIDIn) returns (rep: DispatchResponse)
     # Answers the org's evaluations, newest first, the latest filing
     # of each Evaluation Run. ?decision= narrows to one DDT decision, and ?id= reads
     # one filing, whether or not a later filing of its run replaced it. A caller with
@@ -943,19 +900,6 @@ interface research {
     # agentPermissions.mayNotChange names is a person's to file: an API key, an
     # application or an agent is refused 403, as DDT's agentPermissions say.
     post_research_decisions(req: Decision) returns (rep: Decision)
-    # Schedules a narrowly authorized build, test, train, or bench
-    # workload through the managed scheduler while enforcing server-side per-task
-    # ($0.50), monthly ($5.00), timeout (900s), concurrency (1 active run), and
-    # idempotency caps, and atomically records an attributable Science Ledger receipt.
-    post_research_dispatch(req: DispatchRequest) returns (rep: DispatchResponse)
-    # Cancels a queued or running science dispatch job,
-    # terminates its child process group / cancel hook, and releases its concurrency
-    # slot and unspent monthly budget reservation.
-    post_research_dispatch_by_id_cancel(req: dispatchIDIn) returns (rep: DispatchResponse)
-    # Resumes an interrupted in-flight science dispatch job
-    # after worker failure from durable state without creating a duplicate job or
-    # re-running already-completed or cancelled experiments.
-    post_research_dispatch_by_id_resume(req: dispatchResumeIn) returns (rep: DispatchResponse)
     # Files a DDT Evaluation Run with the Decision Package Kai
     # produced. The server checks that the run has an id; with a package, that the
     # package's hash is its content hash as Kai computes it (every member but hash
@@ -1019,7 +963,7 @@ interface research {
 }
 
 # ---------------------------------------------------------------------
-# 51 op(s) here. What follows is what this schema does not carry.
+# 47 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (15) — the op is absent; the field has no wire form:
 #   get_research_candidates_status  CandidateStatusOut.ByFamily  map[string]research.FamilyReleaseSummary  (map)

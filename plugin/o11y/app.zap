@@ -998,18 +998,6 @@ struct O11yRetentionOut {
     ColdStorageTTLDays       i64         @56
 }
 
-struct O11yRetentionSetIn {
-    Type                    text        @0
-    DefaultTTLDays          i64         @8
-    TTLConditions           list<bytes> @16
-    ColdStorageVolume       text        @24
-    ColdStorageDurationDays i64         @32
-}
-
-struct O11yRetentionSetOut {
-    Message text @0
-}
-
 struct O11yRoleCreateIn {
     Name              text        @0
     Description       text        @8
@@ -2376,12 +2364,6 @@ interface o11y {
     # Admin only, as the mux tree has always gated it (AdminAccess); the runtime's
     # own gate enforces it.
     post_o11y_settings_apdex(req: O11yApdexSetIn) returns (rep: O11yApdexSetOut)
-    # Sets the org's retention policy for one signal: the default TTL
-    # in days, ordered per-label retention rules, and optional cold-storage
-    # settings.
-    # Admin only, as the mux tree has always gated it (AdminAccess); the runtime's
-    # own gate enforces it.
-    post_o11y_settings_ttl(req: O11yRetentionSetIn) returns (rep: O11yRetentionSetOut)
     # Changes an issue's lifecycle — resolve, ignore, reopen or
     # assign — and returns the updated issue. Fields left unset are left unchanged.
     # Callers need the editor role; the runtime's own gate enforces it.
@@ -2389,7 +2371,7 @@ interface o11y {
 }
 
 # ---------------------------------------------------------------------
-# 196 op(s) here. What follows is what this schema does not carry.
+# 195 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (7) — the value does not cross, and nothing fails:
 #   O11yErrorWithSpan.Timestamp  time.Time  (empty message)
@@ -2597,7 +2579,7 @@ interface o11y {
 #   put_o11y_explorer_views_by_viewid  O11ySavedViewOut  o11y.O11ySavedViewOut  (reaches one)
 #   put_o11y_explorer_views_by_viewid  O11ySavedViewUpdateIn.SavedView  v3.SavedView  (reaches one)
 #
-# opaque (164) — crosses, arrives without its name:
+# opaque (163) — crosses, arrives without its name:
 #   IncidentsOut.Incidents  o11y.Incident (list element)
 #   O11yAPIKeyCreateOut.Data  o11y.O11yAPIKeySecret
 #   O11yAPIKeysOut.Data  o11y.O11yAPIKey (list element)
@@ -2696,7 +2678,6 @@ interface o11y {
 #   O11yReductionRulePreviewOut.Data  o11y.O11yReductionRulePreview
 #   O11yReductionStatsOut.Data  o11y.O11yReductionStats
 #   O11yRetentionOut.TTLConditions  o11y.O11yRetentionRule (list element)
-#   O11yRetentionSetIn.TTLConditions  o11y.O11yRetentionRule (list element)
 #   O11yRoleCreateIn.TransactionGroups  o11y.O11yTransactionGroup (list element)
 #   O11yRoleCreateOut.Data  o11y.O11yCreated
 #   O11yRoleOut.Data  o11y.O11yRoleDetail
