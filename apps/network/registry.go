@@ -28,7 +28,7 @@ import (
 const (
 	reconcileRegistryAction = "network.registry.reconcile"
 	platformZTRole          = "platform-zt"
-	defaultBindRole         = "#edge-router"
+	defaultBindRole         = "#all"
 	startupSyncTimeout      = 2 * time.Minute
 )
 
