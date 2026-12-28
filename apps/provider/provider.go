@@ -410,7 +410,7 @@ type state struct {
 	stateKey   []byte       // HMAC-SHA256 key for the CSRF/org-binding state
 	providers  map[string]*Provider
 	flight     *flight  // keyed in-process mutex: refresh + device-poll serialization
-	forgeKey   forgeKey // the forge's webhook secret, held for a window (forge_webhook.go)
+	forgeKey   forgeKey // Hanzo Factory's webhook secret, held for a window (forge_webhook.go)
 	// audit is the tamper-evident trail a minted GitHub run token is recorded in
 	// (github_run.go); nil in a process that holds none, which refuses the mint.
 	audit *audit.Recorder
@@ -1223,7 +1223,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// raw because it speaks GitHub's webhook protocol: the HMAC covers the raw body,
 	// which an op handed the decoded In could not re-verify.
 	g.Raw(http.MethodPost, "/github/webhook", cloud.Terminal(cloud.Handle(s, githubWebhook)))
-	// The forge delivers a queued workflow job here (forge_webhook.go). Raw and
+	// Hanzo Factory delivers a queued workflow job here (forge_webhook.go). Raw and
 	// Terminal for the same reason as GitHub's: the HMAC covers the raw body.
 	g.Raw(http.MethodPost, forgeWebhookLeaf, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 	// Linear delivers Issue and Comment events here (linear_webhook.go). Raw and

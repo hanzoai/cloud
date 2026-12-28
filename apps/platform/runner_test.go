@@ -414,7 +414,7 @@ func TestRunnerBuild_AppIdentityCannotCrossBrands(t *testing.T) {
 	})
 }
 
-// The artifact lane confines an application to its own org's forge owner, exactly
+// The artifact lane confines an application to its own org's Factory owner, exactly
 // as the image lane confines it to that org's registry namespace — one rule, two
 // outputs.
 func TestRunnerBuild_AppIdentityArtifactConfined(t *testing.T) {
@@ -1075,7 +1075,7 @@ func TestRegistryOwnershipIsVerbatim(t *testing.T) {
 			t.Errorf("org %q lost its own namespace for %q", tc.org, tc.image)
 		}
 		if !repoOwnerInOrg(tc.repo, tc.org) {
-			t.Errorf("org %q lost its own forge owner for %q", tc.org, tc.repo)
+			t.Errorf("org %q lost its own Factory owner for %q", tc.org, tc.repo)
 		}
 	}
 	// A case-variant org is a DIFFERENT tenant and owns nothing here — on either
@@ -1087,7 +1087,7 @@ func TestRegistryOwnershipIsVerbatim(t *testing.T) {
 				"binary the fleet runs", org)
 		}
 		if repoOwnerInOrg("https://github.com/hanzoai/cloud", org) {
-			t.Errorf("tenant %q folded onto a brand's FORGE owner", org)
+			t.Errorf("tenant %q folded onto a brand's FACTORY owner", org)
 		}
 	}
 	// Trimming stays — whitespace is not an identity, and it never was.
@@ -1104,7 +1104,7 @@ func TestRegistryOwnershipIsVerbatim(t *testing.T) {
 			t.Errorf("org %q reached a Lux C++/GPU namespace", org)
 		}
 		if repoOwnerInOrg("https://github.com/lux-cpp/node", org) || repoOwnerInOrg("https://github.com/lux-gpu/gpu-kernels", org) {
-			t.Errorf("org %q reached a Lux C++/GPU forge owner", org)
+			t.Errorf("org %q reached a Lux C++/GPU Factory owner", org)
 		}
 	}
 }

@@ -79,7 +79,7 @@ type state struct {
 	resolver      fqdn.Resolver      // custom-domain ownership verification (domains.go); nil ⇒ system resolver
 	tip           tipFunc            // a branch's head commit (tip.go); nil ⇒ the build keeps the branch name
 	demand        demand             // the orgs with a runner waiting for room (capacity.go)
-	rivals        demand             // the providers other than the forge with a runner waiting for room, by name (capacity.go)
+	rivals        demand             // the providers other than Hanzo Factory with a runner waiting for room, by name (capacity.go)
 	pending       forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
 	reconcileWake chan struct{}      // event-driven wake for runBuildReconciler (reconcile.go)
 	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)
@@ -180,7 +180,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	// serves repos at this host), so a self-hosted-git app builds with no env.
 	//
 	// The APEX, not cloud.Domain() verbatim. cloud.Domain() is this deployment's own
-	// host — "api.hanzo.ai" — and the forge is "git.hanzo.ai": a SIBLING, not a
+	// host — "api.hanzo.ai" — and Hanzo Factory is "git.hanzo.ai": a SIBLING, not a
 	// child. hostAllowed matches selfGitHost or a subdomain OF it, so handing it
 	// the API host made the self-hosted-git allowance unreachable: every native
 	// build was refused with `host "git.hanzo.ai" is not an allowed git
@@ -190,7 +190,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	// with no list to maintain per brand.
 	selfGitHost = brand.Apex(cloud.Domain())
 
-	// The forge, by the same reasoning and from the ONE derivation of it. It is
+	// Hanzo Factory, by the same reasoning and from the ONE derivation of it. It is
 	// what makes an application's github.com RepoURL and a delivery's git.hanzo.ai
 	// clone URL the same repository while the migration runs (normRepo).
 	forgeHost = forge.Host(cloud.Domain())
@@ -223,7 +223,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	})
 	exposeJob()
 
-	// The same trigger from the FORGE reaches this builder through
+	// The same trigger from Hanzo Factory reaches this builder through
 	// apps/integrations' receiver (forge_webhook.go), like every other provider's
 	// delivery: in-process when co-resident, over the plane when not. Platform
 	// holds the builder and no receiver.

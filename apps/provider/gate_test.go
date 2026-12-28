@@ -46,7 +46,7 @@ func ranJob(name, conclusion string) forge.Job {
 	return j
 }
 
-// superseded is r as the forge marks it when a newer run cancelled its queued jobs.
+// superseded is r as Hanzo Factory marks it when a newer run cancelled its queued jobs.
 func superseded(r forge.Run) forge.Run {
 	r.SupersededBy = 99
 	return r
@@ -63,16 +63,16 @@ func TestJudge(t *testing.T) {
 		text  string
 		url   string
 	}{
-		"no run is pending, not success": {nil, nil, gatePending, "waiting for the forge to run this commit", ""},
-		"a queued job":                   {[]forge.Run{ran(7, 1, 1, "pull_request", "queued", "")}, [][]forge.Job{{job("review", "queued", "")}}, gatePending, "queued on the forge", gateRunA},
-		"a running job":                  {[]forge.Run{ran(7, 1, 1, "pull_request", "in_progress", "")}, [][]forge.Job{{job("review", "in_progress", "")}}, gatePending, "running on the forge", gateRunA},
-		"every job passed":               {[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success")}, [][]forge.Job{win}, gateSuccess, "passed on the forge", gateRunA},
+		"no run is pending, not success": {nil, nil, gatePending, "waiting for Hanzo Factory to run this commit", ""},
+		"a queued job":                   {[]forge.Run{ran(7, 1, 1, "pull_request", "queued", "")}, [][]forge.Job{{job("review", "queued", "")}}, gatePending, "queued on Hanzo Factory", gateRunA},
+		"a running job":                  {[]forge.Run{ran(7, 1, 1, "pull_request", "in_progress", "")}, [][]forge.Job{{job("review", "in_progress", "")}}, gatePending, "running on Hanzo Factory", gateRunA},
+		"every job passed":               {[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success")}, [][]forge.Job{win}, gateSuccess, "passed on Hanzo Factory", gateRunA},
 		"every job skipped is an error": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success")},
-			[][]forge.Job{{job("review", "completed", "skipped")}}, gateError, "the forge ran none of this change's jobs", gateRunA,
+			[][]forge.Job{{job("review", "completed", "skipped")}}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
 		},
 		"a skipped run is an error": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "skipped")}, [][]forge.Job{nil}, gateError, "the forge ran none of this change's jobs", gateRunA,
+			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "skipped")}, [][]forge.Job{nil}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
 		},
 		"a failed job names itself": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "failure")},
@@ -88,7 +88,7 @@ func TestJudge(t *testing.T) {
 		},
 		"a superseded run's cancel is no error": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on the forge", gateRunA,
+			[][]forge.Job{win, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
 		},
 		"a superseded run's job that ran and failed fails the commit": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
@@ -100,15 +100,15 @@ func TestJudge(t *testing.T) {
 		},
 		"a pass beside two later superseded runs, the older a re-run, is unproven": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 2, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gatePending, "superseded runs on the forge leave this commit unproven", gateRunA,
+			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gatePending, "superseded runs on Hanzo Factory leave this commit unproven", gateRunA,
 		},
 		"a pass beside two later superseded runs that never started is success": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on the forge", gateRunA,
+			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
 		},
 		"a later attempt is the one that speaks": {
 			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "failure"), ran(7, 1, 2, "pull_request", "completed", "success")},
-			[][]forge.Job{{job("gate", "completed", "failure")}, win}, gateSuccess, "passed on the forge (attempt 2)", gateRunA,
+			[][]forge.Job{{job("gate", "completed", "failure")}, win}, gateSuccess, "passed on Hanzo Factory (attempt 2)", gateRunA,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -120,18 +120,18 @@ func TestJudge(t *testing.T) {
 	}
 }
 
-// gateWorld is the forge and GitHub as stand-ins, and what each was asked.
+// gateWorld is Hanzo Factory and GitHub as stand-ins, and what each was asked.
 type gateWorld struct {
 	t       *testing.T
 	mu      sync.Mutex
 	runs    []map[string]any // the runs on gateHead
 	jobs    []map[string]any
 	jobs8   []map[string]any // the jobs of run 8
-	pulls   []map[string]any // the forge's open pull requests
+	pulls   []map[string]any // Hanzo Factory's open pull requests
 	github  []map[string]any // the pull requests GitHub lists for a head
 	mirror  bool
 	actions bool
-	branch  string // the sha the forge holds the branch at
+	branch  string // the sha Hanzo Factory holds the branch at
 
 	statuses []map[string]string
 	opened   []map[string]string
@@ -300,7 +300,7 @@ func pullOf(head string, repo string) map[string]any {
 	}
 }
 
-// forgePullOf is the forge's pull request of agent-fix into main, in a state.
+// forgePullOf is Hanzo Factory's pull request of agent-fix into main, in a state.
 func forgePullOf(number int, state string) map[string]any {
 	return map[string]any{
 		"number": number, "state": state, "html_url": "https://git.hanzo.ai/hanzo-inc/cloud/pulls/" + strconv.Itoa(number),
@@ -329,7 +329,7 @@ func jobOfRun(t *testing.T, action string, id int) []byte {
 }
 
 // A job of a pull request, of any action, writes what its commit's runs say to
-// GitHub, on the exact head the forge ran, linked to the run; a later delivery
+// GitHub, on the exact head Hanzo Factory ran, linked to the run; a later delivery
 // writes over it.
 func TestAJobOfAPullRequestWritesItsVerdictToTheHead(t *testing.T) {
 	w := newGateWorld(t)
@@ -344,7 +344,7 @@ func TestAJobOfAPullRequestWritesItsVerdictToTheHead(t *testing.T) {
 	w.wait(func() bool { return len(w.statuses) == 2 })
 	for _, got := range w.statuses {
 		if got["sha"] != gateHead || got["state"] != gateSuccess || got["context"] != gateContext ||
-			got["target_url"] != gateRunA || got["description"] != "passed on the forge" {
+			got["target_url"] != gateRunA || got["description"] != "passed on Hanzo Factory" {
 			t.Fatalf("status = %v", got)
 		}
 	}
@@ -384,7 +384,7 @@ func TestASupersededRunIsNotTheVerdict(t *testing.T) {
 		w.wait(func() bool { return len(w.statuses) == want })
 	}
 	deliver(1)
-	if s := w.statuses[0]; s["sha"] != gateHead || s["state"] != gateSuccess || s["description"] != "passed on the forge" || s["target_url"] != gateRunA {
+	if s := w.statuses[0]; s["sha"] != gateHead || s["state"] != gateSuccess || s["description"] != "passed on Hanzo Factory" || s["target_url"] != gateRunA {
 		t.Fatalf("status = %v, want run 7's success", s)
 	}
 
@@ -414,7 +414,7 @@ func TestASupersededRunIsNotTheVerdict(t *testing.T) {
 }
 
 // Only a pull request is judged here: a push's run writes nothing, and neither
-// does a namespace the forge table does not map.
+// does a namespace Hanzo Factory table does not map.
 func TestAPushRunWritesNoStatus(t *testing.T) {
 	w := newGateWorld(t)
 	w.runs[0]["event"] = "push"
@@ -438,9 +438,9 @@ func TestAPushRunWritesNoStatus(t *testing.T) {
 	}
 }
 
-// The forge is asked to hold a pull request only when it can run it: the branch
-// is on the forge at the head GitHub names, the repository runs workflows and is
-// not a mirror, and the forge does not hold it already. A fork is never run.
+// Hanzo Factory is asked to hold a pull request only when it can run it: the branch
+// is on Hanzo Factory at the head GitHub names, the repository runs workflows and is
+// not a mirror, and Hanzo Factory does not hold it already. A fork is never run.
 func TestTheForgeHoldsThePullRequestItWillRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		set    func(*gateWorld)
@@ -493,14 +493,14 @@ func TestTheForgeHoldsThePullRequestItWillRun(t *testing.T) {
 			if tc.fork && (w.asks("GET "+forge.API+"/repos/hanzo-inc/cloud/git/commits/agent-fix") != 0 ||
 				w.asks("GET "+forge.API+"/repos/hanzo-inc/cloud/pulls") != 0 ||
 				w.asks("POST "+forge.API+"/repos/hanzo-inc/cloud/pulls") != 0) {
-				t.Fatal("a fork's branch or proposal reached the forge")
+				t.Fatal("a fork's branch or proposal reached Hanzo Factory")
 			}
 		})
 	}
 }
 
-// A branch landing on the forge is the forge's word that GitHub's pull request
-// can now be held there: the forge opens it, and a branch with no pull request
+// A branch landing on Hanzo Factory is Hanzo Factory's word that GitHub's pull request
+// can now be held there: Hanzo Factory opens it, and a branch with no pull request
 // on GitHub opens nothing.
 func TestABranchLandingOpensTheForgesPullRequest(t *testing.T) {
 	w := newGateWorld(t)
@@ -512,13 +512,13 @@ func TestABranchLandingOpensTheForgesPullRequest(t *testing.T) {
 		})
 		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
 		rq.Header.Set("Content-Type", "application/json")
-		rq.Header.Set("X-Gitea-Event", "push")
+		rq.Header.Set("X-Git-Event", "push")
 		mac := hmac.New(sha256.New, []byte("s3cret"))
 		mac.Write(body)
 		rq.Header.Set("X-Git-Signature", hex.EncodeToString(mac.Sum(nil)))
 		resp, err := forgeApp(t, "s3cret").Test(rq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
-			t.Fatalf("forge push: %v", err)
+			t.Fatalf("Factory push: %v", err)
 		}
 		resp.Body.Close()
 	}
@@ -568,7 +568,7 @@ func TestAGitHubPullRequestEventIsJudgedOnTheForge(t *testing.T) {
 		event("closed", "zeekay", pullOf(gateHead, "hanzo-inc/cloud"))
 		w.wait(func() bool { return len(w.closed) == 1 })
 		if w.closed[0] != "9" {
-			t.Fatalf("closed %v, want the forge's #9", w.closed)
+			t.Fatalf("closed %v, want Hanzo Factory's #9", w.closed)
 		}
 
 		event("synchronize", "zeekay", pullOf(gateOld, "stranger/cloud"))
@@ -577,7 +577,7 @@ func TestAGitHubPullRequestEventIsJudgedOnTheForge(t *testing.T) {
 			t.Fatalf("a fork's head got %v", s)
 		}
 		if len(w.opened) != 1 {
-			t.Fatalf("a fork's pull request opened %v on the forge", w.opened)
+			t.Fatalf("a fork's pull request opened %v on Hanzo Factory", w.opened)
 		}
 	})
 }

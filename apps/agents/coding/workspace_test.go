@@ -2,7 +2,7 @@ package coding
 
 // workspace_test.go — a run for an org the estate's table does not name, end to
 // end: its workspace is made on the first run, the machine acts there with no
-// forge account looked for, and nothing the org is called reaches the estate.
+// Factory account looked for, and nothing the org is called reaches the estate.
 
 import (
 	"context"
@@ -26,7 +26,7 @@ func estate(org string) forge.Workspace {
 	return forge.Workspace{Owner: owner}
 }
 
-// sudoed is every forge request that acted as somebody, and every forge login
+// sudoed is every Factory request that acted as somebody, and every Factory login
 // that was looked up.
 func (w *world) sudoed() []string {
 	w.mu.Lock()
@@ -40,7 +40,7 @@ func (w *world) sudoed() []string {
 	return out
 }
 
-// addressed is every forge request whose path names the namespace owner.
+// addressed is every Factory request whose path names the namespace owner.
 func (w *world) addressed(owner string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -55,7 +55,7 @@ func (w *world) addressed(owner string) []string {
 	return out
 }
 
-// A NAMESPACE THE FORGE ALREADY HOLDS IS NEVER THE ORG'S: a stranger holding
+// A NAMESPACE HANZO FACTORY ALREADY HOLDS IS NEVER THE ORG'S: a stranger holding
 // `acme` moves acme's workspace to `acme-2`, and the stranger's namespace is not
 // written to.
 func TestATakenNamespaceIsNeverAdopted(t *testing.T) {
@@ -136,7 +136,7 @@ func TestTheEstateNeverAsksForAWorkspace(t *testing.T) {
 	}
 }
 
-// A STORE THAT ANSWERS WITH THE ESTATE IS REFUSED on this side, before the forge
+// A STORE THAT ANSWERS WITH THE ESTATE IS REFUSED on this side, before Hanzo Factory
 // hears anything: the answer crossed a process boundary, and a made workspace is
 // never a namespace a delivery would read as the estate's.
 func TestAWorkspaceNamingTheEstateIsRefused(t *testing.T) {
@@ -152,7 +152,7 @@ func TestAWorkspaceNamingTheEstateIsRefused(t *testing.T) {
 			t.Fatalf("a workspace of %+v was accepted", lie)
 		}
 		if len(w.sudo) != 0 {
-			t.Fatalf("%+v: the forge was asked %v", lie, w.sudo)
+			t.Fatalf("%+v: Hanzo Factory was asked %v", lie, w.sudo)
 		}
 	}
 }
@@ -168,7 +168,7 @@ func TestARoutedRunInAMadeWorkspaceGoesOnToItsMachine(t *testing.T) {
 	}
 }
 
-// A RUN ON GITHUB MAKES NO WORKSPACE: it names a repository the forge holds no
+// A RUN ON GITHUB MAKES NO WORKSPACE: it names a repository Hanzo Factory holds no
 // copy of.
 func TestARunOnGitHubMakesNoWorkspace(t *testing.T) {
 	w := newWorld(t)
@@ -231,7 +231,7 @@ func TestAuthorIsOnlyAProvedAddress(t *testing.T) {
 	}
 	answer.Verified = true
 
-	// Only a run on the forge in a workspace the platform made names its person:
+	// Only a run on Hanzo Factory in a workspace the platform made names its person:
 	// the estate's runs and GitHub's keep the agent as author, as they always had.
 	made := forge.Workspace{Owner: "acme", Made: true}
 	if got := authorIn(ctx, made, true); got != (Author{Name: "Zoe", Email: "zoe@acme.test"}) {
@@ -253,7 +253,7 @@ func TestAuthorIsOnlyAProvedAddress(t *testing.T) {
 }
 
 // A RUN IN A MADE WORKSPACE IS READ AS THE MACHINE, in that workspace only:
-// whoever the sessions app lets see the run reads its code with no forge
+// whoever the sessions app lets see the run reads its code with no Factory
 // account looked up, and a session naming any other namespace — the estate's,
 // or one its org does not hold — has nothing to read.
 func TestAMadeWorkspacesRunIsReadAsTheMachine(t *testing.T) {

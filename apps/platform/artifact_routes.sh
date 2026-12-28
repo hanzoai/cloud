@@ -1,5 +1,5 @@
-forge="${FORGE_URL:?no forge origin}"
-api="${FORGE_API:?no forge API}"
+forge="${FORGE_URL:?no factory origin}"
+api="${FORGE_API:?no factory API}"
 auth="X-Forge-Anonymous: 1"
 [ -n "${GIT_TOKEN:-}" ] && auth="Authorization: token $GIT_TOKEN"
 n=$GIT_CONFIG_COUNT

@@ -976,8 +976,8 @@
     "/v1/agent/coding/{session}/changes": {
       "get": {
         "operationId": "get_agent_coding_by_session_changes",
-        "summary": "Returns what a coding run changed, read from the forge it pushed its branch to: the commits on its branch that the base does not have, newest first; the net change of the branch against its base, one entry per file with that file's patch; and its pull request with the reviews it has had, or null while it has none.",
-        "description": "Returns what a coding run changed, read from the forge it pushed its branch\nto: the commits on its branch that the base does not have, newest first; the\nnet change of the branch against its base, one entry per file with that file's\npatch; and its pull request with the reviews it has had, or null while it has\nnone. `steers` lists the instructions said to the run while no pod held it, each\nqueued until the run took it and delivered after.\n\nA run whose branch is not on the forge yet — still working, or finished with\nnothing to change — answers with no commits, no files and no pull request.\nEvery read is made as the caller, so a repository they cannot open on the\nforge is not found here either, whoever can see the run.\n\nOne answer is bounded, and says where it was cut rather than failing: the\nnewest 250 commits (`moreCommits` when there are more), the change up to 8 MiB\nof diff or 3000 files (`moreFiles`, the last file marked truncated), and the\nfirst 50 reviews (`moreReviews`), each body up to 16 KiB and 256 KiB across\nthem (`truncated` on a cut one). A caller has at most two of these reads in\nflight and is answered 429 past that; two asking for the same change at once\nshare one read.",
+        "summary": "Returns what a coding run changed, read from Hanzo Factory it pushed its branch to: the commits on its branch that the base does not have, newest first; the net change of the branch against its base, one entry per file with that file's patch; and its pull request with the reviews it has had, or null while it has none.",
+        "description": "Returns what a coding run changed, read from Hanzo Factory it pushed its branch\nto: the commits on its branch that the base does not have, newest first; the\nnet change of the branch against its base, one entry per file with that file's\npatch; and its pull request with the reviews it has had, or null while it has\nnone. `steers` lists the instructions said to the run while no pod held it, each\nqueued until the run took it and delivered after.\n\nA run whose branch is not on Hanzo Factory yet — still working, or finished with\nnothing to change — answers with no commits, no files and no pull request.\nEvery read is made as the caller, so a repository they cannot open on the\nforge is not found here either, whoever can see the run.\n\nOne answer is bounded, and says where it was cut rather than failing: the\nnewest 250 commits (`moreCommits` when there are more), the change up to 8 MiB\nof diff or 3000 files (`moreFiles`, the last file marked truncated), and the\nfirst 50 reviews (`moreReviews`), each body up to 16 KiB and 256 KiB across\nthem (`truncated` on a cut one). A caller has at most two of these reads in\nflight and is answered 429 past that; two asking for the same change at once\nshare one read.",
         "tags": [
           "agent"
         ],
@@ -1119,7 +1119,7 @@
       "post": {
         "operationId": "post_agent_coding_by_session_merge",
         "summary": "Merges a coding run's pull request into the branch it proposes into, on the forge the run pushed to, and answers the pull request after.",
-        "description": "Merges a coding run's pull request into the branch it proposes into, on the\nforge the run pushed to, and answers the pull request after.\n\nThe caller must be able to read the run: its person, or an admin of its org.\nWhat lands is the run's branch at the commit the forge holds when this asks —\na push after that is refused, not merged unseen — and nothing is forced: a\npull request that conflicts, was closed, or that a rule on its base keeps\nfrom merging is 409 with the forge's reason. One already merged answers as\nit is. `requestId`, or the Idempotency-Key header, makes a retry the same\nrequest, answered as the first was; the same id with another request is 422.",
+        "description": "Merges a coding run's pull request into the branch it proposes into, on the\nforge the run pushed to, and answers the pull request after.\n\nThe caller must be able to read the run: its person, or an admin of its org.\nWhat lands is the run's branch at the commit Hanzo Factory holds when this asks —\na push after that is refused, not merged unseen — and nothing is forced: a\npull request that conflicts, was closed, or that a rule on its base keeps\nfrom merging is 409 with Hanzo Factory's reason. One already merged answers as\nit is. `requestId`, or the Idempotency-Key header, makes a retry the same\nrequest, answered as the first was; the same id with another request is 422.",
         "tags": [
           "agent"
         ],
@@ -1330,8 +1330,8 @@
     "/v1/agent/coding/{session}/tree": {
       "get": {
         "operationId": "get_agent_coding_by_session_tree",
-        "summary": "Lists one directory of a coding run's repository, one level down with directories first: at the run's own branch once the forge holds it, and at the branch it started from until then — `ref` says which.",
-        "description": "Lists one directory of a coding run's repository, one level down with\ndirectories first: at the run's own branch once the forge holds it, and at the\nbranch it started from until then — `ref` says which. Walk down a level at a\ntime; an empty path is the root.",
+        "summary": "Lists one directory of a coding run's repository, one level down with directories first: at the run's own branch once Hanzo Factory holds it, and at the branch it started from until then — `ref` says which.",
+        "description": "Lists one directory of a coding run's repository, one level down with\ndirectories first: at the run's own branch once Hanzo Factory holds it, and at the\nbranch it started from until then — `ref` says which. Walk down a level at a\ntime; an empty path is the root.",
         "tags": [
           "agent"
         ],
@@ -4407,10 +4407,10 @@
           },
           "pull": {
             "$ref": "#/components/schemas/agent.CodingPull",
-            "description": "Pull is the run's pull request, or null while it has none. The forge's own\nis read whole; one proposed somewhere else — a repository the forge only\nmirrors from GitHub — is the address and number the run recorded, with its\nstate, title and reviews empty."
+            "description": "Pull is the run's pull request, or null while it has none. Hanzo Factory's own\nis read whole; one proposed somewhere else — a repository Hanzo Factory only\nmirrors from GitHub — is the address and number the run recorded, with its\nstate, title and reviews empty."
           },
           "repo": {
-            "description": "Repo is the run's repository on the forge, owner/name.",
+            "description": "Repo is the run's repository on Hanzo Factory, owner/name.",
             "type": "string"
           },
           "steers": {
@@ -4571,7 +4571,7 @@
       "agent.CodingPull": {
         "properties": {
           "mergeable": {
-            "description": "Mergeable is the forge's verdict that the base takes the branch without\nconflict.",
+            "description": "Mergeable is Hanzo Factory's verdict that the base takes the branch without\nconflict.",
             "type": "boolean"
           },
           "moreReviews": {
@@ -4608,7 +4608,7 @@
       "agent.CodingPullIn": {
         "properties": {
           "assignees": {
-            "description": "Assignees are the GitHub logins it is assigned to. GitHub repositories only;\na forge repository ignores them.",
+            "description": "Assignees are the GitHub logins it is assigned to. GitHub repositories only;\nHanzo Factory repository ignores them.",
             "items": {
               "type": "string"
             },
@@ -4631,7 +4631,7 @@
             "type": "string"
           },
           "reviewers": {
-            "description": "Reviewers are the GitHub logins asked to review it. GitHub repositories\nonly; a forge repository ignores them.",
+            "description": "Reviewers are the GitHub logins asked to review it. GitHub repositories\nonly; Hanzo Factory repository ignores them.",
             "items": {
               "type": "string"
             },
@@ -4677,7 +4677,7 @@
             "type": "string"
           },
           "author": {
-            "description": "Author is the reviewer's forge login.",
+            "description": "Author is the reviewer's Factory login.",
             "type": "string"
           },
           "body": {
@@ -4706,7 +4706,7 @@
             "type": "string"
           },
           "assignees": {
-            "description": "Assignees are the GitHub logins the pull request Pull asks for is assigned\nto. GitHub repositories only; a forge repository ignores them.",
+            "description": "Assignees are the GitHub logins the pull request Pull asks for is assigned\nto. GitHub repositories only; Hanzo Factory repository ignores them.",
             "items": {
               "type": "string"
             },
@@ -4798,7 +4798,7 @@
             "type": "string"
           },
           "reviewers": {
-            "description": "Reviewers are the GitHub logins asked to review the pull request Pull asks\nfor. GitHub repositories only; a forge repository ignores them.",
+            "description": "Reviewers are the GitHub logins asked to review the pull request Pull asks\nfor. GitHub repositories only; Hanzo Factory repository ignores them.",
             "items": {
               "type": "string"
             },
@@ -4923,7 +4923,7 @@
             "type": "array"
           },
           "ref": {
-            "description": "Ref is the branch this was read at: the run's own once the forge holds it,\nits base until then.",
+            "description": "Ref is the branch this was read at: the run's own once Hanzo Factory holds it,\nits base until then.",
             "type": "string"
           }
         },
@@ -6912,7 +6912,7 @@
             "type": "boolean"
           },
           "repo": {
-            "description": "Repo is the code being worked on, up to 512 characters. A label the surface\nstates; nothing resolves it against the forge.",
+            "description": "Repo is the code being worked on, up to 512 characters. A label the surface\nstates; nothing resolves it against Hanzo Factory.",
             "type": "string"
           },
           "status": {
@@ -7081,7 +7081,7 @@
             "type": "string"
           },
           "branch": {
-            "description": "Branch is the ref the run must push its work to, and the ONLY one it is\npermitted to write: the forge's ref policy refuses anything else from this\nrun's credential. It is decided at dispatch and exists before the work does.",
+            "description": "Branch is the ref the run must push its work to, and the ONLY one it is\npermitted to write: Hanzo Factory's ref policy refuses anything else from this\nrun's credential. It is decided at dispatch and exists before the work does.",
             "type": "string"
           },
           "cloneUrl": {
@@ -7105,7 +7105,7 @@
             "type": "string"
           },
           "knownHosts": {
-            "description": "KnownHosts is the forge's host key, to check the connection DeployKey opens.",
+            "description": "KnownHosts is Hanzo Factory's host key, to check the connection DeployKey opens.",
             "type": "string"
           },
           "model": {

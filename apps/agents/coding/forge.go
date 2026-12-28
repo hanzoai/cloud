@@ -4,11 +4,11 @@ package coding
 //
 // Every git fact a run needs — where the repository is, the credential to push
 // to it, whether the branch landed, where the proposal can be read — is a fact
-// about THE FORGE (git.hanzo.ai), so it is asked of the forge directly rather
+// about HANZO FACTORY (git.hanzo.ai), so it is asked of Hanzo Factory directly rather
 // than relayed through another of our processes. That relay is what this
 // replaces: the same four questions used to cross the internal plane to an app
 // that held bare repositories on a disk, and answering them now costs one HTTPS
-// call from whichever process the run is in. A repository the forge only
+// call from whichever process the run is in. A repository Hanzo Factory only
 // mirrors is the exception: its facts belong to GitHub (github.go).
 //
 // It reads its credential the way apps/coding/key.go reads its own: from the
@@ -32,7 +32,7 @@ import (
 // live tracks the grants this process is holding right now, so a shutdown can
 // give them back instead of orphaning them.
 //
-// The forge expires nothing, so an in-flight run's key outlives the process that
+// Hanzo Factory expires nothing, so an in-flight run's key outlives the process that
 // minted it. A rolling deploy is therefore the ordinary way keys are abandoned —
 // not a rare crash — and this is the ordinary way they are not.
 var live struct {
@@ -41,12 +41,12 @@ var live struct {
 }
 
 // grant is a run's access to its repository's home for the life of the run: a
-// deploy key on the forge, or a token on GitHub when the forge holds a mirror
+// deploy key on Hanzo Factory, or a token on GitHub when Hanzo Factory holds a mirror
 // of a GitHub repository (github.go). Either way Remote, Key and Known are what
 // the sandbox is handed.
 type grant struct {
 	forge.Grant
-	hub *hub // nil when the forge is home
+	hub *hub // nil when Hanzo Factory is home
 }
 
 // String names what the grant reaches and never its secret. A log line takes
@@ -55,7 +55,7 @@ func (g *grant) String() string {
 	if g.hub != nil {
 		return g.hub.String()
 	}
-	return fmt.Sprintf("forge key %d on %s/%s", g.ID, g.Owner, g.Repo)
+	return fmt.Sprintf("Factory key %d on %s/%s", g.ID, g.Owner, g.Repo)
 }
 
 // hold records a grant for the duration of its run.
@@ -103,7 +103,7 @@ func Drain(ctx context.Context) int {
 }
 
 // Sweep withdraws run grants abandoned by an earlier process, across the whole
-// forge org this deployment works in. A GitHub token needs no sweep: GitHub
+// Factory org this deployment works in. A GitHub token needs no sweep: GitHub
 // expires it within the hour.
 //
 // Startup is the right moment because a restart is what produces them: the run
@@ -126,18 +126,18 @@ func Sweep(ctx context.Context, org string) (int, error) {
 	return c.Machine().SweepOrg(ctx, owner)
 }
 
-// Pinned reports whether the forge host key is configured rather than learned,
+// Pinned reports whether Hanzo Factory host key is configured rather than learned,
 // for a composition root to say once at startup.
 func Pinned() (bool, string) { return forge.Pinned() }
 
-// client is the process's forge client, UNSCOPED — the caller states who it acts
+// client is the process's Factory client, UNSCOPED — the caller states who it acts
 // as. An unreachable KMS or an empty credential is an error and never a client:
 // a run that proceeded without one would fail at the clone, minutes later, with
 // a sandbox already leased and a session already open.
 func forgeClient(ctx context.Context) (*forge.Client, error) {
 	c, err := forge.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
-		return nil, fmt.Errorf("coding: the forge is unreachable: %w", err)
+		return nil, fmt.Errorf("coding: Hanzo Factory is unreachable: %w", err)
 	}
 	// A key is withdrawn only for a run no pod is executing: this process's, and
 	// every other pod's.
@@ -148,10 +148,10 @@ func isLocalDev() bool {
 	return os.Getenv("CLOUD_LOCAL_DEV") == "1" || os.Getenv("LOCAL_DEV") == "1" || os.Getenv("DEV") == "1"
 }
 
-// resolveActor is the forge login this run acts as.
+// resolveActor is Hanzo Factory login this run acts as.
 //
 // The resolution itself is forge.Client.Caller — subject to confirmed address to
-// the login the forge agrees is theirs — and it lives there because the TODO
+// the login Hanzo Factory agrees is theirs — and it lives there because the TODO
 // asks the same question of the same forge. Two spellings of "who is this
 // person here" is one of them drifting, and the one that drifted would be a
 // privilege escalation: this path spent four passes closing exactly that.
@@ -187,12 +187,12 @@ func resolveActor(ctx context.Context) (string, error) {
 // THE ACTOR decides which repository, and it is the control that was missing.
 // This used to authorize with the machine client, whose identity is a site
 // administrator: forge.Writable then asked "may the site admin push here", which
-// is true of every repository on the forge, so any validated member of the org —
+// is true of every repository on Hanzo Factory, so any validated member of the org —
 // including one with read-only access — could name any repository in the
 // namespace and be handed a write key to it. Asking as the HUMAN makes the
 // forge's own ACL the answer.
 //
-// Sudo needs a forge LOGIN, so a run without one is refused rather than falling
+// Sudo needs a Factory LOGIN, so a run without one is refused rather than falling
 // back to the machine. That is the same refusal forge.Client.As makes and for
 // the same reason: the fallback IS the escalation.
 //
@@ -201,7 +201,7 @@ func resolveActor(ctx context.Context) (string, error) {
 // absent — which turned whatever name a model passed into a new, empty
 // repository that the run then cloned, edited and proposed against.
 //
-// Only the mint itself is the machine's: Forgejo gates deploy keys on
+// Only the mint itself is the machine's: Hanzo Factory gates deploy keys on
 // repo-ADMIN (routers/api/v1/api.go reqAdmin), which an engineer with push
 // rights does not have, so authorizing on the human there would mean only
 // repository admins could ever run an agent. The human's entitlement is
@@ -216,7 +216,7 @@ func resolveActor(ctx context.Context) (string, error) {
 // key, or a GitHub token with contents:read. The entitlement is the same — a
 // plan is for someone who could build — and only what is minted differs.
 //
-// IN A WORKSPACE THE PLATFORM MADE there is no forge login to act as, and none
+// IN A WORKSPACE THE PLATFORM MADE there is no Factory login to act as, and none
 // is looked for: the entitlement is the org's own — the workspace was found by
 // the run's validated org, which is the whole of who may reach it — so the
 // repository is read and the key minted by the machine.
@@ -244,12 +244,12 @@ func delegate(ctx context.Context, ws forge.Workspace, actor, repo, session stri
 		// endpoint it came in by, because the two endpoints fail for different
 		// reasons. The HTTP endpoint carries an authenticated caller; the Slack
 		// endpoint does not — it resolves a linked ACCOUNT SUBJECT from its own
-		// table and states only the org on the hop, so there is no forge login to
+		// table and states only the org on the hop, so there is no Factory login to
 		// drop privilege to. Minting on the machine's authority instead would hand
 		// a write key to a request whose human was never established, which is the
 		// hole this closes.
 		return nil, fmt.Errorf(
-			"coding: this run has no forge identity to act as, so its access to %s cannot be established", repo)
+			"coding: this run has no Factory identity to act as, so its access to %s cannot be established", repo)
 	}
 	// Writable, as the actor: the repository must be one they may push, and one
 	// that is there. A reader is refused before anything is minted anywhere.
@@ -273,7 +273,7 @@ func delegate(ctx context.Context, ws forge.Workspace, actor, repo, session stri
 	}
 	fg, err := as.Grant(ctx, owner, repo, session, !read)
 	if err != nil {
-		return nil, fmt.Errorf("coding: the forge would not delegate a push for %s/%s: %w", owner, repo, err)
+		return nil, fmt.Errorf("coding: Hanzo Factory would not delegate a push for %s/%s: %w", owner, repo, err)
 	}
 	g := &grant{Grant: fg}
 	hold(g)
@@ -283,13 +283,13 @@ func delegate(ctx context.Context, ws forge.Workspace, actor, repo, session stri
 // withdraw takes the run's push access back, so a grant's life is the RUN's life.
 //
 // Best-effort in the sense that a run which already finished must not fail
-// because the forge was slow to hear about it — but NOT best-effort in the sense
-// of optional: unlike the credential this replaces, nothing expires a forge key,
+// because Hanzo Factory was slow to hear about it — but NOT best-effort in the sense
+// of optional: unlike the credential this replaces, nothing expires Hanzo Factory key,
 // so a missed withdrawal leaves a live one. It is called on every exit including
 // a panic, and a failure is surfaced to the caller's log rather than dropped.
 //
 // A GitHub token is revoked the same way and for the same reason, though GitHub
-// would expire it within the hour. The run is then over, so the forge's copy is
+// would expire it within the hour. The run is then over, so Hanzo Factory's copy is
 // told to follow its home now; nothing waits on that (forge.Client.Sync).
 func withdraw(ctx context.Context, org string, g *grant) error {
 	if g == nil {
@@ -300,7 +300,7 @@ func withdraw(ctx context.Context, org string, g *grant) error {
 			return err
 		}
 		drop(g)
-		// A mirror follows its home now. A run on GitHub alone names no forge copy,
+		// A mirror follows its home now. A run on GitHub alone names no Factory copy,
 		// so there is nothing to tell.
 		if g.Owner != "" && g.Repo != "" {
 			if c, err := forgeClient(ctx); err == nil {
@@ -354,7 +354,7 @@ func remote(ctx context.Context, org, actor, repo string) string {
 	return "https://" + c.Host() + "/" + r.FullName + ".git"
 }
 
-// landed reports the commit a branch points at on the forge, in the namespace
+// landed reports the commit a branch points at on Hanzo Factory, in the namespace
 // owner, and whether the branch is there at all.
 //
 // It is the INTEGRITY gate: cloud trusts the ref IT can read, not the runner's
@@ -379,17 +379,17 @@ func landed(ctx context.Context, owner, repo, branch string) (string, bool) {
 // propose offers the run's branch for merging, in the org's workspace ws, and
 // answers where a person reads it.
 //
-// It is made AS THE HUMAN the run acts for, so the forge records who asked for
+// It is made AS THE HUMAN the run acts for, so Hanzo Factory records who asked for
 // the work rather than a shared bot. That became possible once every run had to
-// name a forge login it could act as: the same identity whose push right was
+// name Hanzo Factory login it could act as: the same identity whose push right was
 // established before a key was ever minted opens the proposal, and a machine
 // that proposed on their behalf would be a second, wider authority for an act
 // they can already perform.
 //
-// In a workspace the platform made nobody has a forge login, so the machine
+// In a workspace the platform made nobody has Hanzo Factory login, so the machine
 // opens it, and the proposal's body names the person (prBody). There every run
 // proposes into the repository's default branch, whatever branch it started
-// from: nobody there holds a forge account to land a stack of proposals one onto
+// from: nobody there holds Hanzo Factory account to land a stack of proposals one onto
 // another, so a follow-up's proposal carries its predecessors' commits and one
 // merge lands the work (Merge).
 func propose(ctx context.Context, ws forge.Workspace, actor, repo, base, head, title, body string) (string, error) {

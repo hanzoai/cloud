@@ -15,20 +15,20 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// git_provider.go is the FIRST sync provider: GitHub/GitLab ⇆ the FORGE
+// git_provider.go is the FIRST sync provider: GitHub/GitLab ⇆ Hanzo Factory
 // (git.hanzo.ai, where this estate's repositories live). It carries no git logic
 // of its own — Reconcile composes the git clients (cloud.InboundGitSync /
 // cloud.ImportGitRepo / cloud.EnsureGitMirror), which importer.go answers
-// against the forge. The forge is the ONE git store, and it is CANONICAL:
+// against Hanzo Factory. Hanzo Factory is the ONE git store, and it is CANONICAL:
 //
 //   - INBOUND (a source push): cloud.InboundGitSync advances the matching ref
-//     fast-forward only — a diverged forge ref is a Conflict, never overwritten
-//     (the split-brain guard, enforced by git itself, the forge preserved).
+//     fast-forward only — a diverged Factory ref is a Conflict, never overwritten
+//     (the split-brain guard, enforced by git itself, Hanzo Factory preserved).
 //   - RECONCILE (a manual run / initial sync): for a pulling direction,
-//     cloud.ImportGitRepo advances every ref of the upstream INTO the forge and,
+//     cloud.ImportGitRepo advances every ref of the upstream INTO Hanzo Factory and,
 //     when the sync also pushes, declares the outbound target and advances the
 //     same refs back out to it; for a push-only direction, cloud.EnsureGitMirror
-//     declares that target and pushOut advances the forge's refs to it, with
+//     declares that target and pushOut advances Hanzo Factory's refs to it, with
 //     nothing coming in.
 //
 // Nothing this provider drives is ever a force. Both directions are the same
@@ -55,7 +55,7 @@ func (gitProvider) Kind() string { return "git" }
 type act struct {
 	do      bool
 	inbound bool // a source push → fast-forward advance native; else a full reconcile
-	// outbound: a push that landed on the forge; send the ref it names out.
+	// outbound: a push that landed on Hanzo Factory; send the ref it names out.
 	outbound bool
 }
 
@@ -65,9 +65,9 @@ type act struct {
 // forge, when the direction sends, is an outbound advance of the ref it names;
 // anything else is a no-op.
 //
-// That third case is the only thing that carries a merge made on the forge out to
+// That third case is the only thing that carries a merge made on Hanzo Factory out to
 // the upstream of a two-way sync. Nothing else does: the engine used to leave it
-// to a lifecycle that a repository held by the forge never raises.
+// to a lifecycle that a repository held by Hanzo Factory never raises.
 //
 // An account sync acts on any event from a repository of its account, ref or
 // none: the event may name a repository it does not cover yet, which is the one
@@ -77,7 +77,7 @@ func resolve(sy Sync, ev Event) act {
 		return act{do: sy.Direction != dirOff}
 	}
 	if onForge(ev.Provider) && onForge(sy.Target.Provider) {
-		// A push landed on the forge itself: a merge, or somebody's own push to
+		// A push landed on Hanzo Factory itself: a merge, or somebody's own push to
 		// the canonical store. To a sync that sends, that is one ref to advance
 		// out, for the one repository it names; to a sync that only pulls, and
 		// to an account sync (whose repositories each hold a row of their own),
@@ -112,7 +112,7 @@ func (g gitProvider) Reconcile(ctx context.Context, sy Sync, ev Event) (bool, er
 	if err == nil || !forgeRefused(err) {
 		return changed, err
 	}
-	// The held forge credential was refused. It is re-minted on its own window,
+	// The held Factory credential was refused. It is re-minted on its own window,
 	// so until then every reconcile of the process would present the same token.
 	if s := mounted.Load(); s != nil {
 		invalidateForge(s)
@@ -137,8 +137,8 @@ func invalidateForge(s *cloud.Service[state]) {
 	s.State.forge.Invalidate()
 }
 
-// forgeRefused reports whether err is the forge refusing this process's machine
-// credential: its API answering 401, or git being refused at the forge's own
+// forgeRefused reports whether err is Hanzo Factory refusing this process's machine
+// credential: its API answering 401, or git being refused at Hanzo Factory's own
 // host, which git words as a prompt it may not make.
 func forgeRefused(err error) bool {
 	if errors.Is(err, forge.ErrCredentialRejected) {
@@ -164,7 +164,7 @@ func (gitProvider) reconcile(ctx context.Context, sy Sync, ev Event) (bool, erro
 	// where this row's account is written down.
 	account := accountOf(source)
 	if a.outbound {
-		// The forge moved ONE ref, and that ref is the whole of this reconcile:
+		// Hanzo Factory moved ONE ref, and that ref is the whole of this reconcile:
 		// declare the target (a no-op when it is declared) and advance that ref
 		// out, fast-forward only. Not the full reconcile a manual run does — an
 		// import that lands many refs raises one of these per ref, and each must
@@ -184,7 +184,7 @@ func (gitProvider) reconcile(ctx context.Context, sy Sync, ev Event) (bool, erro
 		return false, err
 	}
 	if a.inbound {
-		// Advance the pushed ref fast-forward only; a diverged forge ref is a
+		// Advance the pushed ref fast-forward only; a diverged Factory ref is a
 		// Conflict (preserved) and an up-to-date ref is a no-op — both "no change".
 		res, err := cloud.InboundGitSync(cloud.For(ctx, owner), cloud.GitInboundReq{
 			Org: owner, Project: account, Repo: native, Ref: ev.Ref,
@@ -223,7 +223,7 @@ func (gitProvider) reconcile(ctx context.Context, sy Sync, ev Event) (bool, erro
 			return false, fmt.Errorf("ensure mirror: %w", err)
 		}
 		// DECLARING A TARGET SENDS NOTHING TO IT. Push-only means nothing comes in,
-		// so advancing the forge's refs out IS this direction's whole reconcile —
+		// so advancing Hanzo Factory's refs out IS this direction's whole reconcile —
 		// without it a push-only sync recorded an intention and moved no bytes,
 		// which is what it did while the pushing lived on a lifecycle in an app
 		// that no longer receives one.
@@ -286,7 +286,7 @@ func gitToken(ctx context.Context, host, org, source, eventToken string, write b
 	return strings.TrimSpace(out.Token), nil
 }
 
-// onForge reports whether a provider word names the forge: the canonical store
+// onForge reports whether a provider word names Hanzo Factory: the canonical store
 // every git sync's target is, under either of the two names it has carried.
 func onForge(provider string) bool {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
@@ -356,7 +356,7 @@ func repoNameFromLocator(locator string) string {
 // fold is the canonical spelling of a name — an org, an account, a repository.
 //
 // ONE operation, because it is one question: two spellings that differ only in
-// case or in surrounding space name the same thing, upstream and on the forge
+// case or in surrounding space name the same thing, upstream and on Hanzo Factory
 // alike. Folding some of them and not others is what let ` Hanzo ` and `hanzo`
 // take different gates and different store files while addressing one namespace.
 func fold(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -383,7 +383,7 @@ func hostOf(raw string) string {
 // nests, and reading only its top said group/sub1/widgets and group/sub2/widgets
 // were both group's `widgets`: two repositories, one coordinate, the second
 // import walking into the first's refs and HEAD. Reading the whole namespace
-// makes them different values again, and a value the flat forge cannot spell is
+// makes them different values again, and a value the flat Factory cannot spell is
 // then refused by [newRepo] rather than truncated onto somebody else's
 // repository.
 //

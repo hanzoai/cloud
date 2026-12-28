@@ -9,7 +9,7 @@ import (
 	"hanzo.ai/cloud/sdk/principal"
 )
 
-// store_test.go covers the two tables the forge cannot hold — what an advance
+// store_test.go covers the two tables Hanzo Factory cannot hold — what an advance
 // did, and where a repository replicates to — and in particular what happens to
 // a file written before either of them knew about the ACCOUNT.
 
@@ -93,7 +93,7 @@ INSERT INTO mirror  VALUES ('acme','ai','github.com','https://github.com/hanzo-a
 	})
 }
 
-// TestOneRowPerDestination: an advance to the forge and an advance to a replica
+// TestOneRowPerDestination: an advance to Hanzo Factory and an advance to a replica
 // are different facts about the same ref, so neither can clear the other — and
 // the console's roll-up still folds them into the one word it renders.
 //
@@ -117,7 +117,7 @@ func TestOneRowPerDestination(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !states[r].Conflict {
-			t.Error("a clean advance INTO the forge cleared a replica's unresolved divergence")
+			t.Error("a clean advance INTO Hanzo Factory cleared a replica's unresolved divergence")
 		}
 		if states[r].At != 30 {
 			t.Errorf("last advance = %d, want 30", states[r].At)

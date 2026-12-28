@@ -1,7 +1,7 @@
 ---
 name: ci_runners
 version: "8.0.0"
-description: "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge.."
+description: "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Lux Factory.."
 ---
 
 # Lux · CI · runners
@@ -14,7 +14,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/ci/runners` — Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge.
+- `GET https://api.lux.network/v1/ci/runners` — Returns live runner inventory, labels, online/busy status, and capacity directly from Lux Factory.
 
 ## Parameters
 

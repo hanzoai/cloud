@@ -1699,7 +1699,7 @@ func sameHosts(a, b []string) bool {
 
 // reviewURL is where a human opens the pull request for a pushed branch. The
 // forge serves a compare view at this address; opening the PR from it is one
-// click. This API does not open it: doing that needs a forge API client, which
+// click. This API does not open it: doing that needs Hanzo Factory API client, which
 // this deployment does not have yet, and returning a URL that works is honest
 // where returning a pull-request id that does not would not be.
 func reviewURL(remote, branch string) string {

@@ -74,7 +74,7 @@ const (
 	noteCap = 8 << 10
 )
 
-// repoRE is a repository name as the forge and the coding run spell it
+// repoRE is a repository name as Hanzo Factory and the coding run spell it
 // (apps/coding RepoRE): a name in the org, never owner/name.
 var repoRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 

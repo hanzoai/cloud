@@ -553,7 +553,7 @@ func TestADisabledAuditTrailIsNoTrailAtAll(t *testing.T) {
 	}
 }
 
-// Transient upstream timeouts and network errors contacting the forge must
+// Transient upstream timeouts and network errors contacting Hanzo Factory must
 // answer 503 Service Unavailable rather than 400 Bad Request so clients know
 // to retry instead of treating their request as malformed.
 func TestCodingRefusalMapsUpstreamTimeoutsTo503(t *testing.T) {

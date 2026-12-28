@@ -14,7 +14,7 @@ import (
 // A push into this host's own git server fires the builder in-process, over the
 // plane — fireBranchBuild in push.go/smart_http.go, the same trigger every native
 // push takes. A repository whose canonical home is GitHub is delivered by the
-// Hanzo Platform GitHub App to /v1/provider/github/webhook. The forge does not
+// Hanzo Platform GitHub App to /v1/provider/github/webhook. Hanzo Factory does not
 // call us: it is our own server or a mirror of GitHub, and neither reports a push
 // over HTTP.
 //
@@ -72,7 +72,7 @@ func init() {
 		"GONE (410). Push-to-deploy is not triggered by an inbound webhook. A push into "+
 			"this host's own git server fires the builder in-process, and a repository whose "+
 			"canonical home is GitHub is delivered by the Hanzo Platform GitHub App to POST "+
-			"/v1/provider/github/webhook. The forge does not report a push over HTTP.\n\n"+
+			"/v1/provider/github/webhook. Hanzo Factory does not report a push over HTTP.\n\n"+
 			"Every delivery answers 410 whatever it carries — this endpoint reads no body "+
 			"and authenticates nothing.\n\n"+
 			"410 rather than 404, because the address was real and its meaning moved, which "+

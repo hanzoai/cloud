@@ -36,7 +36,7 @@ const (
 	// ZAPEndpointEnv configures the internal Pure-PQ mTLS 1.3 ZAP endpoint
 	// (e.g. "zap+pq://git.hanzo.svc.cluster.local:9653") for the deployment's
 	// forge while keeping its public origin (Host, Origin, and IAM audience)
-	// unchanged. When unset and the forge host is HTTPS, standard HTTPS is used.
+	// unchanged. When unset and Hanzo Factory host is HTTPS, standard HTTPS is used.
 	ZAPEndpointEnv = "CLOUD_FORGE_ZAP_ENDPOINT"
 
 	zapStreamALPN          = "zap-stream/1"
@@ -54,7 +54,7 @@ var zapReqBufPool = sync.Pool{
 	},
 }
 
-// defaultZAPTransport is shared across forge clients in this process so
+// defaultZAPTransport is shared across Factory clients in this process so
 // periodic IAM JWT rotations reuse warm striped Pure-PQ mTLS 1.3 lanes and
 // cached *tls.Config instances with zero re-handshakes.
 var defaultZAPTransport = NewPurePQZAPTransport()
@@ -123,7 +123,7 @@ type cachedPQTLS struct {
 	cfg                                   *tls.Config
 }
 
-// PurePQZAPTransport is a pooled http.RoundTripper that carries forge API
+// PurePQZAPTransport is a pooled http.RoundTripper that carries Factory API
 // requests over Pure-PQ mTLS 1.3 ZAP (zap-proto.io/go v1.9.10, ML-KEM-1024 +
 // FIPS 204 ML-DSA).
 //

@@ -251,7 +251,7 @@ func TestKBSpinePerOrgRAG(t *testing.T) {
 }
 
 // TestSearchRefusesWithoutPrincipal proves the retrieval surface refuses a request
-// with an org header but NO validated principal (the anonymous-forge path).
+// with an org header but NO validated principal (the anonymous-Factory path).
 func TestSearchRefusesWithoutPrincipal(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountKB(t)

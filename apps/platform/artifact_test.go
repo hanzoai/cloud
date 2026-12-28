@@ -66,13 +66,13 @@ func TestRunnerArtifact_LaunchesAndIndexes(t *testing.T) {
 //
 // It also pins the two things a host depends on: the publish layout is keyed by
 // the TAG (so a plugins.lock stanza for v1.801.533 names that release and not the
-// commit), and the forge — not the mirror — is an accepted git host, which
-// matters because the tag a release claims exists only on the forge and the
+// commit), and Hanzo Factory — not the mirror — is an accepted git host, which
+// matters because the tag a release claims exists only on Hanzo Factory and the
 // build Job clones with no credential.
 func TestRunnerArtifact_TheReleaseRecipeIsAccepted(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 
-		// THE FORGE MUST BE A TRUSTED BUILD SOURCE, AND IT IS NOT TRUSTED BY DEFAULT.
+		// HANZO FACTORY MUST BE A TRUSTED BUILD SOURCE, AND IT IS NOT TRUSTED BY DEFAULT.
 		// hostAllowed trusts `selfGitHost` — brand.Apex(deps.Domain), set at Mount —
 		// plus the four public providers. Measured: brand.Apex("") is "", CLOUD_DOMAIN
 		// is set NOWHERE in the cloud deployment, and neither GitHub mirror carries a
@@ -114,7 +114,7 @@ func TestRunnerArtifact_TheReleaseRecipeIsAccepted(t *testing.T) {
 // The other half, so the deployment requirement above is a fact and not a
 // comment: with no domain and no CLOUD_PLATFORM_GIT_HOSTS, the release recipe is
 // REFUSED. This is the production configuration as measured, and it is why the
-// `plugins` job carries the env var it does. The day the forge is trusted by
+// `plugins` job carries the env var it does. The day Hanzo Factory is trusted by
 // some other derivation, this test goes red and says so.
 func TestRunnerArtifact_ForgeIsRefusedUntilTheDeploymentTrustsIt(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -206,7 +206,7 @@ func TestArtifactJobSpec_ToolchainPerEntryAndCredentialOnlyInPublisher(t *testin
 		t.Error("prepare must carry the credential in the environment, not a .gitconfig")
 	}
 	// Both halves, one mechanism: the clone is authenticated AND module fetches
-	// are pointed at the forge.
+	// are pointed at Hanzo Factory.
 	for _, want := range []string{".extraheader", "insteadOf", "go mod download"} {
 		if !strings.Contains(prepareScript(estate), want) {
 			t.Errorf("prepare must do %q — it is the only credentialed step", want)
@@ -309,7 +309,7 @@ func TestRunnerArtifact_Rejects(t *testing.T) {
 	})
 }
 
-// An IAM org-admin publishes artifacts only for a forge owner its own org owns —
+// An IAM org-admin publishes artifacts only for Hanzo Factory owner its own org owns —
 // the artifact-lane twin of the registry-namespace binding (H1).
 func TestRunnerArtifact_IAMAdminBoundToItsOwnOwner(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -729,11 +729,11 @@ func TestRecipeEnv_OmitsWhatTheRecipeDidNotDeclare(t *testing.T) {
 	}
 }
 
-// A hanzoai module is fetched from the forge only when the forge holds its
+// A hanzoai module is fetched from Hanzo Factory only when Hanzo Factory holds its
 // repository and everything go.sum pins from it: each release tag (a module
 // below the root is released by `<dir>/vX`) and each commit a pseudo-version
 // names. Every other module comes from github.com. Routing the whole prefix to
-// the forge failed a build on the first module nobody had mirrored
+// Hanzo Factory failed a build on the first module nobody had mirrored
 // (github.com/hanzoai/agent), a mirror that lags a tag fails it the same way,
 // and so does a copy missing the commit a pseudo-version pins.
 func TestModuleRoutesSendOnlyWhatTheForgeHolds(t *testing.T) {
@@ -768,7 +768,7 @@ func TestModuleRoutesSendOnlyWhatTheForgeHolds(t *testing.T) {
 		repo("dbx")
 		repo("git")
 
-		// The forge API answers for the commits it holds: dbx's, and not git's.
+		// Hanzo Factory API answers for the commits it holds: dbx's, and not git's.
 		var asked []string
 		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			asked = append(asked, r.URL.Path)
@@ -827,7 +827,7 @@ done
 			"iam":     onGitHub("iam"),    // held, but the pinned tag has not reached the mirror
 			"sdk":     onGitHub("sdk"),    // v1.0.1 is not v1.0.10: a tag matches whole
 			"kit":     onForge("kit"),     // a module below the root is released by sub/v0.3.0
-			"dbx":     onForge("dbx"),     // held, and the forge has the pseudo-version's commit
+			"dbx":     onForge("dbx"),     // held, and Hanzo Factory has the pseudo-version's commit
 			"git":     onGitHub("git"),    // held, but the pseudo-version's commit is not in the copy
 			"vfs":     onGitHub("vfs"),    // never mirrored
 		} {
@@ -836,7 +836,7 @@ done
 			}
 		}
 		if !slices.Contains(asked, "/repos/hanzoai/git/git/commits/df2a572e7f53") {
-			t.Errorf("the pseudo-version's commit was never asked of the forge API: %v", asked)
+			t.Errorf("the pseudo-version's commit was never asked of Hanzo Factory API: %v", asked)
 		}
 		if strings.Contains(string(out), "luxfi") {
 			t.Errorf("a module outside github.com/hanzoai was routed:\n%s", out)

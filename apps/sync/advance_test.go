@@ -15,7 +15,7 @@ import (
 // advance_test.go is the proof that a canonical ref is never overwritten.
 //
 // It exercises [work.advance] DIRECTLY, against two REAL git hosts served by
-// git-http-backend (stand_test.go) — no app mounted, no store, no forge REST.
+// git-http-backend (stand_test.go) — no app mounted, no store, no Factory REST.
 // That is deliberate: the safety property belongs to the advance, so it is
 // proved where it lives, and it stays proved even if everything around it is
 // rearranged.
@@ -263,7 +263,7 @@ func TestTheCredentialTravelsByHeader(t *testing.T) {
 }
 
 // TestACredentialNeverRidesCleartext: a token is attached over https, and over
-// http only to loopback — the same exemption the forge client makes, for the
+// http only to loopback — the same exemption Hanzo Factory client makes, for the
 // same reason, and bounded to an address nobody else can reach.
 func TestACredentialNeverRidesCleartext(t *testing.T) {
 	cred := gitCred{User: "x-access-token", Token: "s3cret"}

@@ -25,7 +25,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// repoStub is a forge that answers the repository, deploy-key and pull-request
+// repoStub is Hanzo Factory that answers the repository, deploy-key and pull-request
 // routes, recording every request so a test can ask what actually travelled.
 type repoStub struct {
 	*httptest.Server
@@ -88,7 +88,7 @@ func newRepoStub(t *testing.T) *repoStub {
 		case strings.HasSuffix(r.URL.Path, "/branch_protections") && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(s.rules)
 		// A written rule is KEPT, so the read-back that follows a write sees what
-		// the forge would hold, and a second write of the same name is the 409 the
+		// Hanzo Factory would hold, and a second write of the same name is the 409 the
 		// forge answers for it.
 		case strings.HasSuffix(r.URL.Path, "/branch_protections") && r.Method == http.MethodPost:
 			var in map[string]any
@@ -274,13 +274,13 @@ func TestGrant_RegistersAWriteKeyForExactlyThatRepo(t *testing.T) {
 		t.Fatalf("the registered public key is not the private key's own:\n registered %q\n derived    %q", registered, want)
 	}
 
-	// It addresses ONE repository, at the address the FORGE gave, and it carries
+	// It addresses ONE repository, at the address Hanzo Factory gave, and it carries
 	// the pin the sandbox will verify the host against.
 	if g.Owner != "acme" || g.Repo != "api" {
 		t.Fatalf("the grant addresses %s/%s", g.Owner, g.Repo)
 	}
 	if g.Remote != stubSSH {
-		t.Fatalf("the remote was re-derived rather than taken from the forge: %q", g.Remote)
+		t.Fatalf("the remote was re-derived rather than taken from Hanzo Factory: %q", g.Remote)
 	}
 	if !strings.Contains(g.Known, "ssh-ed25519") {
 		t.Fatalf("the grant carries no host key to pin: %q", g.Known)
@@ -292,7 +292,7 @@ func TestGrant_RegistersAWriteKeyForExactlyThatRepo(t *testing.T) {
 }
 
 // A GRANT IS REFUSED WHEN THE ACTOR MAY NOT PUSH, and nothing is left behind on
-// the repository. The forge's own ACL decides, applied to the human.
+// the repository. Hanzo Factory's own ACL decides, applied to the human.
 func TestGrant_RefusedWhenTheActorCannotPush(t *testing.T) {
 	s := newRepoStub(t)
 	s.repo = &Repo{Name: "api", FullName: "acme/api", Perm: &Perm{Pull: true}} // read only
@@ -325,7 +325,7 @@ func TestGrant_RefusedOnAnArchivedRepo(t *testing.T) {
 
 // AN UNSCOPED CLIENT REFUSES. It is the whole point of As(): a call that forgot
 // to say who it acts for must not quietly become the machine, which can do
-// anything on this forge.
+// anything on Hanzo Factory.
 func TestGrant_UnscopedRefusesRatherThanActingAsTheMachine(t *testing.T) {
 	s := newRepoStub(t)
 	c := s.client(t)
@@ -335,11 +335,11 @@ func TestGrant_UnscopedRefusesRatherThanActingAsTheMachine(t *testing.T) {
 		t.Fatal("an unscoped client minted a credential on the machine's authority")
 	}
 	if len(s.sudos()) != 0 {
-		t.Fatal("an unscoped call reached the forge")
+		t.Fatal("an unscoped call reached Hanzo Factory")
 	}
 }
 
-// Machine() sends NO Sudo; As() sends the actor. The forge's ACL is applied to
+// Machine() sends NO Sudo; As() sends the actor. Hanzo Factory's ACL is applied to
 // whoever the header names, so getting this wrong is a permissions bug rather
 // than a cosmetic one.
 func TestMachineAndAsAreDistinguishableOnTheWire(t *testing.T) {
@@ -389,7 +389,7 @@ func TestRevoke_DeletesTheKeyAndToleratesAnAbsentOne(t *testing.T) {
 
 // THE SWEEP IS THE BACKSTOP A TTL USED TO BE, AND IT TAKES BACK ONLY WHAT NO RUN HOLDS.
 //
-// Nothing on the forge expires a key, so a process that died between minting and
+// Nothing on Hanzo Factory expires a key, so a process that died between minting and
 // withdrawing leaves a live push credential. Minting the NEXT grant takes back
 // the ones whose run no pod is executing — and touches neither the key of a run
 // that is working (however long it has worked: a run may work for hours), nor one
@@ -519,7 +519,7 @@ func TestTip_AbsentBranchIsAnAnswerAndAFailureIsNot(t *testing.T) {
 	}
 }
 
-// A slashed branch reaches the forge WHOLE. The route is a wildcard, so
+// A slashed branch reaches Hanzo Factory WHOLE. The route is a wildcard, so
 // escaping the separator would ask about a branch nobody has — and every agent
 // branch is slashed.
 func TestTip_SlashedBranchIsNotEscaped(t *testing.T) {
@@ -563,7 +563,7 @@ func TestEnsure_CreatesWhenAbsentAndRefusesWhenForbidden(t *testing.T) {
 	}
 }
 
-// Known LEARNS THE HOST KEY FROM THE FORGE ITSELF, over a handshake that is
+// Known LEARNS THE HOST KEY FROM HANZO FACTORY ITSELF, over a handshake that is
 // abandoned before authentication — so it needs no credential and the value it
 // returns is what an SSH client would have to accept.
 func TestKnown_LearnsTheHostKeyFromTheForge(t *testing.T) {
@@ -581,7 +581,7 @@ func TestKnown_LearnsTheHostKeyFromTheForge(t *testing.T) {
 	}
 	defer ln.Close()
 	// A server that offers its host key and then refuses every login, which is
-	// exactly what the forge does to anyone who is not pushing. It must declare
+	// exactly what Hanzo Factory does to anyone who is not pushing. It must declare
 	// SOME auth method or it aborts before the key exchange — and the host key is
 	// sent during the key exchange, which is what makes this a read of a public
 	// fact rather than a login.
@@ -631,12 +631,12 @@ func TestKnown_LearnsTheHostKeyFromTheForge(t *testing.T) {
 
 // ── the authorization the credential rests on ────────────────────────────────
 
-// AN IAM ORG IS NEVER A FORGE COORDINATE BY DEFAULT.
+// AN IAM ORG IS NEVER A FACTORY COORDINATE BY DEFAULT.
 //
 // This table used to fall back to the org's own name, which made the mapping a
 // no-op for every unmapped tenant: an IAM org named `hanzoai` addressed the
 // estate's own repositories, and apps/account reserves the BRAND names
-// (hanzo/lux/zoo/pars) rather than the forge namespaces — so the name was free
+// (hanzo/lux/zoo/pars) rather than Hanzo Factory namespaces — so the name was free
 // to take at signup. On the coding path that is a write key on hanzoai/cloud
 // handed to a pod running model output.
 func TestOwner_IsClosedSoAnUnmappedOrgIsRefused(t *testing.T) {
@@ -647,29 +647,29 @@ func TestOwner_IsClosedSoAnUnmappedOrgIsRefused(t *testing.T) {
 	if got, err := Owner("  HANZO "); err != nil || got != "hanzoai" {
 		t.Fatalf("Owner is not normalising: %q, %v", got, err)
 	}
-	// The forge namespaces themselves, an ordinary tenant, and the shapes an
+	// Hanzo Factory namespaces themselves, an ordinary tenant, and the shapes an
 	// attacker would reach for. NONE of them may resolve.
 	for _, org := range []string{"hanzoai", "luxfi", "zooai", "acme", "admin", "", "HANZOAI"} {
 		if got, err := Owner(org); err == nil {
-			t.Fatalf("Owner(%q) = %q with no error — an unmapped org became a forge namespace", org, got)
+			t.Fatalf("Owner(%q) = %q with no error — an unmapped org became Hanzo Factory namespace", org, got)
 		} else if !errors.Is(err, ErrNoOwner) {
 			t.Fatalf("Owner(%q) refused with %v, want ErrNoOwner", org, err)
 		}
 	}
-	// Every VALUE must be reachable only through its own key, so no forge
+	// Every VALUE must be reachable only through its own key, so no Factory
 	// namespace can be addressed by spelling it as an IAM org.
 	for iam, forgeOrg := range owners {
 		if _, err := Owner(forgeOrg); err == nil && forgeOrg != iam {
-			t.Fatalf("the forge namespace %q resolves as an IAM org name", forgeOrg)
+			t.Fatalf("Hanzo Factory namespace %q resolves as an IAM org name", forgeOrg)
 		}
 	}
 }
 
-// A FORGE NAMESPACE IS NEVER A TENANT BY DEFAULT — the same table, read the way
+// A FACTORY NAMESPACE IS NEVER A TENANT BY DEFAULT — the same table, read the way
 // an inbound DELIVERY reads it.
 //
 // A signed push names the namespace it landed in, and that name decides whose
-// applications rebuild and whose compute pays. A forge account is enough to
+// applications rebuild and whose compute pays. Hanzo Factory account is enough to
 // create a namespace, so were an unmapped one to resolve to the IAM org spelled
 // the same way, picking which tenant rebuilds would take a signup and a push.
 func TestOrg_IsClosedSoAnUnmappedNamespaceIsRefused(t *testing.T) {
@@ -750,7 +750,7 @@ func TestHost_IsTheSiblingOfTheDeploymentsOwnAPI(t *testing.T) {
 const stubSSH = "git@git.test:acme/api.git"
 
 // A REPOSITORY WITH NO RULES AT ALL IS PROTECTED IN PASSING, and the key is
-// minted only once the forge, asked again, says the branch refuses it.
+// minted only once Hanzo Factory, asked again, says the branch refuses it.
 //
 // This is the case that stopped every coding run in the estate: hanzoai/cloud
 // predates "born protected", carried no rule, and was refused a grant forever.
@@ -793,7 +793,7 @@ func TestGrant_ProtectsARepositoryThatHasNoRules(t *testing.T) {
 // ANY EXISTING RULE IS SOMEBODY'S POLICY, and it is refused rather than written
 // over — with the remedy named, and without a single rule written.
 //
-// A weak rule was a choice. A glob protects the branch in the forge's eyes, and
+// A weak rule was a choice. A glob protects the branch in Hanzo Factory's eyes, and
 // an exact rule added beside it would outrank it: a pull-request-only `**`
 // would quietly become a pushable `main` so that an agent could get in.
 func TestGrant_RefusedWhenARepositoryAlreadyHasAPolicy(t *testing.T) {
@@ -897,7 +897,7 @@ func TestEnsure_BornProtected(t *testing.T) {
 	if protectedWith == nil {
 		t.Fatal("a repository was created with no branch protection; a run's key could rewrite it")
 	}
-	// THE TEST IS THE FORGE'S OWN PREDICATE, not the shape of the rule.
+	// THE TEST IS HANZO FACTORY'S OWN PREDICATE, not the shape of the rule.
 	//
 	// It used to require enable_push:false, which is one way to refuse a key and
 	// not the only one — and the one that also refused the repository's owners.
@@ -974,7 +974,7 @@ func TestPin_RefusesAWildcardAndSaysWhenItDegrades(t *testing.T) {
 //
 // git permits '#' in a ref name, and a bare '#' in a URL is a FRAGMENT — never
 // sent to the server. Unescaped, a repository whose default branch is `main#x`
-// would have the forge answer for `main`, so a rule protecting `main` would read
+// would have Hanzo Factory answer for `main`, so a rule protecting `main` would read
 // as protecting `main#x` while that branch was wide open.
 func TestProtected_EscapesTheBranchIntoTheLookup(t *testing.T) {
 	var asked string
@@ -1004,7 +1004,7 @@ func TestProtected_EscapesTheBranchIntoTheLookup(t *testing.T) {
 	if got {
 		t.Fatal("a branch with no rule read as protected")
 	}
-	// The '#' must have REACHED the forge, escaped — not been swallowed as a
+	// The '#' must have REACHED Hanzo Factory, escaped — not been swallowed as a
 	// fragment, which would have asked about `main` and read its rule as this
 	// branch's.
 	if !strings.HasSuffix(asked, "/branch_protections/main%23x") {

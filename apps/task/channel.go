@@ -11,10 +11,10 @@ import (
 // settled reports that a status ENDS the work rather than positioning it.
 //
 // It is one function because the estate had the pair spelled inline in two
-// places — the forge PATCH closes the upstream issue on it (source.go) and the
+// places — Hanzo Factory PATCH closes the upstream issue on it (source.go) and the
 // GitHub mirror maps a closed issue onto it (github_sink.go) — and a third
 // reader deciding for itself is how a board's "open" count comes to disagree with
-// which issues the forge has closed.
+// which issues Hanzo Factory has closed.
 func settled(status string) bool { return status == "done" || status == "canceled" }
 
 // channelRef addresses one collaboration channel's work.

@@ -478,9 +478,9 @@ box's watch URL (the `desktop` class publishes noVNC on 6080).
 
 ---
 
-## 7. Deploy — universe, on the forge
+## 7. Deploy — universe, on Hanzo Factory
 
-CD reads `git.hanzo.ai/hanzo/universe`, not GitHub. Push to the forge-tracking
+CD reads `git.hanzo.ai/hanzo/universe`, not GitHub. Push to Hanzo Factory-tracking
 clone at `~/work/hanzo/universe-certmgr`. The two lineages are unrelated
 histories; do not try to reconcile them.
 
@@ -511,7 +511,7 @@ Each step is independently shippable and independently useful.
    tags. *This alone un-breaks hanzo.chat once §7's env var lands.*
 3. **cloud** — `apps/sandbox`: manifest row, box store, Kubernetes client,
    warm-pool claim, the proxy routes.
-4. **universe (forge)** — the values files in §7.
+4. **universe (Factory)** — the values files in §7.
 5. **cloud** — rebind `apps/coding`'s `Runner` from `bots.Stream` to
    `apps/sandbox`.
 6. **app** — rewrite `lib/agent/sandbox-fs.ts` against `/v1/sandbox/boxes/:id/fs/*`.

@@ -21,9 +21,9 @@ import (
 //
 // # The invariant, and where it is enforced
 //
-// The forge is CANONICAL. An inbound sync may only fast-forward it: if the
-// upstream's tip is not a descendant of what the forge already holds, the two
-// have diverged, and the answer is a CONFLICT with the forge untouched — never
+// Hanzo Factory is CANONICAL. An inbound sync may only fast-forward it: if the
+// upstream's tip is not a descendant of what Hanzo Factory already holds, the two
+// have diverged, and the answer is a CONFLICT with Hanzo Factory untouched — never
 // an overwrite. That rule cost nothing to state and everything to get wrong,
 // because getting it wrong is silent: a force-push that eats a colleague's
 // commits leaves a repository that looks fine.
@@ -33,12 +33,12 @@ import (
 // non-forcing push.
 //
 // It used to be enforced by `git fetch` INTO a local bare repo with a
-// non-forcing refspec. The store is the forge now, so the same enforcement moves
+// non-forcing refspec. The store is Hanzo Factory now, so the same enforcement moves
 // to the other end of the same protocol: `git push` with a non-forcing refspec.
 // git refuses, client-side, to SEND an update that is not a fast-forward
 // (remote.c set_ref_status_for_push: the destination must be a descendant, or
 // under refs/tags/ it must not exist at all, unless the refspec is forced), and
-// the forge's receive-pack refuses to APPLY one whose old value is not what we
+// Hanzo Factory's receive-pack refuses to APPLY one whose old value is not what we
 // said it was. Neither refusal is ours to reason around:
 //
 //   - there is no '+' anywhere in this file, and no --force, --mirror or
@@ -52,7 +52,7 @@ import (
 // Two reasons, and the second is the one that matters:
 //
 //   - the objects it brings are most of what the push would otherwise send, and
-//     they come from the forge (same cluster) rather than from the upstream
+//     they come from Hanzo Factory (same cluster) rather than from the upstream
 //     (the public internet);
 //   - git can only call an update "non-fast-forward" if it HOLDS the old object
 //     to compare against. Without it the same divergence is rejected as "fetch
@@ -63,7 +63,7 @@ import (
 //
 // Nothing here removes a ref from a REMOTE. A refspec that names a source ref
 // can only create or update, and no path pushes an empty source, so a branch
-// that disappears upstream simply stays on the forge. That is deliberate: this
+// that disappears upstream simply stays on Hanzo Factory. That is deliberate: this
 // client is not allowed to take anything away from the canonical store, and the
 // way to guarantee that is to have no code path that could.
 //
@@ -108,7 +108,7 @@ type outcome struct {
 // ok is FALSE when the advance learned nothing and there is nothing to write. A
 // ref the source no longer has is the case, and it is not the same as agreement:
 // an upstream that deletes a branch it had diverged on would otherwise clear the
-// conflict it never resolved — the console goes green while the forge still
+// conflict it never resolved — the console goes green while Hanzo Factory still
 // holds the split history. Silence about a ref nobody offered is the honest
 // record.
 func (o outcome) reason() (string, bool) {
@@ -180,15 +180,15 @@ const waitDelay = 5 * time.Second
 
 // work is the bare repository one (org, repo)'s objects pass through.
 //
-// It is a CACHE and never a store. It holds no truth — the forge does — serves
+// It is a CACHE and never a store. It holds no truth — Hanzo Factory does — serves
 // nobody, and can be deleted at any moment; the next advance rebuilds whatever
 // it needs. Its whole job is to make the next advance a DELTA.
 //
 // That is the difference between this and the object plane it replaces, and it
 // is the reason it is kept rather than made fresh per event. A scratch
 // repository created per webhook holds no objects, so every push would refetch
-// the branch's whole history from the forge and send the whole history back —
-// pack-objects on a repository-sized input, on the forge, once per event. Held,
+// the branch's whole history from Hanzo Factory and send the whole history back —
+// pack-objects on a repository-sized input, on Hanzo Factory, once per event. Held,
 // the two fetches and the push are all deltas.
 //
 // ONE CALLER AT A TIME per repository: [openTransit] hands it out through a
@@ -538,7 +538,7 @@ func (w *work) drop(ctx context.Context, ref string) error {
 // push sends the object at scratch ref `src` to `ref` on r.
 //
 // THE REFSPEC HAS NO LEADING '+', so git will not send an update that is not a
-// fast-forward, and the forge's receive-pack will not apply one whose old value
+// fast-forward, and Hanzo Factory's receive-pack will not apply one whose old value
 // has moved since we looked. Both refusals leave the destination exactly as it
 // was.
 //

@@ -12,8 +12,8 @@
   "skill_count": 2,
   "skills": [
     {
-      "description": "Read author author: Returns the caller's author-program dashboard: enrolment status, linked forge login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history..",
-      "digest": "sha256:6aa81466b766620d1a7b8f6ffba59ddfc7d94de295b7893ad5baff2119b657ae",
+      "description": "Read author author: Returns the caller's author-program dashboard: enrolment status, linked Factory login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history..",
+      "digest": "sha256:75b1a18d3f73c6ea7f1270fa8a0aea3fb57052fc1f9fae1f30f50e7a7f2be341",
       "name": "author_author",
       "service": "author",
       "type": "skill-md",

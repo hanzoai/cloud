@@ -9,16 +9,16 @@ package forge
 // authenticates no person: it is a keypair minted for a run, registered on that
 // repository as a WRITE DEPLOY KEY, and deleted when the run ends. The
 // containment is structural rather than a list of checks — a deploy key is
-// resolved by the forge against one repository row (models/asymkey), so it
+// resolved by Hanzo Factory against one repository row (models/asymkey), so it
 // addresses that repository and nothing else, and it opens no API surface at
 // all.
 //
 // # Why a deploy key and not a token
 //
-// Because this forge has nothing else that is repo-scoped, and the alternative
+// Because Hanzo Factory has nothing else that is repo-scoped, and the alternative
 // is not merely weaker, it is unbuildable:
 //
-//   - Forgejo's access-token scopes are CATEGORIES, not repositories
+//   - Hanzo Factory's access-token scopes are CATEGORIES, not repositories
 //     (models/auth/access_token_scope.go). `write:repository` grants write to
 //     every repository its user can reach, so a token handed to a sandbox is a
 //     token over the whole tenant's code.
@@ -29,21 +29,21 @@ package forge
 //
 // A deploy key needs neither. It is SSH-ONLY — the HTTP path resolves permission
 // from the authenticated USER and has no deploy-key branch (services/auth/basic.go)
-// — which is why a run's remote is the forge's ssh_url and not its clone_url.
+// — which is why a run's remote is Hanzo Factory's ssh_url and not its clone_url.
 //
 // # The two controls
 //
 // [Client.Grant] makes two independent checks, and neither is the other's
 // backstop:
 //
-//	the ACTOR must be able to push        read as the human, so the forge's own
+//	the ACTOR must be able to push        read as the human, so Hanzo Factory's own
 //	                                      ACL decides, not our intent
-//	the KEY is minted by the MACHINE      Forgejo requires repo-ADMIN to add a
+//	the KEY is minted by the MACHINE      Hanzo Factory requires repo-ADMIN to add a
 //	                                      deploy key (api.go reqAdmin), which an
 //	                                      ordinary engineer with push rights does
 //	                                      not have
 //
-// So the human's right to write is established by the forge, and the platform
+// So the human's right to write is established by Hanzo Factory, and the platform
 // then acts on it. Dropping either leaves a hole: without the first, any caller
 // who can name a repository gets a key to it; without the second, only repo
 // admins could ever run an agent.
@@ -51,7 +51,7 @@ package forge
 // # Lifetime
 //
 // The run withdraws it (apps/coding/start.go releases on every exit including a
-// panic), and the forge is where it lives in the meantime — so unlike a table in
+// panic), and Hanzo Factory is where it lives in the meantime — so unlike a table in
 // one process's memory, a grant survives a cloud restart and is still withdrawn.
 // The failure direction is the honest one: a withdrawal that does not happen
 // leaves a key that opens ONE repository and is visible in that repository's own
@@ -81,22 +81,22 @@ import (
 // never logged — see the scrubbing in apps/coding/sandboxrunner.go, which takes
 // it out of anything leaving the sandbox.
 type Grant struct {
-	// ID is the forge's deploy-key id — the handle [Client.Revoke] withdraws by.
+	// ID is Hanzo Factory's deploy-key id — the handle [Client.Revoke] withdraws by.
 	// It is not a credential and is safe to carry back and to log.
 	ID int64
 	// Owner and Repo are what this grant addresses, and the only thing it can.
 	Owner, Repo string
-	// Remote is the SSH remote a run clones and pushes. It comes from the FORGE's
+	// Remote is the SSH remote a run clones and pushes. It comes from Hanzo Factory's
 	// own ssh_url, so a non-default port or a rewritten host arrives correct
 	// rather than being re-derived here.
 	Remote string
 	// Key is the OpenSSH private key, PEM. NEVER logged, never persisted.
 	Key string
-	// Known is the forge's host key as a known_hosts line, learned by CLOUD (see
+	// Known is Hanzo Factory's host key as a known_hosts line, learned by CLOUD (see
 	// [Client.Known]). The sandbox pins to it, so an attacker on the sandbox's
 	// own path cannot present a substitute host.
 	Known string
-	// Made is when the forge recorded the key. It is set only by [Client.Grants]
+	// Made is when Hanzo Factory recorded the key. It is set only by [Client.Grants]
 	// — a grant just minted knows its own age — and it is what [Client.sweep]
 	// reads to tell a run that has not started from one that is gone.
 	Made time.Time
@@ -116,21 +116,21 @@ const grantTitle = "hanzo-run-"
 // Grant delegates push to ONE repository for the life of one run.
 //
 // The receiver must be scoped to the human the run acts for ([Client.As]): that
-// actor's own right to push is the first control, checked by the forge, and an
+// actor's own right to push is the first control, checked by Hanzo Factory, and an
 // unscoped client refuses here rather than minting on the machine's authority.
 //
 // The one exception is a namespace the platform made for an org ([Workspace]
-// with Made set), where nobody has a forge account to be scoped to. There the
+// with Made set), where nobody has Hanzo Factory account to be scoped to. There the
 // receiver is the machine, and the first control is the caller's own: the
 // org the record names must be the caller's validated org, which is how the
 // caller found this namespace at all ([Find]).
 //
 // name distinguishes this run's key from another's in the repository's key list.
-// It is not a secret and is shown in the forge UI, so it should be the session
+// It is not a secret and is shown in Hanzo Factory UI, so it should be the session
 // the run is for.
 //
 // write is whether the key may push. A key that may not (a plan run's) reads
-// the repository and nothing else: the forge refuses its push, so the default
+// the repository and nothing else: Hanzo Factory refuses its push, so the default
 // branch needs no rule against it and none is reconciled for it. The actor's
 // right to push is asked either way — a plan is for someone who could build.
 func (c *Client) Grant(ctx context.Context, owner, repo, name string, write bool) (Grant, error) {
@@ -145,7 +145,7 @@ func (c *Client) Grant(ctx context.Context, owner, repo, name string, write bool
 	}
 	// CONTROL ONE, and it runs first so that a caller who may not write learns
 	// nothing about the repository and leaves nothing behind on it. It is a
-	// SUDOED read, so the answer is the forge's ACL applied to the human — a
+	// SUDOED read, so the answer is Hanzo Factory's ACL applied to the human — a
 	// caller that reached here on the machine client would be asking whether a
 	// site administrator may push, which is true everywhere and is therefore no
 	// control at all.
@@ -158,7 +158,7 @@ func (c *Client) Grant(ctx context.Context, owner, repo, name string, write bool
 	// forge enforces, a run can rewrite main — and on a repository carrying
 	// Actions workflows on self-hosted runners, that is code execution rather
 	// than a bad commit. The orchestrator's single refspec does not substitute:
-	// the push is SSH straight to the forge, with none of our code in the path.
+	// the push is SSH straight to Hanzo Factory, with none of our code in the path.
 	//
 	// PROTECTED IN PASSING when there is nothing to override, REFUSED otherwise
 	// ([Client.Reconcile] draws the line).
@@ -190,7 +190,7 @@ func (c *Client) Grant(ctx context.Context, owner, repo, name string, write bool
 	if err != nil {
 		return Grant{}, err
 	}
-	// Take back what an earlier run did not. A key on the forge has no expiry —
+	// Take back what an earlier run did not. A key on Hanzo Factory has no expiry —
 	// which is what makes it survive a cloud restart and still be withdrawable —
 	// so the backstop the in-memory credential got from a TTL has to be an act
 	// instead. Doing it HERE means no timer goroutine has to exist for it to
@@ -199,7 +199,7 @@ func (c *Client) Grant(ctx context.Context, owner, repo, name string, write bool
 	// executing, and no other (see [Client.Live]).
 	c.sweep(ctx, owner, repo)
 
-	// CONTROL TWO. Machine, because Forgejo gates deploy keys on repo-ADMIN and
+	// CONTROL TWO. Machine, because Hanzo Factory gates deploy keys on repo-ADMIN and
 	// the human this run acts for is ordinarily a writer, not an admin. The
 	// authority to be here was established above.
 	var out struct {
@@ -273,7 +273,7 @@ func (c *Client) Grants(ctx context.Context, owner, repo string) ([]Grant, error
 		Title   string    `json:"title"`
 		Created time.Time `json:"created_at"`
 	}
-	// PAGED. The forge answers a bounded page (30 by default) and a repository
+	// PAGED. Hanzo Factory answers a bounded page (30 by default) and a repository
 	// that has accumulated abandoned keys is exactly the one with more than a
 	// page of them — so an unpaged read would stop seeing the keys precisely when
 	// there are enough to matter.
@@ -365,7 +365,7 @@ func (c *Client) abandoned(ctx context.Context, old []Grant, held *map[string]bo
 // sweep withdraws run grants on this repository that no run holds.
 //
 // Best-effort by construction: it is housekeeping in front of the act the caller
-// actually asked for, and a forge that will not answer this must not stop a run
+// actually asked for, and Hanzo Factory that will not answer this must not stop a run
 // from starting. A leftover key is visible in the repository's own settings and
 // will be swept by the next run on it.
 func (c *Client) sweep(ctx context.Context, owner, repo string) {
@@ -402,9 +402,9 @@ func keypair() (priv, pub string, err error) {
 
 // ── the host key ─────────────────────────────────────────────────────────────
 
-// hostKeys is what CLOUD has learned about a forge's SSH host key, per host.
+// hostKeys is what CLOUD has learned about Hanzo Factory's SSH host key, per host.
 //
-// Learned once and held for the life of the process: a host key is the forge's
+// Learned once and held for the life of the process: a host key is Hanzo Factory's
 // identity and does not rotate on a request's timescale, and re-learning it per
 // run would put a TCP handshake in front of every dispatch for no new fact.
 var hostKeys struct {
@@ -412,17 +412,17 @@ var hostKeys struct {
 	m map[string]string
 }
 
-// Known is the forge's SSH host key as a known_hosts line.
+// Known is Hanzo Factory's SSH host key as a known_hosts line.
 //
 // It is CONFIGURED where the deployment has recorded it ([HostKeyRef]), and
 // learned here otherwise — either way by cloud, and handed to the run.
 // A sandbox told to accept whatever key answers (StrictHostKeyChecking=no, or
 // accept-new) trusts its own network, and the sandbox's network is the one place
 // in this system that runs untrusted output. Pinning to what cloud saw means an
-// attacker has to be on CLOUD's path to the forge instead, which is the path
+// attacker has to be on CLOUD's path to Hanzo Factory instead, which is the path
 // already carrying the machine credential.
 //
-// It is a read of the forge's PUBLIC identity, so it needs no credential and
+// It is a read of Hanzo Factory's PUBLIC identity, so it needs no credential and
 // makes no authenticated call — the handshake is abandoned as soon as the key is
 // in hand.
 func (c *Client) Known(ctx context.Context, remote string) (string, error) {
@@ -432,11 +432,11 @@ func (c *Client) Known(ctx context.Context, remote string) (string, error) {
 	if k := strings.TrimSpace(c.known); k != "" {
 		return k, nil
 	}
-	// Scan the address the run will reach, which is the remote the forge
+	// Scan the address the run will reach, which is the remote Hanzo Factory
 	// advertised. The API host is a different fact: it can sit behind a proxy
 	// carrying no SSH, and reading a key off that host asks about the wrong
 	// machine. Measured 2026-09-16: the API host resolved to a CDN with :22
-	// closed, so every grant failed here while the forge's own endpoint answered.
+	// closed, so every grant failed here while Hanzo Factory's own endpoint answered.
 	host := dial(remote)
 	if host == "" {
 		host = c.host
@@ -467,7 +467,7 @@ func (c *Client) Known(ctx context.Context, remote string) (string, error) {
 	return line, nil
 }
 
-// dial is the host:port a git remote connects to, from either spelling the forge
+// dial is the host:port a git remote connects to, from either spelling Hanzo Factory
 // emits: scp-like (git@host:owner/repo.git) or a URL (ssh://git@host:2222/…).
 // Anything else answers "", so a caller with no remote falls back rather than
 // scanning a guess.

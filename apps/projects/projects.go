@@ -80,13 +80,13 @@ type state struct {
 	// see provisionSpace — a failure NEVER fails project creation. nil disables the
 	// side effect entirely (space is provisioned lazily on first real use).
 	ensureSpace func(ctx context.Context, org string) error
-	// forge resolves the deployment's forge client, through which a published
+	// forge resolves the deployment's Factory client, through which a published
 	// project's source is world-readable exactly when the project is
 	// (visibility.go). It reads the machine credential from KMS on first use and
 	// re-reads it as it rotates, so nothing here holds a secret.
 	forge *forge.Source
 	// queue runs one visibility reconcile at a time per project, so two writes
-	// cannot land on the forge out of order — see visibility.go.
+	// cannot land on Hanzo Factory out of order — see visibility.go.
 	queue *queue
 	// copies paces how many gallery templates each org copies into its workspace
 	// (workspace.go).
@@ -124,7 +124,7 @@ type projectsRepo struct {
 	// Branch is the ref a push has to touch for this project to rebuild. Pushes to
 	// any other branch are ignored.
 	Branch string `json:"branch,omitempty"`
-	// Provider is the forge the URL was recognised as — it decides which webhook
+	// Provider is Hanzo Factory the URL was recognised as — it decides which webhook
 	// and which credential reach the repository, and is DERIVED from the URL rather
 	// than chosen by the caller.
 	Provider string `json:"provider,omitempty"`
@@ -406,7 +406,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeCreate()
 	// A repository the caller's org linked becomes one of its projects (link_rpc.go).
 	exposeLink()
-	// Where the caller's org keeps its code on the forge, made on first need — a
+	// Where the caller's org keeps its code on Hanzo Factory, made on first need — a
 	// coding run asks before it works (workspace.go).
 	exposeWorkspace()
 	// A site a sandbox builds from its own repository: the deployment, the grant

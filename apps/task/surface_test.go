@@ -34,7 +34,7 @@ var taskSurface = []string{
 	"DELETE /v1/task/projects/:key",
 
 	// Find work across every project, and take it. These read the local store
-	// rather than the forge, which answers per repository.
+	// rather than Hanzo Factory, which answers per repository.
 	"GET /v1/task/issues",
 	"POST /v1/task/projects/:key/issues/:num/claim",
 }

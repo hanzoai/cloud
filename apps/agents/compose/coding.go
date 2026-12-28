@@ -123,7 +123,7 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 	// time): a person's request lands on any pod.
 	stopServing = coding.Serve(coord.Default(), routeLog)
 
-	// Boot stays read-only/stateless: abandoned forge run keys are swept on
+	// Boot stays read-only/stateless: abandoned Factory run keys are swept on
 	// next run or via scheduled hanzoai/tasks maintenance, never by every
 	// serving replica on boot.
 	cron.RegisterTask("coding-sweep", func(ctx context.Context, _ json.RawMessage) (string, error) {
@@ -146,11 +146,11 @@ var (
 	stopSweep   = func() {}
 )
 
-// forgeOrg is the tenant whose forge namespace this deployment's runs live in.
+// forgeOrg is the tenant whose Factory namespace this deployment's runs live in.
 //
 // It is the estate's own org rather than a per-tenant loop: forge.Owner is a
 // closed table with one entry, so this is the whole set, and a sweep that walked
-// every IAM org would be walking orgs that have no forge at all.
+// every IAM org would be walking orgs that have no Factory at all.
 const forgeOrg = "hanzo"
 
 // shutdownAgents hands off the runs in flight, then gives back every run credential this
@@ -286,11 +286,11 @@ func codingEndpoint(app *zip.App) {
 		zip.WithStatus(http.StatusAccepted),
 		zip.WithSummary("Start one autonomous coding run against a repo in the caller's org"))
 	g.Post("/coding/:session/steer", steerOwnCoding, zip.WithStatus(http.StatusAccepted))
-	// What a run did, read from the forge it pushed to: its change, and its files.
+	// What a run did, read from Hanzo Factory it pushed to: its change, and its files.
 	g.Get("/coding/:session/changes", codingChanges)
 	g.Get("/coding/:session/tree", codingTree)
 	g.Get("/coding/:session/blob", codingBlob)
-	// Merge what a run proposed into its base, on the forge it pushed to.
+	// Merge what a run proposed into its base, on Hanzo Factory it pushed to.
 	g.Post("/coding/:session/merge", codingMerge)
 	// Open the pull request for the branch a run pushed, with no agent run.
 	g.Post("/coding/:session/pull", codingPull)
@@ -491,14 +491,14 @@ func startCoding(ctx context.Context, in *client.CodingStartIn) (*client.CodingS
 	return started(acc), nil
 }
 
-// Returns what a coding run changed, read from the forge it pushed its branch
+// Returns what a coding run changed, read from Hanzo Factory it pushed its branch
 // to: the commits on its branch that the base does not have, newest first; the
 // net change of the branch against its base, one entry per file with that file's
 // patch; and its pull request with the reviews it has had, or null while it has
 // none. `steers` lists the instructions said to the run while no pod held it, each
 // queued until the run took it and delivered after.
 //
-// A run whose branch is not on the forge yet — still working, or finished with
+// A run whose branch is not on Hanzo Factory yet — still working, or finished with
 // nothing to change — answers with no commits, no files and no pull request.
 // Every read is made as the caller, so a repository they cannot open on the
 // forge is not found here either, whoever can see the run.
@@ -524,7 +524,7 @@ func codingChanges(ctx context.Context, in *client.CodingRunIn) (*client.CodingC
 }
 
 // Lists one directory of a coding run's repository, one level down with
-// directories first: at the run's own branch once the forge holds it, and at the
+// directories first: at the run's own branch once Hanzo Factory holds it, and at the
 // branch it started from until then — `ref` says which. Walk down a level at a
 // time; an empty path is the root.
 //
@@ -553,10 +553,10 @@ func codingBlob(ctx context.Context, in *client.CodingPathIn) (*client.CodingBlo
 // forge the run pushed to, and answers the pull request after.
 //
 // The caller must be able to read the run: its person, or an admin of its org.
-// What lands is the run's branch at the commit the forge holds when this asks —
+// What lands is the run's branch at the commit Hanzo Factory holds when this asks —
 // a push after that is refused, not merged unseen — and nothing is forced: a
 // pull request that conflicts, was closed, or that a rule on its base keeps
-// from merging is 409 with the forge's reason. One already merged answers as
+// from merging is 409 with Hanzo Factory's reason. One already merged answers as
 // it is. `requestId`, or the Idempotency-Key header, makes a retry the same
 // request, answered as the first was; the same id with another request is 422.
 //

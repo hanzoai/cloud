@@ -154,7 +154,7 @@ func (d Dispatcher) Run(ctx context.Context, req Req) Result {
 	// secret that cannot be read fails the run rather than starting its agent
 	// without a credential the codebase was set up to have.
 	//
-	// An environment is keyed by the forge's name for the codebase, so a run on a
+	// An environment is keyed by Hanzo Factory's name for the codebase, so a run on a
 	// repository GitHub alone holds — whose name is owner/name — carries none.
 	var prepared Prepared
 	if d.Environment != nil && RepoRE.MatchString(repo) {
@@ -470,8 +470,8 @@ type completion struct {
 	actor, agentRef           string
 	// forgeActor is the login the proposal is opened as. It is separate from
 	// actor, which is the attributed subject the session records — one is who the
-	// work is FOR, the other is who the forge acts AS, and they are only the same
-	// string when the caller's subject happens to be their forge login.
+	// work is FOR, the other is who Hanzo Factory acts AS, and they are only the same
+	// string when the caller's subject happens to be their Factory login.
 	forgeActor                 string
 	diffstat, logTail, subject string
 	issue                      string

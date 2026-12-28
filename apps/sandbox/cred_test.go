@@ -236,10 +236,10 @@ func TestTheTokenNeverAppearsInTheScript(t *testing.T) {
 	}
 }
 
-// The credential is offered to the FORGE and to nothing else. A bare
+// The credential is offered to Hanzo Factory and to nothing else. A bare
 // `credential.helper` would hand the owner's platform token to github.com — or to
 // whatever host a checkout inside the sandbox points at — on the first fetch.
-func TestTheGitCredentialIsScopedToTheForge(t *testing.T) {
+func TestTheGitCredentialIsScopedToHanzoFactory(t *testing.T) {
 	for brandID, host := range map[string]string{"hanzo": "git.hanzo.ai", "lux": "git.lux.network", "zoo": "git.zoo.ngo"} {
 		got := script(iam.Session{Token: "t"}, brandID)
 		want := "'credential.https://" + host + ".helper'"

@@ -20,7 +20,7 @@ import (
 
 // repos is a fake forge holding repositories and their one bit of visibility.
 //
-// deaf models the failure this method exists for: a forge that answers 200 to
+// deaf models the failure this method exists for: Hanzo Factory that answers 200 to
 // the PATCH and does not apply it. That is not a hypothetical — an unrecognised
 // field in an edit body is dropped rather than refused — and it is exactly the
 // shape of a silent false success.
@@ -30,7 +30,7 @@ type repos struct {
 	private map[string]bool // "owner/name" ⇒ closed
 	patched int
 	deaf    bool
-	// keeps is deaf for the OTHER retraction: a forge that answers a delete and
+	// keeps is deaf for the OTHER retraction: Hanzo Factory that answers a delete and
 	// keeps the repository. Same shape of silent false success, and the same
 	// answer — the verdict is a read, not a status code.
 	keeps bool
@@ -108,7 +108,7 @@ func (s *repos) client(t *testing.T) *Client {
 	return c.Machine()
 }
 
-// Opening and closing both land, and both are confirmed against the forge.
+// Opening and closing both land, and both are confirmed against Hanzo Factory.
 func TestSetPublic_OpensAndCloses(t *testing.T) {
 	s := newRepos(t)
 	s.add("hanzo-community/acme_board", true)
@@ -128,7 +128,7 @@ func TestSetPublic_OpensAndCloses(t *testing.T) {
 	}
 }
 
-// THE PROPERTY THIS METHOD EXISTS FOR: a forge that accepts the change and does
+// THE PROPERTY THIS METHOD EXISTS FOR: Hanzo Factory that accepts the change and does
 // not apply it must not read as success. A caller told "closed" for a repository
 // that is open has a leak it will never retry.
 func TestSetPublic_ADeafForgeIsAFailure(t *testing.T) {
@@ -138,7 +138,7 @@ func TestSetPublic_ADeafForgeIsAFailure(t *testing.T) {
 
 	err := s.client(t).SetPublic(t.Context(), "hanzo-community", "acme_secret", false)
 	if err == nil {
-		t.Fatal("closing a repository the forge did not close reported success")
+		t.Fatal("closing a repository Hanzo Factory did not close reported success")
 	}
 	if !strings.Contains(err.Error(), "did not change") {
 		t.Fatalf("err = %v, want it to say the change did not take", err)
@@ -213,7 +213,7 @@ func TestSetPublic_NoActorRefuses(t *testing.T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.patched != 0 {
-		t.Fatalf("%d writes reached the forge from an unscoped client", s.patched)
+		t.Fatalf("%d writes reached Hanzo Factory from an unscoped client", s.patched)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestSetPublic_RefusesNamesThatAreNotSegments(t *testing.T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.patched != 0 {
-		t.Fatalf("%d writes reached the forge for a refused name", s.patched)
+		t.Fatalf("%d writes reached Hanzo Factory for a refused name", s.patched)
 	}
 }
 
@@ -270,14 +270,14 @@ func TestDelete_RemovesItAndToleratesAnAbsentOne(t *testing.T) {
 	_, there := s.private["hanzo-community/acme_board"]
 	s.mu.Unlock()
 	if there {
-		t.Fatal("the repository is still on the forge after a delete")
+		t.Fatal("the repository is still on Hanzo Factory after a delete")
 	}
 	if err := c.Delete(t.Context(), "hanzo-community", "acme_board"); err != nil {
 		t.Fatalf("deleting what is already gone: %v", err)
 	}
 }
 
-// A forge that accepts the delete and keeps the repository is a FAILURE here.
+// Hanzo Factory that accepts the delete and keeps the repository is a FAILURE here.
 // Reported as success it would be a repository nobody's row speaks for any more,
 // left readable, with the one caller who could have noticed told it was done.
 func TestDelete_AForgeThatKeepsItIsAFailure(t *testing.T) {
@@ -288,7 +288,7 @@ func TestDelete_AForgeThatKeepsItIsAFailure(t *testing.T) {
 	s.mu.Unlock()
 
 	if err := s.client(t).Delete(t.Context(), "hanzo-community", "acme_board"); err == nil {
-		t.Fatal("a delete the forge did not apply was reported as success")
+		t.Fatal("a delete Hanzo Factory did not apply was reported as success")
 	}
 }
 

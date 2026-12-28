@@ -90,7 +90,7 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 }
 
 // Every runner Job is made by launch, under admission, whichever path asked for
-// it: a GitHub delivery, a redelivery, the reconcile or the forge's queue. A
+// it: a GitHub delivery, a redelivery, the reconcile or Hanzo Factory's queue. A
 // runner whose pod does not exist yet is charged to the quota, so deliveries
 // past what the quota holds are refused as capacity, make no Job, and leave no
 // Job whose pod the quota would refuse.

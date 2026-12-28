@@ -139,9 +139,9 @@ func hand(s *cloud.Service[state], org string, ev githubIssueEvent, room string)
 }
 
 // issueRepo is how a run names the repository a GitHub issue is on. The estate
-// reaches it through the forge, where it is mirrored under the bare name, as it
+// reaches it through Hanzo Factory, where it is mirrored under the bare name, as it
 // always has. Every other org names it by GitHub's own address: a bare
-// `owner/name` spelled like the org's workspace on the forge is the workspace's
+// `owner/name` spelled like the org's workspace on Hanzo Factory is the workspace's
 // (forge.GitHub), and the issue is on GitHub whatever the workspace holds.
 func issueRepo(org, full string) string {
 	if _, err := forge.Owner(org); err == nil {
@@ -227,7 +227,7 @@ func closes(text string) []int {
 	return out
 }
 
-// handleGitHubPullEvent has the forge judge a pull request that opened or moved
+// handleGitHubPullEvent has Hanzo Factory judge a pull request that opened or moved
 // (gate.go), and tells the threads of the issues it closes that it was opened or
 // merged. Answered at once and told off the delivery, for the reason follow is;
 // anything it does not act on is a benign 200.

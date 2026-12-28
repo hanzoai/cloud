@@ -151,7 +151,7 @@ func TestAnAccountLinksEachRepositoryAsAProject(t *testing.T) {
 	})
 }
 
-// UNLINKING LEAVES THE PROJECT, as it leaves the forge's copy; and a project
+// UNLINKING LEAVES THE PROJECT, as it leaves Hanzo Factory's copy; and a project
 // its org deleted is not made again while the link lives.
 func TestUnlinkLeavesTheProjectAndADeleteSticks(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {

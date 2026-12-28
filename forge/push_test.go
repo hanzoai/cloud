@@ -72,13 +72,13 @@ func (s *initStub) leavesActions(t *testing.T) {
 	}
 	for _, b := range s.bodies {
 		if _, ok := b["has_actions"]; ok {
-			t.Fatalf("body %v names has_actions; Init must leave the unit as the forge made it", b)
+			t.Fatalf("body %v names has_actions; Init must leave the unit as Hanzo Factory made it", b)
 		}
 	}
 }
 
-// An imported repository runs its workflows on the forge, so Init leaves the
-// Actions unit on: it creates the repository with the forge's default units and
+// An imported repository runs its workflows on Hanzo Factory, so Init leaves the
+// Actions unit on: it creates the repository with Hanzo Factory's default units and
 // sends no PATCH that turns the unit off.
 func TestInit_LeavesActionsOn(t *testing.T) {
 	s := newInitStub(t, false)

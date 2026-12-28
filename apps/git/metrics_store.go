@@ -29,7 +29,7 @@ import (
 //	                (ecosystem, name) and found by the repository's upstream,
 //	                lowercased. That is how a repo row learns its packages
 //	                (withPackages, metrics.go) without mapping an IAM org onto a
-//	                forge org.
+//	                Factory org.
 
 // metricsSubsystem is the store's name in the system namespace.
 const metricsSubsystem = "forge_metrics"

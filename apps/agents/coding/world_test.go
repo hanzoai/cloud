@@ -2,9 +2,9 @@ package coding
 
 // world_test.go — a run's admission, end to end.
 //
-// Every peer admission reaches is a real zip app on a real socket, and the forge
+// Every peer admission reaches is a real zip app on a real socket, and Hanzo Factory
 // is a real HTTP server the production client talks to, as in plane_test.go and
-// authz_test.go. What this forge adds is MEMORY: it knows which repositories
+// authz_test.go. What Hanzo Factory adds is MEMORY: it knows which repositories
 // exist, because whether a name is free is the question under test, and it
 // records which repositories it was asked to make and as whom.
 
@@ -30,11 +30,11 @@ import (
 type world struct {
 	mu       sync.Mutex
 	host     string
-	orgs     map[string]string           // forge namespace → visibility
-	repos    map[string]*wrepo           // "<owner>/<name>" on the forge
-	made     []string                    // "<owner>/<name> as <sudo>", each repository the forge was asked to create
+	orgs     map[string]string           // Factory namespace → visibility
+	repos    map[string]*wrepo           // "<owner>/<name>" on Hanzo Factory
+	made     []string                    // "<owner>/<name> as <sudo>", each repository Hanzo Factory was asked to create
 	keys     []string                    // "<owner>/<name>", each repository a run key was registered on
-	sudo     []string                    // "<method> <path> as <sudo>", every request the forge answered
+	sudo     []string                    // "<method> <path> as <sudo>", every request Hanzo Factory answered
 	projects map[string]client.ProjectIn // "<org>/<slug>" → what the project store was asked for
 	titles   []string                    // each session opened, by title
 	sessions int
@@ -197,7 +197,7 @@ func newWorld(t *testing.T, held ...string) *world {
 	return w
 }
 
-// forge answers as Forgejo does for the calls admission makes: an org or a
+// forge answers as Hanzo Factory does for the calls admission makes: an org or a
 // repository is there only once it has been made, a taken org name is 422, a run
 // key is minted on a repository that is there, and the default branch refuses
 // that key.
@@ -373,7 +373,7 @@ func (w *world) startIn(t *testing.T, org string, in client.CodingStartIn) (Acce
 	return acc, nil
 }
 
-// A PROMPT ALONE RUNS IN AN EMPTY WORKSPACE: nothing is made on the forge or in
+// A PROMPT ALONE RUNS IN AN EMPTY WORKSPACE: nothing is made on Hanzo Factory or in
 // the project store, no branch is named, and a follow-up starts from the same
 // input — no repository — in the same sandbox.
 func TestAPromptAloneRunsInAnEmptyWorkspace(t *testing.T) {

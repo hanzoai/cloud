@@ -48,17 +48,17 @@ Tests: `go test ./apps/deploy`, and on Postgres `scripts/postgres.sh go test -ra
 
 - `GET /v1/ci/runs/{owner}/{repo}?ref=` (`apps/ci/ref.go`): the ref (branch, tag, sha;
   empty = default branch) is resolved to a commit, then every Actions run on that commit
-  is read live from the forge (`forge.Client.Runs`, `Jobs`, in `forge/actions.go`) with
+  is read live from Hanzo Factory (`forge.Client.Runs`, `Jobs`, in `forge/actions.go`) with
   jobs and steps. Forge tags are not on GitHub, so this is the only place a tag's CI is
   visible. The answer's `state` is the one word for "is this ref green?": `failed` when
   any job or run in the latest attempt of any workflow (grouped by workflow and ref;
   highest run number, then attempt, wins) has a conclusion other than success or skipped;
   else `running` for any `in_progress`, else `queued` for any `queued`/`waiting`, else
   `passed`; `none` when nothing ran. A completed run with no conclusion is `failed`:
-  green has to be proven. Each job carries `runner`, the forge's `runner_name`, empty
+  green has to be proven. Each job carries `runner`, Hanzo Factory's `runner_name`, empty
   until a runner takes it. Scope is `forge.Org(owner)` == the caller's org (SuperAdmin
-  reads any), refused 403 before the forge is asked; the read is the machine client, so the gate is the closed
-  namespace table, not the forge ACL. `/v1/ci/runs` itself is still the hanzo.ai/ci board
+  reads any), refused 403 before Hanzo Factory is asked; the read is the machine client, so the gate is the closed
+  namespace table, not Hanzo Factory ACL. `/v1/ci/runs` itself is still the hanzo.ai/ci board
   snapshot (no jobs, no ref filter).
 
 ## A rollback is a sync to an earlier revision (#432)

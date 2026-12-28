@@ -937,13 +937,13 @@ interface agent {
     # else base64, and a file past the 1 MiB view cap marked truncated with no
     # content.
     get_agent_coding_by_session_blob(req: CodingPathIn) returns (rep: CodingBlob)
-    # Returns what a coding run changed, read from the forge it pushed its branch
+    # Returns what a coding run changed, read from Hanzo Factory it pushed its branch
     # to: the commits on its branch that the base does not have, newest first; the
     # net change of the branch against its base, one entry per file with that file's
     # patch; and its pull request with the reviews it has had, or null while it has
     # none. `steers` lists the instructions said to the run while no pod held it, each
     # queued until the run took it and delivered after.
-    # A run whose branch is not on the forge yet — still working, or finished with
+    # A run whose branch is not on Hanzo Factory yet — still working, or finished with
     # nothing to change — answers with no commits, no files and no pull request.
     # Every read is made as the caller, so a repository they cannot open on the
     # forge is not found here either, whoever can see the run.
@@ -956,7 +956,7 @@ interface agent {
     # share one read.
     get_agent_coding_by_session_changes(req: CodingRunIn) returns (rep: CodingChanges)
     # Lists one directory of a coding run's repository, one level down with
-    # directories first: at the run's own branch once the forge holds it, and at the
+    # directories first: at the run's own branch once Hanzo Factory holds it, and at the
     # branch it started from until then — `ref` says which. Walk down a level at a
     # time; an empty path is the root.
     get_agent_coding_by_session_tree(req: CodingPathIn) returns (rep: CodingTree)
@@ -1147,10 +1147,10 @@ interface agent {
     # Merges a coding run's pull request into the branch it proposes into, on the
     # forge the run pushed to, and answers the pull request after.
     # The caller must be able to read the run: its person, or an admin of its org.
-    # What lands is the run's branch at the commit the forge holds when this asks —
+    # What lands is the run's branch at the commit Hanzo Factory holds when this asks —
     # a push after that is refused, not merged unseen — and nothing is forced: a
     # pull request that conflicts, was closed, or that a rule on its base keeps
-    # from merging is 409 with the forge's reason. One already merged answers as
+    # from merging is 409 with Hanzo Factory's reason. One already merged answers as
     # it is. `requestId`, or the Idempotency-Key header, makes a retry the same
     # request, answered as the first was; the same id with another request is 422.
     post_agent_coding_by_session_merge(req: CodingMergeIn) returns (rep: CodingMerged)

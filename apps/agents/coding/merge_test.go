@@ -30,9 +30,9 @@ type pullForge struct {
 	sudo      string
 	state     string // open, closed or merged
 	mergeable bool
-	refuse    bool // the forge refuses the merge itself: a rule on the base
+	refuse    bool // Hanzo Factory refuses the merge itself: a rule on the base
 	tip       string
-	merges    []map[string]any // each merge the forge was asked for
+	merges    []map[string]any // each merge Hanzo Factory was asked for
 	as        []string         // the Sudo of every request
 }
 
@@ -90,7 +90,7 @@ func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// servesPull stands the forge up with the run on it, as the sessions app lets
+// servesPull stands Hanzo Factory up with the run on it, as the sessions app lets
 // the caller see it.
 func servesPull(t *testing.T, org, owner, sudo string) (*pullForge, map[string]agents.Session) {
 	t.Helper()
@@ -111,7 +111,7 @@ func servesPull(t *testing.T, org, owner, sudo string) (*pullForge, map[string]a
 	return f, sessions
 }
 
-// merges is what the forge was asked to merge.
+// merges is what Hanzo Factory was asked to merge.
 func (f *pullForge) asked() []map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -132,7 +132,7 @@ func TestMerge_InTheEstateIsThePersons(t *testing.T) {
 	}
 	asked := f.asked()
 	if len(asked) != 1 || asked[0]["path"] != "/repos/hanzoai/site/pulls/7/merge" {
-		t.Fatalf("the forge was asked %v", asked)
+		t.Fatalf("Hanzo Factory was asked %v", asked)
 	}
 	body := asked[0]["body"].(map[string]any)
 	if body["Do"] != "merge" || body["head_commit_id"] != runTip || body["force_merge"] != nil {
@@ -168,11 +168,11 @@ func TestMerge_InAMadeWorkspaceIsTheMachines(t *testing.T) {
 		t.Fatalf("Merge = %+v, %v", got, err)
 	}
 	if asked := f.asked(); len(asked) != 1 || asked[0]["path"] != "/repos/acme/site/pulls/7/merge" {
-		t.Fatalf("the forge was asked %v", asked)
+		t.Fatalf("Hanzo Factory was asked %v", asked)
 	}
 }
 
-// A MERGED PULL REQUEST ANSWERS AS IT IS, and nothing is asked of the forge.
+// A MERGED PULL REQUEST ANSWERS AS IT IS, and nothing is asked of Hanzo Factory.
 func TestMerge_AMergedPullRequestAnswersAsItIs(t *testing.T) {
 	f, _ := servesPull(t, "hanzo", "hanzoai", "zoe")
 	f.state = "merged"
@@ -183,8 +183,8 @@ func TestMerge_AMergedPullRequestAnswersAsItIs(t *testing.T) {
 }
 
 // NOTHING IS FORCED: a conflict and a closed pull request are 409 before the
-// forge is asked, and a merge the forge refuses — a rule on the base, or a
-// branch that moved after it was read — is 409 with the forge's reason.
+// forge is asked, and a merge Hanzo Factory refuses — a rule on the base, or a
+// branch that moved after it was read — is 409 with Hanzo Factory's reason.
 func TestMerge_IsNeverForced(t *testing.T) {
 	f, _ := servesPull(t, "hanzo", "hanzoai", "zoe")
 	f.mergeable = false
@@ -196,7 +196,7 @@ func TestMerge_IsNeverForced(t *testing.T) {
 		t.Fatalf("a closed pull request answered %v", err)
 	}
 	if len(f.asked()) != 0 {
-		t.Fatalf("the forge was asked to merge %v", f.asked())
+		t.Fatalf("Hanzo Factory was asked to merge %v", f.asked())
 	}
 	f.state, f.refuse = "open", true
 	if _, err := Merge(asCaller("sub-zoe"), &client.CodingMergeIn{Session: runSession}); status(err) != http.StatusConflict || f.state != "open" {
@@ -228,7 +228,7 @@ func (m *movingForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // ONLY THE RUN'S OWN PULL REQUEST IS MERGED: a session naming a fork's pull
 // request from a branch of the run's name has nothing to merge, and a run the
-// caller cannot see is not found — before the forge is asked to merge anything.
+// caller cannot see is not found — before Hanzo Factory is asked to merge anything.
 func TestMerge_OnlyTheRunsOwnPullRequest(t *testing.T) {
 	f, sessions := servesPull(t, "hanzo", "hanzoai", "zoe")
 	x := sessions[runSession]
@@ -241,7 +241,7 @@ func TestMerge_OnlyTheRunsOwnPullRequest(t *testing.T) {
 		t.Fatalf("another's run answered %v", err)
 	}
 	if len(f.asked()) != 0 {
-		t.Fatalf("the forge was asked to merge %v", f.asked())
+		t.Fatalf("Hanzo Factory was asked to merge %v", f.asked())
 	}
 }
 

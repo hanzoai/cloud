@@ -20,7 +20,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `repo` | query | no | string | Repo is the forge repository the service is built from, owner/name. Empty reads it off the image the service runs. |
+| `repo` | query | no | string | Repo is Lux Factory repository the service is built from, owner/name. Empty reads it off the image the service runs. |
 | `service` | query | no | string | Service is the service, by the name live lists it under, such as hanzo-cloud. |
 | `versions` | query | no | integer | Versions is how many of the newest claimed versions to read; 0 is 3, and 10 is the ceiling. The pinned and the live version are read as well. |
 

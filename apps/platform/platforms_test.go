@@ -3,9 +3,9 @@ package platform
 // The architectures a build publishes.
 //
 // These exist because ghcr.io/hanzoai/sql:18 and ghcr.io/hanzoai/git:1.26.50 are
-// single-architecture amd64 manifests, so the forge's database and the forge
+// single-architecture amd64 manifests, so Hanzo Factory's database and Hanzo Factory
 // itself cannot be scheduled on the arm64 node at all — one machine carries the
-// database, the forge and every build while the other sits idle, and nothing in
+// database, Hanzo Factory and every build while the other sits idle, and nothing in
 // either image says why.
 
 import (

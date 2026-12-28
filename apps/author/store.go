@@ -317,7 +317,7 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // ── repo url canonicalization ──────────────────────────────────────────────────
 
-// forgeHosts are the code-forge hosts an author repo can live on: GitHub and GitLab.
+// forgeHosts are the code-Factory hosts an author repo can live on: GitHub and GitLab.
 // A bare "owner/name" (no host) defaults to the first (github.com).
 var forgeHosts = []string{"github.com", "gitlab.com"}
 
@@ -325,7 +325,7 @@ var forgeHosts = []string{"github.com", "gitlab.com"}
 // reports whether it names a whole OWNER (an org/group) or a specific REPO:
 //
 //	repo:  "<host>/owner/name"   isOrg=false
-//	org:   "<host>/owner"        isOrg=true   (an explicit forge host is REQUIRED)
+//	org:   "<host>/owner"        isOrg=true   (an explicit Factory host is REQUIRED)
 //
 // Lowercased, no scheme, no .git, no trailing slash, no query/fragment, host ∈
 // forgeHosts. A bare "owner/name" (no host) still defaults to github.com as a REPO

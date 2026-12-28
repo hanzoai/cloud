@@ -146,8 +146,8 @@ var allowedTokenPrimitives = map[string]string{
 	"idv/webhook.go": "provider webhook verification — HMAC-SHA256 over the raw body under the " +
 		"provider's signing secret (sha256= scheme). Verifies THEIR signature; grants nothing here.",
 	"apps/provider/signed.go": "webhook verification, for every provider that signs a delivery " +
-		"the same way — GitHub's X-Hub-Signature-256, Linear-Signature, and the forge's X-Git- and " +
-		"X-Gitea- spellings all being hex(HMAC_SHA256(secret, raw body)). One constant-time verifier " +
+		"the same way — GitHub's X-Hub-Signature-256, Linear-Signature, and Hanzo Factory's " +
+		"X-Git-Signature all being hex(HMAC_SHA256(secret, raw body)). One constant-time verifier " +
 		"where there were three; each receiver now hands over the headers it reads and nothing else " +
 		"about the wire. It verifies THEIR signature and mints nothing: a delivery names a repository, " +
 		"an issue or a ref, and no Hanzo surface accepts anything this file produces.",
@@ -178,7 +178,7 @@ var allowedTokenPrimitives = map[string]string{
 	"sdk/voided.go":        "the identity boundary — refuses a token its account voided, as an expired one; mints nothing.",
 	"apps/auto/inbox_http.go": "approval receipt seal — HMAC-SHA256 over the hash of one consumed approval (org, " +
 		"approval, scope, who, when, HIP-1452). It proves a receipt was not edited and grants nothing.",
-	"apps/ci/events.go": "forge webhook verification — HMAC-SHA256 over the raw body under the webhook's KMS " +
+	"apps/ci/events.go": "Factory webhook verification — HMAC-SHA256 over the raw body under the webhook's KMS " +
 		"secret, constant-time checked. It verifies THEIR signature and mints nothing.",
 	"apps/provider/gateways.go": "Amazon Bedrock request signing — AWS Signature Version 4 under the org's own " +
 		"key. It speaks Amazon's auth wire and mints nothing a Hanzo surface accepts.",

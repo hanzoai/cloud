@@ -11,14 +11,14 @@ import (
 	"strings"
 )
 
-// Item is a repository the forge lists.
+// Item is a repository Hanzo Factory lists.
 type Item struct {
 	Owner, Repo string
 	SizeKB      int64
 }
 
-// Discover lists every repository the credential can see, by walking the forge's search
-// (GET /v1/repos/search). The size is the forge's own figure in KiB, used only to order
+// Discover lists every repository the credential can see, by walking Hanzo Factory's search
+// (GET /v1/repos/search). The size is Hanzo Factory's own figure in KiB, used only to order
 // the work.
 func Discover(ctx context.Context, hc *http.Client, base, token string) ([]Item, error) {
 	if hc == nil {

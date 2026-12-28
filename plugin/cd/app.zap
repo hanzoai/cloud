@@ -180,7 +180,7 @@ interface cd {
     # it is what the pods run — and stuck, one sentence saying where the newest
     # version stopped.
     # The service is scoped exactly as live is; its source repository is read off
-    # the image it runs unless repo names it, and is read from the forge as the
+    # the image it runs unless repo names it, and is read from Hanzo Factory as the
     # caller, in a namespace the caller's org owns.
     get_cd_release(req: releaseQuery) returns (rep: Release)
     # Answers "is this browser signed in, and if not where does it

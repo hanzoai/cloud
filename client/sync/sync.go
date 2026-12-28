@@ -27,7 +27,7 @@ var Ops = []string{
 	client.SyncRun,
 }
 
-// GitImport create a repo on the forge and advance an upstream into it.
+// GitImport create a repo on Hanzo Factory and advance an upstream into it.
 //
 // Calls client.GitImport on sync over the peer plane.
 func GitImport(ctx context.Context, in *client.ImportIn) (*client.Imported, error) {
@@ -41,7 +41,7 @@ func GitInbound(ctx context.Context, in *client.InboundIn) (*client.Synced, erro
 	return plane.Call[client.InboundIn, client.Synced](ctx, App, client.GitInbound, in)
 }
 
-// GitStatus which of these repos the forge holds, and which are in conflict.
+// GitStatus which of these repos Hanzo Factory holds, and which are in conflict.
 //
 // Calls client.GitStatus on sync over the peer plane.
 func GitStatus(ctx context.Context, in *client.StatusIn) (*client.Statuses, error) {

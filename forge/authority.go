@@ -16,18 +16,18 @@ import (
 	"hanzo.ai/cloud/sdk/brand"
 )
 
-// Authority is what a forge says of itself at GET /v1/identity-authority: the IAM
+// Authority is what a Factory says of itself at GET /v1/identity-authority: the IAM
 // whose tokens it verifies, and the one audience it accepts an application token
-// for (its ROOT_URL origin). Every token this deployment mints for the forge, its
+// for (its ROOT_URL origin). Every token this deployment mints for Hanzo Factory, its
 // own ([Source]) and a build's, names Audience as its RFC 8707 resource.
 type Authority struct {
 	Issuer string
-	// Origin is the origin that was dialed: where the forge is reached.
+	// Origin is the origin that was dialed: where Hanzo Factory is reached.
 	Origin string
-	// Audience is the origin the forge answers to: where its tokens are bound.
+	// Audience is the origin Hanzo Factory answers to: where its tokens are bound.
 	// Discover takes no answer but Origin, so the two are one origin.
 	Audience string
-	// Advertised is true when Audience is the forge's own answer, false when the
+	// Advertised is true when Audience is Hanzo Factory's own answer, false when the
 	// forge predates the field and Audience is the origin that was dialed.
 	Advertised bool
 }
@@ -39,20 +39,20 @@ type said struct {
 	Audience  *string `json:"audience"`
 }
 
-// Discover asks the forge at host which IAM it trusts and which audience it
+// Discover asks Hanzo Factory at host which IAM it trusts and which audience it
 // answers to. The question is asked anonymously, before any token exists: no
 // credential reaches a host until it has named issuer as its authority.
 //
-// The audience is the origin that was dialed. A forge that advertises one names
+// The audience is the origin that was dialed. Hanzo Factory that advertises one names
 // its ROOT_URL origin, which must be that same origin: the token is bound to the
-// address the deployment reaches the forge at (CLOUD_FACTORY_HOST) and nowhere
-// else, so a forge moved behind another name is a deployment change made on both
+// address the deployment reaches Hanzo Factory at (CLOUD_FACTORY_HOST) and nowhere
+// else, so a Factory moved behind another name is a deployment change made on both
 // sides, never a token addressed to a host this process does not dial.
 //
 // It fails closed. A host that is not an https origin (loopback excepted), a
 // forge that is not hanzo-iam or names another issuer, and an advertised audience
-// that is not exactly the dialed origin are errors. A forge that answers without
-// the field is an older forge, and the dialed origin is its audience. Which of
+// that is not exactly the dialed origin are errors. Hanzo Factory that answers without
+// the field is an older Factory, and the dialed origin is its audience. Which of
 // the two was used is logged once per change.
 func Discover(ctx context.Context, h *http.Client, host, issuer string) (Authority, error) {
 	dial, err := origin(host)
@@ -77,7 +77,7 @@ func Discover(ctx context.Context, h *http.Client, host, issuer string) (Authori
 			return Authority{}, err
 		}
 		if aud.String() != dial.String() {
-			return Authority{}, fmt.Errorf("forge: %s names audience %s; a forge token is bound to the origin it is reached at", dial.Host, aud)
+			return Authority{}, fmt.Errorf("forge: %s names audience %s; Hanzo Factory token is bound to the origin it is reached at", dial.Host, aud)
 		}
 		a.Advertised = true
 	}
@@ -137,7 +137,7 @@ func tell(dial string, a Authority) {
 		return
 	}
 	if a.Advertised {
-		slog.Info("forge audience", "forge", dial, "audience", a.Audience, "from", "identity-authority")
+		slog.Info("Factory audience", "forge", dial, "audience", a.Audience, "from", "identity-authority")
 		return
 	}
 	slog.Warn("forge names no audience; tokens are minted for the dialed origin", "forge", dial, "audience", a.Audience)

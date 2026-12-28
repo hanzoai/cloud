@@ -11,7 +11,7 @@ package sync
 //
 // Each link is made a project ONCE, and the projected table says which were. A
 // project its org deleted stays deleted while the link lives; unlinking leaves
-// the project, as it leaves the repository's copy on the forge.
+// the project, as it leaves the repository's copy on Hanzo Factory.
 //
 // Links declared before this, and any whose making failed (the projects app was
 // away), are made at boot ([backfill]).

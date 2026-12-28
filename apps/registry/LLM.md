@@ -4,7 +4,7 @@ Hanzo Registry's data planes are running products, not code in cloud: the OCI
 registry at **oci.hanzo.ai** (github.com/hanzoai/registry — CNCF distribution,
 S3-backed, Hanzo IAM token auth) and the npm registry
 at **pkg.hanzo.ai** (hanzoai/pkg — verdaccio on S3, uplinked to npmjs;
-hanzoai/forge's /v1/packages ecosystems share the host). This app is the
+hanzoai/git's /v1/packages ecosystems share the host). This app is the
 typed MANAGEMENT surface over both: what exists, who may pull it — cloud adds
 IAM auth, the org boundary, and the unified projection (OpenAPI, MCP tool, CLI
 command, SDK method — all from the six typed ops).
@@ -49,7 +49,7 @@ this plane needs, and `principal.Org` already composes the validated-principal
 check (`OrgOf` returns false on an empty `X-User-Id`, which is exactly
 `principal.Validated`). Both refused states are 403 and only the status is
 contract, so they answer one product-facing message —
-`TestNoPrincipalIs403AndNoUpstreamByte` (the forge) and
+`TestNoPrincipalIs403AndNoUpstreamByte` (Hanzo Factory) and
 `TestValidatedWithNoOrgIsRefused` (signed in, no tenant, so no repository name
 exists to address) prove both refuse before an upstream byte. The signed-in-but
 org-less state is already diagnosed where it is KNOWN, by the identity boundary,

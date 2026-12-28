@@ -366,7 +366,7 @@ func callOwner(ctx context.Context, cl *evm.Client, contract evm.Address) (evm.A
 
 // kmsPut stores value at org/path/name over the KMS HTTP API, with a token from
 // IAM's client_credentials grant asking the minimal scope (iam.ClientCredentials):
-// a KMS write needs the identity, never the forge scopes the application declares.
+// a KMS write needs the identity, never Hanzo Factory scopes the application declares.
 func kmsPut(ctx context.Context, path, name, value string) error {
 	kms := strings.TrimRight(env.Or("KMS_ADDR", "http://kms.zt"), "/")
 	issuer := strings.TrimRight(env.Or("IAM_ADDR", "http://iam.zt"), "/")

@@ -53,7 +53,7 @@
     },
     {
       "description": "Read agent coding: Lists what a coding run left, kept after its sandbox is gone: every file it added or changed and its whole change as `changes.patch`, stored beside the run; the ports it served, each a preview while its sandbox is kept; its pull request and where its work was p",
-      "digest": "sha256:4e4d7fe3f873d22b0c1c34fb8d9be7fdca0e70e124b2df57d529f8d5f7fbddd9",
+      "digest": "sha256:09cdff2afa9d931c075c14d9904fcd7b536e636c9efa5e80dea68d46a4491743",
       "name": "agent_coding",
       "service": "agent",
       "type": "skill-md",

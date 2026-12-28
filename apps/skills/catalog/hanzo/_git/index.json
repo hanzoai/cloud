@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/git_activity/SKILL.md"
     },
     {
-      "description": "Read git git: Returns the repositories on the forge (git.hanzo.ai) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first..",
-      "digest": "sha256:32bbb0cc46b38cadc00c1a525637660decd77ef212bde9ebece197493af91b1c",
+      "description": "Read git git: Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first..",
+      "digest": "sha256:cd155e313a5c80840e8c9677746131e5c5bb1a0d7106516bf48d3cb8674debaf",
       "name": "git_git",
       "service": "git",
       "type": "skill-md",
@@ -72,7 +72,7 @@
     },
     {
       "description": "Read git runs: Returns this org's runs, newest first., Returns one run with its jobs and their steps., Returns what a run's jobs wrote: one job's log, named by its id or its name, or by default the log of every job that failed, with the lines in each that say what failed picked o",
-      "digest": "sha256:fea5678df0ea59f95d15a75902450a804b1a19c2ba4512988a248c9d4b6a121e",
+      "digest": "sha256:82970fe9ebe0a1c8b2a06c4dd8d6155593a961d7b510378645994c0460bbca72",
       "name": "git_runs",
       "service": "git",
       "type": "skill-md",
@@ -91,7 +91,7 @@
     },
     {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",
-      "digest": "sha256:4d39a389b03927b308f0f91c166c8cb3128d6ad4739e084754de43c1130e711f",
+      "digest": "sha256:1fd77946f1ef4911fa1fc62989862bd88c9318564a710268c53418937def9338",
       "name": "git_workflows",
       "service": "git",
       "type": "skill-md",

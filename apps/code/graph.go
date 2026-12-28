@@ -261,7 +261,7 @@ func jsFile(from, spec string, have map[string]bool) (string, bool) {
 	return "", false
 }
 
-// codeowners are where a forge looks for the file, in the order it looks. The
+// codeowners are where a Factory looks for the file, in the order it looks. The
 // first one found is the repo's.
 var codeowners = []string{".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"}
 

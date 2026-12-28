@@ -163,7 +163,7 @@ func TestImportCopiesVerifiesAndResyncs(t *testing.T) {
 			t.Fatalf("second run = %+v", sum)
 		}
 
-		// The forge moves: a new commit on main, a deleted branch, a new tag.
+		// Hanzo Factory moves: a new commit on main, a deleted branch, a new tag.
 		if err := os.WriteFile(filepath.Join(work, "g.txt"), []byte(strings.Repeat("new\n", 500)), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -55,7 +55,7 @@ type StepDetail struct {
 	Number int `json:"number"`
 	// Name is the step display name declared in the workflow.
 	Name string `json:"name"`
-	// Status is the Forge step lifecycle status.
+	// Status is Hanzo Factory step lifecycle status.
 	Status string `json:"status"`
 	// Conclusion is how the step ended (success, failure, cancelled, skipped).
 	Conclusion string `json:"conclusion,omitempty"`
@@ -63,9 +63,9 @@ type StepDetail struct {
 
 // JobDetail is one matrix job belonging to a CI run.
 type JobDetail struct {
-	// ID is the Forge job identifier.
+	// ID is Hanzo Factory job identifier.
 	ID int64 `json:"id"`
-	// RunID is the parent Forge run identifier.
+	// RunID is the parent Factory run identifier.
 	RunID int64 `json:"runId"`
 	// Name is the job name as declared in the workflow matrix.
 	Name string `json:"name"`
@@ -77,7 +77,7 @@ type JobDetail struct {
 	Status string `json:"status"`
 	// Conclusion is success, failure, cancelled, or skipped once completed.
 	Conclusion string `json:"conclusion,omitempty"`
-	// URL is the job's web URL on the Forge.
+	// URL is the job's web URL on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// StartedAt is when job execution began, zero while queued.
 	StartedAt time.Time `json:"startedAt,omitempty"`
@@ -91,11 +91,11 @@ type JobDetail struct {
 
 // RunDetail is the full canonical record for one CI workflow run.
 type RunDetail struct {
-	// ID is the Forge workflow run identifier.
+	// ID is Hanzo Factory workflow run identifier.
 	ID int64 `json:"id"`
 	// Number is the sequential run number within the repository.
 	Number int `json:"number"`
-	// Org is the Forge namespace owning the repository.
+	// Org is Hanzo Factory namespace owning the repository.
 	Org string `json:"org"`
 	// Repo is the repository name.
 	Repo string `json:"repo"`
@@ -115,9 +115,9 @@ type RunDetail struct {
 	Conclusion string `json:"conclusion,omitempty"`
 	// Attempt is the 1-based attempt number for re-runs.
 	Attempt int `json:"attempt"`
-	// Actor is the Forge login that triggered the run.
+	// Actor is Hanzo Factory login that triggered the run.
 	Actor string `json:"actor,omitempty"`
-	// URL is the run's web URL on the Forge.
+	// URL is the run's web URL on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// StartedAt is when run execution started.
 	StartedAt time.Time `json:"startedAt,omitempty"`
@@ -135,9 +135,9 @@ type RunDetail struct {
 
 // RunJobs is the matrix job breakdown for one CI run.
 type RunJobs struct {
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
-	// Org is the Forge namespace owning the repository.
+	// Org is Hanzo Factory namespace owning the repository.
 	Org string `json:"org"`
 	// Repo is the repository name.
 	Repo string `json:"repo"`
@@ -151,7 +151,7 @@ type RunJobs struct {
 
 // JobLogDetail is one job's bounded log output and extracted failure diagnostics.
 type JobLogDetail struct {
-	// ID is the Forge job identifier.
+	// ID is Hanzo Factory job identifier.
 	ID int64 `json:"id"`
 	// Name is the workflow job name.
 	Name string `json:"name"`
@@ -173,9 +173,9 @@ type JobLogDetail struct {
 
 // RunLogs holds build logs for a CI run's selected jobs.
 type RunLogs struct {
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
-	// Org is the Forge namespace owning the repository.
+	// Org is Hanzo Factory namespace owning the repository.
 	Org string `json:"org"`
 	// Repo is the repository name.
 	Repo string `json:"repo"`
@@ -188,7 +188,7 @@ type RunLogs struct {
 // ArtifactDetail is one build artifact, OCI digest, SBOM, or provenance record
 // produced by a CI run.
 type ArtifactDetail struct {
-	// ID is the Forge artifact identifier (0 for OCI/tag-derived digests).
+	// ID is Hanzo Factory artifact identifier (0 for OCI/tag-derived digests).
 	ID int64 `json:"id,omitempty"`
 	// Name is the artifact name or OCI tag reference.
 	Name string `json:"name"`
@@ -204,7 +204,7 @@ type ArtifactDetail struct {
 	URL string `json:"url,omitempty"`
 	// DownloadURL is the authenticated download URL when available.
 	DownloadURL string `json:"downloadUrl,omitempty"`
-	// Expired is true when the Forge artifact retention window has passed.
+	// Expired is true when Hanzo Factory artifact retention window has passed.
 	Expired bool `json:"expired"`
 	// OCIImage names the OCI digest reference when derived from a smoked tag.
 	OCIImage string `json:"ociImage,omitempty"`
@@ -218,9 +218,9 @@ type ArtifactDetail struct {
 
 // RunArtifacts is the artifact, OCI digest, SBOM, and provenance manifest for a run.
 type RunArtifacts struct {
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
-	// Org is the Forge namespace owning the repository.
+	// Org is Hanzo Factory namespace owning the repository.
 	Org string `json:"org"`
 	// Repo is the repository name.
 	Repo string `json:"repo"`
@@ -228,7 +228,7 @@ type RunArtifacts struct {
 	SHA string `json:"sha"`
 	// Total is the number of artifacts returned.
 	Total int `json:"total"`
-	// Artifacts are the Forge artifacts plus any commit-linked smoked OCI digests.
+	// Artifacts are Hanzo Factory artifacts plus any commit-linked smoked OCI digests.
 	Artifacts []ArtifactDetail `json:"artifacts"`
 }
 
@@ -243,15 +243,15 @@ type RunnersQuery struct {
 	IncludeOffline bool `json:"includeOffline,omitempty"`
 }
 
-// RunnerDetail is one Actions runner registered on the Forge.
+// RunnerDetail is one Actions runner registered on Hanzo Factory.
 type RunnerDetail struct {
-	// ID is the Forge runner identifier.
+	// ID is Hanzo Factory runner identifier.
 	ID int64 `json:"id"`
 	// Name is the runner's registered name.
 	Name string `json:"name"`
 	// Status is online, busy, offline, or disabled.
 	Status string `json:"status"`
-	// Online is true when the Forge heard from the runner within its liveness window.
+	// Online is true when Hanzo Factory heard from the runner within its liveness window.
 	Online bool `json:"online"`
 	// Busy is true when the runner is executing a job.
 	Busy bool `json:"busy"`
@@ -263,7 +263,7 @@ type RunnerDetail struct {
 	Capacity int `json:"capacity"`
 	// Labels are the runs-on labels advertised by this runner.
 	Labels []string `json:"labels"`
-	// LastOnline is when the runner last contacted the Forge.
+	// LastOnline is when the runner last contacted Hanzo Factory.
 	LastOnline time.Time `json:"lastOnline,omitempty"`
 	// LastActive is when the runner last executed a job.
 	LastActive time.Time `json:"lastActive,omitempty"`
@@ -273,7 +273,7 @@ type RunnerDetail struct {
 type RunnersResponse struct {
 	// Runners lists matching runners ordered online-first then by name.
 	Runners []RunnerDetail `json:"runners"`
-	// Total is the total number of registered runners observed on the Forge.
+	// Total is the total number of registered runners observed on Hanzo Factory.
 	Total int `json:"total"`
 	// Online is the number of online runners.
 	Online int `json:"online"`
@@ -283,7 +283,7 @@ type RunnersResponse struct {
 	Idle int `json:"idle"`
 	// Capacity is the total slot capacity across online non-disabled runners.
 	Capacity int `json:"capacity"`
-	// FetchedAt is when the inventory was read from the Forge.
+	// FetchedAt is when the inventory was read from Hanzo Factory.
 	FetchedAt time.Time `json:"fetchedAt"`
 }
 
@@ -468,7 +468,7 @@ func (o ops) runLogs(ctx context.Context, in *RunLogsRef) (*RunLogs, error) {
 	return out, nil
 }
 
-// runArtifacts returns Forge run artifacts plus commit-linked OCI digest, SBOM,
+// runArtifacts returns Factory run artifacts plus commit-linked OCI digest, SBOM,
 // and provenance metadata for one CI run.
 func (o ops) runArtifacts(ctx context.Context, in *RunRef) (*RunArtifacts, error) {
 	c, ok := cloud.Request(ctx)
@@ -541,7 +541,7 @@ func (o ops) runArtifacts(ctx context.Context, in *RunRef) (*RunArtifacts, error
 }
 
 // runners returns live runner inventory, labels, online/busy status, and capacity
-// directly from the Forge. Propagates Forge errors explicitly as 502/503.
+// directly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.
 func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, error) {
 	c, ok := cloud.Request(ctx)
 	if !ok {

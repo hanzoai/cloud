@@ -748,7 +748,7 @@ func (o ops) githubImport(ctx context.Context, in *githubImportIn) (*githubImpor
 }
 
 // landing is the canonical <owner>/<name> codebase coordinate each item takes
-// on the forge, matching GitHub 1:1.
+// on Hanzo Factory, matching GitHub 1:1.
 func landing(_ string, items []githubImportItem) []string {
 	out := make([]string, 0, len(items))
 	for _, it := range items {

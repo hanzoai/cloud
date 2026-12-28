@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// API is the forge's REST prefix.
+// API is Hanzo Factory's REST prefix.
 //
 // It is /v1 and not /api/v1: this deployment's forge serves the API at the apex
 // of the host it owns, and /api/v1 answers 404. Stated once so no call site
@@ -28,11 +28,11 @@ const API = "/v1"
 // (lux.network, zoo.ngo) talk to another brand's Factory.
 const Name = "factory"
 
-// page is the forge's max page size for a paginated list. Fixed by the server;
+// page is Hanzo Factory's max page size for a paginated list. Fixed by the server;
 // asking for more returns this many anyway.
 const page = 50
 
-// maxPages bounds every pagination loop. A forge that keeps answering full pages
+// maxPages bounds every pagination loop. Hanzo Factory that keeps answering full pages
 // — buggy, or hostile after a compromise — must not spin this process forever.
 // 50 pages x 50 items is 2,500 repos or issues, past any real org.
 const maxPages = 50
@@ -40,7 +40,7 @@ const maxPages = 50
 // repoPage is the page size for the repository list, and it is SMALL ON PURPOSE.
 //
 // This is the performance fix, and it is a fix at the QUERY rather than a cache
-// over a slow one. The forge's cost on /orgs/{org}/repos is per REPOSITORY
+// over a slow one. Hanzo Factory's cost on /orgs/{org}/repos is per REPOSITORY
 // RETURNED and serialises inside a single request, but separate requests run in
 // parallel. Measured against git.hanzo.ai's 64-repo `hanzo` org:
 //
@@ -81,14 +81,14 @@ const maxRepoPages = 2500 / repoPage
 // cold read. Still small enough that a walk is a handful of sockets, not a flood.
 const fanout = 16
 
-// maxBody bounds a single response read. The forge is a trusted service, but
+// maxBody bounds a single response read. Hanzo Factory is a trusted service, but
 // "trusted" is a statement about intent and not about compromise, and an
 // unbounded io.ReadAll on a remote body is an OOM one bad response away.
 const maxBody = 32 << 20 // 32 MiB
 
 // Errors a caller must be able to tell apart. They are distinguished because the
 // right answer differs: no actor is a bug in the CALLER (it forgot to scope),
-// an unknown actor is a fact about the USER (no forge identity), and neither is
+// an unknown actor is a fact about the USER (no Factory identity), and neither is
 // "the board is empty".
 var (
 	// ErrNoActor is returned by every call on a client with no Sudo actor. It is
@@ -98,7 +98,7 @@ var (
 	// ErrBadName is a NAME THE CALLER CHOSE that cannot be a URL path segment —
 	// an org or a repository carrying a slash, a traversal, a control character
 	// or surrounding space. It is refused before any request is built, so it is
-	// the caller's error and never the forge's.
+	// the caller's error and never Hanzo Factory's.
 	//
 	// It is a sentinel so a surface can SAY SO. Without it every one of these
 	// was indistinguishable from an upstream failure and reached the wire as
@@ -107,18 +107,18 @@ var (
 	// against an availability budget.
 	ErrBadName = errors.New("forge: name is not a path segment")
 
-	// ErrCredentialRejected means the forge refused OUR MACHINE TOKEN (401). It is
+	// ErrCredentialRejected means Hanzo Factory refused OUR MACHINE TOKEN (401). It is
 	// the only read failure that should invalidate the cached client: re-minting
 	// the credential is what fixes it.
 	ErrCredentialRejected = errors.New("forge: credential rejected")
 
-	// ErrRefused means the forge refused the ACTOR (403) — its own ACL, applied to
+	// ErrRefused means Hanzo Factory refused the ACTOR (403) — its own ACL, applied to
 	// the human we sudoed as. Our credential is fine and re-minting it fixes
 	// nothing, so this must never invalidate anything.
 	ErrRefused = errors.New("forge: refused")
 
-	// ErrUnknownActor means the forge does not know the actor we sudoed as.
-	ErrUnknownActor = errors.New("forge: unknown actor — no forge identity for this user")
+	// ErrUnknownActor means Hanzo Factory does not know the actor we sudoed as.
+	ErrUnknownActor = errors.New("forge: unknown actor — no Factory identity for this user")
 
 	// ErrNoToken means the machine credential is absent or empty.
 	ErrNoToken = errors.New("forge: no service token")
@@ -136,25 +136,25 @@ var (
 	// the name is somebody's, and it is never adopted.
 	ErrExists = errors.New("forge: already exists")
 
-	// ErrInvalid is a 422: the forge understood the request and refused what it
+	// ErrInvalid is a 422: Hanzo Factory understood the request and refused what it
 	// asked for — a name that is taken or reserved, a source it could not clone.
-	// The forge's own reason rides the error, because it is the only statement of
+	// Hanzo Factory's own reason rides the error, because it is the only statement of
 	// what to change.
 	ErrInvalid = errors.New("forge: refused as invalid")
 
-	// ErrNotNow is a 405: the forge will not do this to the thing as it stands —
+	// ErrNotNow is a 405: Hanzo Factory will not do this to the thing as it stands —
 	// a pull request that conflicts with its base, or one a rule keeps from being
-	// merged. The forge's own reason rides the error.
+	// merged. Hanzo Factory's own reason rides the error.
 	ErrNotNow = errors.New("forge: not possible as it stands")
 
-	// ErrUnanswered is a create the forge answered 2xx WITHOUT the thing it made —
+	// ErrUnanswered is a create Hanzo Factory answered 2xx WITHOUT the thing it made —
 	// an empty body, or an issue with no number. Read as success it became a card
 	// numbered 0 with no address, for an issue nobody could find (cloud#433). It
 	// is a failure, and it is not ErrExists: whether anything was made is unknown.
 	ErrUnanswered = errors.New("forge: the create was answered without what it made")
 )
 
-// Client talks to one forge as one actor.
+// Client talks to one Factory as one actor.
 //
 // The zero Client is unusable; build one with [New]. A Client is safe for
 // concurrent use, and [Client.As] derives a per-request actor cheaply (it copies
@@ -165,8 +165,8 @@ type Client struct {
 	base  string // scheme://host/v1
 	host  string // bare host (git.hanzo.ai) — the clone/ssh remotes are built from it
 	token string // machine credential from KMS — NEVER logged
-	actor string // Forgejo Sudo login; empty ⇒ every call refuses
-	// known is the forge's SSH host key as a known_hosts line, configured rather
+	actor string // Hanzo Factory Sudo login; empty ⇒ every call refuses
+	// known is Hanzo Factory's SSH host key as a known_hosts line, configured rather
 	// than learned. Empty falls back to a handshake — see [Client.Known].
 	known string
 	// machine drops Sudo and calls as the DEPLOYMENT. It is a separate field
@@ -175,7 +175,7 @@ type Client struct {
 	// rests on an empty actor meaning a bug, and a magic string would erase that.
 	machine bool
 	http    *http.Client
-	// old is a forge that named no audience when this client's credential was
+	// old is Hanzo Factory that named no audience when this client's credential was
 	// minted ([Authority.Advertised] false): it predates the IAM link route
 	// ([Client.link]). False for a client [New] built without asking.
 	old bool
@@ -184,7 +184,7 @@ type Client struct {
 	// answered through read caches keyed by (actor, org) — see cache.go for
 	// why they are not a second source of truth, and why keying them by org alone
 	// would be a cross-user read. As() shares them, which is the point: the
-	// caches belong to the FORGE CONNECTION, not to one request's actor.
+	// caches belong to Hanzo Factory CONNECTION, not to one request's actor.
 	repos      *cache[[]Repo]
 	issueRepos *cache[[]Repo]
 
@@ -192,7 +192,7 @@ type Client struct {
 	live func(context.Context) (map[string]bool, error)
 }
 
-// New builds a client for the forge at `host` authenticating with `token`.
+// New builds a client for Hanzo Factory at `host` authenticating with `token`.
 //
 // host is a bare host (git.hanzo.ai) or a full origin; token is the deployment's
 // IAM JWT ([Source]). An empty token is not deferred to the first call — a client
@@ -223,10 +223,10 @@ func New(host, token string) (*Client, error) {
 	}, nil
 }
 
-// origin parses host, a bare host or a full origin, into the forge's origin
+// origin parses host, a bare host or a full origin, into Hanzo Factory's origin
 // (scheme://host). It is https: the credential rides every request, and sending it
 // over cleartext to a remote host puts it on the wire for anyone on the path;
-// loopback is exempt so tests and a local forge work without a certificate.
+// loopback is exempt so tests and a local Factory work without a certificate.
 func origin(host string) (*url.URL, error) {
 	host = strings.TrimSpace(host)
 	if host == "" {
@@ -284,7 +284,7 @@ func (c *Client) key(org string) string {
 	return c.actor + "\x00" + org
 }
 
-// As returns a client that acts as the forge user `login`, dropping privilege to
+// As returns a client that acts as Hanzo Factory user `login`, dropping privilege to
 // that user's own permissions for every call made through it (see the package
 // comment for the measurement).
 //
@@ -300,20 +300,20 @@ func (c *Client) As(login string) *Client {
 
 // Machine returns a client that calls as the DEPLOYMENT itself, with no Sudo.
 //
-// It is the identity behind the machine token, which Forgejo requires to be a
+// It is the identity behind the machine token, which Hanzo Factory requires to be a
 // site administrator for Sudo to work at all (routers/api/v1/api.go sudo()), so
-// it can do anything on this forge. That is why it is a NAMED, deliberate step
+// it can do anything on Hanzo Factory. That is why it is a NAMED, deliberate step
 // and never something [Client.As] falls back to.
 //
 // It is for the operations that have no human behind them and cannot borrow
-// one: provisioning a run's credential (Forgejo requires repo-ADMIN to add a
+// one: provisioning a run's credential (Hanzo Factory requires repo-ADMIN to add a
 // deploy key, which an ordinary engineer with push rights does not have), and
 // confirming that a ref a sandbox claims to have pushed really landed. Both are
 // acts of the platform, not of a person, and pretending otherwise by sudoing as
 // whoever triggered the run would attribute a platform decision to them.
 //
 // A machine call is not an unchecked one. The caller authorizes the HUMAN
-// separately — see [Client.Writable] — so the forge's own ACL still decides
+// separately — see [Client.Writable] — so Hanzo Factory's own ACL still decides
 // whether that person may write the repository before the machine acts for them.
 func (c *Client) Machine() *Client {
 	cp := *c
@@ -321,12 +321,12 @@ func (c *Client) Machine() *Client {
 	return &cp
 }
 
-// Actor is the forge login this client acts as, empty if unscoped or machine.
+// Actor is Hanzo Factory login this client acts as, empty if unscoped or machine.
 // For logs and errors — the actor is an identity, not a credential, and is safe
 // to record.
 func (c *Client) Actor() string { return c.actor }
 
-// Host is the bare forge host (git.hanzo.ai). It is what the clone and SSH
+// Host is the bare Factory host (git.hanzo.ai). It is what the clone and SSH
 // remotes are built from, so a caller never spells the host itself.
 func (c *Client) Host() string { return c.host }
 
@@ -343,7 +343,7 @@ func (c *Client) do(ctx context.Context, path string, q url.Values, out any) err
 // open issues one authenticated, sudoed GET and hands the LIVE BODY back.
 //
 // It is the ONE place the credential is attached and the ONE place Sudo is
-// enforced. Everything that reads the forge is written in terms of it —
+// enforced. Everything that reads Hanzo Factory is written in terms of it —
 // [Client.get] for the JSON endpoints, tree.go for the archive, which is gzip
 // and cannot be decoded as JSON — so no second call site can attach the token
 // itself and forget the actor with it.
@@ -369,7 +369,7 @@ func (c *Client) open(ctx context.Context, path string, q url.Values, accept str
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	// Sudo as a HEADER, never as a ?sudo= query parameter. Both work, but a query
 	// parameter lands in access logs and proxy traces, so the actor of every
-	// request would be written into logs the forge and every hop keep. The header
+	// request would be written into logs Hanzo Factory and every hop keep. The header
 	// form keeps attribution out of URL telemetry.
 	if !c.machine {
 		req.Header.Set("Sudo", c.actor)
@@ -388,7 +388,7 @@ func (c *Client) open(ctx context.Context, path string, q url.Values, accept str
 	case http.StatusOK:
 		return resp, nil
 	case http.StatusNotFound:
-		// With Sudo set, the forge answers 404 both for "the actor does not exist"
+		// With Sudo set, Hanzo Factory answers 404 both for "the actor does not exist"
 		// and for "this actor cannot see that". Neither is an error the caller can
 		// fix by retrying, and both must read as "no access", never as an empty
 		// success — a 404 rendered as an empty list is how a board silently lies.
@@ -400,13 +400,13 @@ func (c *Client) open(ctx context.Context, path string, q url.Values, accept str
 		}
 		return nil, fmt.Errorf("%w: %s", ErrUnknownActor, c.actor)
 	case http.StatusUnauthorized:
-		// 401 is about OUR TOKEN: the forge does not accept the credential at all.
+		// 401 is about OUR TOKEN: Hanzo Factory does not accept the credential at all.
 		// Re-minting it is the fix, so this is the one status that should cost the
 		// deployment its cached client.
 		resp.Body.Close()
 		return nil, fmt.Errorf("%w: %s", ErrCredentialRejected, path)
 	case http.StatusForbidden:
-		// 403 on a SUDOED read is the forge enforcing the ACTOR's ACL — which is
+		// 403 on a SUDOED read is Hanzo Factory enforcing the ACTOR's ACL — which is
 		// the whole point of Sudo, and says nothing about our token. Folding it in
 		// with 401 made one ordinary refusal (a read-only collaborator, a repo with
 		// issues disabled) throw away the process-wide machine credential and the
@@ -460,71 +460,71 @@ type Repo struct {
 	Empty       bool   `json:"empty"`
 	Open        int    `json:"open_issues_count"`
 	Branch      string `json:"default_branch"`
-	Size        int64  `json:"size"` // KiB, as the forge reports it
+	Size        int64  `json:"size"` // KiB, as Hanzo Factory reports it
 
-	// UpdatedAt is when the forge last saw this repository move.
+	// UpdatedAt is when Hanzo Factory last saw this repository move.
 	//
 	// A time and not the string the wire carries, because it is COMPARED against
 	// a window and FORMATTED as a date and never echoed — parsing it at each call
 	// site is the same rule written twice, and the second spelling is the one that
-	// gets the layout wrong. The zero value means the forge sent none, which reads
+	// gets the layout wrong. The zero value means Hanzo Factory sent none, which reads
 	// as "has not moved" rather than as "moved at the epoch".
 	UpdatedAt time.Time `json:"updated_at"`
 
 	// Website is the address the repository says it serves, as its owners set it
-	// on the forge — how a request that names a SITE finds the repository behind
+	// on Hanzo Factory — how a request that names a SITE finds the repository behind
 	// it (apps/coding repo.go). Empty is most repositories.
 	Website string `json:"website"`
 
-	// SSH is the remote a run clones and pushes, taken from the forge rather than
+	// SSH is the remote a run clones and pushes, taken from Hanzo Factory rather than
 	// built here: it already carries a non-default port and any host rewrite the
 	// deployment has, and re-deriving it would be a second spelling of the one
 	// address that has to be right.
 	SSH string `json:"ssh_url"`
 
-	// Clone is the https remote the forge answers for it.
+	// Clone is the https remote Hanzo Factory answers for it.
 	Clone string `json:"clone_url"`
 
 	// Mirror and Origin say this repository is a COPY: a pull mirror follows
-	// Origin, and nothing pushed here reaches it. The forge strips any credential
+	// Origin, and nothing pushed here reaches it. Hanzo Factory strips any credential
 	// from Origin before it answers.
 	Mirror bool   `json:"mirror"`
 	Origin string `json:"original_url"`
 
-	// Actions is whether the forge runs this repository's workflows. A pointer,
-	// because a forge that does not report it has said nothing, and "nothing"
+	// Actions is whether Hanzo Factory runs this repository's workflows. A pointer,
+	// because Hanzo Factory that does not report it has said nothing, and "nothing"
 	// must not read as "off" to the caller that needs it off ([Client.Create]).
 	Actions *bool `json:"has_actions,omitempty"`
 
-	// Perm is what the READING actor may do here, as the forge computed it. It
+	// Perm is what the READING actor may do here, as Hanzo Factory computed it. It
 	// is present on a repository read and absent from a list, and it is how a
 	// caller asks "may this person write?" without reimplementing the ACL —
 	// see [Client.Writable].
 	Perm *Perm `json:"permissions,omitempty"`
 }
 
-// Perm is the forge's own verdict on one actor's access to one repository.
+// Perm is Hanzo Factory's own verdict on one actor's access to one repository.
 type Perm struct {
 	Admin bool `json:"admin"`
 	Push  bool `json:"push"`
 	Pull  bool `json:"pull"`
 }
 
-// User is a forge account, as an issue's author or assignee.
+// User is Hanzo Factory account, as an issue's author or assignee.
 type User struct {
 	Login  string `json:"login"`
 	Name   string `json:"full_name"`
 	Avatar string `json:"avatar_url"`
 }
 
-// Label is a forge label. It carries the board's column: the todo's status is
-// a label set on the forge, not a column in a table here (see [Issues]).
+// Label is Hanzo Factory label. It carries the board's column: the todo's status is
+// a label set on Hanzo Factory, not a column in a table here (see [Issues]).
 type Label struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 }
 
-// Milestone is a forge milestone, always repo-scoped. It reaches us only as a
+// Milestone is Hanzo Factory milestone, always repo-scoped. It reaches us only as a
 // field on an [Issue], where its due date IS that issue's deadline — which is
 // the one thing a milestone is, and the reason there is no second resource for
 // it here or upstream.
@@ -537,7 +537,7 @@ type Milestone struct {
 	Due    string `json:"due_on,omitempty"`
 }
 
-// Issue is one work item. The forge's issues-search answers labels, milestone
+// Issue is one work item. Hanzo Factory's issues-search answers labels, milestone
 // and assignees INLINE, so a board renders from one request rather than one
 // request per card.
 type Issue struct {
@@ -554,7 +554,7 @@ type Issue struct {
 	Created   string     `json:"created_at"`
 	Updated   string     `json:"updated_at"`
 
-	// PullRequest is non-nil when the row is a PR rather than an issue. The forge
+	// PullRequest is non-nil when the row is a PR rather than an issue. Hanzo Factory
 	// returns both from one search; the todo's Kind is read from this.
 	PullRequest *struct {
 		Merged bool `json:"merged"`
@@ -575,8 +575,8 @@ type Issue struct {
 //
 // The actor's own visibility is what bounds the answer: a user who is not a
 // member of a private org gets that org's public repos and nothing else, decided
-// by the forge rather than by a filter here.
-// This is the expensive one — the forge computes permissions and statistics per
+// by Hanzo Factory rather than by a filter here.
+// This is the expensive one — Hanzo Factory computes permissions and statistics per
 // repository, so it costs 10-22s for a 64-repo org against ~1s for a 1-repo org
 // (measured on git.hanzo.ai). It is therefore READ THROUGH A CACHE keyed by
 // (actor, org); cache.go states why that key must carry the actor, and why a
@@ -601,7 +601,7 @@ func (c *Client) Repos(ctx context.Context, org string) ([]Repo, error) {
 	return append([]Repo(nil), got...), nil
 }
 
-// Inventory is [Client.Repos] read from the forge NOW, with no cache.
+// Inventory is [Client.Repos] read from Hanzo Factory NOW, with no cache.
 //
 // The two are the same question asked for different purposes. A board being
 // rendered can take an answer minutes old — that is what the staleness window in
@@ -609,7 +609,7 @@ func (c *Client) Repos(ctx context.Context, org string) ([]Repo, error) {
 // A JUDGEMENT cannot: the visibility audit closes every repository no live
 // project permits to be open, and a stale list would have it act on a repository
 // that has since changed and, worse, silently skip one that has since been
-// opened. So the caller that decides something reads the forge.
+// opened. So the caller that decides something reads Hanzo Factory.
 //
 // It neither reads nor fills the cache, so an audit cannot displace what a board
 // is being served from, and cannot be served what a board left behind.
@@ -671,7 +671,7 @@ func (c *Client) listRepos(ctx context.Context, org string) (repos []Repo, whole
 	}
 	total, err := strconv.Atoi(strings.TrimSpace(hdr.Get("X-Total-Count")))
 	if err != nil || total <= len(first) {
-		// Either the whole list arrived, or this forge does not count its lists.
+		// Either the whole list arrived, or Hanzo Factory does not count its lists.
 		// Nothing more to fetch in the first case; in the second, fall through to
 		// the serial walk, which is SLOWER BUT CORRECT — a degradation, not a
 		// second design.
@@ -683,7 +683,7 @@ func (c *Client) listRepos(ctx context.Context, org string) (repos []Repo, whole
 
 	pages := (total + repoPage - 1) / repoPage
 	if pages > maxRepoPages {
-		// Read what can be read and say it is not everything. The forge has already
+		// Read what can be read and say it is not everything. Hanzo Factory has already
 		// said how many there are, so this is the one place that can tell the
 		// difference between a complete list and the first 2,500 of one.
 		pages, whole = maxRepoPages, false
@@ -744,7 +744,7 @@ func (c *Client) listRepos(ctx context.Context, org string) (repos []Repo, whole
 	return all, whole, nil
 }
 
-// walkRepos finishes the list one page at a time, for a forge that does not send
+// walkRepos finishes the list one page at a time, for Hanzo Factory that does not send
 // X-Total-Count. Correct and slow: it is what the concurrent walk above replaced,
 // kept only for the case that makes the fast path impossible.
 //
@@ -829,7 +829,7 @@ func (c *Client) Issue(ctx context.Context, org, repo string, number int64) (Iss
 // starts filling it behind the caller when it is not.
 //
 // It exists so a caller that can do without the inventory never waits for it.
-// The board list is assembled from issues-search (~1.5s for this forge's largest
+// The board list is assembled from issues-search (~1.5s for Hanzo Factory's largest
 // org, where the inventory is ~100s); the inventory, when warm, only adds the
 // boards that have no work on them yet. Blocking on it would trade a complete
 // answer for one nobody stays to see.
@@ -871,7 +871,7 @@ func (c *Client) fill(org string) func(context.Context) ([]Repo, error) {
 // carries tenancy: the org is a separate, non-optional argument to [Client.Issues]
 // precisely so it can never arrive as part of a caller-supplied filter.
 type IssueFilter struct {
-	// State is "open", "closed" or "all". Empty means the forge's default (open).
+	// State is "open", "closed" or "all". Empty means Hanzo Factory's default (open).
 	State string
 	// Labels selects issues carrying ALL of these labels.
 	Labels []string
@@ -958,12 +958,12 @@ func issueSearchQuery(org string, f IssueFilter, lim, p int) url.Values {
 
 // Issues searches every repo of `org` the actor can see.
 //
-// The forge's /repos/issues/search answers labels, milestone, assignees and the
+// Hanzo Factory's /repos/issues/search answers labels, milestone, assignees and the
 // owning repository inline, which is what lets the board render columns without
 // an N+1 walk: a column is a label, a card is one of these rows, and moving a
 // card is a relabel of the same row.
 //
-// When the forge sends X-Total-Count on page 1, remaining pages are fetched
+// When Hanzo Factory sends X-Total-Count on page 1, remaining pages are fetched
 // concurrently up to [fanout] and concatenated in page order (matching
 // [Client.listRepos]). When X-Total-Count is absent, it degrades cleanly to a
 // bounded serial walk.
@@ -1072,7 +1072,7 @@ func (c *Client) Issues(ctx context.Context, org string, f IssueFilter) ([]Issue
 	return all, nil
 }
 
-// walkIssues finishes an issue search serially when the forge omits X-Total-Count.
+// walkIssues finishes an issue search serially when Hanzo Factory omits X-Total-Count.
 func (c *Client) walkIssues(ctx context.Context, org string, f IssueFilter, first []Issue) ([]Issue, error) {
 	all := first
 	for p := 2; p <= maxPages; p++ {
@@ -1103,7 +1103,7 @@ func (c *Client) walkIssues(ctx context.Context, org string, f IssueFilter, firs
 
 // ── the writes ───────────────────────────────────────────────────────────────
 //
-// Every write is made under the caller's Sudo actor, so the forge records the
+// Every write is made under the caller's Sudo actor, so Hanzo Factory records the
 // HUMAN as the author of the issue and of each label change — not a shared bot.
 // That is the audit property a machine identity would destroy, and it is the
 // reason the write path is worth building on Sudo rather than on a second
@@ -1176,11 +1176,11 @@ func (c *Client) send(ctx context.Context, o sendOpts) error {
 		}
 		return fmt.Errorf("%w: %s %s: %s", sentinel, o.method, o.path, msg)
 	case resp.StatusCode == http.StatusUnauthorized:
-		// 401 is about OUR TOKEN, on a write as on a read: the forge does not
+		// 401 is about OUR TOKEN, on a write as on a read: Hanzo Factory does not
 		// accept the credential, and re-minting it is the fix.
 		return fmt.Errorf("%w: %s %s: refused (%d)", ErrCredentialRejected, o.method, o.path, resp.StatusCode)
 	case resp.StatusCode == http.StatusForbidden:
-		// A sudoed write the ACTOR may not make lands here. It is the forge
+		// A sudoed write the ACTOR may not make lands here. It is Hanzo Factory
 		// enforcing its own ACL on the human, which is the point of Sudo.
 		return fmt.Errorf("%w: %s %s (%d)", ErrRefused, o.method, o.path, resp.StatusCode)
 	case resp.StatusCode >= 300:
@@ -1234,7 +1234,7 @@ func (c *Client) CreateIssue(ctx context.Context, org, repo string, n NewIssue) 
 	return out, err
 }
 
-// IssuePatch changes an issue. A nil field is left alone — the forge treats an
+// IssuePatch changes an issue. A nil field is left alone — Hanzo Factory treats an
 // absent key as "unchanged", so this must not marshal zero values.
 // Labels are NOT here: they move through [Client.SetLabels], which REPLACES the
 // set, because the board's column is a label and "move this card" must be one
@@ -1247,9 +1247,9 @@ type IssuePatch struct {
 	// clears it, which is why the field is a pointer: absent leaves the holder
 	// alone, and present-and-empty takes the work off everybody.
 	//
-	// The forge keeps a SET and this surface offers one holder, because two
+	// Hanzo Factory keeps a SET and this surface offers one holder, because two
 	// workers on one item is the state `claim` exists to refuse. Sending a set
-	// of one keeps the wire honest to the forge's own shape.
+	// of one keeps the wire honest to Hanzo Factory's own shape.
 	Assignees *[]string `json:"assignees,omitempty"`
 }
 
@@ -1337,7 +1337,7 @@ func (c *Client) CreateComment(ctx context.Context, org, repo string, number int
 
 // SetLabels REPLACES an issue's label set, which is how a card moves between
 // columns: the column is a label, so moving it is a relabel and not an update to
-// a status column that a forge-side change could contradict.
+// a status column that Hanzo Factory-side change could contradict.
 func (c *Client) SetLabels(ctx context.Context, org, repo string, number int64, labels []string) error {
 	if err := validSegment(org); err != nil {
 		return err
@@ -1355,7 +1355,7 @@ func (c *Client) SetLabels(ctx context.Context, org, repo string, number int64, 
 	})
 }
 
-// isMissing reports whether err is the forge saying "there is no such thing",
+// isMissing reports whether err is Hanzo Factory saying "there is no such thing",
 // in either of the two spellings a 404 can arrive in — as plain absence on a
 // machine call, or as an unreadable/unknown actor on a sudoed one.
 //
@@ -1366,7 +1366,7 @@ func isMissing(err error) bool {
 	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnknownActor)
 }
 
-// validSegment refuses a name that is empty or not a forge path segment. Owners
+// validSegment refuses a name that is empty or not Hanzo Factory path segment. Owners
 // and repositories share it: both are one segment of the same URL.
 //
 // The name reaches this package from a validated principal, so a bad value is a
@@ -1376,8 +1376,8 @@ func isMissing(err error) bool {
 // place that forgot.
 //
 // It refuses rather than folds, unlike kms.OrgPath, and the difference is which
-// namespace owns the name: a KMS path is ours to derive, while a forge owner is a
-// name the forge already gave a repository, so folding it would address something
+// namespace owns the name: a KMS path is ours to derive, while Hanzo Factory owner is a
+// name Hanzo Factory already gave a repository, so folding it would address something
 // that is not there.
 func validSegment(name string) error {
 	if strings.TrimSpace(name) == "" {
@@ -1393,19 +1393,19 @@ func validSegment(name string) error {
 }
 
 // Segment is the rule every call of this package holds an owner or repository
-// name to ([ErrBadName]), for a caller that addresses the forge's API itself
+// name to ([ErrBadName]), for a caller that addresses Hanzo Factory's API itself
 // (apps/sync collab) and so must refuse what this package would.
 func Segment(name string) error { return validSegment(name) }
 
-// Basic is the deployment's own credential for git over HTTPS to this forge, as
-// a basic-auth pair (the forge takes a token as the password). It reaches a git
+// Basic is the deployment's own credential for git over HTTPS to Hanzo Factory, as
+// a basic-auth pair (Hanzo Factory takes a token as the password). It reaches a git
 // subprocess env-only, never argv or a log, and only to read a repository the
 // forge has already said, as the person asking, that they may (apps/git link.go).
 func (c *Client) Basic() (user, password string) { return "hanzo", c.token }
 
-// Authorization is the Authorization header value this client calls the forge's
+// Authorization is the Authorization header value this client calls Hanzo Factory's
 // REST API with: the deployment's own credential, as [Client.do] attaches it.
-// It is for a caller that speaks the forge's API itself (apps/sync collab), which
+// It is for a caller that speaks Hanzo Factory's API itself (apps/sync collab), which
 // confines what it reaches to its org's namespaces. Empty when the client holds no
 // credential.
 func (c *Client) Authorization() string {

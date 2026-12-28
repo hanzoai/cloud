@@ -2,7 +2,7 @@ package platform
 
 // site_test.go — a deploy of a repository in the org's own code workspace is
 // published as its project's site, built in a sandbox by the agent app; it never
-// reaches the BuildKit lane, and a forge address outside the org's workspace is
+// reaches the BuildKit lane, and Hanzo Factory address outside the org's workspace is
 // refused before anything is built.
 
 import (
@@ -41,7 +41,7 @@ func (d *desk) asked() ([]client.PublishIn, []string) {
 }
 
 // servesDesk stands the two apps up on sockets, with acme's workspace made and
-// the forge at git.test.
+// Hanzo Factory at git.test.
 func servesDesk(t *testing.T) *desk {
 	t.Helper()
 	was := forgeHost
@@ -156,9 +156,9 @@ func TestAWorkspaceRepositoryIsPublishedAsItsSite(t *testing.T) {
 	})
 }
 
-// A FORGE ADDRESS OUTSIDE THE ORG'S OWN WORKSPACE IS NOT THE ORG'S, for a member
+// A FACTORY ADDRESS OUTSIDE THE ORG'S OWN WORKSPACE IS NOT THE ORG'S, for a member
 // and an org admin alike: refused before anything is built, and never handed to
-// the lane that clones with the forge's own credential.
+// the lane that clones with Hanzo Factory's own credential.
 func TestAForgeAddressOutsideTheWorkspaceIsRefused(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		d := servesDesk(t)
@@ -177,14 +177,14 @@ func TestAForgeAddressOutsideTheWorkspaceIsRefused(t *testing.T) {
 				t.Errorf("a member's %s answered %d %s", repo, code, out)
 			}
 		}
-		// Naming its own org changes nothing: the forge address is still refused,
+		// Naming its own org changes nothing: Hanzo Factory address is still refused,
 		// and never reaches the lane below.
 		if code, out := doAdmin(t, app, http.MethodPost, "/v1/platform/apps", "acme", map[string]any{
 			"repo": "https://git.test/globex/site.git", "name": "site", "org": "acme",
 		}); code != http.StatusNotFound {
 			t.Errorf("an admin naming acme answered %d %s", code, out)
 		}
-		// An org with no workspace has nothing on the forge.
+		// An org with no workspace has nothing on Hanzo Factory.
 		if code, out := doAdmin(t, app, http.MethodPost, "/v1/platform/apps", "initech", map[string]any{
 			"repo": "https://git.test/initech/site.git", "name": "site",
 		}); code != http.StatusNotFound {
@@ -216,7 +216,7 @@ func TestASiteTakesNoContainerSettings(t *testing.T) {
 	})
 }
 
-// THE ESTATE DEPLOYS AS IT DID: its forge address goes to the lane it always
+// THE ESTATE DEPLOYS AS IT DID: its Factory address goes to the lane it always
 // went to, and the agent app is not asked. An estate directory is the
 // platform's own, so the deploy is a SuperAdmin's.
 func TestTheEstateDeploysAsBefore(t *testing.T) {
@@ -309,7 +309,7 @@ func TestTheBoardShowsSiteBuilds(t *testing.T) {
 }
 
 // A SUPERADMIN ACTING AS AN ORG DOES NOT HAND ITS WORKSPACE TO THE BUILDKIT
-// LANE: a forge namespace that is not the estate's is refused.
+// LANE: Hanzo Factory namespace that is not the estate's is refused.
 func TestAnActAsCannotBuildAWorkspaceOnTheLane(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		d := servesDesk(t)

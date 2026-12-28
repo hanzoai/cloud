@@ -22,7 +22,7 @@ import (
 
 // job.go — a queued workflow job becomes one runner.
 //
-// The forge and GitHub each say when a job is queued, and that one delivery
+// Hanzo Factory and GitHub each say when a job is queued, and that one delivery
 // becomes one Job here: a runner that registers for that job, takes it, and
 // exits. Capacity is therefore the cluster's, not a fixed pool's, and an idle
 // fleet costs nothing. A GitHub delivery that starts no runner is picked up by
@@ -57,7 +57,7 @@ const (
 	// write, and the class preempts every other runner.
 	deployOrg = "admin"
 	// runnerDeadline bounds one job in seconds: three hours, the limit the
-	// runner holds (act_runner's default) and the forge holds ([actions]
+	// runner holds (act_runner's default) and Hanzo Factory holds ([actions]
 	// ENDLESS_TASK_TIMEOUT in universe's hanzo-git values). A job past it is
 	// dead, and the pod goes with it. cloud's gate, the longest job, runs 1h40m
 	// on a node of its own.
@@ -321,7 +321,7 @@ func unmarshalLaunchReply(b []byte) (string, error) {
 
 // serveRunnerLaunch answers forwarded runner launches and pending-job evictions
 // on the replica that holds queueLease. Non-leader replicas return yes=false so
-// the leader answers alone, eliminating the 2/3 drop rate when Forge webhooks
+// the leader answers alone, eliminating the 2/3 drop rate when Factory webhooks
 // land on non-leader pods.
 func serveRunnerLaunch(s *cloud.Service[state]) func() {
 	if s == nil || s.Coord == nil {
@@ -397,7 +397,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		owner, _, _ := strings.Cut(ev.Repo, "/")
 		if err := runnerPaired(ctx, s, ev.Org, owner); err != nil {
 			if firstRefusal(ev.Org, owner) {
-				s.Log.Warn("forge runner refused: no pair", "org", ev.Org, "namespace", owner, "err", err)
+				s.Log.Warn("Factory runner refused: no pair", "org", ev.Org, "namespace", owner, "err", err)
 			}
 			return "", err
 		}
@@ -437,12 +437,12 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
 	secret := registrationName(name)
 	var env []any
-	credential := ev.Token // a GitHub runner's one-use configuration, or a forge runner's runner credential held for its org
-	registered := name     // what the runner calls itself to the forge
+	credential := ev.Token // a GitHub runner's one-use configuration, or Hanzo Factory runner's runner credential held for its org
+	registered := name     // what the runner calls itself to Hanzo Factory
 	switch ev.Provider {
 	case "factory", "forge":
 		if len(ev.Labels) == 0 {
-			return "", fmt.Errorf("runner: a forge job needs labels")
+			return "", fmt.Errorf("runner: Hanzo Factory job needs labels")
 		}
 		// The runner presents the org's credential to the Factory this deployment dials, and to no address
 		// a caller names: the URL on the event is not read.
@@ -542,7 +542,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			"ttlSecondsAfterFinished": runnerTTL,
 			"template": map[string]any{
 				// The cluster autoscaler drains a node it reads as idle, runner and
-				// all. A runner evicted mid-job leaves the forge holding a task
+				// all. A runner evicted mid-job leaves Hanzo Factory holding a task
 				// nobody will finish until ENDLESS_TASK_TIMEOUT, three hours later
 				// (cloud's runs on 2026-10-30 lost their gate and unit jobs so, to
 				// TaintManagerEviction). A runner keeps its node until it ends.
@@ -572,7 +572,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		},
 	}}
 	pod := podSpec(job.Object)
-	var broker map[string]any // a forge runner's credential container
+	var broker map[string]any // Hanzo Factory runner's credential container
 	if forgeProvider(ev.Provider) {
 		if broker, err = addRunnerBroker(pod, image, secret, ev); err != nil {
 			return "", err

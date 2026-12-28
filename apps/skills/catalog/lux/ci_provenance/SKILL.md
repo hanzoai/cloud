@@ -1,7 +1,7 @@
 ---
 name: ci_provenance
 version: "8.0.0"
-description: "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest.."
+description: "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on Lux Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest.."
 ---
 
 # Lux · CI · provenance
@@ -14,7 +14,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/ci/provenance` — Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest.
+- `GET https://api.lux.network/v1/ci/provenance` — Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on Lux Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest.
 
 ## Parameters
 

@@ -18,10 +18,10 @@ import (
 // (values, not places).
 //
 // It used to be the embedded git object plane that answered these, against bare
-// repositories on this fleet's own disks. The forge holds them now; the client did
+// repositories on this fleet's own disks. Hanzo Factory holds them now; the client did
 // not move, only what is behind it.
 
-// GitImportReq imports one external repo onto the forge: create the repo if
+// GitImportReq imports one external repo onto Hanzo Factory: create the repo if
 // absent, then advance every ref from CloneURL onto it — FAST-FORWARD ONLY —
 // using the short-lived installation Token. Idempotent: a re-import advances
 // whatever has moved and touches nothing else. When MirrorURL is non-empty an
@@ -34,9 +34,9 @@ type GitImportReq struct {
 }
 
 // GitInboundReq fast-forward-only advances ONE ref from an upstream push (a
-// signature-verified webhook). The FORGE is CANONICAL: the push that carries the
-// update is non-forcing, so it NEVER overwrites a forge ref — a divergence is
-// reported as a Conflict and the forge is left unchanged (the split-brain
+// signature-verified webhook). Hanzo Factory is CANONICAL: the push that carries the
+// update is non-forcing, so it NEVER overwrites Hanzo Factory ref — a divergence is
+// reported as a Conflict and Hanzo Factory is left unchanged (the split-brain
 // guard). Origin stamps the source host so an outbound target on that same host
 // suppresses the echo (loop prevention).
 type GitInboundReq struct {
@@ -49,18 +49,18 @@ type GitInboundReq struct {
 
 // GitSyncResult is the outcome of an inbound fast-forward.
 type GitSyncResult struct {
-	Applied  bool   // the forge advanced (fast-forward); a push.landed was emitted
+	Applied  bool   // Hanzo Factory advanced (fast-forward); a push.landed was emitted
 	NoOp     bool   // already up to date (tip equal — the loop echo) or not imported
-	Conflict bool   // the forge diverged and was NOT overwritten (split-brain guard)
+	Conflict bool   // Hanzo Factory diverged and was NOT overwritten (split-brain guard)
 	Detail   string // human reason (conflict / skip)
-	Before   string // the forge's tip before (set on Applied)
-	After    string // the forge's tip after (set on Applied)
+	Before   string // Hanzo Factory's tip before (set on Applied)
+	After    string // Hanzo Factory's tip after (set on Applied)
 }
 
 // GitRepoStatus is the per-repo import + sync status for the console repo list.
 type GitRepoStatus struct {
-	Imported     bool  // the forge holds a repo of this name
-	Conflict     bool  // a ref diverged on a prior advance (the forge was preserved)
+	Imported     bool  // Hanzo Factory holds a repo of this name
+	Conflict     bool  // a ref diverged on a prior advance (Hanzo Factory was preserved)
 	LastSyncedAt int64 // unix seconds of the last advance (0 = never)
 }
 
@@ -84,7 +84,7 @@ func RegisterGitImporter(g GitImporter) { gitImporter = g }
 // (no importer registered) — a fail-closed sentinel, never a silent success.
 var ErrGitImporterUnavailable = errors.New("cloud: git importer not registered")
 
-// ImportGitRepo creates the repo on the forge and advances an upstream into it.
+// ImportGitRepo creates the repo on Hanzo Factory and advances an upstream into it.
 func ImportGitRepo(ctx context.Context, req GitImportReq) error {
 	if gitImporter != nil {
 		return gitImporter.ImportRepo(ctx, req)
@@ -102,8 +102,8 @@ func ImportGitRepo(ctx context.Context, req GitImportReq) error {
 	return ErrNoPeer
 }
 
-// InboundGitSync fast-forward-only advances one forge ref from an upstream
-// push. Never force-overwrites the forge; a divergence returns Conflict.
+// InboundGitSync fast-forward-only advances one Factory ref from an upstream
+// push. Never force-overwrites Hanzo Factory; a divergence returns Conflict.
 func InboundGitSync(ctx context.Context, req GitInboundReq) (GitSyncResult, error) {
 	if gitImporter != nil {
 		return gitImporter.InboundSync(ctx, req)

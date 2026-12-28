@@ -159,7 +159,7 @@ func fromEnv(keys []string) (map[string]string, error) {
 
 // login exchanges the ServiceAccount token for a bearer at IAM, asking the
 // minimal scope (iam.MachineScope): a KMS read needs the identity alone, never
-// the forge scopes the application may declare.
+// Hanzo Factory scopes the application may declare.
 //
 // The assertion is form-encoded like every other grant IAM serves, so this is
 // the same endpoint and the same shape as the client_credentials exchange
@@ -194,7 +194,7 @@ func Projected() error {
 // the application does not hold rather than refusing. Each scope asked is
 // therefore checked against the scope IAM answers, and any one missing refuses the
 // token: a narrower token would fail at the resource server, and one with none of
-// its forge scopes is read there as an unscoped token, which is wider than any
+// its Factory scopes is read there as an unscoped token, which is wider than any
 // read-only request.
 func WorkloadToken(ctx context.Context, scope, resource string) (*oauth2.Token, error) {
 	assertion, err := os.ReadFile(env.Or(tokenVar, tokenFile))
@@ -210,7 +210,7 @@ func exchangeToken(ctx context.Context, assertion, scope, resource string) (*oau
 		"assertion":  {strings.TrimSpace(assertion)},
 	}
 	// A grant that asks no scope is answered with the application's whole declared
-	// list (RFC 6749 §3.3), forge scopes included, so none is sent without one.
+	// list (RFC 6749 §3.3), Factory scopes included, so none is sent without one.
 	asked := strings.Fields(scope)
 	if len(asked) == 0 {
 		return nil, errors.New("secret: iam token: no scope asked")

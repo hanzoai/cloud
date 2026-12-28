@@ -40,7 +40,7 @@ b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gt
 ZWQyNTUxOQAAACBSRUFMTE9PS0lOR1NFQ1JFVEtFWU1BVEVSSUFMMTIzNDU2Nzg5MA
 -----END OPENSSH PRIVATE KEY-----`
 
-// theHostKey is the forge's PUBLIC host key, as cloud learned it. It is not a
+// theHostKey is Hanzo Factory's PUBLIC host key, as cloud learned it. It is not a
 // secret — it is the pin — so unlike theKey it is expected on argv.
 const theHostKey = "git.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHOSTKEYVALUEHERE"
 
@@ -362,7 +362,7 @@ func TestSandboxRun_EditsAreCommittedPushedAndReportedHonestly(t *testing.T) {
 }
 
 // The branch is the one cloud issued, and the runner will not write anywhere
-// else even when it is handed a name that says otherwise. The forge refuses this
+// else even when it is handed a name that says otherwise. Hanzo Factory refuses this
 // too (apps/git/refpolicy.go); neither is the other's backstop.
 func TestSandboxRun_RefusesToWriteOutsideTheAgentNamespace(t *testing.T) {
 	p := &pod{}
@@ -680,7 +680,7 @@ func TestSandboxRun_TheKeyTravelsOnStdinAndNeverOnArgv(t *testing.T) {
 // The sandbox's network is the one network in this system carrying untrusted
 // output, so a run that accepted whatever host key answered would hand a write
 // credential — and its trust in the code it checks out — to anyone standing in
-// front of the forge. `accept-new` is trust-on-first-use per run, which for a
+// front of Hanzo Factory. `accept-new` is trust-on-first-use per run, which for a
 // pod that lives once is no pin at all.
 func TestSandboxRun_PinsTheForgeHostAndConfinesTheCredential(t *testing.T) {
 	// The tip MOVES, so the run reaches its push: clone and push are the two
@@ -739,7 +739,7 @@ func TestSandboxRun_PinsTheForgeHostAndConfinesTheCredential(t *testing.T) {
 				}
 			}
 			// The SECOND known_hosts ssh reads is silenced. /etc/ssh/ssh_known_hosts
-			// is part of the image, so an entry for the forge there would be a
+			// is part of the image, so an entry for Hanzo Factory there would be a
 			// trusted key our pin never sees.
 			if !strings.Contains(a, "GlobalKnownHostsFile=/dev/null") {
 				t.Fatalf("the system known_hosts is still trusted: %q", a)
@@ -764,7 +764,7 @@ func TestSandboxRun_PinsTheForgeHostAndConfinesTheCredential(t *testing.T) {
 	// The known_hosts the run pins to is the line CLOUD learned, written by the
 	// same command that installs the key.
 	if _, ok := p.did(theHostKey); !ok {
-		t.Fatalf("the forge host key cloud learned never reached the pod:\n%s", strings.Join(p.lines(), "\n"))
+		t.Fatalf("Hanzo Factory host key cloud learned never reached the pod:\n%s", strings.Join(p.lines(), "\n"))
 	}
 }
 

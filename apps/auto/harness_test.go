@@ -129,7 +129,7 @@ type httpResult struct {
 
 // req issues one request. org != "" sets the gateway identity headers (X-Org-Id +
 // a validated X-User-Id) exactly as SanitizeIdentity would; org == "" sends NO
-// identity — the anonymous-forge path the 403 tests need.
+// identity — the anonymous-Factory path the 403 tests need.
 func req(t *testing.T, app *zip.App, method, path, org string, body any) httpResult {
 	t.Helper()
 	var r io.Reader

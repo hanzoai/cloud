@@ -1,7 +1,7 @@
 ---
 name: author_author
 version: "8.0.0"
-description: "Read author author: Returns the caller's author-program dashboard: enrolment status, linked forge login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history.."
+description: "Read author author: Returns the caller's author-program dashboard: enrolment status, linked Factory login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history.."
 ---
 
 # Zoo · AUTHOR · author
@@ -14,7 +14,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/author` — Returns the caller's author-program dashboard: enrolment status, linked forge login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history.
+- `GET https://api.zoo.ngo/v1/author` — Returns the caller's author-program dashboard: enrolment status, linked Factory login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history.
 
 ## Response
 

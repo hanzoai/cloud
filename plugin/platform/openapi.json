@@ -2913,7 +2913,7 @@
             "type": "string"
           },
           "disableForgeRunners": {
-            "description": "DisableForgeRunners refuses all Factory/Forge runner launches when true,\nregardless of RunnerPairs.",
+            "description": "DisableForgeRunners refuses all Factory/Factory runner launches when true,\nregardless of RunnerPairs.",
             "type": "boolean"
           },
           "runnerImage": {

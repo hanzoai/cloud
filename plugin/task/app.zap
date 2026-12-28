@@ -148,7 +148,7 @@ interface task {
     # the only way an app that lives as a directory inside a shared repository can
     # have one. Every combination is the same rows through the same projection, so
     # no two boards can disagree about what a column means.
-    # The column is a LABEL on the forge, so the board and the forge web UI are the
+    # The column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the
     # same object seen twice: relabelling in either moves the card in both. A closed
     # issue reads as done whatever its labels say.
     get_task_board(req: issueQuery)
@@ -164,12 +164,12 @@ interface task {
     # plus the boards the index holds. A repository with nothing on it is not in the
     # list and is still perfectly addressable — GET /projects/<name> reads it and a
     # create files into it — so nothing is lost by leaving it out.
-    # Measured, which is why: reading the forge's whole repository inventory put 745
+    # Measured, which is why: reading Hanzo Factory's whole repository inventory put 745
     # boards here, of which all but a handful were vendored forks and mirrors
     # (.github, .profile, DOMPurify, BoatAttack) that will never carry this org's
     # work. A list that long is not a list — the estate's real roadmap was in it
     # somewhere and no one could see it.
-    # The forge half is the FORGE's answer for your own account, so two people in
+    # Hanzo Factory half is Hanzo Factory's answer for your own account, so two people in
     # one org can legitimately see different boards.
     get_task_projects()
     # Returns one board of your org by its key — the repository name.
@@ -184,7 +184,7 @@ interface task {
     # the only way an app that lives as a directory inside a shared repository can
     # have one. Every combination is the same rows through the same projection, so
     # no two boards can disagree about what a column means.
-    # The column is a LABEL on the forge, so the board and the forge web UI are the
+    # The column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the
     # same object seen twice: relabelling in either moves the card in both. A closed
     # issue reads as done whatever its labels say.
     get_task_projects_by_key_issues(req: issueQuery)
@@ -194,8 +194,8 @@ interface task {
     # an epic's acceptance criteria are — and no read on this surface returned it.
     # The address is the one PATCH already accepts, so an item you can move is now
     # an item you can read.
-    # It reads the forge directly rather than filtering the org fan-out, then falls
-    # back to the index for a board the forge has never heard of — the same order,
+    # It reads Hanzo Factory directly rather than filtering the org fan-out, then falls
+    # back to the index for a board Hanzo Factory has never heard of — the same order,
     # and the same reason, as GetProject: a row is one kind of thing however it came
     # to exist, so a caller does not have to know which store it is in to fetch it.
     get_task_projects_by_key_issues_by_num(req: issueRef) returns (rep: issueView)
@@ -205,15 +205,15 @@ interface task {
     # Edits a work item — rename it, rewrite it, move it to another
     # column, re-prioritise it, hand it to somebody, or comment on it. Absent fields
     # are left alone. An issue on GitHub is edited there.
-    # MOVING A CARD IS A RELABEL. The column lives in the forge's label set, so the
+    # MOVING A CARD IS A RELABEL. The column lives in Hanzo Factory's label set, so the
     # move replaces that set rather than writing a status column here that a
-    # forge-side change could contradict. Moving to `done` also CLOSES the issue,
+    # Factory-side change could contradict. Moving to `done` also CLOSES the issue,
     # because a done card and an open issue are a contradiction.
     # Assigning it to `agent` hands it to the coding agent: see `assignee`.
     patch_task_projects_by_key_issues_by_num(req: issueEdit) returns (rep: issueView)
     # Opens a work item on the board, filed as YOU, where the
     # repository lives: an issue on the deployment's forge, or on GitHub for a
-    # repository the forge mirrors from there or does not hold at all. Answers 201
+    # repository Hanzo Factory mirrors from there or does not hold at all. Answers 201
     # with the card: its `number`, its `id`, and the issue's address as `url`. A
     # create that cannot say what it made answers 502, never an empty 2xx.
     # The column and priority are written as LABELS, which is what makes the card

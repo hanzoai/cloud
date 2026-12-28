@@ -1,14 +1,14 @@
 package git
 
 // home_rpc.go — internal plane op that moves a repository held in git's own
-// store into the caller org's platform-made code workspace on the forge.
+// store into the caller org's platform-made code workspace on Hanzo Factory.
 //
 // When a non-estate org pushed code directly to Hanzo Git
 // (/v1/git/<org>/<repo>.git or POST /v1/git/repos/<repo>/push), the repository
 // sits in git's own store while coding runs resolve against the org's made
-// workspace on the forge. On a coding miss in a made workspace, apps/coding
+// workspace on Hanzo Factory. On a coding miss in a made workspace, apps/coding
 // asks git over the plane to home that repository once so subsequent runs
-// clone, branch, propose and publish from the forge natively.
+// clone, branch, propose and publish from Hanzo Factory natively.
 
 import (
 	"cmp"
@@ -25,11 +25,11 @@ import (
 func exposeHome() {
 	cloud.Plane().Post("/git/home", planeHome,
 		zip.WithOperationID(client.GitHome),
-		zip.WithSummary("Move a native repository into the caller org's made forge workspace"))
+		zip.WithSummary("Move a native repository into the caller org's made Factory workspace"))
 }
 
 // planeHome moves a repository held in git's own store into the caller org's
-// made workspace on the forge. Estate namespaces are refused here (those
+// made workspace on Hanzo Factory. Estate namespaces are refused here (those
 // require an org admin on POST /v1/git/repos/:name/home); only platform-made
 // workspaces are eligible, and a repository already linked to that workspace is
 // returned idempotently so concurrent runs do not race.

@@ -109,7 +109,7 @@ func ProjectsSiteRollback(ctx context.Context, in *client.SiteRollbackIn) (*clie
 	return plane.Call[client.SiteRollbackIn, client.SiteApp](ctx, App, client.ProjectsSiteRollback, in)
 }
 
-// ProjectsWorkspace where the caller's org keeps its code on the forge, made on first need.
+// ProjectsWorkspace where the caller's org keeps its code on Hanzo Factory, made on first need.
 //
 // Calls client.ProjectsWorkspace on project over the peer plane.
 func ProjectsWorkspace(ctx context.Context, in *client.WorkspaceIn) (*client.Workspace, error) {

@@ -345,7 +345,7 @@ func planeSiteBuilds(ctx context.Context, in *client.SiteBuildsIn) (*client.Site
 // The estate's orgs build their sites in CI, and nothing here changes that. For
 // every other org the namespace is the one the record names, read here from the
 // record and never from the row: a project whose repository was pointed at
-// another namespace, on this forge or any other, has no sandbox build.
+// another namespace, on Hanzo Factory or any other, has no sandbox build.
 func source(s *cloud.Service[state], ctx context.Context, org string, p Project) (owner, repo string, err error) {
 	if _, err := forge.Owner(org); err == nil {
 		return "", "", zip.ErrForbidden("projects: this organization's sites are built by its own CI")
@@ -419,7 +419,7 @@ func forgeRepo(raw, host string) (owner, repo string, ok bool) {
 	return owner, repo, true
 }
 
-// slugPart is one forge name: letters, digits, '.', '_' and '-', not led by a
+// slugPart is one Factory name: letters, digits, '.', '_' and '-', not led by a
 // dot, and never a traversal.
 func slugPart(s string) bool {
 	if s == "" || len(s) > 100 || s[0] == '.' || strings.Contains(s, "..") {

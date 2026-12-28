@@ -42,7 +42,7 @@ func init() {
 		Description: "Reads the live platform control-plane settings managed by admin.hanzo.ai:\nrunner namespace, Factory runner org:namespace pairings, runner image, build\nnamespace, and sites apex host, together with the auto-detected execution\nmode (`cluster` or `local`). `saved` is false when no override is persisted\nin hanzo-sql and the zero-env defaults are in force.\n\nSuperAdmin only (`owner == \"admin\"`, person credential, never an app token).",
 		Fields: map[string]string{
 			"PlatformSettings.buildNamespace":      "BuildNamespace is the isolated Kubernetes namespace where BuildKit Jobs\nrun. Empty defaults to \"hanzo-build\".",
-			"PlatformSettings.disableForgeRunners": "DisableForgeRunners refuses all Factory/Forge runner launches when true,\nregardless of RunnerPairs.",
+			"PlatformSettings.disableForgeRunners": "DisableForgeRunners refuses all Factory/Factory runner launches when true,\nregardless of RunnerPairs.",
 			"PlatformSettings.runnerImage":         "RunnerImage is the pinned container image for ephemeral CI runner Jobs.\nMust target an owned registry host and namespace.",
 			"PlatformSettings.runnerNamespace":     "RunnerNamespace is the Kubernetes namespace where ephemeral CI runner Jobs\nrun. Empty auto-detects: \"hanzo-ci\" inside a Kubernetes cluster\n(KUBERNETES_SERVICE_HOST present), or local mode outside a cluster.",
 			"PlatformSettings.runnerPairs":         "RunnerPairs lists the Factory `<iam-org>:<namespace>` pairs admitted for\nephemeral Forge/Factory runners. Empty uses the canonical Hanzo estate\ndefaults; a non-empty list replaces the defaults.",
@@ -1029,7 +1029,7 @@ func init() {
 		Description: "Replaces the live platform control-plane settings in hanzo-sql (or embedded\nSQLite locally) and answers the effective settings now in force. Empty fields\nfall back to zero-env out-of-box defaults; non-empty fields override them\nlive across replicas with no restart or environment variable changes.\n\nSuperAdmin only (`owner == \"admin\"`, person credential, never an app token).\nEvery change is recorded on the tamper-evident audit trail (`platform.settings.set`)\nwith before/after snapshots before taking effect.",
 		Fields: map[string]string{
 			"PlatformSettings.buildNamespace":      "BuildNamespace is the isolated Kubernetes namespace where BuildKit Jobs\nrun. Empty defaults to \"hanzo-build\".",
-			"PlatformSettings.disableForgeRunners": "DisableForgeRunners refuses all Factory/Forge runner launches when true,\nregardless of RunnerPairs.",
+			"PlatformSettings.disableForgeRunners": "DisableForgeRunners refuses all Factory/Factory runner launches when true,\nregardless of RunnerPairs.",
 			"PlatformSettings.runnerImage":         "RunnerImage is the pinned container image for ephemeral CI runner Jobs.\nMust target an owned registry host and namespace.",
 			"PlatformSettings.runnerNamespace":     "RunnerNamespace is the Kubernetes namespace where ephemeral CI runner Jobs\nrun. Empty auto-detects: \"hanzo-ci\" inside a Kubernetes cluster\n(KUBERNETES_SERVICE_HOST present), or local mode outside a cluster.",
 			"PlatformSettings.runnerPairs":         "RunnerPairs lists the Factory `<iam-org>:<namespace>` pairs admitted for\nephemeral Forge/Factory runners. Empty uses the canonical Hanzo estate\ndefaults; a non-empty list replaces the defaults.",

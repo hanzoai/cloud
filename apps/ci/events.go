@@ -45,7 +45,7 @@ const (
 	// maxWebhookReplaySkew bounds acceptable clock skew on signed webhook timestamps.
 	maxWebhookReplaySkew = 5 * time.Minute
 
-	// forgeRead bounds the poller's read of one run from the Forge, so a Forge
+	// forgeRead bounds the poller's read of one run from Hanzo Factory, so a Forge
 	// that does not answer holds that run for a tick and stalls nothing else.
 	forgeRead = 5 * time.Second
 )
@@ -54,7 +54,7 @@ const (
 // peer failure or process restart (<5s SLO). Package var so tests can shorten it.
 var eventRecoveryTick = 2 * time.Second
 
-var webhookSigHeaders = []string{"X-Git-Signature", "X-Gitea-Signature", "X-Hub-Signature-256"}
+var webhookSigHeaders = []string{"X-Git-Signature", "X-Hub-Signature-256"}
 
 type eventEmitter func(ctx context.Context, ev *client.ProductEvent) (*client.ProductEventDelivered, error)
 
@@ -64,11 +64,11 @@ func defaultEmitEvent(ctx context.Context, ev *client.ProductEvent) (*client.Pro
 
 // RunCompletedEventIn is the canonical payload accepted by POST /v1/ci/events/run-completed.
 type RunCompletedEventIn struct {
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
 	// Attempt is the 1-based attempt number for this run (defaults to 1 when omitted).
 	Attempt int `json:"attempt,omitempty"`
-	// Org is the Forge organization/namespace owning the repository (optional if Repo is "owner/name").
+	// Org is Hanzo Factory organization/namespace owning the repository (optional if Repo is "owner/name").
 	Org string `json:"org,omitempty"`
 	// Repo is the repository name ("name" or "owner/name").
 	Repo string `json:"repo"`
@@ -82,13 +82,13 @@ type RunCompletedEventIn struct {
 	Status string `json:"status,omitempty"`
 	// Conclusion is the terminal conclusion (success, failure, cancelled, skipped, timed_out).
 	Conclusion string `json:"conclusion"`
-	// SupersededBy is the Forge run that superseded this one by cancelling its
+	// SupersededBy is Hanzo Factory run that superseded this one by cancelling its
 	// queued jobs, and 0 when none did. A superseded run's conclusion reads
 	// cancelled like any other cancel; this tells them apart.
 	SupersededBy int64 `json:"supersededBy,omitempty"`
-	// Actor is the Forge login that triggered the run.
+	// Actor is Hanzo Factory login that triggered the run.
 	Actor string `json:"actor,omitempty"`
-	// URL is the run's web URL on the Forge.
+	// URL is the run's web URL on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// DurationMs is the execution duration in milliseconds when known.
 	DurationMs int64 `json:"durationMs,omitempty"`
@@ -104,7 +104,7 @@ type RunCompletedReceipt struct {
 	Org string `json:"org"`
 	// Repo is the full repository slug ("owner/name").
 	Repo string `json:"repo"`
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
 	// Attempt is the 1-based attempt number.
 	Attempt int `json:"attempt"`
@@ -144,7 +144,7 @@ type RunEventRecord struct {
 	Org string `json:"org"`
 	// Repo is the full repository slug ("owner/name").
 	Repo string `json:"repo"`
-	// RunID is the Forge workflow run identifier.
+	// RunID is Hanzo Factory workflow run identifier.
 	RunID int64 `json:"runId"`
 	// Attempt is the 1-based attempt number.
 	Attempt int `json:"attempt"`
@@ -156,7 +156,7 @@ type RunEventRecord struct {
 	Workflow string `json:"workflow,omitempty"`
 	// Conclusion is the terminal run conclusion.
 	Conclusion string `json:"conclusion"`
-	// SupersededBy is the Forge run that superseded this one, or 0.
+	// SupersededBy is Hanzo Factory run that superseded this one, or 0.
 	SupersededBy int64 `json:"supersededBy,omitempty"`
 	// Provenance records the verified ingress source.
 	Provenance string `json:"provenance"`

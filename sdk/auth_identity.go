@@ -932,13 +932,13 @@ var errRunnerToken = errors.New("identity: a runner token is not a session")
 
 // addressedHere refuses a token minted for another resource server. IAM makes an
 // RFC 8707 resource the token's only audience, verbatim, for any resource it is
-// asked for (the forge's https://factory.hanzo.ai, this binary's
+// asked for (Hanzo Factory's https://factory.hanzo.ai, this binary's
 // https://mcp.hanzo.ai/v1/mcp); a token minted with none is addressed to its
 // client by id. A client-addressed token is what every first-party app presents
 // here and is accepted as before. A resource-addressed one is this API's
 // credential when one of its audiences is a resource this binary answers as
-// (brand.Resources, the same list its RFC 9728 metadata names): a forge token
-// replayed here is a forge token, not a session, whatever Host the request names.
+// (brand.Resources, the same list its RFC 9728 metadata names): Hanzo Factory token
+// replayed here is Hanzo Factory token, not a session, whatever Host the request names.
 func addressedHere(aud []string) error {
 	resources := 0
 	for _, a := range aud {

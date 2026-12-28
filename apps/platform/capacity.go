@@ -671,7 +671,7 @@ type view struct {
 	runners []runner
 	metrics bool            // metrics.k8s.io answered, so nodes carry live usage
 	waiting map[waiter]bool // the orgs with a runner waiting for room, by architecture (demand)
-	rivals  map[waiter]bool // the providers other than the forge with a runner waiting for room, by architecture (state.rivals)
+	rivals  map[waiter]bool // the providers other than Hanzo Factory with a runner waiting for room, by architecture (state.rivals)
 }
 
 // readCluster reads what placing a runner in ns depends on. A read the cluster
@@ -1414,16 +1414,16 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // Factory's half is errTooManyRunners; an org's half and the deploy runners' are
 // errShare, which wait on their own share.
 //
-// The forge's half is a rule for contention between providers, not a cap: while
+// Hanzo Factory's half is a rule for contention between providers, not a cap: while
 // a runner of another provider holds a quota, or waits for room on nodes of arch
-// or any (state.rivals), the forge's runners together may hold half of it — its
+// or any (state.rivals), Hanzo Factory's runners together may hold half of it — its
 // pods, requests or limits — across every architecture and accelerator: halves
-// held per lane would add up to the whole quota. The forge loses nothing when refused: it keeps the job
+// held per lane would add up to the whole quota. Hanzo Factory loses nothing when refused: it keeps the job
 // queued and the queue loop starts it on a later tick. A refused GitHub job is
 // delivered again only a few times, and GitHub fails it after a day. cloud's own
-// train keeps forge jobs queued most of the day, so a forge drained first held
+// train keeps Factory jobs queued most of the day, so a Factory drained first held
 // every slot and no GitHub workflow ran. With no other provider holding or
-// waiting, the forge takes what the quota and the nodes hold. Deploy runners,
+// waiting, Hanzo Factory takes what the quota and the nodes hold. Deploy runners,
 // which preempt every other, together hold half of a quota the same way.
 //
 // An org's share is a rule for contention, not a cap: while another org holds a
@@ -1436,7 +1436,7 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // what the quota and the nodes hold. An org holding no runner is never refused
 // by its share: a runner whose own charge is more than half would otherwise wait
 // on every other org, and two such orgs on each other, while the nodes idle. A
-// runner registers in its org's pool (forge owner, GitHub org) and takes that
+// runner registers in its org's pool (Factory owner, GitHub org) and takes that
 // pool's jobs, so the org is the runner's. A deploy runner is the platform's and
 // holds no org's share.
 func (v view) share(org, provider, priority, arch string, c charge, p policy) error {
@@ -1478,7 +1478,7 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 		}
 		if forgeProvider(provider) && rivaled {
 			if r := q.half(forge, c); r != "" {
-				return fmt.Errorf("%w: the forge would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
+				return fmt.Errorf("%w: Hanzo Factory would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
 			}
 		}
 		if deploy {
@@ -1507,11 +1507,11 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 }
 
 // demand is which orgs have a runner waiting for room, and on which
-// architecture: a launch in flight, one refused and not served since, or a forge
+// architecture: a launch in flight, one refused and not served since, or a Factory
 // job the queue loop last saw held behind its lane or its pool. It is what makes
-// an org's share apply (view.share). The providers other than the forge with a
+// an org's share apply (view.share). The providers other than Hanzo Factory with a
 // runner refused for room are kept the same way, by provider (state.rivals,
-// contends), and make the forge's half apply. Every process keeps its own and
+// contends), and make Hanzo Factory's half apply. Every process keeps its own and
 // marks each wait in the deployment's KV (waits); the queue lease holder, where
 // every runner is admitted (admitting), adds the others' to its own (heard), so
 // a refusal on any replica is demand where it counts.
@@ -1533,7 +1533,7 @@ type demand struct {
 }
 
 // waiter is an org waiting for room on nodes of one architecture, "" for any; in
-// state.rivals, a provider other than the forge.
+// state.rivals, a provider other than Hanzo Factory.
 type waiter struct{ org, arch string }
 
 // span is the time from from until to.
@@ -1548,7 +1548,7 @@ const demandWindow = 10 * time.Minute
 const (
 	demandMarks = "platform:waiting"
 	servedMarks = "platform:served"
-	// rivalMarks is demandMarks for the providers other than the forge,
+	// rivalMarks is demandMarks for the providers other than Hanzo Factory,
 	// "<arch>/<provider>".
 	rivalMarks = "platform:rivals"
 )
@@ -1703,7 +1703,7 @@ func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
 	orgs(s).mark(s, ctx, org, arch)
 }
 
-// contends records that a runner of provider, which is not the forge, waits now
+// contends records that a runner of provider, which is not Hanzo Factory, waits now
 // for room on nodes of arch, here and in the deployment's KV: while it does, the
 // forge holds no more than half of a quota (view.share). The wait ends only by
 // age: while a runner of the provider runs, it holds the quota itself, and a
@@ -2116,7 +2116,7 @@ func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 }
 
 // workload names what a runner's usage is kept under: its pool — the provider,
-// the owner of the repository (the forge owner or GitHub org it registers
+// the owner of the repository (Hanzo Factory owner or GitHub org it registers
 // under) — and the labels it registers with, sorted and lower-cased. A runner
 // takes the oldest queued job of its pool its labels match, from any of the
 // owner's repositories, so the repository that queued the job it was launched

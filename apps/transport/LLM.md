@@ -45,7 +45,7 @@ is the follow-up.
 
 One tool, the board's own two writes: `POST /v1/task/projects/:key/issues` and
 `PATCH …/issues/:num` (MCP `task` group). `apps/task/home.go` `where` resolves the
-key: a forge repository read as the actor, filed on GITHUB through the App when
+key: Hanzo Factory repository read as the actor, filed on GITHUB through the App when
 it is a pull mirror (`forge.Repo.Home`), or `owner/name` / `github.com/owner/name`
 for a repository GitHub alone holds (`forge.GitHub`, admitted by
 `integrations_github_repo`, the caller's own GitHub view). The GitHub write is
@@ -60,14 +60,14 @@ put. Events back: `github_thread.go` `follow` — comments, close/reopen,
 (un)assign, and `pull_request` opened/merged whose text closes the issue — one
 escaped line in the bound thread; the App's own writes (`self`: `<slug>[bot]`) are
 never said again. `assignee: "me"` = IAM's `User.GitHub` via `iam_linked` →
-`GET /user/<id>` (forge: the Sudo actor). THE BOT TRIGGER IS THE `agent` LABEL
+`GET /user/<id>` (Hanzo Factory: the Sudo actor). THE BOT TRIGGER IS THE `agent` LABEL
 (Apps cannot be assignees): `assignee: "agent"` labels it and starts the run from
 the op as the caller; a person labelling on GitHub starts it from the webhook as
 their linked subject (`channelIdentity`). Both call `agents_coding_start` — the
 same `startCoding` as `POST /v1/agent/coding` — with `client.Work` (title+body,
 `Issue`, thread); the PR says `Closes #N`, the run files no AGT card, and a run
-with no thread narrates in `CODING_ISSUE_CHANNEL` (`org:channel,…`). Forge-native
-issues are filed, assigned and handed off, but the forge sends no issue events
+with no thread narrates in `CODING_ISSUE_CHANNEL` (`org:channel,…`). Factory-native
+issues are filed, assigned and handed off, but Hanzo Factory sends no issue events
 (its system webhook triggers on workflow jobs only), so their threads hear nothing.
 
 ## Plane ops behind a chat turn: transport_agent, iam_federated

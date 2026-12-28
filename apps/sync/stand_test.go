@@ -35,8 +35,8 @@ import (
 // repositories served by git-http-backend, and every assertion about a ref is a
 // read of that repository afterwards.
 //
-// The forge stand additionally answers the handful of REST calls this client makes
-// (create, read, list, set default branch) on the same origin, because the forge
+// Hanzo Factory stand additionally answers the handful of REST calls this client makes
+// (create, read, list, set default branch) on the same origin, because Hanzo Factory
 // client derives the git address from its own API base — so serving them apart
 // would test an arrangement production does not have.
 
@@ -236,7 +236,7 @@ func newHost(t *testing.T) *host {
 // by env-injected header and not by luck.
 const forgeToken = forgetest.Token
 
-// stand is a git host that ALSO answers the forge REST calls this client makes, on
+// stand is a git host that ALSO answers Hanzo Factory REST calls this client makes, on
 // the same origin — create a repository, read one, list them, point HEAD, set
 // its Actions unit, and state a branch rule.
 type stand struct {
@@ -246,7 +246,7 @@ type stand struct {
 	rulesMu     sync.Mutex
 	orgs        map[string]string         // org → visibility
 	rules       map[string]map[string]any // repo → the last branch rule asked for
-	actions     map[string]bool           // repo → has_actions as last set; absent is the forge's default, on
+	actions     map[string]bool           // repo → has_actions as last set; absent is Hanzo Factory's default, on
 	mirrors     map[string]bool           // owner/repo → true when repository is a pull mirror
 	mirrorSyncs []string                  // owner/repo synced via POST /repos/{owner}/{repo}/mirror-sync
 }
@@ -283,7 +283,7 @@ func (s *stand) rule(repo string) map[string]any {
 }
 
 // hasActions reports whether repo's Actions unit is on. A repository nobody set
-// it on carries the forge's default, which is on.
+// it on carries Hanzo Factory's default, which is on.
 func (s *stand) hasActions(repo string) bool {
 	s.rulesMu.Lock()
 	defer s.rulesMu.Unlock()
@@ -291,7 +291,7 @@ func (s *stand) hasActions(repo string) bool {
 	return !set || on
 }
 
-// newStand serves a forge stand-in and points the deployment at it.
+// newStand serves a Factory stand-in and points the deployment at it.
 func newStand(t *testing.T, owner string) *stand {
 	t.Helper()
 	s := &stand{host: &host{t: t, root: t.TempDir()}, owner: owner}
@@ -326,7 +326,7 @@ func admitHosts(t *testing.T, hosts ...string) {
 	t.Cleanup(func() { admit = was })
 }
 
-// rest answers the forge endpoints this client uses. Every one of them checks the
+// rest answers Hanzo Factory endpoints this client uses. Every one of them checks the
 // machine credential, so a call that lost it fails here rather than silently
 // succeeding against an open stub.
 func (s *stand) rest(w http.ResponseWriter, r *http.Request) {
@@ -402,9 +402,9 @@ func (s *stand) rest(w http.ResponseWriter, r *http.Request) {
 	// POST /v1/repos/{owner}/{repo}/branch_protections — state a branch rule.
 	//
 	// The rule is REMEMBERED rather than enforced: this stand serves real
-	// git-http-backend, which knows nothing of the forge's pre-receive, so what a
+	// git-http-backend, which knows nothing of Hanzo Factory's pre-receive, so what a
 	// test can prove here is that the client asked for the right rule. That it is
-	// the rule the forge acts on is the forge's own contract (protect.go).
+	// the rule Hanzo Factory acts on is Hanzo Factory's own contract (protect.go).
 	case r.Method == http.MethodPost && len(seg) == 4 && seg[0] == "repos" && seg[3] == "branch_protections":
 		var in map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -417,7 +417,7 @@ func (s *stand) rest(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, in)
 	// GET /v1/repos/{owner}/{repo}/branch_protections — read the rules back.
 	//
-	// The client reads before it writes, because the forge answers a create for a
+	// The client reads before it writes, because Hanzo Factory answers a create for a
 	// rule it already holds with 403, the status it also uses for a refusal. A
 	// stand that only accepted the write let every sync of an existing repository
 	// fail here on a 404 instead.
@@ -491,7 +491,7 @@ func (s *stand) rest(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Git Repository is a mirror.", http.StatusForbidden)
 				return
 			}
-			// Like the forge, a PATCH changes only the fields it carries.
+			// Like Hanzo Factory, a PATCH changes only the fields it carries.
 			var in struct {
 				Default *string `json:"default_branch"`
 				Actions *bool   `json:"has_actions"`
@@ -541,7 +541,7 @@ func (s *stand) reply(w http.ResponseWriter, v any) {
 
 // ── the deployment under test ────────────────────────────────────────────────
 
-// vault is the KMS a test mounts: it holds nothing, because the forge is reached
+// vault is the KMS a test mounts: it holds nothing, because Hanzo Factory is reached
 // as the deployment's IAM identity, so a code path reaching for a secret fails
 // loudly.
 type vault struct{}
@@ -570,7 +570,7 @@ func mountForge(t *testing.T) *zip.App {
 	return app
 }
 
-// basic is the Authorization header value the forge credential should arrive as.
+// basic is the Authorization header value Hanzo Factory credential should arrive as.
 func basic() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+forgeToken))
 }

@@ -1,16 +1,16 @@
 package forge
 
-// member.go — a person's account on the forge, and their seat in the namespace
+// member.go — a person's account on Hanzo Factory, and their seat in the namespace
 // the platform made for their org ([Workspace]).
 //
 // The account is the person's forge identity, bound to their IAM identity: its
 // login name is the IAM subject behind [seat], which is how [Client.Account]
-// finds it. The forge keeps no login source ([throwaway] says why), so the login
-// name is the whole binding, as it is for the forge itself. Nothing reads a name
+// finds it. Hanzo Factory keeps no login source ([throwaway] says why), so the login
+// name is the whole binding, as it is for Hanzo Factory itself. Nothing reads a name
 // or an address to decide who an account is.
 //
 // It is made restricted and PROHIBITED FROM SIGNING IN, and its binding is one
-// neither of the forge's own ways in resolves: its sign-in through IAM matches
+// neither of Hanzo Factory's own ways in resolves: its sign-in through IAM matches
 // the bare subject, and an IAM bearer resolves only through a link that sign-in
 // writes. A person reaches their org's code through Hanzo, which acts for them
 // (Sudo) only inside the namespace recorded for the org their token validates;
@@ -24,7 +24,7 @@ package forge
 // forge's ACL reads when cloud acts as the person — the board's second control,
 // beside the validated org.
 //
-// Membership of an estate org seats nobody on the forge. Every self sign-up lands
+// Membership of an estate org seats nobody on Hanzo Factory. Every self sign-up lands
 // in the estate's IAM org (account.SignupOrg), so that membership names nobody in
 // particular: read and write on an estate repository come only from a team its
 // owners placed the person in.
@@ -48,15 +48,15 @@ import (
 
 // throwaway is the password an account is made with, which nobody ever holds.
 //
-// The forge keeps NO login source: migration 346 deleted them, and Hanzo IAM is
+// Hanzo Factory keeps NO login source: migration 346 deleted them, and Hanzo IAM is
 // configured in its env instead (universe charts/app/values/hanzo/hanzo-git.yaml).
 // An IAM subject names the account a sign-in linked, else the one account whose
-// login_name it is (the forge's services/auth/iam.go), so an account is bound by
+// login_name it is (Hanzo Factory's services/auth/iam.go), so an account is bound by
 // its login name alone. It used to be bound by the pair (login source 1, login
-// name), and once the source was gone the forge refused every account made with it
+// name), and once the source was gone Hanzo Factory refused every account made with it
 // — "login source does not exist [id: 1]" — so no seat was made and no board read.
 //
-// An account with no source is a local one, and the forge makes a local one only
+// An account with no source is a local one, and Hanzo Factory makes a local one only
 // with a password that passes its length, complexity and breach checks. Nobody
 // signs in with it: a seat is prohibited from signing in, and a provisioned account
 // signs in through IAM. So it is random, and thrown away.
@@ -65,7 +65,7 @@ func throwaway() (string, error) {
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("forge: make an account's password: %w", err)
 	}
-	// One of each class the forge's complexity check may ask for.
+	// One of each class Hanzo Factory's complexity check may ask for.
 	return base64.RawURLEncoding.EncodeToString(b[:]) + "aA1!", nil
 }
 
@@ -73,7 +73,7 @@ func throwaway() (string, error) {
 const team = "members"
 
 // seat prefixes the subject in a seat's login name, and the derived login in its
-// username: the first keeps the forge's own sign-in from ever resolving to it, and
+// username: the first keeps Hanzo Factory's own sign-in from ever resolving to it, and
 // the second keeps a seat from taking a name a person's own sign-in derives.
 const (
 	seat      = "seat:"
@@ -101,7 +101,7 @@ type Person struct {
 	Name string
 }
 
-// Enrolled is a person's place on the forge after [Client.Enroll].
+// Enrolled is a person's place on Hanzo Factory after [Client.Enroll].
 type Enrolled struct {
 	Login string
 	// Made says this call created the account.
@@ -110,19 +110,19 @@ type Enrolled struct {
 	Seated bool
 }
 
-// ErrAddressHeld is an address the forge already holds for an account bound to
+// ErrAddressHeld is an address Hanzo Factory already holds for an account bound to
 // another sign-in. That account is never adopted. A seat is made with its own
 // address ([Client.seatAddress]), so a seat meets this only when an account that
 // is not that seat holds its address, which only an administrator's hand makes.
-var ErrAddressHeld = errors.New("forge: this address belongs to a forge account tied to another sign-in")
+var ErrAddressHeld = errors.New("forge: this address belongs to Hanzo Factory account tied to another sign-in")
 
 // seatAddress is the address a seat's account is made with: its own, under the
-// forge's no-reply domain (noreply.<host>, the forge's own NO_REPLY_ADDRESS
+// forge's no-reply domain (noreply.<host>, Hanzo Factory's own NO_REPLY_ADDRESS
 // default), and never the person's.
 //
-// A seat used to take the person's address, and the forge holds an address on one
-// account only. A person with a forge account of their own — the one a sign-in on
-// the forge makes, or Provision — held it there, so their seat could not be made
+// A seat used to take the person's address, and Hanzo Factory holds an address on one
+// account only. A person with Hanzo Factory account of their own — the one a sign-in on
+// Hanzo Factory makes, or Provision — held it there, so their seat could not be made
 // ("your email address belongs to another sign-in on the code forge") and nobody
 // with an account of their own could read a board. A seat is never signed into,
 // is made with send_notify off and pushes nothing, so the address is only what the
@@ -141,7 +141,7 @@ func (c *Client) seatAddress(subject string) string {
 // restricted, which no seat may be.
 var ErrSignsIn = errors.New("forge: the account bound to this seat can sign in")
 
-// account is a forge user as the admin API answers it.
+// account is Hanzo Factory user as the admin API answers it.
 type account struct {
 	ID         int64  `json:"id"`
 	Login      string `json:"login"`
@@ -152,7 +152,7 @@ type account struct {
 	Admin      bool   `json:"is_admin"`
 }
 
-// accountByLoginName finds the forge account with loginName; its Login is ""
+// accountByLoginName finds Hanzo Factory account with loginName; its Login is ""
 // when there is none.
 func (c *Client) accountByLoginName(ctx context.Context, loginName string) (account, error) {
 	if !c.machine {
@@ -162,7 +162,7 @@ func (c *Client) accountByLoginName(ctx context.Context, loginName string) (acco
 	if loginName == "" {
 		return account{}, errors.New("forge: no login name to look up")
 	}
-	// By login name alone: the forge keeps no login source to filter by (throwaway).
+	// By login name alone: Hanzo Factory keeps no login source to filter by (throwaway).
 	q := url.Values{
 		"login_name": {loginName},
 		"limit":      {"50"},
@@ -184,7 +184,7 @@ func (c *Client) accountByLoginName(ctx context.Context, loginName string) (acco
 	return found, nil
 }
 
-// Account is the login of the forge account seated for an IAM subject, "" when
+// Account is the login of Hanzo Factory account seated for an IAM subject, "" when
 // there is none. The search filters by the binding and every row it answers is
 // checked against it, so a search that ignored its filters names nobody.
 func (c *Client) Account(ctx context.Context, subject string) (string, error) {
@@ -194,14 +194,14 @@ func (c *Client) Account(ctx context.Context, subject string) (string, error) {
 
 // Provision gives p an account bound to their IAM subject that can sign in
 // (login_name: p.Subject, restricted: true, and no prohibit_login), linked to the
-// subject at the forge ([Client.link]) so the forge's IAM sign-in resolves the
+// subject at Hanzo Factory ([Client.link]) so Hanzo Factory's IAM sign-in resolves the
 // subject to it. An account this call made is confined ([Client.confine]) and
 // linked, and deleted when either is refused. A found account is confined and
 // linked only when it already has that shape (restricted, no site
 // administrator); any other is the person's own or an administrator's and is
 // left as it is.
 // If an account already exists for p.Subject, it is returned with made=false.
-// An address the forge holds for an account bound to anything else is
+// An address Hanzo Factory holds for an account bound to anything else is
 // [ErrAddressHeld]: that account is never answered as p's.
 func (c *Client) Provision(ctx context.Context, p Person) (string, bool, error) {
 	if !c.machine {
@@ -246,11 +246,11 @@ func (c *Client) Provision(ctx context.Context, p Person) (string, bool, error) 
 	return login, made, nil
 }
 
-// link records at the forge that IAM subject's tokens name the account login
-// (PUT /admin/users/{login}/iam): a forge that resolves a subject by its external
-// link alone finds a provisioned account only through it. The forge refuses to
-// move a link (409) and to link a site administrator (422). A 404 from a forge
-// that names its audience is the account gone, and an error; only an older forge
+// link records at Hanzo Factory that IAM subject's tokens name the account login
+// (PUT /admin/users/{login}/iam): Hanzo Factory that resolves a subject by its external
+// link alone finds a provisioned account only through it. Hanzo Factory refuses to
+// move a link (409) and to link a site administrator (422). A 404 from Hanzo Factory
+// that names its audience is the account gone, and an error; only an older Factory
 // ([Client.old]) lacks the route, and resolves the subject by the login name
 // confine set.
 func (c *Client) link(ctx context.Context, login, subject string) error {
@@ -377,7 +377,7 @@ func (c *Client) Enroll(ctx context.Context, owner string, p Person) (Enrolled, 
 			return Enrolled{}, err
 		}
 		// Pre-#725 seats were created with the person's real email address, which
-		// blocks them from signing into the forge interactively (hanzo-inc/cloud#965).
+		// blocks them from signing into Hanzo Factory interactively (hanzo-inc/cloud#965).
 		// Move any such seat onto its synthetic noreply address now.
 		if err := c.freeSeatEmail(ctx, login, p); err != nil {
 			return Enrolled{}, err
@@ -402,7 +402,7 @@ func (c *Client) Enroll(ctx context.Context, owner string, p Person) (Enrolled, 
 }
 
 // register makes p's account under the first free login — [seatLogin] and the
-// login the forge's own sign-in derives from the address, then `-2`, `-3`, … —
+// login Hanzo Factory's own sign-in derives from the address, then `-2`, `-3`, … —
 // skipping every name the estate keeps. Its address is the seat's own
 // ([Client.seatAddress]), never p's.
 func (c *Client) register(ctx context.Context, p Person) (string, error) {
@@ -447,7 +447,7 @@ func (c *Client) register(ctx context.Context, p Person) (string, error) {
 			}
 			return "", fmt.Errorf("%w: %s", ErrAddressHeld, address)
 		case errors.Is(err, ErrExists), errors.Is(err, ErrInvalid) && taken(err):
-			continue // the name is somebody's, or one the forge does not allow
+			continue // the name is somebody's, or one Hanzo Factory does not allow
 		default:
 			return "", fmt.Errorf("forge: make the account of %s: %w", p.Subject, err)
 		}
@@ -455,9 +455,9 @@ func (c *Client) register(ctx context.Context, p Person) (string, error) {
 	return "", fmt.Errorf("forge: no free login for %q in %d tries", p.Address, makeTries)
 }
 
-// taken reports whether a refused create named a login the forge will not give:
+// taken reports whether a refused create named a login Hanzo Factory will not give:
 // held, reserved, or outside its alphabet. Any other refusal — a login source
-// the forge does not hold, an address it will not take — is the answer.
+// Hanzo Factory does not hold, an address it will not take — is the answer.
 func taken(err error) bool {
 	m := err.Error()
 	return strings.Contains(m, "user already exists") || strings.Contains(m, "name is reserved") ||
@@ -466,7 +466,7 @@ func taken(err error) bool {
 
 // sealed confirms the account under p's seat is bound to it, restricted and
 // prohibited from signing in. The login name is the binding (throwaway); a seat made
-// while the forge still kept a login source is the same seat.
+// while Hanzo Factory still kept a login source is the same seat.
 func (c *Client) sealed(ctx context.Context, login string, p Person) error {
 	var got account
 	if err := c.do(ctx, "/users/"+url.PathEscape(login), nil, &got); err != nil {
@@ -597,7 +597,7 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 	return id, err
 }
 
-// Signer is a forge account an IAM subject signs in to: one Provision made or the
+// Signer is Hanzo Factory account an IAM subject signs in to: one Provision made or the
 // forge's own sign-in made, never a seat (seats do not sign in).
 type Signer struct {
 	Login string
@@ -615,7 +615,7 @@ const lapsed = "lapsed:"
 // is bound to an IAM subject: the subject linked to it, else a login_name that
 // is a UUID, as IAM's subjects are. Each row is checked against those filters,
 // so a search that ignored them lists nobody it should not. It reads one page
-// past the bound and refuses a forge with more.
+// past the bound and refuses Hanzo Factory with more.
 func (c *Client) Signers(ctx context.Context) ([]Signer, error) {
 	if !c.machine {
 		return nil, fmt.Errorf("forge: accounts are listed by the machine identity, not %q", c.actor)
@@ -666,7 +666,7 @@ func (c *Client) Lapsed(ctx context.Context) ([]Signer, error) {
 }
 
 // accounts lists the accounts that are no site administrator and are, or are
-// not, barred from sign-in. It reads one page past the bound and refuses a forge
+// not, barred from sign-in. It reads one page past the bound and refuses a Factory
 // with more.
 func (c *Client) accounts(ctx context.Context, barred bool) ([]account, error) {
 	var out []account
@@ -693,7 +693,7 @@ func (c *Client) accounts(ctx context.Context, barred bool) ([]account, error) {
 }
 
 // links is every individual account's linked IAM subject, by lowercased login
-// (GET /admin/iam). A forge without the route (404) links nothing: it binds by
+// (GET /admin/iam). Hanzo Factory without the route (404) links nothing: it binds by
 // login_name. An account linked to two subjects resolves from neither, so it is
 // left out.
 func (c *Client) links(ctx context.Context) (map[string]string, error) {
@@ -739,7 +739,7 @@ func subject(s string) bool {
 }
 
 // Bar stops s's account signing in (prohibit_login) and marks its login_name
-// lapsed with s.Subject. The forge refuses an IAM token for an account that may
+// lapsed with s.Subject. Hanzo Factory refuses an IAM token for an account that may
 // not sign in.
 func (c *Client) Bar(ctx context.Context, s Signer) error {
 	return c.prohibit(ctx, s, true)

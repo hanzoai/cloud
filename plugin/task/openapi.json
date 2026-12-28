@@ -25,7 +25,7 @@
       "get": {
         "operationId": "get_task_board",
         "summary": "Returns a board's issues — work items with their column, priority, assignee, labels and schedule.",
-        "description": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on the forge, so the board and the forge web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
+        "description": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
         "tags": [
           "task"
         ],
@@ -308,7 +308,7 @@
       "get": {
         "operationId": "get_task_projects",
         "summary": "Returns the boards of your org — the places your work actually is.",
-        "description": "Returns the boards of your org — the places your work actually\nis. The key addresses the board's issues.\n\nA BOARD IS A PLACE WORK IS, not an object somebody provisioned. So the list is\nassembled from the work itself: the repositories your org has filed issues on,\nplus the boards the index holds. A repository with nothing on it is not in the\nlist and is still perfectly addressable — GET /projects/\u003cname\u003e reads it and a\ncreate files into it — so nothing is lost by leaving it out.\n\nMeasured, which is why: reading the forge's whole repository inventory put 745\nboards here, of which all but a handful were vendored forks and mirrors\n(.github, .profile, DOMPurify, BoatAttack) that will never carry this org's\nwork. A list that long is not a list — the estate's real roadmap was in it\nsomewhere and no one could see it.\n\nThe forge half is the FORGE's answer for your own account, so two people in\none org can legitimately see different boards.",
+        "description": "Returns the boards of your org — the places your work actually\nis. The key addresses the board's issues.\n\nA BOARD IS A PLACE WORK IS, not an object somebody provisioned. So the list is\nassembled from the work itself: the repositories your org has filed issues on,\nplus the boards the index holds. A repository with nothing on it is not in the\nlist and is still perfectly addressable — GET /projects/\u003cname\u003e reads it and a\ncreate files into it — so nothing is lost by leaving it out.\n\nMeasured, which is why: reading Hanzo Factory's whole repository inventory put 745\nboards here, of which all but a handful were vendored forks and mirrors\n(.github, .profile, DOMPurify, BoatAttack) that will never carry this org's\nwork. A list that long is not a list — the estate's real roadmap was in it\nsomewhere and no one could see it.\n\nHanzo Factory half is Hanzo Factory's answer for your own account, so two people in\none org can legitimately see different boards.",
         "tags": [
           "task"
         ],
@@ -342,8 +342,8 @@
       },
       "post": {
         "operationId": "post_task_projects",
-        "summary": "Refused — a board is a repository on the forge",
-        "description": "Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names the forge so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
+        "summary": "Refused — a board is a repository on Hanzo Factory",
+        "description": "Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
         "tags": [
           "task"
         ],
@@ -353,8 +353,8 @@
     "/v1/task/projects/{key}": {
       "delete": {
         "operationId": "delete_task_projects_by_key",
-        "summary": "Refused — a board is a repository on the forge",
-        "description": "Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names the forge so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
+        "summary": "Refused — a board is a repository on Hanzo Factory",
+        "description": "Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
         "tags": [
           "task"
         ],
@@ -415,8 +415,8 @@
       },
       "patch": {
         "operationId": "patch_task_projects_by_key",
-        "summary": "Refused — a board is a repository on the forge",
-        "description": "Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names the forge so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
+        "summary": "Refused — a board is a repository on Hanzo Factory",
+        "description": "Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.\n\nOffering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.\n\nWhat this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.",
         "tags": [
           "task"
         ],
@@ -437,7 +437,7 @@
       "get": {
         "operationId": "get_task_projects_by_key_issues",
         "summary": "Returns a board's issues — work items with their column, priority, assignee, labels and schedule.",
-        "description": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on the forge, so the board and the forge web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
+        "description": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
         "tags": [
           "task"
         ],
@@ -554,8 +554,8 @@
       },
       "post": {
         "operationId": "post_task_projects_by_key_issues",
-        "summary": "Opens a work item on the board, filed as YOU, where the repository lives: an issue on the deployment's forge, or on GitHub for a repository the forge mirrors from there or does not hold at all.",
-        "description": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository the forge mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
+        "summary": "Opens a work item on the board, filed as YOU, where the repository lives: an issue on the deployment's forge, or on GitHub for a repository Hanzo Factory mirrors from there or does not hold at all.",
+        "description": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
         "tags": [
           "task"
         ],
@@ -618,7 +618,7 @@
       "get": {
         "operationId": "get_task_projects_by_key_issues_by_num",
         "summary": "Returns ONE work item in full — its description included.",
-        "description": "Returns ONE work item in full — its description included.\n\nThe list reads answer a board, and a board is a summary: the description is\nwhere the actual content of a work item lives — what an issue asks for, what\nan epic's acceptance criteria are — and no read on this surface returned it.\nThe address is the one PATCH already accepts, so an item you can move is now\nan item you can read.\n\nIt reads the forge directly rather than filtering the org fan-out, then falls\nback to the index for a board the forge has never heard of — the same order,\nand the same reason, as GetProject: a row is one kind of thing however it came\nto exist, so a caller does not have to know which store it is in to fetch it.",
+        "description": "Returns ONE work item in full — its description included.\n\nThe list reads answer a board, and a board is a summary: the description is\nwhere the actual content of a work item lives — what an issue asks for, what\nan epic's acceptance criteria are — and no read on this surface returned it.\nThe address is the one PATCH already accepts, so an item you can move is now\nan item you can read.\n\nIt reads Hanzo Factory directly rather than filtering the org fan-out, then falls\nback to the index for a board Hanzo Factory has never heard of — the same order,\nand the same reason, as GetProject: a row is one kind of thing however it came\nto exist, so a caller does not have to know which store it is in to fetch it.",
         "tags": [
           "task"
         ],
@@ -671,7 +671,7 @@
       "patch": {
         "operationId": "patch_task_projects_by_key_issues_by_num",
         "summary": "Edits a work item — rename it, rewrite it, move it to another column, re-prioritise it, hand it to somebody, or comment on it.",
-        "description": "Edits a work item — rename it, rewrite it, move it to another\ncolumn, re-prioritise it, hand it to somebody, or comment on it. Absent fields\nare left alone. An issue on GitHub is edited there.\n\nMOVING A CARD IS A RELABEL. The column lives in the forge's label set, so the\nmove replaces that set rather than writing a status column here that a\nforge-side change could contradict. Moving to `done` also CLOSES the issue,\nbecause a done card and an open issue are a contradiction.\n\nAssigning it to `agent` hands it to the coding agent: see `assignee`.",
+        "description": "Edits a work item — rename it, rewrite it, move it to another\ncolumn, re-prioritise it, hand it to somebody, or comment on it. Absent fields\nare left alone. An issue on GitHub is edited there.\n\nMOVING A CARD IS A RELABEL. The column lives in Hanzo Factory's label set, so the\nmove replaces that set rather than writing a status column here that a\nFactory-side change could contradict. Moving to `done` also CLOSES the issue,\nbecause a done card and an open issue are a contradiction.\n\nAssigning it to `agent` hands it to the coding agent: see `assignee`.",
         "tags": [
           "task"
         ],
@@ -915,24 +915,24 @@
       "task.boardView": {
         "properties": {
           "createdAt": {
-            "description": "CreatedAt is when the board was created, in unix seconds. 0 on a forge board\nfor the same reason Description is absent.",
+            "description": "CreatedAt is when the board was created, in unix seconds. 0 on Hanzo Factory board\nfor the same reason Description is absent.",
             "format": "int64",
             "type": "integer"
           },
           "description": {
-            "description": "Description is whatever an index board was created with. Absent on a forge\nboard: this projection takes the repository's name and nothing else about the\nrepository.",
+            "description": "Description is whatever an index board was created with. Absent on Hanzo Factory\nboard: this projection takes the repository's name and nothing else about the\nrepository.",
             "type": "string"
           },
           "id": {
-            "description": "ID is the board's opaque handle, and it is NOT how you address it — Key is.\nIts shape says which source answered: a forge board's is the repository's\nfull name (\"hanzoai/cloud\"), an index board's a minted \"prj_\" id.",
+            "description": "ID is the board's opaque handle, and it is NOT how you address it — Key is.\nIts shape says which source answered: Hanzo Factory board's is the repository's\nfull name (\"hanzoai/cloud\"), an index board's a minted \"prj_\" id.",
             "type": "string"
           },
           "key": {
-            "description": "Key addresses the board everywhere else — /v1/task/projects/\u003ckey\u003e/issues —\nand prefixes every issue identifier on it. An index board's key is 2-8\nuppercase alphanumerics starting with a letter (\"ENG\", \"OPS2\") and is matched\ncase-insensitively; a forge board's is the repository name as the forge\nspells it.",
+            "description": "Key addresses the board everywhere else — /v1/task/projects/\u003ckey\u003e/issues —\nand prefixes every issue identifier on it. An index board's key is 2-8\nuppercase alphanumerics starting with a letter (\"ENG\", \"OPS2\") and is matched\ncase-insensitively; Hanzo Factory board's is the repository name as Hanzo Factory\nspells it.",
             "type": "string"
           },
           "name": {
-            "description": "Name is the board's display name. For a forge board it is the repository\nname, so it equals Key; an index board carries its own.",
+            "description": "Name is the board's display name. For Hanzo Factory board it is the repository\nname, so it equals Key; an index board carries its own.",
             "type": "string"
           },
           "org": {
@@ -940,7 +940,7 @@
             "type": "string"
           },
           "updatedAt": {
-            "description": "UpdatedAt is when the board record last changed, in unix seconds — the BOARD,\nnot the work on it, so filing an issue does not move it. 0 on a forge board.",
+            "description": "UpdatedAt is when the board record last changed, in unix seconds — the BOARD,\nnot the work on it, so filing an issue does not move it. 0 on Hanzo Factory board.",
             "format": "int64",
             "type": "integer"
           }
@@ -982,7 +982,7 @@
       "task.comment": {
         "properties": {
           "author": {
-            "description": "Author is who wrote it: their name, else their forge login.",
+            "description": "Author is who wrote it: their name, else their Factory login.",
             "type": "string"
           },
           "body": {
@@ -994,7 +994,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the forge's id for the comment.",
+            "description": "ID is Hanzo Factory's id for the comment.",
             "format": "int64",
             "type": "integer"
           }
@@ -1020,7 +1020,7 @@
       "task.issueEdit": {
         "properties": {
           "assignee": {
-            "description": "Assignee hands the work to somebody — a person or an agent, by the name\nthey are known by on the forge. \"\" TAKES IT OFF whoever holds it, which is\nwhy this is a pointer: absent leaves the holder alone.\n\nIt is the other half of `claim`, which that handler already named: a claim\ntakes work for the CALLER and refuses to name anyone else, because giving\nwork away is a different act with different authority. This is that act,\nand until it existed a board could only be worked by whoever clicked\nfirst — an agent could never be given anything.\n\n`me` is you, by the GitHub account IAM links to you (or your forge login).\n`agent` hands the issue to the coding agent: it is labelled `agent`, and a\ncoding run starts on its repository with the issue as the task, narrating\nin the thread the hand-off was asked in; its pull request closes the issue.\nLabelling an issue `agent` on GitHub does the same.",
+            "description": "Assignee hands the work to somebody — a person or an agent, by the name\nthey are known by on Hanzo Factory. \"\" TAKES IT OFF whoever holds it, which is\nwhy this is a pointer: absent leaves the holder alone.\n\nIt is the other half of `claim`, which that handler already named: a claim\ntakes work for the CALLER and refuses to name anyone else, because giving\nwork away is a different act with different authority. This is that act,\nand until it existed a board could only be worked by whoever clicked\nfirst — an agent could never be given anything.\n\n`me` is you, by the GitHub account IAM links to you (or your Factory login).\n`agent` hands the issue to the coding agent: it is labelled `agent`, and a\ncoding run starts on its repository with the issue as the task, narrating\nin the thread the hand-off was asked in; its pull request closes the issue.\nLabelling an issue `agent` on GitHub does the same.",
             "type": "string"
           },
           "comment": {
@@ -1137,7 +1137,7 @@
             "type": "string"
           },
           "assignee": {
-            "description": "Assignee is who holds the work — an IAM username, or the login of the FIRST\nassignee when a forge issue has several. Absent when nobody holds it, which\nis exactly the state a claim needs.",
+            "description": "Assignee is who holds the work — an IAM username, or the login of the FIRST\nassignee when Hanzo Factory issue has several. Absent when nobody holds it, which\nis exactly the state a claim needs.",
             "type": "string"
           },
           "checkpoint_digest": {
@@ -1166,7 +1166,7 @@
             "type": "string"
           },
           "dueAt": {
-            "description": "DueAt is when the work is due, in unix seconds; absent means no due date. A\nforge row takes it from its MILESTONE's due date, since a forge issue has no\ndeadline of its own. Never before StartAt, and never past 2200-01-01.",
+            "description": "DueAt is when the work is due, in unix seconds; absent means no due date. A\nFactory row takes it from its MILESTONE's due date, since Hanzo Factory issue has no\ndeadline of its own. Never before StartAt, and never past 2200-01-01.",
             "format": "int64",
             "type": "integer"
           },
@@ -1179,7 +1179,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the work item's opaque handle, and it is NOT how you address it —\nProjectKey plus Number is. Its shape says which source answered: a forge\nissue's is the forge's own numeric id in decimal, an index row's a minted\n\"issue_\" id.",
+            "description": "ID is the work item's opaque handle, and it is NOT how you address it —\nProjectKey plus Number is. Its shape says which source answered: a Factory\nissue's is Hanzo Factory's own numeric id in decimal, an index row's a minted\n\"issue_\" id.",
             "type": "string"
           },
           "idempotency_key": {
@@ -1187,7 +1187,7 @@
             "type": "string"
           },
           "identifier": {
-            "description": "Identifier is the human handle, \"\u003ckey\u003e#\u003cnumber\u003e\" — the board and the number\non it, joined. ONE spelling whichever source answered, because a list where\nforge rows read cli#1 and index rows read OPS-3 is two products in one list.",
+            "description": "Identifier is the human handle, \"\u003ckey\u003e#\u003cnumber\u003e\" — the board and the number\non it, joined. ONE spelling whichever source answered, because a list where\nFactory rows read cli#1 and index rows read OPS-3 is two products in one list.",
             "type": "string"
           },
           "kind": {
@@ -1207,7 +1207,7 @@
             "type": "integer"
           },
           "number": {
-            "description": "Number is the item's number ON ITS BOARD, from 1 and monotonic there — the\nforge's own issue number for a forge row, allocated inside the create\ntransaction for an index row so it cannot race. Unique per board, never\nacross the org.",
+            "description": "Number is the item's number ON ITS BOARD, from 1 and monotonic there —\nHanzo Factory's own issue number for a Factory row, allocated inside the create\ntransaction for an index row so it cannot race. Unique per board, never\nacross the org.",
             "format": "int64",
             "type": "integer"
           },
@@ -1224,11 +1224,11 @@
             "type": "string"
           },
           "priority": {
-            "description": "Priority is urgent, high, medium, low or none. Also a label on a forge row.\nNever empty: \"none\" when nothing names one, so callers compare a value rather\nthan test for absence.",
+            "description": "Priority is urgent, high, medium, low or none. Also a label on Hanzo Factory row.\nNever empty: \"none\" when nothing names one, so callers compare a value rather\nthan test for absence.",
             "type": "string"
           },
           "projectKey": {
-            "description": "ProjectKey is the board this item is on: the repository name for a forge\nissue, the index board's key otherwise. With Number it is the item's address\nin every other route.",
+            "description": "ProjectKey is the board this item is on: the repository name for Hanzo Factory\nissue, the index board's key otherwise. With Number it is the item's address\nin every other route.",
             "type": "string"
           },
           "repo": {
@@ -1244,12 +1244,12 @@
             "type": "string"
           },
           "startAt": {
-            "description": "StartAt is when the work starts, in unix seconds; absent means unscheduled.\nA forge row takes it from when the issue was opened, but only once the issue\nhas a due date — an interval needs both ends.",
+            "description": "StartAt is when the work starts, in unix seconds; absent means unscheduled.\nHanzo Factory row takes it from when the issue was opened, but only once the issue\nhas a due date — an interval needs both ends.",
             "format": "int64",
             "type": "integer"
           },
           "status": {
-            "description": "Status is the board column: backlog, todo, in_progress, done or canceled, and\nnothing else. On a forge row it is read off a LABEL, so relabelling in the\nforge web UI moves the card here and vice versa — and a CLOSED forge issue\nreads done whatever its labels say. Never empty: \"backlog\" when nothing names\na column.",
+            "description": "Status is the board column: backlog, todo, in_progress, done or canceled, and\nnothing else. On Hanzo Factory row it is read off a LABEL, so relabelling in the\nFactory web UI moves the card here and vice versa — and a CLOSED Factory issue\nreads done whatever its labels say. Never empty: \"backlog\" when nothing names\na column.",
             "type": "string"
           },
           "title": {
@@ -1262,7 +1262,7 @@
             "type": "integer"
           },
           "url": {
-            "description": "URL is where a person reads the item: its page on the forge or on GitHub.\nAbsent for an index row, which has no page of its own.",
+            "description": "URL is where a person reads the item: its page on Hanzo Factory or on GitHub.\nAbsent for an index row, which has no page of its own.",
             "type": "string"
           },
           "workflow_id": {

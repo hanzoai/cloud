@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// protectStub answers the branch-protection routes the way the forge does,
+// protectStub answers the branch-protection routes the way Hanzo Factory does,
 // including its 403 for a create of a rule that already exists.
 type protectStub struct {
 	*httptest.Server
@@ -80,7 +80,7 @@ func TestMonotone_CreatesTheRuleWhenAbsent(t *testing.T) {
 	}
 }
 
-// The case every existing synced repository is in: the forge would refuse a
+// The case every existing synced repository is in: Hanzo Factory would refuse a
 // second create with 403, so the rule must be recognised rather than recreated.
 func TestMonotone_AcceptsTheRuleAlreadyThere(t *testing.T) {
 	s := newProtectStub(t, map[string]any{"rule_name": "**", "enable_push": true, "enable_force_push": false})

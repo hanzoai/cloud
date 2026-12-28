@@ -131,7 +131,7 @@ func TestOverallSeparatesUnprovisionedFromBroken(t *testing.T) {
 }
 
 // TestRequiresValidatedPrincipal proves the tenant boundary: a client-supplied
-// org with no validated user is the forge case and must be refused, not served.
+// org with no validated user is Hanzo Factory case and must be refused, not served.
 func TestRequiresValidatedPrincipal(t *testing.T) {
 	app := mount(t)
 	if code, _ := post(t, app, "victim", Request{Query: "anything"}, false); code != http.StatusUnauthorized {

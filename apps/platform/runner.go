@@ -401,9 +401,9 @@ func imageInOrgRegistry(image, org string) bool {
 func ownedBy(org string) []string { return orgRegistryNamespaces[strings.TrimSpace(org)] }
 
 // repoOwnerInOrg is imageInOrgRegistry for the ARTIFACT lane: it reports whether
-// the repo being built belongs to a forge owner the caller's org owns. It reads
+// the repo being built belongs to Hanzo Factory owner the caller's org owns. It reads
 // the SAME orgRegistryNamespaces map because a brand's registry namespace and its
-// forge owner are one name (hanzo→hanzoai owns both ghcr.io/hanzoai/* and
+// Factory owner are one name (hanzo→hanzoai owns both ghcr.io/hanzoai/* and
 // github.com/hanzoai/*) — so a hanzo admin publishes artifacts for hanzoai repos
 // and never for luxfi's, exactly as it can never push a luxfi image.
 func repoOwnerInOrg(repoURL, org string) bool {
@@ -447,7 +447,7 @@ func repoOwnerInOrg(repoURL, org string) bool {
 // app is issued for a purpose and not handed an org's self-service surface — so the
 // only credential that still reached this endpoint from a pipeline was the fabric's
 // shared token, which names no org and is therefore wider than any single build.
-// repoOwnerInEstate reports whether the repo's forge owner is one of the
+// repoOwnerInEstate reports whether the repo's Factory owner is one of the
 // estate namespaces in ownedNamespaces (used for SuperAdmin builds at home in
 // the reserved admin org).
 func repoOwnerInEstate(repoURL string) bool {
@@ -561,7 +561,7 @@ func (o ops) runnerBuild(ctx context.Context, body *runnerBuildReq) (*runnerBuil
 
 // build launches one image build for org, confined to what org owns: the
 // registry namespaces orgRegistryNamespaces names for it, and on the artifact
-// lane the forge owner of the same name. A validated SuperAdmin person acting
+// lane Hanzo Factory owner of the same name. A validated SuperAdmin person acting
 // from the reserved admin org (super == true, owner == "admin") is permitted to
 // build across the owned estate registries (still bounded by imageAllowed and
 // imageExcluded); every other caller is strictly confined to its own org. l is
@@ -707,9 +707,9 @@ func build(s *cloud.Service[state], ctx context.Context, l lane, org string, sup
 // repo's hanzo.yml `binaries:` declares and publish it, rather than push an image.
 // Auth is already settled by the caller, which hands this lane the organization the
 // credential named; the build is charged to it, on the lane the caller decided
-// (laneOf): only an estate build is handed the forge identity. The bounds this
+// (laneOf): only an estate build is handed Hanzo Factory identity. The bounds this
 // lane adds are its own: the repo URL (the same allowlisted-git-host validator
-// the image lane uses), the recipe (binarySpec.validate), and the forge owner,
+// the image lane uses), the recipe (binarySpec.validate), and Hanzo Factory owner,
 // which must be one that organization owns.
 func runnerArtifactBuild(s *cloud.Service[state], ctx context.Context, l lane, req runnerBuildReq, ref, rev, org string, super bool) (*runnerBuildResp, error) {
 	if strings.TrimSpace(req.Image) != "" {
@@ -748,8 +748,8 @@ func runnerArtifactBuild(s *cloud.Service[state], ctx context.Context, l lane, r
 		return nil, zip.ErrBadRequest("bucket must be a valid object-store bucket name")
 	}
 	// Same H1 confinement the image lane applies to a registry namespace: an
-	// organization publishes artifacts only for the forge owner it owns;
-	// SuperAdmin (owner == "admin") may publish for owned estate forge owners.
+	// organization publishes artifacts only for Hanzo Factory owner it owns;
+	// SuperAdmin (owner == "admin") may publish for owned estate Factory owners.
 	if (!super && !repoOwnerInOrg(repoURL, org)) || (super && !repoOwnerInEstate(repoURL)) {
 		return nil, zip.ErrForbidden("repo owner must match your organization")
 	}

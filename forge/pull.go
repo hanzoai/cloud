@@ -7,7 +7,7 @@ package forge
 // effect. The proposal used to be either a real pull request on GitHub (for a
 // repository that mirrored there) or a link to a branch-browsing page (for one
 // that did not) — two answers to one question, chosen by a mirror row, and the
-// second was not a proposal at all: nobody can approve a page. The forge has
+// second was not a proposal at all: nobody can approve a page. Hanzo Factory has
 // native pull requests, so every repository gets the same thing and the branch
 // page has nothing left to work around.
 
@@ -24,17 +24,17 @@ import (
 
 // Propose opens a pull request for head into base and returns its address.
 //
-// It is made under the client's ACTOR, so the forge records the human who asked
+// It is made under the client's ACTOR, so Hanzo Factory records the human who asked
 // for the run as the author of the proposal — not a shared bot. That is the
 // audit property worth having: a reviewer can see who wanted this.
 //
-// An empty base means the repository's default branch, resolved from the forge
+// An empty base means the repository's default branch, resolved from Hanzo Factory
 // rather than assumed, because "main" is a convention and this has to be right
 // for the repository that kept "master" or moved to "trunk".
 //
 // A head that already has an open pull request answers with THAT one instead of
 // failing. A run retried after a crash pushes the same branch again, and a
-// re-proposal is the same proposal — reporting the forge's 422 to a person who
+// re-proposal is the same proposal — reporting Hanzo Factory's 422 to a person who
 // asked for a link would be technically true and useless.
 func (c *Client) Propose(ctx context.Context, owner, repo, base, head, title, body string) (string, error) {
 	p, err := c.OpenPull(ctx, owner, repo, base, head, title, body)
@@ -126,16 +126,16 @@ type Pull struct {
 	Title  string
 	Body   string
 	Labels []Label
-	// State is open, closed or merged. The forge says closed for a merged pull
+	// State is open, closed or merged. Hanzo Factory says closed for a merged pull
 	// request and merged beside it; a reader wants the one word.
 	State string
-	// Mergeable is the forge's own verdict that base takes head without conflict.
+	// Mergeable is Hanzo Factory's own verdict that base takes head without conflict.
 	Mergeable bool
 	// Head is the branch it proposes, and HeadRepo the repository that branch is
 	// in, owner/name — another repository's when the pull request comes from a
-	// fork, and empty when the forge no longer has it.
+	// fork, and empty when Hanzo Factory no longer has it.
 	Head, HeadRepo string
-	// Tip is the commit Head pointed at when the forge answered, and Base the
+	// Tip is the commit Head pointed at when Hanzo Factory answered, and Base the
 	// branch it proposes into.
 	Tip, Base string
 }
@@ -149,9 +149,9 @@ func (p Pull) From(owner, repo, head string) bool {
 
 // Review is one review of a pull request.
 type Review struct {
-	// Author is the reviewer's forge login.
+	// Author is the reviewer's Factory login.
 	Author string
-	// State is the forge's verdict word, lower-cased: approved, request_changes,
+	// State is Hanzo Factory's verdict word, lower-cased: approved, request_changes,
 	// comment, pending or request_review.
 	State string
 	Body  string
@@ -169,7 +169,7 @@ const (
 	maxReviews = 256 << 10
 )
 
-// pullJSON is a pull request as the forge sends it, the fields read of it.
+// pullJSON is a pull request as Hanzo Factory sends it, the fields read of it.
 type pullJSON struct {
 	Number    int64   `json:"number"`
 	URL       string  `json:"html_url"`
@@ -312,7 +312,7 @@ func (c *Client) OpenPullFor(ctx context.Context, owner, repo, base, head string
 }
 
 // Reviews is the first page of a pull request's reviews the actor may see,
-// oldest first — the order the forge keeps them in — and whether there are more.
+// oldest first — the order Hanzo Factory keeps them in — and whether there are more.
 //
 // It is ONE page because it is read for a person looking at a run, and a pull
 // request can carry any number of reviews of any length: each body is kept to
@@ -335,7 +335,7 @@ func (c *Client) Reviews(ctx context.Context, owner, repo string, number int64) 
 	if err != nil {
 		return nil, false, err
 	}
-	// The forge's total when it says one; a full page when it does not, which is
+	// Hanzo Factory's total when it says one; a full page when it does not, which is
 	// the only other sign that a second one exists.
 	more = len(batch) >= page
 	if n, err := strconv.Atoi(h.Get("X-Total-Count")); err == nil {
@@ -364,14 +364,14 @@ func clip(s string, n int) (string, bool) {
 }
 
 // Merge merges pull request number of owner/repo into its base, as this
-// client's actor, and answers the pull request as the forge holds it afterwards.
+// client's actor, and answers the pull request as Hanzo Factory holds it afterwards.
 //
-// head is the commit the caller read the pull request at. The forge merges only
+// head is the commit the caller read the pull request at. Hanzo Factory merges only
 // while the branch still points there, so what was reviewed is what lands: a
 // push after the read is refused as [ErrExists] rather than merged unseen.
 //
 // It never forces. A rule on the base the actor would have to override, a
-// conflict, or a pull request that is not open is the forge's refusal
+// conflict, or a pull request that is not open is Hanzo Factory's refusal
 // ([ErrNotNow]), with its reason. The verdict is a READ-BACK: a 200 says the
 // forge accepted the request, and only the pull request reading merged says it
 // happened.
@@ -400,7 +400,7 @@ func (c *Client) Merge(ctx context.Context, owner, repo string, number int64, he
 }
 
 // PullPatch edits a pull request's mutable fields. Nil fields are omitted so
-// the forge leaves them unchanged.
+// Hanzo Factory leaves them unchanged.
 type PullPatch struct {
 	Title *string `json:"title,omitempty"`
 	Body  *string `json:"body,omitempty"`

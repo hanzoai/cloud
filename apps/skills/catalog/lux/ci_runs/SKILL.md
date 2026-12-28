@@ -1,7 +1,7 @@
 ---
 name: ci_runs
 version: "8.0.0"
-description: "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Forge run artifacts plus comm"
+description: "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co"
 ---
 
 # Lux · CI · runs
@@ -16,7 +16,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 - `GET https://api.lux.network/v1/ci/runs` — Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters.
 - `GET https://api.lux.network/v1/ci/runs/{id}` — Returns detailed metadata, timing, verdict, and matrix jobs for one CI run.
-- `GET https://api.lux.network/v1/ci/runs/{id}/artifacts` — Returns Forge run artifacts plus commit-linked OCI digest, SBOM, and provenance metadata for one CI run.
+- `GET https://api.lux.network/v1/ci/runs/{id}/artifacts` — Returns Factory run artifacts plus commit-linked OCI digest, SBOM, and provenance metadata for one CI run.
 - `GET https://api.lux.network/v1/ci/runs/{id}/jobs` — Returns the matrix jobs and per-step execution results for one CI run.
 - `GET https://api.lux.network/v1/ci/runs/{id}/logs` — Returns bounded build/job logs and extracted failure lines for one CI run.
 

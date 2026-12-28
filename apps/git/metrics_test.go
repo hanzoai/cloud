@@ -136,7 +136,7 @@ func TestForgeMetricsRefusesWideQueries(t *testing.T) {
 	})
 }
 
-// TestRepoViewsCarryTheirGitHubUpstream: a repo linked to GitHub, and a forge
+// TestRepoViewsCarryTheirGitHubUpstream: a repo linked to GitHub, and a Factory
 // mirror of a GitHub repository, name it; anything else names none.
 func TestRepoViewsCarryTheirGitHubUpstream(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {

@@ -23,7 +23,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// syncWorld simulates both Factory (Forgejo /v1 API) and GitHub REST API
+// syncWorld simulates both Hanzo Factory (/v1 API) and GitHub REST API
 // in-memory so bidirectional webhook flows, echo suppression, privacy guards,
 // and reconciliation can be tested end-to-end without network access.
 type syncWorld struct {
@@ -969,7 +969,7 @@ func TestForgeWebhookDispatchesPullIssueAndCommentEvents(t *testing.T) {
 		b, _ := json.Marshal(payload)
 		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(b))
 		rq.Header.Set("Content-Type", "application/json")
-		rq.Header.Set("X-Forgejo-Event", event)
+		rq.Header.Set("X-Git-Event", event)
 		if secret != "" {
 			mac := hmac.New(sha256.New, []byte(secret))
 			mac.Write(b)
@@ -1011,7 +1011,7 @@ func TestForgeWebhookDispatchesPullIssueAndCommentEvents(t *testing.T) {
 	got := len(w.ghIssues)
 	w.mu.Unlock()
 	if got != 1 {
-		t.Fatalf("github issues created via forge webhook = %d, want 1", got)
+		t.Fatalf("github issues created via Factory webhook = %d, want 1", got)
 	}
 }
 
@@ -1201,9 +1201,9 @@ func TestForgeWebhookPullRequestCommentAndTriggers(t *testing.T) {
 		b, _ := json.Marshal(payload)
 		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(b))
 		rq.Header.Set("Content-Type", "application/json")
-		rq.Header.Set("X-Forgejo-Event", event)
+		rq.Header.Set("X-Git-Event", event)
 		if delivery != "" {
-			rq.Header.Set("X-Forgejo-Delivery", delivery)
+			rq.Header.Set("X-Git-Delivery", delivery)
 		}
 		mac := hmac.New(sha256.New, []byte("s3cret"))
 		mac.Write(b)

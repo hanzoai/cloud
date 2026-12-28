@@ -90,7 +90,7 @@ func TestRun_Routed_RefusesWithNoActor(t *testing.T) {
 	res := d.Run(context.Background(), req)
 
 	if res.OK {
-		t.Fatalf("a routed run with no forge identity was accepted: %+v", res)
+		t.Fatalf("a routed run with no Factory identity was accepted: %+v", res)
 	}
 	if router.called != 0 {
 		t.Fatal("a run with no entitlement was enqueued to a machine")

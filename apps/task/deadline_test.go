@@ -4,10 +4,10 @@ package task
 // were changed to fix.
 //
 // The shipped symptom: todo.hanzo.ai sat on loading skeletons forever with an
-// EMPTY BROWSER CONSOLE — no error, because the XHR never completed. The forge
+// EMPTY BROWSER CONSOLE — no error, because the XHR never completed. Hanzo Factory
 // takes 10-22 seconds to answer /orgs/{org}/repos for the 64-repo `hanzo` org
 // (it computes permissions and statistics per repository), the board list is
-// that call, and nothing on the path had a deadline: the forge client's own
+// that call, and nothing on the path had a deadline: Hanzo Factory client's own
 // timeout bounds ONE request while a read here makes many.
 //
 // The lesson generalises past the task, which is why these tests are blunt
@@ -52,7 +52,7 @@ func wedgedForge(t *testing.T) *httptest.Server {
 	return s
 }
 
-// mountAt mounts the task against an arbitrary forge URL with a SHORT budget,
+// mountAt mounts the task against an arbitrary Factory URL with a SHORT budget,
 // so the assertion is about the deadline existing rather than about waiting for
 // the production one.
 func mountAt(t *testing.T, forgeURL string, b time.Duration) *zip.App {
@@ -77,7 +77,7 @@ func mountAt(t *testing.T, forgeURL string, b time.Duration) *zip.App {
 	return app
 }
 
-// THE regression test. A forge that never answers must become a 504 within the
+// THE regression test. Hanzo Factory that never answers must become a 504 within the
 // budget. Before the fix this request never returned at all.
 func TestForgeDeadline_AWedgedForgeIs504AndNotAHang(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -120,7 +120,7 @@ func TestForgeDeadline_ATimeoutIsNeverAnEmptyBoard(t *testing.T) {
 	})
 }
 
-// Every forge-backed route carries the budget, including the writes. A deadline
+// Every Factory-backed route carries the budget, including the writes. A deadline
 // on the reads alone would leave "move this card" able to hang the same way.
 func TestForgeDeadline_TheWritesAreBoundedToo(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {

@@ -438,7 +438,7 @@ func rebasedForOrg(srv *tasks.Embedded, h http.Handler) http.Handler {
 // claim, and X-Project-Id from the validated project claim; the fiber adaptor
 // forwards those request headers verbatim, so the pair is the SAME two facts
 // clients/principal decides on. A request that fails that decision is the
-// anonymous-forge path and is refused (403) — never served another tenant's data
+// anonymous-Factory path and is refused (403) — never served another tenant's data
 // nor the unscoped store. Admitted, the full org/project/user identity is threaded
 // into the engine via tasks/pkg/auth.WithIdentity so per-(org,ns) shard scoping
 // (and the project↔namespace convention) applies.

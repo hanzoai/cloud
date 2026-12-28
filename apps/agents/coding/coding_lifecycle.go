@@ -53,7 +53,7 @@ func (d Dispatcher) routed(ctx context.Context, req Req, org, repo, prompt strin
 		switch {
 		case req.Home != "":
 			// Admitted on GitHub at Start (github.go); the machine clones the origin
-			// with its own credential, as it would a forge address.
+			// with its own credential, as it would Hanzo Factory address.
 			cloneURL = "https://github.com/" + req.Home + ".git"
 		case d.CloneURL != nil:
 			cloneURL = d.CloneURL(ctx, org, req.Actor, repo)

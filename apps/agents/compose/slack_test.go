@@ -9,15 +9,15 @@ package compose
 //
 //	the room     saw ONE message — posted once, edited in place — ending in the PR link
 //	the sandbox  was leased for the org that asked, and kept for its person
-//	the forge    holds agent/<id>, with "Get Started" where "Ship It" was
+//	Hanzo Factory    holds agent/<id>, with "Get Started" where "Ship It" was
 //	the review   a pull request was opened for that branch
-//	a refusal    a push the forge refuses ends the message in the forge's own words,
+//	a refusal    a push Hanzo Factory refuses ends the message in Hanzo Factory's own words,
 //	             and the sandbox is still kept
 //
 // Only the models are scripted: the assistant that decides to call the coding
 // tool, and the harness inside the sandbox that makes the edit. Channels, agents,
-// the coding engine, the fleet's MCP server and the forge client are the
-// production code. The sandbox runs real git in a directory of its own, the forge
+// the coding engine, the fleet's MCP server and Hanzo Factory client are the
+// production code. The sandbox runs real git in a directory of its own, Hanzo Factory
 // is an HTTP server over a real bare repository, and the peers this path only
 // asks a question of — the Slack transport, the prepaid gate, KMS, IAM, the board
 // — answer on their own sockets, the way their apps do.
@@ -71,8 +71,8 @@ import (
 	"zap-proto.io/zip"
 )
 
-// Who is asking, and where. The org is one the forge maps (forge.Owner), so the
-// run works in its real namespace; the asker's forge login is what the forge
+// Who is asking, and where. The org is one Hanzo Factory maps (forge.Owner), so the
+// run works in its real namespace; the asker's Factory login is what Hanzo Factory
 // derives from their address (forge.Login).
 const (
 	askOrg     = "hanzo"
@@ -90,7 +90,7 @@ const (
 )
 
 // TestASlackCodingRequest drives both endings through one deployment: the change
-// that lands as a pull request, and the push the forge refuses.
+// that lands as a pull request, and the push Hanzo Factory refuses.
 func TestASlackCodingRequest(t *testing.T) {
 	kit.Tool(t, "git")
 	d := bringUp(t)
@@ -144,7 +144,7 @@ func TestASlackCodingRequest(t *testing.T) {
 		d.forge.waitNoLiveKeys(t)
 	})
 
-	t.Run("a refused push is said in the forge's words, and the sandbox is kept", func(t *testing.T) {
+	t.Run("a refused push is said in Hanzo Factory's words, and the sandbox is kept", func(t *testing.T) {
 		d.forge.refuse(t)
 		pulls := d.forge.pullCount()
 		from, leases := d.slack.mark(), d.sandbox.count()
@@ -153,14 +153,14 @@ func TestASlackCodingRequest(t *testing.T) {
 		end := sends[len(sends)-1].Text
 
 		if !strings.Contains(end, "The coding run failed") || !strings.Contains(end, refusal) {
-			t.Fatalf("the message ends %q; it must say the run failed, in the forge's words", end)
+			t.Fatalf("the message ends %q; it must say the run failed, in Hanzo Factory's words", end)
 		}
 		lease := d.sandbox.since(t, leases)
 		if d.sandbox.gone(lease.id) {
 			t.Fatalf("sandbox %s was ended after the push was refused", lease.id)
 		}
 		if d.forge.pullCount() != pulls {
-			t.Fatal("a pull request was opened for a branch the forge refused")
+			t.Fatal("a pull request was opened for a branch Hanzo Factory refused")
 		}
 		d.forge.waitNoLiveKeys(t)
 	})
@@ -621,10 +621,10 @@ func (p *pods) gone(id string) bool {
 	return p.ended[id]
 }
 
-// ── the forge ───────────────────────────────────────────────────────────────
+// ── Hanzo Factory ───────────────────────────────────────────────────────────────
 
-// forgeHost is the forge's REST API over bare repositories on disk, answering
-// the calls the forge client makes and nothing else. The namespace is the org's
+// forgeHost is Hanzo Factory's REST API over bare repositories on disk, answering
+// the calls Hanzo Factory client makes and nothing else. The namespace is the org's
 // own (forge.Owner), and the one person it knows is the asker.
 type forgeHost struct {
 	srv   *httptest.Server
@@ -698,7 +698,7 @@ func run(t *testing.T, dir string, argv ...string) string {
 	return string(out)
 }
 
-// refuse makes the repository refuse every push, the way a forge's own hook does.
+// refuse makes the repository refuse every push, the way Hanzo Factory's own hook does.
 func (f *forgeHost) refuse(t *testing.T) {
 	t.Helper()
 	hook := filepath.Join(f.repos["hanzo.ai"].bare, "hooks", "pre-receive")
@@ -707,7 +707,7 @@ func (f *forgeHost) refuse(t *testing.T) {
 	}
 }
 
-// show is a file as the forge holds it on a branch.
+// show is a file as Hanzo Factory holds it on a branch.
 func (f *forgeHost) show(t *testing.T, branch, file string) string {
 	t.Helper()
 	return run(t, f.repos["hanzo.ai"].bare, "git", "show", branch+":"+file)
@@ -718,7 +718,7 @@ func (f *forgeHost) onlyPull(t *testing.T) pull {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.pulls) != 1 {
-		t.Fatalf("want one pull request, the forge holds %d: %+v", len(f.pulls), f.pulls)
+		t.Fatalf("want one pull request, Hanzo Factory holds %d: %+v", len(f.pulls), f.pulls)
 	}
 	return f.pulls[0]
 }
@@ -755,7 +755,7 @@ func (f *forgeHost) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad token", http.StatusUnauthorized)
 		return
 	}
-	// Sudo drops to the one person this forge knows; anyone else is nobody.
+	// Sudo drops to the one person Hanzo Factory knows; anyone else is nobody.
 	if sudo := r.Header.Get("Sudo"); sudo != "" && sudo != askLogin {
 		http.NotFound(w, r)
 		return

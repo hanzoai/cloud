@@ -1,7 +1,7 @@
 ---
 name: ci_provenance
 version: "8.0.0"
-description: "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest.."
+description: "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on Hanzo Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest.."
 ---
 
 # Hanzo · CI · provenance
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/ci/provenance` — Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest.
+- `GET https://api.hanzo.ai/v1/ci/provenance` — Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest.
 
 ## Parameters
 

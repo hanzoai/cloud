@@ -241,14 +241,14 @@ interface ci {
     # Forge, CI run, and attestation evidence.
     get_ci_ledger(req: LedgerQuery) returns (rep: GenesisLedger)
     # Resolves an immutable image digest to the source commit
-    # recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs
+    # recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs
     # that qualified that commit, and any verified deployments of that digest.
     get_ci_provenance(req: ProvenanceQuery) returns (rep: ImageProvenance)
     # Returns deployment and rollback state linked to CI builds by
     # delegating to apps/deploy over the canonical ZAP peer plane.
     get_ci_releases(req: ReleasesQuery) returns (rep: ReleasesResponse)
     # Returns live runner inventory, labels, online/busy status, and capacity
-    # directly from the Forge. Propagates Forge errors explicitly as 502/503.
+    # directly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.
     get_ci_runners(req: RunnersQuery) returns (rep: RunnersResponse)
     # Lists recent builds across the caller's authorized namespaces, newest
     # first, with optional org, repo, ref, sha, status, conclusion, and limit
@@ -257,7 +257,7 @@ interface ci {
     get_ci_runs(req: RunsQuery) returns (rep: Executions)
     # Returns detailed metadata, timing, verdict, and matrix jobs for one CI run.
     get_ci_runs_by_id(req: RunRef) returns (rep: RunDetail)
-    # Returns Forge run artifacts plus commit-linked OCI digest, SBOM,
+    # Returns Factory run artifacts plus commit-linked OCI digest, SBOM,
     # and provenance metadata for one CI run.
     get_ci_runs_by_id_artifacts(req: RunRef) returns (rep: RunArtifacts)
     # Returns the matrix jobs and per-step execution results for one CI run.

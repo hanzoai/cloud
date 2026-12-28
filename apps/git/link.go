@@ -52,7 +52,7 @@ import (
 )
 
 // providers names the provider each host's repositories are asked of. GitHub and
-// the forge are the two this store can ask about a person; a host it does not
+// Hanzo Factory are the two this store can ask about a person; a host it does not
 // name is "git", read as anyone reads it. A test names its loopback host here.
 var providers = map[string]string{"github.com": "github", "git.hanzo.ai": "forge"}
 
@@ -315,7 +315,7 @@ func (a *answers) anyone(ctx context.Context, k *link) bool {
 
 // cred is the credential org fills k's cache under: none when the host serves k
 // to anyone, else a read token of the org's own GitHub installation, or on the
-// forge the deployment's own credential, asked for only after the forge said who
+// forge the deployment's own credential, asked for only after Hanzo Factory said who
 // may read (see).
 func (a *answers) cred(ctx context.Context, org string, k *link) (gitCred, error) {
 	if a.anyone(ctx, k) {
@@ -439,8 +439,8 @@ func linkEnv(clone string, cred gitCred) []string {
 // writer is the credential a push to k goes up under, and the func that ends it:
 // on GitHub the push GitHub grants the caller on ctx (provider's
 // IntegrationsGitHubRun: their own, or their org's installation when they
-// administer it); on the forge the caller's own Hanzo IAM token exchanged for one
-// addressed to the forge ([forgeToken]), so the push is theirs and the forge's ACL
+// administer it); on Hanzo Factory the caller's own Hanzo IAM token exchanged for one
+// addressed to Hanzo Factory ([forgeToken]), so the push is theirs and Hanzo Factory's ACL
 // decides it. Any other host is pushed to directly, never through here.
 func writer(ctx context.Context, org string, k *link) (gitCred, func(), error) {
 	switch k.Provider {
@@ -465,11 +465,11 @@ func writer(ctx context.Context, org string, k *link) (gitCred, func(), error) {
 // (GET info/refs) or the pack (POST git-receive-pack) — under the caller's write
 // credential, and answers with what the host answered. Nothing lands here.
 //
-// A forge that answers a person 401 has no account bound to their IAM subject:
+// Hanzo Factory that answers a person 401 has no account bound to their IAM subject:
 // when the request arrived on that person's own token (principal.Signed), one is
 // made for the verified address IAM holds ([enlist]) and the request is sent
-// once more; any other caller gets the forge's refusal. The account is seated in
-// no team, so the forge's ACL decides that second answer from the teams the
+// once more; any other caller gets Hanzo Factory's refusal. The account is seated in
+// no team, so Hanzo Factory's ACL decides that second answer from the teams the
 // repository's owners placed them in.
 func relay(ctx context.Context, c *zip.Ctx, org string, k *link, method, path string, body []byte) error {
 	u, err := url.Parse(k.CloneURL)
@@ -545,9 +545,9 @@ const (
 	relayBytes   = 64 << 20
 )
 
-// enlist makes the forge account bound to sub, the pusher's IAM subject, with
+// enlist makes Hanzo Factory account bound to sub, the pusher's IAM subject, with
 // the address IAM holds for them and has seen them prove ([verified]). It seats
-// the account in no team: membership of an org grants nothing on the forge.
+// the account in no team: membership of an org grants nothing on Hanzo Factory.
 func enlist(ctx context.Context, sub string) error {
 	who, err := verified(ctx)
 	if err != nil {
@@ -990,14 +990,14 @@ func planeLanded(ctx context.Context, in *client.LandedIn) (*client.Landed, erro
 	return out, nil
 }
 
-// forgeAs is the forge as the person on ctx: their own login, proved by
+// forgeAs is Hanzo Factory as the person on ctx: their own login, proved by
 // [forge.Client.Caller] (a confirmed address whose login is theirs), so the
 // forge's ACL and not the machine's decides what they may read. A test stands
 // in for it.
 var forgeAs = func(ctx context.Context) (*forge.Client, error) {
 	c, err := madeSource(ctx)
 	if err != nil {
-		// The forge's own refusal of the platform credential is a gateway fault the
+		// Hanzo Factory's own refusal of the platform credential is a gateway fault the
 		// caller can read, not an opaque 500.
 		return nil, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
 	}
@@ -1008,14 +1008,14 @@ var forgeAs = func(ctx context.Context) (*forge.Client, error) {
 	return c.As(login), nil
 }
 
-// forgeSee is nil when the forge lets the caller read k: a person as their own
-// forge login; the org itself (no person) only in the org's own namespace there.
+// forgeSee is nil when Hanzo Factory lets the caller read k: a person as their own
+// Factory login; the org itself (no person) only in the org's own namespace there.
 func forgeSee(ctx context.Context, org, user string, k *link) error {
 	if user == "" {
 		if owner, err := forgeHome(org); err == nil && strings.EqualFold(owner, k.Owner) {
 			return nil
 		}
-		return &zip.HTTPError{Status: http.StatusNotFound, Msg: "not this org's own namespace on the forge"}
+		return &zip.HTTPError{Status: http.StatusNotFound, Msg: "not this org's own namespace on Hanzo Factory"}
 	}
 	m, err := forgeAs(ctx)
 	if err != nil {
@@ -1030,7 +1030,7 @@ func forgeSee(ctx context.Context, org, user string, k *link) error {
 	return nil
 }
 
-// forgeHome is the org's own namespace on the forge: the estate's table's, else
+// forgeHome is the org's own namespace on Hanzo Factory: the estate's table's, else
 // the code workspace the platform made for it.
 func forgeHome(org string) (string, error) {
 	if owner, err := forge.Owner(org); err == nil {
@@ -1046,9 +1046,9 @@ func forgeHome(org string) (string, error) {
 	return ws.Owner, nil
 }
 
-// forgeFill is the credential a forge link's cache is filled under: the
-// deployment's own, asked for only after the forge said, as the caller, that
-// they may read (see). The forge requires a sign-in even to read.
+// forgeFill is the credential a Factory link's cache is filled under: the
+// deployment's own, asked for only after Hanzo Factory said, as the caller, that
+// they may read (see). Hanzo Factory requires a sign-in even to read.
 var forgeFill = func(ctx context.Context) (gitCred, error) {
 	c, err := madeSource(ctx)
 	if err != nil {
@@ -1058,18 +1058,18 @@ var forgeFill = func(ctx context.Context) (gitCred, error) {
 	return gitCred{User: user, Token: pass}, nil
 }
 
-// homeReq names a repository whose history is here, to be moved to the forge.
+// homeReq names a repository whose history is here, to be moved to Hanzo Factory.
 type homeReq struct {
 	// Name is the repository, from the :name path segment.
 	Name string `json:"name"`
 }
 
-// homeRepo moves a repository whose history is HERE to the forge (git.hanzo.ai),
+// homeRepo moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),
 // the one home of a repository no other host holds, and links it there: the
-// repository is made in the org's own namespace on the forge, every branch and
-// tag is pushed to it, the forge's refs are read back and must equal these, and
-// only then does the row name the forge as its link, so this copy becomes the
-// cache it can be fetched back into. A forge repository of that name that
+// repository is made in the org's own namespace on Hanzo Factory, every branch and
+// tag is pushed to it, Hanzo Factory's refs are read back and must equal these, and
+// only then does the row name Hanzo Factory as its link, so this copy becomes the
+// cache it can be fetched back into. Hanzo Factory repository of that name that
 // already exists is refused, never overwritten. Org admins only.
 //
 // Example: {"name": "widgets"}
@@ -1087,7 +1087,7 @@ func (o ops) homeRepo(ctx context.Context, in *homeReq) (*repoView, error) {
 		return nil, err
 	}
 	if !t.admin {
-		return nil, zip.ErrForbidden("moving a repository to the forge takes an org admin")
+		return nil, zip.ErrForbidden("moving a repository to Hanzo Factory takes an org admin")
 	}
 	r, _, err := coreHome(o.s, ctx, t.org, t.project, in.Name, t.user)
 	if err != nil {
@@ -1098,7 +1098,7 @@ func (o ops) homeRepo(ctx context.Context, in *homeReq) (*repoView, error) {
 }
 
 // coreHome moves a repository whose history is held in git's own store into
-// the org's namespace on the forge, verifies every ref landed identically,
+// the org's namespace on Hanzo Factory, verifies every ref landed identically,
 // updates the store row to link there, and removes the duplicate vault copy.
 func coreHome(s *cloud.Service[state], ctx context.Context, org, project, rawName, user string) (Repo, string, error) {
 	name := normalizeName(rawName)
@@ -1137,7 +1137,7 @@ func coreHome(s *cloud.Service[state], ctx context.Context, org, project, rawNam
 	}
 	owner, err := forgeHome(org)
 	if err != nil {
-		return Repo{}, "", zip.ErrConflict("this org has no namespace on the forge: " + err.Error())
+		return Repo{}, "", zip.ErrConflict("this org has no namespace on Hanzo Factory: " + err.Error())
 	}
 	branch := cmp.Or(defaultBranchOf(ctx, dir), r.DefaultBranch, defaultBranchName)
 	clone, err := forgeReceive(ctx, owner, name, r.Description, branch, func(ctx context.Context, clone string, cred gitCred) error {
@@ -1145,9 +1145,9 @@ func coreHome(s *cloud.Service[state], ctx context.Context, org, project, rawNam
 	})
 	switch {
 	case errors.Is(err, forge.ErrExists):
-		return Repo{}, "", zip.ErrConflict(fmt.Sprintf("%s/%s already exists on the forge; it is not overwritten", owner, name))
+		return Repo{}, "", zip.ErrConflict(fmt.Sprintf("%s/%s already exists on Hanzo Factory; it is not overwritten", owner, name))
 	case err != nil:
-		return Repo{}, "", zip.Errorf(http.StatusBadGateway, "moving %s to the forge: %v", name, err)
+		return Repo{}, "", zip.Errorf(http.StatusBadGateway, "moving %s to Hanzo Factory: %v", name, err)
 	}
 	k := parseLink(clone)
 	if err := store.SetOrigin(ctx, r.Org, r.Project, r.Name, k.CloneURL); err != nil {
@@ -1156,7 +1156,7 @@ func coreHome(s *cloud.Service[state], ctx context.Context, org, project, rawNam
 	s.State.cache.stale(r.Org, r.Project, r.Name)
 	r.Origin = k.CloneURL
 	if objs != nil {
-		// The forge holds the history now, proved equal above, and the cache is filled
+		// Hanzo Factory holds the history now, proved equal above, and the cache is filled
 		// from it: the rows are a second copy that nothing reads.
 		if err := objs.Remove(ctx, r.ID); err != nil {
 			s.Log.Warn("git.home: rows left behind", "org", org, "repo", name, "err", err)
@@ -1167,7 +1167,7 @@ func coreHome(s *cloud.Service[state], ctx context.Context, org, project, rawNam
 }
 
 // moveRefs pushes every branch and tag of the bare repository at dir to clone,
-// forced (the forge repository was made for it), then reads the forge's refs
+// forced (Hanzo Factory repository was made for it), then reads Hanzo Factory's refs
 // back and requires them equal to these: the move is proved before the row
 // says the history lives there.
 func moveRefs(ctx context.Context, dir, clone string, cred gitCred) error {
@@ -1193,7 +1193,7 @@ func moveRefs(ctx context.Context, dir, clone string, cred gitCred) error {
 	}
 	for ref, sha := range here {
 		if there[ref] != sha {
-			return fmt.Errorf("%s is %s here and %q on the forge", ref, sha, there[ref])
+			return fmt.Errorf("%s is %s here and %q on Hanzo Factory", ref, sha, there[ref])
 		}
 	}
 	return nil
@@ -1222,7 +1222,7 @@ func refsAt(ctx context.Context, env []string, args ...string) (map[string]strin
 	return refs, nil
 }
 
-// forgeReceive makes owner/name on the forge, empty, in the org's namespace,
+// forgeReceive makes owner/name on Hanzo Factory, empty, in the org's namespace,
 // hands move its clone address and the deployment's credential to push the
 // history in with, and seals it ([forge.Client.Receive]); it answers the clone
 // address. A test stands in for it.

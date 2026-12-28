@@ -20,8 +20,8 @@ import (
 )
 
 // A TOKEN MINTED FOR ANOTHER RESOURCE SERVER IS NOT A CREDENTIAL HERE. IAM makes
-// an RFC 8707 resource the token's only audience: the forge's build and client
-// tokens are addressed to https://factory.hanzo.ai and are the forge's alone. A token
+// an RFC 8707 resource the token's only audience: Hanzo Factory's build and client
+// tokens are addressed to https://factory.hanzo.ai and are Hanzo Factory's alone. A token
 // addressed to a client by id, which every first-party app presents, is accepted
 // as it always was, and so is one minted for this API itself.
 func TestATokenForAnotherResourceIsNotACredentialHere(t *testing.T) {
@@ -60,7 +60,7 @@ func TestATokenForAnotherResourceIsNotACredentialHere(t *testing.T) {
 // A TOKEN IS ADDRESSED HERE BY WHAT THIS BINARY PUBLISHES, NEVER BY THE REQUEST.
 // The resources are the hosts this deployment serves, as the RFC 9728 metadata
 // names them: its own API host and, when that is its brand's, the MCP host its
-// brand names. Every other resource is another server's: the forge's, another
+// brand names. Every other resource is another server's: Hanzo Factory's, another
 // brand's API (Lux's and Zoo's are their own gateways), and a developer's local
 // MCP server among them.
 func TestOnlyAResourceThisBinaryPublishesIsACredentialHere(t *testing.T) {
@@ -141,7 +141,7 @@ func TestOnlyAResourceThisBinaryPublishesIsACredentialHere(t *testing.T) {
 
 // THE HOST HEADER CHOOSES NOTHING. A caller that reaches :8000 directly (a pod
 // on the host network, the NodePort, the Service) sends any Host it likes; a
-// forge token replayed with Host: factory.hanzo.ai, or a local MCP server's with
+// Factory token replayed with Host: factory.hanzo.ai, or a local MCP server's with
 // Host: localhost:3000, is still the other server's and reaches nobody here,
 // while a token for the published MCP resource is a credential on any host.
 func TestASpoofedHostMakesNoTokenACredential(t *testing.T) {

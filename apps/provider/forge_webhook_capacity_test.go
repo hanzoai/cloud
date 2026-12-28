@@ -62,10 +62,10 @@ func deliverTo(t *testing.T, h http.Handler, launch func(context.Context, cloud.
 	return resp.StatusCode, body
 }
 
-// A full cluster defers the job: 202 {queued, reason}. The forge never
+// A full cluster defers the job: 202 {queued, reason}. Hanzo Factory never
 // redelivers, and nothing needs it to — the job stays queued there and the
 // platform's queue loop starts it when a slot frees. A 500 only put a failed
-// delivery on the forge's page and "redeliver" in front of an operator.
+// delivery on Hanzo Factory's page and "redeliver" in front of an operator.
 func TestForgeWebhookDefersAJobWhenNoRunnerSlotIsFree(t *testing.T) {
 	code, body := deliverQueued(t, func(context.Context, cloud.JobEvent) (string, error) {
 		return "", fmt.Errorf("platform job: %w", cloud.ErrRunnerCapacity)

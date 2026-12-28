@@ -126,7 +126,7 @@ func check(t reporter) {
 }
 
 // InCI reports whether the process runs under a CI system. Most announce it with CI,
-// and the ones this estate runs also say GITHUB_ACTIONS (the forge's runner copies
+// and the ones this estate runs also say GITHUB_ACTIONS (Hanzo Factory's runner copies
 // it) and HANZO_CI. A test that would skip for want of a PostgreSQL asks, and fails
 // instead.
 func InCI() bool { return kit.CI() }

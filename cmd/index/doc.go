@@ -14,10 +14,10 @@
 // changes after it is installed, and the question being asked is about everything
 // that already exists.
 //
-//	index                 # every repo the forge lists
+//	index                 # every repo Hanzo Factory lists
 //	index hanzoai/cloud   # named repos only
 //
 // Env: FORGE (host, default git.hanzo.ai), HANZO_TOKEN (the operator's Hanzo IAM
-// access token, `hanzo auth token`, which the forge reads as a bearer), API
+// access token, `hanzo auth token`, which Hanzo Factory reads as a bearer), API
 // (default https://api.hanzo.ai), HANZO_API_KEY, WORKERS (default 8).
 package main

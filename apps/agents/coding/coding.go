@@ -92,7 +92,7 @@ var agentLeaf = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // whether the name came with the prefix or without it, and "" for no name.
 //
 // This is the one place a name becomes a branch, so every branch a run writes is
-// under agent/ — the namespace the forge's ref rules and the runner's own check
+// under agent/ — the namespace Hanzo Factory's ref rules and the runner's own check
 // (sandboxrunner.go agentPrefix) both state. A name that is not one plain segment
 // is refused rather than cleaned: `..`, a `.lock` suffix and a trailing `.` are
 // refs git itself refuses, and a '/' would reach past the namespace's one level.
@@ -224,7 +224,7 @@ const sandboxEnv = "sandbox"
 //
 // It is ONE client with two backends behind it, because a repository can live in
 // two places and a run must not care which: the work item lands on our board
-// either way, and the address comes back from the forge for a repository that
+// either way, and the address comes back from Hanzo Factory for a repository that
 // lives only here or from GitHub for one that mirrors there. A caller that had to
 // ask which host it was talking to would be two orchestrations pretending to be
 // one, and they would drift.
@@ -249,7 +249,7 @@ type Proposal struct {
 
 type PRInput struct {
 	Org string
-	// Actor is the forge login the proposal is opened as — the person the run
+	// Actor is Hanzo Factory login the proposal is opened as — the person the run
 	// acts for. It is not Assignee: that is who the todo row is assigned to
 	// (the agent), and the two are different facts.
 	Actor    string
@@ -260,11 +260,11 @@ type PRInput struct {
 	Title    string
 	Body     string
 	Assignee string
-	// Draft opens the proposal as a draft: GitHub's own, and on the forge a title
-	// the forge reads as work in progress.
+	// Draft opens the proposal as a draft: GitHub's own, and on Hanzo Factory a title
+	// Hanzo Factory reads as work in progress.
 	Draft bool
 	// Assignees and Reviewers are GitHub logins the proposal is assigned to and
-	// asked to review. A forge proposal ignores them: a forge login is not a
+	// asked to review. A forge proposal ignores them: Hanzo Factory login is not a
 	// GitHub login.
 	Assignees []string
 	Reviewers []string
@@ -279,7 +279,7 @@ type PRRef struct {
 	ProjectKey string
 	Number     int
 	// URL is where the proposal is READ — the pull request on whichever host the
-	// branch was pushed to, GitHub for a repository the forge only mirrors.
+	// branch was pushed to, GitHub for a repository Hanzo Factory only mirrors.
 	// It is the only part of a finished run a person can click, so it travels all
 	// the way out to the chat thread; empty is a real answer (a project-scoped
 	// repository has no browsable page) and costs a link, never a run.
@@ -302,10 +302,10 @@ type RunRequest struct {
 	// Key MUST be empty too, because a credential a run can never use only exists
 	// to leak. The runtime refuses the combination.
 	//
-	// Remote is the forge's SSH address, because the grant behind it is a deploy
-	// key and a deploy key is SSH-only: the forge's HTTP path resolves permission
+	// Remote is Hanzo Factory's SSH address, because the grant behind it is a deploy
+	// key and a deploy key is SSH-only: Hanzo Factory's HTTP path resolves permission
 	// from an authenticated USER and has no deploy-key branch at all. For a
-	// repository the forge only mirrors it is the GitHub origin's HTTPS address
+	// repository Hanzo Factory only mirrors it is the GitHub origin's HTTPS address
 	// instead (github.go), and the scheme is what tells the runner which.
 	Remote            string
 	BaseBranch        string
@@ -321,7 +321,7 @@ type RunRequest struct {
 	MirrorCache *MirrorCache `json:"-"`
 	// Key is the run's credential — an OpenSSH private key, or a GitHub token
 	// over HTTPS — write-only, never logged, scrubbed out of everything that
-	// leaves the sandbox. Known is the forge's host key, which is public and pins
+	// leaves the sandbox. Known is Hanzo Factory's host key, which is public and pins
 	// the host an SSH run will talk to.
 	Key   string
 	Known string
@@ -482,7 +482,7 @@ type Req struct {
 	Proposal Proposal
 	Prompt   string
 	// Remote, Key and Known are the run's checkout: where the repository is, the
-	// key that opens it, and the host key that pins the forge. Start resolves all
+	// key that opens it, and the host key that pins Hanzo Factory. Start resolves all
 	// three together from one grant — see start.go — and a routed run carries
 	// none of them.
 	Remote string
@@ -496,9 +496,9 @@ type Req struct {
 	RenewRead func(ctx context.Context, force bool) (string, error) `json:"-"`
 	// Ticket opens ask_user for this run and nothing else (key.go). Never logged.
 	Ticket string
-	// Actor is the forge login this run acts as — the AUTHENTICATED caller, not
+	// Actor is Hanzo Factory login this run acts as — the AUTHENTICATED caller, not
 	// the attributed Subject. It is what every repository question is asked as,
-	// on BOTH the sandbox and the routed path, so the forge's own ACL decides
+	// on BOTH the sandbox and the routed path, so Hanzo Factory's own ACL decides
 	// which repository a run may reach.
 	Actor          string
 	TimeoutSeconds int
@@ -517,8 +517,8 @@ type Req struct {
 	// the original behaviour — Run opens its own — which is what the unit tests
 	// exercise and what a direct Dispatcher caller still gets.
 	SessionID string
-	// Home is owner/name on GitHub for a run on a repository the forge does not
-	// hold (github.go), and empty for the forge's own. A routed run is handed its
+	// Home is owner/name on GitHub for a run on a repository Hanzo Factory does not
+	// hold (github.go), and empty for Hanzo Factory's own. A routed run is handed its
 	// GitHub address, and its completion verifies and proposes there.
 	Home string
 	// Mode is what the run may do to its repository (modeBuild, modePlan, modeSetup), and

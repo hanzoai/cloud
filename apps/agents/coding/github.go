@@ -2,13 +2,13 @@ package coding
 
 // github.go is a run whose repository lives on GitHub.
 //
-// Most of the estate sits on the forge as PULL MIRRORS of GitHub, and a mirror
+// Most of the estate sits on Hanzo Factory as PULL MIRRORS of GitHub, and a mirror
 // is a cache: it lags its origin, and nothing pushed to it reaches there. A run
 // that cloned the mirror worked on a stale copy, pushed a branch that could not
 // leave, and proposed it where nobody reviews. So a run's HOME is resolved once,
-// from the forge's own word on the repository, and the clone, the push, the
+// from Hanzo Factory's own word on the repository, and the clone, the push, the
 // integrity gate and the proposal all go to the home. A repository that is not
-// a mirror of GitHub is its own home, and the forge path stands unchanged.
+// a mirror of GitHub is its own home, and Hanzo Factory path stands unchanged.
 
 import (
 	"bytes"

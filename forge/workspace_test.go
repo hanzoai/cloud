@@ -2,7 +2,7 @@ package forge
 
 // workspace_test.go — the namespace the platform makes for an org, against a
 // forge that answers as this one does: a taken org name is 422, a taken
-// repository is 409, a copy the forge could not finish keeps its row, and a
+// repository is 409, a copy Hanzo Factory could not finish keeps its row, and a
 // repository reports whether its Actions run.
 
 import (
@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-// yard is a forge with memory: which orgs and repositories exist, and every
+// yard is Hanzo Factory with memory: which orgs and repositories exist, and every
 // request that could change something, in order.
 type yard struct {
 	*httptest.Server
@@ -27,12 +27,12 @@ type yard struct {
 	orgs   map[string]string // name → visibility
 	repos  map[string]*plot  // owner/name → repository
 	writes []string          // "METHOD path" of every non-GET
-	made   int               // orgs the forge created
+	made   int               // orgs Hanzo Factory created
 	public bool              // create every org public, whatever was asked
 	loud   bool              // ignore a request to turn Actions off
 	broken bool              // fail every copy after its row exists, as a failed clone does
 	refuse bool              // refuse every clone address, as an unresolved or disallowed host is
-	slow   chan struct{}     // when set, an org create waits for it, as a forge under load does
+	slow   chan struct{}     // when set, an org create waits for it, as Hanzo Factory under load does
 	asked  chan struct{}     // told when a waiting org create has arrived
 	copies []map[string]any  // every migrate body
 }
@@ -157,7 +157,7 @@ func (y *yard) serve(w http.ResponseWriter, r *http.Request) {
 		var in map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		y.copies = append(y.copies, in)
-		// The forge judges the clone address BEFORE the name (routers/api/v1/repo
+		// Hanzo Factory judges the clone address BEFORE the name (routers/api/v1/repo
 		// migrate.go: IsMigrateURLAllowed, then CreateRepositoryDirectly), so an
 		// address it will not reach is 422 whether or not the name is taken.
 		if y.refuse {
@@ -274,7 +274,7 @@ func (l *ledger) Write(_ context.Context, org, owner string) (string, error) {
 }
 
 // A NEW ORG GETS A NAMESPACE OF ITS OWN: made by the machine, private, recorded
-// after the forge made it, and made once — the second ask reads the record.
+// after Hanzo Factory made it, and made once — the second ask reads the record.
 func TestProvisionMakesAPrivateNamespaceOnce(t *testing.T) {
 	y := newYard(t)
 	book := newLedger()
@@ -333,7 +333,7 @@ func TestProvisionNumbersATakenNameAndNeverAdoptsIt(t *testing.T) {
 
 // AN ORG SPELLED LIKE THE ESTATE NEVER REACHES IT. A name either estate table
 // knows is not even asked for, the estate's orgs keep answering from the closed
-// table with no forge call at all, and nothing that is made resolves as a
+// table with no Factory call at all, and nothing that is made resolves as a
 // delivery.
 func TestProvisionNeverReachesTheEstate(t *testing.T) {
 	estateNames := []string{"hanzoai", "hanzo-inc", "hanzo-apps", "hanzo-community", "hanzozt", "charts", "hanzo-docs", "hanzo-dart", "HanzoAI"}
@@ -380,7 +380,7 @@ func TestProvisionNeverReachesTheEstate(t *testing.T) {
 		}
 	}
 	if len(y.writes) != before {
-		t.Fatalf("the estate's orgs made forge writes: %v", y.writes[before:])
+		t.Fatalf("the estate's orgs made Factory writes: %v", y.writes[before:])
 	}
 }
 
@@ -408,7 +408,7 @@ func TestConcurrentFirstRunsConvergeOnOneNamespace(t *testing.T) {
 	}
 }
 
-// A CALLER THAT STOPS WAITING DOES NOT STRAND A NAMESPACE. The forge makes the
+// A CALLER THAT STOPS WAITING DOES NOT STRAND A NAMESPACE. Hanzo Factory makes the
 // name whether or not anybody is still listening for its answer, so the create
 // and its record finish together, and the org's next ask finds what was made
 // rather than a name no record reaches and the next number along.
@@ -429,7 +429,7 @@ func TestAnAbandonedMakingStillLandsItsRecord(t *testing.T) {
 		t.Fatalf("Provision: %v", err)
 	}
 	if book.m["acme"] != "acme" || len(y.orgs) != 1 || y.orgs["acme"] != "private" {
-		t.Fatalf("recorded %v, the forge holds %v: want one private acme, recorded", book.m, y.orgs)
+		t.Fatalf("recorded %v, Hanzo Factory holds %v: want one private acme, recorded", book.m, y.orgs)
 	}
 	ws, err := Find(t.Context(), book, "acme")
 	if err != nil || ws.Owner != "acme" || !ws.Made {
@@ -511,7 +511,7 @@ func TestOnlyTheMachineMakesANamespace(t *testing.T) {
 		t.Fatal("a person created a repository through the strict create")
 	}
 	if len(y.writes) != 0 {
-		t.Fatalf("the forge was written: %v", y.writes)
+		t.Fatalf("Hanzo Factory was written: %v", y.writes)
 	}
 }
 
@@ -541,7 +541,7 @@ func TestCreateCopiesPrivatelyWithActionsOff(t *testing.T) {
 	}
 	p := y.repos["acme/synapse"]
 	if p == nil || !p.private || p.actions {
-		t.Fatalf("the forge holds %+v", p)
+		t.Fatalf("Hanzo Factory holds %+v", p)
 	}
 	if len(y.copies) != 1 {
 		t.Fatalf("copies: %v", y.copies)
@@ -595,7 +595,7 @@ func TestCreateNeverAdoptsATakenRepository(t *testing.T) {
 	}
 }
 
-// A COPY THE FORGE COULD NOT FINISH IS TAKEN BACK, and so is one whose Actions
+// A COPY HANZO FACTORY COULD NOT FINISH IS TAKEN BACK, and so is one whose Actions
 // would not turn off: either way nothing half-made is left.
 func TestCreateLeavesNothingHalfMade(t *testing.T) {
 	y := newYard(t, "acme")
@@ -616,7 +616,7 @@ func TestCreateLeavesNothingHalfMade(t *testing.T) {
 	}
 }
 
-// A REPOSITORY THE COPY DID NOT MAKE IS NEVER TAKEN BACK. The forge refuses an
+// A REPOSITORY THE COPY DID NOT MAKE IS NEVER TAKEN BACK. Hanzo Factory refuses an
 // address it will not reach before it looks at the name, so a refused copy over
 // a name that is somebody's work must leave that work exactly where it was.
 func TestCreateNeverTakesBackARepositoryItDidNotMake(t *testing.T) {
@@ -636,7 +636,7 @@ func TestCreateNeverTakesBackARepositoryItDidNotMake(t *testing.T) {
 		}
 	}
 
-	// A free name whose copy the forge refused left nothing, and says why.
+	// A free name whose copy Hanzo Factory refused left nothing, and says why.
 	_, err = y.machine(t).Create(t.Context(), "acme", "folio-2", "", "https://github.com/hanzo-templates/folio")
 	if err == nil || errors.Is(err, ErrExists) {
 		t.Fatalf("a refused copy answered %v", err)
@@ -646,8 +646,8 @@ func TestCreateNeverTakesBackARepositoryItDidNotMake(t *testing.T) {
 	}
 }
 
-// A SOURCE THE MACHINE MUST NOT CLONE is refused before the forge hears of it:
-// not https, carrying a credential, a local path, or this forge itself.
+// A SOURCE THE MACHINE MUST NOT CLONE is refused before Hanzo Factory hears of it:
+// not https, carrying a credential, a local path, or Hanzo Factory itself.
 func TestCreateRefusesASourceItMustNotClone(t *testing.T) {
 	y := newYard(t, "acme")
 	c := y.machine(t)
@@ -663,11 +663,11 @@ func TestCreateRefusesASourceItMustNotClone(t *testing.T) {
 		}
 	}
 	if len(y.writes) != 0 {
-		t.Fatalf("the forge heard: %v", y.writes)
+		t.Fatalf("Hanzo Factory heard: %v", y.writes)
 	}
 }
 
-// THE NAME IS THE ORG'S, FOLDED TO THE FORGE'S ALPHABET, and it always passes
+// THE NAME IS THE ORG'S, FOLDED TO HANZO FACTORY'S ALPHABET, and it always passes
 // the path-segment rule.
 func TestCandidate(t *testing.T) {
 	for _, c := range []struct {
@@ -695,7 +695,7 @@ func TestCandidate(t *testing.T) {
 	}
 }
 
-// A MADE WORKSPACE IS BOUNDED: at capacity a create is refused before the forge
+// A MADE WORKSPACE IS BOUNDED: at capacity a create is refused before Hanzo Factory
 // clones anything, and a create that finds it over after racing past the first
 // question takes back its own repository — never one that was there.
 func TestCreateStopsAtCapacity(t *testing.T) {
@@ -734,7 +734,7 @@ func TestCreateOverCapacityTakesBackOnlyItsOwn(t *testing.T) {
 	}
 	c := y.machine(t)
 	// The racing writer's repository lands between this create's question and
-	// its answer: it is made by the forge on the create itself, below.
+	// its answer: it is made by Hanzo Factory on the create itself, below.
 	inner := y.Server.Config.Handler
 	y.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/orgs/acme/repos") {
@@ -756,8 +756,8 @@ func TestCreateOverCapacityTakesBackOnlyItsOwn(t *testing.T) {
 }
 
 // A CUSTOMER ORG NEVER GETS A NAME THE ESTATE GOES BY. Every name the estate
-// keeps — its GitHub orgs and its brands', not only this forge's tables — is
-// numbered past without the forge being asked for it, and a record naming one
+// keeps — its GitHub orgs and its brands', not only Hanzo Factory's tables — is
+// numbered past without Hanzo Factory being asked for it, and a record naming one
 // is refused rather than acted in.
 func TestProvisionNumbersPastEveryNameTheEstateKeeps(t *testing.T) {
 	for name := range kept {
@@ -821,7 +821,7 @@ func TestProvisionDrawsARandomNamePastTheNumberedOnes(t *testing.T) {
 	}
 }
 
-// A FORGE THAT ANSWERS EVERY NAME AS TAKEN ENDS THE SEARCH, bounded.
+// A FACTORY THAT ANSWERS EVERY NAME AS TAKEN ENDS THE SEARCH, bounded.
 func TestProvisionEndsWhenEveryNameIsTaken(t *testing.T) {
 	y := newYard(t)
 	var asked int
@@ -836,14 +836,14 @@ func TestProvisionEndsWhenEveryNameIsTaken(t *testing.T) {
 		inner.ServeHTTP(w, r)
 	})
 	if _, err := Provision(t.Context(), y.machine(t), newLedger(), "acme"); err == nil {
-		t.Fatal("a forge with no free name answered a workspace")
+		t.Fatal("Hanzo Factory with no free name answered a workspace")
 	}
 	if asked != makeTries+strays {
 		t.Fatalf("asked for %d names, want %d", asked, makeTries+strays)
 	}
 }
 
-// A DRAWN NAME FITS THE FORGE'S BOUND and passes the path-segment rule.
+// A DRAWN NAME FITS HANZO FACTORY'S BOUND and passes the path-segment rule.
 func TestStrayFitsTheForge(t *testing.T) {
 	for _, org := range []string{"a", "acme", strings.Repeat("long-", 20)} {
 		got, err := stray(org)

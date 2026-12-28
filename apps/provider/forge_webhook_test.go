@@ -60,7 +60,7 @@ func forgePost(t *testing.T, app *zip.App, secret string, body []byte) *http.Res
 	}
 	resp, err := app.Test(rq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
-		t.Fatalf("forge webhook: %v", err)
+		t.Fatalf("Factory webhook: %v", err)
 	}
 	return resp
 }
@@ -92,7 +92,7 @@ func TestForgeWebhookRefusesABadSignature(t *testing.T) {
 }
 
 // Only a queued job becomes a runner; every other action is acknowledged and
-// ignored so the forge does not mark the delivery failed.
+// ignored so Hanzo Factory does not mark the delivery failed.
 func TestForgeWebhookIgnoresWhatIsNotQueued(t *testing.T) {
 	launched := 0
 	cloud.RegisterRunner(func(context.Context, cloud.JobEvent) (string, error) { launched++; return "x", nil })
@@ -115,7 +115,7 @@ func TestForgeWebhookIgnoresWhatIsNotQueued(t *testing.T) {
 	}
 }
 
-// A namespace the forge table does not map answers 200 and launches nothing:
+// A namespace Hanzo Factory table does not map answers 200 and launches nothing:
 // whose compute a job spends is decided by the closed table, never by a name.
 func TestForgeWebhookIgnoresAnUnmappedNamespace(t *testing.T) {
 	launched := 0
@@ -163,7 +163,7 @@ func TestForgeWebhookIgnoresPodlessHostLabels(t *testing.T) {
 }
 
 // A push to an estate account reaches git for the org that account maps to, as a
-// push to a forge-table namespace does, and reaches the sync engine, so the sync
+// push to Hanzo Factory-table namespace does, and reaches the sync engine, so the sync
 // mirroring it out runs at once.
 func TestAForgePushInAnEstateAccountTellsGit(t *testing.T) {
 	dir, err := os.MkdirTemp("", "fgit") // a unix socket path is capped near 104 bytes
@@ -199,7 +199,7 @@ func TestAForgePushInAnEstateAccountTellsGit(t *testing.T) {
 	engine := useSyncEngine(t)
 	const owner = "hanzo-ml"
 	if _, err := forge.Org(owner); err == nil {
-		t.Fatalf("%s is in the forge table: pick an estate-only account", owner)
+		t.Fatalf("%s is in Hanzo Factory table: pick an estate-only account", owner)
 	}
 	want, err := forge.AccountOrg(owner)
 	if err != nil {
@@ -210,7 +210,7 @@ func TestAForgePushInAnEstateAccountTellsGit(t *testing.T) {
 	mac.Write(body)
 	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
 	rq.Header.Set("Content-Type", "application/json")
-	rq.Header.Set("X-Gitea-Event", "push")
+	rq.Header.Set("X-Git-Event", "push")
 	rq.Header.Set("X-Git-Signature", hex.EncodeToString(mac.Sum(nil)))
 	resp, err := forgeApp(t, "s3cret").Test(rq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {

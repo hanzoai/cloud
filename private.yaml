@@ -6454,12 +6454,12 @@ components:
         pull:
           $ref: '#/components/schemas/agent.CodingPull'
           description: |-
-            Pull is the run's pull request, or null while it has none. The forge's own
-            is read whole; one proposed somewhere else — a repository the forge only
+            Pull is the run's pull request, or null while it has none. Hanzo Factory's own
+            is read whole; one proposed somewhere else — a repository Hanzo Factory only
             mirrors from GitHub — is the address and number the run recorded, with its
             state, title and reviews empty.
         repo:
-          description: Repo is the run's repository on the forge, owner/name.
+          description: Repo is the run's repository on Hanzo Factory, owner/name.
           type: string
         steers:
           description: |-
@@ -6599,7 +6599,7 @@ components:
       properties:
         mergeable:
           description: |-
-            Mergeable is the forge's verdict that the base takes the branch without
+            Mergeable is Hanzo Factory's verdict that the base takes the branch without
             conflict.
           type: boolean
         moreReviews:
@@ -6630,7 +6630,7 @@ components:
         assignees:
           description: |-
             Assignees are the GitHub logins it is assigned to. GitHub repositories only;
-            a forge repository ignores them.
+            Hanzo Factory repository ignores them.
           items:
             type: string
           type: array
@@ -6656,7 +6656,7 @@ components:
         reviewers:
           description: |-
             Reviewers are the GitHub logins asked to review it. GitHub repositories
-            only; a forge repository ignores them.
+            only; Hanzo Factory repository ignores them.
           items:
             type: string
           type: array
@@ -6694,7 +6694,7 @@ components:
             been.
           type: string
         author:
-          description: Author is the reviewer's forge login.
+          description: Author is the reviewer's Factory login.
           type: string
         body:
           description: |-
@@ -6741,7 +6741,7 @@ components:
         assignees:
           description: |-
             Assignees are the GitHub logins the pull request Pull asks for is assigned
-            to. GitHub repositories only; a forge repository ignores them.
+            to. GitHub repositories only; Hanzo Factory repository ignores them.
           items:
             type: string
           type: array
@@ -6922,7 +6922,7 @@ components:
         reviewers:
           description: |-
             Reviewers are the GitHub logins asked to review the pull request Pull asks
-            for. GitHub repositories only; a forge repository ignores them.
+            for. GitHub repositories only; Hanzo Factory repository ignores them.
           items:
             type: string
           type: array
@@ -7070,7 +7070,7 @@ components:
           type: array
         ref:
           description: |-
-            Ref is the branch this was read at: the run's own once the forge holds it,
+            Ref is the branch this was read at: the run's own once Hanzo Factory holds it,
             its base until then.
           type: string
       type: object
@@ -9244,7 +9244,7 @@ components:
         repo:
           description: |-
             Repo is the code being worked on, up to 512 characters. A label the surface
-            states; nothing resolves it against the forge.
+            states; nothing resolves it against Hanzo Factory.
           type: string
         status:
           description: |-
@@ -9418,7 +9418,7 @@ components:
         branch:
           description: |-
             Branch is the ref the run must push its work to, and the ONLY one it is
-            permitted to write: the forge's ref policy refuses anything else from this
+            permitted to write: Hanzo Factory's ref policy refuses anything else from this
             run's credential. It is decided at dispatch and exists before the work does.
           type: string
         cloneUrl:
@@ -9452,7 +9452,7 @@ components:
             way AGENTS.md or CLAUDE.md in its home is read. Empty when they set none.
           type: string
         knownHosts:
-          description: KnownHosts is the forge's host key, to check the connection
+          description: KnownHosts is Hanzo Factory's host key, to check the connection
             DeployKey opens.
           type: string
         model:
@@ -13403,7 +13403,7 @@ components:
           type: integer
         githubLogin:
           description: |-
-            GithubLogin is the linked forge account, lowercased. It comes from IAM's
+            GithubLogin is the linked Factory account, lowercased. It comes from IAM's
             linked account when the connect had one — which is also what sets verified —
             and otherwise from the login the caller declared. The treasury author carries
             "<brand>-maintainers".
@@ -13466,7 +13466,7 @@ components:
         verified:
           description: |-
             Verified is IDENTITY proof of the login, NOT proof of any repository: true
-            when the connect took the login from IAM's linked forge account (and for the
+            when the connect took the login from IAM's linked Factory account (and for the
             seeded treasury author), false when the caller merely declared it. A false
             here still earns — repository ownership is proven separately, per claim.
           type: boolean
@@ -13581,7 +13581,7 @@ components:
           type: integer
         method:
           description: |-
-            Method is HOW ownership was proven: "oauth" — an IAM-linked forge token showed
+            Method is HOW ownership was proven: "oauth" — an IAM-linked Factory token showed
             admin or push on the repository; "file" — a hanzo.json on the default branch
             carried this author's verify code; or "maintainer" — the repository sits in a
             first-party namespace, where ownership is intrinsic and the treasury author
@@ -13676,7 +13676,7 @@ components:
             sent.
           type: string
         provider:
-          description: 'Provider is the forge to enrol with: github (the default)
+          description: 'Provider is Hanzo Factory to enrol with: github (the default)
             or gitlab.'
           type: string
       type: object
@@ -13734,7 +13734,7 @@ components:
             enrolment (200).
           type: boolean
         githubLogin:
-          description: GithubLogin is the linked forge account.
+          description: GithubLogin is the linked Factory account.
           type: string
         id:
           description: ID is the author record's server-minted handle, "aut_"-prefixed.
@@ -13783,7 +13783,7 @@ components:
         method:
           description: |-
             Method is HOW the owner was proven, always against its ".github" control
-            repository: "oauth" — an IAM-linked forge token showed admin or push on it; or
+            repository: "oauth" — an IAM-linked Factory token showed admin or push on it; or
             "file" — a hanzo.json on its default branch carried this author's verify code.
             The "maintainer" shortcut is a per-repository attribution and never appears
             here. Omitted on a row written before the method was recorded.
@@ -20750,13 +20750,13 @@ components:
             $ref: '#/components/schemas/cd.FailedJob'
           type: array
         number:
-          description: Number is that run's number in the repository, as the forge's
+          description: Number is that run's number in the repository, as Hanzo Factory's
             page shows it.
           format: int64
           type: integer
         run:
           description: |-
-            Run is the newest run on the commit, by its id on the forge, as `hanzo git
+            Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git
             runs get` takes it with the repository.
           format: int64
           type: integer
@@ -20768,7 +20768,7 @@ components:
             can fail the commit, never pass it.
           type: string
         url:
-          description: URL is that run's page on the forge.
+          description: URL is that run's page on Hanzo Factory.
           type: string
       type: object
     cd.CDApp:
@@ -20837,15 +20837,15 @@ components:
             answer stands.
           type: string
         id:
-          description: ID is the job's id on the forge.
+          description: ID is the job's id on Hanzo Factory.
           format: int64
           type: integer
         name:
           description: Name is the job's name in the workflow.
           type: string
         run:
-          description: Run is the forge id of the run the job is in, as `hanzo git
-            runs logs` takes it.
+          description: Run is Hanzo Factory id of the run the job is in, as `hanzo
+            git runs logs` takes it.
           format: int64
           type: integer
       type: object
@@ -20937,7 +20937,7 @@ components:
           $ref: '#/components/schemas/cd.Image'
           description: Pinned is the image the service's current release declares.
         repo:
-          description: Repo is the forge repository it is built from, owner/name.
+          description: Repo is Hanzo Factory repository it is built from, owner/name.
           type: string
         service:
           description: Service is the service asked about.
@@ -21040,7 +21040,7 @@ components:
           description: Live is whether the service's pods run it.
           type: boolean
         number:
-          description: Number is that run's number in the repository, as the forge's
+          description: Number is that run's number in the repository, as Hanzo Factory's
             page shows it.
           format: int64
           type: integer
@@ -21049,7 +21049,7 @@ components:
           type: boolean
         run:
           description: |-
-            Run is the newest run on the commit, by its id on the forge, as `hanzo git
+            Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git
             runs get` takes it with the repository.
           format: int64
           type: integer
@@ -21072,7 +21072,7 @@ components:
           description: Tag is the version, such as v8.5.1131.
           type: string
         url:
-          description: URL is that run's page on the forge.
+          description: URL is that run's page on Hanzo Factory.
           type: string
       type: object
     cd.adoptIn:
@@ -22044,15 +22044,15 @@ components:
           description: DownloadURL is the authenticated download URL when available.
           type: string
         expired:
-          description: Expired is true when the Forge artifact retention window has
-            passed.
+          description: Expired is true when Hanzo Factory artifact retention window
+            has passed.
           type: boolean
         expiresAt:
           description: ExpiresAt is when the artifact expires.
           format: date-time
           type: string
         id:
-          description: ID is the Forge artifact identifier (0 for OCI/tag-derived
+          description: ID is Hanzo Factory artifact identifier (0 for OCI/tag-derived
             digests).
           format: int64
           type: integer
@@ -22393,7 +22393,7 @@ components:
       properties:
         commit:
           description: Commit is the commit recorded by refs/tags/smoked/sha256-<hex>
-            on the Forge.
+            on Hanzo Factory.
           type: string
         deployments:
           description: Deployments are the verified deployment attestations recorded
@@ -22433,7 +22433,7 @@ components:
           format: date-time
           type: string
         id:
-          description: ID is the Forge job identifier.
+          description: ID is Hanzo Factory job identifier.
           format: int64
           type: integer
         labels:
@@ -22445,7 +22445,7 @@ components:
           description: Name is the job name as declared in the workflow matrix.
           type: string
         runId:
-          description: RunID is the parent Forge run identifier.
+          description: RunID is the parent Factory run identifier.
           format: int64
           type: integer
         runner:
@@ -22464,7 +22464,7 @@ components:
             $ref: '#/components/schemas/ci.StepDetail'
           type: array
         url:
-          description: URL is the job's web URL on the Forge.
+          description: URL is the job's web URL on Hanzo Factory.
           type: string
       type: object
     ci.JobLogDetail:
@@ -22485,7 +22485,7 @@ components:
             partial results exist.
           type: string
         id:
-          description: ID is the Forge job identifier.
+          description: ID is Hanzo Factory job identifier.
           format: int64
           type: integer
         log:
@@ -22517,19 +22517,19 @@ components:
     ci.RunArtifacts:
       properties:
         artifacts:
-          description: Artifacts are the Forge artifacts plus any commit-linked smoked
-            OCI digests.
+          description: Artifacts are Hanzo Factory artifacts plus any commit-linked
+            smoked OCI digests.
           items:
             $ref: '#/components/schemas/ci.ArtifactDetail'
           type: array
         org:
-          description: Org is the Forge namespace owning the repository.
+          description: Org is Hanzo Factory namespace owning the repository.
           type: string
         repo:
           description: Repo is the repository name.
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         sha:
@@ -22544,7 +22544,7 @@ components:
     ci.RunCompletedEventIn:
       properties:
         actor:
-          description: Actor is the Forge login that triggered the run.
+          description: Actor is Hanzo Factory login that triggered the run.
           type: string
         attempt:
           description: Attempt is the 1-based attempt number for this run (defaults
@@ -22560,7 +22560,7 @@ components:
           format: int64
           type: integer
         org:
-          description: Org is the Forge organization/namespace owning the repository
+          description: Org is Hanzo Factory organization/namespace owning the repository
             (optional if Repo is "owner/name").
           type: string
         ref:
@@ -22570,7 +22570,7 @@ components:
           description: Repo is the repository name ("name" or "owner/name").
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         sha:
@@ -22581,13 +22581,13 @@ components:
           type: string
         supersededBy:
           description: |-
-            SupersededBy is the Forge run that superseded this one by cancelling its
+            SupersededBy is Hanzo Factory run that superseded this one by cancelling its
             queued jobs, and 0 when none did. A superseded run's conclusion reads
             cancelled like any other cancel; this tells them apart.
           format: int64
           type: integer
         url:
-          description: URL is the run's web URL on the Forge.
+          description: URL is the run's web URL on Hanzo Factory.
           type: string
         workflow:
           description: Workflow is the workflow filename or name that completed.
@@ -22636,7 +22636,7 @@ components:
           description: Repo is the full repository slug ("owner/name").
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         sha:
@@ -22646,7 +22646,7 @@ components:
     ci.RunDetail:
       properties:
         actor:
-          description: Actor is the Forge login that triggered the run.
+          description: Actor is Hanzo Factory login that triggered the run.
           type: string
         attempt:
           description: Attempt is the 1-based attempt number for re-runs.
@@ -22670,7 +22670,7 @@ components:
             schedule).
           type: string
         id:
-          description: ID is the Forge workflow run identifier.
+          description: ID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         jobs:
@@ -22687,7 +22687,7 @@ components:
           format: int64
           type: integer
         org:
-          description: Org is the Forge namespace owning the repository.
+          description: Org is Hanzo Factory namespace owning the repository.
           type: string
         ref:
           description: Ref is the branch or tag ref checked out by the run.
@@ -22709,7 +22709,7 @@ components:
           description: Title is the run display title or commit subject.
           type: string
         url:
-          description: URL is the run's web URL on the Forge.
+          description: URL is the run's web URL on Hanzo Factory.
           type: string
         verdict:
           description: Verdict is the normalized pass/fail verdict (passed, failed,
@@ -22771,15 +22771,15 @@ components:
           description: Repo is the full repository slug ("owner/name").
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         sha:
           description: SHA is the git commit SHA.
           type: string
         supersededBy:
-          description: SupersededBy is the Forge run that superseded this one, or
-            0.
+          description: SupersededBy is Hanzo Factory run that superseded this one,
+            or 0.
           format: int64
           type: integer
         workflow:
@@ -22812,13 +22812,13 @@ components:
             $ref: '#/components/schemas/ci.JobDetail'
           type: array
         org:
-          description: Org is the Forge namespace owning the repository.
+          description: Org is Hanzo Factory namespace owning the repository.
           type: string
         repo:
           description: Repo is the repository name.
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
         total:
@@ -22843,13 +22843,13 @@ components:
           format: int64
           type: integer
         org:
-          description: Org is the Forge namespace owning the repository.
+          description: Org is Hanzo Factory namespace owning the repository.
           type: string
         repo:
           description: Repo is the repository name.
           type: string
         runId:
-          description: RunID is the Forge workflow run identifier.
+          description: RunID is Hanzo Factory workflow run identifier.
           format: int64
           type: integer
       type: object
@@ -22870,7 +22870,7 @@ components:
           description: Ephemeral is true for single-job ephemeral runners.
           type: boolean
         id:
-          description: ID is the Forge runner identifier.
+          description: ID is Hanzo Factory runner identifier.
           format: int64
           type: integer
         labels:
@@ -22883,14 +22883,14 @@ components:
           format: date-time
           type: string
         lastOnline:
-          description: LastOnline is when the runner last contacted the Forge.
+          description: LastOnline is when the runner last contacted Hanzo Factory.
           format: date-time
           type: string
         name:
           description: Name is the runner's registered name.
           type: string
         online:
-          description: Online is true when the Forge heard from the runner within
+          description: Online is true when Hanzo Factory heard from the runner within
             its liveness window.
           type: boolean
         status:
@@ -22909,7 +22909,7 @@ components:
           format: int64
           type: integer
         fetchedAt:
-          description: FetchedAt is when the inventory was read from the Forge.
+          description: FetchedAt is when the inventory was read from Hanzo Factory.
           format: date-time
           type: string
         idle:
@@ -22929,7 +22929,7 @@ components:
           type: array
         total:
           description: Total is the total number of registered runners observed on
-            the Forge.
+            Hanzo Factory.
           format: int64
           type: integer
       type: object
@@ -22947,7 +22947,7 @@ components:
           format: int64
           type: integer
         status:
-          description: Status is the Forge step lifecycle status.
+          description: Status is Hanzo Factory step lifecycle status.
           type: string
       type: object
     cluster.Serving:
@@ -35376,7 +35376,7 @@ components:
           description: SHA is the commit.
           type: string
         url:
-          description: URL is the commit on the forge.
+          description: URL is the commit on Hanzo Factory.
           type: string
       type: object
     git.activityGroup:
@@ -35485,7 +35485,7 @@ components:
           format: int64
           type: integer
         repos:
-          description: Repos is how many repositories the scope holds on the forge.
+          description: Repos is how many repositories the scope holds on Hanzo Factory.
           format: int64
           type: integer
       type: object
@@ -35516,11 +35516,11 @@ components:
           format: int64
           type: integer
         forge:
-          description: Forge is the org's page on the forge.
+          description: Forge is the org's page on Hanzo Factory.
           type: string
         github:
           description: GitHub is the org's page on GitHub; empty for a namespace only
-            the forge has.
+            Hanzo Factory has.
           type: string
         group:
           description: Group is the group that owns it.
@@ -35552,7 +35552,7 @@ components:
             type: integer
           type: array
         name:
-          description: Name is the org, as GitHub and the forge both spell it.
+          description: Name is the org, as GitHub and Hanzo Factory both spell it.
           type: string
         ours:
           description: |-
@@ -35580,7 +35580,7 @@ components:
           format: int64
           type: integer
         repos:
-          description: Repos is how many repositories the scope holds on the forge.
+          description: Repos is how many repositories the scope holds on Hanzo Factory.
           format: int64
           type: integer
       type: object
@@ -35593,8 +35593,8 @@ components:
           description: Active is how many repositories have a commit on each UTC day.
           type: object
         complete:
-          description: Complete is false while a repository the forge lists has never
-            been read.
+          description: Complete is false while a repository Hanzo Factory lists has
+            never been read.
           type: boolean
         daily:
           additionalProperties:
@@ -35688,7 +35688,7 @@ components:
           description: Description is the repository's own.
           type: string
         forge:
-          description: Forge is its page on the forge.
+          description: Forge is its page on Hanzo Factory.
           type: string
         fork:
           description: Fork is whether GitHub calls it a fork.
@@ -35708,7 +35708,7 @@ components:
           format: int64
           type: integer
         mirror:
-          description: Mirror is whether the forge pulls it from github.com.
+          description: Mirror is whether Hanzo Factory pulls it from github.com.
           type: boolean
         months:
           description: |-
@@ -35729,7 +35729,7 @@ components:
           description: Repo is org/name.
           type: string
         stars:
-          description: Stars is its stars on the forge.
+          description: Stars is its stars on Hanzo Factory.
           format: int64
           type: integer
       type: object
@@ -35790,7 +35790,7 @@ components:
             type: integer
           type: array
         orgs:
-          description: Orgs is how many orgs the estate holds on the forge.
+          description: Orgs is how many orgs the estate holds on Hanzo Factory.
           format: int64
           type: integer
         ours:
@@ -35824,7 +35824,7 @@ components:
           format: int64
           type: integer
         repos:
-          description: Repos is how many repositories the scope holds on the forge.
+          description: Repos is how many repositories the scope holds on Hanzo Factory.
           format: int64
           type: integer
       type: object
@@ -36060,7 +36060,7 @@ components:
           description: |-
             Pool is where the job would run. Here it is the declared pool carrying
             every one of those labels, or empty when no pool does — which is the answer
-            to "why is nothing running". On the forge it is the label set, sorted and
+            to "why is nothing running". On Hanzo Factory it is the label set, sorted and
             joined by "+", that the platform starts a runner for when the job queues,
             and empty when no node in the cluster can run it (macOS, Windows) or the job
             asks for nothing.
@@ -36414,11 +36414,11 @@ components:
         lastOnline:
           description: |-
             LastOnline is when any of them was last heard from, in unix seconds; 0 when
-            none ever was, or the forge does not say.
+            none ever was, or Hanzo Factory does not say.
           format: int64
           type: integer
         online:
-          description: Online is how many of those the forge heard from lately.
+          description: Online is how many of those Hanzo Factory heard from lately.
           format: int64
           type: integer
         pool:
@@ -36431,8 +36431,8 @@ components:
           format: int64
           type: integer
         runners:
-          description: Runners is how many registered forge runners carry every one
-            of them.
+          description: Runners is how many registered Factory runners carry every
+            one of them.
           format: int64
           type: integer
       type: object
@@ -36525,8 +36525,8 @@ components:
         path:
           description: |-
             Path is repo-relative. Absolute or traversing paths, and paths inside .git,
-            are refused. A path that changes CI (.hanzo/workflows, .github/workflows,
-            .forgejo, .gitea) needs an org admin.
+            are refused. A path that changes CI (.hanzo/workflows, .github/workflows)
+            needs an org admin.
           type: string
       type: object
     git.pushReq:
@@ -36717,7 +36717,7 @@ components:
         upstream:
           description: |-
             Upstream is the GitHub repository this one follows, as
-            github.com/<owner>/<repo>: what it is linked to, or what the forge mirrors
+            github.com/<owner>/<repo>: what it is linked to, or what Hanzo Factory mirrors
             it from. Absent for a repository with no GitHub source.
           type: string
       type: object
@@ -36757,7 +36757,7 @@ components:
             $ref: '#/components/schemas/git.runStep'
           type: array
         url:
-          description: URL is the job's page on the forge.
+          description: URL is the job's page on Hanzo Factory.
           type: string
       type: object
     git.runLogs:
@@ -36785,7 +36785,7 @@ components:
           type: string
         repo:
           description: |-
-            Repo is the forge repository the run belongs to, owner/name; empty for a
+            Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a
             run this app scheduled.
           type: string
       type: object
@@ -36815,19 +36815,19 @@ components:
       properties:
         data:
           description: |-
-            Data is the runners that can run the caller's work: the forge's, then the
+            Data is the runners that can run the caller's work: Hanzo Factory's, then the
             daemons registered into this org's pools, newest first.
           items:
             $ref: '#/components/schemas/git.runnerView'
           type: array
         fault:
           description: |-
-            Fault says why the forge's runners are missing from this answer, when the
+            Fault says why Hanzo Factory's runners are missing from this answer, when the
             forge could not be read; the daemons here are listed either way.
           type: string
         pools:
           description: |-
-            Pools is each label set a forge runner answers to or a queued job asks for,
+            Pools is each label set Hanzo Factory runner answers to or a queued job asks for,
             with how many runners carry it, how many of those are online, and how many
             of the caller's jobs wait on it. A pool with jobs queued and no runner
             online is a dead pool.
@@ -36838,8 +36838,8 @@ components:
     git.runnerView:
       properties:
         busy:
-          description: Busy is whether it is executing a job now. Known for a forge
-            runner only.
+          description: Busy is whether it is executing a job now. Known for Hanzo
+            Factory runner only.
           type: boolean
         ephemeral:
           description: |-
@@ -36848,7 +36848,7 @@ components:
           type: boolean
         forge:
           description: |-
-            Forge is true for a runner registered on the forge (git.hanzo.ai), which
+            Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which
             runs the repositories whose home is there, and false for a daemon in one of
             this org's declared pools.
           type: boolean
@@ -36872,12 +36872,12 @@ components:
           type: string
         online:
           description: |-
-            Online is whether it was heard from lately: within the forge's offline
-            window for a forge runner, within a minute for a daemon here.
+            Online is whether it was heard from lately: within Hanzo Factory's offline
+            window for Hanzo Factory runner, within a minute for a daemon here.
           type: boolean
         pool:
           description: |-
-            Pool is the declared capacity it entered; for a runner on the forge, the
+            Pool is the declared capacity it entered; for a runner on Hanzo Factory, the
             label set it answers to, sorted and joined by "+".
           type: string
         version:
@@ -37071,7 +37071,7 @@ components:
           description: Actor is who caused it.
           type: string
         attempt:
-          description: Attempt counts the forge's re-runs of this run, from 1.
+          description: Attempt counts Hanzo Factory's re-runs of this run, from 1.
           format: int64
           type: integer
         commit:
@@ -37118,19 +37118,19 @@ components:
         status:
           description: |-
             Status is waiting, running, success, failure, cancelled or skipped: waiting
-            until a runner takes it (or, on the forge, while a job it needs is still
+            until a runner takes it (or, on Hanzo Factory, while a job it needs is still
             going), running while it executes, and then how it ended.
           type: string
         title:
-          description: Title is the run's display title on the forge, usually its
-            commit's subject.
+          description: Title is the run's display title on Hanzo Factory, usually
+            its commit's subject.
           type: string
         updatedAt:
           description: UpdatedAt is when its status last changed, in unix seconds.
           format: int64
           type: integer
         url:
-          description: URL is the run's page on the forge.
+          description: URL is the run's page on Hanzo Factory.
           type: string
         workflow:
           description: |-
@@ -37152,7 +37152,7 @@ components:
           type: array
         state:
           description: |-
-            State answers "is this ref green?" when the listing named a forge ref:
+            State answers "is this ref green?" when the listing named Hanzo Factory ref:
             passed, failed, running, queued or none. It is read over the latest attempt
             of each workflow on the commit: any failed or cancelled run or job is
             failed; otherwise any still going is running, any waiting for a runner is
@@ -37178,13 +37178,13 @@ components:
     git.workspaceView:
       properties:
         login:
-          description: Login is the caller's forge account in a made workspace.
+          description: Login is the caller's Factory account in a made workspace.
           type: string
         made:
           description: Made says the platform made it for the org; false is the estate's.
           type: boolean
         owner:
-          description: Owner is the forge namespace.
+          description: Owner is Hanzo Factory namespace.
           type: string
       type: object
     graph.graphAnswerIn:
@@ -65853,7 +65853,7 @@ components:
           type: string
         disableForgeRunners:
           description: |-
-            DisableForgeRunners refuses all Factory/Forge runner launches when true,
+            DisableForgeRunners refuses all Factory/Factory runner launches when true,
             regardless of RunnerPairs.
           type: boolean
         runnerImage:
@@ -69060,7 +69060,7 @@ components:
           type: string
         provider:
           description: |-
-            Provider is the forge the URL was recognised as — it decides which webhook
+            Provider is Hanzo Factory the URL was recognised as — it decides which webhook
             and which credential reach the repository, and is DERIVED from the URL rather
             than chosen by the caller.
           type: string
@@ -92887,7 +92887,7 @@ components:
         provider:
           description: |-
             Provider is the platform: github, gitlab, forge, or hanzo-git; a target
-            defaults to the native Hanzo Forge / Hanzo Git plane.
+            defaults to the native Hanzo Factory / Hanzo Git plane.
           type: string
       type: object
     sync.endpointView:
@@ -92918,29 +92918,29 @@ components:
           type: string
         branch:
           description: |-
-            Branch is the forge's default branch, which an import sets to the
+            Branch is Hanzo Factory's default branch, which an import sets to the
             upstream's once that branch has landed.
           type: string
         clone:
           description: Clone is the https address to clone it from.
           type: string
         sizeBytes:
-          description: SizeBytes is the repository's size on the forge, in bytes.
+          description: SizeBytes is the repository's size on Hanzo Factory, in bytes.
           format: int64
           type: integer
         ssh:
-          description: SSH is the ssh address to clone it from, when the forge serves
-            one.
+          description: SSH is the ssh address to clone it from, when Hanzo Factory
+            serves one.
           type: string
         status:
           description: |-
-            Status is one of "synced" (the forge holds it and no ref is in conflict),
-            "conflict" (an upstream ref diverged and the forge kept its own history),
-            "pending" (the forge does not hold it yet) or "paused" (the link's
+            Status is one of "synced" (Hanzo Factory holds it and no ref is in conflict),
+            "conflict" (an upstream ref diverged and Hanzo Factory kept its own history),
+            "pending" (Hanzo Factory does not hold it yet) or "paused" (the link's
             direction is off).
           type: string
         url:
-          description: URL is the repository's page on the forge.
+          description: URL is the repository's page on Hanzo Factory.
           type: string
       type: object
     sync.patchSyncIn:
@@ -93065,8 +93065,8 @@ components:
         native:
           $ref: '#/components/schemas/sync.nativeView'
           description: |-
-            Native is the repo link's copy on the forge: where it lives and how it
-            stands. Absent for an account link, and absent when the forge could not be
+            Native is the repo link's copy on Hanzo Factory: where it lives and how it
+            stands. Absent for an account link, and absent when Hanzo Factory could not be
             read — an unread forge is not reported as a healthy one.
         refused:
           description: |-
@@ -93201,20 +93201,20 @@ components:
       properties:
         createdAt:
           description: |-
-            CreatedAt is when the board was created, in unix seconds. 0 on a forge board
+            CreatedAt is when the board was created, in unix seconds. 0 on Hanzo Factory board
             for the same reason Description is absent.
           format: int64
           type: integer
         description:
           description: |-
-            Description is whatever an index board was created with. Absent on a forge
+            Description is whatever an index board was created with. Absent on Hanzo Factory
             board: this projection takes the repository's name and nothing else about the
             repository.
           type: string
         id:
           description: |-
             ID is the board's opaque handle, and it is NOT how you address it — Key is.
-            Its shape says which source answered: a forge board's is the repository's
+            Its shape says which source answered: Hanzo Factory board's is the repository's
             full name ("hanzoai/cloud"), an index board's a minted "prj_" id.
           type: string
         key:
@@ -93222,12 +93222,12 @@ components:
             Key addresses the board everywhere else — /v1/task/projects/<key>/issues —
             and prefixes every issue identifier on it. An index board's key is 2-8
             uppercase alphanumerics starting with a letter ("ENG", "OPS2") and is matched
-            case-insensitively; a forge board's is the repository name as the forge
+            case-insensitively; Hanzo Factory board's is the repository name as Hanzo Factory
             spells it.
           type: string
         name:
           description: |-
-            Name is the board's display name. For a forge board it is the repository
+            Name is the board's display name. For Hanzo Factory board it is the repository
             name, so it equals Key; an index board carries its own.
           type: string
         org:
@@ -93238,7 +93238,7 @@ components:
         updatedAt:
           description: |-
             UpdatedAt is when the board record last changed, in unix seconds — the BOARD,
-            not the work on it, so filing an issue does not move it. 0 on a forge board.
+            not the work on it, so filing an issue does not move it. 0 on Hanzo Factory board.
           format: int64
           type: integer
       type: object
@@ -93282,7 +93282,7 @@ components:
     task.comment:
       properties:
         author:
-          description: 'Author is who wrote it: their name, else their forge login.'
+          description: 'Author is who wrote it: their name, else their Factory login.'
           type: string
         body:
           description: Body is what was written, as markdown.
@@ -93291,7 +93291,7 @@ components:
           description: CreatedAt is when it was written, RFC 3339.
           type: string
         id:
-          description: ID is the forge's id for the comment.
+          description: ID is Hanzo Factory's id for the comment.
           format: int64
           type: integer
       type: object
@@ -93313,7 +93313,7 @@ components:
         assignee:
           description: |-
             Assignee hands the work to somebody — a person or an agent, by the name
-            they are known by on the forge. "" TAKES IT OFF whoever holds it, which is
+            they are known by on Hanzo Factory. "" TAKES IT OFF whoever holds it, which is
             why this is a pointer: absent leaves the holder alone.
 
             It is the other half of `claim`, which that handler already named: a claim
@@ -93322,7 +93322,7 @@ components:
             and until it existed a board could only be worked by whoever clicked
             first — an agent could never be given anything.
 
-            `me` is you, by the GitHub account IAM links to you (or your forge login).
+            `me` is you, by the GitHub account IAM links to you (or your Factory login).
             `agent` hands the issue to the coding agent: it is labelled `agent`, and a
             coding run starts on its repository with the issue as the task, narrating
             in the thread the hand-off was asked in; its pull request closes the issue.
@@ -93454,7 +93454,7 @@ components:
         assignee:
           description: |-
             Assignee is who holds the work — an IAM username, or the login of the FIRST
-            assignee when a forge issue has several. Absent when nobody holds it, which
+            assignee when Hanzo Factory issue has several. Absent when nobody holds it, which
             is exactly the state a claim needs.
           type: string
         checkpoint_digest:
@@ -93486,7 +93486,7 @@ components:
         dueAt:
           description: |-
             DueAt is when the work is due, in unix seconds; absent means no due date. A
-            forge row takes it from its MILESTONE's due date, since a forge issue has no
+            Factory row takes it from its MILESTONE's due date, since Hanzo Factory issue has no
             deadline of its own. Never before StartAt, and never past 2200-01-01.
           format: int64
           type: integer
@@ -93504,8 +93504,8 @@ components:
         id:
           description: |-
             ID is the work item's opaque handle, and it is NOT how you address it —
-            ProjectKey plus Number is. Its shape says which source answered: a forge
-            issue's is the forge's own numeric id in decimal, an index row's a minted
+            ProjectKey plus Number is. Its shape says which source answered: a Factory
+            issue's is Hanzo Factory's own numeric id in decimal, an index row's a minted
             "issue_" id.
           type: string
         idempotency_key:
@@ -93516,7 +93516,7 @@ components:
           description: |-
             Identifier is the human handle, "<key>#<number>" — the board and the number
             on it, joined. ONE spelling whichever source answered, because a list where
-            forge rows read cli#1 and index rows read OPS-3 is two products in one list.
+            Factory rows read cli#1 and index rows read OPS-3 is two products in one list.
           type: string
         kind:
           description: |-
@@ -93539,8 +93539,8 @@ components:
           type: integer
         number:
           description: |-
-            Number is the item's number ON ITS BOARD, from 1 and monotonic there — the
-            forge's own issue number for a forge row, allocated inside the create
+            Number is the item's number ON ITS BOARD, from 1 and monotonic there —
+            Hanzo Factory's own issue number for a Factory row, allocated inside the create
             transaction for an index row so it cannot race. Unique per board, never
             across the org.
           format: int64
@@ -93559,13 +93559,13 @@ components:
           type: string
         priority:
           description: |-
-            Priority is urgent, high, medium, low or none. Also a label on a forge row.
+            Priority is urgent, high, medium, low or none. Also a label on Hanzo Factory row.
             Never empty: "none" when nothing names one, so callers compare a value rather
             than test for absence.
           type: string
         projectKey:
           description: |-
-            ProjectKey is the board this item is on: the repository name for a forge
+            ProjectKey is the board this item is on: the repository name for Hanzo Factory
             issue, the index board's key otherwise. With Number it is the item's address
             in every other route.
           type: string
@@ -93588,15 +93588,15 @@ components:
         startAt:
           description: |-
             StartAt is when the work starts, in unix seconds; absent means unscheduled.
-            A forge row takes it from when the issue was opened, but only once the issue
+            Hanzo Factory row takes it from when the issue was opened, but only once the issue
             has a due date — an interval needs both ends.
           format: int64
           type: integer
         status:
           description: |-
             Status is the board column: backlog, todo, in_progress, done or canceled, and
-            nothing else. On a forge row it is read off a LABEL, so relabelling in the
-            forge web UI moves the card here and vice versa — and a CLOSED forge issue
+            nothing else. On Hanzo Factory row it is read off a LABEL, so relabelling in the
+            Factory web UI moves the card here and vice versa — and a CLOSED Factory issue
             reads done whatever its labels say. Never empty: "backlog" when nothing names
             a column.
           type: string
@@ -93609,7 +93609,7 @@ components:
           type: integer
         url:
           description: |-
-            URL is where a person reads the item: its page on the forge or on GitHub.
+            URL is where a person reads the item: its page on Hanzo Factory or on GitHub.
             Absent for an index row, which has no page of its own.
           type: string
         workflow_id:
@@ -107835,14 +107835,14 @@ paths:
   /v1/agent/coding/{session}/changes:
     get:
       description: |-
-        Returns what a coding run changed, read from the forge it pushed its branch
+        Returns what a coding run changed, read from Hanzo Factory it pushed its branch
         to: the commits on its branch that the base does not have, newest first; the
         net change of the branch against its base, one entry per file with that file's
         patch; and its pull request with the reviews it has had, or null while it has
         none. `steers` lists the instructions said to the run while no pod held it, each
         queued until the run took it and delivered after.
 
-        A run whose branch is not on the forge yet — still working, or finished with
+        A run whose branch is not on Hanzo Factory yet — still working, or finished with
         nothing to change — answers with no commits, no files and no pull request.
         Every read is made as the caller, so a repository they cannot open on the
         forge is not found here either, whoever can see the run.
@@ -107897,11 +107897,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Returns what a coding run changed, read from the forge it pushed its
-        branch to: the commits on its branch that the base does not have, newest first;
-        the net change of the branch against its base, one entry per file with that
-        file''s patch; and its pull request with the reviews it has had, or null while
-        it has none.'
+      summary: 'Returns what a coding run changed, read from Hanzo Factory it pushed
+        its branch to: the commits on its branch that the base does not have, newest
+        first; the net change of the branch against its base, one entry per file with
+        that file''s patch; and its pull request with the reviews it has had, or null
+        while it has none.'
       tags:
       - agent
       x-app: agent
@@ -107982,10 +107982,10 @@ paths:
         forge the run pushed to, and answers the pull request after.
 
         The caller must be able to read the run: its person, or an admin of its org.
-        What lands is the run's branch at the commit the forge holds when this asks —
+        What lands is the run's branch at the commit Hanzo Factory holds when this asks —
         a push after that is refused, not merged unseen — and nothing is forced: a
         pull request that conflicts, was closed, or that a rule on its base keeps
-        from merging is 409 with the forge's reason. One already merged answers as
+        from merging is 409 with Hanzo Factory's reason. One already merged answers as
         it is. `requestId`, or the Idempotency-Key header, makes a retry the same
         request, answered as the first was; the same id with another request is 422.
       operationId: post_agent_coding_by_session_merge
@@ -108170,7 +108170,7 @@ paths:
     get:
       description: |-
         Lists one directory of a coding run's repository, one level down with
-        directories first: at the run's own branch once the forge holds it, and at the
+        directories first: at the run's own branch once Hanzo Factory holds it, and at the
         branch it started from until then — `ref` says which. Walk down a level at a
         time; an empty path is the root.
       operationId: get_agent_coding_by_session_tree
@@ -108211,8 +108211,8 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: 'Lists one directory of a coding run''s repository, one level down
-        with directories first: at the run''s own branch once the forge holds it,
-        and at the branch it started from until then — `ref` says which.'
+        with directories first: at the run''s own branch once Hanzo Factory holds
+        it, and at the branch it started from until then — `ref` says which.'
       tags:
       - agent
       x-app: agent
@@ -120480,7 +120480,7 @@ paths:
     get:
       description: |-
         Returns the caller's author-program dashboard: enrolment status,
-        linked forge login, verified repositories and owner-wide claims, recorded deploys,
+        linked Factory login, verified repositories and owner-wide claims, recorded deploys,
         accrued / pending / paid royalty, and the payout history.
 
         It answers ONE OF TWO SHAPES from this address. An org that has never connected
@@ -120509,7 +120509,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: 'Returns the caller''s author-program dashboard: enrolment status,
-        linked forge login, verified repositories and owner-wide claims, recorded
+        linked Factory login, verified repositories and owner-wide claims, recorded
         deploys, accrued / pending / paid royalty, and the payout history.'
       tags:
       - author
@@ -120576,7 +120576,7 @@ paths:
         and returns its enrolment, including the verify code the file method needs. It is
         IDEMPOTENT: a second call returns the same enrolment rather than a conflict.
 
-        The forge login is taken from IAM's LINKED account for the provider when there is
+        Hanzo Factory login is taken from IAM's LINKED account for the provider when there is
         one — that is identity proof, not a claim — and only otherwise from the login in
         the body, which then has to be proven per repository. Connecting does not admit an
         org to earning: a platform reviewer approves that separately.
@@ -120667,7 +120667,7 @@ paths:
         records the claim, which is what makes deploys of that code earn royalty.
 
         Ownership is proven the SAME two ways in both cases, tried in order: an IAM-linked
-        forge token with admin or push permission, or a hanzo.json on the default branch
+        Factory token with admin or push permission, or a hanzo.json on the default branch
         carrying the author's verify code. Claiming an OWNER proves it against that
         owner's ".github" control repository, and is exactly as strong as a per-repository
         claim — an owner the caller cannot prove is refused with 422, never assumed.
@@ -130029,7 +130029,7 @@ paths:
         version stopped.
 
         The service is scoped exactly as live is; its source repository is read off
-        the image it runs unless repo names it, and is read from the forge as the
+        the image it runs unless repo names it, and is read from Hanzo Factory as the
         caller, in a namespace the caller's org owns.
       operationId: get_cd_release
       parameters:
@@ -130042,7 +130042,7 @@ paths:
         schema:
           type: string
       - description: |-
-          Repo is the forge repository the service is built from, owner/name. Empty
+          Repo is Hanzo Factory repository the service is built from, owner/name. Empty
           reads it off the image the service runs.
         in: query
         name: repo
@@ -131103,7 +131103,7 @@ paths:
     get:
       description: |-
         Resolves an immutable image digest to the source commit
-        recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs
+        recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs
         that qualified that commit, and any verified deployments of that digest.
       operationId: get_ci_provenance
       parameters:
@@ -131133,7 +131133,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Resolves an immutable image digest to the source commit recorded by
-        refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs that qualified
+        refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs that qualified
         that commit, and any verified deployments of that digest.
       tags:
       - ci
@@ -131184,7 +131184,7 @@ paths:
     get:
       description: |-
         Returns live runner inventory, labels, online/busy status, and capacity
-        directly from the Forge. Propagates Forge errors explicitly as 502/503.
+        directly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.
       operationId: get_ci_runners
       parameters:
       - description: Label filters runners that advertise this label.
@@ -131222,7 +131222,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Returns live runner inventory, labels, online/busy status, and capacity
-        directly from the Forge.
+        directly from Hanzo Factory.
       tags:
       - ci
       x-app: ci
@@ -131349,7 +131349,7 @@ paths:
   /v1/ci/runs/{id}/artifacts:
     get:
       description: |-
-        Returns Forge run artifacts plus commit-linked OCI digest, SBOM,
+        Returns Factory run artifacts plus commit-linked OCI digest, SBOM,
         and provenance metadata for one CI run.
       operationId: get_ci_runs_by_id_artifacts
       parameters:
@@ -131381,8 +131381,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns Forge run artifacts plus commit-linked OCI digest, SBOM, and
-        provenance metadata for one CI run.
+      summary: Returns Factory run artifacts plus commit-linked OCI digest, SBOM,
+        and provenance metadata for one CI run.
       tags:
       - ci
       x-app: ci
@@ -156451,18 +156451,18 @@ paths:
   /v1/git:
     get:
       description: |-
-        Returns the repositories on the forge (git.hanzo.ai) the caller can
-        read, in every forge namespace their org owns or in the one named, most
+        Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can
+        read, in every Factory namespace their org owns or in the one named, most
         recently updated first.
 
         Each is named owner/name, the coordinate `repos get`, `runs`, `workflows` and
-        the browse reads take. The read is the caller's own forge login, so a private
-        repository they are not given on the forge is not listed. The repositories
+        the browse reads take. The read is the caller's own Factory login, so a private
+        repository they are not given on Hanzo Factory is not listed. The repositories
         this app holds are `repos list`.
       operationId: get_git
       parameters:
       - description: |-
-          Owner lists one forge namespace of the caller's org, such as hanzo-inc.
+          Owner lists one Factory namespace of the caller's org, such as hanzo-inc.
           Empty lists every namespace the org owns.
         example: hanzo-inc
         in: query
@@ -156483,9 +156483,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns the repositories on the forge (git.hanzo.ai) the caller can
-        read, in every forge namespace their org owns or in the one named, most recently
-        updated first.
+      summary: Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller
+        can read, in every Factory namespace their org owns or in the one named, most
+        recently updated first.
       tags:
       - git
       x-app: git
@@ -157029,7 +157029,7 @@ paths:
         no body. The metadata row is the source of truth for existence, so a storage
         purge that fails is logged and the delete still succeeds — and a second call
         is a 404, not a second delete. A repository this app does not hold is looked
-        for where getRepo looks next, the org's made workspace on the forge, so a
+        for where getRepo looks next, the org's made workspace on Hanzo Factory, so a
         customer's own repository (or the copy a GitHub link made there) is one a
         delete can reach, as their list already shows it.
       operationId: delete_git_repos_by_name
@@ -157065,8 +157065,8 @@ paths:
         empty repo reports no branches and an empty head rather than failing. A repo
         outside the caller's scope is not found.
 
-        A name with an owner, hanzo-inc/cloud, is the repository on the forge
-        (git.hanzo.ai), its one home, read there as the caller in a forge namespace
+        A name with an owner, hanzo-inc/cloud, is the repository on Hanzo Factory
+        (git.hanzo.ai), its one home, read there as the caller in Hanzo Factory namespace
         their org owns; the tree and blob reads take the same coordinate.
       operationId: get_git_repos_by_name
       parameters:
@@ -157147,7 +157147,7 @@ paths:
         Returns one file's bytes at one revision. Text comes back verbatim,
         binary comes back base64, and a file past the 1 MiB view cap comes back marked
         truncated with NO content — the client is expected to clone instead. A
-        repository in the organization's own code workspace on the forge is read from
+        repository in the organization's own code workspace on Hanzo Factory is read from
         there.
       operationId: get_git_repos_by_name_blob
       parameters:
@@ -157466,12 +157466,12 @@ paths:
   /v1/git/repos/{name}/home:
     post:
       description: |-
-        Moves a repository whose history is HERE to the forge (git.hanzo.ai),
+        Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),
         the one home of a repository no other host holds, and links it there: the
-        repository is made in the org's own namespace on the forge, every branch and
-        tag is pushed to it, the forge's refs are read back and must equal these, and
-        only then does the row name the forge as its link, so this copy becomes the
-        cache it can be fetched back into. A forge repository of that name that
+        repository is made in the org's own namespace on Hanzo Factory, every branch and
+        tag is pushed to it, Hanzo Factory's refs are read back and must equal these, and
+        only then does the row name Hanzo Factory as its link, so this copy becomes the
+        cache it can be fetched back into. Hanzo Factory repository of that name that
         already exists is refused, never overwritten. Org admins only.
       operationId: post_git_repos_by_name_home
       parameters:
@@ -157510,12 +157510,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Moves a repository whose history is HERE to the forge (git.hanzo.ai),
+      summary: 'Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),
         the one home of a repository no other host holds, and links it there: the
-        repository is made in the org''s own namespace on the forge, every branch
-        and tag is pushed to it, the forge''s refs are read back and must equal these,
-        and only then does the row name the forge as its link, so this copy becomes
-        the cache it can be fetched back into.'
+        repository is made in the org''s own namespace on Hanzo Factory, every branch
+        and tag is pushed to it, Hanzo Factory''s refs are read back and must equal
+        these, and only then does the row name Hanzo Factory as its link, so this
+        copy becomes the cache it can be fetched back into.'
       tags:
       - git
       x-app: git
@@ -158197,7 +158197,7 @@ paths:
       description: |-
         Lists the immediate children of one directory at one revision,
         directories before files. It does not recurse — walk down a level at a time.
-        A repository in the organization's own code workspace on the forge is listed
+        A repository in the organization's own code workspace on Hanzo Factory is listed
         from there.
       operationId: get_git_repos_by_name_tree
       parameters:
@@ -158255,16 +158255,16 @@ paths:
         Returns the runners that can run the caller's work, each with
         when it was last heard from, and the health of every pool.
 
-        First the forge's: the runners registered on git.hanzo.ai, which run every
+        First Hanzo Factory's: the runners registered on git.hanzo.ai, which run every
         repository whose home is there — the platform starts one for each job the
         forge queues, labelled as the job asked. Then the daemons registered into this
-        org's own declared pools. Pools groups the forge's by label set, with the
+        org's own declared pools. Pools groups Hanzo Factory's by label set, with the
         caller's jobs queued on each, so a label set with work waiting and no runner
         online — a dead pool — is visible.
 
-        The forge's runners serve every tenant and are named for the repository whose
+        Hanzo Factory's runners serve every tenant and are named for the repository whose
         job they took, so they are listed by name to a SuperAdmin; anyone else sees
-        the pools their own queued jobs wait on — the jobs of repositories the forge
+        the pools their own queued jobs wait on — the jobs of repositories Hanzo Factory
         lets them read — with how many runners carry each and when one was last heard.
       operationId: get_git_runners
       responses:
@@ -158292,14 +158292,14 @@ paths:
       description: |-
         Returns this org's runs, newest first.
 
-        A repository named owner/name is on the forge, and its runs are the forge's:
+        A repository named owner/name is on Hanzo Factory, and its runs are Hanzo Factory's:
         the newest, or, when a ref is named, every run on the commit it resolves to,
         each with its jobs and steps and the ref's verdict in State.
       operationId: get_git_runs
       parameters:
       - description: |-
           Repo restricts the listing to one repository. owner/name, such as
-          hanzo-inc/cloud, is a repository on the forge, and its runs are the forge's;
+          hanzo-inc/cloud, is a repository on Hanzo Factory, and its runs are Hanzo Factory's;
           a bare name is one this app holds. Empty lists the whole org's runs here.
         example: hanzo-inc/cloud
         in: query
@@ -158308,7 +158308,7 @@ paths:
         schema:
           type: string
       - description: |-
-          Ref keeps one branch, tag or commit. On the forge it is resolved to its
+          Ref keeps one branch, tag or commit. On Hanzo Factory it is resolved to its
           commit and every run on that commit is answered with its jobs, and State
           says whether the ref is green; here it keeps the runs of that branch.
         example: v8.5.1131
@@ -158386,7 +158386,7 @@ paths:
       description: |-
         Returns one run with its jobs and their steps.
 
-        A run of a forge repository is addressed by its id on the forge and the
+        A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
         repository, owner/name; one this app scheduled by its id alone.
       operationId: get_git_runs_by_id
       parameters:
@@ -158398,7 +158398,7 @@ paths:
         schema:
           type: string
       - description: |-
-          Repo is the forge repository the run belongs to, owner/name; empty for a
+          Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a
           run this app scheduled.
         example: hanzo-inc/cloud
         in: query
@@ -158428,9 +158428,9 @@ paths:
   /v1/git/runs/{id}/cancel:
     post:
       description: |-
-        Stops a run of a forge repository that has not finished.
+        Stops a run of Hanzo Factory repository that has not finished.
 
-        The forge's own ACL decides: it is the caller's write access to the
+        Hanzo Factory's own ACL decides: it is the caller's write access to the
         repository, acting as the caller, that stops it. A run that already finished
         is 409.
       operationId: post_git_runs_by_id_cancel
@@ -158464,7 +158464,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Stops a run of a forge repository that has not finished.
+      summary: Stops a run of Hanzo Factory repository that has not finished.
       tags:
       - git
       x-app: git
@@ -158477,12 +158477,12 @@ paths:
         or its name, or by default the log of every job that failed, with the lines
         in each that say what failed picked out.
 
-        A run of a forge repository is addressed by its id on the forge and the
+        A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
         repository, owner/name; one this app scheduled by its id alone.
       operationId: get_git_runs_by_id_logs
       parameters:
       - description: |-
-          ID is the run, from the :id path segment: its id on the forge for a forge
+          ID is the run, from the :id path segment: its id on Hanzo Factory for Hanzo Factory
           repository, or the id this app gave it.
         example: "17647"
         in: path
@@ -158491,7 +158491,7 @@ paths:
         schema:
           type: string
       - description: |-
-          Repo is the forge repository the run belongs to, owner/name; empty for a
+          Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a
           run this app scheduled.
         example: hanzo-inc/cloud
         in: query
@@ -158532,7 +158532,7 @@ paths:
   /v1/git/runs/{id}/rerun:
     post:
       description: |-
-        Starts a finished run of a forge repository again.
+        Starts a finished run of Hanzo Factory repository again.
 
         The same ACL as cancel: the caller's write access to the repository. A run
         still going is 409.
@@ -158567,7 +158567,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Starts a finished run of a forge repository again.
+      summary: Starts a finished run of Hanzo Factory repository again.
       tags:
       - git
       x-app: git
@@ -158614,7 +158614,7 @@ paths:
   /v1/git/webhook:
     post:
       description: |-
-        GONE (410). Push-to-deploy is not triggered by an inbound webhook. A push into this host's own git server fires the builder in-process, and a repository whose canonical home is GitHub is delivered by the Hanzo Platform GitHub App to POST /v1/provider/github/webhook. The forge does not report a push over HTTP.
+        GONE (410). Push-to-deploy is not triggered by an inbound webhook. A push into this host's own git server fires the builder in-process, and a repository whose canonical home is GitHub is delivered by the Hanzo Platform GitHub App to POST /v1/provider/github/webhook. Hanzo Factory does not report a push over HTTP.
 
         Every delivery answers 410 whatever it carries — this endpoint reads no body and authenticates nothing.
 
@@ -158632,13 +158632,13 @@ paths:
         declared pool would execute each job — the answer to "would a push here run,
         and where".
 
-        A repository named owner/name is read from the forge, at the commit the ref
-        resolves to, in the same two directories the forge reads (.hanzo/workflows,
+        A repository named owner/name is read from Hanzo Factory, at the commit the ref
+        resolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,
         then .github/workflows).
       operationId: get_git_workflows
       parameters:
       - description: |-
-          Repo is the repository whose workflows to read: owner/name on the forge,
+          Repo is the repository whose workflows to read: owner/name on Hanzo Factory,
           such as hanzo-inc/cloud, or a bare name this app holds.
         example: hanzo-inc/cloud
         in: query
@@ -158677,7 +158677,7 @@ paths:
     post:
       description: |-
         Sets the org's code workspace up for the caller and answers it:
-        the namespace, made when the org has none, and the caller's forge account and
+        the namespace, made when the org has none, and the caller's Factory account and
         seat there. Idempotent. The estate's namespace is answered from the closed
         table and nobody is enrolled in it. A seat is a person's: an API key or an
         application is refused, and a SuperAdmin acting in another org reads the
@@ -158701,7 +158701,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: 'Sets the org''s code workspace up for the caller and answers it: the
-        namespace, made when the org has none, and the caller''s forge account and
+        namespace, made when the org has none, and the caller''s Factory account and
         seat there.'
       tags:
       - git
@@ -200368,10 +200368,10 @@ paths:
         reconstructed later.
 
         A gallery template is COPIED instead: its source becomes a new private
-        repository in the org's own code workspace on the forge — made on this first
+        repository in the org's own code workspace on Hanzo Factory — made on this first
         need if the org has none — and the project's `repo` is that copy, so what the
         org changes is its own and never the template everybody forks. A copy that
-        cannot be made fails the fork with the forge's reason, and nothing is left
+        cannot be made fails the fork with Hanzo Factory's reason, and nothing is left
         behind. The copy is then published: built from its repository in a sandbox
         and served at the project's own address, answering `status: building` until
         it is `live`. Unless `target` names the project, its slug is numbered past
@@ -201252,8 +201252,8 @@ paths:
       x-public: true
   /v1/provider/forge/webhook:
     post:
-      description: 'Receives the forge''s workflow_job delivery. The signature over
-        the raw body is checked against the secret at KMS forge.WebhookRef before
+      description: 'Receives Hanzo Factory''s workflow_job delivery. The signature
+        over the raw body is checked against the secret at KMS forge.WebhookRef before
         anything is decoded; a queued job becomes one ephemeral runner Job on the
         cluster, started for exactly that job: its runner takes that job and no other,
         under its org''s own runner credential, which only the pod''s broker holds.
@@ -215894,7 +215894,7 @@ paths:
       description: |-
         Returns every sync link the caller's org has, each with its two endpoints, its
         direction and trigger policy, the time it last reconciled, and for a repo link its
-        native copy on the forge — the address to clone it from, its default branch and
+        native copy on Hanzo Factory — the address to clone it from, its default branch and
         whether it is in step. Scoped to the caller's own org — another tenant's links are
         structurally unreachable. When refresh=true is passed, an on-demand, non-blocking,
         coalesced reconcile is triggered for each active sync without polling.
@@ -215923,8 +215923,8 @@ paths:
           description: refused
       summary: Returns every sync link the caller's org has, each with its two endpoints,
         its direction and trigger policy, the time it last reconciled, and for a repo
-        link its native copy on the forge — the address to clone it from, its default
-        branch and whether it is in step.
+        link its native copy on Hanzo Factory — the address to clone it from, its
+        default branch and whether it is in step.
       tags:
       - sync
       x-app: sync
@@ -216177,7 +216177,7 @@ paths:
         have one. Every combination is the same rows through the same projection, so
         no two boards can disagree about what a column means.
 
-        The column is a LABEL on the forge, so the board and the forge web UI are the
+        The column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the
         same object seen twice: relabelling in either moves the card in both. A closed
         issue reads as done whatever its labels say.
       operationId: get_task_board
@@ -216438,13 +216438,13 @@ paths:
         list and is still perfectly addressable — GET /projects/<name> reads it and a
         create files into it — so nothing is lost by leaving it out.
 
-        Measured, which is why: reading the forge's whole repository inventory put 745
+        Measured, which is why: reading Hanzo Factory's whole repository inventory put 745
         boards here, of which all but a handful were vendored forks and mirrors
         (.github, .profile, DOMPurify, BoatAttack) that will never carry this org's
         work. A list that long is not a list — the estate's real roadmap was in it
         somewhere and no one could see it.
 
-        The forge half is the FORGE's answer for your own account, so two people in
+        Hanzo Factory half is Hanzo Factory's answer for your own account, so two people in
         one org can legitimately see different boards.
       operationId: get_task_projects
       responses:
@@ -216470,13 +216470,13 @@ paths:
       x-tool: true
     post:
       description: |-
-        Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.
+        Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.
 
-        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names the forge so a caller knows where the job IS done.
+        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.
 
         What this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.
       operationId: post_task_projects
-      summary: Refused — a board is a repository on the forge
+      summary: Refused — a board is a repository on Hanzo Factory
       tags:
       - task
       x-app: task
@@ -216484,9 +216484,9 @@ paths:
   /v1/task/projects/{key}:
     delete:
       description: |-
-        Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.
+        Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.
 
-        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names the forge so a caller knows where the job IS done.
+        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.
 
         What this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.
       operationId: delete_task_projects_by_key
@@ -216496,7 +216496,7 @@ paths:
         required: true
         schema:
           type: string
-      summary: Refused — a board is a repository on the forge
+      summary: Refused — a board is a repository on Hanzo Factory
       tags:
       - task
       x-app: task
@@ -216537,9 +216537,9 @@ paths:
       x-tool: true
     patch:
       description: |-
-        Answers 405. A task board IS a repository on this deployment's forge, so creating, renaming and deleting one is a FORGE operation carried out with FORGE permissions.
+        Answers 405. A task board IS a repository on Hanzo Factory, so creating, renaming and deleting one is a Factory operation carried out with Factory permissions.
 
-        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by the forge — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names the forge so a caller knows where the job IS done.
+        Offering it here would put a second endpoint on the same object, guarded by this surface instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and refuses, rather than 404ing: "not this service's job" and "no such thing" are different facts, and the body names Hanzo Factory so a caller knows where the job IS done.
 
         What this surface DOES own is the work on a board: list the boards you can see, read and file their issues, move a card between columns, and read the schedule a milestone is. Those are the routes beside this one.
       operationId: patch_task_projects_by_key
@@ -216549,7 +216549,7 @@ paths:
         required: true
         schema:
           type: string
-      summary: Refused — a board is a repository on the forge
+      summary: Refused — a board is a repository on Hanzo Factory
       tags:
       - task
       x-app: task
@@ -216567,7 +216567,7 @@ paths:
         have one. Every combination is the same rows through the same projection, so
         no two boards can disagree about what a column means.
 
-        The column is a LABEL on the forge, so the board and the forge web UI are the
+        The column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the
         same object seen twice: relabelling in either moves the card in both. A closed
         issue reads as done whatever its labels say.
       operationId: get_task_projects_by_key_issues
@@ -216676,7 +216676,7 @@ paths:
       description: |-
         Opens a work item on the board, filed as YOU, where the
         repository lives: an issue on the deployment's forge, or on GitHub for a
-        repository the forge mirrors from there or does not hold at all. Answers 201
+        repository Hanzo Factory mirrors from there or does not hold at all. Answers 201
         with the card: its `number`, its `id`, and the issue's address as `url`. A
         create that cannot say what it made answers 502, never an empty 2xx.
 
@@ -216723,7 +216723,7 @@ paths:
           description: refused
       summary: 'Opens a work item on the board, filed as YOU, where the repository
         lives: an issue on the deployment''s forge, or on GitHub for a repository
-        the forge mirrors from there or does not hold at all.'
+        Hanzo Factory mirrors from there or does not hold at all.'
       tags:
       - task
       x-app: task
@@ -216740,8 +216740,8 @@ paths:
         The address is the one PATCH already accepts, so an item you can move is now
         an item you can read.
 
-        It reads the forge directly rather than filtering the org fan-out, then falls
-        back to the index for a board the forge has never heard of — the same order,
+        It reads Hanzo Factory directly rather than filtering the org fan-out, then falls
+        back to the index for a board Hanzo Factory has never heard of — the same order,
         and the same reason, as GetProject: a row is one kind of thing however it came
         to exist, so a caller does not have to know which store it is in to fetch it.
       operationId: get_task_projects_by_key_issues_by_num
@@ -216784,9 +216784,9 @@ paths:
         column, re-prioritise it, hand it to somebody, or comment on it. Absent fields
         are left alone. An issue on GitHub is edited there.
 
-        MOVING A CARD IS A RELABEL. The column lives in the forge's label set, so the
+        MOVING A CARD IS A RELABEL. The column lives in Hanzo Factory's label set, so the
         move replaces that set rather than writing a status column here that a
-        forge-side change could contradict. Moving to `done` also CLOSES the issue,
+        Factory-side change could contradict. Moving to `done` also CLOSES the issue,
         because a done card and an open issue are a contradiction.
 
         Assigning it to `agent` hands it to the coding agent: see `assignee`.

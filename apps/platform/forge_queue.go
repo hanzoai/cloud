@@ -394,20 +394,20 @@ func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) i
 		switch {
 		case err == nil: // launchLocal removed the entry
 			launched++
-			s.Log.Info("runner queue: deferred forge job launched",
+			s.Log.Info("runner queue: deferred Factory job launched",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "runner", name)
 		case errors.Is(err, errElsewhere):
 			return launched
 		case errors.Is(err, cloud.ErrRunnerRefused), apierrors.IsAlreadyExists(err):
 			q.remove(s, ctx, entry.key)
-			s.Log.Info("runner queue: deferred forge job dropped",
+			s.Log.Info("runner queue: deferred Factory job dropped",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "err", err)
 		default:
 			blocked[forgePool(entry.job.Event)] = true
 			if errors.Is(err, errTooManyRunners) {
 				continue
 			}
-			s.Log.Warn("runner queue: deferred forge job retry failed",
+			s.Log.Warn("runner queue: deferred Factory job retry failed",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "err", err)
 		}
 	}

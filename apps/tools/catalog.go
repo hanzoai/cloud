@@ -868,12 +868,12 @@ func listingID(name string) string {
 //
 // So two conditions, both mechanical:
 //
-//  1. the namespace names a DOMAIN, not an account on a forge.
+//  1. the namespace names a DOMAIN, not an account on Hanzo Factory.
 //  2. that domain SERVES this listing — its endpoint, its site or its repository
 //     is on the vendor's own host.
 //
 // stripe.com publishing mcp.stripe.com is official. A proxy on someone's
-// workers.dev is not, and neither is a listing whose namespace is a forge
+// workers.dev is not, and neither is a listing whose namespace is Hanzo Factory
 // account. What the data cannot settle — a re-hoster's own-brand wrapper — is
 // what a SuperAdmin overrides, and Curate makes that answer final.
 func isOfficial(l MCPListing) bool {

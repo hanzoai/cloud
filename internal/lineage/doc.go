@@ -24,6 +24,6 @@
 //
 // Asking git also keeps the answer independent of what anything CALLS the commit or
 // the repository. A clone URL, a repository slug and a checkout directory are all
-// names, and a forge can answer one name with a different repository; the shape of
+// names, and a Factory can answer one name with a different repository; the shape of
 // the graph is a property of the objects themselves and cannot be renamed into being.
 package lineage

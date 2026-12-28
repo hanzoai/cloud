@@ -17,7 +17,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// A forge account that signs in is bound to an IAM subject (the subject linked
+// Hanzo Factory account that signs in is bound to an IAM subject (the subject linked
 // to it, else its login_name). When IAM deletes that subject or forbids it, the
 // account stays able to sign in until something bars it; when IAM reinstates
 // it, the bar stays until something lifts it. lapse does both, every lapseEvery,
@@ -36,7 +36,7 @@ import (
 // reads this way) pages the on-call (o11ypeer.O11yPage) once, then again only
 // after a pass that paged for nothing.
 
-// lapseEvery is how often the forge's accounts are checked against IAM.
+// lapseEvery is how often Hanzo Factory's accounts are checked against IAM.
 const lapseEvery = 15 * time.Minute
 
 // lapseFloor is how many absent subjects one pass always believes; past it, a
@@ -82,13 +82,13 @@ func runLapse(s *cloud.Service[state], ctx context.Context) {
 			_ = lead.Do(ctx, func(ctx context.Context) {
 				p, err := lapse(ctx)
 				for _, b := range p.Barred {
-					s.Log.Warn("git: forge account barred: IAM deleted or forbids its subject", "login", b.Login, "subject", b.Subject)
+					s.Log.Warn("git: Factory account barred: IAM deleted or forbids its subject", "login", b.Login, "subject", b.Subject)
 				}
 				for _, b := range p.Reinstated {
-					s.Log.Warn("git: forge account reinstated: IAM holds its subject again", "login", b.Login, "subject", b.Subject)
+					s.Log.Warn("git: Factory account reinstated: IAM holds its subject again", "login", b.Login, "subject", b.Subject)
 				}
 				if err != nil {
-					s.Log.Warn("git: checking the forge's accounts against IAM", "err", err)
+					s.Log.Warn("git: checking Hanzo Factory's accounts against IAM", "err", err)
 				}
 				if paged, err = page(ctx, p, paged); err != nil {
 					s.Log.Warn("git: paging the on-call", "err", err)
@@ -104,10 +104,10 @@ func runLapse(s *cloud.Service[state], ctx context.Context) {
 func page(ctx context.Context, p pass, paged bool) (bool, error) {
 	var says []string
 	if p.Refused != "" {
-		says = append(says, "forge accounts whose IAM subject is deleted or forbidden stay able to sign in: "+p.Refused)
+		says = append(says, "Factory accounts whose IAM subject is deleted or forbidden stay able to sign in: "+p.Refused)
 	}
 	if p.Alarmed != "" {
-		says = append(says, "forge accounts were barred in bulk: "+p.Alarmed)
+		says = append(says, "Factory accounts were barred in bulk: "+p.Alarmed)
 	}
 	switch {
 	case len(says) == 0:
@@ -129,7 +129,7 @@ func lapse(ctx context.Context) (pass, error) {
 	var p pass
 	fc, err := madeSource(ctx)
 	if err != nil {
-		return p, fmt.Errorf("the forge is unreachable: %w", err)
+		return p, fmt.Errorf("Hanzo Factory is unreachable: %w", err)
 	}
 	m := fc.Machine()
 	platform := cloud.For(ctx, authz.AdminOrg)

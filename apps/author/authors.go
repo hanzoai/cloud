@@ -146,7 +146,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 // repo's forge (host → provider) and returns the method that succeeded + whether it did.
 func proveOwnership(s *cloud.Service[state], ctx context.Context, a Author, org, userSub, host, owner, name string) (method string, verified bool) {
 	provider := providerForHost(host)
-	// Method 1: IAM-linked forge token → admin/push permission on the repo.
+	// Method 1: IAM-linked Factory token → admin/push permission on the repo.
 	if login, token, linked, lerr := s.State.forge.linkedAccount(ctx, provider, org, userSub); lerr == nil && linked && token != "" {
 		if admin, aerr := s.State.forge.repoAdmin(ctx, host, token, owner, name); aerr == nil && admin {
 			return MethodOAuth, true
@@ -362,7 +362,7 @@ func canonicalForgeOrg(maintainerOrg string) string {
 }
 
 // isMaintainedRepo reports whether a canonical repo url (host/owner/name) is owned by
-// this deployment's first-party org — owner == the canonical forge org (hanzoai),
+// this deployment's first-party org — owner == the canonical Factory org (hanzoai),
 // owner == the brand slug (hanzo), or owner has the "<brand>-" prefix (hanzo-*). Those
 // repos are Hanzo's OWN forks/blueprints, so their creator share is Hanzo's.
 func isMaintainedRepo(repoURL, maintainerOrg string) bool {
@@ -434,7 +434,7 @@ type adminAuthorView struct {
 	// surface), and it is the org excluded from this author's own accrual: deploying
 	// your own repo earns you nothing.
 	Org string `json:"org"`
-	// GithubLogin is the linked forge account, lowercased. It comes from IAM's
+	// GithubLogin is the linked Factory account, lowercased. It comes from IAM's
 	// linked account when the connect had one — which is also what sets verified —
 	// and otherwise from the login the caller declared. The treasury author carries
 	// "<brand>-maintainers".
@@ -444,7 +444,7 @@ type adminAuthorView struct {
 	// until a reviewer admits it.
 	Status string `json:"status"`
 	// Verified is IDENTITY proof of the login, NOT proof of any repository: true
-	// when the connect took the login from IAM's linked forge account (and for the
+	// when the connect took the login from IAM's linked Factory account (and for the
 	// seeded treasury author), false when the caller merely declared it. A false
 	// here still earns — repository ownership is proven separately, per claim.
 	Verified bool `json:"verified"`
@@ -510,7 +510,7 @@ type authorRepo struct {
 	// written, so it is true on every row this surface returns; the deploy path
 	// re-reads it regardless, because an unverified claim attributes nothing.
 	Verified bool `json:"verified"`
-	// Method is HOW ownership was proven: "oauth" — an IAM-linked forge token showed
+	// Method is HOW ownership was proven: "oauth" — an IAM-linked Factory token showed
 	// admin or push on the repository; "file" — a hanzo.json on the default branch
 	// carried this author's verify code; or "maintainer" — the repository sits in a
 	// first-party namespace, where ownership is intrinsic and the treasury author
@@ -561,7 +561,7 @@ type orgView struct {
 	// here is true.
 	Verified bool `json:"verified"`
 	// Method is HOW the owner was proven, always against its ".github" control
-	// repository: "oauth" — an IAM-linked forge token showed admin or push on it; or
+	// repository: "oauth" — an IAM-linked Factory token showed admin or push on it; or
 	// "file" — a hanzo.json on its default branch carried this author's verify code.
 	// The "maintainer" shortcut is a per-repository attribution and never appears
 	// here. Omitted on a row written before the method was recorded.

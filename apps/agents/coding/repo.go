@@ -4,14 +4,14 @@ package coding
 //
 // A person asks for a change to "the hero on hanzo.ai", and a run needs a
 // repository. The model used to pass whatever it made of that as `repo` and the
-// run took it on trust: the name was ENSURED, so a guess the forge had never
+// run took it on trust: the name was ENSURED, so a guess Hanzo Factory had never
 // heard of was created — an empty private repository, cloned, edited, pushed and
 // proposed, while the site the person meant sat untouched.
 //
 // So a reference is RESOLVED against the org's own repositories, as the actor
 // sees them, and a repository is never invented:
 //
-//	a repository by that name       that one, as the forge itself matches names
+//	a repository by that name       that one, as Hanzo Factory itself matches names
 //	a repository serving that site  the one whose website is that host
 //	anything else                   a refusal naming the nearest names
 //
@@ -69,12 +69,12 @@ func reference(ref string) (owner, name string, err error) {
 }
 
 // homes are the repositories an estate org works on whose code is NOT in its
-// forge namespace, by the name a person says, with where the code is: the
-// private edition on GitHub. A name here never resolves on the forge.
+// Factory namespace, by the name a person says, with where the code is: the
+// private edition on GitHub. A name here never resolves on Hanzo Factory.
 //
 // It is a declared table, as forge's owners are, because which edition is the
 // one an org works on is a decision and not something a name can show.
-// Measured 2026-10-26: `cloud` in org hanzo resolved to the forge's
+// Measured 2026-10-26: `cloud` in org hanzo resolved to Hanzo Factory's
 // hanzoai/cloud, a one-README placeholder an early run created, and a run that
 // had asked for the backend worked in an empty tree and closed done with
 // nothing. hanzoai/cloud is the curated open-source edition, with history
@@ -87,7 +87,7 @@ var homes = map[string]map[string]string{
 
 // home is the GitHub repository a reference means when homes says its code is
 // there: a bare name, or one under the org's own name spelled exactly as the
-// org is. Any other owner — the forge namespace `hanzoai` among them — names
+// org is. Any other owner — Hanzo Factory namespace `hanzoai` among them — names
 // that namespace's repository and is not mapped.
 func home(org, owner, name string) (string, string, bool) {
 	if owner != "" && !strings.EqualFold(owner, org) {
@@ -119,7 +119,7 @@ func resolve(ctx context.Context, ws forge.Workspace, actor, name string) (strin
 }
 
 // resolveRepo is resolve together with the repository's default branch as the
-// forge knows it (empty when the forge did not report one). project is the
+// forge knows it (empty when Hanzo Factory did not report one). project is the
 // optional project slug carried on the request (e.g. "cssprod-sroute") so an
 // imported GitHub repository mirrored as "<owner>_<repo>" resolves cleanly even
 // when a surface sends only its basename ("Sroute").
@@ -149,13 +149,13 @@ func resolveRepo(ctx context.Context, ws forge.Workspace, actor, name, project s
 	}
 	repos, err := as.Repos(ctx, owner)
 	if errors.Is(err, forge.ErrUnknownActor) {
-		// AN UNKNOWN ACTOR IS A MISSING FORGE ACCOUNT, and it says so. Sudo resolves
-		// a login against a user row and does not create one, and the forge
+		// AN UNKNOWN ACTOR IS A MISSING FACTORY ACCOUNT, and it says so. Sudo resolves
+		// a login against a user row and does not create one, and Hanzo Factory
 		// provisions a user only at an interactive sign-in — so a person whose
-		// first touch of the forge is a coding run has no row to act as, and the
+		// first touch of Hanzo Factory is a coding run has no row to act as, and the
 		// generic refusal would read as "you cannot work on this repository" when
 		// the truth is "you have never signed in". One sign-in is the fix.
-		return "", "", fmt.Errorf("coding: %s has no account on the forge yet — sign in to %s once, then start the run",
+		return "", "", fmt.Errorf("coding: %s has no account on Hanzo Factory yet — sign in to %s once, then start the run",
 			actor, c.Host())
 	}
 	if err != nil {
@@ -189,11 +189,11 @@ func resolveRepo(ctx context.Context, ws forge.Workspace, actor, name, project s
 }
 
 // homeTimeout bounds moving a native Hanzo Git repository into the org's made
-// forge workspace, sitting under zaphttp's 30s default plugin read ceiling.
+// Factory workspace, sitting under zaphttp's 30s default plugin read ceiling.
 const homeTimeout = 25 * time.Second
 
 // homeNativeRepo asks git over the internal plane to move a repository whose
-// history is held in git's own store into the org's made forge workspace.
+// history is held in git's own store into the org's made Factory workspace.
 // Replaced in unit tests.
 var homeNativeRepo = func(ctx context.Context, org, name string) error {
 	call, cancel := context.WithTimeout(plane.For(context.Background(), org), homeTimeout)
@@ -218,7 +218,7 @@ func vacant(ws forge.Workspace, r forge.Repo) error {
 	if ws.Made || !r.Empty && strings.TrimSpace(r.Description) != placeholder {
 		return nil
 	}
-	return fmt.Errorf("%w: %s/%s on the forge holds no code, so it is not the repository you mean; "+
+	return fmt.Errorf("%w: %s/%s on Hanzo Factory holds no code, so it is not the repository you mean; "+
 		"name the repository by its GitHub address, github.com/<owner>/<name>", errVacant, ws.Owner, r.Name)
 }
 
@@ -236,7 +236,7 @@ func pick(name string, repos []forge.Repo) (string, []string) {
 }
 
 // pickFor extends pick for platform-made workspaces and project-tagged runs:
-// imported GitHub repositories are mirrored in the org's forge workspace under
+// imported GitHub repositories are mirrored in the org's Factory workspace under
 // `<owner>_<repo>` (e.g. `cssprod_sroute`) while their project slug uses `-`
 // (`cssprod-sroute`) and a UI often sends only the basename (`Sroute`).
 //

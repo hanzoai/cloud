@@ -58,7 +58,7 @@ func TestRedGoneNeverMintsTheNamespace(t *testing.T) {
 			t.Fatalf("the delete path addressed the community namespace %v — GONE must not mint an org", got)
 		}
 		if f.exists("acme_board") {
-			t.Fatal("a deleted project's source is still on the forge")
+			t.Fatal("a deleted project's source is still on Hanzo Factory")
 		}
 	})
 }

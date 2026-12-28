@@ -5,7 +5,7 @@ package lsp
 // The daemon here is an httptest server speaking the actual wire contract — POST
 // /root, POST /ask, 409 {"need":"tree"}, X-API-Key — so these tests need no
 // gVisor, no gopls and no network, and still exercise the same client the binary
-// ships. The forge is substituted at its two variables (resolveRev, readTree),
+// ships. Hanzo Factory is substituted at its two variables (resolveRev, readTree),
 // which is what lets one process stand in for two.
 //
 // Four properties, and they are the four this rewrite has to hold:
@@ -62,12 +62,12 @@ type fleet struct {
 	held  bool
 	stuck bool
 
-	// files is what the forge answers a whole-tree read with.
+	// files is what Hanzo Factory answers a whole-tree read with.
 	files []forge.File
 
 	calls []call   // every daemon request, in order
-	orgs  []string // the org each forge read was made FOR
-	subs  []string // the principal each forge read RODE, which is who it acts as
+	orgs  []string // the org each Factory read was made FOR
+	subs  []string // the principal each Factory read RODE, which is who it acts as
 	refs  []string // the ref each whole-tree read was pinned to
 }
 
@@ -199,9 +199,9 @@ func source() []forge.File {
 	return []forge.File{{Path: "a.go", Data: []byte("package p\n")}}
 }
 
-// saw records one forge read: the tenant it names, and the principal it rides.
+// saw records one Factory read: the tenant it names, and the principal it rides.
 // Both matter and neither substitutes for the other — the tenant picks the
-// namespace, the principal is who the forge is asked AS.
+// namespace, the principal is who Hanzo Factory is asked AS.
 func (f *fleet) saw(ctx context.Context, org string) {
 	f.orgs = append(f.orgs, org)
 	f.subs = append(f.subs, cloud.Who(ctx).User)
@@ -344,14 +344,14 @@ func TestTheOrgIsThePrincipalsAndNeverTheBodys(t *testing.T) {
 		}
 	}
 	if len(f.orgs) == 0 {
-		t.Fatal("the forge was never read")
+		t.Fatal("Hanzo Factory was never read")
 	}
 	for _, org := range f.orgs {
 		if org != "acme" {
 			t.Errorf("forge read for org %q, want acme", org)
 		}
 	}
-	// The principal has to RIDE the read, not merely precede it: the forge login
+	// The principal has to RIDE the read, not merely precede it: Hanzo Factory login
 	// this acts as is resolved from that context, so a read made without it has
 	// nobody to act as and would fall back to nothing.
 	for _, sub := range f.subs {
@@ -362,7 +362,7 @@ func TestTheOrgIsThePrincipalsAndNeverTheBodys(t *testing.T) {
 }
 
 // TestNoPrincipalIsRefusedBeforeAnythingIsReached is the fail-closed spine: an
-// anonymous request reaches neither the forge nor the daemon.
+// anonymous request reaches neither Hanzo Factory nor the daemon.
 func TestNoPrincipalIsRefusedBeforeAnythingIsReached(t *testing.T) {
 	f := warm(t)
 	code, _ := f.post(t, "hover", "", Query{Repo: "cloud", Path: "a.go"})
@@ -445,7 +445,7 @@ func TestOnlySourceIsSentToTheDaemon(t *testing.T) {
 	}
 }
 
-// TestTheTreeIsReadAtTheResolvedCommit proves the forge read is pinned to the
+// TestTheTreeIsReadAtTheResolvedCommit proves Hanzo Factory read is pinned to the
 // commit the daemon was told about, not to the ref the caller named — so the tree
 // and the root key can never come from two sides of a push.
 func TestTheTreeIsReadAtTheResolvedCommit(t *testing.T) {
@@ -461,7 +461,7 @@ func TestTheTreeIsReadAtTheResolvedCommit(t *testing.T) {
 }
 
 // TestAMalformedRequestCostsNoCall proves the narrowing happens HERE: a slug or a
-// ref that cannot name anything is refused before the forge or the daemon is
+// ref that cannot name anything is refused before Hanzo Factory or the daemon is
 // reached.
 func TestAMalformedRequestCostsNoCall(t *testing.T) {
 	f := warm(t)
@@ -486,7 +486,7 @@ func TestAMalformedRequestCostsNoCall(t *testing.T) {
 }
 
 // TestReaderRefusesAnUnmappedTenant pins the first of the two tenancy controls
-// on the repository read. An IAM org reaches a forge namespace ONLY through
+// on the repository read. An IAM org reaches Hanzo Factory namespace ONLY through
 // forge.Owner's closed table — never by being spelled like one — and it is
 // refused before a credential is spent on it. The second control is the sudo
 // actor, which forge/tree_test.go pins at the wire.

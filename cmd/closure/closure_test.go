@@ -393,7 +393,7 @@ func TestAnEmptyComparisonIsNotAPass(t *testing.T) {
 // with no MODULE — and no module is exactly what `go list -e` reports for one it
 // could not fetch. So the property held, this test passed, and the gate still
 // called all 116 documents stale on every run once hanzoai/orm v0.6.24 went
-// missing from the forge. The shape a test does not carry is the shape that ships.
+// missing from Hanzo Factory. The shape a test does not carry is the shape that ships.
 // THE THIRD CASE IS WHY THE OTHER TWO WERE NOT ENOUGH. Naming the packages is
 // where this stopped, so twice in one day the answer to "why" was hunted by hand
 // and both hunts went to the wrong host: `go mod download` run in a shell dials

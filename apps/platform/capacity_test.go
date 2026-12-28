@@ -231,7 +231,7 @@ func TestPlaceSizesPerArchitectureUnderTheQuota(t *testing.T) {
 }
 
 // The quota arithmetic: which quotas count a runner, what overflows them, and
-// when the forge holds its half.
+// when Hanzo Factory holds its half.
 func TestQuota(t *testing.T) {
 	ci := []scope{{name: "PriorityClass", op: "In", values: []string{"hanzo-ci", "hanzo-besteffort"}}}
 	for _, c := range []struct {

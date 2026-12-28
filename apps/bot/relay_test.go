@@ -14,7 +14,7 @@ import (
 
 // TestRed_BotProxyForwardsForgedOrgNoPrincipal proves the /v1/bot/runtime/* proxy is NOT
 // gated on a validated principal. It replays the exact state SanitizeIdentity
-// leaves on the off-gateway forge path: X-Org-Id RESTORED to the client's forged
+// leaves on the off-gateway Factory path: X-Org-Id RESTORED to the client's forged
 // value, X-User-Id EMPTY (no validated principal). A gated data-plane resolver
 // (crm/kms/ml/...) answers 403 in this state. The bot proxy instead forwards the
 // forged tenant to bot-gateway — which the package doc says trusts these headers
@@ -40,7 +40,7 @@ func TestRed_BotProxyForwardsForgedOrgNoPrincipal(t *testing.T) {
 		t.Fatalf("Use:  %v", err)
 	}
 
-	// The off-gateway forge, post-SanitizeIdentity: forged org, NO validated user.
+	// The off-gateway Factory, post-SanitizeIdentity: forged org, NO validated user.
 	req := httptest.NewRequest(http.MethodGet, "/v1/bot/runtime/v1/models", nil)
 	req.Header.Set("X-Org-Id", "victim") // forged; no X-User-Id → no validated principal
 	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})

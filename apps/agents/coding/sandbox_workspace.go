@@ -708,7 +708,7 @@ func skillArchive(skills []client.SkillDoc) (string, error) {
 // ("UNPROTECTED PRIVATE KEY FILE") — so the mode is not belt-and-braces here, it
 // is the difference between a run that clones and one that does not.
 //
-// The host key goes on argv deliberately: it is the forge's PUBLIC identity, and
+// The host key goes on argv deliberately: it is Hanzo Factory's PUBLIC identity, and
 // keeping it visible is what lets a person reading a failed run see which host
 // was pinned.
 //
@@ -722,9 +722,9 @@ func (in sandbox) arm(req RunRequest) error {
 	}
 	if strings.TrimSpace(req.Known) == "" {
 		// Refused, never softened to "trust whatever answers". An unpinned host is
-		// a run that will accept any server standing in front of the forge — with
+		// a run that will accept any server standing in front of Hanzo Factory — with
 		// a write key in hand and a checkout it is about to trust.
-		return fmt.Errorf("coding: no forge host key to pin; refusing to clone unpinned")
+		return fmt.Errorf("coding: no Factory host key to pin; refusing to clone unpinned")
 	}
 	_, err := runIn(in.ctx, in.id, []string{"sh", "-c",
 		`umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1" && printf '%s\n' "$3" > "$2"`,

@@ -13,7 +13,7 @@
 //   - provider.go     the engine↔provider contract (Plan/Apply per kind) + registry.
 //   - git_provider.go the git provider, composing the git clients below.
 //   - advance.go      the fast-forward-ONLY ref advance — the safety property.
-//   - importer.go     those clients, answered against the forge (git.hanzo.ai).
+//   - importer.go     those clients, answered against Hanzo Factory (git.hanzo.ai).
 //   - gitexec.go      the hardened `git` subprocess every advance runs through.
 //   - sync_api.go     /v1/sync CRUD + /v1/sync/:id/run (manual).
 //

@@ -269,10 +269,10 @@ func TestAPIAddressesTheRepositoryItVerifies(t *testing.T) {
 	}
 	// Nothing to write to, so nothing is offered. A caller that addressed the empty
 	// string would post to a relative path, and the tests below run against local
-	// paths precisely because there is no forge behind them.
+	// paths precisely because there is no Factory behind them.
 	for _, a := range []Arbiter{{}, {Remote: t.TempDir()}, {Remote: "https://git.hanzo.ai"}} {
 		if got := a.API(); got != "" {
-			t.Errorf("%+v has no forge to claim in, got %q", a, got)
+			t.Errorf("%+v has no Factory to claim in, got %q", a, got)
 		}
 	}
 }

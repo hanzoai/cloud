@@ -98,12 +98,12 @@ type state struct {
 	stores *cloud.OrgStore[*Store] // per-(org,project) task DBs, opened once each
 
 	// forge is the SOURCE OF TRUTH for the board (source.go). The reads below are
-	// reads OF the forge; nothing here caches or mirrors its rows, because a
+	// reads OF Hanzo Factory; nothing here caches or mirrors its rows, because a
 	// second copy of a work item is a second answer to what its state is.
 	forge *forge.Source
 
 	// createFlights serializes concurrent in-process retries sharing one
-	// Idempotency-Key so the forge is called at most once.
+	// Idempotency-Key so Hanzo Factory is called at most once.
 	createFlights *createFlightGroup
 }
 
@@ -197,13 +197,13 @@ func init() {
 		{"/v1/task/projects/:key", http.MethodDelete},
 	} {
 		spec.Describe(m.path, m.method,
-			"Refused — a board is a repository on the forge",
-			"Answers 405. A task board IS a repository on this deployment's forge, so creating, "+
-				"renaming and deleting one is a FORGE operation carried out with FORGE permissions.\n\n"+
+			"Refused — a board is a repository on Hanzo Factory",
+			"Answers 405. A task board IS a repository on Hanzo Factory, so creating, "+
+				"renaming and deleting one is a Factory operation carried out with Factory permissions.\n\n"+
 				"Offering it here would put a second endpoint on the same object, guarded by this surface "+
-				"instead of by the forge — a weaker guard on the same thing. So the route exists and "+
+				"instead of by Hanzo Factory — a weaker guard on the same thing. So the route exists and "+
 				"refuses, rather than 404ing: \"not this service's job\" and \"no such thing\" are "+
-				"different facts, and the body names the forge so a caller knows where the job IS done.\n\n"+
+				"different facts, and the body names Hanzo Factory so a caller knows where the job IS done.\n\n"+
 				"What this surface DOES own is the work on a board: list the boards you can see, read "+
 				"and file their issues, move a card between columns, and read the schedule "+
 				"a milestone is. Those are the routes beside this one.")
@@ -226,17 +226,17 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// subsystem registers a route — an order only the whole program can assert.
 	// The ops below read what it parks off the context.
 
-	// THE FORGE IS THE STORE (source.go). Every route below reads and writes
+	// HANZO FACTORY IS THE STORE (source.go). Every route below reads and writes
 	// git.hanzo.ai; none of them touches a local table. That is not a preference —
 	// two stores under one prefix would be two answers to "what is the state of
-	// this work", and they would disagree the first time anyone used the forge
+	// this work", and they would disagree the first time anyone used Hanzo Factory
 	// directly, which is every day.
 	//
 	// A BOARD IS A REPOSITORY, so the repository lifecycle is NOT on this surface:
-	// creating, renaming and deleting a board are forge operations with forge
+	// creating, renaming and deleting a board are Factory operations with Factory
 	// permissions, and re-exposing them here would be a second endpoint onto the
-	// same object with its own weaker guard. Those four routes answer 405 naming the
-	// forge (projectLifecycle), rather than 404 — the distinction between "no such
+	// same object with its own weaker guard. Those four routes answer 405 naming
+	// Hanzo Factory (projectLifecycle), rather than 404 — the distinction between "no such
 	// route" and "not this service's job" is the whole point.
 	g.Get("/projects", o.forgeProjects)
 	g.Get("/projects/:key", o.forgeProject)
@@ -262,7 +262,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	// THE GLOBAL BOARD — every board's work in one set of columns. Same op as the
 	// per-board list above with its key left unbound, because the key is a FILTER
-	// and not an address: the forge fan-out those routes make is org-wide already
+	// and not an address: Hanzo Factory fan-out those routes make is org-wide already
 	// and then narrows, so this is the narrowing declined rather than a second
 	// implementation to keep in step.
 	//
@@ -272,8 +272,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// for it. 140 boards cost 140 queries, not 140 objects.
 	g.Get("/board", o.forgeIssues)
 
-	// FIND WORK, AND TAKE IT. These read the local store rather than the forge:
-	// the forge answers per repository, and the question people ask is "is anyone
+	// FIND WORK, AND TAKE IT. These read the local store rather than Hanzo Factory:
+	// Hanzo Factory answers per repository, and the question people ask is "is anyone
 	// tracking X" — where X may be a mirrored GitHub issue under the default
 	// project, or something filed from the helpdesk. Every source lands in the
 	// store (github_sink.go), so it is the only place that can answer.
@@ -283,8 +283,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// A CHANNEL'S WORK, AT A GLANCE (channel.go). Same store and same filter as
 	// /issues?channel=, projected to counts instead of rows, so the header a channel
 	// renders and the list beneath it are two readings of one query rather than
-	// two answers to it. It reads the local index and needs no forge, which is
-	// what lets a channel show its work in an org that has no forge namespace.
+	// two answers to it. It reads the local index and needs no Factory, which is
+	// what lets a channel show its work in an org that has no Factory namespace.
 	g.Get("/channels/:channel", o.channelWorkOf)
 
 }
@@ -368,13 +368,13 @@ func requireCSRFOnWrites() zip.Handler {
 
 // ---- the published response shapes ----
 //
-// Built by the forge reads (source.go) and by the org-wide search over the local
+// Built by Hanzo Factory reads (source.go) and by the org-wide search over the local
 // index (search.go). Both spell the same two views, because a caller must not be
 // able to tell which source answered from the shape of the answer.
 
 type boardView struct {
 	// ID is the board's opaque handle, and it is NOT how you address it — Key is.
-	// Its shape says which source answered: a forge board's is the repository's
+	// Its shape says which source answered: Hanzo Factory board's is the repository's
 	// full name ("hanzoai/cloud"), an index board's a minted "prj_" id.
 	ID string `json:"id"`
 	// Org is the IAM org the board belongs to, taken from the validated principal
@@ -383,40 +383,40 @@ type boardView struct {
 	// Key addresses the board everywhere else — /v1/task/projects/<key>/issues —
 	// and prefixes every issue identifier on it. An index board's key is 2-8
 	// uppercase alphanumerics starting with a letter ("ENG", "OPS2") and is matched
-	// case-insensitively; a forge board's is the repository name as the forge
+	// case-insensitively; Hanzo Factory board's is the repository name as Hanzo Factory
 	// spells it.
 	Key string `json:"key"`
-	// Name is the board's display name. For a forge board it is the repository
+	// Name is the board's display name. For Hanzo Factory board it is the repository
 	// name, so it equals Key; an index board carries its own.
 	Name string `json:"name"`
-	// Description is whatever an index board was created with. Absent on a forge
+	// Description is whatever an index board was created with. Absent on Hanzo Factory
 	// board: this projection takes the repository's name and nothing else about the
 	// repository.
 	Description string `json:"description,omitempty"`
-	// CreatedAt is when the board was created, in unix seconds. 0 on a forge board
+	// CreatedAt is when the board was created, in unix seconds. 0 on Hanzo Factory board
 	// for the same reason Description is absent.
 	CreatedAt int64 `json:"createdAt"`
 	// UpdatedAt is when the board record last changed, in unix seconds — the BOARD,
-	// not the work on it, so filing an issue does not move it. 0 on a forge board.
+	// not the work on it, so filing an issue does not move it. 0 on Hanzo Factory board.
 	UpdatedAt int64 `json:"updatedAt"`
 }
 
 type issueView struct {
 	// ID is the work item's opaque handle, and it is NOT how you address it —
-	// ProjectKey plus Number is. Its shape says which source answered: a forge
-	// issue's is the forge's own numeric id in decimal, an index row's a minted
+	// ProjectKey plus Number is. Its shape says which source answered: a Factory
+	// issue's is Hanzo Factory's own numeric id in decimal, an index row's a minted
 	// "issue_" id.
 	ID string `json:"id"`
 	// Identifier is the human handle, "<key>#<number>" — the board and the number
 	// on it, joined. ONE spelling whichever source answered, because a list where
-	// forge rows read cli#1 and index rows read OPS-3 is two products in one list.
+	// Factory rows read cli#1 and index rows read OPS-3 is two products in one list.
 	Identifier string `json:"identifier"`
-	// ProjectKey is the board this item is on: the repository name for a forge
+	// ProjectKey is the board this item is on: the repository name for Hanzo Factory
 	// issue, the index board's key otherwise. With Number it is the item's address
 	// in every other route.
 	ProjectKey string `json:"projectKey"`
-	// Number is the item's number ON ITS BOARD, from 1 and monotonic there — the
-	// forge's own issue number for a forge row, allocated inside the create
+	// Number is the item's number ON ITS BOARD, from 1 and monotonic there —
+	// Hanzo Factory's own issue number for a Factory row, allocated inside the create
 	// transaction for an index row so it cannot race. Unique per board, never
 	// across the org.
 	Number int `json:"number"`
@@ -446,17 +446,17 @@ type issueView struct {
 	// Description is the body, markdown as its author wrote it. Absent when empty.
 	Description string `json:"description,omitempty"`
 	// Status is the board column: backlog, todo, in_progress, done or canceled, and
-	// nothing else. On a forge row it is read off a LABEL, so relabelling in the
-	// forge web UI moves the card here and vice versa — and a CLOSED forge issue
+	// nothing else. On Hanzo Factory row it is read off a LABEL, so relabelling in the
+	// Factory web UI moves the card here and vice versa — and a CLOSED Factory issue
 	// reads done whatever its labels say. Never empty: "backlog" when nothing names
 	// a column.
 	Status string `json:"status"`
-	// Priority is urgent, high, medium, low or none. Also a label on a forge row.
+	// Priority is urgent, high, medium, low or none. Also a label on Hanzo Factory row.
 	// Never empty: "none" when nothing names one, so callers compare a value rather
 	// than test for absence.
 	Priority string `json:"priority"`
 	// Assignee is who holds the work — an IAM username, or the login of the FIRST
-	// assignee when a forge issue has several. Absent when nobody holds it, which
+	// assignee when Hanzo Factory issue has several. Absent when nobody holds it, which
 	// is exactly the state a claim needs.
 	Assignee string `json:"assignee,omitempty"`
 	// Labels are the item's remaining tags, with the status and priority labels
@@ -464,11 +464,11 @@ type issueView struct {
 	// column and once as a chip on the card. Always present; empty is [].
 	Labels []string `json:"labels"`
 	// StartAt is when the work starts, in unix seconds; absent means unscheduled.
-	// A forge row takes it from when the issue was opened, but only once the issue
+	// Hanzo Factory row takes it from when the issue was opened, but only once the issue
 	// has a due date — an interval needs both ends.
 	StartAt int64 `json:"startAt,omitempty"`
 	// DueAt is when the work is due, in unix seconds; absent means no due date. A
-	// forge row takes it from its MILESTONE's due date, since a forge issue has no
+	// Factory row takes it from its MILESTONE's due date, since Hanzo Factory issue has no
 	// deadline of its own. Never before StartAt, and never past 2200-01-01.
 	DueAt int64 `json:"dueAt,omitempty"`
 	// CreatedAt is when the item was opened, in unix seconds. 0 when the source
@@ -476,7 +476,7 @@ type issueView struct {
 	CreatedAt int64 `json:"createdAt"`
 	// UpdatedAt is when it last changed, in unix seconds.
 	UpdatedAt int64 `json:"updatedAt"`
-	// URL is where a person reads the item: its page on the forge or on GitHub.
+	// URL is where a person reads the item: its page on Hanzo Factory or on GitHub.
 	// Absent for an index row, which has no page of its own.
 	URL string `json:"url,omitempty"`
 	// Stage is the workflow stage name recorded on a durable checkpoint issue.

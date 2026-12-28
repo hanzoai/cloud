@@ -206,8 +206,8 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 	}
 }
 
-// An org's share is a rule for contention, not a cap. Every forge namespace of
-// the estate is org hanzo's, so hanzo's forge holding the forge's half is
+// An org's share is a rule for contention, not a cap. Every Factory namespace of
+// the estate is org hanzo's, so hanzo's forge holding Hanzo Factory's half is
 // hanzo's org half too: with no other org in the cluster hanzo's GitHub job
 // takes a free pod. Once another org waits — refused, or with a launch in
 // flight — or holds a runner, the share applies.
@@ -218,7 +218,7 @@ func TestAnOrgsShareAppliesOnlyUnderContention(t *testing.T) {
 	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
 		forge.ID, forge.Labels = int64(300+i), []string{l}
 		if _, err := launch(s, ctx, forge); err != nil {
-			t.Fatalf("hanzo forge runner %d of 3: %v", i+1, err)
+			t.Fatalf("hanzo Factory runner %d of 3: %v", i+1, err)
 		}
 	}
 	gh := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-amd64"}, ID: 400}

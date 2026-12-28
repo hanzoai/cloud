@@ -80,9 +80,9 @@ func reconcileEvent(ctx context.Context, se cloud.SyncEvent) (cloud.SyncResult, 
 	case isCollabKind(se.Kind) || isSaaSKind(se.Kind):
 		syncs, err = st.ResolveByEndpoint(ctx, se.Org, se.Kind, ev.Provider)
 	case onForge(ev.Provider):
-		// A push that landed on the forge. The forge is where a git sync's refs
+		// A push that landed on Hanzo Factory. Hanzo Factory is where a git sync's refs
 		// END UP, so the syncs this is news to are the ones that also send from
-		// there — and, ahead of them, any that name the forge as their source.
+		// there — and, ahead of them, any that name Hanzo Factory as their source.
 		if syncs, err = st.ResolveBySource(ctx, se.Org, se.Kind, ev.Provider); err == nil {
 			var sending []Sync
 			if sending, err = st.ResolveByTarget(ctx, se.Org, se.Kind); err == nil {
@@ -111,9 +111,9 @@ func reconcileEvent(ctx context.Context, se cloud.SyncEvent) (cloud.SyncResult, 
 }
 
 // runBounded is runOne under the same ceiling a sweep and a manual run keep. A
-// push on the forge raises one event per ref an import lands, and each is its own
+// push on Hanzo Factory raises one event per ref an import lands, and each is its own
 // goroutine, so without the ceiling a large import is a burst of reconciles
-// against the forge and the GitHub App; waiting here is bounded by the event's
+// against Hanzo Factory and the GitHub App; waiting here is bounded by the event's
 // own deadline.
 func runBounded(ctx context.Context, st *store, sy Sync, ev Event) bool {
 	if !onForge(ev.Provider) {
@@ -284,7 +284,7 @@ func propagate(ctx context.Context, st *store, sy Sync, ev Event) {
 	if sy.Kind == "git" && !onForge(ev.Provider) && onForge(sy.Target.Provider) && sy.account() == "" && ev.Ref != "" && ev.After != "" {
 		// An inbound git push from GitHub or GitLab just landed on the canonical
 		// forge: fan out immediately to sibling outbound git syncs sharing this
-		// exact (account, repo) forge copy (tridirectional GitHub ⇆ Factory ⇆ GitLab).
+		// exact (account, repo) Factory copy (tridirectional GitHub ⇆ Factory ⇆ GitLab).
 		account := fold(accountOf(sy.Source.Locator))
 		native := fold(sy.Target.Locator)
 		forgeLoc := "https://forge.hanzo.ai/" + account + "/" + native + ".git"

@@ -294,9 +294,9 @@ func TestGateRequiresOrg(t *testing.T) {
 // SanitizeIdentity "Phase-1 data path" residual an in-cluster caller could send
 // with no bearer — must be refused 401, NOT granted cross-tenant access. The
 // guard requires ctx.User() (X-User-Id), which SanitizeIdentity sets only for a
-// validated bearer/cookie; the anonymous forge path leaves it empty. Every
+// validated bearer/cookie; the anonymous Factory path leaves it empty. Every
 // legitimate caller reaches s3 through the console BFF (which mints a user
-// bearer), so this breaks no real client while closing the forge path.
+// bearer), so this breaks no real client while closing Hanzo Factory path.
 func TestForgedOrgWithoutPrincipalRefused(t *testing.T) {
 	app := newApp(t, true)
 	cases := []struct{ method, path, body string }{

@@ -38,7 +38,7 @@ import (
 // claim (principal.Org — the trusted minted X-Org-Id, never a client header) plus
 // c.User() (the owning subject, non-empty once principal.Org returns ok, since Org
 // composes Validated). Every account-usage op and the summary's account block gate
-// on it — an off-gateway forge with no validated user is refused fail-closed.
+// on it — an off-gateway Factory with no validated user is refused fail-closed.
 //
 // It is the ONE identity client in this package, and it reaches the request because
 // the SUBJECT is not the org: principal.OrgFrom carries the tenant and nothing

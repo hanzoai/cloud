@@ -102,10 +102,10 @@ func TestTheImageAndItsCacheAgreeOnCompression(t *testing.T) {
 	}
 }
 
-// The forge's git credential is offered to the forge and to nothing else.
+// Hanzo Factory's git credential is offered to Hanzo Factory and to nothing else.
 // buildkit presents GIT_AUTH_TOKEN to whatever host the context names; github.com
 // answers a credential it does not know with 401 even for a public repository,
-// and an empty GIT_AUTH_TOKEN.<host> falls back to the forge's rather than going
+// and an empty GIT_AUTH_TOKEN.<host> falls back to Hanzo Factory's rather than going
 // anonymous. A foreign context therefore declares no git credential at all.
 func TestTheForgeCredentialIsNotOfferedElsewhere(t *testing.T) {
 	forgeHost = "git.hanzo.ai"
@@ -113,7 +113,7 @@ func TestTheForgeCredentialIsNotOfferedElsewhere(t *testing.T) {
 
 	for _, ctx := range []string{"https://git.hanzo.ai/hanzoai/app.git#main"} {
 		if got := solveSecrets(estate, ctx, false); !slices.Contains(got, forgeRead) {
-			t.Errorf("%s must carry the forge credential\ngot: %v", ctx, got)
+			t.Errorf("%s must carry Hanzo Factory credential\ngot: %v", ctx, got)
 		}
 	}
 	for _, ctx := range []string{

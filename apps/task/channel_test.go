@@ -153,10 +153,10 @@ func TestChannelFilterIsScopedToTheOrg(t *testing.T) {
 	})
 }
 
-// TestSettledIsOnePredicate pins the vocabulary the open count and the forge's
+// TestSettledIsOnePredicate pins the vocabulary the open count and Hanzo Factory's
 // close both read. It is the one fact this rollup and source.go's PATCH share, so
 // a status added to the closed set without a decision here would make a channel's
-// header disagree with which issues the forge has closed.
+// header disagree with which issues Hanzo Factory has closed.
 func TestSettledIsOnePredicate(t *testing.T) {
 	for s, want := range map[string]bool{
 		"done": true, "canceled": true,
@@ -195,8 +195,8 @@ func ask(t *testing.T, app *zip.App, path, org string) (int, string) {
 }
 
 // seed writes items straight into the store the mounted routes read, which is the
-// only write path a deployment with no forge has for these rows (the HTTP create
-// writes the forge; the agent tool writes here).
+// only write path a deployment with no Factory has for these rows (the HTTP create
+// writes Hanzo Factory; the agent tool writes here).
 func seed(t *testing.T, org string, items ...Issue) {
 	t.Helper()
 	store, err := storeFor(mounted, org, principal.DefaultProject)

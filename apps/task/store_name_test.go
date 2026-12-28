@@ -24,7 +24,7 @@ import (
 //
 // What that would have cost, on the deployment this was found on: the org's
 // roadmap — the epics assigned to named agents — lives only in this store. It is
-// the half of the board the forge cannot answer for.
+// the half of the board Hanzo Factory cannot answer for.
 func TestStoreKeepsTheNameItsRowsWereWrittenUnder(t *testing.T) {
 	if store != "tracker" {
 		t.Fatalf(`store = %q.

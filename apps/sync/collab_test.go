@@ -17,7 +17,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// ── Stateful httptest.Server mocks for GitHub, Hanzo Forge, and GitLab ───────
+// ── Stateful httptest.Server mocks for GitHub, Hanzo Factory, and GitLab ───────
 
 type mockWriteCounts struct {
 	issueCreates          int
@@ -412,17 +412,17 @@ func (m *mockGitHubServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// mockForgeServer simulates the forge's REST API (<origin>/v1).
+// mockForgeServer simulates Hanzo Factory's REST API (<origin>/v1).
 type mockForgeServer struct {
 	mu            sync.Mutex
 	srv           *httptest.Server
 	wantToken     string
 	nextNum       int
 	nextCommentID int64
-	issues        map[int]*giteaIssue
-	prs           map[int]*giteaPR
-	comments      map[int][]*giteaComment
-	statuses      map[string][]giteaStatus // sha -> newest-first history
+	issues        map[int]*factoryIssue
+	prs           map[int]*factoryPR
+	comments      map[int][]*factoryComment
+	statuses      map[string][]factoryStatus // sha -> newest-first history
 	writes        mockWriteCounts
 }
 
@@ -430,10 +430,10 @@ func newMockForge(t *testing.T, wantToken string) *mockForgeServer {
 	t.Helper()
 	m := &mockForgeServer{
 		wantToken: wantToken,
-		issues:    map[int]*giteaIssue{},
-		prs:       map[int]*giteaPR{},
-		comments:  map[int][]*giteaComment{},
-		statuses:  map[string][]giteaStatus{},
+		issues:    map[int]*factoryIssue{},
+		prs:       map[int]*factoryPR{},
+		comments:  map[int][]*factoryComment{},
+		statuses:  map[string][]factoryStatus{},
 	}
 	m.srv = httptest.NewServer(http.HandlerFunc(m.serve))
 	t.Cleanup(m.srv.Close)
@@ -453,14 +453,14 @@ func (m *mockForgeServer) seedPR(title, body, head, base, sha, author string) in
 	defer m.mu.Unlock()
 	m.nextNum++
 	n := m.nextNum
-	m.prs[n] = &giteaPR{
+	m.prs[n] = &factoryPR{
 		Number:    n,
 		Title:     title,
 		Body:      body,
 		State:     "open",
 		Head:      ghPRRef{Ref: head, SHA: sha},
 		Base:      ghPRRef{Ref: base},
-		User:      giteaUser{Login: author},
+		User:      factoryUser{Login: author},
 		HTMLURL:   fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/pulls/%d", n),
 		UpdatedAt: time.Now().UTC(),
 	}
@@ -470,8 +470,8 @@ func (m *mockForgeServer) seedPR(title, body, head, base, sha, author string) in
 func (m *mockForgeServer) seedStatus(sha, ctxName, state, desc, targetURL string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Prepend newest-first, matching Gitea's GET /commits/{sha}/statuses.
-	m.statuses[sha] = append([]giteaStatus{{
+	// Prepend newest-first, matching Hanzo Factory's GET /commits/{sha}/statuses.
+	m.statuses[sha] = append([]factoryStatus{{
 		Context:     ctxName,
 		Status:      state,
 		Description: desc,
@@ -480,10 +480,10 @@ func (m *mockForgeServer) seedStatus(sha, ctxName, state, desc, targetURL string
 	}}, m.statuses[sha]...)
 }
 
-func (m *mockForgeServer) latestStatuses(sha string) map[string]giteaStatus {
+func (m *mockForgeServer) latestStatuses(sha string) map[string]factoryStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := map[string]giteaStatus{}
+	out := map[string]factoryStatus{}
 	for _, st := range m.statuses[sha] {
 		if _, seen := out[st.Context]; !seen {
 			out[st.Context] = st
@@ -508,7 +508,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 	rest := parts[3:]
 	switch {
 	case len(rest) == 1 && rest[0] == "issues" && r.Method == http.MethodGet:
-		var out []giteaIssue
+		var out []factoryIssue
 		for _, it := range m.issues {
 			out = append(out, *it)
 		}
@@ -522,9 +522,9 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		m.nextNum++
 		n := m.nextNum
-		it := &giteaIssue{
+		it := &factoryIssue{
 			Number: n, Title: in.Title, Body: in.Body, State: "open",
-			User: giteaUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/issues/%d", n),
+			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/issues/%d", n),
 			UpdatedAt: time.Now().UTC(),
 		}
 		m.issues[n] = it
@@ -556,7 +556,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 
 	case len(rest) == 3 && rest[0] == "issues" && rest[2] == "comments" && r.Method == http.MethodGet:
 		n, _ := strconv.Atoi(rest[1])
-		var out []giteaComment
+		var out []factoryComment
 		for _, c := range m.comments[n] {
 			out = append(out, *c)
 		}
@@ -569,8 +569,8 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		m.nextCommentID++
-		cm := &giteaComment{
-			ID: m.nextCommentID, Body: in.Body, User: giteaUser{Login: "sync-bot"},
+		cm := &factoryComment{
+			ID: m.nextCommentID, Body: in.Body, User: factoryUser{Login: "sync-bot"},
 			HTMLURL:   fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/issues/%d#issuecomment-%d", n, m.nextCommentID),
 			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}
@@ -599,7 +599,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 
 	case len(rest) == 1 && rest[0] == "pulls" && r.Method == http.MethodGet:
-		var out []giteaPR
+		var out []factoryPR
 		for _, pr := range m.prs {
 			out = append(out, *pr)
 		}
@@ -615,10 +615,10 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		m.nextNum++
 		n := m.nextNum
-		pr := &giteaPR{
+		pr := &factoryPR{
 			Number: n, Title: in.Title, Body: in.Body, State: "open",
 			Head: ghPRRef{Ref: in.Head}, Base: ghPRRef{Ref: in.Base},
-			User: giteaUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/pulls/%d", n),
+			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/pulls/%d", n),
 			UpdatedAt: time.Now().UTC(),
 		}
 		m.prs[n] = pr
@@ -666,7 +666,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		sha := rest[1]
 		list := m.statuses[sha]
 		if list == nil {
-			list = []giteaStatus{}
+			list = []factoryStatus{}
 		}
 		_ = json.NewEncoder(w).Encode(list)
 
@@ -679,14 +679,14 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 			TargetURL   string `json:"target_url"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		st := giteaStatus{
+		st := factoryStatus{
 			Context:     in.Context,
 			Status:      in.State,
 			Description: in.Description,
 			TargetURL:   in.TargetURL,
 			UpdatedAt:   time.Now().UTC(),
 		}
-		m.statuses[sha] = append([]giteaStatus{st}, m.statuses[sha]...)
+		m.statuses[sha] = append([]factoryStatus{st}, m.statuses[sha]...)
 		m.writes.statusWrites++
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(st)
@@ -1154,11 +1154,11 @@ func TestCollab3WayIssuesAndCommentsZeroLoop(t *testing.T) {
 	}
 
 	if len(h.gh.issues) != 1 || len(h.forge.issues) != 1 || len(h.gl.issues) != 1 {
-		t.Fatalf("expected 1 issue on each forge, got gh=%d forge=%d gl=%d", len(h.gh.issues), len(h.forge.issues), len(h.gl.issues))
+		t.Fatalf("expected 1 issue on each Factory, got gh=%d forge=%d gl=%d", len(h.gh.issues), len(h.forge.issues), len(h.gl.issues))
 	}
 	wantOrigin := "<!-- hanzo-sync:origin=github:acme/widgets:issue:1 -->"
 	if !strings.Contains(h.forge.issues[1].Body, wantOrigin) {
-		t.Fatalf("forge issue missing provenance marker: %q", h.forge.issues[1].Body)
+		t.Fatalf("Factory issue missing provenance marker: %q", h.forge.issues[1].Body)
 	}
 	if !strings.Contains(h.gl.issues[1].Description, wantOrigin) {
 		t.Fatalf("gitlab issue missing original github provenance marker: %q", h.gl.issues[1].Description)
@@ -1174,7 +1174,7 @@ func TestCollab3WayIssuesAndCommentsZeroLoop(t *testing.T) {
 	}
 
 	if len(h.forge.comments[1]) != 1 {
-		t.Fatalf("expected 1 comment on forge issue, got %d", len(h.forge.comments[1]))
+		t.Fatalf("expected 1 comment on Factory issue, got %d", len(h.forge.comments[1]))
 	}
 	if len(h.gh.issueComments[1]) != 1 {
 		t.Fatalf("expected 1 comment on github issue, got %d", len(h.gh.issueComments[1]))
@@ -1183,7 +1183,7 @@ func TestCollab3WayIssuesAndCommentsZeroLoop(t *testing.T) {
 	if !strings.Contains(ghBody, "**@gl_alice** on GitLab") {
 		t.Fatalf("github comment missing original author attribution: %q", ghBody)
 	}
-	if strings.Contains(ghBody, "on Hanzo Forge") {
+	if strings.Contains(ghBody, "on Hanzo Factory") {
 		t.Fatalf("github comment must NOT double-wrap hub attribution: %q", ghBody)
 	}
 	if !strings.Contains(ghBody, "<!-- hanzo-sync:origin=gitlab:acme/widgets:comment:1 -->") {
@@ -1253,7 +1253,7 @@ func TestCollab3WayPRReviewThreadsAndLifecycle(t *testing.T) {
 		t.Fatalf("sync github review comment: %v", err)
 	}
 	if len(h.forge.comments[1]) != 1 {
-		t.Fatalf("expected 1 forge comment on PR, got %d", len(h.forge.comments[1]))
+		t.Fatalf("expected 1 Factory comment on PR, got %d", len(h.forge.comments[1]))
 	}
 	if len(h.gl.discussions[1]) != 1 || len(h.gl.discussions[1][0].Notes) != 1 {
 		t.Fatalf("expected 1 gitlab MR discussion with 1 note, got %+v", h.gl.discussions[1])
@@ -1462,7 +1462,7 @@ func TestCollab3WayCICommitStatusSyncZeroLoop(t *testing.T) {
 		t.Fatalf("status echo loop detected: gh=%d->%d forge=%d->%d gl=%d->%d",
 			beforeGH, h.gh.counts().statusWrites, beforeFG, h.forge.counts().statusWrites, beforeGL, h.gl.counts().statusWrites)
 	}
-	// Verify no forge ever received its own status echoed back with [sync:<self>].
+	// Verify no Factory ever received its own status echoed back with [sync:<self>].
 	if _, echoed := h.gh.statuses[sha]["github/test [sync:github]"]; echoed {
 		t.Fatal("github received echoed self-status")
 	}
@@ -1531,7 +1531,7 @@ func TestCollabEditPropagationInPlace(t *testing.T) {
 		t.Fatalf("edit created duplicate issues: forge=%d gl=%d", len(h.forge.issues), len(h.gl.issues))
 	}
 	if h.forge.issues[1].Title != "Updated title" || !strings.Contains(h.forge.issues[1].Body, "Updated body with root cause") {
-		t.Fatalf("forge issue not updated in place: %+v", h.forge.issues[1])
+		t.Fatalf("Factory issue not updated in place: %+v", h.forge.issues[1])
 	}
 	if h.gl.issues[1].Title != "Updated title" || !strings.Contains(h.gl.issues[1].Description, "Updated body with root cause") {
 		t.Fatalf("gitlab issue not updated in place: %+v", h.gl.issues[1])
@@ -1714,7 +1714,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 		t.Fatalf("sync PR: %v", err)
 	}
 	if len(h.gh.prs) != 1 || len(h.gl.mrs) != 1 {
-		t.Fatalf("expected 1 PR/MR on each forge, got gh=%d gl=%d", len(h.gh.prs), len(h.gl.mrs))
+		t.Fatalf("expected 1 PR/MR on each Factory, got gh=%d gl=%d", len(h.gh.prs), len(h.gl.mrs))
 	}
 	// No statuses yet -> no CI summary comments posted prematurely.
 	if len(h.gh.issueComments[1]) != 0 || len(h.forge.comments[1]) != 0 || len(h.gl.discussions[1]) != 0 {
@@ -1760,7 +1760,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 
 	commonInitial := []string{
 		"### CI/CD Status (`abc987654321`)",
-		"| `hanzo/ci` | Hanzo Forge | ⏳ pending | Building binary | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `hanzo/ci` | Hanzo Factory | ⏳ pending | Building binary | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
 		"| `github/unit` | GitHub | ❌ failure | 2 tests failed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
 		"[logs](https://gitlab.com/acme/widgets/-/pipelines/77)",
 		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",
@@ -1797,7 +1797,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 	}
 
 	commonGreen := []string{
-		"| `hanzo/ci` | Hanzo Forge | ✅ success | Build green | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `hanzo/ci` | Hanzo Factory | ✅ success | Build green | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
 		"| `github/unit` | GitHub | ✅ success | All 142 tests passed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
 		"| `gitlab-ci/lint` | GitLab | ✅ success | Zero lint issues | [logs](https://gitlab.com/acme/widgets/-/pipelines/77) |",
 		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",

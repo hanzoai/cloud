@@ -950,7 +950,7 @@ func TestUse(t *testing.T) {
 }
 
 // TestNormalizeTarget: the ONE parser distinguishes a REPO (host/owner/name) from a
-// whole OWNER/org (host/owner) from junk. An org REQUIRES an explicit forge host — a
+// whole OWNER/org (host/owner) from junk. An org REQUIRES an explicit Factory host — a
 // bare "owner/name" is still a github.com repo, a bare single word is neither.
 func TestNormalizeTarget(t *testing.T) {
 	// Repos → isOrg=false.
@@ -978,7 +978,7 @@ func TestNormalizeTarget(t *testing.T) {
 			t.Fatalf("normalizeTarget(%q) = (%q,%v), want (%q,true)", in, got, isOrg, want)
 		}
 	}
-	// Neither: empty, a bare word (no host), a non-forge host (owner/name form).
+	// Neither: empty, a bare word (no host), a non-Factory host (owner/name form).
 	for _, in := range []string{"", "  ", "luxfi", "not a repo", "https://bitbucket.org/a/b"} {
 		if got, isOrg := normalizeTarget(in); got != "" || isOrg {
 			t.Fatalf("normalizeTarget(%q) = (%q,%v), want empty", in, got, isOrg)
@@ -991,7 +991,7 @@ func TestNormalizeTarget(t *testing.T) {
 // owner's .github control repo, recorded as an owner-wide claim — and then EVERY repo
 // under that owner earns on deploy without a per-repo verify. Ownership is NOT weakened:
 // an owner the caller can't prove is 422, an owner already claimed is 409, and a per-repo
-// verify still works alongside. A bare word / non-forge host is still rejected.
+// verify still works alongside. A bare word / non-Factory host is still rejected.
 func TestVerifyOrgUrlCoversOwner(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, s, fc, fg := mount(t)
@@ -1066,7 +1066,7 @@ func TestVerifyOrgUrlCoversOwner(t *testing.T) {
 			t.Fatalf("per-repo verify alongside org want 201, got %d", st)
 		}
 
-		// A bare word (no host) and a non-forge host are still rejected as malformed (400).
+		// A bare word (no host) and a non-Factory host are still rejected as malformed (400).
 		for _, bad := range []string{"luxfi", "not a repo", "https://bitbucket.org/a/b"} {
 			if st, _ := req(t, app, http.MethodPost, "/v1/author/repos/verify", "orgX", false, map[string]any{"repoUrl": bad}); st != http.StatusBadRequest {
 				t.Fatalf("malformed %q want 400, got %d", bad, st)

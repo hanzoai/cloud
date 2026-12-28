@@ -37,14 +37,14 @@ func runnerPaired(ctx context.Context, s *cloud.Service[state], org, owner strin
 	o := strings.ToLower(strings.TrimSpace(org))
 	ns := strings.ToLower(strings.TrimSpace(owner))
 	if o == "" || ns == "" {
-		return fmt.Errorf("%w: the forge pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
+		return fmt.Errorf("%w: Hanzo Factory pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
 	}
 	cfg, _, _, err := effectivePlatformSettings(ctx, s)
 	if err != nil {
 		return fmt.Errorf("%w: could not read platform runner settings: %v", cloud.ErrRunnerRefused, err)
 	}
 	if cfg.DisableForgeRunners {
-		return fmt.Errorf("%w: forge runners are disabled in platform settings", cloud.ErrRunnerRefused)
+		return fmt.Errorf("%w: Factory runners are disabled in platform settings", cloud.ErrRunnerRefused)
 	}
 	want := o + ":" + ns
 	for _, pair := range cfg.RunnerPairs {
@@ -52,7 +52,7 @@ func runnerPaired(ctx context.Context, s *cloud.Service[state], org, owner strin
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: the forge pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
+	return fmt.Errorf("%w: Hanzo Factory pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
 }
 
 // maxRefusals bounds the deduplicated refusal log cache against arbitrary pairs.

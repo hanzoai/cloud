@@ -47,7 +47,7 @@ type forgeStub struct {
 	*httptest.Server
 	got *seen
 
-	// visible maps a forge login to the orgs that user may see. A user absent
+	// visible maps Hanzo Factory login to the orgs that user may see. A user absent
 	// from the map does not exist and every request sudoing as them is 404.
 	visible map[string][]string
 	// issues and milestones are keyed by org and repo respectively.
@@ -106,7 +106,7 @@ func newStub(t *testing.T) *forgeStub {
 			return
 		}
 		actor := r.Header.Get("Sudo")
-		// NO Sudo header is the MACHINE, and it sees everything. Forgejo requires
+		// NO Sudo header is the MACHINE, and it sees everything. Hanzo Factory requires
 		// the token behind Sudo to belong to a site administrator — that is what
 		// makes Sudo work at all — so an unsudoed call is made by an administrator.
 		// Modelling it as an unknown actor instead would make the machine calls
@@ -128,7 +128,7 @@ func newStub(t *testing.T) *forgeStub {
 		case path == "/repos/issues/search":
 			org := r.URL.Query().Get("owner")
 			if !canSee(org) {
-				// The forge answers an empty set for an org the actor cannot see,
+				// Hanzo Factory answers an empty set for an org the actor cannot see,
 				// rather than 404 — which is exactly why cloud must not rely on the
 				// status code alone for tenancy.
 				writeJSON(w, []Issue{})
@@ -155,7 +155,7 @@ func newStub(t *testing.T) *forgeStub {
 			}
 			writeJSON(w, s.milestones[parts[0]+"/"+parts[1]])
 		case strings.Contains(path, "/compare/"):
-			// A WILDCARD route, split by the forge on "...", so a slashed branch on
+			// A WILDCARD route, split by Hanzo Factory on "...", so a slashed branch on
 			// either side arrives whole.
 			owner, repo, spec, ok := repoRef(path, "/compare/")
 			if !ok || !canSee(owner) {
@@ -297,7 +297,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 // repoRef splits "/repos/{owner}/{repo}{route}{rest}" into its three parts. rest
 // is taken WHOLE — it is what a wildcard route receives, so a slashed branch
-// name arrives here exactly as the forge would see it.
+// name arrives here exactly as Hanzo Factory would see it.
 func repoRef(path, route string) (owner, repo, rest string, ok bool) {
 	head, rest, found := strings.Cut(path, route)
 	if !found {
@@ -310,7 +310,7 @@ func repoRef(path, route string) (owner, repo, rest string, ok bool) {
 	return parts[0], parts[1], rest, true
 }
 
-// pageOf applies the forge's limit/page paging to a slice.
+// pageOf applies Hanzo Factory's limit/page paging to a slice.
 func pageOf[T any](all []T, r *http.Request) []T {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 {
@@ -378,7 +378,7 @@ func TestNew_BareHostBecomesHTTPSAndCarriesTheV1Prefix(t *testing.T) {
 
 // A client with no actor must refuse EVERY call. This is the single most
 // important property in the package: if an unscoped client fell back to the raw
-// machine token, one forgotten As() would read every private repo on the forge
+// machine token, one forgotten As() would read every private repo on Hanzo Factory
 // with admin-equivalent rights.
 func TestNoActor_EveryCallRefusesAndNothingReachesTheWire(t *testing.T) {
 	s := newStub(t)
@@ -399,7 +399,7 @@ func TestNoActor_EveryCallRefusesAndNothingReachesTheWire(t *testing.T) {
 		})
 	}
 	if n := len(s.got.all()); n != 0 {
-		t.Fatalf("%d requests reached the forge from an unscoped client; want 0", n)
+		t.Fatalf("%d requests reached Hanzo Factory from an unscoped client; want 0", n)
 	}
 }
 
@@ -424,7 +424,7 @@ func TestWire_CredentialAndActorAreSentCorrectly(t *testing.T) {
 	}
 	reqs := s.got.all()
 	if len(reqs) == 0 {
-		t.Fatal("no request reached the forge")
+		t.Fatal("no request reached Hanzo Factory")
 	}
 	r := reqs[0]
 	if got := r.Header.Get("Authorization"); got != "Bearer "+s.token {
@@ -489,7 +489,7 @@ func TestTenancy_ActorCannotReadAnotherOrgsIssues(t *testing.T) {
 	s.issues["umbrella"] = []Issue{{Number: 7, Title: "umbrella secret"}}
 	c := s.client(t)
 
-	// Mallory, aiming at acme, gets nothing — the forge refused her, not us.
+	// Mallory, aiming at acme, gets nothing — Hanzo Factory refused her, not us.
 	got, err := c.As("mallory").Issues(t.Context(), "acme", IssueFilter{})
 	if err != nil {
 		t.Fatalf("Issues: %v", err)
@@ -602,7 +602,7 @@ func TestIssues_LimitIsHonoured(t *testing.T) {
 	}
 }
 
-// A forge that never stops answering full pages must not spin this process
+// Hanzo Factory that never stops answering full pages must not spin this process
 // forever.
 func TestIssues_StopsAtMaxPagesAgainstAnEndlessForge(t *testing.T) {
 	s := newStub(t)
@@ -678,11 +678,11 @@ func TestWrites_RefuseWithoutAnActor(t *testing.T) {
 		})
 	}
 	if n := len(s.got.all()); n != 0 {
-		t.Fatalf("%d write requests reached the forge unscoped; want 0", n)
+		t.Fatalf("%d write requests reached Hanzo Factory unscoped; want 0", n)
 	}
 }
 
-// Every write must be attributed to the human via Sudo, so the forge records who
+// Every write must be attributed to the human via Sudo, so Hanzo Factory records who
 // really did it.
 func TestWrites_AreAttributedToTheActor(t *testing.T) {
 	s := newStub(t)
@@ -724,7 +724,7 @@ func TestWrites_AreAttributedToTheActor(t *testing.T) {
 	}
 }
 
-// A create the forge answers 2xx without the issue it made is not an issue made
+// A create Hanzo Factory answers 2xx without the issue it made is not an issue made
 // (cloud#433): an empty body and a body with no number are both ErrUnanswered,
 // never a zero Issue the caller renders as card 0.
 func TestCreateIssue_AnAnswerWithoutTheIssueIsAnError(t *testing.T) {
@@ -743,7 +743,7 @@ func TestCreateIssue_AnAnswerWithoutTheIssueIsAnError(t *testing.T) {
 	}
 }
 
-// The forge refusing a sudoed write (the ACTOR lacks the permission) must surface
+// Hanzo Factory refusing a sudoed write (the ACTOR lacks the permission) must surface
 // as a refusal, not be swallowed into a success.
 func TestWrites_ForgeRefusalSurfaces(t *testing.T) {
 	s := newStub(t)
@@ -752,7 +752,7 @@ func TestWrites_ForgeRefusalSurfaces(t *testing.T) {
 	})
 	err := s.client(t).As("alice").SetLabels(t.Context(), "acme", "api", 1, []string{"done"})
 	if err == nil {
-		t.Fatal("a 403 from the forge was swallowed; a refused write must not read as success")
+		t.Fatal("a 403 from Hanzo Factory was swallowed; a refused write must not read as success")
 	}
 	if strings.Contains(err.Error(), s.token) {
 		t.Fatalf("refusal leaked the credential: %v", err)

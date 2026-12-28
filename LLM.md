@@ -52,7 +52,7 @@ make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 ## OCI Container Image & `hanzo up`
 
 - [`Dockerfile`](Dockerfile) builds a multi-arch (`linux/amd64`, `linux/arm64`) static `CGO_ENABLED=0` `/cloud` binary on `gcr.io/distroless/static-debian12:nonroot` (`USER 65532:65532`, `VOLUME ["/var/lib/cloud"]`).
-- [`hanzo.yml`](hanzo.yml) declares the image (`images:`), and [`.hanzo/workflows/cicd.yml`](.hanzo/workflows/cicd.yml) runs on Hanzo Forge: hanzoai/ci build.yml gates `test:` and hands the image to the build door (`POST api.hanzo.ai/v1/build`), which builds both architectures on the cluster and publishes public **`ghcr.io/hanzoai/cloud:<semver>`** plus `sha-<short>` on every main push, and `:<tag>` + `:latest` on a `v*` tag. Nothing GitHub-hosted builds it. `hanzo up` (`github.com/hanzoai/cli`) pulls the image anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
+- [`hanzo.yml`](hanzo.yml) declares the image (`images:`), and [`.hanzo/workflows/cicd.yml`](.hanzo/workflows/cicd.yml) runs on Hanzo Factory: hanzoai/ci build.yml gates `test:` and hands the image to the build door (`POST api.hanzo.ai/v1/build`), which builds both architectures on the cluster and publishes public **`ghcr.io/hanzoai/cloud:<semver>`** plus `sha-<short>` on every main push, and `:<tag>` + `:latest` on a `v*` tag. Nothing GitHub-hosted builds it. `hanzo up` (`github.com/hanzoai/cli`) pulls the image anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
 
 ## Architecture Invariants
 
@@ -103,7 +103,7 @@ An app is private only when its job is one of:
 
 - **M** moving money or keeping its ledger: billing, commerce, wallets, treasury, tax, payouts, plans and prices, balances. The mechanism is OSS wherever it separates from our price data. Payment protocols (x402 and the other agentic-commerce protocols) are OSS for everyone; only our price data and wallet configuration stay private.
 - **A** operating the platform as SuperAdmin: fleet, host and platform-wide control.
-- **P** our production estate: our cluster's build and deploy plane, our data tier, our forge.
+- **P** our production estate: our cluster's build and deploy plane, our data tier, Hanzo Factory.
 - **H** one private program: a runtime or a network's onboarding that is not a product anyone else runs.
 
 Everything else is OSS. Where an OSS app meets billing, it asks through an interface the private build fills with its billing; this edition's implementation is real, and local mode genuinely has no billing. That interface is the seam, and cutting it is the work, not the verdict.
@@ -135,7 +135,7 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | campaign | OSS | go-to-market campaigns across paid, organic and email |
 | captable | OSS | cap table |
 | catalog | OSS | one place to browse projects, apps and sites |
-| ci | PRIVATE | P: CI dashboard over our forge's estate namespaces |
+| ci | PRIVATE | P: CI dashboard over Hanzo Factory's estate namespaces |
 | cloudflare | OSS | the org's own Cloudflare account, managed |
 | cms | OSS | CMS content model fixtures |
 | code | OSS | code search and symbols (a local twin already ships) |

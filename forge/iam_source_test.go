@@ -18,7 +18,7 @@ import (
 
 const machineJWT = "eyTest.e30.signature"
 
-// pinOnly is a store that holds the forge's host key and nothing else: the
+// pinOnly is a store that holds Hanzo Factory's host key and nothing else: the
 // credential is never a KMS value, so any other read is a test failure.
 type pinOnly struct{ reads atomic.Int32 }
 
@@ -27,10 +27,10 @@ func (k *pinOnly) GetSecret(_ context.Context, ref string) ([]byte, error) {
 	if ref == HostKeyRef {
 		return []byte("forge.test ssh-ed25519 AAAAPINNED"), nil
 	}
-	return nil, errors.New("the forge credential is not a stored secret: " + ref)
+	return nil, errors.New("Hanzo Factory credential is not a stored secret: " + ref)
 }
 
-// stood is one forge and the IAM issuing for it, on one test server.
+// stood is one Factory and the IAM issuing for it, on one test server.
 type stood struct {
 	srv      *httptest.Server
 	minted   atomic.Int32
@@ -44,7 +44,7 @@ type stood struct {
 	carried atomic.Bool
 }
 
-// standForge serves a forge's identity authority and an IAM workload grant that
+// standForge serves Hanzo Factory's identity authority and an IAM workload grant that
 // grants the scope asked. authority answers /v1/identity-authority; nil is the
 // native answer for the server's own issuer, given to an anonymous caller.
 func standForge(t *testing.T, ttl int, authority http.HandlerFunc, api http.HandlerFunc) *stood {
@@ -94,10 +94,10 @@ func standForgeAs(t *testing.T, audience string, ttl int, authority http.Handler
 }
 
 // THE CREDENTIAL IS THE DEPLOYMENT'S IAM IDENTITY, AS A BEARER, FOR ITS LIFETIME.
-// One mint serves calls inside the token's life, the mint asks for the forge
-// scope with the forge's origin as the token's audience, nothing is read from KMS
-// but the pin, and the forge is never asked who the token is: what it may do is
-// the forge's to enforce on each call.
+// One mint serves calls inside the token's life, the mint asks for Hanzo Factory
+// scope with Hanzo Factory's origin as the token's audience, nothing is read from KMS
+// but the pin, and Hanzo Factory is never asked who the token is: what it may do is
+// Hanzo Factory's to enforce on each call.
 func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *testing.T) {
 	f := standForge(t, 120, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/repos/hanzoai/test" || r.Header.Get("Authorization") != "Bearer "+machineJWT {
@@ -129,27 +129,27 @@ func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *t
 		}
 	}
 	if got := f.resource.Load(); got != f.srv.URL {
-		t.Fatalf("resource asked = %q, want the forge's origin %q", got, f.srv.URL)
+		t.Fatalf("resource asked = %q, want Hanzo Factory's origin %q", got, f.srv.URL)
 	}
 	if kms.reads.Load() != 1 {
 		t.Fatalf("KMS reads = %d, want the pin alone", kms.reads.Load())
 	}
 	if f.userHits.Load() != 0 {
-		t.Fatal("the forge was asked about the machine account instead of enforcing the token's scope")
+		t.Fatal("Hanzo Factory was asked about the machine account instead of enforcing the token's scope")
 	}
 	if f.carried.Load() {
-		t.Fatal("discovery carried a credential: no token reaches a forge before it names its authority")
+		t.Fatal("discovery carried a credential: no token reaches a Factory before it names its authority")
 	}
 	if ok, why := source.Pinned(); !ok {
 		t.Fatalf("pin not configured: %s", why)
 	}
 }
 
-// A FORGE THAT DOES NOT ANSWER AS IAM IS AN ERROR, NEVER A REASON TO PRESENT
+// A FACTORY THAT DOES NOT ANSWER AS IAM IS AN ERROR, NEVER A REASON TO PRESENT
 // ANOTHER CREDENTIAL. 404 (no native authority), a 5xx, a foreign authority, a
-// mismatched issuer, a discovery that demands sign-in and an audience the forge
+// mismatched issuer, a discovery that demands sign-in and an audience Hanzo Factory
 // cannot name all fail before IAM is asked, and none reads a stored token or leaks
-// what the forge said.
+// what Hanzo Factory said.
 func TestSourceRefusesEveryForgeThatIsNotNativeIAM(t *testing.T) {
 	var issuer string
 	for name, c := range map[string]struct {
@@ -158,7 +158,7 @@ func TestSourceRefusesEveryForgeThatIsNotNativeIAM(t *testing.T) {
 		"no native authority": {answer: func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }},
 		"server error":        {answer: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "secret-value-never-logged", 500) }},
 		"another authority": {answer: func(w http.ResponseWriter, _ *http.Request) {
-			_ = json.NewEncoder(w).Encode(map[string]any{"authority": "gitea", "issuer": issuer})
+			_ = json.NewEncoder(w).Encode(map[string]any{"authority": "other-oidc", "issuer": issuer})
 		}},
 		"another issuer": {answer: func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"authority": "hanzo-iam", "issuer": "https://elsewhere.example"})
@@ -180,10 +180,10 @@ func TestSourceRefusesEveryForgeThatIsNotNativeIAM(t *testing.T) {
 			kms := &pinOnly{}
 			_, err := (&Source{Host: f.srv.URL}).Client(t.Context(), kms, "api.hanzo.ai")
 			if err == nil || strings.Contains(err.Error(), "secret-value-never-logged") || strings.Contains(err.Error(), machineJWT) {
-				t.Fatalf("a forge that is not native IAM was accepted or leaked: %v", err)
+				t.Fatalf("Hanzo Factory that is not native IAM was accepted or leaked: %v", err)
 			}
 			if f.minted.Load() != 0 {
-				t.Fatal("IAM was asked for a token before the forge named it as its authority")
+				t.Fatal("IAM was asked for a token before Hanzo Factory named it as its authority")
 			}
 			if kms.reads.Load() != 0 {
 				t.Fatal("a refused forge still read KMS")
@@ -193,7 +193,7 @@ func TestSourceRefusesEveryForgeThatIsNotNativeIAM(t *testing.T) {
 }
 
 // AN UNDER-GRANTED TOKEN IS REFUSED. IAM drops a scope its application does not
-// declare; a token without the forge scope is read by the forge as unscoped, so it
+// declare; a token without Hanzo Factory scope is read by Hanzo Factory as unscoped, so it
 // is never lent.
 func TestSourceRefusesATokenWithoutTheForgeScope(t *testing.T) {
 	f := standForge(t, 3600, nil, nil)
@@ -233,7 +233,7 @@ func nativeWorkload(t *testing.T, issuer string) {
 	t.Setenv("HANZO_IAM_ISSUER", issuer)
 }
 
-// THE TOKEN IS MINTED FOR THE AUDIENCE THE FORGE NAMES, AND THAT IS THE ORIGIN
+// THE TOKEN IS MINTED FOR THE AUDIENCE HANZO FACTORY NAMES, AND THAT IS THE ORIGIN
 // THAT REACHED IT. A forge naming any other origin mints nothing: the token is
 // addressed to no host this process does not dial. Its client is not an older
 // forge's.
@@ -245,7 +245,7 @@ func TestSourceMintsForTheAudienceTheForgeAdvertises(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.old {
-		t.Fatal("a forge naming its audience was read as an older forge")
+		t.Fatal("a Factory naming its audience was read as an older Factory")
 	}
 	if got := f.resource.Load(); got != f.srv.URL {
 		t.Fatalf("resource = %q, want the advertised audience %q", got, f.srv.URL)
@@ -254,15 +254,15 @@ func TestSourceMintsForTheAudienceTheForgeAdvertises(t *testing.T) {
 	g := standForgeAs(t, "", 3600, nil, nil)
 	g.audience = strings.Replace(g.srv.URL, "127.0.0.1", "localhost", 1)
 	if _, err := (&Source{Host: g.srv.URL}).Client(t.Context(), &pinOnly{}, "api.hanzo.ai"); err == nil {
-		t.Fatalf("a forge naming %s, reached at %s, was handed a token", g.audience, g.srv.URL)
+		t.Fatalf("a Factory naming %s, reached at %s, was handed a token", g.audience, g.srv.URL)
 	}
 	if got := g.resource.Load(); got != nil {
 		t.Fatalf("a token was minted for %q", got)
 	}
 }
 
-// AN OLDER FORGE, WHICH NAMES NO AUDIENCE, IS THE ONE CASE THE DIALED ORIGIN IS
-// THE AUDIENCE, and its client is an older forge's.
+// AN OLDER FACTORY, WHICH NAMES NO AUDIENCE, IS THE ONE CASE THE DIALED ORIGIN IS
+// THE AUDIENCE, and its client is an older Factory's.
 func TestSourceFallsBackToTheDialedOriginOnlyWithoutTheField(t *testing.T) {
 	var f *stood
 	f = standForge(t, 3600, func(w http.ResponseWriter, _ *http.Request) {
@@ -273,19 +273,19 @@ func TestSourceFallsBackToTheDialedOriginOnlyWithoutTheField(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !c.old {
-		t.Fatal("a forge naming no audience was not read as an older forge")
+		t.Fatal("a Factory naming no audience was not read as an older Factory")
 	}
 	if got := f.resource.Load(); got != f.srv.URL {
 		t.Fatalf("resource = %q, want the dialed origin %q", got, f.srv.URL)
 	}
 }
 
-// NO FORGE TOKEN IS MINTED UNBOUND. A host that is not an https origin has no
+// NO FACTORY TOKEN IS MINTED UNBOUND. A host that is not an https origin has no
 // audience to bind a token to, so discovery refuses it before anything is asked.
 func TestDiscoverRefusesAHostWithNoOrigin(t *testing.T) {
 	for _, host := range []string{"", "http://forge.internal:3000"} {
 		if _, err := Discover(t.Context(), nil, host, "https://hanzo.id"); err == nil {
-			t.Fatalf("Discover(%q) answered; a token for it would carry no forge audience", host)
+			t.Fatalf("Discover(%q) answered; a token for it would carry no Factory audience", host)
 		}
 	}
 }
@@ -312,7 +312,7 @@ func TestAnAdvertisedAudienceIsAnOrigin(t *testing.T) {
 	}
 }
 
-// A forge token is bound to the origin the forge is reached at. A forge that
+// Hanzo Factory token is bound to the origin Hanzo Factory is reached at. Hanzo Factory that
 // names any other audience, even one that answers the same question the same
 // way, is refused: the token goes to no host this process does not dial.
 func TestAnAudienceElsewhereIsRefused(t *testing.T) {

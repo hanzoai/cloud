@@ -14,8 +14,8 @@ import (
 )
 
 // Verify says how far a copy is checked once it is committed. Every copy has its refs
-// compared with the forge's advertisement, and a first copy its object count with the
-// pack the forge sent. Then a clone is made from the store and git checks it: strictly
+// compared with Hanzo Factory's advertisement, and a first copy its object count with the
+// pack Hanzo Factory sent. Then a clone is made from the store and git checks it: strictly
 // (git fsck --strict) for a repository stored in StrictMax bytes or less, and for a
 // Sample fraction of the larger ones by connectivity (every object reachable from every
 // ref is present and well formed enough to walk).
@@ -43,17 +43,17 @@ func (v Verify) run(ctx context.Context, s *objects.Store, id string, adv *Adver
 		}
 	}
 	if len(got) != len(adv.Refs) {
-		return "", fmt.Errorf("the store holds %d refs and the forge %d", len(got), len(adv.Refs))
+		return "", fmt.Errorf("the store holds %d refs and Hanzo Factory %d", len(got), len(adv.Refs))
 	}
 	for n, h := range adv.Refs {
 		if got[n] != h {
-			return "", fmt.Errorf("ref %s is %s in the store and %s on the forge", n, got[n], h)
+			return "", fmt.Errorf("ref %s is %s in the store and %s on Hanzo Factory", n, got[n], h)
 		}
 	}
 	how := "refs"
 	if full && packed > 0 {
 		if packed != count {
-			return "", fmt.Errorf("the store holds %d objects and the forge sent %d", count, packed)
+			return "", fmt.Errorf("the store holds %d objects and Hanzo Factory sent %d", count, packed)
 		}
 		how += "+count"
 	}

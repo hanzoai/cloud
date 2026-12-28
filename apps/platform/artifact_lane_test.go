@@ -12,11 +12,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// A CUSTOMER'S ARTIFACT BUILD IS HANDED NO FORGE IDENTITY, the image lane's rule
+// A CUSTOMER'S ARTIFACT BUILD IS HANDED NO FACTORY IDENTITY, the image lane's rule
 // (solveSecrets): its Job mints no token, its prepare step clones and downloads
-// anonymously, and nothing it runs or prints names a forge repository or tag. It
-// does not even need the forge to be reachable. The same request on the estate
-// lane, with the forge unbindable, is refused before a Job exists.
+// anonymously, and nothing it runs or prints names Hanzo Factory repository or tag. It
+// does not even need Hanzo Factory to be reachable. The same request on the estate
+// lane, with Hanzo Factory unbindable, is refused before a Job exists.
 func TestACustomerArtifactBuildIsHandedNoForgeIdentity(t *testing.T) {
 	forgetAudience(t)
 	was := forgeHost
@@ -30,7 +30,7 @@ func TestACustomerArtifactBuildIsHandedNoForgeIdentity(t *testing.T) {
 	k := fakeK8s()
 	name, err := k.launchArtifactBuild(context.Background(), customer, "acme", "https://github.com/hanzoai/cloud", "v1", "v1", "https://s3/x", "http://s3/x", bins, "bld_cust")
 	if err != nil {
-		t.Fatalf("a customer build needs no forge, yet was refused: %v", err)
+		t.Fatalf("a customer build needs no Factory, yet was refused: %v", err)
 	}
 	job, err := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {
@@ -49,17 +49,17 @@ func TestACustomerArtifactBuildIsHandedNoForgeIdentity(t *testing.T) {
 	}
 
 	if _, err := k.launchArtifactBuild(context.Background(), estate, "hanzo", "https://github.com/hanzoai/cloud", "v1", "v1", "https://s3/x", "http://s3/x", bins, "bld_est"); err == nil {
-		t.Fatal("an estate build was launched with no forge to bind its token to")
+		t.Fatal("an estate build was launched with no Factory to bind its token to")
 	}
 	if list, _ := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).List(context.Background(), metav1.ListOptions{}); len(list.Items) != 1 {
 		t.Fatalf("%d Jobs exist, want the customer's alone", len(list.Items))
 	}
 }
 
-// THE BUILD TOKEN GOES TO THE FORGE AND NOWHERE ELSE. git is handed it for the
+// THE BUILD TOKEN GOES TO HANZO FACTORY AND NOWHERE ELSE. git is handed it for the
 // forge's origin, where it is reached and the one audience its token is bound to;
 // the repository's own host never decides it, so a clone from github.com, or from
-// another name for the forge, presents nothing.
+// another name for Hanzo Factory, presents nothing.
 func TestTheBuildTokenGoesToTheForgeAndNowhereElse(t *testing.T) {
 	cmd := exec.Command("sh", "-c", "set -eu\n"+artifactForge+`env | grep '^GIT_CONFIG_' | sort`)
 	cmd.Env = append(os.Environ(),
@@ -76,7 +76,7 @@ func TestTheBuildTokenGoesToTheForgeAndNowhereElse(t *testing.T) {
 		got[k] = v
 	}
 	if got["GIT_CONFIG_COUNT"] != "1" || got["GIT_CONFIG_KEY_0"] != "http.https://factory.hanzo.ai/.extraheader" {
-		t.Fatalf("the token is handed to %v, want the forge's origin alone", got)
+		t.Fatalf("the token is handed to %v, want Hanzo Factory's origin alone", got)
 	}
 	if strings.Contains(string(out), "github.com") || strings.Contains(string(out), "git.hanzo.ai") {
 		t.Fatalf("the token is keyed to another host:\n%s", out)
@@ -95,6 +95,6 @@ func TestTheBuildTokenGoesToTheForgeAndNowhereElse(t *testing.T) {
 		}
 	}
 	if env["FORGE_URL"] != "https://factory.hanzo.ai" || env["FORGE_API"] != "https://factory.hanzo.ai/v1" || env["FORGE_AUDIENCE"] != "" {
-		t.Fatalf("prepare is told the forge is %v, want the origin discovery named", env)
+		t.Fatalf("prepare is told Hanzo Factory is %v, want the origin discovery named", env)
 	}
 }

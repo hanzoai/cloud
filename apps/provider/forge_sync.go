@@ -368,7 +368,7 @@ func syncGitHubPullToFactory(ctx context.Context, s *cloud.Service[state], owner
 		if err != nil {
 			return err
 		}
-		return gateWrite(ctx, tok, owner, repo, p.HeadSHA, gateError, "a fork's pull request is not run on the forge", "")
+		return gateWrite(ctx, tok, owner, repo, p.HeadSHA, gateError, "a fork's pull request is not run on Hanzo Factory", "")
 	}
 
 	if r.Mirror {
@@ -853,8 +853,7 @@ type forgeIssueWebhook struct {
 
 func forgeDeliveryKey(c *zip.Ctx, fallback string) string {
 	return cmp.Or(
-		strings.TrimSpace(c.Header("X-Forgejo-Delivery")),
-		strings.TrimSpace(c.Header("X-Gitea-Delivery")),
+		strings.TrimSpace(c.Header("X-Git-Delivery")),
 		strings.TrimSpace(c.Header("X-GitHub-Delivery")),
 		fallback,
 	)
@@ -871,7 +870,7 @@ func forgePullEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	}
 	org, err := forge.AccountOrg(owner)
 	if err != nil {
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	if ev.PullRequest.Number == 0 {
 		ev.PullRequest.Number = ev.Number
@@ -914,13 +913,13 @@ func forgeIssueEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	}
 	org, err := forge.AccountOrg(owner)
 	if err != nil {
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	syncRun(s, owner, "syncing factory issue to github", func(ctx context.Context) error {
 		return syncFactoryIssueToGitHub(ctx, s, owner, ev.Repository.Name, ev)
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Issue.User.name())
-	notifySyncEvents(s, org, "forge issues collab sync", cloud.SyncEvent{
+	notifySyncEvents(s, org, "Factory issues collab sync", cloud.SyncEvent{
 		Kind: "collab", Provider: "forge", Org: org,
 		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
 		Repo:    ev.Repository.Name, Actor: actor,
@@ -963,13 +962,13 @@ func forgeCommentEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	}
 	org, err := forge.AccountOrg(owner)
 	if err != nil {
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	syncRun(s, owner, "syncing factory comment to github", func(ctx context.Context) error {
 		return syncFactoryCommentToGitHub(ctx, s, owner, ev.Repository.Name, ev)
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Comment.User.name())
-	notifySyncEvents(s, org, "forge comment collab sync", cloud.SyncEvent{
+	notifySyncEvents(s, org, "Factory comment collab sync", cloud.SyncEvent{
 		Kind: "collab", Provider: "forge", Org: org,
 		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
 		Repo:    ev.Repository.Name, Actor: actor,

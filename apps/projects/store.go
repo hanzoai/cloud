@@ -449,7 +449,7 @@ CREATE INDEX IF NOT EXISTS ix_releases_org_slug_created ON releases(org, slug, c
 	if _, err := tx.ExecContext(ctx, starsDDL); err != nil {
 		return err
 	}
-	// The record of the forge namespace the platform made for each org
+	// The record of Hanzo Factory namespace the platform made for each org
 	// (workspace.go), in its own table for the reason stars are: it is per-org,
 	// not per-project.
 	if _, err := tx.ExecContext(ctx, workspacesDDL); err != nil {

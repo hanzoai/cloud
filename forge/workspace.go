@@ -1,10 +1,10 @@
 package forge
 
-// workspace.go is where an org's code lives on the forge when the org is not
+// workspace.go is where an org's code lives on Hanzo Factory when the org is not
 // one of the estate's own.
 //
 // [Owner] answers for the estate, from a CLOSED table, and it stays closed: an
-// IAM org's name is never a forge coordinate. Every other org gets a namespace
+// IAM org's name is never a Factory coordinate. Every other org gets a namespace
 // the PLATFORM makes for it on first need, and the only link between the two is
 // a record the platform writes down once it has made one ([Book]). So the org
 // still never selects a namespace by being spelled a certain way; the record,
@@ -43,13 +43,13 @@ import (
 	"time"
 )
 
-// Workspace is where an org keeps its code on the forge.
+// Workspace is where an org keeps its code on Hanzo Factory.
 type Workspace struct {
-	// Owner is the forge namespace. Empty is an org with none yet.
+	// Owner is Hanzo Factory namespace. Empty is an org with none yet.
 	Owner string
 	// Made says the platform made this namespace for the org: the machine makes
 	// and reads there, people act through their seats, and the org's own record
-	// is the access check. False is the estate, where the forge's ACL applied to
+	// is the access check. False is the estate, where Hanzo Factory's ACL applied to
 	// the person (Sudo) decides, exactly as it always has.
 	Made bool
 }
@@ -72,10 +72,10 @@ const makeTries = 20
 // strays is how many random names follow the numbered ones ([stray]). A
 // squatter can take `acme` through `acme-20` in advance; it cannot take names
 // nobody has drawn yet, so an org whose numbered names are all gone still gets a
-// workspace, and a forge answering every name as taken still ends the search.
+// workspace, and a Factory answering every name as taken still ends the search.
 const strays = 5
 
-// nameMax is the forge's own bound on a user or org name.
+// nameMax is Hanzo Factory's own bound on a user or org name.
 const nameMax = 40
 
 // provisionBudget bounds one making, whoever asked for it and however long they
@@ -135,8 +135,8 @@ func Answered(owner string, made bool) (Workspace, error) {
 	return Workspace{Owner: owner, Made: true}, nil
 }
 
-// plain reports whether name is a forge namespace name: led by a letter or a
-// digit, then letters, digits, '.', '_' and '-', no longer than the forge allows.
+// plain reports whether name is Hanzo Factory namespace name: led by a letter or a
+// digit, then letters, digits, '.', '_' and '-', no longer than Hanzo Factory allows.
 func plain(name string) bool {
 	if name == "" || len(name) > nameMax {
 		return false
@@ -154,7 +154,7 @@ func plain(name string) bool {
 // Provision is [Find] that makes the workspace when org has none: a new private
 // namespace, created by the machine under the first free name — the org's own,
 // then `-2`, `-3`, … and past those a few random ones ([stray]) — and recorded
-// only once the forge has said it made it.
+// only once Hanzo Factory has said it made it.
 //
 // It is serialized per org within the process, so two first runs at once make
 // one namespace: the second waits and reads the first's record. A second
@@ -172,7 +172,7 @@ func Provision(ctx context.Context, c *Client, book Book, org string) (Workspace
 	mu.Lock()
 	defer mu.Unlock()
 	// The making is the platform's and outlives the caller's patience. A create
-	// cut short after the forge made the name, and before the book held it, would
+	// cut short after Hanzo Factory made the name, and before the book held it, would
 	// leave a namespace no record reaches and push the org's name one number on,
 	// until no name is left to try. So a caller that stops
 	// waiting stops waiting, and the create and its record still land, for the
@@ -245,7 +245,7 @@ func Reserved(name string) bool {
 	return kept[n]
 }
 
-// kept is every name the estate goes by outside this forge's two tables: its
+// kept is every name the estate goes by outside Hanzo Factory's two tables: its
 // GitHub orgs and its brands'. None is a namespace here today, and each is one
 // the estate may open here, or one a person reading a clone address would take
 // for the estate's — so a customer org spelled like one is numbered past it
@@ -275,7 +275,7 @@ var kept = map[string]bool{
 // folds to nothing.
 //
 // The folding is lowercase letters and digits with single hyphens between them,
-// which is inside what the forge accepts for a name and passes [validSegment].
+// which is inside what Hanzo Factory accepts for a name and passes [validSegment].
 func candidate(org string, n int) string {
 	var b strings.Builder
 	dash := false
@@ -304,7 +304,7 @@ func candidate(org string, n int) string {
 }
 
 // stray is a namespace name for org that nobody could have taken in advance:
-// the org's folded name and eight random base-36 characters, cut to the forge's
+// the org's folded name and eight random base-36 characters, cut to Hanzo Factory's
 // bound. "" when the org folds to nothing.
 func stray(org string) (string, error) {
 	base := candidate(org, 1)

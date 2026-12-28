@@ -50,7 +50,7 @@ type httpResult struct {
 
 // req issues one request. org != "" sets the gateway identity headers exactly as
 // SanitizeIdentity would for that org's admin (X-Org-Id, a validated X-User-Id,
-// X-User-IsOrgAdmin); org == "" sends NO identity — the anonymous-forge path the
+// X-User-IsOrgAdmin); org == "" sends NO identity — the anonymous-Factory path the
 // 403 tests need. A test acting as a plain member sets its headers through reqRaw.
 func req(t *testing.T, app *zip.App, method, path, org string, body any) httpResult {
 	t.Helper()

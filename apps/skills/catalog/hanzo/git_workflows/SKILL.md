@@ -21,7 +21,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `ref` | query | no | string | Ref is the branch to read them at; empty means the default. |
-| `repo` | query | no | string | Repo is the repository whose workflows to read: owner/name on the forge, such as hanzo-inc/cloud, or a bare name this app holds. |
+| `repo` | query | no | string | Repo is the repository whose workflows to read: owner/name on Hanzo Factory, such as hanzo-inc/cloud, or a bare name this app holds. |
 
 ## Response
 

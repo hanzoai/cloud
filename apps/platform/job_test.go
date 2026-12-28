@@ -134,7 +134,7 @@ func runnerQuota(hard map[string]any) *unstructured.Unstructured {
 	}}
 }
 
-// ciOnly is q scoped to the forge and GitHub priorities alone, so a deploy
+// ciOnly is q scoped to Hanzo Factory and GitHub priorities alone, so a deploy
 // runner is counted against it without being covered by it.
 func ciOnly(q *unstructured.Unstructured) *unstructured.Unstructured {
 	exprs, _, _ := unstructured.NestedSlice(q.Object, "spec", "scopeSelector", "matchExpressions")
@@ -308,7 +308,7 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 	})
 }
 
-// A forge job becomes one Job in this namespace: the runner image, the guest
+// Hanzo Factory job becomes one Job in this namespace: the runner image, the guest
 // runtime, the Factory's URL, and the labels the job asked for as host-executor
 // labels. The runner holds no registration: it authenticates to the Factory as its
 // org's IAM credential, through its broker.
@@ -343,7 +343,7 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 			env[m["name"].(string)] = v
 		}
 		if m["name"] == "RUNNER_REGISTRATION_TOKEN" || m["name"] == "GIT_RUNNER_TOKEN" {
-			t.Fatal("a forge runner carries no registration token: it holds its org's credential through its broker")
+			t.Fatal("Hanzo Factory runner carries no registration token: it holds its org's credential through its broker")
 		}
 	}
 	if env["RUNNER_INSTANCE_URL"] != "https://git.hanzo.ai" {
@@ -353,10 +353,10 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		t.Fatalf("labels %q", env["RUNNER_LABELS"])
 	}
 	if env["RUNNER_OWNER"] != "hanzoai" {
-		t.Fatalf("a forge runner is registered for the owner of the repository, got %q", env["RUNNER_OWNER"])
+		t.Fatalf("Hanzo Factory runner is registered for the owner of the repository, got %q", env["RUNNER_OWNER"])
 	}
 	if env["RUNNER_NAME"] == "" || env["GIT_RUNNER_NAME"] != "" || env["GIT_INSTANCE_URL"] != "" || env["GIT_RUNNER_LABELS"] != "" {
-		t.Fatalf("a unified forge runner uses canonical RUNNER_* env vars only: %v", env)
+		t.Fatalf("a unified Factory runner uses canonical RUNNER_* env vars only: %v", env)
 	}
 	raw, _ := json.Marshal(job.Object)
 	if strings.Contains(string(raw), "hanzo-runner-credential") {
@@ -371,7 +371,7 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		}
 	}
 	if env["RUNNER_JITCONFIG"] != "" {
-		t.Fatalf("a forge runner carries no JIT configuration")
+		t.Fatalf("Hanzo Factory runner carries no JIT configuration")
 	}
 	if env["GIT_TERMINAL_PROMPT"] != "0" {
 		t.Fatalf("GIT_TERMINAL_PROMPT %q, want 0", env["GIT_TERMINAL_PROMPT"])
@@ -861,7 +861,7 @@ func TestAnAcceleratorJobPrefersItsNode(t *testing.T) {
 }
 
 // A job has one limit, three hours, held in three places: the runner
-// (act_runner's default), the forge ([actions] ENDLESS_TASK_TIMEOUT in
+// (act_runner's default), Hanzo Factory ([actions] ENDLESS_TASK_TIMEOUT in
 // universe's hanzo-git values) and the pod's deadline.
 func TestARunnerPodLivesAsLongAsAJobMay(t *testing.T) {
 	s := jobService(t)
@@ -877,12 +877,12 @@ func TestARunnerPodLivesAsLongAsAJobMay(t *testing.T) {
 		t.Fatalf("job not created: %v", err)
 	}
 	if d := job.Object["spec"].(map[string]any)["activeDeadlineSeconds"]; d != int64(3*60*60) {
-		t.Fatalf("activeDeadlineSeconds %v, want 10800: the runner and the forge end a job at three hours", d)
+		t.Fatalf("activeDeadlineSeconds %v, want 10800: the runner and Hanzo Factory end a job at three hours", d)
 	}
 }
 
 // The autoscaler does not take a runner's node from under it: a runner evicted
-// mid-job strands its task on the forge for three hours.
+// mid-job strands its task on Hanzo Factory for three hours.
 func TestTheAutoscalerLeavesARunnerItsNode(t *testing.T) {
 	s := jobService(t)
 	for _, ev := range []cloud.JobEvent{
@@ -1007,14 +1007,14 @@ func TestLaunchRefusesOverTheQuota(t *testing.T) {
 	}
 }
 
-// While GitHub has a runner waiting, the forge holds at most half the quota —
+// While GitHub has a runner waiting, Hanzo Factory holds at most half the quota —
 // one half across every architecture and accelerator — and GitHub may take the
 // rest.
 //
-// A refused forge job stays in the forge's queue and starts on a later tick. A
+// A refused Factory job stays in Hanzo Factory's queue and starts on a later tick. A
 // refused GitHub job is delivered again only a few times and only while there is
-// room, and GitHub fails it after a day. cloud's own train keeps forge jobs
-// queued most of the day, so a forge drained first held every slot and no GitHub
+// room, and GitHub fails it after a day. cloud's own train keeps Factory jobs
+// queued most of the day, so a Factory drained first held every slot and no GitHub
 // workflow ran at all. Halves held per architecture add up to the whole quota.
 func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
 	s := liveService(t)
@@ -1024,21 +1024,21 @@ func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
 	for i, labels := range [][]string{{"linux-amd64"}, {"linux-arm64"}, {"ubuntu-latest"}} {
 		forge.ID, forge.Labels = int64(100+i), labels
 		if _, err := launch(s, ctx, forge); err != nil {
-			t.Fatalf("forge runner %d of its 3 (%v) refused early: %v", i+1, labels, err)
+			t.Fatalf("Factory runner %d of its 3 (%v) refused early: %v", i+1, labels, err)
 		}
 	}
 	for i, labels := range [][]string{{"linux-arm64"}, {"linux-amd64"}, {"cuda-linux-amd64"}} {
 		forge.ID, forge.Labels = int64(200+i), labels
-		if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "the forge would hold more than half of quota hanzo-ci-quota pods") {
-			t.Fatalf("a fourth forge runner (%v) past half of 6 pods must be refused, got %v", labels, err)
+		if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "Hanzo Factory would hold more than half of quota hanzo-ci-quota pods") {
+			t.Fatalf("a fourth Factory runner (%v) past half of 6 pods must be refused, got %v", labels, err)
 		}
 	}
-	// Another org's: hanzo's three forge runners leave it room for one more.
+	// Another org's: hanzo's three Factory runners leave it room for one more.
 	gh := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"ubuntu-latest"}}
 	for i := range 3 {
 		gh.ID = int64(300 + i)
 		if _, err := launch(s, ctx, gh); err != nil {
-			t.Fatalf("github runner %d of the 3 the forge left refused: %v", i+1, err)
+			t.Fatalf("github runner %d of the 3 Hanzo Factory left refused: %v", i+1, err)
 		}
 	}
 	gh.ID = 399
@@ -1233,7 +1233,7 @@ func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 	}
 }
 
-// The forge's half is checked with the runner it would add: two heavy forge
+// Hanzo Factory's half is checked with the runner it would add: two heavy forge
 // runners once took 23.9 of the quota's 24 cores while holding two of its six
 // pods, and GitHub, waiting, got none.
 func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
@@ -1252,24 +1252,24 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 	}
 	forge := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/a", ID: 20, Labels: []string{"linux-arm64"}, URL: "https://git.hanzo.ai", Token: "t"}
 	if _, err := launch(s, ctx, forge); err != nil {
-		t.Fatalf("the first forge runner: %v", err)
+		t.Fatalf("the first Factory runner: %v", err)
 	}
 	forge.Repo, forge.ID, forge.Labels = "hanzo-inc/b", 21, []string{"linux-amd64"}
-	if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "the forge would hold more than half of quota hanzo-ci-quota requests.cpu") {
-		t.Fatalf("a forge runner taking the forge past half the quota's cores: %v, want the forge half's refusal", err)
+	if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "Hanzo Factory would hold more than half of quota hanzo-ci-quota requests.cpu") {
+		t.Fatalf("Hanzo Factory runner taking Hanzo Factory past half the quota's cores: %v, want Hanzo Factory half's refusal", err)
 	}
 	for i, l := range []string{"linux-amd64", "linux-arm64"} {
 		if _, err := launch(s, ctx, cloud.JobEvent{Org: "acme", Provider: "github", Repo: "acme/web", ID: int64(30 + i), Labels: []string{l}, Token: "jit"}); err != nil {
-			t.Fatalf("github %s beside the forge's half: %v", l, err)
+			t.Fatalf("github %s beside Hanzo Factory's half: %v", l, err)
 		}
 	}
 }
 
-// The forge's half binds only while another provider contends for the quota.
+// Hanzo Factory's half binds only while another provider contends for the quota.
 // On the measured LAN with hanzo-ci-quota as universe declares it (5 pods, 16
 // cores and 44Gi of requests, 18 cores and 66Gi of limits), a heavy runner
 // asks 8Gi and up to 6 cores: 14Gi of requests and 7 cores of limits with the
-// microVM's overhead. The forge alone runs two of them, one per architecture,
+// microVM's overhead. Hanzo Factory alone runs two of them, one per architecture,
 // past half of both figures, and the quota itself refuses a third (21 of 18
 // cores of limits).
 // While a GitHub job waits for room, or a GitHub runner holds the quota, the
@@ -1280,14 +1280,14 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 		name   string
 		quota  map[string]any // what differs from the declared quota
 		github string         // "waits": a GitHub job waits for room; "holds": a GitHub runner holds the quota
-		want   string         // the forge's second runner's refusal, "" for none
+		want   string         // Hanzo Factory's second runner's refusal, "" for none
 	}{
-		{name: "the forge alone takes the quota"},
-		{name: "a waiting GitHub job holds the forge to half the requests", github: "waits",
-			want: "the forge would hold more than half of quota hanzo-ci-quota requests.memory"},
-		{name: "a GitHub runner holds the forge to half the limits", github: "holds",
+		{name: "Hanzo Factory alone takes the quota"},
+		{name: "a waiting GitHub job holds Hanzo Factory to half the requests", github: "waits",
+			want: "Hanzo Factory would hold more than half of quota hanzo-ci-quota requests.memory"},
+		{name: "a GitHub runner holds Hanzo Factory to half the limits", github: "holds",
 			quota: map[string]any{"requests.memory": "192Gi", "limits.cpu": "26"},
-			want:  "the forge would hold more than half of quota hanzo-ci-quota limits.cpu"},
+			want:  "Hanzo Factory would hold more than half of quota hanzo-ci-quota limits.cpu"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
@@ -1317,22 +1317,22 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 			ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg"}
 			ev.ID, ev.Labels = 1, []string{"heavy-linux-amd64"}
 			if _, err := launch(s, ctx, ev); err != nil {
-				t.Fatalf("the forge's first runner: %v", err)
+				t.Fatalf("Hanzo Factory's first runner: %v", err)
 			}
 			ev.ID, ev.Labels = 2, []string{"heavy-linux-arm64"}
 			_, err := launch(s, ctx, ev)
 			if c.want != "" {
 				if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), c.want) {
-					t.Fatalf("the forge's second runner: %v, want %q", err, c.want)
+					t.Fatalf("Hanzo Factory's second runner: %v, want %q", err, c.want)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("the forge's second runner, alone on the quota: %v", err)
+				t.Fatalf("Hanzo Factory's second runner, alone on the quota: %v", err)
 			}
 			ev.ID = 3
 			if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "no quota left for limits.cpu") || strings.Contains(err.Error(), "half") {
-				t.Fatalf("the forge's third runner: %v, want the quota's own refusal for limits.cpu", err)
+				t.Fatalf("Hanzo Factory's third runner: %v, want the quota's own refusal for limits.cpu", err)
 			}
 		})
 	}
@@ -1826,14 +1826,14 @@ func TestARunnerStartsOnlyForAPairTheForgeHolds(t *testing.T) {
 		t.Fatalf("a refused job made Jobs (%d, was %d) or read a credential (%d)", jobs(), made, reads)
 	}
 
-	// disabling forge runners via live platform settings refuses every forge job
+	// disabling Factory runners via live platform settings refuses every Factory job
 	seedPlatformSettings(t, s.State.store, PlatformSettings{
 		RunnerNamespace:     "hanzo",
 		DisableForgeRunners: true,
 	})
 	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 500, Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai"}
 	if _, err := launch(s, ctx, ev); !errors.Is(err, cloud.ErrRunnerRefused) {
-		t.Fatalf("with forge runners disabled a runner started: %v", err)
+		t.Fatalf("with Factory runners disabled a runner started: %v", err)
 	}
 
 	// the reason is logged once for a pair, and the plane answers it 422 so a receiver can tell it from a full cluster

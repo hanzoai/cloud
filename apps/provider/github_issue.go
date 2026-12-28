@@ -6,7 +6,7 @@ package provider
 // The App writes, because it is the only GitHub identity this process holds —
 // so GitHub shows hanzo-platform[bot] as the author, and the audit trail here is
 // where the PERSON behind each write is kept. Who may write is decided before
-// the call arrives (the forge's ACL on a mirror, the caller's GitHub view on a
+// the call arrives (Hanzo Factory's ACL on a mirror, the caller's GitHub view on a
 // repository no mirror stands for); the org decides which installations there
 // are to write through, and it is the caller's, never an argument.
 

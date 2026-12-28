@@ -199,8 +199,8 @@
     "/v1/git": {
       "get": {
         "operationId": "get_git",
-        "summary": "Returns the repositories on the forge (git.hanzo.ai) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first.",
-        "description": "Returns the repositories on the forge (git.hanzo.ai) the caller can\nread, in every forge namespace their org owns or in the one named, most\nrecently updated first.\n\nEach is named owner/name, the coordinate `repos get`, `runs`, `workflows` and\nthe browse reads take. The read is the caller's own forge login, so a private\nrepository they are not given on the forge is not listed. The repositories\nthis app holds are `repos list`.",
+        "summary": "Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first.",
+        "description": "Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can\nread, in every Factory namespace their org owns or in the one named, most\nrecently updated first.\n\nEach is named owner/name, the coordinate `repos get`, `runs`, `workflows` and\nthe browse reads take. The read is the caller's own Factory login, so a private\nrepository they are not given on Hanzo Factory is not listed. The repositories\nthis app holds are `repos list`.",
         "tags": [
           "git"
         ],
@@ -209,7 +209,7 @@
             "name": "owner",
             "in": "query",
             "required": false,
-            "description": "Owner lists one forge namespace of the caller's org, such as hanzo-inc.\nEmpty lists every namespace the org owns.",
+            "description": "Owner lists one Factory namespace of the caller's org, such as hanzo-inc.\nEmpty lists every namespace the org owns.",
             "schema": {
               "type": "string"
             },
@@ -704,7 +704,7 @@
       "delete": {
         "operationId": "delete_git_repos_by_name",
         "summary": "Removes a repo's metadata and purges its storage.",
-        "description": "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on the forge, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it.",
+        "description": "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on Hanzo Factory, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it.",
         "tags": [
           "git"
         ],
@@ -741,7 +741,7 @@
       "get": {
         "operationId": "get_git_repos_by_name",
         "summary": "Returns one repo with its live ref state: every branch name and the resolved HEAD commit.",
-        "description": "Returns one repo with its live ref state: every branch name and the\nresolved HEAD commit. Both are read from the object store on each call, so an\nempty repo reports no branches and an empty head rather than failing. A repo\noutside the caller's scope is not found.\n\nA name with an owner, hanzo-inc/cloud, is the repository on the forge\n(git.hanzo.ai), its one home, read there as the caller in a forge namespace\ntheir org owns; the tree and blob reads take the same coordinate.",
+        "description": "Returns one repo with its live ref state: every branch name and the\nresolved HEAD commit. Both are read from the object store on each call, so an\nempty repo reports no branches and an empty head rather than failing. A repo\noutside the caller's scope is not found.\n\nA name with an owner, hanzo-inc/cloud, is the repository on Hanzo Factory\n(git.hanzo.ai), its one home, read there as the caller in Hanzo Factory namespace\ntheir org owns; the tree and blob reads take the same coordinate.",
         "tags": [
           "git"
         ],
@@ -845,7 +845,7 @@
       "get": {
         "operationId": "get_git_repos_by_name_blob",
         "summary": "Returns one file's bytes at one revision.",
-        "description": "Returns one file's bytes at one revision. Text comes back verbatim,\nbinary comes back base64, and a file past the 1 MiB view cap comes back marked\ntruncated with NO content — the client is expected to clone instead. A\nrepository in the organization's own code workspace on the forge is read from\nthere.",
+        "description": "Returns one file's bytes at one revision. Text comes back verbatim,\nbinary comes back base64, and a file past the 1 MiB view cap comes back marked\ntruncated with NO content — the client is expected to clone instead. A\nrepository in the organization's own code workspace on Hanzo Factory is read from\nthere.",
         "tags": [
           "git"
         ],
@@ -1250,8 +1250,8 @@
     "/v1/git/repos/{name}/home": {
       "post": {
         "operationId": "post_git_repos_by_name_home",
-        "summary": "Moves a repository whose history is HERE to the forge (git.hanzo.ai), the one home of a repository no other host holds, and links it there: the repository is made in the org's own namespace on the forge, every branch and tag is pushed to it, the forge's refs are read back and must equal these, and only then does the row name the forge as its link, so this copy becomes the cache it can be fetched back into.",
-        "description": "Moves a repository whose history is HERE to the forge (git.hanzo.ai),\nthe one home of a repository no other host holds, and links it there: the\nrepository is made in the org's own namespace on the forge, every branch and\ntag is pushed to it, the forge's refs are read back and must equal these, and\nonly then does the row name the forge as its link, so this copy becomes the\ncache it can be fetched back into. A forge repository of that name that\nalready exists is refused, never overwritten. Org admins only.",
+        "summary": "Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai), the one home of a repository no other host holds, and links it there: the repository is made in the org's own namespace on Hanzo Factory, every branch and tag is pushed to it, Hanzo Factory's refs are read back and must equal these, and only then does the row name Hanzo Factory as its link, so this copy becomes the cache it can be fetched back into.",
+        "description": "Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),\nthe one home of a repository no other host holds, and links it there: the\nrepository is made in the org's own namespace on Hanzo Factory, every branch and\ntag is pushed to it, Hanzo Factory's refs are read back and must equal these, and\nonly then does the row name Hanzo Factory as its link, so this copy becomes the\ncache it can be fetched back into. Hanzo Factory repository of that name that\nalready exists is refused, never overwritten. Org admins only.",
         "tags": [
           "git"
         ],
@@ -2158,7 +2158,7 @@
       "get": {
         "operationId": "get_git_repos_by_name_tree",
         "summary": "Lists the immediate children of one directory at one revision, directories before files.",
-        "description": "Lists the immediate children of one directory at one revision,\ndirectories before files. It does not recurse — walk down a level at a time.\nA repository in the organization's own code workspace on the forge is listed\nfrom there.",
+        "description": "Lists the immediate children of one directory at one revision,\ndirectories before files. It does not recurse — walk down a level at a time.\nA repository in the organization's own code workspace on Hanzo Factory is listed\nfrom there.",
         "tags": [
           "git"
         ],
@@ -2235,7 +2235,7 @@
       "get": {
         "operationId": "get_git_runners",
         "summary": "Returns the runners that can run the caller's work, each with when it was last heard from, and the health of every pool.",
-        "description": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst the forge's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups the forge's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nThe forge's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories the forge\nlets them read — with how many runners carry each and when one was last heard.",
+        "description": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
         "tags": [
           "git"
         ],
@@ -2269,7 +2269,7 @@
       "get": {
         "operationId": "get_git_runs",
         "summary": "Returns this org's runs, newest first.",
-        "description": "Returns this org's runs, newest first.\n\nA repository named owner/name is on the forge, and its runs are the forge's:\nthe newest, or, when a ref is named, every run on the commit it resolves to,\neach with its jobs and steps and the ref's verdict in State.",
+        "description": "Returns this org's runs, newest first.\n\nA repository named owner/name is on Hanzo Factory, and its runs are Hanzo Factory's:\nthe newest, or, when a ref is named, every run on the commit it resolves to,\neach with its jobs and steps and the ref's verdict in State.",
         "tags": [
           "git"
         ],
@@ -2278,7 +2278,7 @@
             "name": "repo",
             "in": "query",
             "required": false,
-            "description": "Repo restricts the listing to one repository. owner/name, such as\nhanzo-inc/cloud, is a repository on the forge, and its runs are the forge's;\na bare name is one this app holds. Empty lists the whole org's runs here.",
+            "description": "Repo restricts the listing to one repository. owner/name, such as\nhanzo-inc/cloud, is a repository on Hanzo Factory, and its runs are Hanzo Factory's;\na bare name is one this app holds. Empty lists the whole org's runs here.",
             "schema": {
               "type": "string"
             },
@@ -2288,7 +2288,7 @@
             "name": "ref",
             "in": "query",
             "required": false,
-            "description": "Ref keeps one branch, tag or commit. On the forge it is resolved to its\ncommit and every run on that commit is answered with its jobs, and State\nsays whether the ref is green; here it keeps the runs of that branch.",
+            "description": "Ref keeps one branch, tag or commit. On Hanzo Factory it is resolved to its\ncommit and every run on that commit is answered with its jobs, and State\nsays whether the ref is green; here it keeps the runs of that branch.",
             "schema": {
               "type": "string"
             },
@@ -2381,7 +2381,7 @@
       "get": {
         "operationId": "get_git_runs_by_id",
         "summary": "Returns one run with its jobs and their steps.",
-        "description": "Returns one run with its jobs and their steps.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
+        "description": "Returns one run with its jobs and their steps.\n\nA run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the\nrepository, owner/name; one this app scheduled by its id alone.",
         "tags": [
           "git"
         ],
@@ -2400,7 +2400,7 @@
             "name": "repo",
             "in": "query",
             "required": false,
-            "description": "Repo is the forge repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
+            "description": "Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
             "schema": {
               "type": "string"
             },
@@ -2436,8 +2436,8 @@
     "/v1/git/runs/{id}/cancel": {
       "post": {
         "operationId": "post_git_runs_by_id_cancel",
-        "summary": "Stops a run of a forge repository that has not finished.",
-        "description": "Stops a run of a forge repository that has not finished.\n\nThe forge's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409.",
+        "summary": "Stops a run of Hanzo Factory repository that has not finished.",
+        "description": "Stops a run of Hanzo Factory repository that has not finished.\n\nHanzo Factory's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409.",
         "tags": [
           "git"
         ],
@@ -2497,7 +2497,7 @@
       "get": {
         "operationId": "get_git_runs_by_id_logs",
         "summary": "Returns what a run's jobs wrote: one job's log, named by its id or its name, or by default the log of every job that failed, with the lines in each that say what failed picked out.",
-        "description": "Returns what a run's jobs wrote: one job's log, named by its id\nor its name, or by default the log of every job that failed, with the lines\nin each that say what failed picked out.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
+        "description": "Returns what a run's jobs wrote: one job's log, named by its id\nor its name, or by default the log of every job that failed, with the lines\nin each that say what failed picked out.\n\nA run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the\nrepository, owner/name; one this app scheduled by its id alone.",
         "tags": [
           "git"
         ],
@@ -2506,7 +2506,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the run, from the :id path segment: its id on the forge for a forge\nrepository, or the id this app gave it.",
+            "description": "ID is the run, from the :id path segment: its id on Hanzo Factory for Hanzo Factory\nrepository, or the id this app gave it.",
             "schema": {
               "type": "string"
             },
@@ -2516,7 +2516,7 @@
             "name": "repo",
             "in": "query",
             "required": false,
-            "description": "Repo is the forge repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
+            "description": "Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
             "schema": {
               "type": "string"
             },
@@ -2562,8 +2562,8 @@
     "/v1/git/runs/{id}/rerun": {
       "post": {
         "operationId": "post_git_runs_by_id_rerun",
-        "summary": "Starts a finished run of a forge repository again.",
-        "description": "Starts a finished run of a forge repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409.",
+        "summary": "Starts a finished run of Hanzo Factory repository again.",
+        "description": "Starts a finished run of Hanzo Factory repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409.",
         "tags": [
           "git"
         ],
@@ -2672,7 +2672,7 @@
       "post": {
         "operationId": "post_git_webhook",
         "summary": "Retired — push-to-deploy has no inbound webhook",
-        "description": "GONE (410). Push-to-deploy is not triggered by an inbound webhook. A push into this host's own git server fires the builder in-process, and a repository whose canonical home is GitHub is delivered by the Hanzo Platform GitHub App to POST /v1/provider/github/webhook. The forge does not report a push over HTTP.\n\nEvery delivery answers 410 whatever it carries — this endpoint reads no body and authenticates nothing.\n\n410 rather than 404, because the address was real and its meaning moved, which is the distinction 410 carries. A 404 from this estate is ambiguous: Hanzo Git serves /v1, so /api/v1 404s too and reads as \"the API is switched off\". A retired endpoint says it is retired and names its replacement, so the answer carries its own fix.",
+        "description": "GONE (410). Push-to-deploy is not triggered by an inbound webhook. A push into this host's own git server fires the builder in-process, and a repository whose canonical home is GitHub is delivered by the Hanzo Platform GitHub App to POST /v1/provider/github/webhook. Hanzo Factory does not report a push over HTTP.\n\nEvery delivery answers 410 whatever it carries — this endpoint reads no body and authenticates nothing.\n\n410 rather than 404, because the address was real and its meaning moved, which is the distinction 410 carries. A 404 from this estate is ambiguous: Hanzo Git serves /v1, so /api/v1 404s too and reads as \"the API is switched off\". A retired endpoint says it is retired and names its replacement, so the answer carries its own fix.",
         "tags": [
           "git"
         ],
@@ -2683,7 +2683,7 @@
       "get": {
         "operationId": "get_git_workflows",
         "summary": "Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\".",
-        "description": "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from the forge, at the commit the ref\nresolves to, in the same two directories the forge reads (.hanzo/workflows,\nthen .github/workflows).",
+        "description": "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from Hanzo Factory, at the commit the ref\nresolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,\nthen .github/workflows).",
         "tags": [
           "git"
         ],
@@ -2692,7 +2692,7 @@
             "name": "repo",
             "in": "query",
             "required": false,
-            "description": "Repo is the repository whose workflows to read: owner/name on the forge,\nsuch as hanzo-inc/cloud, or a bare name this app holds.",
+            "description": "Repo is the repository whose workflows to read: owner/name on Hanzo Factory,\nsuch as hanzo-inc/cloud, or a bare name this app holds.",
             "schema": {
               "type": "string"
             },
@@ -2738,8 +2738,8 @@
     "/v1/git/workspace": {
       "post": {
         "operationId": "post_git_workspace",
-        "summary": "Sets the org's code workspace up for the caller and answers it: the namespace, made when the org has none, and the caller's forge account and seat there.",
-        "description": "Sets the org's code workspace up for the caller and answers it:\nthe namespace, made when the org has none, and the caller's forge account and\nseat there. Idempotent. The estate's namespace is answered from the closed\ntable and nobody is enrolled in it. A seat is a person's: an API key or an\napplication is refused, and a SuperAdmin acting in another org reads the\nworkspace as it is and makes nothing.",
+        "summary": "Sets the org's code workspace up for the caller and answers it: the namespace, made when the org has none, and the caller's Factory account and seat there.",
+        "description": "Sets the org's code workspace up for the caller and answers it:\nthe namespace, made when the org has none, and the caller's Factory account and\nseat there. Idempotent. The estate's namespace is answered from the closed\ntable and nobody is enrolled in it. A seat is a person's: an API key or an\napplication is refused, and a SuperAdmin acting in another org reads the\nworkspace as it is and makes nothing.",
         "tags": [
           "git"
         ],
@@ -3038,7 +3038,7 @@
             "type": "string"
           },
           "url": {
-            "description": "URL is the commit on the forge.",
+            "description": "URL is the commit on Hanzo Factory.",
             "type": "string"
           }
         },
@@ -3165,7 +3165,7 @@
             "type": "integer"
           },
           "repos": {
-            "description": "Repos is how many repositories the scope holds on the forge.",
+            "description": "Repos is how many repositories the scope holds on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           }
@@ -3200,11 +3200,11 @@
             "type": "integer"
           },
           "forge": {
-            "description": "Forge is the org's page on the forge.",
+            "description": "Forge is the org's page on Hanzo Factory.",
             "type": "string"
           },
           "github": {
-            "description": "GitHub is the org's page on GitHub; empty for a namespace only the forge has.",
+            "description": "GitHub is the org's page on GitHub; empty for a namespace only Hanzo Factory has.",
             "type": "string"
           },
           "group": {
@@ -3242,7 +3242,7 @@
             "type": "array"
           },
           "name": {
-            "description": "Name is the org, as GitHub and the forge both spell it.",
+            "description": "Name is the org, as GitHub and Hanzo Factory both spell it.",
             "type": "string"
           },
           "ours": {
@@ -3274,7 +3274,7 @@
             "type": "integer"
           },
           "repos": {
-            "description": "Repos is how many repositories the scope holds on the forge.",
+            "description": "Repos is how many repositories the scope holds on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           }
@@ -3292,7 +3292,7 @@
             "type": "object"
           },
           "complete": {
-            "description": "Complete is false while a repository the forge lists has never been read.",
+            "description": "Complete is false while a repository Hanzo Factory lists has never been read.",
             "type": "boolean"
           },
           "daily": {
@@ -3414,7 +3414,7 @@
             "type": "string"
           },
           "forge": {
-            "description": "Forge is its page on the forge.",
+            "description": "Forge is its page on Hanzo Factory.",
             "type": "string"
           },
           "fork": {
@@ -3439,7 +3439,7 @@
             "type": "integer"
           },
           "mirror": {
-            "description": "Mirror is whether the forge pulls it from github.com.",
+            "description": "Mirror is whether Hanzo Factory pulls it from github.com.",
             "type": "boolean"
           },
           "months": {
@@ -3464,7 +3464,7 @@
             "type": "string"
           },
           "stars": {
-            "description": "Stars is its stars on the forge.",
+            "description": "Stars is its stars on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           }
@@ -3534,7 +3534,7 @@
             "type": "array"
           },
           "orgs": {
-            "description": "Orgs is how many orgs the estate holds on the forge.",
+            "description": "Orgs is how many orgs the estate holds on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           },
@@ -3572,7 +3572,7 @@
             "type": "integer"
           },
           "repos": {
-            "description": "Repos is how many repositories the scope holds on the forge.",
+            "description": "Repos is how many repositories the scope holds on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           }
@@ -3856,7 +3856,7 @@
             "type": "array"
           },
           "pool": {
-            "description": "Pool is where the job would run. Here it is the declared pool carrying\nevery one of those labels, or empty when no pool does — which is the answer\nto \"why is nothing running\". On the forge it is the label set, sorted and\njoined by \"+\", that the platform starts a runner for when the job queues,\nand empty when no node in the cluster can run it (macOS, Windows) or the job\nasks for nothing.",
+            "description": "Pool is where the job would run. Here it is the declared pool carrying\nevery one of those labels, or empty when no pool does — which is the answer\nto \"why is nothing running\". On Hanzo Factory it is the label set, sorted and\njoined by \"+\", that the platform starts a runner for when the job queues,\nand empty when no node in the cluster can run it (macOS, Windows) or the job\nasks for nothing.",
             "type": "string"
           },
           "runsOn": {
@@ -4254,12 +4254,12 @@
             "type": "array"
           },
           "lastOnline": {
-            "description": "LastOnline is when any of them was last heard from, in unix seconds; 0 when\nnone ever was, or the forge does not say.",
+            "description": "LastOnline is when any of them was last heard from, in unix seconds; 0 when\nnone ever was, or Hanzo Factory does not say.",
             "format": "int64",
             "type": "integer"
           },
           "online": {
-            "description": "Online is how many of those the forge heard from lately.",
+            "description": "Online is how many of those Hanzo Factory heard from lately.",
             "format": "int64",
             "type": "integer"
           },
@@ -4273,7 +4273,7 @@
             "type": "integer"
           },
           "runners": {
-            "description": "Runners is how many registered forge runners carry every one of them.",
+            "description": "Runners is how many registered Factory runners carry every one of them.",
             "format": "int64",
             "type": "integer"
           }
@@ -4391,7 +4391,7 @@
             "type": "string"
           },
           "path": {
-            "description": "Path is repo-relative. Absolute or traversing paths, and paths inside .git,\nare refused. A path that changes CI (.hanzo/workflows, .github/workflows,\n.forgejo, .gitea) needs an org admin.",
+            "description": "Path is repo-relative. Absolute or traversing paths, and paths inside .git,\nare refused. A path that changes CI (.hanzo/workflows, .github/workflows)\nneeds an org admin.",
             "type": "string"
           }
         },
@@ -4615,7 +4615,7 @@
             "type": "string"
           },
           "upstream": {
-            "description": "Upstream is the GitHub repository this one follows, as\ngithub.com/\u003cowner\u003e/\u003crepo\u003e: what it is linked to, or what the forge mirrors\nit from. Absent for a repository with no GitHub source.",
+            "description": "Upstream is the GitHub repository this one follows, as\ngithub.com/\u003cowner\u003e/\u003crepo\u003e: what it is linked to, or what Hanzo Factory mirrors\nit from. Absent for a repository with no GitHub source.",
             "type": "string"
           }
         },
@@ -4665,7 +4665,7 @@
             "type": "array"
           },
           "url": {
-            "description": "URL is the job's page on the forge.",
+            "description": "URL is the job's page on Hanzo Factory.",
             "type": "string"
           }
         },
@@ -4699,7 +4699,7 @@
             "type": "string"
           },
           "repo": {
-            "description": "Repo is the forge repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
+            "description": "Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a\nrun this app scheduled.",
             "type": "string"
           }
         },
@@ -4739,18 +4739,18 @@
       "git.runnerList": {
         "properties": {
           "data": {
-            "description": "Data is the runners that can run the caller's work: the forge's, then the\ndaemons registered into this org's pools, newest first.",
+            "description": "Data is the runners that can run the caller's work: Hanzo Factory's, then the\ndaemons registered into this org's pools, newest first.",
             "items": {
               "$ref": "#/components/schemas/git.runnerView"
             },
             "type": "array"
           },
           "fault": {
-            "description": "Fault says why the forge's runners are missing from this answer, when the\nforge could not be read; the daemons here are listed either way.",
+            "description": "Fault says why Hanzo Factory's runners are missing from this answer, when the\nforge could not be read; the daemons here are listed either way.",
             "type": "string"
           },
           "pools": {
-            "description": "Pools is each label set a forge runner answers to or a queued job asks for,\nwith how many runners carry it, how many of those are online, and how many\nof the caller's jobs wait on it. A pool with jobs queued and no runner\nonline is a dead pool.",
+            "description": "Pools is each label set Hanzo Factory runner answers to or a queued job asks for,\nwith how many runners carry it, how many of those are online, and how many\nof the caller's jobs wait on it. A pool with jobs queued and no runner\nonline is a dead pool.",
             "items": {
               "$ref": "#/components/schemas/git.poolHealth"
             },
@@ -4762,7 +4762,7 @@
       "git.runnerView": {
         "properties": {
           "busy": {
-            "description": "Busy is whether it is executing a job now. Known for a forge runner only.",
+            "description": "Busy is whether it is executing a job now. Known for Hanzo Factory runner only.",
             "type": "boolean"
           },
           "ephemeral": {
@@ -4770,7 +4770,7 @@
             "type": "boolean"
           },
           "forge": {
-            "description": "Forge is true for a runner registered on the forge (git.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
+            "description": "Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
             "type": "boolean"
           },
           "labels": {
@@ -4795,11 +4795,11 @@
             "type": "string"
           },
           "online": {
-            "description": "Online is whether it was heard from lately: within the forge's offline\nwindow for a forge runner, within a minute for a daemon here.",
+            "description": "Online is whether it was heard from lately: within Hanzo Factory's offline\nwindow for Hanzo Factory runner, within a minute for a daemon here.",
             "type": "boolean"
           },
           "pool": {
-            "description": "Pool is the declared capacity it entered; for a runner on the forge, the\nlabel set it answers to, sorted and joined by \"+\".",
+            "description": "Pool is the declared capacity it entered; for a runner on Hanzo Factory, the\nlabel set it answers to, sorted and joined by \"+\".",
             "type": "string"
           },
           "version": {
@@ -5048,7 +5048,7 @@
             "type": "string"
           },
           "attempt": {
-            "description": "Attempt counts the forge's re-runs of this run, from 1.",
+            "description": "Attempt counts Hanzo Factory's re-runs of this run, from 1.",
             "format": "int64",
             "type": "integer"
           },
@@ -5100,11 +5100,11 @@
             "type": "string"
           },
           "status": {
-            "description": "Status is waiting, running, success, failure, cancelled or skipped: waiting\nuntil a runner takes it (or, on the forge, while a job it needs is still\ngoing), running while it executes, and then how it ended.",
+            "description": "Status is waiting, running, success, failure, cancelled or skipped: waiting\nuntil a runner takes it (or, on Hanzo Factory, while a job it needs is still\ngoing), running while it executes, and then how it ended.",
             "type": "string"
           },
           "title": {
-            "description": "Title is the run's display title on the forge, usually its commit's subject.",
+            "description": "Title is the run's display title on Hanzo Factory, usually its commit's subject.",
             "type": "string"
           },
           "updatedAt": {
@@ -5113,7 +5113,7 @@
             "type": "integer"
           },
           "url": {
-            "description": "URL is the run's page on the forge.",
+            "description": "URL is the run's page on Hanzo Factory.",
             "type": "string"
           },
           "workflow": {
@@ -5137,7 +5137,7 @@
             "type": "array"
           },
           "state": {
-            "description": "State answers \"is this ref green?\" when the listing named a forge ref:\npassed, failed, running, queued or none. It is read over the latest attempt\nof each workflow on the commit: any failed or cancelled run or job is\nfailed; otherwise any still going is running, any waiting for a runner is\nqueued, and when everything finished as success or skipped it is passed.\nnone means nothing ran.",
+            "description": "State answers \"is this ref green?\" when the listing named Hanzo Factory ref:\npassed, failed, running, queued or none. It is read over the latest attempt\nof each workflow on the commit: any failed or cancelled run or job is\nfailed; otherwise any still going is running, any waiting for a runner is\nqueued, and when everything finished as success or skipped it is passed.\nnone means nothing ran.",
             "type": "string"
           }
         },
@@ -5166,7 +5166,7 @@
       "git.workspaceView": {
         "properties": {
           "login": {
-            "description": "Login is the caller's forge account in a made workspace.",
+            "description": "Login is the caller's Factory account in a made workspace.",
             "type": "string"
           },
           "made": {
@@ -5174,7 +5174,7 @@
             "type": "boolean"
           },
           "owner": {
-            "description": "Owner is the forge namespace.",
+            "description": "Owner is Hanzo Factory namespace.",
             "type": "string"
           }
         },

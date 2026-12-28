@@ -202,7 +202,7 @@ func planeRouteRun(ctx context.Context, in *client.RouteRunIn) (*client.CodingAc
 }
 
 // routedAs is the run as its VALIDATED caller owns it: the org and the person the
-// call states, and the forge login the forge agrees is theirs. Whatever the body says
+// call states, and Hanzo Factory login Hanzo Factory agrees is theirs. Whatever the body says
 // about who the run is for is checked against those, never taken.
 func routedAs(ctx context.Context, in *client.RouteRunIn) (client.RouteRunIn, error) {
 	org, err := callerOrg(ctx, in.Org)

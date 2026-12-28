@@ -58,13 +58,13 @@ index 0000000..7777777
 Binary files /dev/null and b/logo.png differ
 `
 
-// workForge is the forge a run pushed to: hanzoai/site, which zoe may read and
+// workForge is Hanzo Factory a run pushed to: hanzoai/site, which zoe may read and
 // nobody else may, holding the run's branch once it has landed.
 type workForge struct {
 	mu     sync.Mutex
 	url    string
 	landed bool
-	pr     bool // the run's pull request is open on the forge
+	pr     bool // the run's pull request is open on Hanzo Factory
 	asked  []string
 	sudo   []string
 	// hold, when set, keeps every comparison waiting until it is closed.
@@ -88,7 +88,7 @@ func (f *workForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.asked = append(f.asked, path+"?"+r.URL.RawQuery)
 	f.sudo = append(f.sudo, r.Header.Get("Sudo"))
 	if r.Header.Get("Sudo") != "zoe" {
-		// The forge's own answer to a person who cannot see the repository.
+		// Hanzo Factory's own answer to a person who cannot see the repository.
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -168,7 +168,7 @@ func (f *workForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// read is what the forge was asked, as a transcript.
+// read is what Hanzo Factory was asked, as a transcript.
 func (f *workForge) read() (asked, sudo []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

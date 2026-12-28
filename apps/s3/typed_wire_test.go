@@ -183,7 +183,7 @@ func live(t *testing.T) (*zip.App, *string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The host's durability probe shares this endpoint (S3_ADMIN_*) and writes, then
 		// removes, its own key on the host's clock, so the last address asked could be the
-		// probe's rather than the operation's (TestTheAddressBeatsADecoy, forge run 18599:
+		// probe's rather than the operation's (TestTheAddressBeatsADecoy, Factory run 18599:
 		// "asked to remove /org-db/.probe/cas-…"). It is answered, not kept; see hostProbe.
 		if !strings.HasPrefix(r.URL.Path, hostProbe) {
 			asked = r.URL.Path

@@ -8,7 +8,7 @@ import (
 
 // sync.go is the inversion layer between the universal sync ENGINE (apps/sync)
 // and the webhook triggers that fire it (apps/integrations for the GitHub App,
-// the forge's own push webhook). It is the same idiom as git_import.go's
+// Hanzo Factory's own push webhook). It is the same idiom as git_import.go's
 // GitImporter: the engine registers itself here at Mount; triggers call the
 // package funcs below with NO import of the engine package, so nothing imports
 // the sync package except apps (which mounts it). One direction, no cycles.

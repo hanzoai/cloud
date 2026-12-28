@@ -9,6 +9,6 @@
 // It is the DEPLOYMENT's credential, so only the deployment's own work reads it:
 // the community replica it keeps on its own account. A URL a tenant names is
 // reached with the tenant's credential or none, so no git client falls back to
-// this one. Keyed by host, a credential minted for one forge is never offered to
+// this one. Keyed by host, a credential minted for one Factory is never offered to
 // another.
 package gitcred

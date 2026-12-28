@@ -910,7 +910,7 @@ func (a *iamAdmins) set(key string, admin bool) {
 }
 
 // TestRunIsAdmittedByGitHubAccess proves who may start a run on a repository
-// the forge does not hold: a person whose own GitHub access pushes to it, or an
+// Hanzo Factory does not hold: a person whose own GitHub access pushes to it, or an
 // org admin on the org's own installation — and nobody else, with nothing
 // minted for them.
 func TestRunIsAdmittedByGitHubAccess(t *testing.T) {

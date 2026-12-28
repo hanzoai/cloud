@@ -105,7 +105,7 @@ type httpResult struct {
 
 // doReq issues one request with the gateway identity headers the middleware
 // would mint (the integrations_test.go req idiom). org == "" sends NO
-// identity — the anonymous-forge path the 403 tests need. admin adds the
+// identity — the anonymous-Factory path the 403 tests need. admin adds the
 // org-admin bit (X-User-IsOrgAdmin, principal.IsOrgAdmin).
 func doReq(t *testing.T, e *testEnv, method, path, org string, admin bool, body any) httpResult {
 	t.Helper()

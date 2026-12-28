@@ -3,7 +3,7 @@ package task
 // owner_test.go pins the two defects that made todo.hanzo.ai unusable, and
 // they are different bugs with the same symptom — a board that shows nothing.
 //
-//  1. THE ORG WAS WRONG. The IAM tenant is `hanzo`; its work lives on the forge
+//  1. THE ORG WAS WRONG. The IAM tenant is `hanzo`; its work lives on Hanzo Factory
 //     under `hanzoai`. A near-empty `hanzo` org also exists, so asking by name
 //     answered 200 with an empty list — a wrong answer wearing a healthy one's
 //     clothes. Measured on git.hanzo.ai: `hanzo` = 64 repos / 0 issues,
@@ -34,7 +34,7 @@ type askedForge struct {
 	*httptest.Server
 	mu    sync.Mutex
 	owner []string
-	// work is keyed by forge org: only the org that really holds the work
+	// work is keyed by Factory org: only the org that really holds the work
 	// answers with any.
 	work map[string][]map[string]any
 	// inventoryDelay models the endpoint that made the board hang.
@@ -101,7 +101,7 @@ func row(repo, title string) map[string]any {
 	}
 }
 
-// ── defect 1: the IAM org is not the forge org ───────────────────────────────
+// ── defect 1: the IAM org is not Hanzo Factory org ───────────────────────────────
 
 func TestForgeOwner_TranslatesTheIAMOrgAndRefusesTheRest(t *testing.T) {
 	got, err := forgeOwner("hanzo")
@@ -112,7 +112,7 @@ func TestForgeOwner_TranslatesTheIAMOrgAndRefusesTheRest(t *testing.T) {
 	if got, err := forgeOwner("  HANZO "); err != nil || got != "hanzoai" {
 		t.Fatalf("forgeOwner(%q) = %q, %v; want hanzoai", "  HANZO ", got, err)
 	}
-	// lux and zoo map to their real GitHub/forge orgs (luxfi, zooai) in the
+	// lux and zoo map to their real GitHub/Factory orgs (luxfi, zooai) in the
 	// same closed table — never non-existent brand aliases.
 	for org, want := range map[string]string{"lux": "luxfi", "zoo": "zooai"} {
 		if got, err := forgeOwner(org); err != nil || got != want {
@@ -120,23 +120,23 @@ func TestForgeOwner_TranslatesTheIAMOrgAndRefusesTheRest(t *testing.T) {
 		}
 	}
 	// REFUSED for everyone else. This used to be identity — "a tenant whose two
-	// names agree needs no entry" — which meant an unmapped IAM org WAS a forge
-	// coordinate, and the forge namespaces (hanzoai, luxfi, zooai) were names a
-	// customer could take at signup. An org with no forge is a 403, never a read
+	// names agree needs no entry" — which meant an unmapped IAM org WAS a Factory
+	// coordinate, and Hanzo Factory namespaces (hanzoai, luxfi, zooai) were names a
+	// customer could take at signup. An org with no Factory is a 403, never a read
 	// of somebody else's namespace.
 	for _, org := range []string{"acme", "zen", "hanzoai", "luxfi", "zooai"} {
 		if got, err := forgeOwner(org); err == nil {
-			t.Fatalf("forgeOwner(%q) = %q with no error — an unmapped org became a forge namespace", org, got)
+			t.Fatalf("forgeOwner(%q) = %q with no error — an unmapped org became Hanzo Factory namespace", org, got)
 		}
 	}
 }
 
 // THE regression test for the empty board: the request carries IAM org `hanzo`,
-// and the forge must be asked about `hanzoai`.
+// and Hanzo Factory must be asked about `hanzoai`.
 func TestForgeOwner_TheBoardAsksTheForgeOrgNotTheIAMOrg(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newAsked(t)
-		// Only the real forge org has work. The namesake answers empty, exactly as
+		// Only the real Factory org has work. The namesake answers empty, exactly as
 		// the live forge does — which is what made this fail silently.
 		f.work["hanzoai"] = []map[string]any{row("cloud", "ship the task fix")}
 		f.work["hanzo"] = []map[string]any{}
@@ -151,7 +151,7 @@ func TestForgeOwner_TheBoardAsksTheForgeOrgNotTheIAMOrg(t *testing.T) {
 			t.Fatalf("decode: %v (%s)", err, raw)
 		}
 		if len(boards) == 0 {
-			t.Fatalf("THE EMPTY BOARD: asked %v, got no boards — the IAM org was used as the forge org", f.owners())
+			t.Fatalf("THE EMPTY BOARD: asked %v, got no boards — the IAM org was used as Hanzo Factory org", f.owners())
 		}
 		if key, _ := boards[0]["key"].(string); key != "cloud" {
 			t.Fatalf("board key = %q, want cloud; boards=%v", key, boards)
@@ -159,16 +159,16 @@ func TestForgeOwner_TheBoardAsksTheForgeOrgNotTheIAMOrg(t *testing.T) {
 		got := f.owners()
 		for _, o := range got {
 			if o == "hanzo" {
-				t.Fatalf("the forge was asked about the IAM org name: %v", got)
+				t.Fatalf("Hanzo Factory was asked about the IAM org name: %v", got)
 			}
 		}
 		if len(got) == 0 || got[0] != "hanzoai" {
-			t.Fatalf("the forge should have been asked about hanzoai, was asked %v", got)
+			t.Fatalf("Hanzo Factory should have been asked about hanzoai, was asked %v", got)
 		}
 	})
 }
 
-// The mapping must not change WHO the forge answers as. Translating the org and
+// The mapping must not change WHO Hanzo Factory answers as. Translating the org and
 // escalating the actor would be one change doing two things, and the second one
 // is a privilege escalation.
 func TestForgeOwner_TranslationDoesNotChangeTheSudoActor(t *testing.T) {
@@ -198,10 +198,10 @@ func TestForgeOwner_TranslationDoesNotChangeTheSudoActor(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(actors) == 0 {
-			t.Fatal("the forge was never called")
+			t.Fatal("Hanzo Factory was never called")
 		}
 		// Every SUDOED call is made as alice. The ownership lookup that resolves her
-		// login is a machine call and carries no Sudo — it is asking the forge who
+		// login is a machine call and carries no Sudo — it is asking Hanzo Factory who
 		// holds a login, not acting as anyone — so it is not one of these.
 		sudoed := 0
 		for _, a := range actors {
@@ -214,7 +214,7 @@ func TestForgeOwner_TranslationDoesNotChangeTheSudoActor(t *testing.T) {
 			}
 		}
 		if sudoed == 0 {
-			t.Fatal("the forge was never asked as anybody")
+			t.Fatal("Hanzo Factory was never asked as anybody")
 		}
 	})
 }

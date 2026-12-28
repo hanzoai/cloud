@@ -31,7 +31,7 @@ func TestACloneTheAgentCanReadFromKeepsEveryCommit(t *testing.T) {
 	for name, req := range map[string]RunRequest{
 		"no read token": {Remote: "https://github.com/o/r.git", Key: "push"},
 		"a public repo": {Remote: "https://github.com/o/r.git"},
-		"the forge":     {Remote: sshRemote, Key: theKey, ReadKey: "read"},
+		"Hanzo Factory":     {Remote: sshRemote, Key: theKey, ReadKey: "read"},
 	} {
 		argv := cloneArgv(req)
 		if !slices.Contains(argv, "--depth") || slices.Contains(argv, "--filter=tree:0") {

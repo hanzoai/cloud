@@ -119,7 +119,7 @@ func expand(ctx context.Context, sy Sync, ev Event) (bool, error) {
 
 // declare writes a repository sync for each source the account sync does not
 // yet have one for, inheriting its direction, trigger and actor, and returns the
-// ones it wrote. A source the forge could not hold is skipped, not fatal: one
+// ones it wrote. A source Hanzo Factory could not hold is skipped, not fatal: one
 // unspellable repository must not stop the rest of an account syncing.
 func declare(ctx context.Context, st *store, sy Sync, sources []string) ([]Sync, error) {
 	var made []Sync

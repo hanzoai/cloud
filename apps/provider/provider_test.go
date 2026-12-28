@@ -94,7 +94,7 @@ type httpResult struct {
 
 // req issues one request. org != "" sets the gateway identity headers (X-Org-Id +
 // a validated X-User-Id) exactly as SanitizeIdentity would; org == "" sends NO
-// identity — the public / anonymous-forge path the callback and 403 tests need.
+// identity — the public / anonymous-Factory path the callback and 403 tests need.
 func req(t *testing.T, app *zip.App, method, path, org string, body any) httpResult {
 	t.Helper()
 	var r io.Reader
@@ -513,7 +513,7 @@ func TestIntegrationsCallbackSanitizesMeta(t *testing.T) {
 }
 
 // TestIntegrationsDisconnectNoPrincipal401 proves the secret-DELETE path is closed
-// to the anonymous-forge (X-Org-Id, no bearer): a forged disconnect is 401 and
+// to the anonymous-Factory (X-Org-Id, no bearer): a forged disconnect is 401 and
 // NEVER deletes the victim org's connection or its custodied KMS secret.
 func TestIntegrationsDisconnectNoPrincipal401(t *testing.T) {
 	slackConfiguredEnv(t)

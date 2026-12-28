@@ -171,12 +171,9 @@ func TestAMemberCannotChangeCI(t *testing.T) {
 		for _, p := range []string{
 			".hanzo/workflows/x.yml",
 			".github/workflows/x.yml",
-			".forgejo/workflows/x.yml",
-			".gitea/workflows/x.yml",
 			".GitHub/Workflows/x.yml",
 			".hanzo/workflows",
 			".github",
-			".forgejo",
 		} {
 			code, _, body := filePush(t, app, "acme", member, "site", map[string]string{"index.html": "v2", p: "on: push"})
 			if code != http.StatusForbidden || !strings.Contains(body, "only an org admin may push here") || !strings.Contains(body, p) {

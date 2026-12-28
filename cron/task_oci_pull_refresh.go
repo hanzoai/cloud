@@ -101,7 +101,7 @@ type dockerAuthEntry struct {
 // runOCIPullRefresh mints a short-lived K8s TokenRequest assertion for
 // hanzo-build:hanzo-pusher, exchanges it at Hanzo IAM (RFC 7523 jwt-bearer)
 // for a read:package JWT scoped to https://factory.hanzo.ai, pre-flight
-// verifies Forge /v2/token (fail-closed), and patches all target
+// verifies Hanzo Factory /v2/token (fail-closed), and patches all target
 // kubernetes.io/dockerconfigjson Secrets while preserving ghcr.io and any
 // other existing registry credentials.
 func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -170,22 +170,22 @@ func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error)
 		return "", fmt.Errorf("IAM returned invalid access_token")
 	}
 
-	// 3. Pre-flight verify Forge /v2/token accepts the minted token (fail closed).
+	// 3. Pre-flight verify Hanzo Factory /v2/token accepts the minted token (fail closed).
 	fgCtx, cancelFG := context.WithTimeout(ctx, 20*time.Second)
 	defer cancelFG()
 	fgReq, err := http.NewRequestWithContext(fgCtx, http.MethodGet, cfg.ForgeTokenURL, nil)
 	if err != nil {
-		return "", fmt.Errorf("build Forge pre-flight request: %w", err)
+		return "", fmt.Errorf("build Hanzo Factory pre-flight request: %w", err)
 	}
 	fgReq.SetBasicAuth(cfg.Username, iamTok)
 	fgResp, err := httpDo(fgReq)
 	if err != nil {
-		return "", fmt.Errorf("Forge /v2/token pre-flight: %w", err)
+		return "", fmt.Errorf("Hanzo Factory /v2/token pre-flight: %w", err)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(fgResp.Body, 4096))
 	_ = fgResp.Body.Close()
 	if fgResp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Forge /v2/token pre-flight failed (HTTP %d); refusing to patch secrets", fgResp.StatusCode)
+		return "", fmt.Errorf("Hanzo Factory /v2/token pre-flight failed (HTTP %d); refusing to patch secrets", fgResp.StatusCode)
 	}
 
 	// 4. Patch every target Secret's .dockerconfigjson, preserving ghcr.io & other registries.
@@ -274,7 +274,7 @@ func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error)
 		}
 	}
 
-	return fmt.Sprintf("refreshed %d secrets for %s (forge pre-flight 200, preserved ghcr.io on %d/%d, gitTargets=%d)",
+	return fmt.Sprintf("refreshed %d secrets for %s (factory pre-flight 200, preserved ghcr.io on %d/%d, gitTargets=%d)",
 		refreshed, cfg.Registry, preservedGHCR, refreshed, gitRefreshed), errors.Join(failed...)
 }
 

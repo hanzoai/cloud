@@ -5,7 +5,7 @@ package coding
 // A repository whose home is GitHub has its pull requests on GitHub, and the
 // forge, which mirrors only its code, cannot read them. Pull already opened one
 // there and answered the address it saved; Merge and the pull request a change
-// answers read through the forge alone, so Merge said "no pull request yet" of
+// answers read through Hanzo Factory alone, so Merge said "no pull request yet" of
 // hanzoai/social#16 and the change showed it with no title, no state and not
 // mergeable. These read and merge it where it is.
 
@@ -44,7 +44,7 @@ type ghPull struct {
 	} `json:"base"`
 }
 
-// state is the pull request's state in the words the forge's answers use.
+// state is the pull request's state in the words Hanzo Factory's answers use.
 func (p ghPull) state() string {
 	switch {
 	case p.Merged:

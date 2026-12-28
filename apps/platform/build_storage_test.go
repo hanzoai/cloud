@@ -261,10 +261,10 @@ func TestEveryJobEmptyDirIsCapped(t *testing.T) {
 	}
 }
 
-// The fabric's own package registry sits behind the forge's REQUIRE_SIGNIN_VIEW,
+// The fabric's own package registry sits behind Hanzo Factory's REQUIRE_SIGNIN_VIEW,
 // so an anonymous `npm ci` for an @hanzoteam/* dependency 401s even though the
 // repo is public. An estate build reads both the git context and the registry
-// with the build's own IAM token, from its tmpfs file: no Secret holds a forge
+// with the build's own IAM token, from its tmpfs file: no Secret holds a Factory
 // credential, so none is sourced into the solve's environment.
 func TestAnEstateSolveReadsTheForgeWithTheBuildIdentityAlone(t *testing.T) {
 	forgeHost = "git.hanzo.ai"

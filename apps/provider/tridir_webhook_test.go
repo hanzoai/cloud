@@ -26,7 +26,7 @@ func forgeEventPost(t *testing.T, app *zip.App, secret, event string, body map[s
 	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(raw))
 	rq.Header.Set("Content-Type", "application/json")
 	if event != "" {
-		rq.Header.Set("X-Forgejo-Event", event)
+		rq.Header.Set("X-Git-Event", event)
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(raw)

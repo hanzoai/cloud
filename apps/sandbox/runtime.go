@@ -398,7 +398,7 @@ func (r *runtime) imageFor(class string, super bool) string {
 // `admin` — with no identity in the question. imageFor asks it once the caller
 // is known; archOf asks it of every image to recognise one.
 //
-// When SANDBOX_IMAGE is set (e.g. oci.hanzo.ai/hanzoai/runner:1.0.0), headless
+// When SANDBOX_IMAGE is set (e.g. oci.hanzo.ai/hanzoai/runner:1.0.2), headless
 // execution classes (`exec`, `dev`, `admin`) share that single Unified Native
 // Hanzo OS Runner image with CI and CD/GitOps unless overridden by a per-class
 // digest or tag. GUI classes (`desktop`, `browser`, `android`) keep their

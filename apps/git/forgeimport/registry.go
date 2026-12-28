@@ -17,9 +17,9 @@ const (
 	Failed  = "failed"
 )
 
-// Row is one forge repository's place in the import.
+// Row is one Factory repository's place in the import.
 type Row struct {
-	Owner     string // the forge namespace
+	Owner     string // Hanzo Factory namespace
 	Repo      string
 	Org       string // the org whose objects store holds it
 	StoreID   string // the repository's id in that store
@@ -30,7 +30,7 @@ type Row struct {
 	Refs      int64
 	Objects   int64
 	Bytes     int64 // as stored
-	SizeKB    int64 // the forge's own figure, to order the work
+	SizeKB    int64 // Hanzo Factory's own figure, to order the work
 	Updated   int64
 	Verified  int64  // unix time of the last verification, 0 never
 	VerifyHow string // refs | refs+count | fsck | fsck-connectivity

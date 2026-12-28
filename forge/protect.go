@@ -7,17 +7,17 @@ package forge
 // The credential this package mints is per-REPOSITORY. The one it replaced was
 // per-REF: the embedded server read the ref out of the grant and refused any
 // command naming another, so a run could not touch main even in the repository
-// it was working in. Forgejo has no per-ref credential — token scopes are
+// carried by the credential any more. Hanzo Factory has no per-ref credential — token scopes are
 // categories and a deploy key is a repository — so that confinement cannot be
 // carried by the credential any more.
 //
-// The orchestrator's rules do not replace it. A run pushes SSH to Forgejo, which
+// The orchestrator's rules do not replace it. A run pushes SSH to Hanzo Factory, which
 // never sees our refspec: `git push origin HEAD:refs/heads/main --force` in one
-// tool call reaches the forge with none of our code in the path. And reading the
+// tool call reaches Hanzo Factory with none of our code in the path. And reading the
 // branch tip AFTERWARDS is a check on whether to file a pull request, not
 // containment — by the time it runs, the push has landed.
 //
-// So the confinement has to be a fact the FORGE enforces, and that is a
+// So the confinement has to be a fact Hanzo Factory enforces, and that is a
 // protected branch. Measured against this fork's own pre-receive
 // (routers/private/hook_pre_receive.go:270-285), a deploy key may push a
 // protected branch exactly when
@@ -30,7 +30,7 @@ package forge
 // ordinary push while leaving force push open would let a run rewrite the branch
 // anyway, which is the outcome the protection exists to prevent.
 // [deployKeyRefused] is that predicate and nothing else — it is read off the
-// rule the forge returns rather than inferred from what we asked for, because
+// rule Hanzo Factory returns rather than inferred from what we asked for, because
 // what protects a branch is the rule that is THERE.
 //
 // A protected branch also refuses deletion and force-push outright
@@ -81,7 +81,7 @@ var ErrNoPusher = errors.New("forge: no team may push this repository")
 // key may write.
 type rule struct {
 	Name string `json:"rule_name"`
-	// Branch is the deprecated spelling the forge still answers with on older
+	// Branch is the deprecated spelling Hanzo Factory still answers with on older
 	// rules; a rule created before rule_name existed carries only this.
 	Branch string `json:"branch_name"`
 
@@ -112,7 +112,7 @@ func (r rule) pattern() string {
 	return r.Branch
 }
 
-// deployKeyRefused is the forge's own rule, restated: may a deploy key write a
+// deployKeyRefused is Hanzo Factory's own rule, restated: may a deploy key write a
 // branch this rule governs?
 //
 // Both halves matter. A rule that blocks an ordinary push but allows a force
@@ -127,9 +127,9 @@ func (r rule) deployKeyRefused() bool {
 
 // Protected reports whether org/repo's DEFAULT branch refuses a run's key.
 //
-// It reads the rules the forge is actually holding, so a repository somebody
+// It reads the rules Hanzo Factory is actually holding, so a repository somebody
 // unprotected by hand reads as open here even though this package once
-// protected it. That is the point: the question is about the forge's current
+// protected it. That is the point: the question is about Hanzo Factory's current
 // state, not about our intent.
 func (c *Client) Protected(ctx context.Context, owner, repo string) (bool, error) {
 	r, err := c.Machine().Repo(ctx, owner, repo)
@@ -146,7 +146,7 @@ func (c *Client) Protected(ctx context.Context, owner, repo string) (bool, error
 	// with many rules is exactly the one somebody has protected carefully. By
 	// name there is no page to fall off.
 	//
-	// It is an EXACT name. The forge matches GLOBS itself and re-implementing
+	// It is an EXACT name. Hanzo Factory matches GLOBS itself and re-implementing
 	// that here would be a second, disagreeing matcher deciding a security
 	// question; so a rule spelled `main*` or `**` is not read as protecting
 	// `main`, and [Client.Missing] exists to say so out loud rather than leaving
@@ -246,7 +246,7 @@ func (c *Client) rules(ctx context.Context, owner, repo string) ([]rule, error) 
 // no, and a glob is not read as protecting a branch — so these repositories stay
 // outside [Client.Grant], which is where they belong.
 //
-// The rule is READ before it is written. The forge answers a create for a rule it
+// The rule is READ before it is written. Hanzo Factory answers a create for a rule it
 // already holds with 403 — the status it also uses for a refusal — so a create
 // cannot tell "already there" from "not allowed", and every sync of an existing
 // repository stopped at this step. Present and right is done; present and weaker
@@ -341,7 +341,7 @@ func (c *Client) Protect(ctx context.Context, owner, repo, branch string) error 
 	// confined from the branch nobody deploys and free on the ones everybody does.
 	//
 	// The release patterns are GLOBS on purpose: unlike [Client.Protected], which
-	// must decide by exact name, this is a rule being WRITTEN, and the forge is
+	// must decide by exact name, this is a rule being WRITTEN, and Hanzo Factory is
 	// the thing that will match it.
 	//
 	// `v[0-9]*` and not `v*`: the latter reads as "version" to whoever writes it
@@ -359,7 +359,7 @@ func (c *Client) Protect(ctx context.Context, owner, repo, branch string) error 
 		// because the requirement is that existing human access survives the
 		// rule unchanged. Before it, anyone with write could force-push; after
 		// it, the same people can and a key cannot. The `sync` actor that keeps
-		// a forge copy current is one of those people, and a rule that took its
+		// Hanzo Factory copy current is one of those people, and a rule that took its
 		// force-push away would stall the copy the first time GitHub history
 		// moved under it.
 		want := rule{Name: name,
@@ -396,7 +396,7 @@ func (c *Client) Protect(ctx context.Context, owner, repo, branch string) error 
 	return nil
 }
 
-// principals is who may write a repository: teams the forge says hold write,
+// principals is who may write a repository: teams Hanzo Factory says hold write,
 // and people who hold it directly as collaborators.
 type principals struct {
 	Teams []string
@@ -405,18 +405,18 @@ type principals struct {
 
 func (p principals) empty() bool { return len(p.Teams) == 0 && len(p.Users) == 0 }
 
-// writers is everyone who may WRITE org/repo today, read from the forge.
+// writers is everyone who may WRITE org/repo today, read from Hanzo Factory.
 //
 // Teams are the common case and the reason a whitelist does not drift: a team
 // is a stable name, and who is in it is IAM's answer, materialized in the
-// forge namespace [Owner] maps the org to. Adding a maintainer never touches
+// Factory namespace [Owner] maps the org to. Adding a maintainer never touches
 // the rule.
 //
 // Direct collaborators are read as well, because a rule that named only teams
 // would quietly take the default branch away from anybody granted write one
 // repository at a time — and the requirement is that nobody who could push
 // before the rule is refused after it. Read and none are not candidates: a
-// principal the forge would refuse anyway does not belong on a push list.
+// principal Hanzo Factory would refuse anyway does not belong on a push list.
 func (c *Client) writers(ctx context.Context, owner, repo string) (principals, error) {
 	m := c.Machine()
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
@@ -480,7 +480,7 @@ func writes(permission string) bool {
 // repository's policy, and the two ways writing over it goes wrong are both
 // real. A weak rule (force-push open, or deploy keys whitelisted) was somebody's
 // choice to make and is theirs to change. A GLOB rule such as `**` protects the
-// branch in the forge's eyes but not in [Client.Protected]'s, and adding an
+// branch in Hanzo Factory's eyes but not in [Client.Protected]'s, and adding an
 // exact rule for the branch would OUTRANK it — loosening a pull-request-only
 // default branch into a pushable one to let an agent in. Both are refused with
 // the remedy named, and the operator decides.
@@ -510,7 +510,7 @@ func (c *Client) Reconcile(ctx context.Context, owner, repo string) (changed boo
 	if err := c.Protect(ctx, owner, repo, r.Branch); err != nil {
 		return false, err
 	}
-	// THE VERDICT IS A READ-BACK. A 2xx says the forge accepted the rule; only
+	// THE VERDICT IS A READ-BACK. A 2xx says Hanzo Factory accepted the rule; only
 	// asking it afterwards says the branch now refuses a key, and that is the
 	// property every run downstream depends on.
 	guarded, err = c.Protected(ctx, owner, repo)

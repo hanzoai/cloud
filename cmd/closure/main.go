@@ -225,7 +225,7 @@ func list(root string) ([]pkg, error) {
 //
 // That is not a hypothetical either. github.com/hanzoai/orm v0.6.24 was tagged on
 // one of that repo's two homes and not the other. The runner resolves
-// github.com/hanzoai/* from the forge, found no such revision there, and placed
+// github.com/hanzoai/* from Hanzo Factory, found no such revision there, and placed
 // five orm packages nowhere; 116 of 116 apps link one of them, so the gate
 // reported the whole fleet stale and could name no module that had moved —
 // correctly, because none had. It never once passed in CI, and cloud shipped on

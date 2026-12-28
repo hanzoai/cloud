@@ -7,7 +7,7 @@ package coding
 // forge.Writable asked "may the site admin push here" — true of every
 // repository — and any validated member of the org, including a read-only one,
 // could name any repository in the namespace and be handed a write key to it.
-// The check is now a SUDOED read, so the forge's own ACL applied to the human is
+// The check is now a SUDOED read, so Hanzo Factory's own ACL applied to the human is
 // the answer.
 
 import (
@@ -29,7 +29,7 @@ import (
 // needs before standing the peers up.
 var iamAddr map[string]client.Email
 
-// forgeFor stands up a forge that answers per SUDO ACTOR, and points this
+// forgeFor stands up Hanzo Factory that answers per SUDO ACTOR, and points this
 // process at it. writers is the set of logins allowed to push.
 func forgeFor(t *testing.T, writers ...string) *[]string {
 	t.Helper()
@@ -69,7 +69,7 @@ func forgeAs(t *testing.T, can map[string]bool, addr func(login string) string) 
 				"rule_name": "main", "enable_push": false, "enable_force_push": false,
 			}})
 		default:
-			// THE FORGE DECIDES. A machine call (no Sudo) is the site admin and may
+			// HANZO FACTORY DECIDES. A machine call (no Sudo) is the site admin and may
 			// do anything; a sudoed one gets that person's own access.
 			perm := map[string]any{"pull": true, "push": actor == "" || can[actor]}
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -81,10 +81,10 @@ func forgeAs(t *testing.T, can map[string]bool, addr func(login string) string) 
 	return &minted
 }
 
-// servesForge points this process at a forge answering with h, reached as this
+// servesForge points this process at Hanzo Factory answering with h, reached as this
 // process's IAM workload identity (forgetest), and stands up beside it the two
-// peers a forge client needs: KMS, holding the pinned host key, and the identity
-// store, answering iamAddr about the caller. It answers the forge's address.
+// peers Hanzo Factory client needs: KMS, holding the pinned host key, and the identity
+// store, answering iamAddr about the caller. It answers Hanzo Factory's address.
 func servesForge(t *testing.T, h http.Handler) string {
 	t.Helper()
 	srv := forgetest.Serve(t, h)
@@ -162,7 +162,7 @@ func TestDelegate_RefusesWithNoActor(t *testing.T) {
 	ctx := asCaller("sub")
 
 	if _, err := delegate(ctx, estate("hanzo"), "", "cloud", "sess_1", false); err == nil {
-		t.Fatal("a run with no forge identity was handed a key on the machine's authority")
+		t.Fatal("a run with no Factory identity was handed a key on the machine's authority")
 	}
 	if len(*minted) != 0 {
 		t.Fatalf("a keyless delegation still registered a key: %v", *minted)
@@ -170,7 +170,7 @@ func TestDelegate_RefusesWithNoActor(t *testing.T) {
 }
 
 // A RUN WITH NO WORKSPACE IS REFUSED BEFORE ANYTHING IS ASKED. This is the
-// cross-tenant hole: an IAM org must never become a forge namespace by being
+// cross-tenant hole: an IAM org must never become Hanzo Factory namespace by being
 // spelled one, so signing up as `hanzoai` reaches nothing of the estate's. Which
 // namespace a run works in is its org's workspace (workspace.go), never the
 // org's name — and an org with none is handed none here.
@@ -183,9 +183,9 @@ func TestDelegate_RefusesARunWithNoWorkspace(t *testing.T) {
 	// wrong is the workspace, and it must be enough.
 	_, err := delegate(ctx, forge.Workspace{}, "zoe", "cloud", "sess_1", false)
 	if err == nil {
-		t.Fatal("an org named after a forge namespace reached that namespace")
+		t.Fatal("an org named after Hanzo Factory namespace reached that namespace")
 	}
-	if !strings.Contains(err.Error(), "no namespace on the forge") {
+	if !strings.Contains(err.Error(), "no namespace on Hanzo Factory") {
 		t.Fatalf("refused for the wrong reason: %v", err)
 	}
 	if len(*minted) != 0 {

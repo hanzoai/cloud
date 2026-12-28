@@ -242,7 +242,7 @@ func (sandboxRunner) Run(ctx context.Context, org, userID string, req RunRequest
 	}
 
 	// THE ONE REF THIS RUN MAY WRITE, checked before anything is leased. The name
-	// is cloud's (AgentBranch, or BranchFor for a run that names none), the forge
+	// is cloud's (AgentBranch, or BranchFor for a run that names none), Hanzo Factory
 	// refuses anything else independently (apps/git/refpolicy.go), and this is the
 	// third statement of the same rule at the only other place that could break it
 	// — the process holding the credential. A run handed `main` stops here rather

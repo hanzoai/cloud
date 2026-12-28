@@ -607,7 +607,7 @@ func ownGitAddress(raw string) (owner, name string, ok bool) {
 // wider than `owner/name`. The org's own address is left as it was.
 //
 // ANY OTHER URL is an org admin's. The build Job clones with the fabric's own
-// credentials (the forge's, and the GitHub read token for the repositories it is
+// credentials (Hanzo Factory's, and the GitHub read token for the repositories it is
 // bound to), so a member naming an address they cannot read would be reading it
 // through the build — the lookup above is what stands between a member and that
 // for GitHub, and nothing stands there for an arbitrary URL.

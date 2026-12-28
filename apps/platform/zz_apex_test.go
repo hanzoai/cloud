@@ -7,7 +7,7 @@ import (
 )
 
 // The defect this fixes: selfGitHost was deps.Domain verbatim ("api.hanzo.ai"),
-// and the forge is a SIBLING ("git.hanzo.ai"), so hostAllowed never matched and
+// and Hanzo Factory is a SIBLING ("git.hanzo.ai"), so hostAllowed never matched and
 // every native build was refused.
 func TestSelfForgeIsAllowedFromTheApex(t *testing.T) {
 	saved := selfGitHost
@@ -32,7 +32,7 @@ func TestApexOfMultiLabelSuffix(t *testing.T) {
 	}
 }
 
-// RED proof: the OLD assignment (deps.Domain verbatim) refuses the forge.
+// RED proof: the OLD assignment (deps.Domain verbatim) refuses Hanzo Factory.
 func TestOldDomainVerbatimRefusedTheForge(t *testing.T) {
 	saved := selfGitHost
 	defer func() { selfGitHost = saved }()

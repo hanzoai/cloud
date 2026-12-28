@@ -37,11 +37,11 @@ func pushService(t *testing.T) *cloud.Service[state] {
 	return s
 }
 
-// A FORGE PUSH BUILDS AN APPLICATION THAT NAMES THE UPSTREAM. This is the whole
+// A FACTORY PUSH BUILDS AN APPLICATION THAT NAMES THE UPSTREAM. This is the whole
 // functional half of the migration: the estate's applications carry the RepoURL
-// a person typed, which is the github.com spelling, while a forge delivery
+// a person typed, which is the github.com spelling, while a Factory delivery
 // derives the git.hanzo.ai one. Held apart by host, the two never compared equal
-// — every forge push matched nothing, built nothing, and showed green on the
+// — every Factory push matched nothing, built nothing, and showed green on the
 // forge's delivery page, with one WARN line for it.
 func TestBuildFromPush_ForgeDeliveryBuildsAnUpstreamApp(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -56,7 +56,7 @@ func TestBuildFromPush_ForgeDeliveryBuildsAnUpstreamApp(t *testing.T) {
 			t.Fatalf("buildFromPush: %v", err)
 		}
 		if n != 1 {
-			t.Fatalf("a forge delivery for an app tracking the upstream launched %d builds, want 1", n)
+			t.Fatalf("a Factory delivery for an app tracking the upstream launched %d builds, want 1", n)
 		}
 		deps, err := s.State.store.ListDeployments(ctx, "hanzo", a.ID)
 		if err != nil {
@@ -83,7 +83,7 @@ func TestBuildFromPush_AnotherHostIsAnotherRepo(t *testing.T) {
 			t.Fatalf("buildFromPush: %v", err)
 		}
 		if n != 0 {
-			t.Fatalf("a push to the forge built %d apps pointed at another host, want 0", n)
+			t.Fatalf("a push to Hanzo Factory built %d apps pointed at another host, want 0", n)
 		}
 	})
 }

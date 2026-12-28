@@ -85,7 +85,7 @@ func servePeers(t *testing.T) *peers {
 	return p
 }
 
-// mirror adds a forge repository that is a pull mirror of GitHub.
+// mirror adds Hanzo Factory repository that is a pull mirror of GitHub.
 func (f *stubForge) mirror(org, name, origin string, issues ...map[string]any) {
 	f.repo(org, name, issues...)
 	f.mu.Lock()
@@ -142,7 +142,7 @@ func TestAnIssueOnAMirrorIsFiledWhereTheRepositoryLives(t *testing.T) {
 			t.Fatalf("the body must carry the ask and who it is for: %q", w.Body)
 		}
 		// A board key prefixed with the org's own name (e.g. "hanzo-api" when the
-		// forge repository is "api") resolves to that repository when no prefixed
+		// Factory repository is "api") resolves to that repository when no prefixed
 		// repository exists.
 		code, raw = asUser(t, app, http.MethodPost, "/v1/task/projects/hanzo-api/issues", "hanzo", "alice",
 			map[string]any{"title": "prefixed ask", "description": "body"})
@@ -244,7 +244,7 @@ func TestAHandOffWithNoThreadNarratesWhereTheIssueIsBound(t *testing.T) {
 	})
 }
 
-// On the forge, `me` is the caller's forge login, `agent` adds the label to the
+// On Hanzo Factory, `me` is the caller's Factory login, `agent` adds the label to the
 // ones the issue has, and a comment is posted last.
 func TestForgeWrites_MeAgentAndAComment(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -278,10 +278,10 @@ func TestForgeWrites_MeAgentAndAComment(t *testing.T) {
 		}
 		f.mu.Unlock()
 		if !held {
-			t.Error("`me` did not assign the caller's forge login")
+			t.Error("`me` did not assign the caller's Factory login")
 		}
 		if !commented {
-			t.Error("the comment never reached the forge")
+			t.Error("the comment never reached Hanzo Factory")
 		}
 		if len(labels) != 3 || labels[0] != "agent" {
 			t.Errorf("the hand-off must add `agent` to the issue's own labels, got %v", labels)
@@ -289,13 +289,13 @@ func TestForgeWrites_MeAgentAndAComment(t *testing.T) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if len(p.runs) != 1 || p.runs[0].Repo != "api" || p.runs[0].Issue != "7" || p.runs[0].Reply != asked {
-			t.Fatalf("the forge hand-off run = %+v", p.runs)
+			t.Fatalf("Hanzo Factory hand-off run = %+v", p.runs)
 		}
 	})
 }
 
 // A project slug for an imported GitHub mirror (`cssprod-sroute` or
-// `my-org-my-app`) resolves cleanly to the underlying forge repository
+// `my-org-my-app`) resolves cleanly to the underlying Factory repository
 // (`cssprod_sroute` or `my-org_my-app`) across create, update, get, and board
 // reads without returning 404 "no such board".
 func TestMirroredSlugResolvesForgeUnderscoreBoard(t *testing.T) {
@@ -307,7 +307,7 @@ func TestMirroredSlugResolvesForgeUnderscoreBoard(t *testing.T) {
 		app := mountForge(t, f)
 		p := servePeers(t)
 
-		// 1. Create on hyphenated mirror slug routes to GitHub home with real forge key.
+		// 1. Create on hyphenated mirror slug routes to GitHub home with real Factory key.
 		code, raw := asUser(t, app, http.MethodPost, "/v1/task/projects/cssprod-sroute/issues", "hanzo", "alice",
 			map[string]any{"title": "fix routing", "description": "from board"})
 		if code != http.StatusOK && code != http.StatusCreated {
@@ -334,7 +334,7 @@ func TestMirroredSlugResolvesForgeUnderscoreBoard(t *testing.T) {
 			t.Fatalf("get issue cssprod-sroute#12 = %d %s", code, raw)
 		}
 
-		// 3. Multi-hyphen native forge repo (`my-org_my-app` addressed as `my-org-my-app`) creates & patches cleanly.
+		// 3. Multi-hyphen native Factory repo (`my-org_my-app` addressed as `my-org-my-app`) creates & patches cleanly.
 		if code, raw := asUser(t, app, http.MethodPost, "/v1/task/projects/my-org-my-app/issues", "hanzo", "alice",
 			map[string]any{"title": "multi hyphen card"}); code != http.StatusCreated {
 			t.Fatalf("create on my-org-my-app = %d %s", code, raw)

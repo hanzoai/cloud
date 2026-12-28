@@ -151,7 +151,7 @@ canonical Hanzo estate pairings (`defaultForgeRunnerPairs`) and the runner names
 Kubernetes cluster when `KUBERNETES_SERVICE_HOST` is present, or local execution outside a cluster) work
 with zero environment variables. SuperAdmin operators (`owner == "admin"`, person credential) can inspect
 and override these live via `GET/PUT /v1/admin/platform/settings`, persisted in `hanzo-sql` (`platform_settings`)
-and audit-logged (`platform.settings.set`). Any unpaired org:namespace — or any forge job when
+and audit-logged (`platform.settings.set`). Any unpaired org:namespace — or any Factory job when
 `disableForgeRunners` is set — is refused with `cloud.ErrRunnerRefused` before a pod, a Secret or a KMS
 read, and logged once per pair (`firstRefusal`). The platform op answers it 422; `cloud.OnWorkflowJob`
 restores the error from the 422, and the Factory webhook answers 200 `ignored`, since nothing starts the
@@ -209,7 +209,7 @@ each unfinished Job nothing else will end: one whose pod never reached a node, a
 with no deadline or past its own. A running Job inside its deadline is the Job controller's to end.
 
 A door build keeps what it was asked (`Build.Request`, `Attempt`; retry.go). When its source fetch
-fails for the forge's sake (`failed to fetch remote … error: 5xx`, a timeout, a dropped connection)
+fails for Hanzo Factory's sake (`failed to fetch remote … error: 5xx`, a timeout, a dropped connection)
 a single-platform build is launched again under its own Job name, up to three times after 30 s,
 2 min and 5 min; any other failure, a fan-out and a build with no kept request fail at once. The
 failed Job is deleted to free its name, and the next reconcile tick (`askAgain`) launches it.
@@ -238,7 +238,7 @@ queued, and starts once room frees: a GitHub job by the holder's queue loop at t
 context of its own (`cleanupTimeout`).
 
 - **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
-  a runner registers under its job's owner (forge owner, GitHub org) with its job's labels, and
+  a runner registers under its job's owner (Factory owner, GitHub org) with its job's labels, and
   takes that owner's oldest queued job its labels cover, from any repository. CPU: with no
   history a runner asks 1.5 cores and may burst to 6; with history it asks the p90 of its runs' mean
   CPU plus headroom, and its CPU limit is the largest of 6 cores, 4x the request and the p90 of its
@@ -292,7 +292,7 @@ context of its own (`cleanupTimeout`).
   `hanzo.ai/no-ci` and the RuntimeClass's taints, never a GPU taint. The pod is pinned by required
   node affinity on `metadata.name`.
 - **Admit** (`admitRunner`). A launch is refused with `errTooManyRunners` (the queue retries) when no
-  node has room, when a quota would overflow (overhead and unbound Jobs counted), when the forge's
+  node has room, when a quota would overflow (overhead and unbound Jobs counted), when Hanzo Factory's
   runners with this one would hold more than half of any quota's pods, requests or limits (across
   every architecture) while a runner of another provider holds that quota or waits for room on
   this runner's architecture or any (`state.rivals`, a second `demand` keyed by provider: a GitHub
@@ -302,7 +302,7 @@ context of its own (`cleanupTimeout`).
   each admission marks the wait again on any architecture, so a burst served one job at a time
   never outlives its one refusal; a full pass stops
   the waits' age and mark them again, `ledger.renew`, so a wait outlives the lease moving; full
-  passes renew the orgs' waits the same way; with no other provider the forge takes what the quota
+  passes renew the orgs' waits the same way; with no other provider Hanzo Factory takes what the quota
   and the nodes hold), or when one org's runners with this one would hold more than half of any
   quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
@@ -310,7 +310,7 @@ context of its own (`cleanupTimeout`).
   waits for room on nodes of this runner's architecture (`demand`: a launch in flight, a refusal
   not served since), and only to an org that holds a runner, so
   an org alone takes what the quota and the nodes hold and an org's first runner is never refused
-  by its share (`quota.half` likewise never refuses a group's first: forge, deploy, org). A wait
+  by its share (`quota.half` likewise never refuses a group's first: factory, deploy, org). A wait
   is per architecture: one refused only for its nodes' room (`errLane`) or by a replica without
   the lease (`errElsewhere`) waits on its job's; one a quota or a share refused waits on every one,
   since a quota is every lane's. A wait ages only while the cluster has room: its age is the time
@@ -347,7 +347,7 @@ context of its own (`cleanupTimeout`).
   Recheck the same pod UID and waiting reason before cleanup. Keep running, finished, replaced or
   ambiguous pods and leave the Job alone if the recheck fails. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
   read in every phase for this. Only the Job is deleted, with its UID as precondition; its Secret goes
-  with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent forge runner
+  with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent Factory runner
   (`reclaimSpentRunner`) is deleted the same way, by the UID read finished.
 - **A runner Job is never judged by its job.** An ephemeral runner takes whichever queued job its
   labels cover, so the job a runner is named for says nothing of what it runs. Platform deletes a

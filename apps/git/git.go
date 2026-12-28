@@ -133,7 +133,7 @@ type repoView struct {
 	// UpdatedAt is RFC 3339 UTC, empty until the first write.
 	UpdatedAt string `json:"updatedAt,omitempty"`
 	// Upstream is the GitHub repository this one follows, as
-	// github.com/<owner>/<repo>: what it is linked to, or what the forge mirrors
+	// github.com/<owner>/<repo>: what it is linked to, or what Hanzo Factory mirrors
 	// it from. Absent for a repository with no GitHub source.
 	Upstream string `json:"upstream,omitempty"`
 	// Packages are the registry packages published from Upstream, as the
@@ -171,7 +171,7 @@ func origin(s *cloud.Service[state]) string {
 
 // sshURL is the scp-style SSH remote of the host a linked repository's history
 // is on — git@github.com:<owner>/<name>.git, git@git.hanzo.ai:<owner>/<name>.git
-// — and empty for one that is not linked: this app serves no SSH (the forge
+// — and empty for one that is not linked: this app serves no SSH (Hanzo Factory
 // does, for every repository whose home it is).
 func sshURL(r Repo) string {
 	k, ok := linkOf(r)
@@ -266,7 +266,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			}
 		})
 	}
-	// Bar the forge accounts whose IAM subject is deleted or forbidden (lapse.go).
+	// Bar Hanzo Factory accounts whose IAM subject is deleted or forbidden (lapse.go).
 	s.State.vault.sweeping.Go(func() { runLapse(s, life) })
 	registerLifecycleReactors()
 	// Install the outbound-mirror controller so the universal sync engine's git
@@ -297,7 +297,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// The estate's open source figures, read daily by the platform's cron
 	// (collect.go).
 	exposeCollect()
-	// Move a native repository into the org's made forge workspace on demand
+	// Move a native repository into the org's made Factory workspace on demand
 	// when a coding run targets a repository pushed directly to Hanzo Git (home_rpc.go).
 	exposeHome()
 
@@ -341,7 +341,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/repos", o.createRepo, zip.WithStatus(http.StatusCreated))
 	g.Get("/repos", o.listRepos)
 	g.Get("/usage", o.usage)
-	// The estate's year of work across every org the forge mirrors (activity.go).
+	// The estate's year of work across every org Hanzo Factory mirrors (activity.go).
 	// Public: it reads a document the index wrote and names no private repository.
 	g.Get("/activity", o.activity)
 	// The estate's open source figures (metrics.go), in the operator's family,
@@ -351,7 +351,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	a.Use(cloud.Bridge())
 	a.Post("/metrics", o.putMetrics)
 	a.Get("/metrics", o.getMetrics)
-	// The org's code workspace on the forge, set up for the caller (workspace.go).
+	// The org's code workspace on Hanzo Factory, set up for the caller (workspace.go).
 	g.Post("/workspace", o.openWorkspace)
 	g.Get("/repos/:name", o.getRepo)
 	g.Patch("/repos/:name", o.setVisibility)
@@ -359,7 +359,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// Push generated files without a local git client (hanzo.app builder).
 	// A distinct trailing segment, so it never shadows the :org/:repo routes.
 	g.Post("/repos/:name/push", o.pushFiles)
-	// The retired forge push endpoint (webhook.go): a TOMBSTONE answering every
+	// The retired Factory push endpoint (webhook.go): a TOMBSTONE answering every
 	// delivery 410 and naming platform.hanzo.ai, kept because a 404 from this
 	// estate reads as "the API is switched off". A static segment that never
 	// shadows the :org/:repo smart-HTTP routes; cloud.Terminal writes the 410
@@ -377,7 +377,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// smart-HTTP routes below.
 	g.Post("/repos/:name/link", o.linkRepo)
 	g.Post("/link", o.linkRepos)
-	// Move a repository whose history is here to the forge, its one home (link.go).
+	// Move a repository whose history is here to Hanzo Factory, its one home (link.go).
 	g.Post("/repos/:name/home", o.homeRepo)
 	// Repack a repo with a reachability bitmap + commit-graph so its next clone
 	// serves fast (bitmap reuse, no full object-graph walk). Distinct trailing
@@ -471,11 +471,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// and a manifest prefix must begin with a literal segment, so /:org could not
 	// be declared and under the plugin host they were unreachable even in dev.
 	// What is gone with them is running cloud ITSELF as a bare-URL git host,
-	// which is the forge's job.
+	// which is Hanzo Factory's job.
 
-	// The product's own address answers the repositories on the forge, the one
+	// The product's own address answers the repositories on Hanzo Factory, the one
 	// home of a repository (home.go). Absolute rather than on the group: a group
-	// composes "" to "/v1/git/", a different route. The forge's web UI is the
+	// composes "" to "/v1/git/", a different route. Hanzo Factory's web UI is the
 	// browser of what it holds, so this app renders no pages.
 	app.Get("/v1/git", o.listHome)
 
@@ -681,8 +681,8 @@ func (o ops) listRepos(ctx context.Context, _ *cloud.Unit) (*repoList, error) {
 // empty repo reports no branches and an empty head rather than failing. A repo
 // outside the caller's scope is not found.
 //
-// A name with an owner, hanzo-inc/cloud, is the repository on the forge
-// (git.hanzo.ai), its one home, read there as the caller in a forge namespace
+// A name with an owner, hanzo-inc/cloud, is the repository on Hanzo Factory
+// (git.hanzo.ai), its one home, read there as the caller in Hanzo Factory namespace
 // their org owns; the tree and blob reads take the same coordinate.
 //
 // Example: {"name": "hanzo-inc/cloud"}
@@ -711,7 +711,7 @@ func (o ops) getRepo(ctx context.Context, in *repoRef) (*repoView, error) {
 // no body. The metadata row is the source of truth for existence, so a storage
 // purge that fails is logged and the delete still succeeds — and a second call
 // is a 404, not a second delete. A repository this app does not hold is looked
-// for where getRepo looks next, the org's made workspace on the forge, so a
+// for where getRepo looks next, the org's made workspace on Hanzo Factory, so a
 // customer's own repository (or the copy a GitHub link made there) is one a
 // delete can reach, as their list already shows it.
 //

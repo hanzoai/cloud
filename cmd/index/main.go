@@ -57,7 +57,7 @@ type indexBody struct {
 
 var client = &http.Client{Timeout: 5 * time.Minute}
 
-// repos asks the forge what exists. Paged, because the answer is hundreds and a
+// repos asks Hanzo Factory what exists. Paged, because the answer is hundreds and a
 // single page would silently index a prefix of the fleet and report success.
 func repos(host, token string) ([]string, error) {
 	var out []string
@@ -100,7 +100,7 @@ func repos(host, token string) ([]string, error) {
 //
 // A tarball rather than a clone: one request, no working copy, and no git on the
 // machine that runs this. The archive endpoint follows the default branch, so the
-// question of WHICH ref is answered by the forge rather than guessed here.
+// question of WHICH ref is answered by Hanzo Factory rather than guessed here.
 func tree(host, token, full string) ([]file, error) {
 	url := fmt.Sprintf("https://%s/%s/archive/HEAD.tar.gz", host, full)
 	req, _ := http.NewRequest(http.MethodGet, url, nil)

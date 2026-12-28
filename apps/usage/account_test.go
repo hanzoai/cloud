@@ -44,7 +44,7 @@ func mountBare(t *testing.T) *zip.App { return mountApp(t) }
 
 // drive runs one in-process request with a principal: X-Org-Id (the tenant) +
 // X-User-Id (the validated subject the gateway sets ONLY from a verified credential).
-// An empty user is the anonymous forge (org header, no validated principal) that
+// An empty user is the anonymous Factory (org header, no validated principal) that
 // every route must refuse.
 func drive(t *testing.T, app *zip.App, method, path, org, user string, body any) (int, []byte) {
 	t.Helper()
@@ -162,7 +162,7 @@ func TestReadsFailClosedOnBlankTenancy(t *testing.T) {
 }
 
 // TestFailClosedNoPrincipalOnUsage: an org header with NO validated user (the
-// off-gateway forge) is refused on every usage route — read AND write. The usage
+// off-gateway Factory) is refused on every usage route — read AND write. The usage
 // subsystem's contract is 401 (sign in), the same as summary/analytics.
 func TestFailClosedNoPrincipalOnUsage(t *testing.T) {
 	app := mountBare(t)

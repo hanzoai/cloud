@@ -116,7 +116,7 @@ func TestReadsFailClosedOnBlankTenancy(t *testing.T) {
 }
 
 // TestFailClosedNoPrincipalOnUsage: an org header with NO validated user (the
-// off-gateway forge) is refused on every usage route — read AND write.
+// off-gateway Factory) is refused on every usage route — read AND write.
 func TestFailClosedNoPrincipalOnUsage(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountLink(t)

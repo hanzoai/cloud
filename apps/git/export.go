@@ -17,7 +17,7 @@ import (
 // git CLI's.
 //
 // A fetch and a push are answered from the store (serve.go). Pushing a branch to a
-// downstream host, or every branch and tag to the forge, is `git push` against a remote
+// downstream host, or every branch and tag to Hanzo Factory, is `git push` against a remote
 // with the credential and transport limits mirror.go builds, and that is the CLI reading
 // a directory. So the part of the repository the push reaches is written to a throwaway
 // bare directory, the CLI does what it did, and the directory is removed. Nothing in it

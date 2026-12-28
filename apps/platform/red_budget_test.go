@@ -22,7 +22,7 @@ func TestRedOneRefusalBudget(t *testing.T) {
 		// It finishes; this pass offers GitHub the room and the next job is admitted.
 		now = now.Add(30 * time.Second)
 		if !d.waiting(now)[waiter{"github", ""}] {
-			t.Logf("RED-R3: the wait lapsed after %d GitHub jobs served from one refusal (%v wall); job %d meets a forge with no half", served-1, now.Sub(t0), served)
+			t.Logf("RED-R3: the wait lapsed after %d GitHub jobs served from one refusal (%v wall); job %d meets Hanzo Factory with no half", served-1, now.Sub(t0), served)
 			return
 		}
 	}

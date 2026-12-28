@@ -12,8 +12,8 @@
   "skill_count": 1,
   "skills": [
     {
-      "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.",
-      "digest": "sha256:a8cc16e268e7b5ba6c0fa31bd50179c3ee8bfc8f25f305d820fbbf7253c9c6db",
+      "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Zoo Factory — the address to clone it from, its default branch and whether it is in ste",
+      "digest": "sha256:be2cb8420428d1c4c5efd778cfe399ae9d124a335cc7f005a2b996927cbdaddb",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",

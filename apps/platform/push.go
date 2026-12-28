@@ -27,7 +27,7 @@ import (
 //
 // It RETURNS THE NUMBER OF BUILDS IT LAUNCHED, because a caller that cannot tell
 // "built" from "did nothing" has to guess, and the guess is always the optimistic
-// one: the forge shows a delivery green whenever the receiver answered 2xx, so a
+// one: Hanzo Factory shows a delivery green whenever the receiver answered 2xx, so a
 // push that matched no application looked exactly like a push that built. That is
 // the same shape as the 204 this whole path was rebuilt to end, one layer up. The
 // plane leg carries it too (client.Built.Builds), which is what that type's comment
@@ -121,7 +121,7 @@ func pushLane(org, repoURL string) lane {
 // estateSource reports whether repoURL is a repository the estate holds: an
 // https address on a host that carries the estate's repositories (mirrored:
 // github.com, or this deployment's forge), with no credentials or port, whose
-// path is exactly owner/name and whose owner the forge's closed tables name or
+// path is exactly owner/name and whose owner Hanzo Factory's closed tables name or
 // keep (forge.Reserved). Anything else — another host, a longer path such as the
 // embedded git server's /v1/git/<org>/..., an owner outside the tables — is not.
 func estateSource(repoURL string) bool {
@@ -144,18 +144,18 @@ func sameRepo(a, b string) bool {
 	return a != "" && normRepo(a) == normRepo(b)
 }
 
-// upstream is where the estate's repositories are published besides the forge.
+// upstream is where the estate's repositories are published besides Hanzo Factory.
 // One repository, two spellings, for as long as the migration runs.
 const upstream = "github.com"
 
 // forgeHost is this deployment's own forge, resolved once at Mount from the ONE
 // derivation of it (forge.Host), beside selfGitHost and for the same reason.
-// Empty in a deployment that names no forge, which simply leaves the forge
+// Empty in a deployment that names no Factory, which simply leaves Hanzo Factory
 // spelling unrecognised — fewer matches, never more.
 var forgeHost string
 
 // mirrored reports whether host holds the estate's repositories under a path
-// that is the whole of their identity: the upstream, and the forge it is
+// that is the whole of their identity: the upstream, and Hanzo Factory it is
 // migrating to.
 func mirrored(host string) bool {
 	return host == upstream || (forgeHost != "" && host == forgeHost)
@@ -191,9 +191,9 @@ func gitHost(u string) string {
 // DROPPING THE HOST THERE IS THE POINT. github.com/hanzoai/cloud and
 // git.hanzo.ai/hanzoai/cloud are one repository mirrored across the migration;
 // an application's RepoURL is what a person typed and the estate's habit is the
-// upstream spelling, while a forge delivery derives the forge one. Compared with
-// the host in, those two were never equal: every forge push matched nothing,
-// built nothing, and showed green on the forge's delivery page.
+// upstream spelling, while a Factory delivery derives Hanzo Factory one. Compared with
+// the host in, those two were never equal: every Factory push matched nothing,
+// built nothing, and showed green on Hanzo Factory's delivery page.
 //
 // THE PATH IS COMPARED WHOLE, never by its last two segments, and that is what
 // keeps the collapse from being an escalation. The embedded git server's clone

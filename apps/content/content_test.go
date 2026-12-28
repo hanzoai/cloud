@@ -139,7 +139,7 @@ func mountContent(t *testing.T) *zip.App {
 	return app
 }
 
-// call issues a request; user=="" omits the validated-principal header (the forge path).
+// call issues a request; user=="" omits the validated-principal header (Hanzo Factory path).
 func call(t *testing.T, app *zip.App, method, path, org, user string, body any) (int, []byte) {
 	t.Helper()
 	var r io.Reader

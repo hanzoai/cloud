@@ -78,7 +78,7 @@ const (
 	openrouter = "openrouter"
 
 	// maxTrace bounds one delivery. Privacy Mode strips prompts and completions;
-	// with it off a batch carries them, so the cap is the forge endpoint's 8 MiB.
+	// with it off a batch carries them, so the cap is Hanzo Factory endpoint's 8 MiB.
 	maxTrace = 8 << 20
 
 	// otlpError is OTLP's STATUS_CODE_ERROR. Unset (0) and OK (1) both describe a

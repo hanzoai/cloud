@@ -237,7 +237,7 @@ var meteredByAIWrapper = map[string]bool{
 // apps/flow/billing.go: gate before the run, debit after it succeeds, one
 // ResourceFeeCents knob read by both).
 //
-// todo's board moved to the forge, and its meter did not move with it. The
+// todo's board moved to Hanzo Factory, and its meter did not move with it. The
 // Bill.Authorize/Bill.Record pair lived in the store-backed ops (updateProject, listIssues,
 // getIssue and their siblings), which lost their routes in that move and kept their
 // code — so the meter that satisfied this test sat behind addresses nobody served,

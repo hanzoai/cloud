@@ -216,7 +216,7 @@ type ImageProvenance struct {
 	Repo string `json:"repo"`
 	// Digest is the immutable image digest ("sha256:<64-hex>").
 	Digest string `json:"digest"`
-	// Commit is the commit recorded by refs/tags/smoked/sha256-<hex> on the Forge.
+	// Commit is the commit recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory.
 	Commit string `json:"commit"`
 	// Qualified is true when the latest attempt of every workflow on Commit succeeded.
 	Qualified bool `json:"qualified"`
@@ -873,7 +873,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 			Detail: "the commit is reachable from the default branch",
 		})
 	} else {
-		add(StateSourceMerged, false, "the forge does not hold this commit on the default branch")
+		add(StateSourceMerged, false, "Hanzo Factory does not hold this commit on the default branch")
 	}
 
 	// 2. Manual Qualification — human attestation.
@@ -912,7 +912,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 		add(StateReleaseAuth, true, "", attestToEvidence(auth)...)
 	}
 
-	// 5. Deployed — attestation whose digest the Forge smoked tag binds to THIS commit.
+	// 5. Deployed — attestation whose digest Hanzo Factory smoked tag binds to THIS commit.
 	deployed, err := st.listAttestations(ctx, repo, commit, attestDeployed)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: ledger could not be read: %v", err)
@@ -928,7 +928,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 		if found && strings.EqualFold(built, commit) {
 			verified[d.Subject] = true
 			ev := attestToEvidence([]Attestation{d})[0]
-			ev.Detail = fmt.Sprintf("%s deployed as %s; the forge records that digest as built from this commit", d.Subject, d.Service)
+			ev.Detail = fmt.Sprintf("%s deployed as %s; Hanzo Factory records that digest as built from this commit", d.Subject, d.Service)
 			deployEv = append(deployEv, ev)
 		} else {
 			unproven = append(unproven, d.Subject)
@@ -938,7 +938,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 	case len(verified) > 0:
 		add(StateDeployed, true, "", deployEv...)
 	case len(unproven) > 0:
-		add(StateDeployed, false, "the forge does not record "+strings.Join(unproven, ", ")+" as built from this commit")
+		add(StateDeployed, false, "Hanzo Factory does not record "+strings.Join(unproven, ", ")+" as built from this commit")
 	default:
 		add(StateDeployed, false, "no deployment of this commit has been reported")
 	}
@@ -1029,7 +1029,7 @@ func (o ops) attest(ctx context.Context, in *AttestIn) (*Attestation, error) {
 				return nil, err
 			}
 			if !found || !strings.EqualFold(built, commit) {
-				return nil, zip.ErrConflict("ci: the forge does not record that digest as built from this commit")
+				return nil, zip.ErrConflict("ci: Hanzo Factory does not record that digest as built from this commit")
 			}
 		} else {
 			prior, err := st.listAttestations(ctx, repo, commit, attestDeployed)
@@ -1070,7 +1070,7 @@ func (o ops) attest(ctx context.Context, in *AttestIn) (*Attestation, error) {
 }
 
 // imageProvenance resolves an immutable image digest to the source commit
-// recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs
+// recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs
 // that qualified that commit, and any verified deployments of that digest.
 func (o ops) imageProvenance(ctx context.Context, in *ProvenanceQuery) (*ImageProvenance, error) {
 	if in == nil {
@@ -1090,7 +1090,7 @@ func (o ops) imageProvenance(ctx context.Context, in *ProvenanceQuery) (*ImagePr
 		return nil, err
 	}
 	if !found {
-		return nil, zip.ErrNotFound("ci: the forge records no build of that digest in this repository")
+		return nil, zip.ErrNotFound("ci: Hanzo Factory records no build of that digest in this repository")
 	}
 	events, err := st.runsOnCommit(ctx, repo, commit)
 	if err != nil {

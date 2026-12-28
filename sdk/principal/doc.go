@@ -23,7 +23,7 @@
 // carries a validated principal" signal. It is the SAME gate the S3 data plane
 // (clients/s3) and the audit trail (audit_middleware.go actorFromCtx) already
 // ship. Every legitimate data-plane caller arrives through the console BFF, which
-// mints a user-bound bearer, so the gate refuses ONLY the anonymous-forge path
+// mints a user-bound bearer, so the gate refuses ONLY the anonymous-Factory path
 // and breaks no real client — a data plane never serves an unauthenticated
 // principal.
 // BESIDE IT, two more facts about the same principal live here because both are

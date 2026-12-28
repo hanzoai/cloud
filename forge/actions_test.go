@@ -17,7 +17,7 @@ const (
 	tagSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
-// actionsForge answers a commit's runs, paged the way the forge pages them, and
+// actionsForge answers a commit's runs, paged the way Hanzo Factory pages them, and
 // each run's jobs. n is how many runs the commit has.
 func actionsForge(t *testing.T, n int) (*Client, *int) {
 	t.Helper()
@@ -98,8 +98,8 @@ func actionsForge(t *testing.T, n int) (*Client, *int) {
 	return c.Machine(), &asks
 }
 
-// Every run on the commit comes back, across the forge's pages, with the
-// workflow named by its file and the epoch the forge writes for "not yet" read
+// Every run on the commit comes back, across Hanzo Factory's pages, with the
+// workflow named by its file and the epoch Hanzo Factory writes for "not yet" read
 // as no time at all.
 func TestRunsReadsEveryRunOfACommit(t *testing.T) {
 	const n = page + 2
@@ -141,7 +141,7 @@ func TestRunsListsTheNewestOfARepository(t *testing.T) {
 	}
 }
 
-// One run is read by its id, with who started it, and the epoch the forge
+// One run is read by its id, with who started it, and the epoch Hanzo Factory
 // writes for "not yet" read as no time at all.
 func TestRunReadsOneRun(t *testing.T) {
 	c, _ := actionsForge(t, 0)
@@ -153,11 +153,11 @@ func TestRunReadsOneRun(t *testing.T) {
 		t.Fatalf("run = %+v", r)
 	}
 	if r.SupersededBy != 0 || r.Pull != 0 {
-		t.Fatalf("a run the forge wrote no superseded_by or pull request for = %+v", r)
+		t.Fatalf("a run Hanzo Factory wrote no superseded_by or pull request for = %+v", r)
 	}
 }
 
-// superseded_by is read as the forge writes it, and a forge that writes none
+// superseded_by is read as Hanzo Factory writes it, and Hanzo Factory that writes none
 // supersedes nothing. A pull request event's run names its pull request; a
 // push's run lists the open pull requests of its branch, none of which started
 // it, so it names none.
@@ -182,7 +182,7 @@ func TestARunReadsWhatSupersededItAndItsPullRequest(t *testing.T) {
 	}
 }
 
-// jobLog is a failed Go test job as the forge records it: every line behind
+// jobLog is a failed Go test job as Hanzo Factory records it: every line behind
 // the time it was written.
 const jobLog = "2026-11-11T08:20:01.1234567Z === RUN   TestA\n" +
 	"2026-11-11T08:20:01.2Z --- FAIL: TestA (0.01s)\n" +
@@ -250,7 +250,7 @@ func TestRunsOfAQuietCommitIsEmpty(t *testing.T) {
 }
 
 // head_sha is an exact match, so anything but a full commit name would answer
-// "nothing ran". It is refused as the caller's error before the forge is asked.
+// "nothing ran". It is refused as the caller's error before Hanzo Factory is asked.
 func TestRunsRefusesAnythingButAFullSHA(t *testing.T) {
 	c, asks := actionsForge(t, 1)
 	for _, sha := range []string{"main", "3af69f9", strings.ToUpper(runSHA)} {
@@ -262,7 +262,7 @@ func TestRunsRefusesAnythingButAFullSHA(t *testing.T) {
 		t.Errorf("a slashed owner was not refused: %v", err)
 	}
 	if *asks != 0 {
-		t.Fatalf("the forge was asked %d times for requests that should never leave", *asks)
+		t.Fatalf("Hanzo Factory was asked %d times for requests that should never leave", *asks)
 	}
 }
 
@@ -285,8 +285,8 @@ func TestJobsReadsARunsJobsAndSteps(t *testing.T) {
 	}
 }
 
-// A ref the forge cannot be asked for is the caller's error, so a surface can
-// answer 400 rather than blame the forge.
+// A ref Hanzo Factory cannot be asked for is the caller's error, so a surface can
+// answer 400 rather than blame Hanzo Factory.
 func TestABadRefIsTheCallersError(t *testing.T) {
 	c, asks := actionsForge(t, 1)
 	for _, ref := range []string{"a..b", "v1 2", "-x", "/main"} {
@@ -295,12 +295,12 @@ func TestABadRefIsTheCallersError(t *testing.T) {
 		}
 	}
 	if *asks != 0 {
-		t.Fatalf("the forge was asked %d times for refs that should never leave", *asks)
+		t.Fatalf("Hanzo Factory was asked %d times for refs that should never leave", *asks)
 	}
 }
 
 // References under a prefix come back in one read: a lightweight tag with its
-// commit, an annotated one as its tag object until it is peeled, the forge's
+// commit, an annotated one as its tag object until it is peeled, Hanzo Factory's
 // one-object answer for an exact match read as a list of one, and a prefix
 // nothing matches as an empty list.
 func TestRefsReadsWhatAPrefixNames(t *testing.T) {
@@ -310,7 +310,7 @@ func TestRefsReadsWhatAPrefixNames(t *testing.T) {
 		t.Fatalf("Refs: %v", err)
 	}
 	if *asks != 1 {
-		t.Fatalf("listing refs asked the forge %d times, want once", *asks)
+		t.Fatalf("listing refs asked Hanzo Factory %d times, want once", *asks)
 	}
 	if len(refs) != 2 || refs[0] != (Ref{"refs/tags/smoked/sha256-aa", runSHA, false}) || refs[1] != (Ref{"refs/tags/smoked/sha256-bb", tagSHA, true}) {
 		t.Fatalf("refs = %+v", refs)

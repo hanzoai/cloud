@@ -179,7 +179,7 @@ func TestGetNews_MergesNormalizesAndFilters(t *testing.T) {
 func TestNews_NoValidatedPrincipal_401(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, _ := mountWorld(t)
-		// X-Org-Id present but NO X-User-Id — the anonymous-forge path principal.Org
+		// X-Org-Id present but NO X-User-Id — the anonymous-Factory path principal.Org
 		// must refuse.
 		code, body := do(t, app, http.MethodGet, "/v1/world/news", "victim", "", "", nil)
 		if code != http.StatusUnauthorized {

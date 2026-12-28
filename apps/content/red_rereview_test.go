@@ -170,7 +170,7 @@ func TestRedReview_HostileSource_400_NoBill_NoStudio(t *testing.T) {
 // TestRedReview_ForgeExternalIDs_SuppressesDistribution_DEMONSTRATES_GAP). external_ids is
 // SERVER-MANAGED: the enforceServerOwned before_save gate rejects any client-attempted
 // change to it (only the trusted Publish path writes it), so a raw framework PUT can no
-// longer pre-seed the skip-set. The forge is refused with a 4xx, never persists, and a
+// longer pre-seed the skip-set. Hanzo Factory is refused with a 4xx, never persists, and a
 // later publish therefore posts the REAL fan-out from SERVER truth.
 func TestRedReview_ForgeExternalIDs_Rejected(t *testing.T) {
 	const org = "acme"
@@ -213,7 +213,7 @@ func TestRedReview_ForgeExternalIDs_Rejected(t *testing.T) {
 	posts := len(stub.posts)
 	stub.mu.Unlock()
 
-	// CLOSED: the forge could not suppress anything — the fan-out posted to both enabled
+	// CLOSED: Hanzo Factory could not suppress anything — the fan-out posted to both enabled
 	// channels (x + instagram; tiktok is disabled in threeChannels).
 	if posts != 2 {
 		t.Fatalf("real fan-out must post to both channels (x, instagram), got %d", posts)

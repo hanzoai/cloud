@@ -118,7 +118,7 @@ func packConfigArgs(service string) []string {
 	// baseGitEnv points the global config at /dev/null, and git advertises
 	// partial clone only when asked. A client that passes --filter is then
 	// served every blob and never told the server could have done otherwise.
-	// These two keys are the ones the forge writes once git is at least 2.22:
+	// These two keys are the ones Hanzo Factory writes once git is at least 2.22:
 	// allowFilter is the `filter` capability, allowAnySHA1InWant is how a
 	// promisor later fetches one object by sha. Receive-pack and fetch do
 	// not speak this.

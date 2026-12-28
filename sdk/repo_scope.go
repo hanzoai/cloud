@@ -37,8 +37,8 @@ var identityScopes = []string{"openid", "profile", "email", "address", "phone", 
 // declaring openid permits.
 //
 // Anything else refuses the token (errScope). IAM passes a scope it does not
-// keep verbatim, and the forge's vocabulary (write:package, write:admin, all)
-// is that forge's: read as nothing here, it would leave the grant empty, and an
+// keep verbatim, and Hanzo Factory's vocabulary (write:package, write:admin, all)
+// is that Factory's: read as nothing here, it would leave the grant empty, and an
 // empty grant is the whole principal. A scope this API cannot enforce is a
 // narrowing it cannot honour, so it is no credential here.
 func reachOf(scope string) (Grant, error) {

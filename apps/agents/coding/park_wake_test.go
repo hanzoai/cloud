@@ -459,7 +459,7 @@ func TestAStartThatCannotBeMadeLeavesTheRunParkedAndTriedAgainAfterADelay(t *tes
 		app := newSessionsApp(t)
 		k := &launcher{}
 		k.install(t)
-		k.fail(zip.Errorf(http.StatusServiceUnavailable, "the forge is unavailable"))
+		k.fail(zip.Errorf(http.StatusServiceUnavailable, "Hanzo Factory is unavailable"))
 		a, la, ca := podWith(t, s, pod, "cloud-0")
 		first := parkedAs(t, la, app, "acme", "u-acme", "sess_r1", time.Now().Unix()-5)
 

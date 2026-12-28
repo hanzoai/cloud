@@ -69,12 +69,12 @@ func (r *recordingAI) Rerank(context.Context, *infer.RerankRequest) ([]float64, 
 // for the org the CALLER was, which is what makes the isolation proof mean something.
 type byOrg map[string][]client.Figure
 
-// byRepo is the forge inventory a test gives one org.
+// byRepo is Hanzo Factory inventory a test gives one org.
 type byRepo map[string][]forge.Repo
 
 // stubInventory answers the git domain's one read from a fixture, deriving the
 // org exactly as the live read does — from the caller zip carried, anonymous
-// refused. What is faked is the FORGE and nothing else.
+// refused. What is faked is Hanzo Factory and nothing else.
 func stubInventory(t *testing.T, data byRepo) {
 	t.Helper()
 	prev := inventory
@@ -152,7 +152,7 @@ func newAskApp(t *testing.T, ai infer.Client, books, projects byOrg, repos byRep
 	peer("finance", "/finance/figures", client.FinanceFigures, books)
 	peer("project", "/projects/figures", client.ProjectsFigures, projects)
 	servePeers(t, "finance", "project")
-	// git is NOT a plane peer: its figures are rolled up from the forge's own
+	// git is NOT a plane peer: its figures are rolled up from Hanzo Factory's own
 	// repository inventory, so the stand-in is that inventory. The org still
 	// comes from the in-flight request and anonymous is still refused, which is
 	// the mechanism under proof either way.
@@ -372,10 +372,10 @@ func TestUnknownOrgGetsNothingNotSomebodyElses(t *testing.T) {
 }
 
 // TestAnonymousRefused: /v1/ask is a data plane — a request with no validated principal is 401,
-// so an off-gateway forge can neither probe nor read a ledger through the advisor.
+// so an off-gateway Factory can neither probe nor read a ledger through the advisor.
 func TestAnonymousRefused(t *testing.T) {
 	app := newAskApp(t, nil, byOrg{"acme": money("$4,200")}, nil, nil)
-	// Forged X-Org-Id with NO X-User-Id (no validated principal) — the anonymous forge.
+	// Forged X-Org-Id with NO X-User-Id (no validated principal) — the anonymous Factory.
 	body, _ := json.Marshal(askRequest{Question: "what's my mrr?"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/ask", strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")

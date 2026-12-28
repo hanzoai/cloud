@@ -44,7 +44,7 @@ func GitFiles(ctx context.Context, in *client.FilesIn) (*client.Files, error) {
 	return plane.Call[client.FilesIn, client.Files](ctx, App, client.GitFiles, in)
 }
 
-// GitHome move a native repository into the caller org's made forge workspace.
+// GitHome move a native repository into the caller org's made Factory workspace.
 //
 // Calls client.GitHome on git over the peer plane.
 func GitHome(ctx context.Context, in *client.HomeIn) (*client.HomeOut, error) {
@@ -58,7 +58,7 @@ func GitLanded(ctx context.Context, in *client.LandedIn) (*client.Landed, error)
 	return plane.Call[client.LandedIn, client.Landed](ctx, App, client.GitLanded, in)
 }
 
-// GitMetricsCollect read the estate's open source figures and write them to the forge's metrics store.
+// GitMetricsCollect read the estate's open source figures and write them to Hanzo Factory's metrics store.
 //
 // Calls client.GitMetricsCollect on git over the peer plane.
 func GitMetricsCollect(ctx context.Context) (*client.MetricsCollected, error) {

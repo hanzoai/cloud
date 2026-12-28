@@ -14,7 +14,7 @@ import (
 // Arbiter is the repository and branch whose history defines one version sequence,
 // together with the image that sequence names.
 //
-// Remote is a clone URL naming the arbiter by ITS OWN name: a forge answers a
+// Remote is a clone URL naming the arbiter by ITS OWN name: Hanzo Factory answers a
 // repository's former name with a redirect to whatever holds that name now, so this
 // path refuses redirects rather than following them (see env). A Remote that has to
 // be redirected to reach its target fails the fetch, which is the honest outcome —
@@ -73,7 +73,7 @@ func Of(branch string) (Arbiter, bool) {
 	return Arbiter{}, false
 }
 
-// API is the same repository addressed for writing. The forge creates a ref under
+// API is the same repository addressed for writing. Hanzo Factory creates a ref under
 // /v1/repos/<owner>/<repo>, and creating refs/tags/v<N> is the one write a release
 // performs — the compare-and-swap that allocates the number.
 //
@@ -83,7 +83,7 @@ func Of(branch string) (Arbiter, bool) {
 // verifies against the repository it means while claiming in the repository it does
 // not. Deriving puts the read and the write on the same object by construction.
 //
-// Empty for a remote that is not an https URL, because there is no forge behind a
+// Empty for a remote that is not an https URL, because there is no Factory behind a
 // local path to write to and a caller must fail rather than address something else.
 func (a Arbiter) API() string {
 	rest, ok := strings.CutPrefix(a.Remote, "https://")
@@ -219,7 +219,7 @@ func (a Arbiter) Verify(ctx context.Context, token, sha string) error {
 // env is the environment every git subprocess here runs with, built from nothing but
 // PATH so no credential and no tracing setting in the parent reaches the child.
 //
-// followRedirects=false is load-bearing rather than incidental: a forge answers a
+// followRedirects=false is load-bearing rather than incidental: Hanzo Factory answers a
 // repository's former name with a redirect to whatever holds that name now, so
 // following one would verify against a repository the caller did not name. Refusing
 // redirects makes Remote mean the repository at Remote.

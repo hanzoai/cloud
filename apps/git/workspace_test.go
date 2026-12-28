@@ -1,7 +1,7 @@
 package git
 
 // workspace_test.go — an org's codebases when its code lives in a workspace the
-// platform made on the forge: setting it up for the person who opens it, listing
+// platform made on Hanzo Factory: setting it up for the person who opens it, listing
 // and reading its repositories, and making a new one there.
 
 import (
@@ -75,7 +75,7 @@ func doAs(t *testing.T, app *zip.App, method, path, org string, head map[string]
 type deskForge struct {
 	mu    sync.Mutex
 	asked []string
-	// gone is what a delete took away; the forge then answers it as absent.
+	// gone is what a delete took away; Hanzo Factory then answers it as absent.
 	gone map[string]bool
 }
 
@@ -142,7 +142,7 @@ type desk struct {
 	enrolErr error
 }
 
-// servesDesk stands the forge up and answers acme's workspace as made.
+// servesDesk stands Hanzo Factory up and answers acme's workspace as made.
 func servesDesk(t *testing.T) (*deskForge, *desk) {
 	t.Helper()
 	f := &deskForge{}
@@ -266,7 +266,7 @@ func TestSupportModeMakesNothing(t *testing.T) {
 	}
 }
 
-// AN ADDRESS ANOTHER SIGN-IN HOLDS ON THE FORGE IS A CONFLICT the person can
+// AN ADDRESS ANOTHER SIGN-IN HOLDS ON HANZO FACTORY IS A CONFLICT the person can
 // read.
 func TestAnAddressHeldElsewhereIsAConflict(t *testing.T) {
 	app := mountAs(t, principal.Person)
@@ -280,7 +280,7 @@ func TestAnAddressHeldElsewhereIsAConflict(t *testing.T) {
 // A SEAT THAT COULD NOT BE SET UP SAYS WHY, in a status the edge passes through.
 // The edge replaces an origin's 502 with a page of its own, with no CORS header and
 // none of the reason, which the browser seating its person read as "Failed to
-// fetch". The forge refusing the account, and IAM not answering, each reach the
+// fetch". Hanzo Factory refusing the account, and IAM not answering, each reach the
 // person as what they are.
 func TestASeatThatCouldNotBeSetUpSaysWhy(t *testing.T) {
 	app := mountAs(t, principal.Person)
@@ -299,7 +299,7 @@ func TestASeatThatCouldNotBeSetUpSaysWhy(t *testing.T) {
 	}
 }
 
-// THE ESTATE'S WORKSPACE IS THE FORGE ACL'S: it is answered from the closed
+// THE ESTATE'S WORKSPACE IS HANZO FACTORY ACL'S: it is answered from the closed
 // table, no record is asked about and nobody is enrolled.
 func TestTheEstatesWorkspaceIsNotEnrolled(t *testing.T) {
 	app := mountAs(t, principal.Person)
@@ -351,7 +351,7 @@ func TestAWorkspaceOrgListsItsForgeRepositories(t *testing.T) {
 		}
 		for _, a := range f.read() {
 			if !strings.HasPrefix(a, "GET /orgs/acme/repos as ") {
-				t.Fatalf("the forge was asked %s", a)
+				t.Fatalf("Hanzo Factory was asked %s", a)
 			}
 		}
 		if strings.Join(d.asked, ",") != "acme make=false" {
@@ -397,7 +397,7 @@ func TestAWorkspaceRepositoryIsReadWithItsBranches(t *testing.T) {
 	})
 }
 
-// deleted is whether the forge was asked, as the machine, to delete owner/name.
+// deleted is whether Hanzo Factory was asked, as the machine, to delete owner/name.
 func (f *deskForge) deleted(full string) bool {
 	for _, a := range f.read() {
 		if a == "DELETE /repos/"+full+" as " {
@@ -407,7 +407,7 @@ func (f *deskForge) deleted(full string) bool {
 	return false
 }
 
-// A WORKSPACE REPOSITORY IS DELETED ON THE FORGE, as the machine: it is what the
+// A WORKSPACE REPOSITORY IS DELETED ON HANZO FACTORY, as the machine: it is what the
 // org's list shows, so it is what a delete reaches. Gone, it reads as a 404 like
 // any other, and a second delete is not a second success.
 func TestAWorkspaceRepositoryIsDeletedOnTheForge(t *testing.T) {
@@ -418,7 +418,7 @@ func TestAWorkspaceRepositoryIsDeletedOnTheForge(t *testing.T) {
 			t.Fatalf("delete: %d %s", code, body)
 		}
 		if !f.deleted("acme/site") {
-			t.Fatalf("the forge was asked %v", f.read())
+			t.Fatalf("Hanzo Factory was asked %v", f.read())
 		}
 		if code, _ := do(t, app, http.MethodGet, "/v1/git/repos/site", "acme", nil); code != http.StatusNotFound {
 			t.Fatalf("a deleted repository read %d", code)
@@ -429,7 +429,7 @@ func TestAWorkspaceRepositoryIsDeletedOnTheForge(t *testing.T) {
 	})
 }
 
-// A NAME THE WORKSPACE DOES NOT HOLD IS A 404, and the forge is asked to delete nothing.
+// A NAME THE WORKSPACE DOES NOT HOLD IS A 404, and Hanzo Factory is asked to delete nothing.
 func TestAMissingWorkspaceRepositoryIsNotDeleted(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
@@ -438,7 +438,7 @@ func TestAMissingWorkspaceRepositoryIsNotDeleted(t *testing.T) {
 			t.Fatalf("a missing repository answered %d", code)
 		}
 		if f.deleted("acme/nope") {
-			t.Fatalf("the forge was asked %v", f.read())
+			t.Fatalf("Hanzo Factory was asked %v", f.read())
 		}
 	})
 }
@@ -452,7 +452,7 @@ func TestAnotherOrgDeletesNothingInTheWorkspace(t *testing.T) {
 			t.Fatalf("another org answered %d", code)
 		}
 		if f.deleted("acme/site") {
-			t.Fatalf("the forge was asked %v", f.read())
+			t.Fatalf("Hanzo Factory was asked %v", f.read())
 		}
 	})
 }
@@ -466,7 +466,7 @@ func TestSupportModeDeletesNothing(t *testing.T) {
 		t.Fatalf("support mode answered %d %s", code, body)
 	}
 	if f.deleted("acme/site") {
-		t.Fatalf("the forge was asked %v", f.read())
+		t.Fatalf("Hanzo Factory was asked %v", f.read())
 	}
 }
 
@@ -523,7 +523,7 @@ func TestTheEstateMakesItHere(t *testing.T) {
 			t.Fatalf("no-peer create: %d %s", code, body)
 		}
 		if len(d.made) != 0 {
-			t.Fatalf("made on the forge: %v", d.made)
+			t.Fatalf("made on Hanzo Factory: %v", d.made)
 		}
 		for _, org := range []string{"hanzo", "acme"} {
 			if _, held := findRepo(mounted.Load(), context.Background(), org, "svc"); !held {

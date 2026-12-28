@@ -173,7 +173,7 @@ func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
 	}
 	wantName := cloud.RunnerName("forge", "cloud", 102, 0)
 	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
-		t.Fatalf("expected deferred forge job %s to be launched by drain: %v", wantName, err)
+		t.Fatalf("expected deferred Factory job %s to be launched by drain: %v", wantName, err)
 	}
 }
 
@@ -492,7 +492,7 @@ func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
 	drain(s2, ctx)
 	wantName := cloud.RunnerName("forge", "cloud", 505, 0)
 	if _, err := s2.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
-		t.Fatalf("new replica did not recover and launch persisted forge job %s: %v", wantName, err)
+		t.Fatalf("new replica did not recover and launch persisted Factory job %s: %v", wantName, err)
 	}
 	if s2.State.pending.len() != 0 {
 		t.Fatalf("persisted job remained pending after launch: %d", s2.State.pending.len())

@@ -1,6 +1,6 @@
-// retry.go — a build whose source the forge would not give is asked again.
+// retry.go — a build whose source Hanzo Factory would not give is asked again.
 //
-// A build clones its repository from the forge, and a forge that is busy answers 5xx or not at
+// A build clones its repository from Hanzo Factory, and Hanzo Factory that is busy answers 5xx or not at
 // all: git.hanzo.ai's own source fetch failed with a 524 and took a release's build with it. That
 // is not the build's fault and asking again is the whole remedy, so a failure whose reason is a
 // transient fetch error can be retried when deletion of the failed Job frees its name.
@@ -27,8 +27,8 @@ import (
 // Bound retries even if every fetch fails. A Job deletion event releases the next attempt.
 const maxFetchRetries = 3
 
-// transientFetch is a source fetch that failed for the forge's sake: a 5xx, a timeout, a
-// connection the forge dropped.
+// transientFetch is a source fetch that failed for Hanzo Factory's sake: a 5xx, a timeout, a
+// connection Hanzo Factory dropped.
 var transientFetch = regexp.MustCompile(`failed to fetch remote.*(error: 5\d\d|timed out|Connection (reset|refused|timed out)|Could not resolve host|early EOF)`)
 
 // buildRequest is what the door was asked, as much as asking again needs. Nothing in it is a

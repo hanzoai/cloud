@@ -50,10 +50,10 @@ type projectsFork struct {
 // reconstructed later.
 //
 // A gallery template is COPIED instead: its source becomes a new private
-// repository in the org's own code workspace on the forge — made on this first
+// repository in the org's own code workspace on Hanzo Factory — made on this first
 // need if the org has none — and the project's `repo` is that copy, so what the
 // org changes is its own and never the template everybody forks. A copy that
-// cannot be made fails the fork with the forge's reason, and nothing is left
+// cannot be made fails the fork with Hanzo Factory's reason, and nothing is left
 // behind. The copy is then published: built from its repository in a sandbox
 // and served at the project's own address, answering `status: building` until
 // it is `live`. Unless `target` names the project, its slug is numbered past

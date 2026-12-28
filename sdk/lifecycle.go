@@ -35,7 +35,7 @@ type GitPushEvent struct {
 // release and mirror automation push AS these identities, so without the guard a
 // release's own commit triggers the next release, forever. The two wires we ingest
 // spell a bot differently — GitHub suffixes App-authored logins with "[bot]", and
-// our forge attributes workflow-made pushes to its Actions system user — so the
+// Hanzo Factory attributes workflow-made pushes to its Actions system user — so the
 // ONE predicate knows both.
 //
 // IT ANSWERS THE UNKNOWN ACTOR "BOT", and that direction is the point. This is a
@@ -57,10 +57,10 @@ func IsBotActor(login string) bool {
 	return strings.HasSuffix(login, "[bot]") || forgeBots[login]
 }
 
-// forgeBots are the forge accounts that push on the estate's behalf: the forge's
+// forgeBots are Hanzo Factory accounts that push on the estate's behalf: Hanzo Factory's
 // Actions system user. A forge username cannot carry the "[bot]" suffix, so it is
-// named. The forge's inbound sync pushes as the repository's owner, the way a pull
-// mirror's fetch does, and the platform reaches the forge as its IAM workload
+// named. Hanzo Factory's inbound sync pushes as the repository's owner, the way a pull
+// mirror's fetch does, and the platform reaches Hanzo Factory as its IAM workload
 // identity, so neither is an account named here.
 var forgeBots = map[string]bool{"hanzo-actions": true}
 

@@ -313,7 +313,7 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runGitStandbySync: %v", err)
 	}
-	if !strings.Contains(syncSummary, "writer=node-a standby=1") || !strings.Contains(syncSummary, "forge=1.28.8") {
+	if !strings.Contains(syncSummary, "writer=node-a standby=1") || !strings.Contains(syncSummary, "factory=1.28.8") {
 		t.Fatalf("syncSummary = %q", syncSummary)
 	}
 

@@ -12,7 +12,7 @@ import (
 // Job is one Actions job. [Client.Queued] reads the queue and fills the first
 // four fields; [Client.Jobs] reads a run and fills them all.
 type Job struct {
-	// ID is the job's id on the forge.
+	// ID is the job's id on Hanzo Factory.
 	ID int64
 	// Owner is the namespace the job's repository lives under.
 	Owner string
@@ -26,10 +26,10 @@ type Job struct {
 	Run int64
 	// Name is the job's name as the workflow declares it.
 	Name string
-	// Status and Conclusion are the forge's words, as on [Run].
+	// Status and Conclusion are Hanzo Factory's words, as on [Run].
 	Status     string
 	Conclusion string
-	// URL is the job's page on the forge.
+	// URL is the job's page on Hanzo Factory.
 	URL string
 	// StartedAt and EndedAt are zero while unknown.
 	StartedAt time.Time
@@ -38,7 +38,7 @@ type Job struct {
 	Steps []Step
 }
 
-// queuePage is how many jobs one read of the queue asks for: the forge's
+// queuePage is how many jobs one read of the queue asks for: Hanzo Factory's
 // largest page.
 const queuePage = 50
 
@@ -93,26 +93,26 @@ func jobRepo(raw string, id int64) (owner, repo string, ok bool) {
 	return seg[len(seg)-2], seg[len(seg)-1], true
 }
 
-// Runner is one Actions runner registered on the forge.
+// Runner is one Actions runner registered on Hanzo Factory.
 type Runner struct {
-	// ID is the runner's id on the forge.
+	// ID is the runner's id on Hanzo Factory.
 	ID int64
 	// Name is what the runner registered as. A runner the platform starts for one
 	// queued job is named for that job ([cloud.RunnerName]).
 	Name string
-	// Online is whether the forge heard from it within its offline window.
+	// Online is whether Hanzo Factory heard from it within its offline window.
 	Online bool
 	// Busy is whether it is executing a job now.
 	Busy bool
-	// Disabled is whether the forge has stopped handing it jobs.
+	// Disabled is whether Hanzo Factory has stopped handing it jobs.
 	Disabled bool
 	// Ephemeral means it takes one job and leaves, so its absence afterwards is
 	// not a fault.
 	Ephemeral bool
 	// Labels are what a job's runs-on selects it by.
 	Labels []string
-	// LastOnline is when it last called the forge, and LastActive when it last
-	// worked a job; zero when the forge has not said.
+	// LastOnline is when it last called Hanzo Factory, and LastActive when it last
+	// worked a job; zero when Hanzo Factory has not said.
 	LastOnline time.Time
 	LastActive time.Time
 }
@@ -120,7 +120,7 @@ type Runner struct {
 // runnerPage is how many runners one read of the registry asks for.
 const runnerPage = 50
 
-// Runners lists every runner registered on the forge. The fleet's runners
+// Runners lists every runner registered on Hanzo Factory. The fleet's runners
 // authenticate to the Factory's runner protocol as IAM service accounts, so the
 // listing is the site administrator's and answers on the machine client.
 func (c *Client) Runners(ctx context.Context) ([]Runner, error) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// THE INVARIANT, stated as the forge's own predicate over the rule this writes.
+// THE INVARIANT, stated as Hanzo Factory's own predicate over the rule this writes.
 //
 // A run's key must be refused on the default branch and the humans who own the
 // repository must not be. The first half is what [Client.Protected] asks before
@@ -62,7 +62,7 @@ func TestProtectRefusesKeysAndKeepsHumans(t *testing.T) {
 		t.Fatal("no rule was written")
 	}
 	for _, r := range wrote {
-		// The forge's own predicate, over the value the forge was handed.
+		// Hanzo Factory's own predicate, over the value Hanzo Factory was handed.
 		if !r.deployKeyRefused() {
 			t.Errorf("rule %q does not refuse a run's key", r.Name)
 		}
@@ -75,7 +75,7 @@ func TestProtectRefusesKeysAndKeepsHumans(t *testing.T) {
 			t.Errorf("rule %q whitelists nobody, so it refuses the owners too", r.Name)
 		}
 		// Only teams that may WRITE are named; a read-only team on a push
-		// whitelist is a principal the forge would refuse anyway.
+		// whitelist is a principal Hanzo Factory would refuse anyway.
 		if slices.Contains(r.PushTeams, "readers") {
 			t.Errorf("rule %q whitelists a read-only team", r.Name)
 		}

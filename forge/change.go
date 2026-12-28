@@ -4,9 +4,9 @@ package forge
 // does not, and the net change it makes, file by file. They are the two things a
 // reviewer reads, before a pull request exists and after.
 //
-// Both are ONE comparison on the forge — GET /repos/{o}/{r}/compare/{base}...{head}
+// Both are ONE comparison on Hanzo Factory — GET /repos/{o}/{r}/compare/{base}...{head}
 // — asked two ways: as JSON for the commits, and as the raw unified diff
-// (?output=diff) for the files. Neither of the forge's other file lists will do.
+// (?output=diff) for the files. Neither of Hanzo Factory's other file lists will do.
 // The JSON's own per-commit files are not the NET change — a file added by one
 // commit and deleted by the next is in both and in neither — and a pull request's
 // file list exists only once there is a pull request, and carries no patch. The
@@ -16,7 +16,7 @@ package forge
 // # What is bounded
 //
 // Both are read for a PERSON LOOKING at a change, and each answers what fits in a
-// page rather than refusing what does not. A diff is a stream the forge writes and
+// page rather than refusing what does not. A diff is a stream Hanzo Factory writes and
 // this process reads, so the bounds sit where a bad one would cost: [maxDiff] on
 // the bytes read at all and [maxChanges] on the files listed, and [maxPatch] and
 // [maxPatches] on the patch text KEPT. The last two cut a patch and mark it
@@ -62,10 +62,10 @@ type Commit struct {
 	SHA string
 	// Message is the whole message; a caller showing a line takes the first.
 	Message string
-	// Author is the commit author's name as git recorded it, not a forge login:
+	// Author is the commit author's name as git recorded it, not Hanzo Factory login:
 	// a run's commits are authored by its harness, which has no account.
 	Author string
-	// Date is the author date. Zero when the forge sent none it could parse.
+	// Date is the author date. Zero when Hanzo Factory sent none it could parse.
 	Date time.Time
 }
 
@@ -90,14 +90,14 @@ type Change struct {
 }
 
 // Compare is the commits head carries that base does not, newest first, read as
-// this client's actor. Both are refs the forge resolves: a branch, a tag or a
+// this client's actor. Both are refs Hanzo Factory resolves: a branch, a tag or a
 // commit, slashed or not.
 //
 // At most [maxCommits] are listed; more reports that head carries more than that,
-// and the list is then the newest of them. The forge sends the whole list, so it
+// and the list is then the newest of them. Hanzo Factory sends the whole list, so it
 // is read an element at a time and left unread past the bound.
 //
-// A ref the forge does not have is 404, which on a sudoed call surfaces as
+// A ref Hanzo Factory does not have is 404, which on a sudoed call surfaces as
 // [ErrUnknownActor] — a caller that must tell "no such branch" from "cannot see
 // this repository" reads the repository first.
 func (c *Client) Compare(ctx context.Context, owner, repo, base, head string) (commits []Commit, more bool, err error) {
@@ -202,7 +202,7 @@ func (c *Client) Changes(ctx context.Context, owner, repo, base, head string) (c
 }
 
 // comparePath is the comparison route for base...head. The refs travel
-// UNESCAPED because the route is a wildcard the forge splits on "...", which
+// UNESCAPED because the route is a wildcard Hanzo Factory splits on "...", which
 // [validRef] already guarantees neither ref contains.
 func comparePath(owner, repo, base, head string) (string, error) {
 	if err := validSegment(owner); err != nil {

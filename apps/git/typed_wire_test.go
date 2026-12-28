@@ -39,7 +39,7 @@ import (
 // are written the way the DOCUMENT writes them, which is the identity every
 // projection keys on.
 var untypedByDesign = map[string]string{
-	// 1. The RETIRED canonical-forge webhook (webhook.go), kept as a tombstone
+	// 1. The RETIRED canonical-Factory webhook (webhook.go), kept as a tombstone
 	// that answers 410 naming platform.hanzo.ai.
 	//
 	// Its old reason — "a typed op needs an In or an Out; a tombstone has

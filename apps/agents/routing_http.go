@@ -217,7 +217,7 @@ type routedRunOut struct {
 	// resolve it on the machine, since the machine is the one holding the clone.
 	Base string `json:"base"`
 	// Branch is the ref the run must push its work to, and the ONLY one it is
-	// permitted to write: the forge's ref policy refuses anything else from this
+	// permitted to write: Hanzo Factory's ref policy refuses anything else from this
 	// run's credential. It is decided at dispatch and exists before the work does.
 	Branch string `json:"branch"`
 	// Prompt is the task, in full, as the person wrote it. There is no second field
@@ -231,7 +231,7 @@ type routedRunOut struct {
 	// the machine cannot reach otherwise. It opens that one repository, is withdrawn
 	// when the run ends, and is for the machine to use for the run and not keep.
 	DeployKey string `json:"deployKey,omitempty"`
-	// KnownHosts is the forge's host key, to check the connection DeployKey opens.
+	// KnownHosts is Hanzo Factory's host key, to check the connection DeployKey opens.
 	KnownHosts string `json:"knownHosts,omitempty"`
 	// TimeoutSeconds bounds the run on the machine; 0 means the machine's own default.
 	TimeoutSeconds int `json:"timeoutSeconds"`

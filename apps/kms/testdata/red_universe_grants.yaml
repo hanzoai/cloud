@@ -128,7 +128,7 @@ grants:
   - {path: /deploy, env: prod, keys: [GITHUB_TOKEN, PACKAGE_TOKEN, KUBECONFIG, REGISTRY_USER, REGISTRY_PASSWORD, UNIVERSE_PIN_TOKEN]}
   - {path: /review, env: prod, keys: [IAM_CLIENT_ID, IAM_CLIENT_SECRET]}
   - {path: /cloud, env: prod, keys: [GH_TOKEN]}
-  # Webby AI's Intel Hub (webby-ai/intel-hub, built from its forge mirror
+  # Webby AI's Intel Hub (webby-ai/intel-hub, built from its Factory mirror
   # hanzoai/intel-hub) sets kms.path /deploy/webby-ai: the publishable key
   # its build inlines and the deploy token for Webby AI's own Sites project.
   # Read only, this path only (owner, 2026-09-30).

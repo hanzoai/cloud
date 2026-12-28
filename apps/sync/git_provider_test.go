@@ -111,7 +111,7 @@ func TestGitTokenFallback(t *testing.T) {
 // The reconcile runs on a SCHEDULE, so there is no request to forward. Both
 // cross-process calls it makes — the import and the inbound advance — must state
 // the org they act for, or they reach the git app anonymous and are refused. This
-// is what stalled the GitHub→forge mirror: "import: git import: org required".
+// is what stalled the GitHub→Factory mirror: "import: git import: org required".
 func TestTheScheduledReconcileStatesItsTenant(t *testing.T) {
 	src, err := os.ReadFile("git_provider.go")
 	if err != nil {
@@ -160,9 +160,9 @@ func TestAnEventRunsOnlyItsOwnAccountsSync(t *testing.T) {
 	}
 }
 
-// TestAPushOnTheForgeRunsTheSyncsThatSend: a merge on the forge is news to a
+// TestAPushOnTheForgeRunsTheSyncsThatSend: a merge on Hanzo Factory is news to a
 // sync that sends, for the repository it names, and to nothing else. This is the
-// only trigger a two-way sync has for carrying the forge's own work outward.
+// only trigger a two-way sync has for carrying Hanzo Factory's own work outward.
 func TestAPushOnTheForgeRunsTheSyncsThatSend(t *testing.T) {
 	onTheForge := func(repo string) Event {
 		return Event{
@@ -173,18 +173,18 @@ func TestAPushOnTheForgeRunsTheSyncsThatSend(t *testing.T) {
 	for _, dir := range []string{dirBoth, dirPush} {
 		a := resolve(gitSync(dir), onTheForge("widgets"))
 		if !a.do || a.inbound || !a.outbound {
-			t.Errorf("%s: a push on the forge resolved to %+v, want an outbound advance of its ref", dir, a)
+			t.Errorf("%s: a push on Hanzo Factory resolved to %+v, want an outbound advance of its ref", dir, a)
 		}
 	}
-	// The forge's older provider word means the same place.
+	// Hanzo Factory's older provider word means the same place.
 	native := onTheForge("widgets")
 	native.Provider = provNative
 	if a := resolve(gitSync(dirBoth), native); !a.do {
-		t.Errorf("the forge under its other name resolved to %+v", a)
+		t.Errorf("Hanzo Factory under its other name resolved to %+v", a)
 	}
 	// A sync that only pulls sends nothing, so it has nothing to do here.
 	if a := resolve(gitSync(dirPull), onTheForge("widgets")); a.do {
-		t.Errorf("a pull-only sync acted on a push to the forge: %+v", a)
+		t.Errorf("a pull-only sync acted on a push to Hanzo Factory: %+v", a)
 	}
 	// Another repository's push is not this sync's.
 	if a := resolve(gitSync(dirBoth), onTheForge("gadgets")); a.do {
@@ -212,10 +212,10 @@ func TestForgeRefused(t *testing.T) {
 		want bool
 	}{
 		{fmt.Errorf("import: %w: POST /orgs/o/repos: refused (401)", forge.ErrCredentialRejected), true},
-		{errors.New("mirror out: read the forge's refs: ls-remote: exit status 128: fatal: could not read Username for 'https://" + host + "': terminal prompts disabled"), true},
+		{errors.New("mirror out: read Hanzo Factory's refs: ls-remote: exit status 128: fatal: could not read Username for 'https://" + host + "': terminal prompts disabled"), true},
 		{errors.New("import: read the source's refs: ls-remote: fatal: could not read Username for 'https://github.com': terminal prompts disabled"), false},
 		{fmt.Errorf("%w: POST /orgs/o/repos", forge.ErrRefused), false},
-		{errors.New("sync: the forge holds no ref"), false},
+		{errors.New("sync: Hanzo Factory holds no ref"), false},
 	}
 	for _, c := range cases {
 		if got := forgeRefused(c.err); got != c.want {

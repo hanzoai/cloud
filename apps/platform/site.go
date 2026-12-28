@@ -3,15 +3,15 @@ package platform
 // site.go — a deploy of a repository in the org's own code workspace.
 //
 // An org the estate's table does not name keeps its code in a namespace the
-// platform made for it on the forge (forge/workspace.go). A deploy naming a
+// platform made for it on Hanzo Factory (forge/workspace.go). A deploy naming a
 // repository there is not built by the BuildKit lane: that lane runs on the
-// estate's CI pool with the forge's own read credential, and tenant code does
+// estate's CI pool with Hanzo Factory's own read credential, and tenant code does
 // not run there. It is published instead the way every such project is — built
 // from its repository in a sandbox by the agent app and served at the project's
 // own address by the project app — and the builds board lists it beside the
 // org's other builds.
 //
-// A forge address in any other namespace is not the org's, and is refused
+// Hanzo Factory address in any other namespace is not the org's, and is refused
 // before anything is built: the org is the caller's validated one, and only its
 // own record names its workspace.
 
@@ -38,7 +38,7 @@ import (
 // siteCall bounds one call to the project or agent app on this path.
 const siteCall = 20 * time.Second
 
-// forgeAddress reads owner and name out of an https clone address on the forge
+// forgeAddress reads owner and name out of an https clone address on Hanzo Factory
 // host, and false for anything else: another host, a credential, a query, or a
 // path that is not exactly owner/name.
 func forgeAddress(raw string) (owner, name string, ok bool) {
@@ -75,16 +75,16 @@ func workspaceOf(org string) (forge.Workspace, error) {
 	return forge.Answered(out.Owner, out.Made)
 }
 
-// declareSite answers a deploy whose repository is on the forge, for an org
+// declareSite answers a deploy whose repository is on Hanzo Factory, for an org
 // the estate's table does not name, and reports whether it did. Every other
-// deploy — the estate's own, and any repository that is not on the forge — goes
+// deploy — the estate's own, and any repository that is not on Hanzo Factory — goes
 // on exactly as it did.
 //
 // org is the caller's validated IAM org and dir the directory the deploy is
 // for, which differs from org's own only for a SuperAdmin acting as another. The
 // workspace record is keyed by the IAM org, so an act-as is not published here;
 // and it may not hand a customer's workspace to the lane below either, so an
-// act-as naming a forge namespace that is not the estate's is refused.
+// act-as naming Hanzo Factory namespace that is not the estate's is refused.
 func declareSite(s *cloud.Service[state], c *zip.Ctx, org, dir string, req declareReq) (bool, error) {
 	owner, name, onForge := forgeAddress(req.Repo)
 	if !onForge {

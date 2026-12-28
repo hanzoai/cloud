@@ -286,9 +286,9 @@ func (o ops) browseRefs(ctx context.Context, in *repoRef) (*refsJSON, error) {
 		out.Branches, out.Tags = refsToJSON(branches), refsToJSON(tags)
 	}
 	// A held copy with no branches (such as the empty placeholder a project's
-	// visibility makes in community.go while coding runs push to the forge)
-	// yields to the org's workspace on the forge, falling back to the empty
-	// local answer when the forge holds no such repository.
+	// visibility makes in community.go while coding runs push to Hanzo Factory)
+	// yields to the org's workspace on Hanzo Factory, falling back to the empty
+	// local answer when Hanzo Factory holds no such repository.
 	if len(out.Branches) == 0 {
 		if m, owner, name, ok, ferr := shelved(ctx, t, norm); ferr == nil && ok {
 			if forged, rerr := madeRefs(ctx, m, owner, name, out.Default); rerr == nil {
@@ -301,7 +301,7 @@ func (o ops) browseRefs(ctx context.Context, in *repoRef) (*refsJSON, error) {
 
 // browseTree lists the immediate children of one directory at one revision,
 // directories before files. It does not recurse — walk down a level at a time.
-// A repository in the organization's own code workspace on the forge is listed
+// A repository in the organization's own code workspace on Hanzo Factory is listed
 // from there.
 //
 // Example: {"name": "widgets", "ref": "main", "path": "cmd"}
@@ -397,7 +397,7 @@ func (o ops) browseFiles(ctx context.Context, in *globRef) (*filesJSON, error) {
 // browseBlob returns one file's bytes at one revision. Text comes back verbatim,
 // binary comes back base64, and a file past the 1 MiB view cap comes back marked
 // truncated with NO content — the client is expected to clone instead. A
-// repository in the organization's own code workspace on the forge is read from
+// repository in the organization's own code workspace on Hanzo Factory is read from
 // there.
 //
 // Example: {"name": "widgets", "ref": "main", "path": "go.mod"}

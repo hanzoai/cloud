@@ -354,7 +354,7 @@ func gunzip(t *testing.T, b64 string) string {
 
 // ── a publish on its own ─────────────────────────────────────────────────────
 
-// publishWorld stands up every peer a publish reaches: the forge (world's), KMS
+// publishWorld stands up every peer a publish reaches: Hanzo Factory (world's), KMS
 // holding its credential and pinned host key, the project app's workspace
 // record and site ops, the sandbox and commerce's funds check.
 func publishWorld(t *testing.T) (*world, *siteDesk, *pod, *[]map[string]any) {
@@ -470,7 +470,7 @@ func TestAPublishBuildsTheProjectsOwnRepository(t *testing.T) {
 // coding run's do. The sandbox app pays a lease from the stated caller's wallet,
 // and a publish that stated only the org named no wallet, so every lease was
 // refused ("this lease names no wallet") and no template ever went live. The read
-// key stays the organization's: nothing on the forge acts as the person.
+// key stays the organization's: nothing on Hanzo Factory acts as the person.
 func TestAPublishLeasesItsSandboxAsThePersonWhoAsked(t *testing.T) {
 	w, d, p, _ := publishWorld(t)
 	who := zip.Caller{Org: "acme", User: "u_1", Name: "dave", Account: "acme"}
@@ -506,7 +506,7 @@ func TestAPublishLeasesItsSandboxAsThePersonWhoAsked(t *testing.T) {
 	defer w.mu.Unlock()
 	for _, s := range w.sudo {
 		if !strings.HasSuffix(s, " as ") {
-			t.Fatalf("a publish acted on the forge as a person: %s", s)
+			t.Fatalf("a publish acted on Hanzo Factory as a person: %s", s)
 		}
 	}
 }

@@ -1,7 +1,7 @@
 package git
 
 // workspace.go — an org's codebases when its code lives in the workspace the
-// platform made for it on the forge (forge workspace.go): every org the estate's
+// platform made for it on Hanzo Factory (Factory workspace.go): every org the estate's
 // closed table does not name.
 //
 // That workspace is where a coding run clones, pushes its branch and opens its
@@ -12,7 +12,7 @@ package git
 //
 // POST /v1/git/workspace is the one act that sets the workspace up for the
 // person opening it: the namespace, made on the org's first need, and the
-// person's forge account and seat (forge member.go), from their IAM subject and
+// person's Factory account and seat (forge member.go), from their IAM subject and
 // the verified address IAM holds. It is a POST, so the audit trail records who
 // set up what and when.
 
@@ -46,19 +46,19 @@ var madeEnrol = func(ctx context.Context, m *forge.Client, owner string, p forge
 // madeEmail is the caller's address as IAM holds it; a test stands in for it.
 var madeEmail = func(ctx context.Context) (*client.Email, error) { return iam.IAMEmail(ctx) }
 
-// workspaceView is where the org's code lives on the forge, and the caller's
+// workspaceView is where the org's code lives on Hanzo Factory, and the caller's
 // account there.
 type workspaceView struct {
-	// Owner is the forge namespace.
+	// Owner is Hanzo Factory namespace.
 	Owner string `json:"owner"`
 	// Made says the platform made it for the org; false is the estate's.
 	Made bool `json:"made"`
-	// Login is the caller's forge account in a made workspace.
+	// Login is the caller's Factory account in a made workspace.
 	Login string `json:"login,omitempty"`
 }
 
 // seatFailed is what opening the workspace answers when something it asks — IAM,
-// the project app, the forge — failed it. Not 502: the edge in front of the API
+// the project app, Hanzo Factory — failed it. Not 502: the edge in front of the API
 // replaces an origin's 502 with a page of its own that carries no CORS header and
 // none of the reason, so the browser that asked — Dev's Issues, seating its person
 // before it reads the board — read only "Failed to fetch", and nobody could tell
@@ -66,7 +66,7 @@ type workspaceView struct {
 const seatFailed = http.StatusServiceUnavailable
 
 // openWorkspace sets the org's code workspace up for the caller and answers it:
-// the namespace, made when the org has none, and the caller's forge account and
+// the namespace, made when the org has none, and the caller's Factory account and
 // seat there. Idempotent. The estate's namespace is answered from the closed
 // table and nobody is enrolled in it. A seat is a person's: an API key or an
 // application is refused, and a SuperAdmin acting in another org reads the
@@ -125,7 +125,7 @@ func (o ops) openWorkspace(ctx context.Context, _ *cloud.Unit) (*workspaceView, 
 }
 
 // verified is the caller's address as IAM holds it, refused when IAM holds none
-// they proved. An account on the forge is made only with that address, and no
+// they proved. An account on Hanzo Factory is made only with that address, and no
 // other address is ever written there as verified.
 func verified(ctx context.Context) (*client.Email, error) {
 	who, err := madeEmail(ctx)
@@ -306,7 +306,7 @@ func madeDelete(s *cloud.Service[state], ctx context.Context, t tenant, name str
 	}
 	name = normalizeName(name)
 	if _, _, at := place(name); at {
-		// A repository whose home is the forge is deleted there, by whoever the
+		// A repository whose home is Hanzo Factory is deleted there, by whoever the
 		// forge lets delete it; this surface reads it and removes nothing of it.
 		return false, nil
 	}

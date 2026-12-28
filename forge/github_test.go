@@ -19,7 +19,7 @@ func TestHome(t *testing.T) {
 		"the live forge's own answer":       {Repo{Mirror: true, Origin: "https://github.com/hanzoai/hanzo.ai.git"}, "hanzoai", "hanzo.ai", true},
 		"the host is matched without case":  {Repo{Mirror: true, Origin: "https://GitHub.com/acme/api/"}, "acme", "api", true},
 		"a credential is not an address":    {Repo{Mirror: true, Origin: "https://x:y@github.com/acme/api"}, "acme", "api", true},
-		"a forge-native repo is its own":    {Repo{Origin: "https://github.com/acme/api"}, "", "", false},
+		"Hanzo Factory-native repo is its own":    {Repo{Origin: "https://github.com/acme/api"}, "", "", false},
 		"a mirror naming no origin":         {Repo{Mirror: true}, "", "", false},
 		"a mirror of another host":          {Repo{Mirror: true, Origin: "https://gitlab.com/acme/api"}, "", "", false},
 		"a lookalike host":                  {Repo{Mirror: true, Origin: "https://github.com.evil.example/acme/api"}, "", "", false},
@@ -44,13 +44,13 @@ func TestGitHub(t *testing.T) {
 		{"hanzoai", "hanzo", "https://github.com/hanzoai/cloud.git", "hanzoai", "cloud", true},
 		{"hanzoai", "hanzo", "HTTPS://WWW.GitHub.com/octocat/hello/", "octocat", "hello", true},
 		{"hanzoai", "hanzo", "octocat/hello", "octocat", "hello", true},
-		// The org's forge namespace is the forge's, however it is spelled.
+		// The org's Factory namespace is Hanzo Factory's, however it is spelled.
 		{"hanzoai", "hanzo", "hanzoai/cloud", "", "", false},
 		{"hanzoai", "hanzo", "hanzo/cloud", "", "", false},
 		{"hanzoai", "hanzo", "cloud", "", "", false},
 		{"hanzoai", "hanzo", "hanzo.ai", "", "", false},
 		{"hanzoai", "hanzo", "https://git.hanzo.ai/hanzoai/cloud", "", "", false},
-		// An org with no forge namespace has nothing but GitHub, even under its own name.
+		// An org with no Factory namespace has nothing but GitHub, even under its own name.
 		{"", "acme", "acme/widgets", "acme", "widgets", true},
 		// An org whose workspace the platform made reads it the same way the estate
 		// reads its own: by the namespace's name or the org's, and nothing else.

@@ -1,7 +1,7 @@
 package coding
 
 // github_direct_test.go pins a run on a repository GitHub alone holds: it is
-// admitted by GitHub as the caller — never by the forge, which holds no copy to
+// admitted by GitHub as the caller — never by Hanzo Factory, which holds no copy to
 // hold an ACL — runs, pushes and proposes there, tells its session what it
 // runs, and gives its token back; and it is refused, with nothing minted, when
 // the caller's GitHub does not reach it.
@@ -96,7 +96,7 @@ func (r *rig) startAs(t *testing.T, ctx context.Context, subject string, in clie
 }
 
 // A REPOSITORY ON GITHUB ALONE is admitted on the caller's own GitHub, runs
-// there end to end, never asks the forge anything, and says what it runs.
+// there end to end, never asks Hanzo Factory anything, and says what it runs.
 func TestStart_AGitHubRepoIsAdmittedOnTheCallersGitHub(t *testing.T) {
 	r := newRig()
 	r.admit = pushes(map[string]string{"sub-zoe": "zoe-gh"}, nil)
@@ -129,7 +129,7 @@ func TestStart_AGitHubRepoIsAdmittedOnTheCallersGitHub(t *testing.T) {
 		t.Fatalf("GitHub admission was asked as %+v, want twice as hanzo/sub-zoe: to push, and to read", r.admitted)
 	}
 	if r.forgeHits != 0 || r.keys != 0 || len(r.minted) != 0 {
-		t.Fatalf("the forge was asked (%d requests, %d keys, %d grants) for a repository it does not hold",
+		t.Fatalf("Hanzo Factory was asked (%d requests, %d keys, %d grants) for a repository it does not hold",
 			r.forgeHits, r.keys, len(r.minted))
 	}
 	if cmd, ok := r.pod.did("https://github.com/hanzo-apps/site.git"); !ok || !strings.Contains(cmd, "trunk") {
@@ -214,7 +214,7 @@ func TestStart_AGitHubRepoTheCallerCannotReachIsRefused(t *testing.T) {
 				t.Fatal("a refused run cloned, proposed or held a token")
 			}
 			if r.forgeHits != 0 {
-				t.Fatalf("a refused GitHub run asked the forge %d times", r.forgeHits)
+				t.Fatalf("a refused GitHub run asked Hanzo Factory %d times", r.forgeHits)
 			}
 			if n := len(r.sessions.closes); n != 1 || r.sessions.closes[0].status != statusError {
 				t.Fatalf("the refused run's session was not closed with its reason: %+v", r.sessions.closes)
@@ -237,7 +237,7 @@ func TestRouted_AGitHubRunClonesTheOriginAndCompletesThere(t *testing.T) {
 	d := Dispatcher{
 		Sessions: r.sessions, PR: planePR{},
 		CloneURL: func(context.Context, string, string, string) string {
-			t.Fatal("the forge was asked where a GitHub repository is")
+			t.Fatal("Hanzo Factory was asked where a GitHub repository is")
 			return ""
 		},
 		Route:      func(_ context.Context, run RoutedRun) error { routed = run; return nil },
@@ -359,9 +359,9 @@ func TestFollowUp_IsAdmittedOnWhatIAMSaysNow(t *testing.T) {
 
 // `cloud` IN HANZO IS THE PRIVATE BACKEND when it is said bare or under the
 // org's own name — including the Hanzo Git address a caller copied from /v1/git
-// — and runs on GitHub's hanzo-inc/cloud without asking the forge. Under the
-// forge namespace's name, `hanzoai`, it is the open-source edition and is never
-// mapped; that spelling is the forge's to answer (TestHomeIsThePrivateEdition).
+// — and runs on GitHub's hanzo-inc/cloud without asking Hanzo Factory. Under the
+// Factory namespace's name, `hanzoai`, it is the open-source edition and is never
+// mapped; that spelling is Hanzo Factory's to answer (TestHomeIsThePrivateEdition).
 func TestStart_CloudIsThePrivateBackend(t *testing.T) {
 	for ref, want := range map[string]string{
 		"cloud":       "hanzo-inc/cloud",
@@ -393,7 +393,7 @@ func TestStart_CloudIsThePrivateBackend(t *testing.T) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			if r.forgeHits != 0 {
-				t.Fatalf("the forge was asked %d times about a repository whose code is on GitHub", r.forgeHits)
+				t.Fatalf("Hanzo Factory was asked %d times about a repository whose code is on GitHub", r.forgeHits)
 			}
 			if len(r.admitted) != 2 || asked != want {
 				t.Fatalf("GitHub admission was asked %d times, last for %q; want twice for %s, to push and to read", len(r.admitted), asked, want)
@@ -501,7 +501,7 @@ func TestStart_AFollowUpOnARunThatNeverPushedStartsFromItsBase(t *testing.T) {
 }
 
 // A FOLLOW-UP OR RETRY ON A CUSTOMER WHOSE GITHUB ACCOUNT MATCHES THEIR MADE
-// WORKSPACE NAME resolves on GitHub when the repository is not in the forge
+// WORKSPACE NAME resolves on GitHub when the repository is not in Hanzo Factory
 // workspace: the earlier run tagged `Repo: "<owner>/<name>"` without the
 // `github.com/` prefix, so `forge.GitHub` treats `<owner>/<name>` as the made
 // workspace first, and `Start` falls through to `onHub(<owner>, <name>)`.

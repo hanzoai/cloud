@@ -1,9 +1,9 @@
 package git
 
-// A repository whose one home is the forge: read as the forge lets the person
+// A repository whose one home is Hanzo Factory: read as Hanzo Factory lets the person
 // asking read it, filled under the deployment's own credential, pushed as the
 // pusher's own Hanzo sign-in, and moved there from here with its refs proved.
-// The forge's API is a stand-in that answers as each person; its git is the TLS
+// Hanzo Factory's API is a stand-in that answers as each person; its git is the TLS
 // host the GitHub tests use.
 
 import (
@@ -49,7 +49,7 @@ func (f *forgeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "full_name": owner + "/" + name, "private": true})
 }
 
-// serveForge stands the forge up: its git on h, its API answering as each
+// serveForge stands Hanzo Factory up: its git on h, its API answering as each
 // person, the org acme's namespace there `acme`, and the deployment's
 // credential the host's token.
 func serveForge(t *testing.T) (*hostServer, *forgeAPI) {
@@ -101,7 +101,7 @@ func (f *forgeAPI) let(repo string, logins ...string) {
 	}
 }
 
-// A FORGE LINK IS READ AS THE FORGE LETS THE PERSON ASKING: dave, whom the
+// A FACTORY LINK IS READ AS HANZO FACTORY LETS THE PERSON ASKING: dave, whom the
 // forge lets read it, reads through a cache filled under the deployment's
 // credential; eve, whom it does not, reads nothing and is told to sign in there;
 // the org itself reads its own namespace.
@@ -132,9 +132,9 @@ func TestAForgeLinkIsReadAsTheForgeLetsThePersonAsking(t *testing.T) {
 	})
 }
 
-// A PUSH TO A FORGE LINK GOES AS THE PUSHER: their own Hanzo sign-in, exchanged
-// at IAM for a token addressed to the forge (write:repository, no longer than a
-// relayed push), is the credential the forge takes, the token they signed in
+// A PUSH TO A FACTORY LINK GOES AS THE PUSHER: their own Hanzo sign-in, exchanged
+// at IAM for a token addressed to Hanzo Factory (write:repository, no longer than a
+// relayed push), is the credential Hanzo Factory takes, the token they signed in
 // with never reaches it, and nothing lands here. The audience is asked of the
 // Factory host while the clone host refuses /v1 (403), and the push still lands.
 // A push with no sign-in to carry (an API key) is refused and reaches nothing.
@@ -164,7 +164,7 @@ func TestAPushToAForgeLinkGoesAsThePusher(t *testing.T) {
 		gitRun(t, work, append([]string{"-c", "http.extraHeader=Authorization: Bearer dave-iam"},
 			gitAs("acme", "dave", "push", "-q", "origin", "main")...)...)
 		if got := h.tip(t, "acme", "app"); got != pushed {
-			t.Fatalf("the forge's main is %s, want %s", got, pushed)
+			t.Fatalf("Hanzo Factory's main is %s, want %s", got, pushed)
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -172,11 +172,11 @@ func TestAPushToAForgeLinkGoesAsThePusher(t *testing.T) {
 		for _, s := range h.sent {
 			asDave = asDave || (strings.Contains(s, svcReceivePack) && strings.HasSuffix(s, basicOf("hanzo", "fx:dave-iam")))
 			if strings.HasSuffix(s, basicOf("hanzo", "dave-iam")) {
-				t.Fatalf("the token dave signed in with reached the forge: %s", s)
+				t.Fatalf("the token dave signed in with reached Hanzo Factory: %s", s)
 			}
 		}
 		if !asDave {
-			t.Fatalf("the push did not reach the forge as dave: %v", h.sent)
+			t.Fatalf("the push did not reach Hanzo Factory as dave: %v", h.sent)
 		}
 		ex.mu.Lock()
 		defer ex.mu.Unlock()
@@ -191,7 +191,7 @@ func TestAPushToAForgeLinkGoesAsThePusher(t *testing.T) {
 	})
 }
 
-// WHEN THE FORGE ANSWERS 401 TO A PERSON'S PUSH, cloud auto-provisions their forge
+// WHEN HANZO FACTORY ANSWERS 401 TO A PERSON'S PUSH, cloud auto-provisions their forge
 // identity from their IAM subject and verified email, and retries the push once.
 func TestAPushToAForgeLinkAutoProvisionsOn401(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -208,7 +208,7 @@ func TestAPushToAForgeLinkAutoProvisionsOn401(t *testing.T) {
 		t.Cleanup(func() { madeSource, madeEmail = wasSrc, wasEmail })
 
 		var provisioned bool
-		// Mock forge client that succeeds on Provision
+		// Mock Factory client that succeeds on Provision
 		forgeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/admin/users") {
 				provisioned = true
@@ -252,23 +252,23 @@ func TestAPushToAForgeLinkAutoProvisionsOn401(t *testing.T) {
 			t.Fatal("push succeeded without auto-provisioning")
 		}
 		if got := h.tip(t, "acme", "app"); got != pushed {
-			t.Fatalf("the forge's main is %s, want %s", got, pushed)
+			t.Fatalf("Hanzo Factory's main is %s, want %s", got, pushed)
 		}
 	})
 }
 
-// forgeACL is the forge's own ACL over one namespace: accounts bound to an IAM
+// forgeACL is Hanzo Factory's own ACL over one namespace: accounts bound to an IAM
 // subject, the namespace's teams and who sits in each, and the subject each
 // Hanzo bearer resolves to. Its API answers the machine calls cloud makes on a
 // 401 (find and make an account, find and make a team, seat a person); its gate
-// answers the git host as the forge does — 401 to a bearer that resolves to no
+// answers the git host as Hanzo Factory does — 401 to a bearer that resolves to no
 // account, 403 to a push by an account no writing team holds.
 type forgeACL struct {
 	mu       sync.Mutex
 	owner    string
 	bearers  map[string]string // bearer -> IAM subject
 	accounts map[string]string // IAM subject (login_name) -> login
-	links    map[string]string // IAM subject -> login, the forge's external links
+	links    map[string]string // IAM subject -> login, Hanzo Factory's external links
 	edits    []map[string]any  // the admin edits made to accounts
 	teams    []*aclTeam
 	next     int64
@@ -283,7 +283,7 @@ type aclTeam struct {
 	seats map[string]bool
 }
 
-// serveACL stands the forge's ACL up over owner, holding the two teams a
+// serveACL stands Hanzo Factory's ACL up over owner, holding the two teams a
 // repository's owners keep there: `members` and `core`, each writing code. It
 // becomes the machine's forge (madeSource) and h's gate.
 func serveACL(t *testing.T, h *hostServer, owner string) *forgeACL {
@@ -370,7 +370,7 @@ func (f *forgeACL) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// gate is the forge's answer to one git request carrying pass.
+// gate is Hanzo Factory's answer to one git request carrying pass.
 func (f *forgeACL) gate(pass string, push bool) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -411,8 +411,8 @@ func (f *forgeACL) seats(login string) map[string]*aclTeam {
 }
 
 // A 401 PUSH LINKS THE PUSHER AND SEATS THEM NOWHERE. dave signed up, so he is
-// a member of hanzo (account.SignupOrg), and has no forge account. He pushes to a
-// hanzoai repository: the forge answers 401, cloud makes his account bound to his
+// a member of hanzo (account.SignupOrg), and has no Factory account. He pushes to a
+// hanzoai repository: Hanzo Factory answers 401, cloud makes his account bound to his
 // subject and places it in no team, and the push is refused 403 and lands
 // nothing. Once the repository's owners place him in `core`, a team that writes,
 // the same push is 200 and lands.
@@ -451,7 +451,7 @@ func TestA401PushLinksThePusherAndSeatsThemNowhere(t *testing.T) {
 			t.Fatal("a member in no team that writes pushed")
 		}
 		if got := h.tip(t, "hanzoai", "app"); got != before {
-			t.Fatalf("the forge's main moved to %s on a refused push", got)
+			t.Fatalf("Hanzo Factory's main moved to %s on a refused push", got)
 		}
 
 		// The repository's owners place him in a team that writes.
@@ -463,14 +463,14 @@ func TestA401PushLinksThePusherAndSeatsThemNowhere(t *testing.T) {
 		}
 		gitRun(t, work, append(bearer, gitAs("hanzo", "dave", "push", "-q", "origin", "main")...)...)
 		if got := h.tip(t, "hanzoai", "app"); got != pushed {
-			t.Fatalf("the forge's main is %s, want %s", got, pushed)
+			t.Fatalf("Hanzo Factory's main is %s, want %s", got, pushed)
 		}
 	})
 }
 
-// AN UNPROVED ADDRESS MAKES NO FORGE ACCOUNT. IAM holds dave's address unverified
+// AN UNPROVED ADDRESS MAKES NO FACTORY ACCOUNT. IAM holds dave's address unverified
 // while the request states it in X-User-Email: the 401 makes no account, the push
-// is refused with the reason, and the forge is asked to make nobody.
+// is refused with the reason, and Hanzo Factory is asked to make nobody.
 func TestAnUnverifiedAddressMakesNoForgeAccount(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, acl, _, url := hanzoPush(t, mountAs(t, principal.Person), false)
@@ -487,9 +487,9 @@ func TestAnUnverifiedAddressMakesNoForgeAccount(t *testing.T) {
 	})
 }
 
-// ONLY A PERSON'S OWN TOKEN MAKES A FORGE ACCOUNT. A request no boundary
+// ONLY A PERSON'S OWN TOKEN MAKES A FACTORY ACCOUNT. A request no boundary
 // attested, an IAM as() token held by someone acting for dave, and an API key
-// all state dave, and the forge's 401 to each makes no account: the push is
+// all state dave, and Hanzo Factory's 401 to each makes no account: the push is
 // refused 403.
 func TestOnlyAPersonsOwnTokenMakesAForgeAccount(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -520,7 +520,7 @@ func TestOnlyAPersonsOwnTokenMakesAForgeAccount(t *testing.T) {
 	})
 }
 
-// hanzoPush links hanzo's `app` on app to hanzoai/app on a forge whose ACL is
+// hanzoPush links hanzo's `app` on app to hanzoai/app on Hanzo Factory whose ACL is
 // acl, with dave's bearer resolving to his subject and IAM holding his address,
 // proved when verified is set. It answers the host, the ACL and the clone address.
 func hanzoPush(t *testing.T, app *zip.App, verified bool) (*hostServer, *forgeACL, *exchanged, string) {
@@ -550,7 +550,7 @@ type exchanged struct {
 	asked []exchangeAsk
 	// answer, when set, replaces IAM's answer to every exchange.
 	answer func(bearer, resource string) (iam.Session, error)
-	// factory is the forge's Factory host, whose identity authority names it as
+	// factory is Hanzo Factory's Factory host, whose identity authority names it as
 	// the audience; authorities counts the times it was asked.
 	factory     string
 	authorities int
@@ -564,7 +564,7 @@ type exchangeAsk struct {
 
 // exchanging gives the deployment its IAM client (hanzo-git) and answers the
 // exchange as IAM does for a person's own token: "fx:"+bearer, for the subject
-// subjects names for that bearer, addressed to the resource asked. The forge's
+// subjects names for that bearer, addressed to the resource asked. Hanzo Factory's
 // Factory host (CLOUD_FACTORY_HOST) answers its identity authority as this IAM's,
 // naming itself the audience.
 func exchanging(t *testing.T, subjects map[string]string) *exchanged {
@@ -634,8 +634,8 @@ func keys(m map[string]*aclTeam) []string {
 	return out
 }
 
-// A REPOSITORY MOVES TO THE FORGE with its refs proved there, and is then a link
-// read through the cache. Moving it twice, or over a forge repository of its
+// A REPOSITORY MOVES TO HANZO FACTORY with its refs proved there, and is then a link
+// read through the cache. Moving it twice, or over Hanzo Factory repository of its
 // name, is refused, and a member may not move one.
 func TestARepositoryMovesToTheForge(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -660,10 +660,10 @@ func TestARepositoryMovesToTheForge(t *testing.T) {
 			t.Fatalf("moved %s %v", body, err)
 		}
 		if got := gitOut(t, "", "--git-dir="+filepath.Join(h.root, "acme", "probe.git"), "rev-parse", "trunk"); got != here {
-			t.Fatalf("the forge's trunk is %s, want %s", got, here)
+			t.Fatalf("Hanzo Factory's trunk is %s, want %s", got, here)
 		}
 		if head := gitOut(t, "", "--git-dir="+filepath.Join(h.root, "acme", "probe.git"), "symbolic-ref", "HEAD"); head != "refs/heads/trunk" {
-			t.Fatalf("the forge's default is %s, want trunk", head)
+			t.Fatalf("Hanzo Factory's default is %s, want trunk", head)
 		}
 		api.let("acme/probe", "u_acme")
 		code, body = do(t, app, http.MethodGet, "/v1/git/repos/probe/blob?ref=trunk&path=a.txt", "acme", nil)
@@ -681,7 +681,7 @@ func TestARepositoryMovesToTheForge(t *testing.T) {
 		}
 		h.repo(t, "acme", "taken", "# theirs\n", false)
 		if code, _ := as(t, app, http.MethodPost, "/v1/git/repos/taken/home", "acme", "u_acme", orgAdmin, nil); code != http.StatusConflict {
-			t.Fatalf("a move over a forge repository of that name answered %d", code)
+			t.Fatalf("a move over Hanzo Factory repository of that name answered %d", code)
 		}
 	})
 }
@@ -698,7 +698,7 @@ func basicOf(user, pass string) string {
 
 // AN EXCHANGE THAT IS NOT DAVE'S, OR NONE AT ALL, PUSHES NOTHING: a deployment
 // with no IAM client, an IAM that refuses, and an answer for another subject or
-// another audience each refuse the push before the forge is sent anything.
+// another audience each refuse the push before Hanzo Factory is sent anything.
 func TestAPushGoesUpOnlyUnderAnExchangeForThePusher(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		for name, c := range map[string]struct {
@@ -739,7 +739,7 @@ func TestAPushGoesUpOnlyUnderAnExchangeForThePusher(t *testing.T) {
 				h.mu.Lock()
 				defer h.mu.Unlock()
 				if len(h.sent) != before {
-					t.Fatalf("the forge was sent %v", h.sent[before:])
+					t.Fatalf("Hanzo Factory was sent %v", h.sent[before:])
 				}
 			})
 		}

@@ -808,7 +808,7 @@
     },
     {
       "description": "Read agent coding: Lists what a coding run left, kept after its sandbox is gone: every file it added or changed and its whole change as `changes.patch`, stored beside the run; the ports it served, each a preview while its sandbox is kept; its pull request and where its work was p",
-      "digest": "sha256:4e4d7fe3f873d22b0c1c34fb8d9be7fdca0e70e124b2df57d529f8d5f7fbddd9",
+      "digest": "sha256:09cdff2afa9d931c075c14d9904fcd7b536e636c9efa5e80dea68d46a4491743",
       "name": "agent_coding",
       "service": "agent",
       "type": "skill-md",
@@ -1263,8 +1263,8 @@
       "url": "/.well-known/agent-skills/audit_audit/SKILL.md"
     },
     {
-      "description": "Read author author: Returns the caller's author-program dashboard: enrolment status, linked forge login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history..",
-      "digest": "sha256:e9231e6699275b0e179c90eea680cb26c0a6ae7ea06d9728b1fd8342ef576f80",
+      "description": "Read author author: Returns the caller's author-program dashboard: enrolment status, linked Factory login, verified repositories and owner-wide claims, recorded deploys, accrued / pending / paid royalty, and the payout history..",
+      "digest": "sha256:3b3b4fe43248b84aa155d9699d455147fd20a41724c36b0f5f97c385ebd5bf3d",
       "name": "author_author",
       "service": "author",
       "type": "skill-md",
@@ -1962,7 +1962,7 @@
     },
     {
       "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's",
-      "digest": "sha256:5f59356226cc1d70bcb4c80af63d0f1018e16378473a386bb6601f952ffb439e",
+      "digest": "sha256:2c2de8ce646e2f0451867f38a7d1d82e1e97748ca46ad7489bb8d2253cd6c115",
       "name": "cd_release",
       "service": "cd",
       "type": "skill-md",
@@ -2041,8 +2041,8 @@
       "url": "/.well-known/agent-skills/ci_ledger/SKILL.md"
     },
     {
-      "description": "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest..",
-      "digest": "sha256:c347bd0e0c68e0affca1676f263e08e6a2a9a5ab72d89cebee032285739acdb0",
+      "description": "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on Lux Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest..",
+      "digest": "sha256:8db09702c2815c10cf5f7cc29534d4accda782e77965d9ddf3d8ff55ce7db0b5",
       "name": "ci_provenance",
       "service": "ci",
       "type": "skill-md",
@@ -2057,16 +2057,16 @@
       "url": "/.well-known/agent-skills/ci_releases/SKILL.md"
     },
     {
-      "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge..",
-      "digest": "sha256:74fedf465600d9b4c88f23ee9e93304300af424cbef45c7511f63bdb6de6da31",
+      "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Lux Factory..",
+      "digest": "sha256:0356acf54bd05b8375fd1f3169d1b7f63369d74f135efc72b5bc4219d6311be3",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/ci_runners/SKILL.md"
     },
     {
-      "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Forge run artifacts plus comm",
-      "digest": "sha256:07043cd3e998b96485fb5de0cee42e0c99112321310976a3823428c3c5ce68b2",
+      "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co",
+      "digest": "sha256:dab2d45ec233e68ae387cebcaf1dd6f27b87de665f4b1f895845027e23cd8619",
       "name": "ci_runs",
       "service": "ci",
       "type": "skill-md",
@@ -3450,8 +3450,8 @@
       "url": "/.well-known/agent-skills/git_activity/SKILL.md"
     },
     {
-      "description": "Read git git: Returns the repositories on the forge (git.lux.network) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first..",
-      "digest": "sha256:975d1ff16efdb8f29ad01e808df0afeda9926f41b242d570031e88c3c978f543",
+      "description": "Read git git: Returns the repositories on Lux Factory (git.lux.network) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first..",
+      "digest": "sha256:25613d0aa6a8e9c256a839171f5196ef369d3d03996bdaddf10976724b18863f",
       "name": "git_git",
       "service": "git",
       "type": "skill-md",
@@ -3502,7 +3502,7 @@
     },
     {
       "description": "Read git runs: Returns this org's runs, newest first., Returns one run with its jobs and their steps., Returns what a run's jobs wrote: one job's log, named by its id or its name, or by default the log of every job that failed, with the lines in each that say what failed picked o",
-      "digest": "sha256:9c857ba5b016dbf09a858e2145325d16133dcc1f466d4772664cc72b0a754322",
+      "digest": "sha256:3dc023b655479d705224fa61e67486c0684052c66e6e6df77b0a86cc065f9d1c",
       "name": "git_runs",
       "service": "git",
       "type": "skill-md",
@@ -3521,7 +3521,7 @@
     },
     {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",
-      "digest": "sha256:fc599bf51a5ec11fb911d3f66c10f46a67390a39db24681a74c41c3aace18b7a",
+      "digest": "sha256:65945629c9e53654dcede89cd7040571c72aafc16f00787ba40c05f243e53a11",
       "name": "git_workflows",
       "service": "git",
       "type": "skill-md",
@@ -6546,8 +6546,8 @@
       "url": "/.well-known/agent-skills/studio_threads/SKILL.md"
     },
     {
-      "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.",
-      "digest": "sha256:d5f87e64a281244e9bb421768c15059292b71b0357aaf5697564874414ff66f4",
+      "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Lux Factory — the address to clone it from, its default branch and whether it is in ste",
+      "digest": "sha256:9b3e3ff38d8f9a53d50f2878f911b613203fd530c5c9c57efcd85023bf72ff5f",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",

@@ -17,7 +17,7 @@ import (
 //
 // It exists because an address a person merely TYPED is not evidence, and
 // something downstream was treating one as an identity. The coding path derives
-// a forge login from the local part of an address, which maps many addresses
+// Hanzo Factory login from the local part of an address, which maps many addresses
 // onto one login — so on a shared signup org, naming an address beginning with
 // a colleague's local part was enough to act as that colleague. Requiring the
 // address to be CONFIRMED is what turns it back into a fact about a person.

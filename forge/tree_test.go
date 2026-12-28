@@ -27,7 +27,7 @@ type member struct {
 	// header claiming more than the writer produces is worth writing
 }
 
-// archiveOf builds the tar.gz the forge's /archive route serves, the way `git
+// archiveOf builds the tar.gz Hanzo Factory's /archive route serves, the way `git
 // archive --prefix=<repo>/` does: every entry under one directory named for the
 // repository, and that directory FIRST. A test that wants the un-prefixed shape
 // passes an empty root.
@@ -156,7 +156,7 @@ func TestResolve_SlashedRefTakesTheWildcardRoute(t *testing.T) {
 }
 
 // TestResolve_IsSudoed proves the resolve carries the actor. Unsudoed it would
-// be the machine — a site administrator — so every repository on the forge would
+// be the machine — a site administrator — so every repository on Hanzo Factory would
 // resolve for every caller.
 func TestResolve_IsSudoed(t *testing.T) {
 	s := codeStub(t, nil)
@@ -179,7 +179,7 @@ func TestResolve_UnscopedRefuses(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoActor", err)
 	}
 	if n := len(s.got.all()); n != 0 {
-		t.Fatalf("%d request(s) reached the forge unscoped", n)
+		t.Fatalf("%d request(s) reached Hanzo Factory unscoped", n)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestResolve_KeepsTheCommitCheap(t *testing.T) {
 		}
 		return
 	}
-	t.Fatal("no commit read reached the forge")
+	t.Fatal("no commit read reached Hanzo Factory")
 }
 
 // TestResolve_RefusesUnaddressableRefs proves a ref is narrowed BEFORE it is
@@ -228,11 +228,11 @@ func TestResolve_RefusesUnaddressableRefs(t *testing.T) {
 		}
 	}
 	if n := len(s.got.all()); n != 0 {
-		t.Fatalf("%d unaddressable ref(s) reached the forge", n)
+		t.Fatalf("%d unaddressable ref(s) reached Hanzo Factory", n)
 	}
 }
 
-// TestResolve_RefusesANonCommitAnswer proves the forge's own reply is checked
+// TestResolve_RefusesANonCommitAnswer proves Hanzo Factory's own reply is checked
 // before it is spliced into the next request's path. It costs one comparison and
 // it is what stops a tampered forge choosing which endpoint we call next.
 func TestResolve_RefusesANonCommitAnswer(t *testing.T) {
@@ -244,7 +244,7 @@ func TestResolve_RefusesANonCommitAnswer(t *testing.T) {
 	}
 }
 
-// TestResolve_UnknownRefIsNotACommit proves a ref the forge does not know fails
+// TestResolve_UnknownRefIsNotACommit proves a ref Hanzo Factory does not know fails
 // rather than resolving to an empty sha — an empty revision reaching delivery is
 // how an empty desired set gets handed to a pruning reconcile.
 func TestResolve_UnknownRefIsNotACommit(t *testing.T) {
@@ -329,7 +329,7 @@ func TestFiles_ReadsAtTheResolvedShaNotTheName(t *testing.T) {
 			t.Fatalf("the archive was read at the NAME: %s", r.URL.Path)
 		}
 	}
-	t.Fatal("no archive read reached the forge")
+	t.Fatal("no archive read reached Hanzo Factory")
 }
 
 // TestFiles_PrefixSelectsADirectory proves the prefix is a directory and not a
@@ -561,7 +561,7 @@ func TestRepo_CarriesWhenItLastMoved(t *testing.T) {
 		t.Fatalf("Repo: %v", err)
 	}
 	if !got.UpdatedAt.Equal(time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)) {
-		t.Fatalf("UpdatedAt = %v, want the forge's own timestamp", got.UpdatedAt)
+		t.Fatalf("UpdatedAt = %v, want Hanzo Factory's own timestamp", got.UpdatedAt)
 	}
 }
 
@@ -615,7 +615,7 @@ func TestList_OneLevelDirectoriesFirst(t *testing.T) {
 }
 
 // A small file's bytes are read; one past the cap is listed and NOT read, without
-// asking the forge for bytes it would drop; a link is its target.
+// asking Hanzo Factory for bytes it would drop; a link is its target.
 func TestRead_ReadsUnderTheCapAndListsOverIt(t *testing.T) {
 	s := contentStub(t)
 	c := s.client(t).As("z")
@@ -653,6 +653,6 @@ func TestContents_RefuseAPathOutOfTheRepository(t *testing.T) {
 		}
 	}
 	if n := len(s.got.all()); n != 0 {
-		t.Fatalf("%d request(s) reached the forge", n)
+		t.Fatalf("%d request(s) reached Hanzo Factory", n)
 	}
 }

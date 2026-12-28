@@ -55,11 +55,11 @@ type RoutedRun struct {
 	// to the executing machine — the machine needs neither.
 	Actor    string `json:"actor,omitempty"`
 	AgentRef string `json:"agentRef,omitempty"`
-	// ForgeActor is the forge login the run acts as — carried for the same reason
+	// ForgeActor is Hanzo Factory login the run acts as — carried for the same reason
 	// and with the same confinement: the completion opens the pull request as
 	// that person, and the machine never sees it.
 	ForgeActor string `json:"forgeActor,omitempty"`
-	// Home is owner/name on GitHub for a run on a repository the forge does not
+	// Home is owner/name on GitHub for a run on a repository Hanzo Factory does not
 	// hold. It is the completion's and never crosses to the machine; the
 	// completion is admitted on what GitHub and IAM answer then, so the run
 	// carries no authority of its person's.
@@ -74,7 +74,7 @@ type RoutedRun struct {
 	// Pull is a run asked to open a pull request. The completion reads it;
 	// like Actor it is NOT part of routedRunView and never crosses to the machine.
 	Pull bool `json:"pull,omitempty"`
-	// Made is a run in a workspace the platform made: its repository is on the forge,
+	// Made is a run in a workspace the platform made: its repository is on Hanzo Factory,
 	// where the machine holds no credential, so the run is given one of its own.
 	// Read is a run that may only read it.
 	Made bool `json:"made,omitempty"`
@@ -98,7 +98,7 @@ type RoutedRun struct {
 }
 
 // RoutedGrant is a run's own access to its repository: a deploy key and the
-// address it opens, with the forge's host key to check it against.
+// address it opens, with Hanzo Factory's host key to check it against.
 type RoutedGrant struct {
 	Remote string `json:"remote"`
 	Key    string `json:"key"`

@@ -748,7 +748,7 @@
       "get": {
         "operationId": "get_cd_release",
         "summary": "Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's current release is it, and whether it is what the pods run — and stuck, one sentence saying where the newest version stopped.",
-        "description": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
+        "description": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from Hanzo Factory as the\ncaller, in a namespace the caller's org owns.",
         "tags": [
           "cd"
         ],
@@ -767,7 +767,7 @@
             "name": "repo",
             "in": "query",
             "required": false,
-            "description": "Repo is the forge repository the service is built from, owner/name. Empty\nreads it off the image the service runs.",
+            "description": "Repo is Hanzo Factory repository the service is built from, owner/name. Empty\nreads it off the image the service runs.",
             "schema": {
               "type": "string"
             }
@@ -1076,12 +1076,12 @@
             "type": "array"
           },
           "number": {
-            "description": "Number is that run's number in the repository, as the forge's page shows it.",
+            "description": "Number is that run's number in the repository, as Hanzo Factory's page shows it.",
             "format": "int64",
             "type": "integer"
           },
           "run": {
-            "description": "Run is the newest run on the commit, by its id on the forge, as `hanzo git\nruns get` takes it with the repository.",
+            "description": "Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git\nruns get` takes it with the repository.",
             "format": "int64",
             "type": "integer"
           },
@@ -1090,7 +1090,7 @@
             "type": "string"
           },
           "url": {
-            "description": "URL is that run's page on the forge.",
+            "description": "URL is that run's page on Hanzo Factory.",
             "type": "string"
           }
         },
@@ -1170,7 +1170,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the job's id on the forge.",
+            "description": "ID is the job's id on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           },
@@ -1179,7 +1179,7 @@
             "type": "string"
           },
           "run": {
-            "description": "Run is the forge id of the run the job is in, as `hanzo git runs logs` takes it.",
+            "description": "Run is Hanzo Factory id of the run the job is in, as `hanzo git runs logs` takes it.",
             "format": "int64",
             "type": "integer"
           }
@@ -1278,7 +1278,7 @@
             "description": "Pinned is the image the service's current release declares."
           },
           "repo": {
-            "description": "Repo is the forge repository it is built from, owner/name.",
+            "description": "Repo is Hanzo Factory repository it is built from, owner/name.",
             "type": "string"
           },
           "service": {
@@ -1393,7 +1393,7 @@
             "type": "boolean"
           },
           "number": {
-            "description": "Number is that run's number in the repository, as the forge's page shows it.",
+            "description": "Number is that run's number in the repository, as Hanzo Factory's page shows it.",
             "format": "int64",
             "type": "integer"
           },
@@ -1402,7 +1402,7 @@
             "type": "boolean"
           },
           "run": {
-            "description": "Run is the newest run on the commit, by its id on the forge, as `hanzo git\nruns get` takes it with the repository.",
+            "description": "Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git\nruns get` takes it with the repository.",
             "format": "int64",
             "type": "integer"
           },
@@ -1422,7 +1422,7 @@
             "type": "string"
           },
           "url": {
-            "description": "URL is that run's page on the forge.",
+            "description": "URL is that run's page on Hanzo Factory.",
             "type": "string"
           }
         },

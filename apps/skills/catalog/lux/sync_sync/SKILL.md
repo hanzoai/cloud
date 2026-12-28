@@ -1,7 +1,7 @@
 ---
 name: sync_sync
 version: "8.0.0"
-description: "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step."
+description: "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Lux Factory — the address to clone it from, its default branch and whether it is in ste"
 ---
 
 # Lux · SYNC · sync
@@ -14,7 +14,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/sync` — Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.
+- `GET https://api.lux.network/v1/sync` — Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Lux Factory — the address to clone it from, its default branch and whether it is in step.
 - `GET https://api.lux.network/v1/sync/{id}` — Returns one sync by id.
 
 ## Parameters

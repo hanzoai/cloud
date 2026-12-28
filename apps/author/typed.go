@@ -115,7 +115,7 @@ func pendingMsg(pending int64) string {
 // ----- customer surface -----------------------------------------------------
 
 // MyAuthorProgram returns the caller's author-program dashboard: enrolment status,
-// linked forge login, verified repositories and owner-wide claims, recorded deploys,
+// linked Factory login, verified repositories and owner-wide claims, recorded deploys,
 // accrued / pending / paid royalty, and the payout history.
 //
 // It answers ONE OF TWO SHAPES from this address. An org that has never connected
@@ -237,10 +237,10 @@ func (o ops) basis(ctx context.Context, in *periodQuery) (*payload, error) {
 	return &p, nil
 }
 
-// connectRequest is the POST /v1/author/connect body: the forge provider and an
+// connectRequest is the POST /v1/author/connect body: Hanzo Factory provider and an
 // optional login used only when IAM has no linked account for that provider.
 type connectRequest struct {
-	// Provider is the forge to enrol with: github (the default) or gitlab.
+	// Provider is Hanzo Factory to enrol with: github (the default) or gitlab.
 	Provider string `json:"provider"`
 	// GithubLogin is the account to link. Used only when IAM holds no linked
 	// account for the provider — a linked account is stronger proof and always wins.
@@ -257,7 +257,7 @@ type enrolment struct {
 	ID string `json:"id"`
 	// Status is connected, approved or suspended. Only an approved author earns.
 	Status string `json:"status"`
-	// GithubLogin is the linked forge account.
+	// GithubLogin is the linked Factory account.
 	GithubLogin string `json:"githubLogin"`
 	// Verified reports whether any repository or owner claim has been proven yet.
 	Verified bool `json:"verified"`
@@ -280,7 +280,7 @@ type enrolment struct {
 // and returns its enrolment, including the verify code the file method needs. It is
 // IDEMPOTENT: a second call returns the same enrolment rather than a conflict.
 //
-// The forge login is taken from IAM's LINKED account for the provider when there is
+// Hanzo Factory login is taken from IAM's LINKED account for the provider when there is
 // one — that is identity proof, not a claim — and only otherwise from the login in
 // the body, which then has to be proven per repository. Connecting does not admit an
 // org to earning: a platform reviewer approves that separately.
@@ -349,7 +349,7 @@ type claim struct {
 // records the claim, which is what makes deploys of that code earn royalty.
 //
 // Ownership is proven the SAME two ways in both cases, tried in order: an IAM-linked
-// forge token with admin or push permission, or a hanzo.json on the default branch
+// Factory token with admin or push permission, or a hanzo.json on the default branch
 // carrying the author's verify code. Claiming an OWNER proves it against that
 // owner's ".github" control repository, and is exactly as strong as a per-repository
 // claim — an owner the caller cannot prove is refused with 422, never assumed.
@@ -376,7 +376,7 @@ func (o ops) verifyRepo(ctx context.Context, in *verifyRequest) (*claim, error) 
 	}
 	a, err := o.s.State.store.GetByOrg(ctx, org)
 	if err == errNotFound {
-		return nil, zip.ErrBadRequest("connect a forge account before verifying a repo")
+		return nil, zip.ErrBadRequest("connect Hanzo Factory account before verifying a repo")
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "load author: %v", err)

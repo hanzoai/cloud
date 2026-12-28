@@ -4,8 +4,8 @@ package coding
 //
 // A project whose code is in a workspace the platform made for its org
 // (workspace.go) is published the way a run works: in a sandbox, the one place
-// a tenant's code executes. Its build never reaches the estate's CI or a forge
-// runner, and nothing in the forge namespace is delivered to either (forge.Org).
+// a tenant's code executes. Its build never reaches the estate's CI or a Factory
+// runner, and nothing in Hanzo Factory namespace is delivered to either (forge.Org).
 //
 // Two ways in, one build:
 //
@@ -624,7 +624,7 @@ func Publish(ctx context.Context, org string, in client.PublishIn, log func(msg 
 // and no publish ever got a sandbox. It states what a coding run's lessee states
 // (sandboxRunner.Run and paying): the person, the name their wallet is under, and
 // the account their request named. Only the sandbox calls carry it — the read key
-// and the site stay the organization's, so nothing on the forge acts as a person.
+// and the site stay the organization's, so nothing on Hanzo Factory acts as a person.
 func lessee(ctx context.Context, org string, who zip.Caller) context.Context {
 	c := zip.CallerOf(ctx)
 	c.Org, c.User = org, strings.Clone(strings.TrimSpace(who.User))

@@ -19,7 +19,7 @@ import (
 // ErrTooLarge is a pack over the importer's limit.
 var ErrTooLarge = errors.New("forgeimport: pack is larger than the importer takes")
 
-// Remote is one repository on a forge, read over smart HTTP. It speaks protocol v0,
+// Remote is one repository on Hanzo Factory, read over smart HTTP. It speaks protocol v0,
 // which every git server answers, with side-band-64k and no progress.
 type Remote struct {
 	URL      string // https://git.hanzo.ai/owner/repo.git

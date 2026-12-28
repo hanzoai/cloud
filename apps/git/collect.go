@@ -3,7 +3,7 @@ package git
 // collect.go — the estate's open source collector (#456).
 //
 // Once a day the platform reads what GitHub and the package registries say of the
-// estate and writes it to the forge's metrics store (metrics_store.go), the store
+// estate and writes it to Hanzo Factory's metrics store (metrics_store.go), the store
 // the SuperAdmin ops in metrics.go read:
 //
 //	repositories  every public repository the estate's index lists with a GitHub
@@ -78,11 +78,11 @@ var githubFigures = func(ctx context.Context, repos []string) (*client.GitHubFig
 func exposeCollect() {
 	cloud.Plane().Post("/git/metrics/collect", planeCollect,
 		zip.WithOperationID(client.GitMetricsCollect),
-		zip.WithSummary("Read the estate's open source figures and write them to the forge's metrics store"))
+		zip.WithSummary("Read the estate's open source figures and write them to Hanzo Factory's metrics store"))
 }
 
 // planeCollect reads the estate's open source figures from GitHub and the package
-// registries and writes them to the forge's metrics store: each public
+// registries and writes them to Hanzo Factory's metrics store: each public
 // repository's stars, forks, open issues and watchers, the packages its root
 // manifest names, and those packages' downloads and a Docker Hub namespace's
 // pulls.
@@ -251,7 +251,7 @@ func collect(ctx context.Context, m *metricsStore, repos []string, now time.Time
 }
 
 // discoverOrgRepos queries GitHub's public org repos API for every canonical
-// Hanzo estate org so repositories outside Forge's local activity index are
+// Hanzo estate org so repositories outside Hanzo Factory's local activity index are
 // still collected. Rate limits stop discovery cleanly without failing the run.
 func (r *run) discoverOrgRepos(ctx context.Context) []string {
 	var (

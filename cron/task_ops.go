@@ -68,7 +68,7 @@ type gitStandbyCheckpoint struct {
 // loop (which spawned 288 pods/day). With ds/git object storage natively on
 // 3-node sts/s3 (s3://git via s3-ha:9005, 0s RPO) and metadata on 3-node
 // sts/sql (sql-ha:5435), this in-process task verifies ds/git writer + standby
-// HA health, verifies s3://git reachability, probes Forge /v1/version,
+// HA health, verifies s3://git reachability, probes Hanzo Factory /v1/version,
 // writes a SHA-256 verified HA checkpoint to s3://hanzo-git-backups/standby/,
 // and sweeps any stale terminal cron.hanzo.ai/name K8s Jobs.
 func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -112,7 +112,7 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 
 	forgeVer, err := probeForgeVersion(ctx, cfg.ForgeURL)
 	if err != nil {
-		return "", fmt.Errorf("probe Forge %s: %w", cfg.ForgeURL, err)
+		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.ForgeURL, err)
 	}
 
 	store, err := openBackupStore()
@@ -155,13 +155,13 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 	}
 	pruneSnapshots(ctx, store, cfg.BackupBucket, "standby/state-", cfg.Keep)
 
-	return fmt.Sprintf("git-standby-sync ok: writer=%s standby=%d s3=%s forge=%s reaped=%d sha256=%s",
+	return fmt.Sprintf("git-standby-sync ok: writer=%s standby=%d s3=%s factory=%s reaped=%d sha256=%s",
 		writerNode, len(standbyNodes), cfg.GitBucket, forgeVer, reaped, shortSHA(shaHex)), nil
 }
 
 // ── git-backup ───────────────────────────────────────────────────────────
 
-// runGitBackup verifies Factory (s3://git object storage + Forge /v1/version),
+// runGitBackup verifies Factory (s3://git object storage + Hanzo Factory /v1/version),
 // computes a SHA-256 catalog manifest of s3://git objects, uploads a verified
 // gzipped snapshot to s3://hanzo-git-backups/snapshots/, and writes admin status.
 func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -175,7 +175,7 @@ func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 
 	forgeVer, err := probeForgeVersion(ctx, cfg.ForgeURL)
 	if err != nil {
-		return "", fmt.Errorf("probe Forge %s: %w", cfg.ForgeURL, err)
+		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.ForgeURL, err)
 	}
 	store, err := openBackupStore()
 	if err != nil {
@@ -223,7 +223,7 @@ func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	pruneSnapshots(ctx, store, cfg.BackupBucket, "snapshots/git-", cfg.Keep)
 
-	note := fmt.Sprintf("Forge %s, s3://%s (%d objects, %dB), manifest sha256 %s",
+	note := fmt.Sprintf("Hanzo Factory %s, s3://%s (%d objects, %dB), manifest sha256 %s",
 		forgeVer, cfg.GitBucket, objCount, totalBytes, shortSHA(shaHex))
 	if err := writeBackupStatus(ctx, store, cfg.StatusBucket, "git-backup", totalBytes, shaHex, note); err != nil {
 		return "", err

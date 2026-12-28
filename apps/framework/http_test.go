@@ -238,7 +238,7 @@ func TestForgedPrincipalRefused(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		req.Header.Set("X-Org-Id", "victim") // forged; equals a real tenant
-		// deliberately NO X-User-Id — the anonymous-forge signature.
+		// deliberately NO X-User-Id — the anonymous-Factory signature.
 		resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatalf("forged %s %s: %v", method, path, err)

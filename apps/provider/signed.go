@@ -10,7 +10,7 @@ import (
 // signed reports whether one of sigs is an HMAC-SHA256 of body under secret.
 // It is the one verifier every provider's delivery goes through — GitHub sends
 // "sha256=<hex>" in X-Hub-Signature-256, Linear a bare hex in Linear-Signature,
-// the forge a bare hex under X-Git-Signature and its two older spellings — so a
+// Hanzo Factory a bare hex under X-Git-Signature and its two older spellings — so a
 // receiver hands over the headers it reads and nothing else about the wire.
 //
 // Constant-time on the digest, and closed on every failure: an empty secret, an

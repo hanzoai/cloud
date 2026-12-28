@@ -25,8 +25,8 @@
 //     that org is the daemon's isolation key. A caller supplies a repo SLUG,
 //     never an owner and never a URL, so there is no input from which one tenant
 //     could name another tenant's repository.
-//   - REPOSITORY. The revision and the tree come from the forge, read AS THE
-//     CALLER, so the forge's own ACL decides which repositories answer. The
+//   - REPOSITORY. The revision and the tree come from Hanzo Factory, read AS THE
+//     CALLER, so Hanzo Factory's own ACL decides which repositories answer. The
 //     daemon holds no git credential — one that could fetch any repository is
 //     exactly what must not exist next to an unjailed compiler — so the tree is
 //     pushed to it, never pulled by it.

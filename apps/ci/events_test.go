@@ -299,7 +299,7 @@ func TestPollerObservationEmitsCompletedRunsOnceAndDeduplicates(t *testing.T) {
 	}
 }
 
-// A cancelled run the poller sees is read from the Forge once, before its event
+// A cancelled run the poller sees is read from Hanzo Factory once, before its event
 // is first recorded, and the event carries what superseded it, so Auto and the
 // release qualification tell a superseded run from a plain cancel. A run already
 // recorded is not read again; a run that is not cancelled is never read.
@@ -443,7 +443,7 @@ func redState(t *testing.T, runs *atomic.Value, fc *forge.Client) state {
 
 // A release commit: its main push run went red (a flake), its tag run green.
 // The main run is re-run to green. The snapshot names no attempt, so the poller
-// reads the re-run from the Forge, which answers its attempt, and records it
+// reads the re-run from Hanzo Factory, which answers its attempt, and records it
 // under that attempt: the newest attempt of the main run qualifies the commit.
 func TestRedRerunNeverHealsQualification(t *testing.T) {
 	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
@@ -486,8 +486,8 @@ func TestRedRerunNeverHealsQualification(t *testing.T) {
 	}
 }
 
-// The Forge is down for the read of a cancelled run: the run is held, and
-// recorded with what superseded it once the Forge answers.
+// Hanzo Factory is down for the read of a cancelled run: the run is held, and
+// recorded with what superseded it once Hanzo Factory answers.
 func TestRedHeldCancelledRunLandsAfterOutage(t *testing.T) {
 	var down atomic.Bool
 	down.Store(true)

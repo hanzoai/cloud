@@ -184,7 +184,7 @@ func TestCurationSurvivesSync(t *testing.T) {
 
 // TestOfficialDerivation: "official" is the VENDOR'S own server, and the answer is
 // mechanical — the namespace must name a domain, and that domain must serve the
-// listing. A re-hoster's proxy and a forge account are not official.
+// listing. A re-hoster's proxy and Hanzo Factory account are not official.
 func TestOfficialDerivation(t *testing.T) {
 	cases := []struct {
 		name string
@@ -195,12 +195,12 @@ func TestOfficialDerivation(t *testing.T) {
 			MCPListing{Vendor: "com.stripe", Remotes: []MCPRemote{{Transport: "streamable-http", URL: "https://mcp.stripe.com"}}}, true},
 		{"vendor serves it on the bare domain",
 			MCPListing{Vendor: "ac.inference.sh", Remotes: []MCPRemote{{Transport: "streamable-http", URL: "https://sh.inference.ac"}}}, true},
-		{"the forge itself, from its own repo",
+		{"Hanzo Factory itself, from its own repo",
 			MCPListing{Vendor: "com.github", Repo: "https://github.com/github/github-mcp-server"}, true},
 		{"a proxy on someone else's host",
 			MCPListing{Vendor: "com.thenextgennexus", Remotes: []MCPRemote{{Transport: "streamable-http",
 				URL: "https://nexgendata-mcp-proxy.steve-corbeil.workers.dev/github-mcp-server/mcp"}}}, false},
-		{"a forge ACCOUNT is not a domain",
+		{"a Factory ACCOUNT is not a domain",
 			MCPListing{Vendor: "io.github.alice", Repo: "https://github.com/alice/weather"}, false},
 		{"a namespace that serves nothing",
 			MCPListing{Vendor: "com.mcparmory", Repo: "https://github.com/mcparmory/registry"}, false},

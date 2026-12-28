@@ -24,7 +24,7 @@ const (
 	digest  = "sha256:66e5ed30fd87e1c5a99639d89c15531eaf49b727bd3b06c78a02d7c0ba1e1f29"
 )
 
-// trainForge answers the forge's reads of hanzo-inc/cloud, each of which must
+// trainForge answers Hanzo Factory's reads of hanzo-inc/cloud, each of which must
 // be made as the caller, and counts the tag objects it is asked to peel.
 func trainForge(t *testing.T) *atomic.Int64 {
 	var peels atomic.Int64
@@ -199,7 +199,7 @@ func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 }
 
 // The service is scoped as live is, and its repository's namespace must be one
-// the caller's org owns: refused before the forge is asked.
+// the caller's org owns: refused before Hanzo Factory is asked.
 func TestReleaseIsScopedLikeLive(t *testing.T) {
 	trainService(t)
 	s := fakeService()

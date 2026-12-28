@@ -214,7 +214,7 @@ func (planeSessions) Tag(ctx context.Context, org, sessionID string, t Tag) erro
 // orchestration, which is exactly where it must not be.
 //
 // home is set for a run whose repository lives on GitHub (github.go), and the
-// proposal is then opened there. ws is the org's workspace on the forge for a
+// proposal is then opened there. ws is the org's workspace on Hanzo Factory for a
 // run whose repository lives there, and empty for a routed run's completion,
 // which reads the estate's (the only workspace a routed run can be in). Start
 // binds both per run, the way it binds Watch.
@@ -246,7 +246,7 @@ func (p planePR) Open(ctx context.Context, in PRInput) (PRRef, error) {
 	}
 	ref := PRRef{Identifier: out.Identifier, ProjectKey: out.ProjectKey, Number: out.Number}
 
-	// The address, opened on the forge AS THE PERSON the run is for. Its failure is
+	// The address, opened on Hanzo Factory AS THE PERSON the run is for. Its failure is
 	// returned BESIDE the row rather than instead of it: the work is pushed and
 	// tracked either way, and a run that could not open a pull request must say so
 	// out loud instead of quietly answering with a link that is not where the
@@ -307,7 +307,7 @@ func forgeCloneURL(ctx context.Context, org, actor, repo string) string {
 	return remote(ctx, org, actor, repo)
 }
 
-// forgeVerifyRef is the integrity gate: the FORGE is asked what the branch
+// forgeVerifyRef is the integrity gate: Hanzo Factory is asked what the branch
 // points at. An unreachable forge is an UNVERIFIABLE ref, which is treated as
 // absent — the run fails closed and files no PR, rather than trusting the
 // sandbox's claim to have pushed one.
@@ -320,7 +320,7 @@ func forgeVerifyRef(ctx context.Context, org, repo, branch string) (string, bool
 	return verifyIn(owner)(ctx, org, repo, branch)
 }
 
-// verifyIn is the integrity check for a run whose repository is in the forge
+// verifyIn is the integrity check for a run whose repository is in Hanzo Factory
 // namespace owner.
 func verifyIn(owner string) func(ctx context.Context, org, repo, branch string) (string, bool) {
 	return func(ctx context.Context, _, repo, branch string) (string, bool) {
@@ -386,11 +386,11 @@ func Enqueue(ctx context.Context, in client.RouteRunIn, log func(msg string, kv 
 	})
 }
 
-// RoutedForgeActor is the forge login a routed run on the forge acts as, the one
-// that opens its pull request: the caller's own, as the forge resolves them. The
+// RoutedForgeActor is Hanzo Factory login a routed run on Hanzo Factory acts as, the one
+// that opens its pull request: the caller's own, as Hanzo Factory resolves them. The
 // body may repeat it and never contradict it. A run in a made workspace acts as the
 // machine, a run on GitHub (Home) opens its proposal on a token minted again as its
-// person, and a run with no repository opens none, so none of them has a forge
+// person, and a run with no repository opens none, so none of them has a Factory
 // login to state.
 func RoutedForgeActor(ctx context.Context, in client.RouteRunIn) (string, error) {
 	named := strings.TrimSpace(in.ForgeActor)
@@ -402,7 +402,7 @@ func RoutedForgeActor(ctx context.Context, in client.RouteRunIn) (string, error)
 		return "", err
 	}
 	if named != "" && named != login {
-		return "", zip.ErrForbidden("coding: the forge login named is not the caller's")
+		return "", zip.ErrForbidden("coding: Hanzo Factory login named is not the caller's")
 	}
 	return login, nil
 }

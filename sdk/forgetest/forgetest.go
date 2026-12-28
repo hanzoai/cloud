@@ -1,13 +1,13 @@
-// Package forgetest stands a forge up for a test the way production reaches one:
+// Package forgetest stands Hanzo Factory up for a test the way production reaches one:
 // through this process's own IAM workload identity, with no stored credential.
 //
 // One server plays both parts. It answers IAM's workload grant (RFC 7523) at
-// /v1/iam/oauth/token, granting the scope asked, and the forge's anonymous
+// /v1/iam/oauth/token, granting the scope asked, and Hanzo Factory's anonymous
 // /v1/identity-authority naming its own URL as the issuer and an audience. Like
-// the forge it plays, it accepts only a token minted for that audience: IAM mints
+// the Factory instance it plays, it accepts only a token minted for that audience: IAM mints
 // [Token] when the grant names it as the resource and [Misaddressed] otherwise,
 // and every request carrying [Misaddressed] is refused 401. Every other request
-// reaches the test's handler, which sees the forge calls alone.
+// reaches the test's handler, which sees the Factory calls alone.
 package forgetest
 
 import (
@@ -19,22 +19,22 @@ import (
 	"testing"
 )
 
-// Token is the JWT the stand's IAM mints for this process when it asks for the
-// forge's audience: the credential every forge call presents.
+// Token is the JWT the stand's IAM mints for this process when it asks for Hanzo Factory's
+// audience: the credential every Factory call presents.
 const Token = "eyForge.e30.workload"
 
-// Bearer is the Authorization header every forge call carries.
+// Bearer is the Authorization header every Factory call carries.
 const Bearer = "Bearer " + Token
 
 // Misaddressed is the JWT the stand's IAM mints for any other resource, none
-// included. The forge refuses it.
+// included. Hanzo Factory refuses it.
 const Misaddressed = "eyElsewhere.e30.workload"
 
 const assertion = "projected.assertion"
 
-// Serve starts h as the forge, advertising its own URL as its audience, and points
+// Serve starts h as Hanzo Factory, advertising its own URL as its audience, and points
 // this process's workload identity at it for the test (HANZO_SA_TOKEN,
-// HANZO_IAM_URL, HANZO_IAM_ISSUER). Which forge a client dials is still the
+// HANZO_IAM_URL, HANZO_IAM_ISSUER). Which Factory instance a client dials is still the
 // test's to say: CLOUD_FACTORY_HOST or a Source's Host.
 func Serve(t testing.TB, h http.Handler) *httptest.Server {
 	t.Helper()
@@ -64,7 +64,7 @@ func Serve(t testing.TB, h http.Handler) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]string{"authority": "hanzo-iam", "issuer": srv.URL, "audience": aud})
 		default:
 			if r.Header.Get("Authorization") == "Bearer "+Misaddressed {
-				http.Error(w, `{"message":"token audience is not this forge"}`, http.StatusUnauthorized)
+				http.Error(w, `{"message":"token audience is not this Factory instance"}`, http.StatusUnauthorized)
 				return
 			}
 			h.ServeHTTP(w, r)

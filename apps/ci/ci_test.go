@@ -233,7 +233,7 @@ func newForge(t *testing.T) *gitd {
 }
 
 // workload stands what the pod carries where the board looks for it: a
-// ServiceAccount token, and the IAM that exchanges it for a forge bearer.
+// ServiceAccount token, and the IAM that exchanges it for Hanzo Factory bearer.
 func workload(t *testing.T) {
 	t.Helper()
 	iam := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -332,7 +332,7 @@ func TestShutdownCancelsCleanly(t *testing.T) {
 	}
 	time.Sleep(150 * time.Millisecond)
 	if asks := f.asks.Load(); asks != 0 {
-		t.Fatalf("the forge was asked %d times with zero viewers; want 0", asks)
+		t.Fatalf("Hanzo Factory was asked %d times with zero viewers; want 0", asks)
 	}
 }
 
@@ -460,7 +460,7 @@ func TestRunsIsMountedAndRefusesAnUnvalidatedCaller(t *testing.T) {
 	}
 }
 
-// An estate org ("hanzo") owns repositories across multiple forge namespaces
+// An estate org ("hanzo") owns repositories across multiple Factory namespaces
 // ("hanzo", "hanzoai", "hanzo-inc"), so a validated "hanzo" caller on /v1/ci/runs
 // sees runs from those namespaces and never another tenant's ("acme"), while
 // "acme" sees only "acme"'s runs.

@@ -9,7 +9,7 @@ import (
 // RED r3: the origin addressedHere compares a resource-addressed aud against is
 // brand.Origin(Host header) (requestOrigin). Anything that reaches :8000 directly
 // (hostNetwork pods, NodePort 30315, the cloud Service) chooses the Host header,
-// so it chooses which resource server's tokens cloud accepts. A forge-addressed
+// so it chooses which resource server's tokens cloud accepts. Hanzo Factory-addressed
 // token (oci-login.sh: <org>-ci, scope write:package, aud https://factory.hanzo.ai)
 // replayed with Host: factory.hanzo.ai is a credential, and since write:package
 // is no GrantKind its grant is empty: the whole <org>-ci principal.
@@ -28,7 +28,7 @@ func TestRedAForgeTokenIsACredentialWhenTheCallerNamesTheForgeAsHost(t *testing.
 		if err != nil {
 			continue // refused: what the boundary should do
 		}
-		t.Errorf("forge token scope %q at Host factory.hanzo.ai: ACCEPTED, grant=%v repoRead=%v confined=%v",
+		t.Errorf("Factory token scope %q at Host factory.hanzo.ai: ACCEPTED, grant=%v repoRead=%v confined=%v",
 			scope, got.grant, isRepoReadScoped(got), got.confined)
 	}
 }

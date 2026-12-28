@@ -281,7 +281,7 @@ func (s *state) query(ctx context.Context, in *Query, op string) (*Answer, error
 		}
 	}
 
-	// The commit, from the forge, for the caller's own org. The daemon keys a
+	// The commit, from Hanzo Factory, for the caller's own org. The daemon keys a
 	// root by a RESOLVED sha and refuses anything else — which is what makes a
 	// root immutable, and therefore what removes cache invalidation from the
 	// whole service: a branch moves, a commit never does.
@@ -322,7 +322,7 @@ func (s *state) query(ctx context.Context, in *Query, op string) (*Answer, error
 }
 
 // coldSlots bounds how many cold prepares run at once. A prepare holds the whole
-// tree resident several times over — the forge bytes, the string copy files()
+// tree resident several times over — Hanzo Factory bytes, the string copy files()
 // makes, and the JSON body the daemon encodes — all live until daemon.root
 // returns. unpack bounds ONE tree (maxTree); nothing bounded the PROCESS, so a
 // caller firing N hovers at N distinct cold shas — each a fresh root, since the
@@ -369,10 +369,10 @@ func decided(err error) bool {
 	return errors.As(err, &he)
 }
 
-// ── the forge ────────────────────────────────────────────────────────────────
+// ── Hanzo Factory ────────────────────────────────────────────────────────────────
 
 // The two reads this package makes of the repository, held in variables for the
-// one thing a variable buys here: a test can drive a query without a forge
+// one thing a variable buys here: a test can drive a query without a Factory
 // behind it. Neither is ever reassigned in production — the only writer is a
 // test, and the compiler holds each stand-in to the same signature.
 //
@@ -385,17 +385,17 @@ var (
 	readTree   = forgeTree
 )
 
-// reader is the forge, scoped to the CALLER and pointed at their own namespace.
+// reader is Hanzo Factory, scoped to the CALLER and pointed at their own namespace.
 //
 // AS THE HUMAN, never as the machine, and that is the whole tenancy story here.
 // The repository is named by a slug the caller sent, and the machine credential
 // is a site administrator — so a machine read would answer any repository in the
 // namespace to any member of the org, including the private ones that member
-// cannot open themselves. Sudo makes the forge's own ACL the answer.
+// cannot open themselves. Sudo makes Hanzo Factory's own ACL the answer.
 //
 // The namespace comes from forge.Owner's CLOSED table applied to the validated
 // principal's org, so no caller-supplied value decides which org is read, and it
-// is resolved BEFORE the credential — a tenant with no namespace on the forge is
+// is resolved BEFORE the credential — a tenant with no namespace on Hanzo Factory is
 // refused without spending a KMS read on it.
 //
 // Fail closed at every step: a caller with no proved forge identity is refused
@@ -452,7 +452,7 @@ func (s *state) rev(ctx context.Context, c *zip.Ctx, org, repo, want string) (st
 	return sha, nil
 }
 
-// files reads the repository's TEXT at one commit, from the forge that holds it.
+// files reads the repository's TEXT at one commit, from Hanzo Factory that holds it.
 // Nothing here checks anything out: a language server needs the bytes of some
 // files at one revision, which is a tree read, not a packfile.
 //
@@ -487,15 +487,15 @@ func text(b []byte) bool {
 
 // ── the identity client ────────────────────────────────────────────────────────
 
-// as is the context a forge read rides: THIS request's principal, delegated
-// unchanged, so the forge answers for the caller's own authority and this
+// as is the context a Factory read rides: THIS request's principal, delegated
+// unchanged, so Hanzo Factory answers for the caller's own authority and this
 // package can never name another org. It is what [reader] resolves the caller's
-// forge login from, so the delegation is not decoration — drop it and the read
+// Factory login from, so the delegation is not decoration — drop it and the read
 // has nobody to act as and refuses.
 //
 // Off the HTTP path there is no request to delegate, so the already-validated
 // org is stated explicitly instead. That names the tenant but not the person, so
-// a read made there has no forge identity and is refused: this surface is
+// a read made there has no Factory identity and is refused: this surface is
 // reached over HTTP, and a caller with no proved identity must not be served
 // under the deployment's.
 func as(ctx context.Context, c *zip.Ctx, org string) context.Context {

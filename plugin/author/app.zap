@@ -107,7 +107,7 @@ interface author {
     # exposes the owning org of each author, which no tenant-facing read ever does.
     get_admin_author(req: adminLimit) returns (rep: adminBook)
     # Returns the caller's author-program dashboard: enrolment status,
-    # linked forge login, verified repositories and owner-wide claims, recorded deploys,
+    # linked Factory login, verified repositories and owner-wide claims, recorded deploys,
     # accrued / pending / paid royalty, and the payout history.
     # It answers ONE OF TWO SHAPES from this address. An org that has never connected
     # gets {"isAuthor": false, "defaultShareBps", "badgeBase"} — an honest "not enrolled"
@@ -169,7 +169,7 @@ interface author {
     # Enrols the caller's org in the author program at status "connected"
     # and returns its enrolment, including the verify code the file method needs. It is
     # IDEMPOTENT: a second call returns the same enrolment rather than a conflict.
-    # The forge login is taken from IAM's LINKED account for the provider when there is
+    # Hanzo Factory login is taken from IAM's LINKED account for the provider when there is
     # one — that is identity proof, not a claim — and only otherwise from the login in
     # the body, which then has to be proven per repository. Connecting does not admit an
     # org to earning: a platform reviewer approves that separately.
@@ -191,7 +191,7 @@ interface author {
     # Proves that the caller owns a repository — or a whole OWNER — and
     # records the claim, which is what makes deploys of that code earn royalty.
     # Ownership is proven the SAME two ways in both cases, tried in order: an IAM-linked
-    # forge token with admin or push permission, or a hanzo.json on the default branch
+    # Factory token with admin or push permission, or a hanzo.json on the default branch
     # carrying the author's verify code. Claiming an OWNER proves it against that
     # owner's ".github" control repository, and is exactly as strong as a per-repository
     # claim — an owner the caller cannot prove is refused with 422, never assumed.

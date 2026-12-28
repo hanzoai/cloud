@@ -42,7 +42,7 @@ type endpointReq struct {
 	// Connector names the stored credential to reach this endpoint with.
 	Connector string `json:"connector,omitempty"`
 	// Provider is the platform: github, gitlab, forge, or hanzo-git; a target
-	// defaults to the native Hanzo Forge / Hanzo Git plane.
+	// defaults to the native Hanzo Factory / Hanzo Git plane.
 	Provider string `json:"provider"`
 	// Locator addresses the resource. For a git source it is the https clone URL on
 	// the provider's own host, with no embedded credentials; for a native target it
@@ -206,8 +206,8 @@ type syncView struct {
 	// whole GitHub account, which declares a repo link for every repository the
 	// account holds — the ones created later included.
 	Scope string `json:"scope"`
-	// Native is the repo link's copy on the forge: where it lives and how it
-	// stands. Absent for an account link, and absent when the forge could not be
+	// Native is the repo link's copy on Hanzo Factory: where it lives and how it
+	// stands. Absent for an account link, and absent when Hanzo Factory could not be
 	// read — an unread forge is not reported as a healthy one.
 	Native *nativeView `json:"native,omitempty"`
 	// Refused is why the engine would not reach one of the link's endpoints the
@@ -218,23 +218,23 @@ type syncView struct {
 	Refused string `json:"refused,omitempty"`
 }
 
-// nativeView is a repo link's copy on the forge.
+// nativeView is a repo link's copy on Hanzo Factory.
 type nativeView struct {
-	// URL is the repository's page on the forge.
+	// URL is the repository's page on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// Clone is the https address to clone it from.
 	Clone string `json:"clone,omitempty"`
-	// SSH is the ssh address to clone it from, when the forge serves one.
+	// SSH is the ssh address to clone it from, when Hanzo Factory serves one.
 	SSH string `json:"ssh,omitempty"`
-	// Branch is the forge's default branch, which an import sets to the
+	// Branch is Hanzo Factory's default branch, which an import sets to the
 	// upstream's once that branch has landed.
 	Branch string `json:"branch,omitempty"`
-	// Status is one of "synced" (the forge holds it and no ref is in conflict),
-	// "conflict" (an upstream ref diverged and the forge kept its own history),
-	// "pending" (the forge does not hold it yet) or "paused" (the link's
+	// Status is one of "synced" (Hanzo Factory holds it and no ref is in conflict),
+	// "conflict" (an upstream ref diverged and Hanzo Factory kept its own history),
+	// "pending" (Hanzo Factory does not hold it yet) or "paused" (the link's
 	// direction is off).
 	Status string `json:"status"`
-	// SizeBytes is the repository's size on the forge, in bytes.
+	// SizeBytes is the repository's size on Hanzo Factory, in bytes.
 	SizeBytes int64 `json:"sizeBytes,omitempty"`
 	// AdvancedAt is when an import or a push last moved one of its refs, RFC3339
 	// in UTC. Absent until one has.
@@ -464,7 +464,7 @@ func (o syncOps) patch(ctx context.Context, in *patchSyncIn) (*syncView, error) 
 
 // List returns every sync link the caller's org has, each with its two endpoints, its
 // direction and trigger policy, the time it last reconciled, and for a repo link its
-// native copy on the forge — the address to clone it from, its default branch and
+// native copy on Hanzo Factory — the address to clone it from, its default branch and
 // whether it is in step. Scoped to the caller's own org — another tenant's links are
 // structurally unreachable. When refresh=true is passed, an on-demand, non-blocking,
 // coalesced reconcile is triggered for each active sync without polling.
@@ -637,7 +637,7 @@ func validateGitSource(e endpointReq) (Endpoint, error) {
 	u.User = nil // credentials ride env-only at fetch time, never a stored value
 	// An address naming only an account is an ACCOUNT sync (account.go): every
 	// repository that account holds. Only GitHub — a GitLab group nests, and the
-	// flat forge cannot spell what lives under a nested one.
+	// flat Factory cannot spell what lives under a nested one.
 	if account := accountLocator(u.String()); account != "" {
 		if provider != provGitHub {
 			return Endpoint{}, zip.ErrBadRequest("an account source is a GitHub account: https://github.com/<account>")
@@ -648,7 +648,7 @@ func validateGitSource(e endpointReq) (Endpoint, error) {
 		return Endpoint{Connector: strings.TrimSpace(e.Connector), Provider: provider, Locator: "https://" + host + "/" + account}, nil
 	}
 	// Which repository this is, asked at the entry point with the SAME rule the import
-	// answers to ([newRepo]): an account and a name the flat forge can spell. A
+	// answers to ([newRepo]): an account and a name the flat Factory can spell. A
 	// source it could never hold — a nested GitLab namespace, a name outside the
 	// fold — is refused here with a status, rather than accepted and then refused
 	// by every reconcile into a log nobody reads.
@@ -801,7 +801,7 @@ func spawnReconcile(store *store, sy Sync) {
 	}()
 }
 
-// collabHostForProvider is the default public host for each forge in collab/ci
+// collabHostForProvider is the default public host for each Factory in collab/ci
 // syncs; custom self-hosted hosts are also admitted when configured via env.
 var collabHostForProvider = map[string]string{
 	provGitHub: "github.com",
@@ -818,7 +818,7 @@ func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
 	if raw == "" {
 		return Endpoint{}, zip.ErrBadRequest(field + ".locator is required")
 	}
-	// Allow bare owner/repo for Hanzo Forge and expand it to the canonical URL.
+	// Allow bare owner/repo for Hanzo Factory and expand it to the canonical URL.
 	if prov == provForge && !strings.Contains(raw, "://") {
 		repo, _, err := parseCollabRepo(prov, raw)
 		if err != nil {

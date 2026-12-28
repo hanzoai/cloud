@@ -424,7 +424,7 @@ interface git {
     # no body. The metadata row is the source of truth for existence, so a storage
     # purge that fails is logged and the delete still succeeds — and a second call
     # is a 404, not a second delete. A repository this app does not hold is looked
-    # for where getRepo looks next, the org's made workspace on the forge, so a
+    # for where getRepo looks next, the org's made workspace on Hanzo Factory, so a
     # customer's own repository (or the copy a GitHub link made there) is one a
     # delete can reach, as their list already shows it.
     delete_git_repos_by_name(req: repoRef)
@@ -442,12 +442,12 @@ interface git {
     # (downloads) sums its days, and a group sums its entities. A window or a match
     # too wide to answer whole is refused, never cut. SuperAdmin only.
     get_admin_git_metrics(req: getMetricsIn) returns (rep: getMetricsOut)
-    # Returns the repositories on the forge (git.hanzo.ai) the caller can
-    # read, in every forge namespace their org owns or in the one named, most
+    # Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can
+    # read, in every Factory namespace their org owns or in the one named, most
     # recently updated first.
     # Each is named owner/name, the coordinate `repos get`, `runs`, `workflows` and
-    # the browse reads take. The read is the caller's own forge login, so a private
-    # repository they are not given on the forge is not listed. The repositories
+    # the browse reads take. The read is the caller's own Factory login, so a private
+    # repository they are not given on Hanzo Factory is not listed. The repositories
     # this app holds are `repos list`.
     get_git(req: forgeQuery) returns (rep: repoList)
     # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
@@ -464,14 +464,14 @@ interface git {
     # resolved HEAD commit. Both are read from the object store on each call, so an
     # empty repo reports no branches and an empty head rather than failing. A repo
     # outside the caller's scope is not found.
-    # A name with an owner, hanzo-inc/cloud, is the repository on the forge
-    # (git.hanzo.ai), its one home, read there as the caller in a forge namespace
+    # A name with an owner, hanzo-inc/cloud, is the repository on Hanzo Factory
+    # (git.hanzo.ai), its one home, read there as the caller in Hanzo Factory namespace
     # their org owns; the tree and blob reads take the same coordinate.
     get_git_repos_by_name(req: repoRef) returns (rep: repoView)
     # Returns one file's bytes at one revision. Text comes back verbatim,
     # binary comes back base64, and a file past the 1 MiB view cap comes back marked
     # truncated with NO content — the client is expected to clone instead. A
-    # repository in the organization's own code workspace on the forge is read from
+    # repository in the organization's own code workspace on Hanzo Factory is read from
     # there.
     get_git_repos_by_name_blob(req: pathRef) returns (rep: blobJSON)
     # Walks a ref's history newest first, or one path's history when a
@@ -515,35 +515,35 @@ interface git {
     get_git_repos_by_name_targets(req: repoRef) returns (rep: mirrorList)
     # Lists the immediate children of one directory at one revision,
     # directories before files. It does not recurse — walk down a level at a time.
-    # A repository in the organization's own code workspace on the forge is listed
+    # A repository in the organization's own code workspace on Hanzo Factory is listed
     # from there.
     get_git_repos_by_name_tree(req: pathRef) returns (rep: treeJSON)
     # Returns the runners that can run the caller's work, each with
     # when it was last heard from, and the health of every pool.
-    # First the forge's: the runners registered on git.hanzo.ai, which run every
+    # First Hanzo Factory's: the runners registered on git.hanzo.ai, which run every
     # repository whose home is there — the platform starts one for each job the
     # forge queues, labelled as the job asked. Then the daemons registered into this
-    # org's own declared pools. Pools groups the forge's by label set, with the
+    # org's own declared pools. Pools groups Hanzo Factory's by label set, with the
     # caller's jobs queued on each, so a label set with work waiting and no runner
     # online — a dead pool — is visible.
-    # The forge's runners serve every tenant and are named for the repository whose
+    # Hanzo Factory's runners serve every tenant and are named for the repository whose
     # job they took, so they are listed by name to a SuperAdmin; anyone else sees
-    # the pools their own queued jobs wait on — the jobs of repositories the forge
+    # the pools their own queued jobs wait on — the jobs of repositories Hanzo Factory
     # lets them read — with how many runners carry each and when one was last heard.
     get_git_runners() returns (rep: runnerList)
     # Returns this org's runs, newest first.
-    # A repository named owner/name is on the forge, and its runs are the forge's:
+    # A repository named owner/name is on Hanzo Factory, and its runs are Hanzo Factory's:
     # the newest, or, when a ref is named, every run on the commit it resolves to,
     # each with its jobs and steps and the ref's verdict in State.
     get_git_runs(req: runQuery) returns (rep: workflowRuns)
     # Returns one run with its jobs and their steps.
-    # A run of a forge repository is addressed by its id on the forge and the
+    # A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
     # repository, owner/name; one this app scheduled by its id alone.
     get_git_runs_by_id(req: runRef) returns (rep: workflowRun)
     # Returns what a run's jobs wrote: one job's log, named by its id
     # or its name, or by default the log of every job that failed, with the lines
     # in each that say what failed picked out.
-    # A run of a forge repository is addressed by its id on the forge and the
+    # A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
     # repository, owner/name; one this app scheduled by its id alone.
     get_git_runs_by_id_logs(req: runLogRef) returns (rep: runLogs)
     # Returns per-repo and total storage bytes for the caller's org — the
@@ -555,8 +555,8 @@ interface git {
     # Reports the workflows a repository declares at a ref and which
     # declared pool would execute each job — the answer to "would a push here run,
     # and where".
-    # A repository named owner/name is read from the forge, at the commit the ref
-    # resolves to, in the same two directories the forge reads (.hanzo/workflows,
+    # A repository named owner/name is read from Hanzo Factory, at the commit the ref
+    # resolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,
     # then .github/workflows).
     get_git_workflows(req: workflowQuery) returns (rep: workflowList)
     # Flips a repo's public bit, the one mutable repo setting today.
@@ -599,12 +599,12 @@ interface git {
     # block behind heavy pack traffic rather than compete with it. Storage usage is
     # re-measured afterwards, since a repack reclaims space.
     post_git_repos_by_name_gc(req: repoRef) returns (rep: gcOut)
-    # Moves a repository whose history is HERE to the forge (git.hanzo.ai),
+    # Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),
     # the one home of a repository no other host holds, and links it there: the
-    # repository is made in the org's own namespace on the forge, every branch and
-    # tag is pushed to it, the forge's refs are read back and must equal these, and
-    # only then does the row name the forge as its link, so this copy becomes the
-    # cache it can be fetched back into. A forge repository of that name that
+    # repository is made in the org's own namespace on Hanzo Factory, every branch and
+    # tag is pushed to it, Hanzo Factory's refs are read back and must equal these, and
+    # only then does the row name Hanzo Factory as its link, so this copy becomes the
+    # cache it can be fetched back into. Hanzo Factory repository of that name that
     # already exists is refused, never overwritten. Org admins only.
     post_git_repos_by_name_home(req: homeReq) returns (rep: repoView)
     # Records that a repository's history lives on another host, making
@@ -662,17 +662,17 @@ interface git {
     # mechanism with one idempotency rule and not two that can disagree. Asking
     # twice for the same commit yields the same run.
     post_git_runs(req: runStart) returns (rep: workflowRuns)
-    # Stops a run of a forge repository that has not finished.
-    # The forge's own ACL decides: it is the caller's write access to the
+    # Stops a run of Hanzo Factory repository that has not finished.
+    # Hanzo Factory's own ACL decides: it is the caller's write access to the
     # repository, acting as the caller, that stops it. A run that already finished
     # is 409.
     post_git_runs_by_id_cancel(req: runRef) returns (rep: workflowRun)
-    # Starts a finished run of a forge repository again.
+    # Starts a finished run of Hanzo Factory repository again.
     # The same ACL as cancel: the caller's write access to the repository. A run
     # still going is 409.
     post_git_runs_by_id_rerun(req: runRef) returns (rep: workflowRun)
     # Sets the org's code workspace up for the caller and answers it:
-    # the namespace, made when the org has none, and the caller's forge account and
+    # the namespace, made when the org has none, and the caller's Factory account and
     # seat there. Idempotent. The estate's namespace is answered from the closed
     # table and nobody is enrolled in it. A seat is a person's: an API key or an
     # application is refused, and a SuperAdmin acting in another org reads the

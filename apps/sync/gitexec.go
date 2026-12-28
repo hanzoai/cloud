@@ -23,8 +23,8 @@ import (
 // gitexec.go is the ONE client in this package that shells out to the `git` CLI,
 // and it carries the hardening that used to live beside the embedded git store.
 //
-// The store moved to the forge; the hardening could not move with it, because
-// the forge speaks git over the network and something on this side still has to
+// The store moved to Hanzo Factory; the hardening could not move with it, because
+// Hanzo Factory speaks git over the network and something on this side still has to
 // run a client against an upstream a TENANT chose. That is the dangerous part
 // and it always was: the upstream URL is attacker-influenced, the credential is
 // ours, and the process runs in our pod. So every rule the retired object plane
@@ -85,7 +85,7 @@ func withPackSlot(ctx context.Context, fn func() error) error {
 
 // baseGitEnv is the hardened, MINIMAL environment EVERY git subprocess runs
 // under. It inherits NONE of the server's environment — no KMS material, no
-// forge token leaking to a child — only PATH plus the isolation knobs:
+// Factory token leaking to a child — only PATH plus the isolation knobs:
 //
 //   - GIT_CONFIG_NOSYSTEM + GIT_CONFIG_GLOBAL=/dev/null: ignore /etc/gitconfig
 //     and any ~/.gitconfig — no operator config, no credential helper, no LFS
@@ -187,7 +187,7 @@ func gitCmd(ctx context.Context, r *remote, cfg []string, args ...string) (*exec
 
 // gitCred is a per-call basic-auth credential presented ONLY via the env-only
 // http.extraHeader. User is the basic-auth username the host expects
-// (x-access-token for GitHub and for the forge, oauth2 for GitLab); Token is the
+// (x-access-token for GitHub and for Hanzo Factory, oauth2 for GitLab); Token is the
 // secret. A zero gitCred presents nothing: the call is anonymous, which is all a
 // public source needs.
 type gitCred struct {
@@ -209,7 +209,7 @@ const mirrorInAllowHostsEnv = "GIT_MIRROR_IN_ALLOW_HOSTS"
 // [forge.Local] admits, which no machine outside the cluster can reach.
 //
 // A zero cred presents nothing. The credential is an ARGUMENT, chosen where it is
-// known whose work this is: the forge end carries the deployment's machine
+// known whose work this is: Hanzo Factory end carries the deployment's machine
 // credential ([forgeRemote]), and an upstream or downstream a tenant declared
 // carries that tenant's grant or none ([upstream], [outboundCred]), so it reaches
 // exactly what the tenant could reach itself.
@@ -222,7 +222,7 @@ func credAuthHeader(remoteURL string, cred gitCred) string {
 
 // confidential reports whether a credential may be sent to this URL: https
 // anywhere, or plain http to a host [forge.Local] admits — loopback, or a
-// cluster service, which is how the forge's own pushes skip the public edge
+// cluster service, which is how Hanzo Factory's own pushes skip the public edge
 // ([forge.TransferEnv]). No machine outside the cluster can reach either.
 func confidential(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -254,7 +254,7 @@ func gitConfigEnv(kv ...string) []string {
 }
 
 // mirrorBasicUser maps a host to the basic-auth username its token is presented
-// with: GitLab takes "oauth2", GitHub and the forge take "x-access-token".
+// with: GitLab takes "oauth2", GitHub and Hanzo Factory take "x-access-token".
 func mirrorBasicUser(host string) string {
 	if strings.ToLower(host) == "gitlab.com" {
 		return "oauth2"
@@ -313,7 +313,7 @@ func validateMirrorTarget(raw string) (canonical, host string, err error) {
 
 // mirrorOutHostAllowed reports whether host may RECEIVE a push (and therefore
 // the outbound credential). The default set is {github.com, gitlab.com} and
-// deliberately excludes the forge's own host. GIT_MIRROR_OUT_ALLOW_HOSTS
+// deliberately excludes Hanzo Factory's own host. GIT_MIRROR_OUT_ALLOW_HOSTS
 // overrides for a deployment that mirrors elsewhere.
 func mirrorOutHostAllowed(host string) bool {
 	return hostAllowed(host, mirrorOutAllowHostsEnv, "github.com", "gitlab.com")

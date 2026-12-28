@@ -130,7 +130,7 @@ const tenantPullSecretName = "ghcr-pull"
 const memberLabel = "hanzo.ai/member"
 
 // errTooManyRunners is admitRunner's refusal when no node and quota have room
-// for a runner now (capacity.go), or the forge holds its half. Unlike builds this
+// for a runner now (capacity.go), or Hanzo Factory holds its half. Unlike builds this
 // is not per org: a runner's memory is its node's, so what it exhausts is the
 // node and every tenant shares it. The job path maps it to HTTP 429, and the
 // queue loop starts the job once room frees.
@@ -1343,7 +1343,7 @@ func s3CacheEndpoint(ep string) string {
 
 // githubReadSecret is the Secret (same namespace as the build Jobs) whose
 // `gh_token` key reads private GitHub repositories — the C++ and GPU sources
-// under lux-cpp and lux-gpu that the forge does not mirror and that a Lux or Zoo
+// under lux-cpp and lux-gpu that Hanzo Factory does not mirror and that a Lux or Zoo
 // image compiles from source. The solve receives it as the GH_READ_TOKEN build
 // secret, which a RUN step mounts (`--mount=type=secret,id=GH_READ_TOKEN`) and
 // which never enters a layer, a build-arg or the image history.
@@ -1363,7 +1363,7 @@ const githubReadSecret = "gh-read"
 // compiles lux-cpp/node, and nothing else; lux gets its own node and lux-cpp/node.
 //
 // Every entry is a repository ON github.com. githubReadRepo matches the host as
-// well as the owner/name pair, so the same two segments on another host — a forge
+// well as the owner/name pair, so the same two segments on another host — a Factory
 // mirror, another provider, a subgroup path ending in them — name a different
 // repository and get nothing.
 //
@@ -1492,13 +1492,13 @@ func (s solveSecret) env() string {
 }
 
 var (
-	// forgeRead opens the forge's repositories to the git context: buildkit's
-	// gitsource presents GIT_AUTH_TOKEN as the HTTPS credential. The forge serves
+	// forgeRead opens Hanzo Factory's repositories to the git context: buildkit's
+	// gitsource presents GIT_AUTH_TOKEN as the HTTPS credential. Hanzo Factory serves
 	// nothing anonymously, and the fabric builds its own repositories.
 	forgeRead = solveSecret{id: "GIT_AUTH_TOKEN", identity: true}
 
 	// registryRead reads the fabric's own package registry (npm and Go modules
-	// on the forge), for a build that installs the estate's packages. The same
+	// on Hanzo Factory), for a build that installs the estate's packages. The same
 	// token as forgeRead, under the id the Dockerfiles mount.
 	registryRead = solveSecret{id: "REGISTRY_TOKEN", identity: true}
 
@@ -1510,11 +1510,11 @@ var (
 	// named by a github.com context is read with this or not at all: without it
 	// the solve dies on "could not read Username for 'https://github.com'". The
 	// id is buildkit's per-host name, so the token goes to github.com alone and
-	// the forge context keeps forgeRead.
+	// Hanzo Factory context keeps forgeRead.
 	githubCheckout = solveSecret{id: "GIT_AUTH_TOKEN.github.com", secret: githubReadSecret, key: "gh_token", optional: true}
 )
 
-// inEstate reports whether org is one the forge's closed table names
+// inEstate reports whether org is one Hanzo Factory's closed table names
 // (forge.Owner): the estate's own orgs, whose builds are the fabric's and are
 // handed its credentials. Every other org is a customer.
 //
@@ -1544,7 +1544,7 @@ const (
 	customer lane = iota
 	// estate is a build of an estate org asked for by that org's staff. Its
 	// Dockerfile is the fabric's own, so the solve holds the push credential, the
-	// layer cache and the forge credentials solveSecrets names.
+	// layer cache and Hanzo Factory credentials solveSecrets names.
 	estate
 )
 
@@ -1573,7 +1573,7 @@ func laneOf(org string, staff bool) lane {
 //
 // An estate build runs the commit the ref named when GitHub was asked, never the
 // name: a branch pushed or a tag moved between this answer and the clone moves
-// nothing the build runs, and a forge that serves the estate's repositories
+// nothing the build runs, and Hanzo Factory that serves the estate's repositories
 // serves that commit or fails the clone. Every estate build demoted to a
 // customer's is logged with why, an unanswered GitHub above all: a demotion is a
 // build that runs, uncredentialed, where its owner expected the estate's lane.
@@ -1622,7 +1622,7 @@ func estateContext(buildCtx string) bool {
 // environment variables. Keep the credential boundary independent of process
 // isolation inside the guest.
 //
-// Within the estate, the forge's git credential goes to the forge and nowhere
+// Within the estate, Hanzo Factory's git credential goes to Hanzo Factory and nowhere
 // else. buildkit presents GIT_AUTH_TOKEN to whatever host the git CONTEXT names,
 // and github.com answers a credential it does not know with 401 — which git
 // reports as `could not read Username for 'https://github.com'`, so a PUBLIC
@@ -1631,8 +1631,8 @@ func estateContext(buildCtx string) bool {
 // buildkit treats an empty per-host token as absent and falls back to the
 // forge's. The only anonymous fetch is one with no credential declared at all.
 //
-// Both forge credentials are the build's own IAM token (factory_identity.go),
-// read-only, bound to the forge's audience and its org's own reader; nothing is
+// Both Factory credentials are the build's own IAM token (factory_identity.go),
+// read-only, bound to Hanzo Factory's audience and its org's own reader; nothing is
 // read from a Secret. Neither goes to a solve whose Dockerfile is not the
 // estate's own: the context must name a repository the estate holds
 // (estateContext), since any RUN step of any Dockerfile can mount either.
@@ -1722,7 +1722,7 @@ const buildPushSecretPrefix = "push-"
 
 // buildPushSecret validates that image targets an owned registry namespace and
 // returns the static push Secret name for legacy registries (such as ghcr.io).
-// Images targeting the forge OCI registry (oci.hanzo.ai) return ("", nil)
+// Images targeting Hanzo Factory OCI registry (oci.hanzo.ai) return ("", nil)
 // because they authenticate with short-lived native Hanzo IAM tokens instead of
 // static Secrets.
 func buildPushSecret(image string) (string, error) {
@@ -2217,7 +2217,7 @@ func (k *k8sClient) launchTieredBuild(ctx context.Context, l lane, tier buildTie
 		return "", err
 	}
 	// The build's credentials are decided here, once, and passed down to every Job
-	// the build launches: the forge's by whose build it is and what it clones
+	// the build launches: Hanzo Factory's by whose build it is and what it clones
 	// (solveSecrets), the GitHub read credential by the org, the repo AND the ref
 	// (githubRead). Deciding them once at the choke point keeps a fan-out's two
 	// Jobs from disagreeing, and the index Job — which executes nothing — is
@@ -2456,11 +2456,11 @@ func suffix(s string) string {
 // for every caller that does not use the field.
 const defaultArch = "amd64"
 
-// reclaimSpentRunner deletes the runner Job named for a forge job when that Job
+// reclaimSpentRunner deletes the runner Job named for Hanzo Factory job when that Job
 // has FINISHED, and answers whether it did.
 //
-// A runner is ephemeral and takes whatever task the forge hands it, so the Job
-// named for one forge job routinely runs another repo's — and exits. The forge
+// A runner is ephemeral and takes whatever task Hanzo Factory hands it, so the Job
+// named for one Factory job routinely runs another repo's — and exits. Hanzo Factory
 // then still holds the job queued while a finished Job sits under its name, and
 // [launch] answers AlreadyExists for it. Read as "the job has its runner" that is
 // a deadlock: nothing relaunches until the Job's TTL expires ten minutes later,

@@ -11,15 +11,15 @@ package forge
 //
 // # The answer is read back, not inferred from a status code
 //
-// A 200 on the PATCH says the forge accepted the request. It does not say the
+// A 200 on the PATCH says Hanzo Factory accepted the request. It does not say the
 // repository is now private: a field the fork does not accept is IGNORED rather
-// than refused (Forgejo's EditRepoOption binds what it knows and drops what it
+// than refused (Hanzo Factory's EditRepoOption binds what it knows and drops what it
 // does not), an empty body decodes into a zero value that reads as "public", and
-// a proxy in front of the forge can answer for it. Each of those is a silent
+// a proxy in front of Hanzo Factory can answer for it. Each of those is a silent
 // false success in the ONE direction where a false success is a leak.
 //
 // So the verdict comes from a fresh read of the repository, and the call fails
-// unless the forge itself says the visibility is the one that was asked for. It
+// unless Hanzo Factory itself says the visibility is the one that was asked for. It
 // costs one GET on a path that runs when a person changes a setting, which is
 // the cheapest possible place to spend a round trip.
 
@@ -31,9 +31,9 @@ import (
 )
 
 // SetPublic opens org/repo to anonymous readers, or closes it, and CONFIRMS the
-// result against the forge.
+// result against Hanzo Factory.
 //
-// The wire field is `private`, so this sends its negation: Forgejo's repository
+// The wire field is `private`, so this sends its negation: Hanzo Factory's repository
 // edit takes the same `private` boolean the create path takes, which is why the
 // two can be written in terms of one another and why [Client.Ensure] can be the
 // only way a repository comes into being here — born closed, opened by this.

@@ -35,7 +35,7 @@ import (
 func exposeImport() {
 	cloud.Plane().Post("/git/import", planeImport,
 		zip.WithOperationID(client.GitImport),
-		zip.WithSummary("Create a repo on the forge and advance an upstream into it"))
+		zip.WithSummary("Create a repo on Hanzo Factory and advance an upstream into it"))
 
 	cloud.Plane().Post("/git/inbound", planeInbound,
 		zip.WithOperationID(client.GitInbound),
@@ -43,7 +43,7 @@ func exposeImport() {
 
 	cloud.Plane().Post("/git/status", planeStatus,
 		zip.WithOperationID(client.GitStatus),
-		zip.WithSummary("Which of these repos the forge holds, and which are in conflict"))
+		zip.WithSummary("Which of these repos Hanzo Factory holds, and which are in conflict"))
 
 	cloud.Plane().Post("/sync/mirror", planeMirror,
 		zip.WithOperationID(client.SyncMirror),
@@ -67,8 +67,8 @@ func sourceOK(cloneURL, token string) error {
 
 // planeInbound advances ONE ref of the CALLER's repo from an upstream push.
 //
-// The forge is canonical: the push that carries the update is non-forcing, so a
-// divergence comes back as Conflict with the forge untouched rather than as an
+// Hanzo Factory is canonical: the push that carries the update is non-forcing, so a
+// divergence comes back as Conflict with Hanzo Factory untouched rather than as an
 // error — the caller needs to know it diverged, not to retry into an overwrite.
 // The org is the caller's plane identity, so a push routed to one org can never
 // advance another's refs.
@@ -100,7 +100,7 @@ func planeInbound(ctx context.Context, in *client.InboundIn) (*client.Synced, er
 	}, nil
 }
 
-// planeImport creates the repo on the forge and advances the upstream into it,
+// planeImport creates the repo on Hanzo Factory and advances the upstream into it,
 // for the CALLER's org.
 //
 // The org is never read off the argument: it is the identity the edge minted and
@@ -132,7 +132,7 @@ func planeImport(ctx context.Context, in *client.ImportIn) (*client.Imported, er
 	return &client.Imported{Repo: in.Repo}, nil
 }
 
-// planeStatus reports which of the named repos the forge holds for the CALLER's
+// planeStatus reports which of the named repos Hanzo Factory holds for the CALLER's
 // org and which a prior advance left in conflict.
 //
 // The app that DRAWS the repo list is integrations (it has the provider's

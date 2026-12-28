@@ -15,7 +15,7 @@ import (
 
 // TestAnAccountAddressIsAnAccountSync: the account's own address is the source,
 // folded to one spelling; the target is every repository under its own name; a
-// GitLab group is refused because the flat forge cannot spell what nests under
+// GitLab group is refused because the flat Factory cannot spell what nests under
 // one; a repository address is still a repository.
 func TestAnAccountAddressIsAnAccountSync(t *testing.T) {
 	for _, raw := range []string{"https://github.com/Webby-AI", "https://github.com/webby-ai/"} {
@@ -84,7 +84,7 @@ func TestDeclareWritesOneSyncPerRepository(t *testing.T) {
 		"https://github.com/webby-ai/intel-hub.git",
 		"https://github.com/webby-ai/Site.git",
 		"https://github.com/webby-ai",              // the account itself is not a repository
-		"https://github.com/webby-ai/bad name.git", // a name the forge cannot hold
+		"https://github.com/webby-ai/bad name.git", // a name Hanzo Factory cannot hold
 	}
 	made, err := declare(context.Background(), st, acct, sources)
 	if err != nil {
@@ -117,7 +117,7 @@ func TestDeclareWritesOneSyncPerRepository(t *testing.T) {
 
 // TestNativesReadTheForge: a repo link's native copy reports where it lives, its
 // default branch and that it is in step; a diverged upstream reads conflict; a
-// repository the forge does not hold reads pending; an off link reads paused;
+// repository Hanzo Factory does not hold reads pending; an off link reads paused;
 // an account link has no copy of its own.
 func TestNativesReadTheForge(t *testing.T) {
 	_, fg, src, cloneURL := imported(t)

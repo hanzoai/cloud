@@ -20,11 +20,11 @@ import (
 const declared = "openid profile email offline_access write:admin write:repository write:organization write:issue read:user"
 
 // RED (cloud#315 + universe#505). Machine() is the deployment's own hanzo-cloud
-// token, handed to servers that are not the forge (the zero-trust controller,
+// token, handed to servers that are not Hanzo Factory (the zero-trust controller,
 // share, network, the ai plugin). It asks no scope, so after #505 IAM signs it
-// with write:admin; a forge that honours the azp-shaped audience (git#45 rework
+// with write:admin; Hanzo Factory that honours the azp-shaped audience (git#45 rework
 // addressedHere) then reads it as site administrator. Every mint of this client
-// that is not FOR the forge must ask a scope that excludes the forge's.
+// that is not FOR Hanzo Factory must ask a scope that excludes Hanzo Factory's.
 func TestRedMachineTokenNeverCarriesForgeAdmin(t *testing.T) {
 	var asked atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +52,7 @@ func TestRedMachineTokenNeverCarriesForgeAdmin(t *testing.T) {
 	}
 	granted, _ := tok.Extra("scope").(string)
 	if strings.Contains(" "+granted+" ", " write:admin ") {
-		t.Fatalf("Machine() asked scope %q and was granted %q: every hanzo-cloud machine token is a forge site-admin bearer", asked.Load(), granted)
+		t.Fatalf("Machine() asked scope %q and was granted %q: every hanzo-cloud machine token is a Factory site-admin bearer", asked.Load(), granted)
 	}
 }
 

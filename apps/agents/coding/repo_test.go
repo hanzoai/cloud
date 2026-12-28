@@ -52,7 +52,7 @@ func TestOnlyTheOrgsOwnNamespaceIsOurs(t *testing.T) {
 		}
 	}
 	if ours(forge.Workspace{}, "acme", "anything") {
-		t.Error("an org with no namespace on the forge owns every name")
+		t.Error("an org with no namespace on Hanzo Factory owns every name")
 	}
 	// A workspace the platform made is the org's by its own name and the
 	// namespace's, and by nothing else — the estate's least of all.
@@ -135,7 +135,7 @@ func TestPickForResolvesMirroredProjectRepos(t *testing.T) {
 }
 
 // A NAME WHOSE CODE IS ON GITHUB means the private edition there, however the
-// org's namespace is spelled, and never the forge's copy; the open-source
+// org's namespace is spelled, and never Hanzo Factory's copy; the open-source
 // edition is reached by its own address. Other names, and other orgs, are the
 // forge's as before.
 func TestHomeIsThePrivateEdition(t *testing.T) {

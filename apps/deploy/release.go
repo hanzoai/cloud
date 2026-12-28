@@ -5,15 +5,15 @@ package deploy
 // A release of a service moves through facts that each have one home, and this
 // reads every one where it is kept rather than keeping any of them:
 //
-//	claimed   the version tag on the source commit         the forge (refs/tags/v*)
-//	ran       the pipeline's runs on that commit, its jobs  the forge (Actions)
-//	smoked    refs/tags/smoked/sha256-<digest> at it        the forge (the RECORD fact)
+//	claimed   the version tag on the source commit         Hanzo Factory (refs/tags/v*)
+//	ran       the pipeline's runs on that commit, its jobs  Hanzo Factory (Actions)
+//	smoked    refs/tags/smoked/sha256-<digest> at it        Hanzo Factory (the RECORD fact)
 //	pinned    the image the app's current release declares  CD's store (store.go)
 //	live      the image the pods run, and its commit        CD and the registry (live.go)
 //
 // The service's row is live's own (one reading of an Application); the source
-// repository is the one the running image says it was built from. The forge is
-// read as the caller, in a namespace the caller's org owns, so the forge's ACL
+// repository is the one the running image says it was built from. Hanzo Factory is
+// read as the caller, in a namespace the caller's org owns, so Hanzo Factory's ACL
 // decides what comes back.
 
 import (
@@ -37,13 +37,13 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// releaseForge is the forge as the request's caller: their own login, proved by
-// forge.Client.Caller, so the forge's ACL decides what they may read. A test
+// releaseForge is Hanzo Factory as the request's caller: their own login, proved by
+// forge.Client.Caller, so Hanzo Factory's ACL decides what they may read. A test
 // stands in for it.
 var releaseForge = func(ctx context.Context) (*forge.Client, error) {
 	c, err := forge.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
-		return nil, zip.Errorf(http.StatusServiceUnavailable, "the forge is not configured: %v", err)
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "Hanzo Factory is not configured: %v", err)
 	}
 	login, err := c.Caller(ctx)
 	if err != nil {
@@ -56,7 +56,7 @@ var releaseForge = func(ctx context.Context) (*forge.Client, error) {
 type releaseQuery struct {
 	// Service is the service, by the name live lists it under, such as hanzo-cloud.
 	Service string `query:"service" json:"service"`
-	// Repo is the forge repository the service is built from, owner/name. Empty
+	// Repo is Hanzo Factory repository the service is built from, owner/name. Empty
 	// reads it off the image the service runs.
 	Repo string `query:"repo" json:"repo,omitempty"`
 	// Versions is how many of the newest claimed versions to read; 0 is 3, and 10
@@ -68,7 +68,7 @@ type releaseQuery struct {
 type Release struct {
 	// Service is the service asked about.
 	Service string `json:"service"`
-	// Repo is the forge repository it is built from, owner/name.
+	// Repo is Hanzo Factory repository it is built from, owner/name.
 	Repo string `json:"repo"`
 	// Stuck says in one sentence where the newest claimed version stopped on its
 	// way to live, and what is live instead. Empty when the newest claimed
@@ -117,12 +117,12 @@ type Built struct {
 	// counts only for a job of it that ran and did not pass (forge.Speaks): it
 	// can fail the commit, never pass it.
 	State string `json:"state"`
-	// Run is the newest run on the commit, by its id on the forge, as `hanzo git
+	// Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git
 	// runs get` takes it with the repository.
 	Run int64 `json:"run,omitempty"`
-	// Number is that run's number in the repository, as the forge's page shows it.
+	// Number is that run's number in the repository, as Hanzo Factory's page shows it.
 	Number int `json:"number,omitempty"`
-	// URL is that run's page on the forge.
+	// URL is that run's page on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// Failed are the jobs that failed in the runs on the commit that count, with
 	// the lines of each log that say what failed.
@@ -131,9 +131,9 @@ type Built struct {
 
 // FailedJob is one job that failed and what it said.
 type FailedJob struct {
-	// Run is the forge id of the run the job is in, as `hanzo git runs logs` takes it.
+	// Run is Hanzo Factory id of the run the job is in, as `hanzo git runs logs` takes it.
 	Run int64 `json:"run"`
-	// ID is the job's id on the forge.
+	// ID is the job's id on Hanzo Factory.
 	ID int64 `json:"id"`
 	// Name is the job's name in the workflow.
 	Name string `json:"name"`
@@ -166,7 +166,7 @@ const (
 // version stopped.
 //
 // The service is scoped exactly as live is; its source repository is read off
-// the image it runs unless repo names it, and is read from the forge as the
+// the image it runs unless repo names it, and is read from Hanzo Factory as the
 // caller, in a namespace the caller's org owns.
 //
 // Example: {"service": "hanzo-cloud"}
@@ -192,7 +192,7 @@ func (o ops) release(ctx context.Context, in *releaseQuery) (*Release, error) {
 		return nil, err
 	}
 	if o, err := forge.Org(owner); !sc.superAdmin && (err != nil || !strings.EqualFold(o, sc.org)) {
-		return nil, zip.ErrForbidden(owner + " is not a forge namespace of your org")
+		return nil, zip.ErrForbidden(owner + " is not Hanzo Factory namespace of your org")
 	}
 	fc, err := releaseForge(ctx)
 	if err != nil {
@@ -288,7 +288,7 @@ func ours(r Running) *Image {
 	return nil
 }
 
-// sourceOf is the forge repository a service is built from: the one named, or
+// sourceOf is Hanzo Factory repository a service is built from: the one named, or
 // the one its running image's source label says — the host is not read,
 // github.com and git.hanzo.ai holding the same repository at the same name.
 func sourceOf(named string, running *Image) (owner, name string, err error) {
@@ -436,13 +436,13 @@ func forgeRead(err error) error {
 	case errors.Is(err, forge.ErrBadName):
 		return zip.ErrBadRequest(err.Error())
 	case errors.Is(err, forge.ErrNotFound), errors.Is(err, forge.ErrUnknownActor):
-		return zip.ErrNotFound("no such repository on the forge, or not one you can read")
+		return zip.ErrNotFound("no such repository on Hanzo Factory, or not one you can read")
 	case errors.Is(err, forge.ErrRefused):
-		return zip.ErrForbidden("the forge refused this read for you")
+		return zip.ErrForbidden("Hanzo Factory refused this read for you")
 	}
 	var he *zip.HTTPError
 	if errors.As(err, &he) {
 		return err
 	}
-	return zip.Errorf(http.StatusBadGateway, "the forge could not be read: %v", err)
+	return zip.Errorf(http.StatusBadGateway, "Hanzo Factory could not be read: %v", err)
 }

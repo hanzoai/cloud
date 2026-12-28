@@ -1,7 +1,7 @@
 package task
 
 // made_test.go — the board of an org whose code lives in the workspace the
-// platform made for it on the forge: read and written AS the person, through the
+// platform made for it on Hanzo Factory: read and written AS the person, through the
 // account bound to their IAM subject, in the namespace the org's record names.
 
 import (
@@ -69,7 +69,8 @@ func mountMinted(t *testing.T, f *stubForge, kind principal.Kind) *zip.App {
 }
 
 // AN API KEY HOLDS NO SEAT: its board in a code workspace is refused, and the
-// forge is not asked who it is.
+// Wait-time check before creating a board repo or writing:
+// Hanzo Factory holds the repository lifecycle under Factory permissions.
 func TestMadeWorkspace_AKeyHoldsNoSeat(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -89,7 +90,7 @@ func TestMadeWorkspace_AKeyHoldsNoSeat(t *testing.T) {
 }
 
 // THE BOARDS ARE THE WORKSPACE'S, read as the enrolled person: their seat is
-// what the forge's ACL reads, and nothing of the estate's is reachable.
+// what Hanzo Factory's ACL reads, and nothing of the estate's is reachable.
 func TestMadeWorkspace_BoardsAreReadAsTheEnrolledPerson(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, as := madeBoards(t)
@@ -179,7 +180,7 @@ func TestMadeWorkspace_NoWorkspaceYet(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, as := madeBoards(t)
 		boardWorkspace = func(context.Context, string) (forge.Workspace, error) { return forge.Workspace{}, nil }
-		if code, raw := as(http.MethodGet, "/v1/task/projects", nil); code != http.StatusForbidden || !strings.Contains(string(raw), "no namespace on the forge") {
+		if code, raw := as(http.MethodGet, "/v1/task/projects", nil); code != http.StatusForbidden || !strings.Contains(string(raw), "no namespace on Hanzo Factory") {
 			t.Fatalf("no workspace = %d %s", code, raw)
 		}
 		boardWorkspace = func(context.Context, string) (forge.Workspace, error) {

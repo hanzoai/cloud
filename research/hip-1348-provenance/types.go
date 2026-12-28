@@ -1,7 +1,7 @@
 // Package provenance implements a clean-room, zero-dependency SLSA v1.2 +
 // Sigstore Cosign (DSSE v1 + Bundle v0.3 + Fulcio OIDC X.509 + RFC 6962
 // Rekor-style Merkle transparency log) build provenance signer and verifier
-// for agent-produced deliverables across Hanzo Cloud and Hanzo Forge
+// for agent-produced deliverables across Hanzo Cloud and Hanzo Factory
 // (HIP-1348 / hanzoai/cloud#39).
 //
 // License: Apache-2.0 OR MIT.
@@ -27,7 +27,7 @@ const (
 	HanzoAgentBuildTypeV1 = "https://hanzo.ai/forge/agent-build/v1"
 )
 
-// DeliverableSpec captures the required Hanzo Cloud / Forge build inputs and
+// DeliverableSpec captures the required Hanzo Cloud / Factory build inputs and
 // execution environment bound into SLSA v1.2 provenance.
 type DeliverableSpec struct {
 	ArtifactName   string    `json:"artifact_name"`
@@ -112,7 +112,7 @@ type RunDetails struct {
 	Metadata BuildMetadata `json:"metadata"`
 }
 
-// Builder identifies the trusted build platform (e.g. Hanzo Forge / Visor runner).
+// Builder identifies the trusted build platform (e.g. Hanzo Factory / Visor runner).
 type Builder struct {
 	ID      string            `json:"id"`
 	Version map[string]string `json:"version,omitempty"`

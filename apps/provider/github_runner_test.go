@@ -43,7 +43,7 @@ func TestOurs(t *testing.T) {
 		{labels: []string{"windows-latest"}},
 		{labels: []string{"macos-14"}},
 		{labels: nil},
-		// macOS and Windows hosts are real machines on the forge, not pods this
+		// macOS and Windows hosts are real machines on Hanzo Factory, not pods this
 		// path can mint.
 		{labels: []string{"macos-arm64"}},
 		{labels: []string{"win-amd64"}},

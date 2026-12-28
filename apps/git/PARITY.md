@@ -1,11 +1,10 @@
 # What git.hanzo.ai serves, and what apps/git serves of it
 
-Measured 2026-11-13 from the forge's own database (`git` on hanzo-sql, read-only,
-row counts) and its access log (`deploy/hanzo-git`, 3 hours, 46,693 lines). The
-forge is `oci.hanzo.ai/hanzoai/git:1.26.62`, one pod, 3 containers. Counts are
+Measured 2026-11-13 from Hanzo Factory's own database (`git` on hanzo-sql, read-only,
+row counts) and its access log (`deploy/hanzo-git`, 3 hours, 46,693 lines). Hanzo Factory is `oci.hanzo.ai/hanzoai/git:1.26.62`, one pod, 3 containers. Counts are
 exact where marked `=`, planner estimates where marked `~`.
 
-## What the forge holds
+## What Hanzo Factory holds
 
 | thing | rows |
 |---|---|
@@ -31,13 +30,13 @@ exact where marked `=`, planner estimates where marked `~`.
 
 | requests | route | caller |
 |---|---|---|
-| 36,066 | `POST /api/actions/ping.v1.PingService/Ping` | runners; **404 on the forge too**, tolerated |
+| 36,066 | `POST /api/actions/ping.v1.PingService/Ping` | runners; **404 on Hanzo Factory too**, tolerated |
 | ~8,000 | `GET /{owner}/{repo}/{src,blame,tree,raw,commit,rss,issues,…}` | web UI, crawlers and people |
 | 667 | `GET /v1/repos/{o}/{r}/actions/runs` | cloud (platform, CI board) |
 | 65 / 63 / 40 / 38 / 36 / 20 | healthz / `orgs/hanzo-community/repos` / `admin/actions/jobs` / run jobs / `admin/actions/runners` / runners registration-token | cloud |
 | 45 | git smart HTTP (23 upload-pack, 6 receive-pack, 16 info/refs) at `/{owner}/{repo}.git/…` | developers, mirrors, CI checkouts |
 | ~20 | `GET /v1/users/z`, `/v1/repos/…`, `/v1/repos/search`, `git/commits/main`, `/v1/identity-authority` | cloud, `forge/` client |
-| few | `POST /v1/runner/{register,task}`, `/v1/internal/hook/{pre,post}-receive` | runners, the forge's own git hooks |
+| few | `POST /v1/runner/{register,task}`, `/v1/internal/hook/{pre,post}-receive` | runners, Hanzo Factory's own git hooks |
 | 3 lines | SSH | SSH has its own listener (22 → 2222) and is not in this log |
 
 Cloud's `forge/` client calls these forge routes: repos (get, create via org,
@@ -55,11 +54,11 @@ this file. `missing` = nothing answers it.
 
 | capability | forge evidence | apps/git | note |
 |---|---|---|---|
-| git fetch / clone over HTTP | 45 req / 3 h, every repo | **served** at `/v1/git/{org}/[{project}/]{repo}.git` (objects store: S3 packs, hanzo-sql index) | **missing**: the forge's address `/{owner}/{repo}.git` on host git.hanzo.ai (the root-host routes were deleted on purpose) and the owner → org/project map (`forge.Owner`) |
+| git fetch / clone over HTTP | 45 req / 3 h, every repo | **served** at `/v1/git/{org}/[{project}/]{repo}.git` (objects store: S3 packs, hanzo-sql index) | **missing**: Hanzo Factory's address `/{owner}/{repo}.git` on host git.hanzo.ai (the root-host routes were deleted on purpose) and the owner → org/project map (`forge.Owner`) |
 | git push over HTTP | 6 req / 3 h | **served**, same address; ref policy, journal, build trigger, usage metering | same address gap |
 | git over SSH (`ssh.hanzo.ai` 22 → 2222) | 4 user keys; every coding run pushes by deploy key | **new**: listener (`GIT_SSH_ADDR`, host key `GIT_SSH_HOST_KEY` from KMS), keys in hanzo-sql (`POST|GET|DELETE /v1/git/keys`, user and per-repository deploy keys, read-only option), fetch and push over the objects store, same ref policy and push effects as HTTP | tested with the real git CLI on both engines; objects-store repositories only (a linked one is refused with the host's address); `sshUrl` on repo views still empty until the listener is deployed; scp-style `git@host:org/repo` works, protocol v2 is answered as v1 |
-| Actions runner protocol | all 668 runners; `register`, `declare`, `task`, `state`, `log` | **served**: `/v1/runner/*`, same wire module as the forge (`modules/actions/runner`), pools declared, join secret per pool | runners only change `GIT_RUNNER_URL`; the Ping probe is 404 on both |
-| workflow runs, jobs, logs, runners (read) | 667 + 38 + 40 + 36 req / 3 h by cloud | **served** natively: `/v1/git/{runs,runs/:id,runs/:id/logs,runners,pools,workflows}`, `POST /v1/git/runs` for dispatch | not the forge's `/v1/repos/{o}/{r}/actions/*` shape; cloud's own readers (`actions.go`) call the forge today and must call the store instead |
+| Actions runner protocol | all 668 runners; `register`, `declare`, `task`, `state`, `log` | **served**: `/v1/runner/*`, same wire module as Hanzo Factory (`modules/actions/runner`), pools declared, join secret per pool | runners only change `GIT_RUNNER_URL`; the Ping probe is 404 on both |
+| workflow runs, jobs, logs, runners (read) | 667 + 38 + 40 + 36 req / 3 h by cloud | **served** natively: `/v1/git/{runs,runs/:id,runs/:id/logs,runners,pools,workflows}`, `POST /v1/git/runs` for dispatch | not Hanzo Factory's `/v1/repos/{o}/{r}/actions/*` shape; cloud's own readers (`actions.go`) call Hanzo Factory today and must call the store instead |
 | run triggers | push 12.5k, schedule 2.5k, create 946, dispatch 244 | **partial**: push (journal, `.hanzo/workflows`), dispatch | schedule and tag-create triggers: missing |
 | commit statuses | 2.1M rows, 135k / week | **new**: `POST|GET /v1/git/repos/:name/commits/:sha/statuses`, written by the run engine in the task's own transaction | one row per (commit, context): re-stating replaces, history is not kept |
 | Actions artifacts | 1,620 | **missing** | |
@@ -67,7 +66,7 @@ this file. `missing` = nothing answers it.
 | pull mirrors of GitHub | 4,148 repos, 24 h cadence | **partial**: linked repositories (`link.go`) read through a cache, refresh on read (30 s window) | no scheduled background sync; the 4,148 become links, not copies |
 | webhooks to cloud | 125 hooks → one cloud URL | **not needed**: a push is `cloud.OnGitPush` + `EmitLifecycle` in-process | arbitrary user webhooks: no consumer exists (3 URLs, all cloud) |
 | pull requests | 4 | **served**: open, list, get, merge (fast-forward only) | no reviews, no comments |
-| issues | 8 | **missing** | the board is `/v1/task`; not worth a forge issue tracker |
+| issues | 8 | **missing** | the board is `/v1/task`; not worth Hanzo Factory issue tracker |
 | branch protection | 4,102 rules | **partial**: one fixed ref policy (`refpolicy.go`: default and release branches refuse direct and force pushes) | per-branch rules: missing |
 | tags / releases | 149k tags | **served** as refs (browse refs, tree); no release objects | none are hand-made |
 | deploy keys | per coding run | **new**: `repo` on `POST /v1/git/keys` | org admin registers; bound to one repository |

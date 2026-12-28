@@ -8,9 +8,9 @@ package ask
 // useless to a caller whose whole question is "what have we got" — so this reads
 // the INVENTORY and reports the rollup.
 //
-// The inventory is the forge's (git.hanzo.ai), which is where the repositories
-// are. It costs one list call, already cached per (actor, org) by the forge
-// client, and it needs no walk of any repository: the forge already keeps how
+// The inventory is Hanzo Factory's (git.hanzo.ai), which is where the repositories
+// are. It costs one list call, already cached per (actor, org) by Hanzo Factory
+// client, and it needs no walk of any repository: Hanzo Factory already keeps how
 // many repositories there are, how big each is, and when each last moved, which
 // is the whole of what an advisor states. A number that costs a monorepo walk is
 // a number an advisor will stop asking for.
@@ -37,23 +37,23 @@ import (
 const activeWindow = 30 * 24 * time.Hour
 
 // inventory is the one call this domain makes, held in a variable so a test can
-// drive the rollup without a KMS and a forge behind it. Never reassigned in
+// drive the rollup without a KMS and a Factory behind it. Never reassigned in
 // production.
 var inventory = forgeRepos
 
 // forgeRepos lists the repositories of the caller's org that the CALLER can see.
 //
 // Tenancy is two independent controls, neither backing up the other: the org is
-// the caller's own plane identity and reaches a forge namespace only through
+// the caller's own plane identity and reaches Hanzo Factory namespace only through
 // forge.Owner's CLOSED table, and the read is sudoed to the caller's own forge
-// login so the forge's ACL decides what comes back.
+// login so Hanzo Factory's ACL decides what comes back.
 func forgeRepos(ctx context.Context) ([]forge.Repo, error) {
 	org := cloud.Who(ctx).Org
 	if org == "" {
 		return nil, fmt.Errorf("git figures: org required")
 	}
 	// The namespace is resolved BEFORE the credential: a tenant with no namespace
-	// on the forge is refused without spending a KMS read on it.
+	// on Hanzo Factory is refused without spending a KMS read on it.
 	owner, err := forge.Owner(org)
 	if err != nil {
 		return nil, err

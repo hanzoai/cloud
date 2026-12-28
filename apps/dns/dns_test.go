@@ -196,7 +196,7 @@ func TestForgedOrgIsRefusedAndNeverReachesUpstream(t *testing.T) {
 		t.Fatalf("status = %d, want 401 for an unvalidated (forged) org", res.StatusCode)
 	}
 	if up.hits != 0 {
-		t.Fatalf("upstream was reached %d time(s), want 0 -- a forge must be refused before forwarding", up.hits)
+		t.Fatalf("upstream was reached %d time(s), want 0 -- Hanzo Factory must be refused before forwarding", up.hits)
 	}
 }
 

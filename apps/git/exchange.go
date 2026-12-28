@@ -18,12 +18,12 @@ import (
 	"zap-proto.io/zip"
 )
 
-// A push relayed to the forge goes up under a token IAM minted FOR the forge,
+// A push relayed to Hanzo Factory goes up under a token IAM minted FOR Hanzo Factory,
 // never under the token the pusher handed this deployment (whose `aud` names the
 // client they signed in to). The pusher's own token is exchanged at IAM (RFC
 // 8693) for one of the same subject that:
 //
-//   - is addressed to the audience the forge publishes at /v1/identity-authority
+//   - is addressed to the audience Hanzo Factory publishes at /v1/identity-authority
 //     on its Factory host (forge.Host, the host the account client dials;
 //     forge.Discover), never one the caller states. The clone host serves git
 //     alone: its edge refuses /v1;
@@ -39,7 +39,7 @@ import (
 // IAM_GIT_CLIENT_ID and IAM_GIT_CLIENT_SECRET are this subsystem's own IAM client,
 // on IAM's exchange allow-list. A deployment without them relays no push.
 
-// forgeScope is the one scope an exchanged forge token carries.
+// forgeScope is the one scope an exchanged Factory token carries.
 const forgeScope = "write:repository"
 
 // exchangeFn is IAM's token exchange, a variable so a test can answer it.
@@ -62,7 +62,7 @@ func signedOf(ctx context.Context) (principal.Principal, bool) {
 }
 
 // forgeToken is the token a push to k goes up under: the caller's own, exchanged
-// at IAM for the forge's audience (see above).
+// at IAM for Hanzo Factory's audience (see above).
 func forgeToken(ctx context.Context, k *link) (string, error) {
 	p, ok := signedOf(ctx)
 	bearer := bearerOf(ctx)
@@ -100,8 +100,8 @@ func issued(s iam.Session, subject, audience string) error {
 	case !slices.Contains(s.Audience, audience):
 		return fmt.Errorf("IAM answered a token for another audience than %s", audience)
 	case strings.Join(strings.Fields(s.Scope), " ") != forgeScope:
-		// IAM drops a forge scope the exchanging application does not declare, and
-		// the forge reads a token with none as its default reach.
+		// IAM drops a Factory scope the exchanging application does not declare, and
+		// Hanzo Factory reads a token with none as its default reach.
 		return fmt.Errorf("IAM answered a token with scope %q, not %q: the exchanging application declares no %s", s.Scope, forgeScope, forgeScope)
 	}
 	return nil

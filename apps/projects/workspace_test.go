@@ -3,8 +3,8 @@ package projects
 // workspace_test.go — the record of each org's code workspace, the plane op a
 // coding run asks it through, and the template fork that copies into it.
 //
-// The forge here answers as this deployment's does for the calls these paths
-// make: a taken org name is 422, a taken repository is 409, a copy the forge
+// Hanzo Factory here answers as this deployment's does for the calls these paths
+// make: a taken org name is 422, a taken repository is 409, a copy Hanzo Factory
 // could not finish keeps its row, and a repository reports whether its Actions
 // run.
 
@@ -34,7 +34,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// workshop is a forge with memory, across every namespace.
+// workshop is Hanzo Factory with memory, across every namespace.
 type workshop struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -229,7 +229,7 @@ func (w *workshop) serve(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// in reports, under the lock, what the forge holds and was asked.
+// in reports, under the lock, what Hanzo Factory holds and was asked.
 func (w *workshop) in(f func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -444,7 +444,7 @@ func TestTheEstateForksAsBefore(t *testing.T) {
 
 // THE WORKSPACE IS THE CALLER'S ORG'S, and only the caller's: the op takes no
 // org, reads it off the call, makes it only when asked, and answers the estate
-// from its table without the forge.
+// from its table without Hanzo Factory.
 func TestTheWorkspaceIsTheCallersOrgs(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, w := mountForking(t)
@@ -471,7 +471,7 @@ func TestTheWorkspaceIsTheCallersOrgs(t *testing.T) {
 		}
 		w.in(func() {
 			if len(w.writes) != before {
-				t.Fatalf("the estate's workspace wrote to the forge: %v", w.writes[before:])
+				t.Fatalf("the estate's workspace wrote to Hanzo Factory: %v", w.writes[before:])
 			}
 		})
 		for _, org := range []string{"", "a/b", ".."} {

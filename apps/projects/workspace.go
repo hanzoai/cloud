@@ -1,6 +1,6 @@
 package projects
 
-// workspace.go — where an org keeps its code on the forge, and the record of it.
+// workspace.go — where an org keeps its code on Hanzo Factory, and the record of it.
 //
 // An org the estate's closed table does not name gets a namespace the platform
 // makes for it on first need (forge.Provision): a coding run's first start, or
@@ -34,7 +34,7 @@ import (
 
 // workspacesDDL is the record. org is the key, so an org holds one namespace;
 // owner is unique, so a namespace belongs to one org. A row is written only after
-// the forge made the namespace for this org and is never rewritten.
+// Hanzo Factory made the namespace for this org and is never rewritten.
 const workspacesDDL = `
 CREATE TABLE IF NOT EXISTS workspaces (
   org        TEXT PRIMARY KEY,
@@ -128,7 +128,7 @@ func (b book) orgs(ctx context.Context) ([]string, error) {
 // Each namespace is re-read through forge.Find, so a record naming anything the
 // estate holds or keeps is skipped, and forge.Client.SweepOrg removes only keys
 // the run path minted and only those older than any run can be. Best-effort,
-// off-thread and one pass: a forge that is down delays nothing and removes
+// off-thread and one pass: Hanzo Factory that is down delays nothing and removes
 // nothing, and the next run on each repository is the backstop.
 func reclaim(s *cloud.Service[state], ctx context.Context) {
 	_, _ = reclaimWorkspaces(s, ctx)
@@ -178,7 +178,7 @@ func reclaimWorkspaces(s *cloud.Service[state], ctx context.Context) (int, error
 func exposeWorkspace() {
 	cloud.Plane().Post("/projects/workspace", planeWorkspace,
 		zip.WithOperationID(client.ProjectsWorkspace),
-		zip.WithSummary("Where the caller's org keeps its code on the forge, made on first need"))
+		zip.WithSummary("Where the caller's org keeps its code on Hanzo Factory, made on first need"))
 }
 
 // planeWorkspace answers the CALLER's org's workspace, making it when the call
@@ -187,7 +187,7 @@ func exposeWorkspace() {
 // The org is the caller's plane identity and never an argument —
 // client.WorkspaceIn has no org field, because the org is what decides which
 // namespace is answered, and a caller able to name one could take another's.
-// It passes the same path check planeCreate applies, because it becomes a forge
+// It passes the same path check planeCreate applies, because it becomes a Factory
 // name.
 func planeWorkspace(ctx context.Context, in *client.WorkspaceIn) (*client.Workspace, error) {
 	org := cloud.Who(ctx).Org
@@ -206,7 +206,7 @@ func planeWorkspace(ctx context.Context, in *client.WorkspaceIn) (*client.Worksp
 }
 
 // workspace is org's workspace, made when create is set and the org has none.
-// The estate's orgs answer from forge's closed table and never reach the forge
+// The estate's orgs answer from forge's closed table and never reach Hanzo Factory
 // here.
 func workspace(s *cloud.Service[state], ctx context.Context, org string, create bool) (forge.Workspace, error) {
 	b := s.State.store.book()
@@ -232,7 +232,7 @@ func workspace(s *cloud.Service[state], ctx context.Context, org string, create 
 const copyTries = 20
 
 // An org copies at most copyRate templates per copyWindow. Each copy is a clone
-// the forge makes from outside and a repository in a workspace that holds a
+// Hanzo Factory makes from outside and a repository in a workspace that holds a
 // bounded number of them, so taking templates is paced where it is cheap to
 // say no — before anything is made.
 const (
@@ -241,7 +241,7 @@ const (
 )
 
 // pace holds how many templates each org may copy in a [copyWindow], for the whole
-// deployment. A copy is a clone the forge makes and a repository in a workspace that
+// deployment. A copy is a clone Hanzo Factory makes and a repository in a workspace that
 // holds a bounded number of them, and an org's requests are served by every replica,
 // so the count is the KV's (coord.Spend: a window that opens at an org's first copy
 // and lasts the window) and not a replica's own, which would let an org take
@@ -278,7 +278,7 @@ func (p *pace) take(ctx context.Context, org string) bool {
 // neither is a live project: copying another org's repository with the
 // machine's authority would step over that org's own access rules.
 //
-// Everything that can refuse without the forge is asked first — the name, the
+// Everything that can refuse without Hanzo Factory is asked first — the name, the
 // slug being free, a private project being paid for — and a copy whose project
 // could not then be written is deleted, so a failed fork leaves nothing behind
 // but the org's workspace, which is the org's either way.
@@ -323,7 +323,7 @@ func copied(s *cloud.Service[state], c *zip.Ctx, org string, body projectsCreate
 	}
 	if !ws.Made {
 		// The machine writes only where the platform made the namespace. The
-		// estate's is the forge ACL's, and a copy is never made there.
+		// estate's is Hanzo Factory ACL's, and a copy is never made there.
 		return nil, zip.ErrForbidden("a template is copied only into a workspace the platform made")
 	}
 	m, err := machine(s, ctx)

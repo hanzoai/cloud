@@ -32,7 +32,7 @@ func TestOneCorpus_TheIndexIsOnTheSameBoardAsTheForge(t *testing.T) {
 		f.repo("hanzoai", "api", issue(1, "api work", "open", "todo"))
 		app := mountForge(t, f)
 
-		// A board the forge has never heard of: an agent's own roadmap, filed into
+		// A board Hanzo Factory has never heard of: an agent's own roadmap, filed into
 		// the index exactly as the mirror and the plane upsert file into it.
 		st, err := storeFor(mounted, "hanzo", principal.DefaultProject)
 		if err != nil {

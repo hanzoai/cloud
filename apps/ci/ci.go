@@ -155,7 +155,7 @@ type ops struct{ s *cloud.Service[state] }
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
-// estateNamespaces maps an estate IAM org to the forge namespaces it owns on
+// estateNamespaces maps an estate IAM org to Hanzo Factory namespaces it owns on
 // git.hanzo.ai (mirrors forge/workspace.go owners). A non-estate org owns only
 // its own namespace verbatim.
 var estateNamespaces = map[string][]string{
@@ -216,7 +216,7 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 		limit = 200
 	}
 
-	// Direct repository query against the Forge when a specific owner/repo is named.
+	// Direct repository query against Hanzo Factory when a specific owner/repo is named.
 	if owner, repoName, hasRepo := splitRepoArg(wantOrg, wantRepo); hasRepo {
 		if !namespaceAllowed(org, owner) {
 			return nil, zip.ErrForbidden("repository namespace is outside the caller's org")

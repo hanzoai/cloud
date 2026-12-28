@@ -5,8 +5,8 @@ package git
 //	GET /v1/git/activity?org=&group=&page=&limit=
 //
 // The estate is every GitHub org Hanzo, Lux and Zoo publish under, mirrored onto
-// the forge (git.hanzo.ai). What it did in the last 365 days is not computed
-// here: the forge's repositories are on the forge's disk, so the index runs
+// Hanzo Factory (git.hanzo.ai). What it did in the last 365 days is not computed
+// here: Hanzo Factory's repositories are on Hanzo Factory's disk, so the index runs
 // beside them (universe charts/app/files/hanzo/estate/activity.py, every five
 // minutes, reading only the repositories whose refs moved) and writes one
 // document to the object store. This op serves that document.
@@ -44,7 +44,7 @@ import (
 )
 
 const (
-	// activityBucket and activityKey are where the index writes: the forge's
+	// activityBucket and activityKey are where the index writes: Hanzo Factory's
 	// own bucket, beside the attachments and packages it keeps there.
 	activityBucket = "git"
 	activityKey    = "activity/activity.json"
@@ -74,7 +74,7 @@ var errNotIndexed = errors.New("git activity: the estate has not been indexed")
 
 // activityFigures is one scope's year: the estate's, a group's or an org's.
 type activityFigures struct {
-	// Repos is how many repositories the scope holds on the forge.
+	// Repos is how many repositories the scope holds on Hanzo Factory.
 	Repos int `json:"repos"`
 	// Public is how many of them anyone can read.
 	Public int `json:"public"`
@@ -115,7 +115,7 @@ type activityFigures struct {
 // activityTotals is the whole estate.
 type activityTotals struct {
 	activityFigures
-	// Orgs is how many orgs the estate holds on the forge.
+	// Orgs is how many orgs the estate holds on Hanzo Factory.
 	Orgs int `json:"orgs"`
 	// Own is commits found in at least one repository GitHub does not call a fork.
 	Own int `json:"own"`
@@ -140,16 +140,16 @@ type activityGroup struct {
 	Latest []activityCommit `json:"latest"`
 }
 
-// activityOrg is one org on the forge.
+// activityOrg is one org on Hanzo Factory.
 type activityOrg struct {
 	activityFigures
-	// Name is the org, as GitHub and the forge both spell it.
+	// Name is the org, as GitHub and Hanzo Factory both spell it.
 	Name string `json:"name"`
 	// Group is the group that owns it.
 	Group string `json:"group"`
-	// Forge is the org's page on the forge.
+	// Forge is the org's page on Hanzo Factory.
 	Forge string `json:"forge"`
-	// GitHub is the org's page on GitHub; empty for a namespace only the forge has.
+	// GitHub is the org's page on GitHub; empty for a namespace only Hanzo Factory has.
 	GitHub string `json:"github,omitempty"`
 }
 
@@ -163,7 +163,7 @@ type activityCommit struct {
 	At string `json:"at"`
 	// Message is the subject line.
 	Message string `json:"message"`
-	// URL is the commit on the forge.
+	// URL is the commit on Hanzo Factory.
 	URL string `json:"url"`
 	// Ours is whether the estate's people authored it.
 	Ours bool `json:"ours"`
@@ -192,13 +192,13 @@ type activityRepo struct {
 	Active30 bool `json:"active30"`
 	// Last is its newest commit time, RFC 3339 UTC; empty when none in the window.
 	Last string `json:"last,omitempty"`
-	// Stars is its stars on the forge.
+	// Stars is its stars on Hanzo Factory.
 	Stars int `json:"stars"`
-	// Mirror is whether the forge pulls it from github.com.
+	// Mirror is whether Hanzo Factory pulls it from github.com.
 	Mirror bool `json:"mirror"`
 	// Fork is whether GitHub calls it a fork.
 	Fork bool `json:"fork"`
-	// Forge is its page on the forge.
+	// Forge is its page on Hanzo Factory.
 	Forge string `json:"forge"`
 	// GitHub is its page on GitHub when GitHub publishes it.
 	GitHub string `json:"github,omitempty"`
@@ -270,7 +270,7 @@ type activityOut struct {
 	// Months names the calendar months every Months series counts, YYYY-MM,
 	// oldest first.
 	Months []string `json:"months"`
-	// Complete is false while a repository the forge lists has never been read.
+	// Complete is false while a repository Hanzo Factory lists has never been read.
 	Complete bool `json:"complete"`
 	// Unread is how many such repositories there are.
 	Unread int `json:"unread"`

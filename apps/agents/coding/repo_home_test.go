@@ -10,7 +10,7 @@ import (
 )
 
 // A REPOSITORY HELD IN HANZO GIT IS MOVED TO THE ORG'S MADE WORKSPACE ON DEMAND:
-// when a made workspace misses on the forge (e.g. a project pushed directly to
+// when a made workspace misses on Hanzo Factory (e.g. a project pushed directly to
 // /v1/git/<org>/<repo>.git), Start asks git to home it into the org's forge
 // workspace and retries resolution cleanly.
 func TestMadeWorkspaceHomesNativeGitRepoOnMiss(t *testing.T) {

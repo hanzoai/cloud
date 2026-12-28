@@ -78,7 +78,7 @@ func proposalOf(draft bool, assignees, reviewers []string) (Proposal, error) {
 // the issue it closes.
 //
 // The person is TEXT, never an @mention: on GitHub the App opens the proposal,
-// and a forge login is not a GitHub login, so a mention would notify whoever
+// and Hanzo Factory login is not a GitHub login, so a mention would notify whoever
 // holds that name there.
 //
 // `Closes #N` is the one line both hosts read as a link: the issue shows the

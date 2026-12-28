@@ -108,7 +108,7 @@ func TestTridirectionalEventDrivenIdempotencyAndZeroEcho(t *testing.T) {
 			t.Fatalf("gitlab webhook sync: res=%+v err=%v", res, err)
 		}
 		if len(fg.issues) != 1 || len(gh.issues) != 1 {
-			t.Fatalf("after GitLab webhook: forge issues=%d github issues=%d, want 1 each", len(fg.issues), len(gh.issues))
+			t.Fatalf("after GitLab webhook: Factory issues=%d github issues=%d, want 1 each", len(fg.issues), len(gh.issues))
 		}
 		if len(fg.prs) != 1 || len(gh.prs) != 1 {
 			t.Fatalf("after GitLab webhook: forge PRs=%d github PRs=%d, want 1 each", len(fg.prs), len(gh.prs))
@@ -125,7 +125,7 @@ func TestTridirectionalEventDrivenIdempotencyAndZeroEcho(t *testing.T) {
 			After: headSHA, Actor: "fg-carol",
 		}
 		if _, err := cloud.Sync(ctx, fgEv); err != nil {
-			t.Fatalf("forge webhook sync: %v", err)
+			t.Fatalf("Factory webhook sync: %v", err)
 		}
 		if _, ok := gh.statuses[headSHA]["hanzo/ci [sync:forge]"]; !ok {
 			t.Fatalf("github missing synced forge status: %+v", gh.statuses[headSHA])
@@ -276,7 +276,7 @@ func TestTridirectionalGitPushFanoutAndIdempotency(t *testing.T) {
 			Ref: "refs/heads/main", After: "sha3", Actor: "carol",
 		}
 		if res, err := cloud.Sync(ctx, fgPush); err != nil || res.Ran != 2 {
-			t.Fatalf("forge push want Ran=2, got res=%+v err=%v", res, err)
+			t.Fatalf("Factory push want Ran=2, got res=%+v err=%v", res, err)
 		}
 		if len(calls) != 6 {
 			t.Fatalf("expected 6 total git reconciles, got %d: %+v", len(calls), calls)

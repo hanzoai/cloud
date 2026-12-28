@@ -10,7 +10,7 @@ import (
 )
 
 // TestOrgGating401 proves every data endpoint refuses a request with NO validated
-// principal (the anonymous-forge path). A data plane never serves an unauthenticated
+// principal (the anonymous-Factory path). A data plane never serves an unauthenticated
 // principal.
 func TestOrgGating401(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {

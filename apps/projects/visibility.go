@@ -47,7 +47,7 @@ import (
 //
 // # The source follows the row
 //
-// The project row is the source of truth and the repository on the forge is
+// The project row is the source of truth and the repository on Hanzo Factory is
 // derived from it: present and world-readable exactly when the row says listed,
 // closed when it does not, and GONE when the row is. The derivation runs on
 // every create, update and delete rather than on a transition, because a
@@ -64,7 +64,7 @@ import (
 //
 // # There are three copies, and they close together
 //
-// One project's source lives in three places: the repository on the forge this
+// One project's source lives in three places: the repository on Hanzo Factory this
 // client writes, the one the git app serves, and the real repository at
 // github.com/hanzo-community that gives an author a link to hand out. All three
 // are derived from the same row and all three are moved by the same [want] — the
@@ -73,7 +73,7 @@ import (
 // where the one outbound mirror list lives.
 //
 // They move TOGETHER because a leak needs only one of them. A close that reached
-// the forge and not the replica leaves a private project's source on github.com,
+// Hanzo Factory and not the replica leaves a private project's source on github.com,
 // and nothing would ever notice: nobody is notified, and the next write is the
 // publisher's, who already believes it is closed. So a step is not finished
 // until every copy has answered, one that did not is retried and then reported
@@ -82,7 +82,7 @@ import (
 
 const (
 	// Public is the default: the project appears in the community
-	// catalogue and its source is readable at the forge.
+	// catalogue and its source is readable at Hanzo Factory.
 	Public = "public"
 	// Private hides a project from the catalogue at the publisher's own
 	// request. Paid: see resolve.
@@ -130,7 +130,7 @@ func (p Project) listed() bool {
 
 // ── where a published project lives ──────────────────────────────────────────
 
-// community is the forge namespace a published project's source lives in.
+// community is Hanzo Factory namespace a published project's source lives in.
 //
 // It is NOT the estate's own namespace, and that is the whole tenancy argument.
 // forge.Owner maps this deployment's tenant to `hanzoai`, which holds the
@@ -175,7 +175,7 @@ func repoName(org, slug string) (string, bool) {
 // parts is the inverse of [repoName]: the project a repository name belongs to,
 // and false for a name this client cannot have minted.
 //
-// The audit needs the direction that starts at the forge (see [sweep]), and it
+// The audit needs the direction that starts at Hanzo Factory (see [sweep]), and it
 // only has one because the separator is not in either half's alphabet: the cut
 // is unambiguous, so a name either reads back as exactly one (org, slug) or was
 // not published from a row here at all.
@@ -244,13 +244,13 @@ func wanted(s *cloud.Service[state], ctx context.Context, org, slug string) (wan
 	return shut, p, nil
 }
 
-// apply moves the repository ON THE FORGE to w, AS THE MACHINE. It is one of the
+// apply moves the repository ON HANZO FACTORY to w, AS THE MACHINE. It is one of the
 // three copies; the other two are [tell]'s.
 //
 // It acts as the machine because the visibility of a published project is the
 // platform's to enforce, not the requesting user's to be asked about: a
-// moderation is made by an admin who has no forge account, and an un-share must
-// land whether or not the publisher can still write anything on the forge.
+// moderation is made by an admin who has no Factory account, and an un-share must
+// land whether or not the publisher can still write anything on Hanzo Factory.
 // Sudoing as whoever happened to make the write would make an un-share fail for
 // exactly the people whose access has been taken away.
 func apply(ctx context.Context, m *forge.Client, name string, w want, p Project) error {
@@ -329,7 +329,7 @@ func apply(ctx context.Context, m *forge.Client, name string, w want, p Project)
 // retried, and cannot act on the wrong tenant.
 //
 // A failure is RETURNED and not swallowed. Logging it and moving on is exactly
-// how a project ends up private in the row, closed on the forge and readable on
+// how a project ends up private in the row, closed on Hanzo Factory and readable on
 // github.com with nothing left that will ever notice; the caller retries, and
 // past the retries it is an ERROR naming the repository.
 func tell(ctx context.Context, org, slug string, w want, p Project) error {
@@ -366,7 +366,7 @@ func retract(ctx context.Context, m *forge.Client, name string) (bool, error) {
 	return false, err
 }
 
-// machine is the forge, as the DEPLOYMENT itself. Resolved per attempt rather
+// machine is Hanzo Factory, as the DEPLOYMENT itself. Resolved per attempt rather
 // than held, because the credential rotates (forge.Source) and a reconcile that
 // captured one would keep replaying a revoked token.
 func machine(s *cloud.Service[state], ctx context.Context) (*forge.Client, error) {
@@ -441,9 +441,9 @@ const (
 // emptied while it has not been, and never again.
 //
 // It is per copy because the copies fail independently: a delete that landed on
-// the forge and not on the git app must be re-attempted THERE and nowhere else.
+// Hanzo Factory and not on the git app must be re-attempted THERE and nowhere else.
 type emptied struct {
-	forge bool // the repository this name held on the forge is gone
+	forge bool // the repository this name held on Hanzo Factory is gone
 	git   bool // and the two the git app holds
 }
 
@@ -454,7 +454,7 @@ type emptied struct {
 // The two halves are kept apart on purpose. Each copy's converge is GATED ON ITS
 // OWN destruction, so a leftover that could not be destroyed is never opened;
 // and neither half is held back by the other's failure, so a git app that is
-// away cannot stop the forge from closing and a forge that is away cannot stop
+// away cannot stop Hanzo Factory from closing and Hanzo Factory that is away cannot stop
 // the other two. Both answers are reported, the step fails if either did, and
 // the retry re-runs what did not land.
 func (st step) run(s *cloud.Service[state], ctx context.Context, org, slug, name string, done emptied) (emptied, error) {
@@ -462,7 +462,7 @@ func (st step) run(s *cloud.Service[state], ctx context.Context, org, slug, name
 	if err != nil {
 		return done, err
 	}
-	// wrote is the forge's copy; told is the git app's two.
+	// wrote is Hanzo Factory's copy; told is the git app's two.
 	var wrote, told error
 	if st == renew {
 		if !done.forge {
@@ -485,7 +485,7 @@ func (st step) run(s *cloud.Service[state], ctx context.Context, org, slug, name
 			return done, nil // a live row permits it: not the audit's business
 		}
 		// CLOSED, and only closed: never opened and never deleted, on any copy. Nor
-		// is one built on the forge — the audit acts on repositories it found open,
+		// is one built on Hanzo Factory — the audit acts on repositories it found open,
 		// and one that has gone since the walk is not one to build. What the git app
 		// makes of a copy it does not have is its own call, and the worst it can
 		// cost is a closed repository, which is the half this is allowed to spend.
@@ -536,7 +536,7 @@ func born(s *cloud.Service[state], p Project) {
 //
 // It does not run on the caller's request, and it does not run on the caller's
 // CONTEXT either ([detach]). The row is already committed and is what anyone
-// reads; the forge is downstream of it, costs several round trips, and must not
+// reads; Hanzo Factory is downstream of it, costs several round trips, and must not
 // be able to fail, slow or cancel a project write. That last one is not a
 // nicety: the request's context dies when the browser tab does, and a close that
 // inherited it would be abandoned halfway by a publisher who clicked "private"
@@ -558,7 +558,7 @@ func share(s *cloud.Service[state], p Project) {
 // interleave with a write that is already reconciling.
 //
 // It cannot FAIL the delete. The row is already gone, and refusing to delete a
-// project because the forge is away would leave one nobody can address; so a
+// project because Hanzo Factory is away would leave one nobody can address; so a
 // failure is retried behind the answer, on a context the closing tab cannot
 // cancel, and past that it is caught by [sweep] — which finds an open repository
 // no row permits.
@@ -635,12 +635,12 @@ func enqueue(s *cloud.Service[state], org, slug string, do step) {
 // moment later reads the org off a recycled buffer: EMPTY, which the git app
 // refuses outright, or — once the buffer is refilled — ANOTHER TENANT'S, which
 // it would not. Either way the retraction never reaches the two copies the git
-// app holds, and the audit walks the forge and never learns of it.
+// app holds, and the audit walks Hanzo Factory and never learns of it.
 // context.WithoutCancel is not enough: it drops the deadline and KEEPS every
 // value, the request pointer among them.
 //
 // Nothing is lost by starting from background. A step reads its row from this
-// process's own store, resolves the forge credential from KMS by a ref that
+// process's own store, resolves Hanzo Factory credential from KMS by a ref that
 // carries its own tenant, and states the org to the git app; none of that came
 // from the request. What is dropped is the REQUEST's cancellation, which is
 // deliberate and was already the case — a publisher who clicks "private" and
@@ -665,7 +665,7 @@ func detach(s *cloud.Service[state], org string) context.Context {
 // tries is how long a step keeps trying before it gives up and says so.
 //
 // It exists for the closing direction. Opening late is invisible; closing late
-// is a leak, so a forge that is redeploying, rate-limiting or briefly unreachable
+// is a leak, so Hanzo Factory that is redeploying, rate-limiting or briefly unreachable
 // must not be able to turn one refused request into a repository that stays open
 // until somebody edits the project again — which, for a project its author just
 // made private, may be never.
@@ -676,7 +676,7 @@ func detach(s *cloud.Service[state], org string) context.Context {
 var tries = []time.Duration{0, 2 * time.Second, 8 * time.Second, 30 * time.Second, 90 * time.Second}
 
 const (
-	// budget bounds ONE attempt. The forge client bounds a single request at 30s
+	// budget bounds ONE attempt. Hanzo Factory client bounds a single request at 30s
 	// and an attempt makes three or four, so without this a wedged forge would
 	// hold a step — and the project's place in the queue — for minutes.
 	budget = 45 * time.Second
@@ -734,7 +734,7 @@ func settle(s *cloud.Service[state], ctx context.Context, org, slug, name string
 // queue runs one step at a time per project, and collapses only what MEANS the
 // same thing.
 //
-// Two writes to one project must not reach the forge out of order: the second is
+// Two writes to one project must not reach Hanzo Factory out of order: the second is
 // the one that is true, and the first landing after it would set the visibility
 // the publisher just changed away from. Running them one at a time is the whole
 // of that guarantee, and because each step re-reads the row, a write that
@@ -862,7 +862,7 @@ func (q *queue) drain(key string, l *line, run func(more <-chan struct{})) {
 // sweep closes every repository in the community namespace that no live project
 // permits to be open.
 //
-// It is driven FROM THE FORGE and not from the rows, and that inversion is the
+// It is driven FROM HANZO FACTORY and not from the rows, and that inversion is the
 // whole of what it can find. Asked the other way round — for each row that must
 // be closed, is its repository open? — a DELETED project is structurally
 // invisible: there is no row to ask about, so the one repository nobody will
@@ -882,7 +882,7 @@ func sweep(s *cloud.Service[state], ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// The forge's answer NOW, not through its read cache: a list minutes old
+	// Hanzo Factory's answer NOW, not through its read cache: a list minutes old
 	// would have the audit act on a repository that has since changed, and skip
 	// one that has since been opened.
 	repos, whole, err := m.Inventory(ctx, community)
@@ -940,19 +940,19 @@ const (
 	// period is how often the audit runs once it has landed.
 	//
 	// It repeats rather than running once at boot because boot is the LEAST
-	// reliable moment this process has — the forge may not be reachable yet and
+	// reliable moment this process has — Hanzo Factory may not be reachable yet and
 	// the credential may not be readable yet — and this is the only thing that
 	// recovers a close nothing else noticed missing. A pod that stays up for a
 	// month would otherwise have audited its repositories exactly once, in its
 	// worst minute.
 	period = time.Hour
 	// pause is the first wait after an audit that could not run at all. It doubles
-	// up to [period], so a forge that is away at boot costs a handful of log lines
+	// up to [period], so Hanzo Factory that is away at boot costs a handful of log lines
 	// rather than a spin.
 	pause = 5 * time.Second
 )
 
-// forgeUnconfigured reports whether sweep could not dial the forge because this
+// forgeUnconfigured reports whether sweep could not dial Hanzo Factory because this
 // process holds no workload identity (normal in a local or dev Cloud) rather than
 // an IAM, forge or network failure.
 func forgeUnconfigured(err error) bool {
@@ -982,7 +982,7 @@ func auditLoop(s *cloud.Service[state], ctx context.Context, firstPause, repeatP
 		if err := sweep(s, ctx); err != nil {
 			if forgeUnconfigured(err) {
 				if !absentLogged {
-					s.Log.Info("visibility audit: no workload identity for the forge (normal for a local or dev Cloud); skipping visibility audit",
+					s.Log.Info("visibility audit: no workload identity for Hanzo Factory (normal for a local or dev Cloud); skipping visibility audit",
 						"recheck", repeatPeriod)
 					absentLogged = true
 				}

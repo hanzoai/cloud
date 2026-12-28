@@ -341,7 +341,7 @@ func TestIdentityFromCtx_MasqueradeKeepsTheAdminsLedger(t *testing.T) {
 }
 
 // TestIdentityFromCtx_UnvalidatedBillsNothing: no validated principal (no X-User-Id)
-// ⟹ empty billing identity, so an off-gateway forge can neither probe nor drain a
+// ⟹ empty billing identity, so an off-gateway Factory can neither probe nor drain a
 // ledger. (Mirrors the existing principal.Validated gate.)
 func TestIdentityFromCtx_UnvalidatedBillsNothing(t *testing.T) {
 	billOrg, billUser, _ := billingProbe(t, map[string]string{

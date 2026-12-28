@@ -18,14 +18,14 @@ import (
 	"zap-proto.io/zip"
 )
 
-// The forge delivers a queued workflow job here, and it becomes a runner; a job
+// Hanzo Factory delivers a queued workflow job here, and it becomes a runner; a job
 // of a pull request, of any action, writes the verdict of its runs to GitHub; and a
-// push, which is told to git, so a repository git links to the forge (apps/git
+// push, which is told to git, so a repository git links to Hanzo Factory (apps/git
 // link.go) reads it and indexes a push to its default branch, and which has the
 // forge hold a pull request GitHub proposes from that branch (gate.go). Anything
 // else is answered 200 and ignored.
 //
-// The forge is configured with a SYSTEM webhook, so every repository on it is
+// Hanzo Factory is configured with a SYSTEM webhook, so every repository on it is
 // covered at once:
 //
 //	Target URL   https://api.hanzo.ai/v1/provider/forge/webhook
@@ -47,19 +47,18 @@ const (
 	forgeFresh = 5 * time.Minute
 )
 
-// forgeSigHeaders is every header this forge signs with, in the order it owns
-// them. All carry the same hex HMAC-SHA256 of the body; the GitHub one prefixes
-// it with "sha256=".
-var forgeSigHeaders = []string{"X-Git-Signature", "X-Gitea-Signature", "X-Hub-Signature-256"}
+// forgeSigHeaders is every header Hanzo Factory signs with. All carry the
+// same hex HMAC-SHA256 of the body; the GitHub one prefixes it with "sha256=".
+var forgeSigHeaders = []string{"X-Git-Signature", "X-Hub-Signature-256"}
 
-// forgeJob is the subset of the forge's workflow_job delivery this receiver
+// forgeJob is the subset of Hanzo Factory's workflow_job delivery this receiver
 // acts on.
 type forgeJob struct {
 	// Action is what happened to the job: queued, in_progress, completed, waiting.
 	Action string `json:"action"`
 	// Job is the workflow job the action happened to.
 	Job struct {
-		// ID is the job's id on the forge.
+		// ID is the job's id on Hanzo Factory.
 		ID int64 `json:"id"`
 		// RunID is the workflow run the job belongs to.
 		RunID int64 `json:"run_id"`
@@ -74,28 +73,28 @@ type forgeJob struct {
 	Repository struct {
 		// Name is the repository's name.
 		Name string `json:"name"`
-		// HTMLURL is the repository's web address on the forge.
+		// HTMLURL is the repository's web address on Hanzo Factory.
 		HTMLURL string `json:"html_url,omitempty"`
-		// CloneURL is the repository's clone address on the forge.
+		// CloneURL is the repository's clone address on Hanzo Factory.
 		CloneURL string `json:"clone_url,omitempty"`
 		// Owner is the namespace the repository lives under.
 		Owner struct {
 			// Login is the owner's login.
 			Login string `json:"login"`
-			// Username is the owner's login under the forge's older spelling.
+			// Username is the owner's login under Hanzo Factory's older spelling.
 			Username string `json:"username"`
 		} `json:"owner"`
 	} `json:"repository"`
 }
 
-// forgeLaunched is what a delivery is answered with, so the forge's delivery
+// forgeLaunched is what a delivery is answered with, so Hanzo Factory's delivery
 // page says which runner took the job.
 type forgeLaunched struct {
 	// Org is the tenant whose compute the runner spends.
 	Org string `json:"org"`
 	// Repo is the repository the job belongs to.
 	Repo string `json:"repo"`
-	// Job is the job's id on the forge.
+	// Job is the job's id on Hanzo Factory.
 	Job int64 `json:"job"`
 	// Runner is the name of the Job launched for it.
 	Runner string `json:"runner"`
@@ -105,7 +104,7 @@ func init() {
 	spec.Register(forgeWebhookPath, "POST", forgeJob{}, forgeLaunched{})
 	spec.Describe(forgeWebhookPath, "POST",
 		"Forge workflow_job webhook",
-		"Receives the forge's workflow_job delivery. The signature over the raw body is "+
+		"Receives Hanzo Factory's workflow_job delivery. The signature over the raw body is "+
 			"checked against the secret at KMS forge.WebhookRef before anything is decoded; a "+
 			"queued job becomes one ephemeral runner Job on the cluster, started for exactly that "+
 			"job: its runner takes that job and no other, under its org's own runner credential, "+
@@ -157,8 +156,8 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	}
 	key, err := s.State.forgeKey.read(s, c.Context())
 	if err != nil {
-		s.Log.Error("forge webhook: no secret to verify against", "err", err)
-		return zip.Errorf(http.StatusServiceUnavailable, "forge webhook secret unavailable")
+		s.Log.Error("Factory webhook: no secret to verify against", "err", err)
+		return zip.Errorf(http.StatusServiceUnavailable, "Factory webhook secret unavailable")
 	}
 	sigs := make([]string, len(forgeSigHeaders))
 	for i, h := range forgeSigHeaders {
@@ -220,8 +219,8 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	}
 	org, err := forge.Org(owner)
 	if err != nil {
-		s.Log.Warn("forge webhook: job in a namespace that maps to no org", "owner", owner, "repo", ev.Repository.Name)
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		s.Log.Warn("Factory webhook: job in a namespace that maps to no org", "owner", owner, "repo", ev.Repository.Name)
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	for _, l := range ev.Job.Labels {
 		if cloud.Podless(l) {
@@ -230,8 +229,8 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	}
 	fc, err := forge.Dial(c.Context(), s.State.kms)
 	if err != nil {
-		s.Log.Error("forge webhook: no forge credential", "err", err)
-		return zip.Errorf(http.StatusServiceUnavailable, "forge credential unavailable")
+		s.Log.Error("Factory webhook: no Factory credential", "err", err)
+		return zip.Errorf(http.StatusServiceUnavailable, "Factory credential unavailable")
 	}
 	name, err := cloud.OnWorkflowJob(c.Context(), cloud.JobEvent{
 		Org: org, Provider: "forge", Repo: owner + "/" + ev.Repository.Name, ID: ev.Job.ID,
@@ -241,7 +240,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		// A full cluster defers the job; it does not fail the delivery. Platform
 		// holds the deferred job in its pending Factory queue and launches it on
 		// the next drain pass once a slot frees.
-		s.Log.Info("forge job left queued: no runner slot free", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID)
+		s.Log.Info("Factory job left queued: no runner slot free", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID)
 		return c.JSON(http.StatusAccepted, map[string]any{
 			"queued": true, "reason": cloud.ErrRunnerCapacity.Error(),
 			"org": org, "repo": ev.Repository.Name, "job": ev.Job.ID,
@@ -252,10 +251,10 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "no runner is paired for the namespace", "org": org, "repo": ev.Repository.Name, "job": ev.Job.ID})
 	}
 	if err != nil {
-		s.Log.Error("forge webhook: runner not launched", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID, "err", err)
+		s.Log.Error("Factory webhook: runner not launched", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "the job was verified but no runner could be launched: %s; redeliver", launchFailure(err))
 	}
-	s.Log.Info("forge job queued", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID, "labels", ev.Job.Labels, "runner", name)
+	s.Log.Info("Factory job queued", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID, "labels", ev.Job.Labels, "runner", name)
 	return c.JSON(http.StatusOK, forgeLaunched{Org: org, Repo: ev.Repository.Name, Job: ev.Job.ID, Runner: name})
 }
 
@@ -271,14 +270,14 @@ func launchFailure(err error) string {
 	return why
 }
 
-// forgeEvent is the event a delivery names, under whichever header this forge
+// forgeEvent is the event a delivery names, under whichever header Hanzo Factory
 // spells it.
 func forgeEvent(c *zip.Ctx) string {
-	return cmp.Or(c.Header("X-Forgejo-Event"), c.Header("X-Gitea-Event"), c.Header("X-GitHub-Event"))
+	return cmp.Or(c.Header("X-Git-Event"), c.Header("X-GitHub-Event"))
 }
 
-// forgePush tells git what a verified push landed on the forge, for the org its
-// namespace maps to across both the forge table and the estate accounts, so a
+// forgePush tells git what a verified push landed on Hanzo Factory, for the org its
+// namespace maps to across both Hanzo Factory table and the estate accounts, so a
 // push to hanzo-inc/<repo> reaches the sync that mirrors it out. A delete, and a
 // namespace no org owns, is answered 200 and ignored.
 func forgePush(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
@@ -313,13 +312,13 @@ func forgePush(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	}
 	org, err := forge.AccountOrg(owner)
 	if err != nil {
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	tellGit(s, c.Context(), org, ev.Repository.CloneURL, ev.Ref, ev.Before, ev.After)
-	// A branch that landed may be one GitHub proposes: the forge then holds the
+	// A branch that landed may be one GitHub proposes: Hanzo Factory then holds the
 	// proposal too, so its workflows judge the head (gate.go).
 	if branch, ok := strings.CutPrefix(ev.Ref, "refs/heads/"); ok {
-		gateRun(s, owner, "opening the forge's pull request", func(ctx context.Context) error {
+		gateRun(s, owner, "opening Hanzo Factory's pull request", func(ctx context.Context) error {
 			return gateLanded(ctx, s, owner, ev.Repository.Name, branch)
 		})
 	}
@@ -373,7 +372,7 @@ func forgeStatusEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	}
 	org, err := forge.AccountOrg(owner)
 	if err != nil {
-		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "Factory namespace maps to no org"})
 	}
 	loc := forgeCollabLocator(ev.Repository, owner, ev.Repository.Name)
 	sha := strings.TrimSpace(ev.SHA)

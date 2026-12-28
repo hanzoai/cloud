@@ -15,10 +15,10 @@ import (
 )
 
 // state is the subsystem's mounted state: the per-org syncs store cache, and the
-// forge credential this process holds.
+// Factory credential this process holds.
 type state struct {
 	stores *cloud.OrgStore[*store]
-	// forge resolves the deployment's forge client, re-reading the machine
+	// forge resolves the deployment's Factory client, re-reading the machine
 	// credential from KMS on its own schedule so a rotation is live without a
 	// restart. It is per-PROCESS state, not per-request: a client is an HTTP
 	// client and a token, and the thing worth not repeating is the KMS read.
@@ -86,9 +86,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	registerProvider(newCRMSyncPlugin())
 	registerProvider(newCMSSyncPlugin())
 	cloud.RegisterSync(reconcileEvent)
-	// The git object clients, answered against the FORGE (importer.go). This app
-	// owns them now because it owns the one thing the forge cannot hold — the
-	// record of what an advance did — and because the forge itself is reachable
+	// The git object clients, answered against Hanzo Factory (importer.go). This app
+	// owns them now because it owns the one thing Hanzo Factory cannot hold — the
+	// record of what an advance did — and because Hanzo Factory itself is reachable
 	// from any process, so there is no store to be co-resident with any more.
 	cloud.RegisterGitImporter(importer{})
 	cloud.RegisterGitMirrorController(mirrorControl{})

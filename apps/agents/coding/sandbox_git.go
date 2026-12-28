@@ -318,13 +318,13 @@ var tuned = []string{
 // into something else.
 //
 // It matters more here than it used to. The credential this replaces was
-// per-REF: the forge refused any command naming another ref, so an explicit
+// per-REF: Hanzo Factory refused any command naming another ref, so an explicit
 // refspec was one of two independent statements of the same rule. A deploy key
-// is per-REPOSITORY — Forgejo has no per-ref credential, and its token scopes
+// is per-REPOSITORY — Hanzo Factory has no per-ref credential, and its token scopes
 // are categories rather than repositories — so this refspec, and the branch
 // check at the top of Run, are now what keep an honest run in its lane. The
 // dishonest case is bounded by the repository instead of by the ref, and the
-// integrity gate (the forge's own view of the branch, read afterwards) is what
+// integrity gate (Hanzo Factory's own view of the branch, read afterwards) is what
 // decides whether the work is proposed.
 func pushArgv(req RunRequest, branch string) []string {
 	return append(gitAs(req), "push", req.Remote, "HEAD:refs/heads/"+branch)
@@ -350,7 +350,7 @@ func pushArgv(req RunRequest, branch string) []string {
 // system carrying untrusted output. `accept-new` would have been
 // trust-on-first-use per run, which is not a pin at all. GlobalKnownHostsFile is
 // sent to /dev/null in the same breath: ssh consults /etc/ssh/ssh_known_hosts as
-// well, so an image (or a layer added to one) carrying an entry for the forge
+// well, so an image (or a layer added to one) carrying an entry for Hanzo Factory
 // would be a second trusted key that our pin never sees.
 //
 // One function, because clone and push are the same act — reach that remote as

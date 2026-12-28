@@ -59,7 +59,7 @@ func TestTheNamespaceIsTheGitHubOrgTheOrgHolds(t *testing.T) {
 			{"held-scp", "git@github.com:ZooAI/held-scp.git", "zooai"},
 			{"borrowed", "https://github.com/hanzoai/borrowed", "zoo"},
 			{"bare", "", "zoo"},
-			// Only github.com has GitHub orgs: the forge's zooai is a mirror's name.
+			// Only github.com has GitHub orgs: Hanzo Factory's zooai is a mirror's name.
 			{"mirrored", "https://git.hanzo.ai/zooai/mirrored", "zoo"},
 			// zoo holds a GitHub account named hanzo, and hanzo is an org whose sites
 			// are kept under hanzo/: the name is hanzo's, not the account's.

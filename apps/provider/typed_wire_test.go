@@ -59,7 +59,7 @@ var untypedByDesign = map[string]string{
 	"POST /v1/provider/slack/events":         "Slack's HMAC covers the RAW received bytes, which a re-encoded In is not.",
 	"POST /v1/provider/slack/commands":       "Slack's slash-command wire: form-encoded, HMAC over the raw bytes.",
 	"POST /v1/provider/github/webhook":       "GitHub's HMAC covers the RAW received bytes.",
-	"POST /v1/provider/forge/webhook":        "the forge's HMAC covers the RAW received bytes.",
+	"POST /v1/provider/forge/webhook":        "Hanzo Factory's HMAC covers the RAW received bytes.",
 	"POST /v1/provider/linear/webhook":       "Linear's HMAC covers the RAW received bytes.",
 	"POST /v1/provider/gitlab/webhook":       "GitLab's X-Gitlab-Token header is verified fail-closed before acting on a subset of the raw webhook envelope.",
 	"POST /v1/provider/discord/interactions": "Discord's Ed25519 signature covers the RAW received bytes.",

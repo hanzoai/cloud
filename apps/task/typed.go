@@ -2,7 +2,7 @@ package task
 
 // typed.go is the VOCABULARY task's typed ops are written in: the receiver
 // they hang off, and the In and Out types more than one of them shares. The ops
-// themselves live beside the source they read — source.go for the forge, search.go
+// themselves live beside the source they read — source.go for Hanzo Factory, search.go
 // for the org-wide index — because an op belongs next to the thing it answers
 // from, and a file that collected them by their signature would separate every one
 // of them from its own store.
@@ -62,11 +62,11 @@ type issueRef struct {
 
 // comment is one entry in an issue's conversation.
 type comment struct {
-	// ID is the forge's id for the comment.
+	// ID is Hanzo Factory's id for the comment.
 	ID int64 `json:"id"`
 	// Body is what was written, as markdown.
 	Body string `json:"body"`
-	// Author is who wrote it: their name, else their forge login.
+	// Author is who wrote it: their name, else their Factory login.
 	Author string `json:"author"`
 	// CreatedAt is when it was written, RFC 3339.
 	CreatedAt string `json:"createdAt"`

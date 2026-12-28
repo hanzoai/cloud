@@ -184,7 +184,7 @@ func TestAPullRequestIsOpenedOncePerRequest(t *testing.T) {
 }
 
 // A merge asked for twice with one request id is merged once and answered the same; the
-// retry does not touch the forge.
+// retry does not touch Hanzo Factory.
 func TestAMergeIsAskedOncePerRequest(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, open sqltest.Open) {
 		s := &depot{t: t, open: open}
@@ -208,7 +208,7 @@ func TestAMergeIsAskedOncePerRequest(t *testing.T) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if len(f.as) != asked {
-			t.Fatalf("the retry made %d requests of the forge, want none", len(f.as)-asked)
+			t.Fatalf("the retry made %d requests of Hanzo Factory, want none", len(f.as)-asked)
 		}
 	})
 }
@@ -398,7 +398,7 @@ func TestAPullOrAMergeWithAnIDAndNoPersonIsRefused(t *testing.T) {
 		t.Fatalf("a pull with an id and no person: %v, want 400", err)
 	}
 	if len(f.asked()) != 0 {
-		t.Fatalf("the forge was asked to merge: %v", f.asked())
+		t.Fatalf("Hanzo Factory was asked to merge: %v", f.asked())
 	}
 }
 

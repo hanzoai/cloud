@@ -4,7 +4,7 @@ package forge
 // write it, and what its branches point at.
 //
 // These are the facts a run needs before it starts and after it finishes, and
-// they are reads OF THE FORGE for the same reason everything else here is — the
+// they are reads OF HANZO FACTORY for the same reason everything else here is — the
 // forge holds the refs, so it is the only thing that can say what a ref is. A
 // second answer read from a copy is how a run files a pull request for a branch
 // nobody can fetch.
@@ -19,14 +19,14 @@ import (
 	"strings"
 )
 
-// Writable is the forge's own verdict that this client's ACTOR may push to
+// Writable is Hanzo Factory's own verdict that this client's ACTOR may push to
 // org/repo, and it returns the repository so a caller does not read it twice.
 //
 // It is deliberately a read AS THE HUMAN. The alternative — checking a table
 // here, or trusting that the caller already knows — makes this package's
-// judgement the authority on a permission the forge owns, and the two disagree
+// judgement the authority on a permission Hanzo Factory owns, and the two disagree
 // the moment somebody is removed from a team. Sudo means the answer comes from
-// the forge's ACL applied to that person.
+// Hanzo Factory's ACL applied to that person.
 //
 // A repository the actor cannot SEE is 404, which surfaces as [ErrUnknownActor]
 // and is the same answer as one that does not exist. That is right: it declines
@@ -103,7 +103,7 @@ func (c *Client) Ensure(ctx context.Context, owner, repo, description string) (R
 		return Repo{}, err
 	}
 	// BORN PROTECTED. A run's key is per-repository, so the only thing standing
-	// between it and the default branch is a rule the forge enforces (protect.go).
+	// between it and the default branch is a rule Hanzo Factory enforces (protect.go).
 	// Applying it at creation is the one moment it changes nobody's workflow, and
 	// it is what lets [Client.Grant] refuse an unprotected repository without
 	// refusing every new one.
@@ -121,9 +121,9 @@ func (c *Client) Ensure(ctx context.Context, owner, repo, description string) (R
 //
 // A read that finds it is the whole answer; only its absence justifies a create,
 // and a 409 is the state asked for. The verdict is a READ-BACK, for the same
-// reason [Client.Ensure]'s and [Client.SetPublic]'s are: a 2xx says the forge
+// reason [Client.Ensure]'s and [Client.SetPublic]'s are: a 2xx says Hanzo Factory
 // accepted the request, and the only statement that the namespace is now there
-// to be written and walked is the forge finding it afterwards.
+// to be written and walked is Hanzo Factory finding it afterwards.
 func (c *Client) EnsureOrg(ctx context.Context, name string) error {
 	// A MACHINE-ONLY capability, stated the way [Client.Delete] states its own.
 	// Creating a top-level organisation is a platform act with no human behind it;
@@ -155,7 +155,7 @@ func (c *Client) EnsureOrg(ctx context.Context, name string) error {
 	return nil
 }
 
-// EnsurePrivateOrg ensures the organisation NAME exists on the forge, creating
+// EnsurePrivateOrg ensures the organisation NAME exists on Hanzo Factory, creating
 // it PRIVATE if absent. Idempotent: an org that already exists returns nil.
 func (c *Client) EnsurePrivateOrg(ctx context.Context, name string) error {
 	if !c.machine {
@@ -185,7 +185,7 @@ func (c *Client) EnsurePrivateOrg(ctx context.Context, name string) error {
 // the cross-tenant write [Owner] is closed against, and a public namespace lists
 // what should be seen by nobody.
 //
-// The forge answers a taken, reserved or disallowed name with 422 and a racing
+// Hanzo Factory answers a taken, reserved or disallowed name with 422 and a racing
 // create can answer 409; both are ErrExists — this name cannot be ours. The
 // verdict is a READ-BACK: the namespace must then be there and private, and one
 // that came back otherwise is deleted before the refusal is returned, so a
@@ -247,14 +247,14 @@ func (c *Client) deleteOrg(ctx context.Context, name string) error {
 // capacity is how many repositories one made workspace may hold. A workspace
 // is the platform's to fill on a person's word — every new project and every
 // template taken is one — so it is bounded, and the bound is said when it is met
-// rather than found as a forge that has slowed for everyone.
+// rather than found as Hanzo Factory that has slowed for everyone.
 const capacity = 100
 
 // ErrFull is a made workspace that already holds [capacity] repositories.
 var ErrFull = errors.New("forge: this workspace holds as many repositories as it may")
 
-// count is how many repositories the namespace owner holds, as the forge
-// counts them: one page of one, and the total the forge sends beside it, or
+// count is how many repositories the namespace owner holds, as Hanzo Factory
+// counts them: one page of one, and the total Hanzo Factory sends beside it, or
 // the whole list when it sends none.
 func (c *Client) count(ctx context.Context, owner string) (int, error) {
 	var one []Repo
@@ -283,17 +283,17 @@ func (c *Client) count(ctx context.Context, owner string) (int, error) {
 //
 // source empty starts it with one commit (auto_init: an empty repository clones
 // with no HEAD, and the run's first rev-parse fails). source set COPIES it: the
-// forge clones that address ANONYMOUSLY, as `git` and not as a mirror, so the
+// Factory clones that address ANONYMOUSLY, as `git` and not as a mirror, so the
 // copy can hold nothing the world could not already read, follows nothing
 // afterwards, and is the org's own to push to. It must be https, carry no
-// credential, and not name this forge — whose private repositories the
+// credential, and not name Hanzo Factory — whose private repositories the
 // machine could otherwise read into a tenant's namespace.
 //
 // It is the machine's, because it is for a namespace the platform made
-// ([Workspace]), where nobody has a forge account to act as.
+// ([Workspace]), where nobody has Hanzo Factory account to act as.
 //
 // ACTIONS OFF is part of being made, not a setting somebody may later get
-// round to: the forge's runners are the estate's, and a tenant's workflow must
+// round to: Hanzo Factory's runners are the estate's, and a tenant's workflow must
 // never be one they run. The verdict is a read-back — private, and Actions
 // reported off — and a repository that fails any step after the create is
 // deleted before the refusal is returned.
@@ -327,7 +327,7 @@ func (c *Client) Create(ctx context.Context, owner, repo, description, source st
 		if err := c.copyable(source); err != nil {
 			return Repo{}, err
 		}
-		// The name is asked about FIRST, because the forge does not: it refuses a
+		// The name is asked about FIRST, because Hanzo Factory does not: it refuses a
 		// clone address it will not reach (not allowed, not resolved) with 422
 		// before it looks at the name, so a 422 alone cannot say whether the row
 		// under this name is this call's — and one that was there already is
@@ -351,7 +351,7 @@ func (c *Client) Create(ctx context.Context, owner, repo, description, source st
 	case errors.Is(err, ErrExists):
 		return Repo{}, fmt.Errorf("%w: %s/%s", ErrExists, owner, repo)
 	case errors.Is(err, ErrInvalid) && source != "":
-		// A copy the forge could not finish keeps the row it began with (its
+		// A copy Hanzo Factory could not finish keeps the row it began with (its
 		// uploader does not roll the repository back), so it is taken back here.
 		// The name was free a moment ago and only the platform creates in a
 		// namespace it made, so a row there now is this call's.
@@ -402,7 +402,7 @@ func (c *Client) seal(ctx context.Context, owner, repo string) (Repo, error) {
 
 // Receive makes owner/repo NEW and EMPTY — private, never adopting a taken name —
 // and hands it to push, which moves a history that exists elsewhere into it
-// (apps/git moves a repository whose history it held into the forge, its one
+// (apps/git moves a repository whose history it held into Hanzo Factory, its one
 // home). Only after the push is its default branch set to branch and the
 // repository sealed as [Client.Create]'s are: Actions off, the default branch
 // protected. Pushed while empty and unprotected because a protected branch
@@ -470,11 +470,11 @@ func (c *Client) Receive(ctx context.Context, owner, repo, description, branch s
 	return r, nil
 }
 
-// Origin is the https origin repositories on this forge are cloned from.
+// Origin is the https origin repositories on Hanzo Factory are cloned from.
 func (c *Client) Origin() string { return strings.TrimSuffix(c.base, API) }
 
 // copyable refuses a source [Client.Create] must not clone: anything but https,
-// an address carrying a credential, and this forge itself.
+// an address carrying a credential, and Hanzo Factory itself.
 func (c *Client) copyable(source string) error {
 	u, err := url.Parse(strings.TrimSpace(source))
 	if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -484,7 +484,7 @@ func (c *Client) copyable(source string) error {
 		return fmt.Errorf("forge: a source to copy carries no credential")
 	}
 	if strings.EqualFold(u.Hostname(), strings.Split(c.host, ":")[0]) {
-		return fmt.Errorf("forge: a copy is made from outside this forge, not from %s", u.Host)
+		return fmt.Errorf("forge: a copy is made from outside Hanzo Factory, not from %s", u.Host)
 	}
 	return nil
 }
@@ -501,10 +501,10 @@ func (c *Client) copyable(source string) error {
 // a delete that has to be retried must be able to say so by trying again.
 //
 // The verdict comes from a READ, for the same reason [Client.SetPublic]'s does:
-// a 2xx says the forge accepted the request, and the only statement that the
-// repository is gone is the forge failing to find it afterwards.
+// a 2xx says Hanzo Factory accepted the request, and the only statement that the
+// repository is gone is Hanzo Factory failing to find it afterwards.
 //
-// It acts as THIS CLIENT'S identity, machine or sudoed. Forgejo requires repo
+// It acts as THIS CLIENT'S identity, machine or sudoed. Hanzo Factory requires repo
 // admin to delete, so a sudoed caller gets its own answer rather than the
 // platform's — a caller that wants the platform's authority asks for it with
 // [Client.Machine], in writing.
@@ -567,7 +567,7 @@ func (c *Client) Tip(ctx context.Context, owner, repo, branch string) (sha strin
 }
 
 // Sync asks a pull mirror to follow its origin now rather than at its next
-// interval. It is the MACHINE's (the forge wants repo admin), and nothing waits
+// interval. It is the MACHINE's (Hanzo Factory wants repo admin), and nothing waits
 // on it: a mirror is a cache of its origin, and a stale one is slow, never wrong.
 func (c *Client) Sync(ctx context.Context, owner, repo string) error {
 	if err := validSegment(owner); err != nil {

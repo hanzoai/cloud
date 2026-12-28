@@ -7,7 +7,7 @@ package client
 
 const (
 	// GitMetricsCollect reads the estate's open source figures once and writes
-	// them to the forge's metrics store: every public repository's stars, forks,
+	// them to Hanzo Factory's metrics store: every public repository's stars, forks,
 	// open issues and watchers, and the downloads of the packages those
 	// repositories publish. The cron app asks it by name as the platform.
 	GitMetricsCollect = "git_metrics_collect"

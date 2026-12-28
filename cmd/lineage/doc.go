@@ -28,7 +28,7 @@
 // GITHUB_OUTPUT reads, so the same bytes serve this job and every job after it with
 // nothing in between to translate them. The values are constants of this program.
 //
-// GIT_TOKEN authenticates the read — the forge credential the claim step already
+// GIT_TOKEN authenticates the read — Hanzo Factory credential the claim step already
 // carries, read here rather than introduced under a second name, and sent by Verify
 // as a header rather than URL userinfo.
 package main

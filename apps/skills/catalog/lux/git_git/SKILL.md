@@ -1,7 +1,7 @@
 ---
 name: git_git
 version: "8.0.0"
-description: "Read git git: Returns the repositories on the forge (git.lux.network) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first.."
+description: "Read git git: Returns the repositories on Lux Factory (git.lux.network) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first.."
 ---
 
 # Lux · GIT · git
@@ -14,13 +14,13 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/git` — Returns the repositories on the forge (git.lux.network) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first.
+- `GET https://api.lux.network/v1/git` — Returns the repositories on Lux Factory (git.lux.network) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first.
 
 ## Parameters
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `owner` | query | no | string | Owner lists one forge namespace of the caller's org, such as hanzo-inc. Empty lists every namespace the org owns. |
+| `owner` | query | no | string | Owner lists one Factory namespace of the caller's org, such as hanzo-inc. Empty lists every namespace the org owns. |
 
 ## Response
 

@@ -136,8 +136,8 @@ func MachineFor(resource string) oauth2.TokenSource {
 
 // MachineScope is the scope every client_credentials mint asks for. IAM answers a
 // machine grant that asks NO scope with every scope the application declares (RFC
-// 6749 §3.3), and this deployment's application declares the forge's write scopes
-// for its forge client (forge.Scope, minted by the workload grant, never here). A
+// 6749 §3.3), and this deployment's application declares Hanzo Factory's write scopes
+// for its Factory client (forge.Scope, minted by the workload grant, never here). A
 // scope-less mint would carry them, write:admin included, to every service the
 // token reaches. `openid` names the client and grants nothing.
 const MachineScope = "openid"

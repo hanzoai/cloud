@@ -91,7 +91,7 @@ func TestPlaneAlertsIsSuperAdminOnlyAndNeverEmptyByDefault(t *testing.T) {
 // org is refused, a page no egress carries is 503 rather than an answer, and
 // one an egress carries names it.
 func TestPlanePageIsThePlatformsAndSaysWhetherItLanded(t *testing.T) {
-	page := &client.Page{Text: "git: forge accounts stay able to sign in"}
+	page := &client.Page{Text: "git: Factory accounts stay able to sign in"}
 	var heard []string
 	swapEgress(t, egress{name: "webhook", send: func(_ context.Context, text string) error {
 		heard = append(heard, text)

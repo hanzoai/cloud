@@ -177,7 +177,7 @@ func Org(ctx context.Context) (string, error) {
 // validated; the org is authority only beside that user, so a data plane asks for
 // the principal first and never trusts an org on its own. Every
 // legitimate caller reaches this through the console BFF /cloud proxy, which mints
-// a user-bound bearer, so the gate refuses ONLY the anonymous-forge path and
+// a user-bound bearer, so the gate refuses ONLY the anonymous-Factory path and
 // breaks no real client. These are data planes; they never serve an
 // unauthenticated principal.
 //

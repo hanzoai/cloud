@@ -25,7 +25,7 @@ type mergeForge struct {
 	mu     sync.Mutex
 	merged bool
 	block  bool // a rule on the base keeps it from merging
-	fake   bool // the forge answers 200 and merges nothing
+	fake   bool // Hanzo Factory answers 200 and merges nothing
 	asked  []map[string]any
 }
 
@@ -79,7 +79,7 @@ func TestMergeLandsTheCommitItRead(t *testing.T) {
 	}
 }
 
-// A BRANCH THAT MOVED, A RULE THAT REFUSES, AND A FORGE THAT SAYS YES AND DOES
+// A BRANCH THAT MOVED, A RULE THAT REFUSES, AND A FACTORY THAT SAYS YES AND DOES
 // NOTHING are each a failure, told apart.
 func TestMergeRefusesWhatDidNotLand(t *testing.T) {
 	f, c := newMergeForge(t)

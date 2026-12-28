@@ -518,7 +518,7 @@ func Framers() []string {
 // public suffix ("api.hanzo.ai" -> "hanzo.ai", "hanzo.ai" -> "hanzo.ai"). It is
 // THE ONE derivation of that value in this binary.
 //
-// It exists because a deployment's SIBLING hosts are its own: the forge
+// It exists because a deployment's SIBLING hosts are its own: Hanzo Factory
 // (git.<apex>), CI (ci.<apex>), CD (cd.<apex>) and the status page
 // (status.<apex>) are neither the API host nor children of it, and any code that
 // must decide "is this host mine?" has to reduce to the apex first. Three
@@ -532,7 +532,7 @@ func Framers() []string {
 // The sites rule hands a bare public suffix to the self-domain floor, which is
 // the set that decides a host is OURS and not a tenant's to claim — so a
 // white-label on any multi-label suffix claimed every domain under it. The git
-// rule advertised a forge host that platform's own allowlist would then refuse,
+// rule advertised a Factory host that platform's own allowlist would then refuse,
 // which is verbatim the defect dc84b46d fixed in platform alone: the fix was
 // correct and incomplete, because the derivation was duplicated rather than
 // shared. One copy cannot disagree with itself.
@@ -560,7 +560,7 @@ func Apex(host string) string {
 
 // Sibling is the host named `label` under host's registrable apex:
 // Sibling("api.hanzo.ai", "git") == "git.hanzo.ai". It is how a deployment names
-// the surfaces it owns beside its API — the forge, CI, CD, status — from the one
+// the surfaces it owns beside its API — Hanzo Factory, CI, CD, status — from the one
 // domain it is configured with, so those names cannot drift apart per package.
 func Sibling(host, label string) string {
 	apex := Apex(host)
@@ -591,8 +591,8 @@ func ZapHost(id string) string { return "zap." + For(id).Domain }
 
 // GitHost is the code-hosting host of brand `id`: git.<that brand's apex> —
 // git.hanzo.ai, git.lux.network, git.zoo.ngo. Same derivation as APIHost and
-// beside it for the same reason: a caller scoping a credential to the forge must
-// name the forge, and a literal would be brand-blind.
+// beside it for the same reason: a caller scoping a credential to Hanzo Factory must
+// name Hanzo Factory, and a literal would be brand-blind.
 func GitHost(id string) string { return "git." + For(id).Domain }
 
 // AppHost is the host a person reaches brand `id`'s workspace app on (hanzo.app

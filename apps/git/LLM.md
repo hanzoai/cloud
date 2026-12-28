@@ -3,7 +3,7 @@
 ## The coding orchestrator no longer comes here
 
 A run's push credential, its clone URL, its ref check and its pull request are
-now the FORGE's (git.hanzo.ai, `forge/`), not this app's. What that removed:
+now Hanzo Factory's (git.hanzo.ai, `forge/`), not this app's. What that removed:
 
 - `grant.go` and the `hgg_` credential class. It was the one bearer in the whole
   binary that resolved to no principal, honoured in exactly one place
@@ -12,19 +12,19 @@ now the FORGE's (git.hanzo.ai, `forge/`), not this app's. What that removed:
   because no caller is confined to one any more.
 - `export.go` (`CloneURL`, `VerifyRef`) and `propose.go`, with
   `plugin/git/clients.go` that published them. A run's ref check read a bare repo
-  off local disk; it now reads the forge, which is where the run actually pushed.
+  off local disk; it now reads Hanzo Factory, which is where the run actually pushed.
 - Five plane ops: `git_grant`, `git_revoke`, `git_clone_url`, `git_verify_ref`,
   `git_propose`, and their wire shapes.
 
 Propose had two backends chosen by a mirror row — a GitHub pull request, or a
-link to a branch page nobody can approve. The forge has native pull requests, so
+link to a branch page nobody can approve. Hanzo Factory has native pull requests, so
 that question has one answer now.
 
 **Two controls bound that credential, and both are enforced.** The ORG picks the
 namespace through a CLOSED table (`forge.Owner`) — an unmapped IAM org is
-refused, never turned into a forge namespace by being spelled one. The ACTOR
-picks the repository, as a SUDOED read, so the forge's own ACL applied to the
-human is the answer; a run with no forge login is refused rather than falling
+refused, never turned into Hanzo Factory namespace by being spelled one. The ACTOR
+picks the repository, as a SUDOED read, so Hanzo Factory's own ACL applied to the
+human is the answer; a run with no Factory login is refused rather than falling
 back to the machine, which is a site administrator.
 
 Both endpoints take the actor — the sandbox one to be handed a key, the ROUTED one
@@ -32,8 +32,8 @@ because the machine it dispatches to holds credentials broader than the caller's
 so an address resolved as a site admin is a repository the caller could not open
 themselves.
 
-**Confinement is the forge's, not the orchestrator's.** A run pushes SSH
-straight to Forgejo, which never sees our refspec, so the branch rules live in
+**Confinement is Hanzo Factory's, not the orchestrator's.** A run pushes SSH
+straight to Hanzo Factory, which never sees our refspec, so the branch rules live in
 `forge/protect.go`: repositories this code creates are born with their default
 branch refusing every direct and force push, and an EXISTING repository that
 does not already refuse a deploy key is refused a grant rather than silently
@@ -51,20 +51,19 @@ actor could already write.
 
 **A run's credential is a write DEPLOY KEY** minted per run on the one repository
 and deleted at run end (`forge/grant.go`). It is a deploy key and not a token
-because Forgejo's token scopes are categories rather than repositories
+because Hanzo Factory's token scopes are categories rather than repositories
 (`models/auth/access_token_scope.go`), and because minting a token at all needs
 the target's PASSWORD (`POST /users/{u}/tokens` is behind
 `reqBasicOrRevProxyAuth`) — the machine credential cannot mint one. Deploy keys
 are SSH-only: the HTTP path resolves permission from an authenticated user and
-has no deploy-key branch, so a run's remote is the forge's `ssh_url`.
+has no deploy-key branch, so a run's remote is Hanzo Factory's `ssh_url`.
 
 **Still here:** the outbound mirror, the code index, Slack notify, the deploy
 tree read, the LSP tree/rev reads, project visibility and the git figures, over
 local bare repositories and linked repositories' caches alike. The copy-style
 GitHub importer (`github_import.go`, `import_plane.go`, the `/git/import`,
 `/git/inbound` and `/git/status` plane ops and the `inbound_conflicts` table) is
-gone: nothing called it (`apps/sync` answers `cloud.GitImporter` against the
-forge), and a repository on GitHub is linked, not imported (below).
+gone: nothing called it (`apps/sync` answers `cloud.GitImporter` against Hanzo Factory), and a repository on GitHub is linked, not imported (below).
 
 
 COMPLETE at **30 typed / 18 refused**, and that partition is now a **GATE, not
@@ -118,9 +117,9 @@ estate, each group (hanzo, lux, zoo), each org and each public repository grew.
 repositories, contributors, a per-day series, the newest public commits, and one
 page of public repositories (`?org=&group=&page=&limit=`).
 
-It computes nothing. The repositories are on the forge's disk, so the index runs
+It computes nothing. The repositories are on Hanzo Factory's disk, so the index runs
 beside them — universe `charts/app/files/hanzo/estate/activity.py`, resident, told by
-the forge's own push and repository hooks which repository moved — and rewrites one
+Hanzo Factory's own push and repository hooks which repository moved — and rewrites one
 document in the object store, bucket `git`, key `activity/activity.json`, seconds
 after each sync. This op reads that document at most once a minute per process,
 answers a stale copy while the next is fetched, and keeps the copy it had when a
@@ -166,7 +165,7 @@ never through the SuperAdmin ops above. No token, no KMS path, no service accoun
 What it reads, each run:
 
 - Repositories: the public repositories of the estate's index (`activity.go`) that name
-  a GitHub address, which is every GitHub org the forge mirrors. Nothing lists orgs in
+  a GitHub address, which is every GitHub org Hanzo Factory mirrors. Nothing lists orgs in
   Go. Provider answers GitHub for it (`integrations_github_figures`, 100 repositories a
   question, one GraphQL query): stars, forks, open issues, watchers, and the root
   `package.json`, `pyproject.toml`, `setup.cfg` and `Cargo.toml`. The App's key stays in
@@ -188,11 +187,10 @@ reads. A source that fails or runs out of its 13 minutes is named in the answer
 `cron-status` shows it. **Not collected: release downloads and traffic (clones, views),
 and history before the first run (npm and PyPI daily figures start 14 days back).**
 
-Repo rows carry `upstream` (`github.com/<owner>/<repo>`: a GitHub link, or the
-forge mirror's `original_url`) and `packages`, joined from the registry by that
+Repo rows carry `upstream` (`github.com/<owner>/<repo>`: a GitHub link, or Hanzo Factory mirror's `original_url`) and `packages`, joined from the registry by that
 upstream in one read (`withPackages`). Keying the registry by upstream is what
 lets a tenant's repo row and the estate's GitHub org meet without mapping an IAM org
-onto a forge org. The rules (`metrics_rules.go`) and the SQL (`metrics_store.go`)
+onto Hanzo Factory org. The rules (`metrics_rules.go`) and the SQL (`metrics_store.go`)
 import nothing of cloud's but sdk/dialect, so they test without the rest of the app.
 
 ## The four refusal families
@@ -313,7 +311,7 @@ one test per endpoint.
 the repository). Before it, an agent could push a branch and had nowhere to
 propose it: `propose.go` answers "where do I read this" by opening a REAL pull
 request on GitHub when the repo mirrors there, and by returning a branch URL when
-it does not — so a repository living only in the forge had no endpoint at all.
+it does not — so a repository living only in Hanzo Factory had no endpoint at all.
 
 Four typed ops under the address shape every other repo op uses (org from the
 validated principal, repo from `:name`, never from a body field):
@@ -372,7 +370,7 @@ where there is none, so it can never widen an authenticated caller.
 
 It lives in the process that judges it and dies with it: no key to manage, no
 signature to verify, nothing at rest to leak, and a restart fails an outstanding
-push **closed**. That makes it process-local, which is right for a forge serving
+push **closed**. That makes it process-local, which is right for Hanzo Factory serving
 bare repos off one RWO volume; a replicated forge would simply not know a grant
 minted elsewhere, which degrades to a refusal and never to an admission.
 
@@ -655,28 +653,28 @@ fetched back rather than failing the job. A repository linked under a name
 GitHub has since renamed is matched by the name in its link, so its pushes are
 not reported until it is linked under the current name.
 
-**The forge is the one home of a repository no other host holds** (owner's
+**Hanzo Factory is the one home of a repository no other host holds** (owner's
 call, 2026-10-08). A link to `git.hanzo.ai` is provider `forge`, read and written
-through the same cache and relay as GitHub's: the forge's ACL decides, asked as
-the person (`forgeAs`: their forge login from `forge.Client.Caller`, then
+through the same cache and relay as GitHub's: Hanzo Factory's ACL decides, asked as
+the person (`forgeAs`: their Factory login from `forge.Client.Caller`, then
 `As`), and the org itself (no person) reads only its own namespace there
-(`forgeHome`: the estate's table, else its made workspace). The forge requires a
+(`forgeHome`: the estate's table, else its made workspace). Hanzo Factory requires a
 sign-in even to read, so a fill always carries the deployment's credential
 (`forge.Client.Basic`), asked for only after that decision. A push goes as the
-pusher: the forge takes a Hanzo IAM token as a git credential for the account
+pusher: Hanzo Factory takes a Hanzo IAM token as a git credential for the account
 their Hanzo sign-in linked (hanzoai/git `services/auth/iam.go`, `basic.go`), so
 cloud relays the caller's own bearer, exchanged at IAM (`exchange.go`
 `forgeToken`, RFC 8693, client `IAM_GIT_CLIENT_ID`/`_SECRET`) for one of the same
-subject addressed to the audience the forge publishes (`forge.Discover`, asked
+subject addressed to the audience Hanzo Factory publishes (`forge.Discover`, asked
 at its Factory host `forge.Host`, the host the account client dials; the clone
 host's edge refuses `/v1`),
 `write:repository` only, living at most `relayTimeout`, and only for a
 `principal.Signed` caller; IAM's answer must name that subject and audience and
 carry exactly `write:repository` (IAM drops a scope the exchanging application
-does not declare, and the forge reads none as its default reach), and nothing
+does not declare, and Hanzo Factory reads none as its default reach), and nothing
 is cached (`TestAPushToAForgeLinkGoesAsThePusher`,
 `TestAPushGoesUpOnlyUnderAnExchangeForThePusher`). What
-that needs and does not have: a person who never signed in to the forge has no
+that needs and does not have: a person who never signed in to Hanzo Factory has no
 linked account there, so their token resolves to nobody and the push is 401;
 an API key is no person's sign-in and is refused before anything is sent. On
 that 401 `relay` takes the subject from `principal.Signed` only (a person's
@@ -686,22 +684,22 @@ the account bound to it (`enlist` →
 address IAM holds verified (`verified`; none is 403, and no other address is
 written), confines it (`forge.Client.confine`: restricted, `max_repo_creation`
 0, no organization of its own; a found account only when it is already
-restricted and no site administrator), links it to the subject at the forge
+restricted and no site administrator), links it to the subject at Hanzo Factory
 (`forge.Client.link`: `PUT /admin/users/{login}/iam`, which never moves a link;
-a forge without the route resolves by `login_name`), seats it in no team, and
+Hanzo Factory without the route resolves by `login_name`), seats it in no team, and
 sends once more. Org membership grants
-nothing on the forge — every self sign-up is a member of hanzo
+nothing on Hanzo Factory — every self sign-up is a member of hanzo
 (`account.SignupOrg`) — so read and write come solely from a team the
 repository's owners placed the person in
 (`TestA401PushLinksThePusherAndSeatsThemNowhere`,
 `TestAnUnverifiedAddressMakesNoForgeAccount`,
 `TestOnlyAPersonsOwnTokenMakesAForgeAccount`).
 `POST /v1/git/repos/:name/home` (org admins) moves a repository whose history is
-here to the forge: `forge.Client.Receive` makes it empty in the org's namespace,
-every branch and tag is pushed while nothing protects it, the forge's refs are
+here to Hanzo Factory: `forge.Client.Receive` makes it empty in the org's namespace,
+every branch and tag is pushed while nothing protects it, Hanzo Factory's refs are
 read back and must equal these, then it is sealed (private, Actions off, the
-default branch protected) and the row is linked to it. A forge repository of
-that name is never overwritten. The forge's push webhook (`apps/provider
+default branch protected) and the row is linked to it. Hanzo Factory repository of
+that name is never overwritten. Hanzo Factory's push webhook (`apps/provider
 forge_webhook.go forgePush`, the system webhook's Push trigger) tells git as
 GitHub's does, for namespaces `forge.Org` maps.
 
@@ -709,7 +707,7 @@ GitHub's does, for namespaces `forge.Org` maps.
 lease. First, an account the sweep barred (`forge.Client.Lapsed`: login_name
 `lapsed:<subject>`) whose subject IAM holds again is reinstated
 (`forge.Client.Reinstate`); a bar an administrator placed is never lifted. Then
-the forge's signing-in accounts (`forge.Client.Signers`: not admin, not barred,
+Hanzo Factory's signing-in accounts (`forge.Client.Signers`: not admin, not barred,
 keyed on the subject linked to them via `GET /admin/iam`, else a UUID login_name)
 are checked against IAM's directory. Each account the directory leaves out or
 lists as forbidden is confirmed with one `iam_subject` read before it is barred
@@ -729,7 +727,7 @@ clean pass (`TestALapsedSubjectsAccountIsBarred`, `TestOnlyWhomIAMConfirmsIsBarr
 directories are gone with the directories: the copy is the bucket's. What a replica
 remembers is when it last asked each host (`cache`, 30 s). A row linked to another
 repository drops the old copy (`linkTo` removes it from the store). The one scratch
-directory left is `exportDir` (a push to the forge or a downstream mirror, which is the
+directory left is `exportDir` (a push to Hanzo Factory or a downstream mirror, which is the
 CLI's): made under `GIT_TRANSIT_DIR` (universe: the emptyDir at `/var/lib/cloud/transit`),
 holding the branch it sends, removed when the push ends.
 

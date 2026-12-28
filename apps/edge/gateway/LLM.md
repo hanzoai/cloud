@@ -276,8 +276,8 @@ same coalescing and ceiling as `PurgeTags`, body `{"prefixes": [...]}`). A plan 
 pinned the purge reaches that one zone, so a prefix on another zone's host is refused
 there and logged; unset it and the client finds hanzo.app and hanzo.ai itself. Not
 hooked yet: pricing overlay writes (apps/pricing), the model listing sync
-(apps/ai/listing.go), commerce's own catalog writes, and the forge (a push should
-clear `git.hanzo.ai/<owner>/<repo>` after the forge has pulled it, not at the webhook).
+(apps/ai/listing.go), commerce's own catalog writes, and Hanzo Factory (a push should
+clear `git.hanzo.ai/<owner>/<repo>` after Hanzo Factory has pulled it, not at the webhook).
 
 `/v1/billing/plans` is NOT in the map, though its answer qualifies (the brand
 comes from the Host). hanzo-inc/pay and @hanzo/ui's onboarding read it signed

@@ -74,7 +74,7 @@ interface sync {
     delete_sync_by_id(req: syncRef)
     # Returns every sync link the caller's org has, each with its two endpoints, its
     # direction and trigger policy, the time it last reconciled, and for a repo link its
-    # native copy on the forge — the address to clone it from, its default branch and
+    # native copy on Hanzo Factory — the address to clone it from, its default branch and
     # whether it is in step. Scoped to the caller's own org — another tenant's links are
     # structurally unreachable. When refresh=true is passed, an on-demand, non-blocking,
     # coalesced reconcile is triggered for each active sync without polling.

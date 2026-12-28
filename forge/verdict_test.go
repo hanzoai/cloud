@@ -56,7 +56,7 @@ func TestVerdictIsOneWordForTheWholeCommit(t *testing.T) {
 	}
 }
 
-// A re-run supersedes the attempt before it, in whichever order the forge
+// A re-run supersedes the attempt before it, in whichever order Hanzo Factory
 // lists them; and a tag and the branch it was cut from are judged apart.
 func TestVerdictReadsTheLatestAttemptOfEachRef(t *testing.T) {
 	bad := verdictRun{Run{ID: 810, Number: 410, Attempt: 1, Workflow: "cicd.yml", Ref: "main", Status: "completed", Conclusion: "failure"}, [][3]string{{"image", "completed", "failure"}}}
@@ -87,7 +87,7 @@ func TestVerdictReadsTheLatestAttemptOfEachRef(t *testing.T) {
 	}
 }
 
-// A superseded run is judged by the jobs that ran and did not pass. The forge
+// A superseded run is judged by the jobs that ran and did not pass. Hanzo Factory
 // marks a run superseded only when it cancelled a job no runner had taken, so
 // what ran green proves nothing: a superseded run can fail the commit or hold it
 // running, never pass it. Its own cancelled conclusion and the jobs it cancelled
@@ -126,7 +126,7 @@ func TestASupersededRunIsJudgedByTheJobsThatRan(t *testing.T) {
 }
 
 // A superseded run never stands for its key. The latest run not superseded
-// does, whichever the forge numbered last; the newest superseded run numbered
+// does, whichever Hanzo Factory numbered last; the newest superseded run numbered
 // after it is counted beside it and fails the commit only for a job of it that
 // ran and failed; an older superseded run is history, however many there are.
 func TestASupersededRunNeverStandsForItsKey(t *testing.T) {
@@ -165,7 +165,7 @@ func TestASupersededRunNeverStandsForItsKey(t *testing.T) {
 	}
 }
 
-// A superseded run always has a job that never ran: the forge marks an attempt
+// A superseded run always has a job that never ran: Hanzo Factory marks an attempt
 // superseded only when it cancelled one of its queued jobs. So its jobs that
 // ran passing prove the build, never the test: the commit is not green. A green
 // tag run beside it is still green.
@@ -186,7 +186,7 @@ func TestRedSupersededPartialRunIsNotGreen(t *testing.T) {
 }
 
 // Two pull requests of one commit are counted apart by their numbers, whatever
-// head_branch the forge writes for them, so one's green run never hides the
+// head_branch Hanzo Factory writes for them, so one's green run never hides the
 // other's red one.
 func TestTwoPullRequestsOfOneCommitAreCountedApart(t *testing.T) {
 	red := verdictRun{Run{ID: 830, Number: 30, Attempt: 1, Workflow: "cicd.yml", Event: "pull_request", Pull: 12, Status: "completed", Conclusion: "failure"}, nil}

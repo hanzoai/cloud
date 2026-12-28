@@ -178,7 +178,7 @@ func Shutdown(context.Context) error {
 }
 
 // caller resolves the (org, subject) scope for a request: a validated principal
-// with a non-empty org. Every handler gates on it — an off-gateway forge with no
+// with a non-empty org. Every handler gates on it — an off-gateway Factory with no
 // validated user is refused. c.User() is guaranteed non-empty once principal.Org
 // returns ok (Org composes Validated, which is c.User() != "").
 func caller(c *zip.Ctx) (org, user string, ok bool) {

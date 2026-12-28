@@ -1,20 +1,20 @@
 package forge
 
-// cache.go is the read-through store the forge's slow list endpoints answer
+// cache.go is the read-through store Hanzo Factory's slow list endpoints answer
 // from.
 //
 // # Why one exists at all
 //
-// The package comment says every read is a read OF the forge, and that remains
+// The package comment says every read is a read OF Hanzo Factory, and that remains
 // true: nothing here is written, nothing is mirrored into a table, and no entry
 // outlives [repoStale]. What this adds is a bounded STALENESS WINDOW on a read,
 // which is a different object from the drifting second copy that comment
 // refuses — a copy drifts because it is updated independently, and this is only
-// ever overwritten by the forge's own answer.
+// ever overwritten by Hanzo Factory's own answer.
 //
 // It exists because /orgs/{org}/repos is expensive in proportion to the org.
 // Measured on git.hanzo.ai: a 1-repo org answers in ~1s, and the 64-repo org
-// takes 10-22s, because the forge computes permissions and statistics per
+// takes 10-22s, because Hanzo Factory computes permissions and statistics per
 // repository. Every surface in this package begins with that call — the board
 // list IS it, and the milestone rollup opens with it — so uncached, each page
 // view pays the whole cost again, and the shipped symptom is a board that never
@@ -22,7 +22,7 @@ package forge
 //
 // # The key is the ACTOR, never the org alone
 //
-// The forge answers these endpoints as the SUDOED USER, which is the whole
+// Hanzo Factory answers these endpoints as the SUDOED USER, which is the whole
 // point of [Client.As]: two members of one org legitimately see different
 // repositories, and a private repo is invisible to a member who cannot read it.
 // So the cache key carries the actor. Keyed by org alone, the first caller's
@@ -51,18 +51,18 @@ import (
 )
 
 const (
-	// repoFresh is how long an entry is served without touching the forge.
+	// repoFresh is how long an entry is served without touching Hanzo Factory.
 	//
 	// Minutes rather than seconds because of what a refresh COSTS and what it
 	// buys. A repository list changes when someone creates or archives a repo —
 	// weekly, against a board opened many times an hour — while re-reading it
 	// for the 250-repo org is fifty requests to the estate's slowest endpoint.
-	// At a one-minute window an open board would put that load on the forge
+	// At a one-minute window an open board would put that load on Hanzo Factory
 	// every minute, per actor, to learn nothing had changed, and this endpoint
 	// has been measured degrading from 13s to 22s under load.
 	//
 	// Nothing a board renders is stale for it: issues are not cached at all, so
-	// cards, columns and assignees are always the forge's current answer. What
+	// cards, columns and assignees are always Hanzo Factory's current answer. What
 	// waits out this window is only a repository CREATED in the last few minutes
 	// that has no work on it yet — and one that does have work appears at once,
 	// because the board list is built from issues.
@@ -70,7 +70,7 @@ const (
 
 	// repoStale is how long a fresh-expired entry may still be SERVED while a
 	// refresh runs behind it. Past this an entry is not an answer any more and
-	// a caller waits for the forge.
+	// a caller waits for Hanzo Factory.
 	repoStale = 30 * time.Minute
 
 	// refreshBudget bounds a background refresh. It is not tied to any request,
@@ -78,7 +78,7 @@ const (
 	refreshBudget = 60 * time.Second
 )
 
-// entry is one cached answer and when the forge gave it.
+// entry is one cached answer and when Hanzo Factory gave it.
 type entry[T any] struct {
 	val  T
 	born time.Time
@@ -134,12 +134,12 @@ func (c *cache[T]) store(key string, v T) {
 
 // do answers key from the cache, calling fn only when it has to.
 //
-//	age < repoFresh   the cached answer, and the forge is not touched
+//	age < repoFresh   the cached answer, and Hanzo Factory is not touched
 //	age < repoStale   the cached answer NOW, and one refresh runs behind it
 //	otherwise         fn, and the caller waits for it
 //
 // Only a successful fn is stored: caching a failure would turn one bad minute
-// on the forge into a bad minute for every caller, and an error here is
+// on Hanzo Factory into a bad minute for every caller, and an error here is
 // reported rather than remembered.
 func (c *cache[T]) do(ctx context.Context, key string, fn func(context.Context) (T, error)) (T, error) {
 	if v, age, ok := c.lookup(key); ok {

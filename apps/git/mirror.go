@@ -9,7 +9,7 @@ import (
 	"hanzo.ai/outbound"
 )
 
-// The git plumbing the outbound mirror (mirror_out.go) and the move to the forge share.
+// The git plumbing the outbound mirror (mirror_out.go) and the move to Hanzo Factory share.
 // A linked repository is filled from its host by linkstore.go.
 
 // fillRefSpecs are what the store holds of a linked repository's host: every branch and every tag,

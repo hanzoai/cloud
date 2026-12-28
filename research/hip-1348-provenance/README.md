@@ -120,6 +120,6 @@ Measured on `go1.27.3` (`linux/amd64`, 8-vCPU Intel Xeon), `go test -v -race` PA
 ### HIP-1348 Integration Recommendation
 - **Status against HIP-1348**: Research contract **6/6 complete** (H1 and H2 confirmed).
 - **Recommended Implementation Path**:
-  1. Emit a ~4.3 KB `SigstoreBundle` sidecar (`<artifact>.sigstore.json`) from Hanzo Forge Actions runners (`forge/runner.go`) at build completion, binding `forge.Authority` (`Issuer`, `Audience`, `Origin`), `source_revision`, `toolchain_digest`, `runtime_digest`, and `tenant_id`.
+  1. Emit a ~4.3 KB `SigstoreBundle` sidecar (`<artifact>.sigstore.json`) from Hanzo Factory Actions runners (`forge/runner.go`) at build completion, binding `forge.Authority` (`Issuer`, `Audience`, `Origin`), `source_revision`, `toolchain_digest`, `runtime_digest`, and `tenant_id`.
   2. Store bundles alongside content-addressed deliverable blobs in `hanzoai/s3` (no second state store in `forge/`).
   3. Enforce `VerifyBundle` at Cloud deployment/promotion gates (`/v1/deploy`, `/v1/functions`) before executing or publishing any agent-produced deliverable.

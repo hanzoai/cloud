@@ -18,7 +18,7 @@ import (
 )
 
 // collab_adapters.go implements ONE minimal collabClient interface across all three
-// forges — GitHub (REST v3), Hanzo Forge / Gitea (REST v1), and GitLab (REST v4) —
+// forges — GitHub (REST v3), Hanzo Factory (REST v1), and GitLab (REST v4) —
 // covering Issues, Pull/Merge Requests, Issue/PR & Review Thread Comments, and
 // CI/CD Commit Statuses.
 
@@ -36,7 +36,7 @@ func canonicalCollabProvider(p string) string {
 		return provGitHub
 	case provGitLab:
 		return provGitLab
-	case provForge, provNative, "hanzo-forge", "gitea":
+	case provForge, provNative, "hanzo-factory", "factory", "hanzo-forge":
 		return provForge
 	default:
 		return strings.ToLower(strings.TrimSpace(p))
@@ -50,7 +50,7 @@ func collabProviderLabel(p string) string {
 	case provGitLab:
 		return "GitLab"
 	case provForge:
-		return "Hanzo Forge"
+		return "Hanzo Factory"
 	default:
 		return p
 	}
@@ -64,7 +64,7 @@ func validCollabProvider(p string) bool {
 	return false
 }
 
-// collabRepo addresses one repository on a forge.
+// collabRepo addresses one repository on Hanzo Factory.
 type collabRepo struct {
 	Owner string
 	Repo  string
@@ -77,7 +77,7 @@ func (r collabRepo) Slug() string {
 	return r.Owner + "/" + r.Repo
 }
 
-// collabIssue is the forge-normalized representation of an issue.
+// collabIssue is Hanzo Factory-normalized representation of an issue.
 type collabIssue struct {
 	ID        string
 	Title     string
@@ -89,7 +89,7 @@ type collabIssue struct {
 	UpdatedAt time.Time
 }
 
-// collabPR is the forge-normalized representation of a Pull Request or Merge Request.
+// collabPR is Hanzo Factory-normalized representation of a Pull Request or Merge Request.
 type collabPR struct {
 	ID         string
 	Title      string
@@ -103,7 +103,7 @@ type collabPR struct {
 	UpdatedAt  time.Time
 }
 
-// collabComment is the forge-normalized representation of an issue comment, PR
+// collabComment is Hanzo Factory-normalized representation of an issue comment, PR
 // timeline comment, or PR/MR review discussion thread comment.
 type collabComment struct {
 	ID         string
@@ -120,7 +120,7 @@ type collabComment struct {
 	UpdatedAt  time.Time
 }
 
-// collabStatus is the forge-normalized representation of a CI/CD commit status.
+// collabStatus is Hanzo Factory-normalized representation of a CI/CD commit status.
 type collabStatus struct {
 	SHA         string
 	Context     string
@@ -130,7 +130,7 @@ type collabStatus struct {
 	UpdatedAt   time.Time
 }
 
-// collabClient is the single minimal contract every forge adapter implements.
+// collabClient is the single minimal contract every Factory adapter implements.
 type collabClient interface {
 	Provider() string
 
@@ -150,7 +150,7 @@ type collabClient interface {
 	SetCommitStatus(ctx context.Context, repo collabRepo, st collabStatus) error
 }
 
-// ── State normalization across GitHub, Hanzo Forge, and GitLab ───────────────
+// ── State normalization across GitHub, Hanzo Factory, and GitLab ───────────────
 
 func normalizeIssueState(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
@@ -229,7 +229,7 @@ func mapCIStateForProvider(provider, state string) string {
 
 // parseCollabRepo parses an endpoint locator into a collabRepo plus an optional
 // custom API base URL when the locator points at a non-default host (such as a
-// self-hosted forge/GitLab instance or an httptest.Server).
+// self-hosted Factory/GitLab instance or an httptest.Server).
 func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 	p := canonicalCollabProvider(provider)
 	raw := strings.TrimSpace(locator)
@@ -284,8 +284,8 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 	return repo, "", nil
 }
 
-// forgeNames refuses a forge repo whose owner or name is not one path segment
-// ([forge.Segment]). The forge collab client writes the forge's URLs itself, so a
+// forgeNames refuses Hanzo Factory repo whose owner or name is not one path segment
+// ([forge.Segment]). Hanzo Factory collab client writes Hanzo Factory's URLs itself, so a
 // "." or ".." there would address another repository than the locator names.
 func forgeNames(repo collabRepo) error {
 	for _, name := range []string{repo.Owner, repo.Repo} {
@@ -785,10 +785,10 @@ func (c *githubCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 	return doCollabJSON(ctx, c.hc, http.MethodPost, u, c.headers(), payload, nil)
 }
 
-// ── Hanzo Forge Adapter (<forge>/v1) ────────────────────────────────────────
+// ── Hanzo Factory Adapter (<forge>/v1) ────────────────────────────────────────
 
-// forgeCollabClient speaks the forge's REST API at base (<origin>/v1) with auth,
-// the Authorization value of the deployment's own forge client ([platformForge]).
+// forgeCollabClient speaks Hanzo Factory's REST API at base (<origin>/v1) with auth,
+// the Authorization value of the deployment's own Factory client ([platformForge]).
 type forgeCollabClient struct {
 	base string
 	auth string
@@ -805,54 +805,54 @@ func (c *forgeCollabClient) headers() map[string]string {
 	return map[string]string{"Authorization": c.auth}
 }
 
-type giteaUser struct {
+type factoryUser struct {
 	Login    string `json:"login"`
 	Username string `json:"username"`
 }
 
-func (u giteaUser) name() string {
+func (u factoryUser) name() string {
 	if u.Login != "" {
 		return u.Login
 	}
 	return u.Username
 }
 
-type giteaIssue struct {
-	Number      int       `json:"number"`
-	Title       string    `json:"title"`
-	Body        string    `json:"body"`
-	State       string    `json:"state"`
-	User        giteaUser `json:"user"`
-	Labels      []ghLabel `json:"labels"`
-	HTMLURL     string    `json:"html_url"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	PullRequest any       `json:"pull_request,omitempty"`
+type factoryIssue struct {
+	Number      int         `json:"number"`
+	Title       string      `json:"title"`
+	Body        string      `json:"body"`
+	State       string      `json:"state"`
+	User        factoryUser `json:"user"`
+	Labels      []ghLabel   `json:"labels"`
+	HTMLURL     string      `json:"html_url"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	PullRequest any         `json:"pull_request,omitempty"`
 }
 
-type giteaPR struct {
-	Number    int        `json:"number"`
-	Title     string     `json:"title"`
-	Body      string     `json:"body"`
-	State     string     `json:"state"`
-	Merged    bool       `json:"merged"`
-	MergedAt  *time.Time `json:"merged_at"`
-	Head      ghPRRef    `json:"head"`
-	Base      ghPRRef    `json:"base"`
-	User      giteaUser  `json:"user"`
-	HTMLURL   string     `json:"html_url"`
-	UpdatedAt time.Time  `json:"updated_at"`
+type factoryPR struct {
+	Number    int         `json:"number"`
+	Title     string      `json:"title"`
+	Body      string      `json:"body"`
+	State     string      `json:"state"`
+	Merged    bool        `json:"merged"`
+	MergedAt  *time.Time  `json:"merged_at"`
+	Head      ghPRRef     `json:"head"`
+	Base      ghPRRef     `json:"base"`
+	User      factoryUser `json:"user"`
+	HTMLURL   string      `json:"html_url"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
-type giteaComment struct {
-	ID        int64     `json:"id"`
-	Body      string    `json:"body"`
-	User      giteaUser `json:"user"`
-	HTMLURL   string    `json:"html_url"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+type factoryComment struct {
+	ID        int64       `json:"id"`
+	Body      string      `json:"body"`
+	User      factoryUser `json:"user"`
+	HTMLURL   string      `json:"html_url"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
-type giteaStatus struct {
+type factoryStatus struct {
 	Context     string    `json:"context"`
 	Status      string    `json:"status"`
 	State       string    `json:"state"`
@@ -863,7 +863,7 @@ type giteaStatus struct {
 
 func (c *forgeCollabClient) ListIssues(ctx context.Context, repo collabRepo) ([]collabIssue, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/issues?state=all&type=issues&limit=50", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo))
-	var raw []giteaIssue
+	var raw []factoryIssue
 	if err := doCollabJSON(ctx, c.hc, http.MethodGet, u, c.headers(), nil, &raw); err != nil {
 		return nil, err
 	}
@@ -872,7 +872,7 @@ func (c *forgeCollabClient) ListIssues(ctx context.Context, repo collabRepo) ([]
 		if it.PullRequest != nil {
 			continue
 		}
-		out = append(out, giteaIssueToCollab(it))
+		out = append(out, factoryIssueToCollab(it))
 	}
 	return out, nil
 }
@@ -880,11 +880,11 @@ func (c *forgeCollabClient) ListIssues(ctx context.Context, repo collabRepo) ([]
 func (c *forgeCollabClient) CreateIssue(ctx context.Context, repo collabRepo, in collabIssue) (collabIssue, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/issues", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo))
 	payload := map[string]any{"title": in.Title, "body": in.Body}
-	var raw giteaIssue
+	var raw factoryIssue
 	if err := doCollabJSON(ctx, c.hc, http.MethodPost, u, c.headers(), payload, &raw); err != nil {
 		return collabIssue{}, err
 	}
-	created := giteaIssueToCollab(raw)
+	created := factoryIssueToCollab(raw)
 	if normalizeIssueState(in.State) == "closed" && created.State != "closed" {
 		return c.UpdateIssue(ctx, repo, created.ID, in)
 	}
@@ -898,14 +898,14 @@ func (c *forgeCollabClient) UpdateIssue(ctx context.Context, repo collabRepo, id
 		"body":  in.Body,
 		"state": normalizeIssueState(in.State),
 	}
-	var raw giteaIssue
+	var raw factoryIssue
 	if err := doCollabJSON(ctx, c.hc, http.MethodPatch, u, c.headers(), payload, &raw); err != nil {
 		return collabIssue{}, err
 	}
-	return giteaIssueToCollab(raw), nil
+	return factoryIssueToCollab(raw), nil
 }
 
-func giteaIssueToCollab(it giteaIssue) collabIssue {
+func factoryIssueToCollab(it factoryIssue) collabIssue {
 	labels := make([]string, 0, len(it.Labels))
 	for _, l := range it.Labels {
 		if l.Name != "" {
@@ -926,13 +926,13 @@ func giteaIssueToCollab(it giteaIssue) collabIssue {
 
 func (c *forgeCollabClient) ListPRs(ctx context.Context, repo collabRepo) ([]collabPR, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/pulls?state=all&limit=50", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo))
-	var raw []giteaPR
+	var raw []factoryPR
 	if err := doCollabJSON(ctx, c.hc, http.MethodGet, u, c.headers(), nil, &raw); err != nil {
 		return nil, err
 	}
 	out := make([]collabPR, 0, len(raw))
 	for _, pr := range raw {
-		out = append(out, giteaPRToCollab(pr))
+		out = append(out, factoryPRToCollab(pr))
 	}
 	return out, nil
 }
@@ -945,11 +945,11 @@ func (c *forgeCollabClient) CreatePR(ctx context.Context, repo collabRepo, in co
 		"head":  in.HeadBranch,
 		"base":  in.BaseBranch,
 	}
-	var raw giteaPR
+	var raw factoryPR
 	if err := doCollabJSON(ctx, c.hc, http.MethodPost, u, c.headers(), payload, &raw); err != nil {
 		return collabPR{}, err
 	}
-	created := giteaPRToCollab(raw)
+	created := factoryPRToCollab(raw)
 	if want := normalizePRState(in.State, false); want != "open" && created.State != want {
 		return c.UpdatePR(ctx, repo, created.ID, in)
 	}
@@ -963,11 +963,11 @@ func (c *forgeCollabClient) UpdatePR(ctx context.Context, repo collabRepo, id st
 	if want != "merged" {
 		payload["state"] = want
 	}
-	var raw giteaPR
+	var raw factoryPR
 	if err := doCollabJSON(ctx, c.hc, http.MethodPatch, u, c.headers(), payload, &raw); err != nil {
 		return collabPR{}, err
 	}
-	updated := giteaPRToCollab(raw)
+	updated := factoryPRToCollab(raw)
 	if want == "merged" && updated.State != "merged" {
 		err := doCollabJSON(ctx, c.hc, http.MethodPost, u+"/merge", c.headers(), map[string]any{"Do": "merge"}, nil)
 		if err == nil {
@@ -977,16 +977,16 @@ func (c *forgeCollabClient) UpdatePR(ctx context.Context, repo collabRepo, id st
 		if !isMergeFallbackStatus(err) {
 			return collabPR{}, err
 		}
-		var closed giteaPR
+		var closed factoryPR
 		if err := doCollabJSON(ctx, c.hc, http.MethodPatch, u, c.headers(), map[string]any{"state": "closed"}, &closed); err != nil {
 			return collabPR{}, err
 		}
-		return giteaPRToCollab(closed), nil
+		return factoryPRToCollab(closed), nil
 	}
 	return updated, nil
 }
 
-func giteaPRToCollab(pr giteaPR) collabPR {
+func factoryPRToCollab(pr factoryPR) collabPR {
 	merged := pr.Merged || pr.MergedAt != nil
 	return collabPR{
 		ID:         strconv.Itoa(pr.Number),
@@ -1004,7 +1004,7 @@ func giteaPRToCollab(pr giteaPR) collabPR {
 
 func (c *forgeCollabClient) ListComments(ctx context.Context, repo collabRepo, parentKind, parentID string) ([]collabComment, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/issues/%s/comments", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo), url.PathEscape(parentID))
-	var raw []giteaComment
+	var raw []factoryComment
 	if err := doCollabJSON(ctx, c.hc, http.MethodGet, u, c.headers(), nil, &raw); err != nil {
 		return nil, err
 	}
@@ -1026,7 +1026,7 @@ func (c *forgeCollabClient) ListComments(ctx context.Context, repo collabRepo, p
 
 func (c *forgeCollabClient) CreateComment(ctx context.Context, repo collabRepo, in collabComment) (collabComment, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/issues/%s/comments", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo), url.PathEscape(in.ParentID))
-	var raw giteaComment
+	var raw factoryComment
 	if err := doCollabJSON(ctx, c.hc, http.MethodPost, u, c.headers(), map[string]any{"body": in.Body}, &raw); err != nil {
 		return collabComment{}, err
 	}
@@ -1049,11 +1049,11 @@ func (c *forgeCollabClient) UpdateComment(ctx context.Context, repo collabRepo, 
 
 func (c *forgeCollabClient) ListCommitStatuses(ctx context.Context, repo collabRepo, sha string) ([]collabStatus, error) {
 	u := fmt.Sprintf("%s/repos/%s/%s/commits/%s/statuses", c.base, url.PathEscape(repo.Owner), url.PathEscape(repo.Repo), url.PathEscape(sha))
-	var raw []giteaStatus
+	var raw []factoryStatus
 	if err := doCollabJSON(ctx, c.hc, http.MethodGet, u, c.headers(), nil, &raw); err != nil {
 		return nil, err
 	}
-	// Gitea returns statuses newest-first; keep the latest status per context.
+	// Hanzo Factory returns statuses newest-first; keep the latest status per context.
 	seen := map[string]bool{}
 	out := make([]collabStatus, 0, len(raw))
 	for _, st := range raw {
@@ -1505,7 +1505,7 @@ func (c *gitlabCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 var (
 	errLocator   = errors.New("the locator is not owner/repo or an https URL of one")
 	errHost      = errors.New("the locator names a host other than this deployment's forge")
-	errNamespace = errors.New("the forge namespace is not the org's")
+	errNamespace = errors.New("Hanzo Factory namespace is not the org's")
 	errProvider  = errors.New("the provider is not github, gitlab or forge")
 )
 
@@ -1518,7 +1518,7 @@ func refusal(err error) string {
 	case errors.Is(err, forge.ErrBadName):
 		return "the locator's owner or repository is not one path segment"
 	case errors.Is(err, errNoWorkspace):
-		return "the org has no workspace on the forge yet"
+		return "the org has no workspace on Hanzo Factory yet"
 	case errors.Is(err, forge.ErrNoToken):
 		return "the deployment holds no credential for its forge"
 	}
@@ -1530,13 +1530,13 @@ func refusal(err error) string {
 	return "the endpoint could not be reached"
 }
 
-// platformForge is the deployment's own forge client, for a collab endpoint on
+// platformForge is the deployment's own Factory client, for a collab endpoint on
 // repo, once repo is found to sit in a namespace org owns: its workspace
 // ([workspaceOf]) or an estate account the closed table gives it
 // ([forge.AccountOrg]).
 //
 // The client calls as the deployment's IAM workload identity ([forge.Source]),
-// which may write anywhere on the forge, so the namespace check is what keeps an
+// which may write anywhere on Hanzo Factory, so the namespace check is what keeps an
 // org's sync inside its own repositories. A locator is the tenant's to write;
 // the namespace it may reach is not.
 func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Client, error) {
@@ -1549,7 +1549,7 @@ func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Cli
 		return nil, err
 	}
 	if o, err := forge.AccountOrg(repo.Owner); fold(repo.Owner) != fold(ws) && (err != nil || o != fold(org)) {
-		return nil, fmt.Errorf("sync: forge namespace %q is not %s's: %w", repo.Owner, org, errNamespace)
+		return nil, fmt.Errorf("sync: Factory namespace %q is not %s's: %w", repo.Owner, org, errNamespace)
 	}
 	if c.Authorization() == "" {
 		return nil, forge.ErrNoToken
@@ -1557,7 +1557,7 @@ func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Cli
 	return c, nil
 }
 
-// collabClientFactory builds a forge client + repo coordinate for one endpoint.
+// collabClientFactory builds Hanzo Factory client + repo coordinate for one endpoint.
 type collabClientFactory func(ctx context.Context, org string, ep Endpoint, ev Event) (collabClient, collabRepo, error)
 
 func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event) (collabClient, collabRepo, error) {
@@ -1582,7 +1582,7 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 		return newGitHubCollabClient(customBase, tok, collabHTTPClient), repo, nil
 	case provForge:
 		if customBase != "" {
-			return nil, collabRepo{}, fmt.Errorf("sync: a forge endpoint names this deployment's forge, not %s: %w", customBase, errHost)
+			return nil, collabRepo{}, fmt.Errorf("sync: a Factory endpoint names this deployment's forge, not %s: %w", customBase, errHost)
 		}
 		c, err := platformForge(ctx, org, repo)
 		if err != nil {

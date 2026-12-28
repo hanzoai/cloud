@@ -68,7 +68,7 @@ func TestFollowBase(t *testing.T) {
 // The derived base is inside the one namespace a run may write, and passes the
 // same shape check a caller-given base does.
 //
-// Both matter. The namespace is what lets the forge state its ref rule
+// Both matter. The namespace is what lets Hanzo Factory state its ref rule
 // structurally rather than checking it; the shape check is what stops a base
 // reaching `git clone -b <base>` as a FLAG rather than a branch. A session id is
 // not a branch name, so turning one into a branch here — instead of accepting a

@@ -85,7 +85,7 @@ func TestOCIPullRefreshPatchesAllSecretsAndPreservesGHCR(t *testing.T) {
 		t.Fatalf("IAM form mismatch: grant=%q scope=%q resource=%q", gotGrant, gotScope, gotResource)
 	}
 	if forgeUser != "hanzo" || forgePass != iamJWT {
-		t.Fatalf("Forge BasicAuth mismatch: user=%q", forgeUser)
+		t.Fatalf("Hanzo Factory BasicAuth mismatch: user=%q", forgeUser)
 	}
 
 	// Verify every target Secret has the new oci.hanzo.ai JWT AND preserved ghcr.io.
@@ -135,13 +135,13 @@ func TestOCIPullRefreshFailsClosedOnForgeReject(t *testing.T) {
 		t.Fatalf("expected HTTP 401 fail-closed error, got %v", err)
 	}
 
-	// Ensure zero secrets were mutated when Forge rejected pre-flight.
+	// Ensure zero secrets were mutated when Hanzo Factory rejected pre-flight.
 	sec, err := cs.CoreV1().Secrets("hanzo").Get(context.Background(), "ghcr-secret", metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("get hanzo/ghcr-secret: %v", err)
 	}
 	if strings.Contains(string(sec.Data[".dockerconfigjson"]), iamJWT) {
-		t.Fatal("secret was patched despite Forge pre-flight rejection")
+		t.Fatal("secret was patched despite Hanzo Factory pre-flight rejection")
 	}
 }
 

@@ -282,7 +282,7 @@ func TestSuggestionOf(t *testing.T) {
 	}
 }
 
-// A RUN ON A REPOSITORY GITHUB ALONE HOLDS has no forge name to key an
+// A RUN ON A REPOSITORY GITHUB ALONE HOLDS has no Factory name to key an
 // environment by, so it asks for none and runs as it always did.
 func TestStart_AGitHubHomeAsksForNoEnvironment(t *testing.T) {
 	r := newRig()

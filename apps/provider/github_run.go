@@ -1,11 +1,11 @@
 package provider
 
-// github_run.go admits a coding run on a GitHub repository that no forge mirror
+// github_run.go admits a coding run on a GitHub repository that no Factory mirror
 // stands for, and mints the one-repository token the run pushes with.
 //
-// On a mirror the forge's ACL decides who may run, and the grant op beside this
-// one trusts that it did (github_grant.go). A repository the forge does not hold
-// has no forge ACL, so the answer here is GitHub's, asked two ways and in this
+// On a mirror Hanzo Factory's ACL decides who may run, and the grant op beside this
+// one trusts that it did (github_grant.go). A repository Hanzo Factory does not hold
+// has no Factory ACL, so the answer here is GitHub's, asked two ways and in this
 // order:
 //
 //	the person's own access   their connected token reads the repository and

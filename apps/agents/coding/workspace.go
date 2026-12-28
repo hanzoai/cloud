@@ -1,11 +1,11 @@
 package coding
 
-// workspace.go — which namespace on the forge a run works in, and as whom.
+// workspace.go — which namespace on Hanzo Factory a run works in, and as whom.
 //
 // Two kinds, told apart by forge.Workspace.Made and by nothing else:
 //
 //	THE ESTATE'S   hanzo, lux, zoo, adnexus — forge's closed table. Every read and
-//	               write is made AS THE PERSON (Sudo), so the forge's own ACL
+//	               write is made AS THE PERSON (Sudo), so Hanzo Factory's own ACL
 //	               decides what they may reach, exactly as it always has.
 //	MADE           every other org — a private namespace the platform made for it
 //	               on first need (forge.Provision), recorded in the project store.
@@ -26,7 +26,7 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 )
 
-// workspace is org's workspace on the forge, made when create is set and the
+// workspace is org's workspace on Hanzo Factory, made when create is set and the
 // org has none. An org with none, asked without create, is answered with an
 // empty Owner.
 //
@@ -64,7 +64,7 @@ func workspace(ctx context.Context, org string, create bool) (forge.Workspace, e
 	return ws, nil
 }
 
-// acting is the forge as a run in ws acts on it: the person in the estate's
+// acting is Hanzo Factory as a run in ws acts on it: the person in the estate's
 // namespaces, the machine in a made one.
 func acting(c *forge.Client, ws forge.Workspace, actor string) *forge.Client {
 	if ws.Made {

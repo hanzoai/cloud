@@ -20,7 +20,7 @@ import (
 // really pushes into it.
 
 const (
-	// forgeOrg is the only IAM org with a namespace on the forge — forge.Owner is
+	// forgeOrg is the only IAM org with a namespace on Hanzo Factory — forge.Owner is
 	// a closed table — so it is the org every case here acts for.
 	forgeOrg   = "hanzo"
 	forgeOwner = "hanzoai"
@@ -30,7 +30,7 @@ const (
 
 // widgets is the repository every case here syncs: upOwner's `widgets`. It is a
 // PAIR, because a repository name means one repository only within an account,
-// and `widgets.flat()` is the one name it takes on the forge.
+// and `widgets.flat()` is the one name it takes on Hanzo Factory.
 var widgets = repo{account: upOwner, name: repoName}
 
 // imported mounts the app against a fresh upstream and forge, seeds the upstream
@@ -63,7 +63,7 @@ func inbound(t *testing.T, cloneURL string) cloud.GitSyncResult {
 	return res
 }
 
-// diverge gives the forge repository a commit the upstream does not have —
+// diverge gives Hanzo Factory repository a commit the upstream does not have —
 // somebody pushing to the canonical store directly, which is the whole reason
 // the canonical store must not be overwritten. It edits the file the upstream's
 // own commits edit, so the two cannot be joined without a person.
@@ -82,12 +82,12 @@ func divergeFile(t *testing.T, url, name, content string) string {
 		t.Fatal(err)
 	}
 	git(t, dir, "add", "-A")
-	git(t, dir, "commit", "--quiet", "-m", "forge-only")
+	git(t, dir, "commit", "--quiet", "-m", "Factory-only")
 	git(t, dir, "push", "--quiet", "origin", "HEAD:"+mainRef)
 	return git(t, dir, "rev-parse", "HEAD")
 }
 
-// TestImportLandsTheRepository: a first import creates the forge repository
+// TestImportLandsTheRepository: a first import creates Hanzo Factory repository
 // EMPTY — the stand refuses auto_init, because a repository born with a commit
 // is one born in conflict with its upstream — advances every branch and tag onto
 // it, and points HEAD where the upstream points its own. A second import moves
@@ -133,7 +133,7 @@ func TestImportLandsTheRepository(t *testing.T) {
 	}
 }
 
-// TestInboundAdvanceApplies: the upstream moves forward, the forge follows, and
+// TestInboundAdvanceApplies: the upstream moves forward, Hanzo Factory follows, and
 // the advance is announced with the source host so the echo can be suppressed.
 func TestInboundAdvanceApplies(t *testing.T) {
 	_, fg, src, cloneURL := imported(t)
@@ -167,7 +167,7 @@ func TestInboundAdvanceApplies(t *testing.T) {
 	}
 }
 
-// TestInboundConflictIsRecorded: the forge is preserved, and the divergence is
+// TestInboundConflictIsRecorded: Hanzo Factory is preserved, and the divergence is
 // written down — because a refused push leaves no trace on the receiving end,
 // which is exactly what makes it safe and exactly why somebody has to remember.
 func TestInboundConflictIsRecorded(t *testing.T) {
@@ -182,7 +182,7 @@ func TestInboundConflictIsRecorded(t *testing.T) {
 		t.Fatalf("a divergence must be a Conflict, got %+v", res)
 	}
 	if now := tip(t, bare, mainRef); now != forgeTip {
-		t.Fatalf("THE FORGE WAS OVERWRITTEN: main = %q, want %q", now, forgeTip)
+		t.Fatalf("HANZO FACTORY WAS OVERWRITTEN: main = %q, want %q", now, forgeTip)
 	}
 	st, err := storeFor(mounted.Load(), forgeOrg)
 	if err != nil {
@@ -196,7 +196,7 @@ func TestInboundConflictIsRecorded(t *testing.T) {
 		t.Fatalf("conflict not recorded: %+v", states[widgets])
 	}
 
-	// Resolving is the same write: the upstream takes the forge's commit on, and
+	// Resolving is the same write: the upstream takes Hanzo Factory's commit on, and
 	// the next advance is a fast-forward that clears the record.
 	dir := t.TempDir()
 	git(t, "", "clone", "--quiet", fg.URL+"/"+upOwner+"/"+repoName+".git", dir)
@@ -229,7 +229,7 @@ func TestInboundNeverProvisions(t *testing.T) {
 		t.Fatalf("want a no-op for an un-imported repo, got %+v", res)
 	}
 	if _, err := os.Stat(fg.bare(forgeOwner, upOwner+"_ghost")); err == nil {
-		t.Error("the webhook created a repository on the forge")
+		t.Error("the webhook created a repository on Hanzo Factory")
 	}
 }
 
@@ -282,8 +282,8 @@ func TestImportConflictSparesTheOtherBranches(t *testing.T) {
 	}
 }
 
-// TestStatusReadsBothSides: "imported" is a read of the forge, "conflict" and
-// "last synced" are reads of what we recorded — and a name the forge does not
+// TestStatusReadsBothSides: "imported" is a read of Hanzo Factory, "conflict" and
+// "last synced" are reads of what we recorded — and a name Hanzo Factory does not
 // hold comes back zero rather than missing.
 func TestStatusReadsBothSides(t *testing.T) {
 	_, fg, src, cloneURL := imported(t)
@@ -296,7 +296,7 @@ func TestStatusReadsBothSides(t *testing.T) {
 		t.Errorf("%s status = %+v, want imported and clean", repoName, st[repoName])
 	}
 	if st["absent"] != (cloud.GitRepoStatus{}) {
-		t.Errorf("a repo the forge does not hold = %+v, want zero", st["absent"])
+		t.Errorf("a repo Hanzo Factory does not hold = %+v, want zero", st["absent"])
 	}
 
 	diverge(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "somebody's work")
@@ -314,7 +314,7 @@ func TestStatusReadsBothSides(t *testing.T) {
 }
 
 // TestTheForgeCredentialTravelsByHeader: the machine credential from KMS reaches
-// the forge's push endpoint as a Basic header, and the public upstream is
+// Hanzo Factory's push endpoint as a Basic header, and the public upstream is
 // fetched anonymously rather than offered somebody else's token.
 func TestTheForgeCredentialTravelsByHeader(t *testing.T) {
 	up, fg, src, cloneURL := imported(t)
@@ -323,7 +323,7 @@ func TestTheForgeCredentialTravelsByHeader(t *testing.T) {
 		t.Fatalf("want applied, got %+v", res)
 	}
 	if got := fg.auth("git-receive-pack"); got != basic() {
-		t.Errorf("the forge push carried %q, want the machine credential", got)
+		t.Errorf("Hanzo Factory push carried %q, want the machine credential", got)
 	}
 	if got := up.auth("git-upload-pack"); got != "" {
 		t.Errorf("a credential was offered to the upstream: %q", got)
@@ -333,7 +333,7 @@ func TestTheForgeCredentialTravelsByHeader(t *testing.T) {
 // TestADeclaredRemoteCarriesOnlyItsOwnCredential: a sync's upstream and its
 // downstream are URLs the tenant declared, so a call that brings no credential
 // reaches them anonymously — on the import, the inbound advance and the push out
-// — even where this deployment holds a token for their host. The forge, which
+// — even where this deployment holds a token for their host. Hanzo Factory, which
 // the deployment addresses itself, still receives the machine credential.
 func TestADeclaredRemoteCarriesOnlyItsOwnCredential(t *testing.T) {
 	t.Setenv(gitcred.Env("127.0.0.1"), "deployment")
@@ -349,7 +349,7 @@ func TestADeclaredRemoteCarriesOnlyItsOwnCredential(t *testing.T) {
 		t.Fatalf("the inbound advance offered the upstream %q", got)
 	}
 	if got := fg.auth("git-receive-pack"); got != basic() {
-		t.Fatalf("the forge push carried %q, want the machine credential", got)
+		t.Fatalf("Hanzo Factory push carried %q, want the machine credential", got)
 	}
 
 	st, err := storeFor(mounted.Load(), forgeOrg)
@@ -388,7 +388,7 @@ func TestPushOutIsAlsoFastForwardOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The forge moves ahead: the downstream follows.
+	// Hanzo Factory moves ahead: the downstream follows.
 	forgeTip := diverge(t, forgeURL, "canonical work")
 	if err := pushOut(context.Background(), forgeOrg, upOwner, repoName); err != nil {
 		t.Fatalf("push out: %v", err)
@@ -466,7 +466,7 @@ func twoAccounts(t *testing.T) (up *host, fg *stand, base, urlA, urlB string) {
 
 // TestTwoAccountsAreTwoRepositories: a repository name means one repository only
 // within one account, so the same name from two accounts must be two
-// repositories on the forge — separate refs, separate HEAD, separate status.
+// repositories on Hanzo Factory — separate refs, separate HEAD, separate status.
 //
 // Sharing one, each import overwrites the last one's branches and re-points the
 // HEAD they share, and the console draws one row for both.
@@ -474,7 +474,7 @@ func TestTwoAccountsAreTwoRepositories(t *testing.T) {
 	up, fg, base, urlA, _ := twoAccounts(t)
 
 	if _, err := os.Stat(fg.bare(forgeOwner, repoName)); err == nil {
-		t.Fatalf("the forge holds a repository at the bare name %q, so the account is not in the coordinate", repoName)
+		t.Fatalf("Hanzo Factory holds a repository at the bare name %q, so the account is not in the coordinate", repoName)
 	}
 	for _, r := range []repo{widgets, other} {
 		if got := tip(t, fg.bare(r.account, r.name), mainRef); got != base {
@@ -490,10 +490,10 @@ func TestTwoAccountsAreTwoRepositories(t *testing.T) {
 		t.Fatalf("want applied, got %+v", res)
 	}
 	if got := tip(t, fg.bare(upOwner, repoName), mainRef); got != moved {
-		t.Fatalf("A's forge repo = %q, want %q", got, moved)
+		t.Fatalf("A's Factory repo = %q, want %q", got, moved)
 	}
 	if got := tip(t, fg.bare(otherOwner, repoName), mainRef); got != base {
-		t.Fatalf("B's forge repo followed A's push: %q, want %q", got, base)
+		t.Fatalf("B's Factory repo followed A's push: %q, want %q", got, base)
 	}
 
 	// And the console reads them apart: both imported, and the one that synced is
@@ -560,15 +560,15 @@ func TestAnAccountsRefsStayInItsOwnReplica(t *testing.T) {
 
 // ── a namespace that nests ───────────────────────────────────────────────────
 
-// TestNestedNamespacesDoNotCollapse: a GitLab namespace nests, and the forge's
+// TestNestedNamespacesDoNotCollapse: a GitLab namespace nests, and Hanzo Factory's
 // does not. group/sub1/widgets and group/sub2/widgets are two repositories that
-// the flat forge — one owner, one name — cannot spell apart, so both are REFUSED
+// the flat Factory — one owner, one name — cannot spell apart, so both are REFUSED
 // and nothing is written.
 //
 // It drives the provider rather than the importer, because the defect was in
 // deriving the coordinate FROM THE URL, not in checking one handed over: reading
 // only the namespace's top segment called both of them group's `widgets`, so
-// they took one name on the forge and the second import walked into the first's
+// they took one name on Hanzo Factory and the second import walked into the first's
 // refs and its HEAD — the account collision again, one level down.
 //
 // Refusing is the answer this client already gives an account carrying the
@@ -595,7 +595,7 @@ func TestNestedNamespacesDoNotCollapse(t *testing.T) {
 			Manual: true, Provider: provGitLab, Org: forgeOrg,
 		})
 		if err == nil {
-			t.Fatalf("%s was imported; a nested namespace has no forge coordinate to import it to", src)
+			t.Fatalf("%s was imported; a nested namespace has no Factory coordinate to import it to", src)
 		}
 		if changed {
 			t.Error("a refused import reported a change, which stamps 'last synced' on it")
@@ -609,7 +609,7 @@ func TestNestedNamespacesDoNotCollapse(t *testing.T) {
 	// not under either subgroup's own, not under the bare name.
 	for _, name := range []string{"group_" + repoName, repoName, "sub1_" + repoName, "sub2_" + repoName} {
 		if _, err := os.Stat(fg.bare(forgeOwner, name)); err == nil {
-			t.Errorf("the forge holds %q; a refused import writes nothing", name)
+			t.Errorf("Hanzo Factory holds %q; a refused import writes nothing", name)
 		}
 	}
 
@@ -620,10 +620,10 @@ func TestNestedNamespacesDoNotCollapse(t *testing.T) {
 		gitlabSync(up.URL+"/group/gadgets.git", "gadgets"), Event{
 			Manual: true, Provider: provGitLab, Org: forgeOrg,
 		}); err != nil {
-		t.Fatalf("a flat group is a coordinate the forge can hold: %v", err)
+		t.Fatalf("a flat group is a coordinate Hanzo Factory can hold: %v", err)
 	}
 	if got := tip(t, fg.bare("group", "gadgets"), mainRef); got != git(t, flat.dir, "rev-parse", "HEAD") {
-		t.Errorf("group/gadgets landed at %q on the forge", got)
+		t.Errorf("group/gadgets landed at %q on Hanzo Factory", got)
 	}
 }
 
@@ -658,7 +658,7 @@ func TestAnImportThatTookNothingInIsNotASync(t *testing.T) {
 		t.Errorf("the failure does not name the repository: %v", err)
 	}
 	if now := tip(t, bare, mainRef); now != forgeTip {
-		t.Fatalf("THE FORGE WAS OVERWRITTEN: main = %q, want %q", now, forgeTip)
+		t.Fatalf("HANZO FACTORY WAS OVERWRITTEN: main = %q, want %q", now, forgeTip)
 	}
 }
 
@@ -676,12 +676,12 @@ func TestAPushWithNoTargetIsNotASync(t *testing.T) {
 	}
 }
 
-// TestSyncedRepositoriesAreBornAdvanceOnly: the forge is asked to refuse a force
+// TestSyncedRepositoriesAreBornAdvanceOnly: Hanzo Factory is asked to refuse a force
 // push and a deletion on every branch of a repository this client creates.
 //
 // The advance never sends a force and never deletes, but that is one client's
 // discipline — a colleague with a clone, or a future caller, reaches the same
-// repository with neither. The rule is the forge's, so it holds for all of them.
+// repository with neither. The rule is Hanzo Factory's, so it holds for all of them.
 func TestSyncedRepositoriesAreBornAdvanceOnly(t *testing.T) {
 	_, fg, _, _ := imported(t)
 
@@ -702,7 +702,7 @@ func TestSyncedRepositoriesAreBornAdvanceOnly(t *testing.T) {
 
 // TestSyncedRepositoriesKeepActions: a repository this client creates keeps its
 // Actions unit on, so a push the sync lands runs the repository's workflows on
-// the forge.
+// Hanzo Factory.
 func TestSyncedRepositoriesKeepActions(t *testing.T) {
 	_, fg, _, _ := imported(t)
 
@@ -748,7 +748,7 @@ func TestACredentialGoesOnlyToASourceWeMintFor(t *testing.T) {
 }
 
 // TestADeletedRefDoesNotResolveADivergence: an upstream that DELETES a branch it
-// had diverged on has not resolved anything — the forge still holds the split
+// had diverged on has not resolved anything — Hanzo Factory still holds the split
 // history — so the record must survive. Writing "in step" for a ref nobody
 // offered is a green console over an unresolved divergence.
 func TestADeletedRefDoesNotResolveADivergence(t *testing.T) {
@@ -782,7 +782,7 @@ func TestADeletedRefDoesNotResolveADivergence(t *testing.T) {
 // spells it differently reaches the same store and the same namespace.
 //
 // [forge.Owner] folds on its own, so a variant spelling already reached the same
-// forge namespace — while the store name it took was a different SQLite file.
+// Factory namespace — while the store name it took was a different SQLite file.
 // One import, two records, and a console that reads whichever it asked for.
 func TestOneSpellingOfAnOrg(t *testing.T) {
 	up := newHost(t)
@@ -807,14 +807,14 @@ func TestOneSpellingOfAnOrg(t *testing.T) {
 
 // TestMirrorTargetsMustBeAllowed: a declaration is refused unless the host is an
 // approved outbound target over https — so nothing can point a repository's
-// pushes at an internal service, or at the forge itself.
+// pushes at an internal service, or at Hanzo Factory itself.
 func TestMirrorTargetsMustBeAllowed(t *testing.T) {
 	newStand(t, forgeOwner)
 	mountForge(t)
 	ctx := context.Background()
 	for _, bad := range []string{
 		"http://github.com/acme/x.git",       // not https
-		"https://git.hanzo.ai/hanzoai/x.git", // the forge is never a target
+		"https://git.hanzo.ai/hanzoai/x.git", // Hanzo Factory is never a target
 		"https://10.0.0.5/x.git",             // internal
 		"ssh://git@github.com/a/b.git",       // not a git-over-https URL
 	} {
@@ -883,7 +883,7 @@ func TestImportCanonicalEstateRepoDoesNotFlattenOrKillActions(t *testing.T) {
 	// Pre-seed a canonical native repository under hanzo-inc/cloud (Actions on).
 	fg.seed("hanzo-inc", "cloud", "base")
 	src := up.seed("hanzo-inc", "cloud", "base")
-	// Re-base src on the forge's exact base commit so the advance is fast-forward.
+	// Re-base src on Hanzo Factory's exact base commit so the advance is fast-forward.
 	srcDir := t.TempDir()
 	git(t, "", "clone", "--quiet", fg.URL+"/hanzo-inc/cloud.git", srcDir)
 	if err := os.WriteFile(filepath.Join(srcDir, "next"), []byte("two"), 0o644); err != nil {
@@ -913,7 +913,7 @@ func TestImportCanonicalEstateRepoDoesNotFlattenOrKillActions(t *testing.T) {
 }
 
 // TestImportAndInboundPullMirrorCallsMirrorSync proves a canonical pull mirror
-// on the forge is refreshed via POST /v1/repos/{owner}/{repo}/mirror-sync on
+// on Hanzo Factory is refreshed via POST /v1/repos/{owner}/{repo}/mirror-sync on
 // both ImportRepo and InboundSync without attempting git pushes, PATCH edits,
 // or creating a flat duplicate.
 func TestImportAndInboundPullMirrorCallsMirrorSync(t *testing.T) {
@@ -990,13 +990,13 @@ func TestRepoStatusAndNativesReadCanonicalEstateNamespace(t *testing.T) {
 }
 
 // TestAnImportSendsOutWhatTheForgeIsAheadOn is the two-way sync's own case: a
-// merge lands on the forge, and the next reconcile has to carry it to the
+// merge lands on Hanzo Factory, and the next reconcile has to carry it to the
 // upstream it also pushes to.
 //
-// The inbound advance refuses the branch, rightly: the forge already holds the
+// The inbound advance refuses the branch, rightly: Hanzo Factory already holds the
 // upstream's tip and there is nothing to bring. Reading that refusal as a
 // disagreement, and so withholding the branch from the push out, is what left
-// every forge-side merge stranded on the forge.
+// every Factory-side merge stranded on Hanzo Factory.
 func TestAnImportSendsOutWhatTheForgeIsAheadOn(t *testing.T) {
 	up, fg, src, cloneURL := imported(t)
 	upBare := up.bare(upOwner, repoName)
@@ -1011,17 +1011,17 @@ func TestAnImportSendsOutWhatTheForgeIsAheadOn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The merge lands on the forge. The upstream has not moved.
-	forgeTip := diverge(t, forgeURL, "a merge on the forge")
+	// The merge lands on Hanzo Factory. The upstream has not moved.
+	forgeTip := diverge(t, forgeURL, "a merge on Hanzo Factory")
 	req := cloud.GitImportReq{Org: forgeOrg, Project: upOwner, Repo: repoName, CloneURL: cloneURL}
 	if err := (importer{}).ImportRepo(ctx, req); err != nil {
-		t.Fatalf("an import whose only news was the forge being ahead failed: %v", err)
+		t.Fatalf("an import whose only news was Hanzo Factory being ahead failed: %v", err)
 	}
 	if got := tip(t, upBare, mainRef); got != forgeTip {
-		t.Fatalf("the upstream did not receive the forge's merge: main = %q, want %q", got, forgeTip)
+		t.Fatalf("the upstream did not receive Hanzo Factory's merge: main = %q, want %q", got, forgeTip)
 	}
 	if got := tip(t, fg.bare(upOwner, repoName), mainRef); got != forgeTip {
-		t.Fatalf("the forge moved: main = %q, want %q", got, forgeTip)
+		t.Fatalf("Hanzo Factory moved: main = %q, want %q", got, forgeTip)
 	}
 	states, err := st.States(ctx, forgeOrg)
 	if err != nil {
@@ -1035,7 +1035,7 @@ func TestAnImportSendsOutWhatTheForgeIsAheadOn(t *testing.T) {
 	git(t, src.dir, "fetch", "--quiet", "origin", "main")
 	git(t, src.dir, "reset", "--quiet", "--hard", "FETCH_HEAD")
 	upTip := src.commit("the upstream's own work")
-	forgeTip = diverge(t, forgeURL, "more work on the forge")
+	forgeTip = diverge(t, forgeURL, "more work on Hanzo Factory")
 	if err := (importer{}).ImportRepo(ctx, req); err == nil {
 		t.Fatal("an import that moved nothing either way reported success")
 	}
@@ -1043,7 +1043,7 @@ func TestAnImportSendsOutWhatTheForgeIsAheadOn(t *testing.T) {
 		t.Fatalf("THE UPSTREAM WAS OVERWRITTEN: main = %q, want %q", got, upTip)
 	}
 	if got := tip(t, fg.bare(upOwner, repoName), mainRef); got != forgeTip {
-		t.Fatalf("THE FORGE WAS OVERWRITTEN: main = %q, want %q", got, forgeTip)
+		t.Fatalf("HANZO FACTORY WAS OVERWRITTEN: main = %q, want %q", got, forgeTip)
 	}
 	if states, err = st.States(ctx, forgeOrg); err != nil {
 		t.Fatal(err)
@@ -1054,7 +1054,7 @@ func TestAnImportSendsOutWhatTheForgeIsAheadOn(t *testing.T) {
 }
 
 // TestAForgeThatIsAheadWithNowhereToSendStaysReported: with no outbound target
-// declared, nothing can take what the forge is ahead on, so the repository is
+// declared, nothing can take what Hanzo Factory is ahead on, so the repository is
 // not in step and says so — the answer a pull-only sync has always given.
 func TestAForgeThatIsAheadWithNowhereToSendStaysReported(t *testing.T) {
 	up, fg, _, cloneURL := imported(t)
@@ -1062,7 +1062,7 @@ func TestAForgeThatIsAheadWithNowhereToSendStaysReported(t *testing.T) {
 	upTip := tip(t, upBare, mainRef)
 	ctx := context.Background()
 
-	diverge(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "a merge on the forge")
+	diverge(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "a merge on Hanzo Factory")
 	err := (importer{}).ImportRepo(ctx, cloud.GitImportReq{Org: forgeOrg, Project: upOwner, Repo: repoName, CloneURL: cloneURL})
 	if err == nil {
 		t.Fatal("an import that took nothing in and sent nothing out reported success")
@@ -1079,11 +1079,11 @@ func TestAForgeThatIsAheadWithNowhereToSendStaysReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !states[widgets].Conflict {
-		t.Error("the forge is ahead with nowhere to send it, and the repository reads as in step")
+		t.Error("Hanzo Factory is ahead with nowhere to send it, and the repository reads as in step")
 	}
 }
 
-// TestADivergedRefIsNotHiddenBehindAnAheadOne: one branch the forge is ahead on
+// TestADivergedRefIsNotHiddenBehindAnAheadOne: one branch Hanzo Factory is ahead on
 // is delivered, and another really has split. The reconcile took nothing in, and
 // delivering the first branch does not make that a success: a nil here is what
 // stamps "synced, just now" on a repository with a branch in conflict.
@@ -1108,9 +1108,9 @@ func TestADivergedRefIsNotHiddenBehindAnAheadOne(t *testing.T) {
 		t.Fatalf("import of the second branch: %v", err)
 	}
 
-	// main: only the forge moves (ahead). side: both move (diverged).
-	forgeMain := diverge(t, forgeURL, "a merge on the forge")
-	forgeSide := commitOn(t, forgeURL, "side", "the forge's side work")
+	// main: only Hanzo Factory moves (ahead). side: both move (diverged).
+	forgeMain := diverge(t, forgeURL, "a merge on Hanzo Factory")
+	forgeSide := commitOn(t, forgeURL, "side", "Hanzo Factory's side work")
 	upSide := commitOn(t, cloneURL, "side", "the upstream's side work")
 
 	if err := (importer{}).ImportRepo(ctx, req); err == nil {
@@ -1123,7 +1123,7 @@ func TestADivergedRefIsNotHiddenBehindAnAheadOne(t *testing.T) {
 		t.Fatalf("THE UPSTREAM WAS OVERWRITTEN: side = %q, want %q", got, upSide)
 	}
 	if got := tip(t, fg.bare(upOwner, repoName), side); got != forgeSide {
-		t.Fatalf("THE FORGE WAS OVERWRITTEN: side = %q, want %q", got, forgeSide)
+		t.Fatalf("HANZO FACTORY WAS OVERWRITTEN: side = %q, want %q", got, forgeSide)
 	}
 }
 
@@ -1142,7 +1142,7 @@ func commitOn(t *testing.T, url, branch, content string) string {
 	return git(t, dir, "rev-parse", "HEAD")
 }
 
-// TestAPushOnTheForgeSendsOnlyTheRefItNames: the outbound leg a forge push
+// TestAPushOnTheForgeSendsOnlyTheRefItNames: the outbound leg Hanzo Factory push
 // drives costs one ref. A reconcile that lands many refs raises one such push per
 // ref, so each must send its own ref and leave the rest of the repository alone.
 func TestAPushOnTheForgeSendsOnlyTheRefItNames(t *testing.T) {
@@ -1158,8 +1158,8 @@ func TestAPushOnTheForgeSendsOnlyTheRefItNames(t *testing.T) {
 	if err := st.SetMirror(ctx, forgeOrg, widgets, "127.0.0.1", cloneURL); err != nil {
 		t.Fatal(err)
 	}
-	// Two things are new on the forge: a commit on main and a whole new branch.
-	forgeMain := diverge(t, forgeURL, "a merge on the forge")
+	// Two things are new on Hanzo Factory: a commit on main and a whole new branch.
+	forgeMain := diverge(t, forgeURL, "a merge on Hanzo Factory")
 	dir := t.TempDir()
 	git(t, "", "clone", "--quiet", forgeURL, dir)
 	git(t, dir, "push", "--quiet", "origin", "HEAD:refs/heads/topic")
@@ -1175,7 +1175,7 @@ func TestAPushOnTheForgeSendsOnlyTheRefItNames(t *testing.T) {
 	}
 }
 
-// TestInboundJoinsADivergenceItCanJoin: the forge took a commit and the upstream
+// TestInboundJoinsADivergenceItCanJoin: Hanzo Factory took a commit and the upstream
 // took another in a different file. The inbound advance lands a commit holding
 // both, nothing is recorded as a conflict, and the join descends from the
 // upstream so the outbound leg carries it back as a fast-forward.
@@ -1183,7 +1183,7 @@ func TestInboundJoinsADivergenceItCanJoin(t *testing.T) {
 	_, fg, src, cloneURL := imported(t)
 	bare := fg.bare(upOwner, repoName)
 
-	forgeTip := divergeFile(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "forge-only", "somebody's work")
+	forgeTip := divergeFile(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "Factory-only", "somebody's work")
 	upTip := commitFile(t, src, "upstream-only", "upstream's work")
 
 	res := inbound(t, cloneURL)
@@ -1194,7 +1194,7 @@ func TestInboundJoinsADivergenceItCanJoin(t *testing.T) {
 	if now != res.After || now == forgeTip || now == upTip {
 		t.Fatalf("forge main = %q, want a new commit %q", now, res.After)
 	}
-	for name, c := range map[string]string{"the forge's commit": forgeTip, "the upstream's commit": upTip} {
+	for name, c := range map[string]string{"Hanzo Factory's commit": forgeTip, "the upstream's commit": upTip} {
 		if !ancestor(t, bare, c, now) {
 			t.Errorf("%s is not in the join's history", name)
 		}
@@ -1231,7 +1231,7 @@ func TestImportJoinsADivergenceItCanJoin(t *testing.T) {
 	_, fg, src, cloneURL := imported(t)
 	bare := fg.bare(upOwner, repoName)
 
-	forgeTip := divergeFile(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "forge-only", "somebody's work")
+	forgeTip := divergeFile(t, fg.URL+"/"+upOwner+"/"+repoName+".git", "Factory-only", "somebody's work")
 	upTip := commitFile(t, src, "upstream-only", "upstream's work")
 
 	if err := (importer{}).ImportRepo(context.Background(), cloud.GitImportReq{
@@ -1240,7 +1240,7 @@ func TestImportJoinsADivergenceItCanJoin(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 	now := tip(t, bare, mainRef)
-	for name, c := range map[string]string{"the forge's commit": forgeTip, "the upstream's commit": upTip} {
+	for name, c := range map[string]string{"Hanzo Factory's commit": forgeTip, "the upstream's commit": upTip} {
 		if !ancestor(t, bare, c, now) {
 			t.Errorf("%s is not in the join's history", name)
 		}

@@ -129,7 +129,7 @@ func TestBillingOrg(t *testing.T) {
 		},
 		{
 			// No validated principal (X-User-Id is minted ONLY from a verified
-			// credential). An off-gateway forge must bill nothing at all.
+			// credential). An off-gateway Factory must bill nothing at all.
 			name: "unvalidated request bills nothing even with both org headers",
 			headers: map[string]string{
 				"X-Org-Id":     "victim",

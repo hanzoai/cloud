@@ -571,7 +571,7 @@ func TestVector8_ForgedOrgNoPrincipalDenied(t *testing.T) {
 
 		req := httptest.NewRequest("GET", "/v1/kms/secrets", nil)
 		req.Header.Set("X-Org-Id", "victim") // forged; EQUALS the route :org
-		// deliberately NO X-User-Id / X-User-IsAdmin — the anonymous-forge signature.
+		// deliberately NO X-User-Id / X-User-IsAdmin — the anonymous-Factory signature.
 		resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatalf("forged request: %v", err)

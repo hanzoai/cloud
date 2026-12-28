@@ -15,7 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// holdAudience stands in for a forge reached at factory.hanzo.ai that named aud
+// holdAudience stands in for Hanzo Factory reached at factory.hanzo.ai that named aud
 // at discovery: bindForge answers from it without asking.
 func holdAudience(t *testing.T, aud string) {
 	t.Helper()
@@ -109,7 +109,7 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 // EACH ORG'S BUILD READS AS THAT ORG. An estate build runs as its own org's
 // single workload identity (`<org>-pusher`), which IAM maps to that org alone
 // and narrows to read-only buildScope at token mint, so a lux build's token is
-// lux's and reads only what the forge seats lux in.
+// lux's and reads only what Hanzo Factory seats lux in.
 func TestAnEstateBuildReadsAsItsOwnOrg(t *testing.T) {
 	holdAudience(t, "https://factory.hanzo.ai")
 	k := fakeK8s()
@@ -121,9 +121,9 @@ func TestAnEstateBuildReadsAsItsOwnOrg(t *testing.T) {
 	}
 }
 
-// The build door's token is read-only, whatever the deployment's own forge client
+// The build door's token is read-only, whatever the deployment's own Factory client
 // holds: it runs inside a tenant's solve, so it clones and reads packages and never
-// carries an admin scope (write:admin makes an application token a forge site
+// carries an admin scope (write:admin makes an application token a Factory site
 // administrator, with Sudo).
 func TestTheBuildDoorScopeIsReadOnlyAndNeverAdmin(t *testing.T) {
 	if buildScope != "read:repository read:package" {
@@ -136,9 +136,9 @@ func TestTheBuildDoorScopeIsReadOnlyAndNeverAdmin(t *testing.T) {
 	}
 }
 
-// THE BUILD TOKEN IS MINTED FOR THE FORGE'S OWN ORIGIN. The door dials one
-// address and the forge names that same origin as its audience, so the rendered
-// mint carries the forge's own answer.
+// THE BUILD TOKEN IS MINTED FOR HANZO FACTORY'S OWN ORIGIN. The door dials one
+// address and Hanzo Factory names that same origin as its audience, so the rendered
+// mint carries Hanzo Factory's own answer.
 func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
 	srv := forgetest.Serve(t, http.NotFoundHandler())
 	t.Setenv("CLOUD_IAM_ISSUER", srv.URL)
@@ -150,7 +150,7 @@ func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, f := held(); f.Audience != srv.URL || !f.Advertised {
-		t.Fatalf("held %+v, want the forge's own origin %s as it advertised", f, srv.URL)
+		t.Fatalf("held %+v, want Hanzo Factory's own origin %s as it advertised", f, srv.URL)
 	}
 	job := fakeK8s().buildJobSpec(estate, "test", "bld_aud", "hanzo", "git", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, []solveSecret{forgeRead})
 	init := podSpec(job.Object)["initContainers"].([]any)[0].(map[string]any)
@@ -160,14 +160,14 @@ func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
 	}
 }
 
-// An estate build carries the identity only when its solve is handed a forge
+// An estate build carries the identity only when its solve is handed a Factory
 // credential; the index build, which executes nothing, mints no token.
 func TestOnlyABuildHandedTheForgeCarriesTheIdentity(t *testing.T) {
 	holdAudience(t, "https://git.hanzo.ai")
 	job := fakeK8s().buildJobSpec(estate, "idx", "bld_idx", "hanzo", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, "", nil)
 	raw, _ := json.Marshal(job.Object)
 	if strings.Contains(string(raw), "factory-identity") || strings.Contains(string(raw), "factory-assertion") {
-		t.Fatal("a build handed no forge credential carries the build identity")
+		t.Fatal("a build handed no Factory credential carries the build identity")
 	}
 }
 
@@ -254,7 +254,7 @@ func TestTheMintIsThisProcessesOwnImage(t *testing.T) {
 	}
 }
 
-// standDiscovery is a forge whose identity authority answers status (200 with
+// standDiscovery is a Factory whose identity authority answers status (200 with
 // the document, anything else bare), counting asks; hold, when set, keeps each
 // ask open until it is closed.
 func standDiscovery(t *testing.T, status int, hold chan struct{}) *atomic.Int32 {
@@ -281,8 +281,8 @@ func standDiscovery(t *testing.T, status int, hold chan struct{}) *atomic.Int32 
 	return &asks
 }
 
-// THE FORGE IS ASKED ONCE AT A TIME. Launches that arrive while it is asked wait
-// for that one answer; none dials the forge itself, and none holds the others
+// HANZO FACTORY IS ASKED ONCE AT A TIME. Launches that arrive while it is asked wait
+// for that one answer; none dials Hanzo Factory itself, and none holds the others
 // behind its own dial.
 func TestTheForgeIsAskedOnceAtATime(t *testing.T) {
 	hold := make(chan struct{})
@@ -303,10 +303,10 @@ func TestTheForgeIsAskedOnceAtATime(t *testing.T) {
 		}
 	}
 	if n := asks.Load(); n != 1 {
-		t.Fatalf("the forge was asked %d times for one answer", n)
+		t.Fatalf("Hanzo Factory was asked %d times for one answer", n)
 	}
 	if _, f := held(); f.Audience == "" || f.Advertised {
-		t.Fatalf("held %+v, want the dialed origin of a forge that names no audience", f)
+		t.Fatalf("held %+v, want the dialed origin of Hanzo Factory that names no audience", f)
 	}
 }
 
@@ -318,11 +318,11 @@ func TestAFailedAskWaitsBeforeTheNext(t *testing.T) {
 	k := fakeK8s()
 	for range 3 {
 		if err := k.bindForge(t.Context()); err == nil {
-			t.Fatal("bound a build to a forge that did not answer")
+			t.Fatal("bound a build to Hanzo Factory that did not answer")
 		}
 	}
 	if n := asks.Load(); n != 1 {
-		t.Fatalf("the forge was asked %d times inside one wait", n)
+		t.Fatalf("Hanzo Factory was asked %d times inside one wait", n)
 	}
 	door.Lock()
 	first := door.wait
@@ -339,7 +339,7 @@ func TestAFailedAskWaitsBeforeTheNext(t *testing.T) {
 	}
 }
 
-// A HELD ANSWER SERVES ONE MORE INTERVAL AT MOST. While the forge cannot be asked,
+// A HELD ANSWER SERVES ONE MORE INTERVAL AT MOST. While Hanzo Factory cannot be asked,
 // the answer it last gave is used until it is two intervals old, and then the
 // build is refused rather than bound to an answer nobody can confirm.
 func TestAHeldAnswerServesOneMoreIntervalAtMost(t *testing.T) {
@@ -353,13 +353,13 @@ func TestAHeldAnswerServesOneMoreIntervalAtMost(t *testing.T) {
 		t.Fatalf("an answer inside its extra interval was refused: %v", err)
 	}
 	if asks.Load() != 1 {
-		t.Fatal("an expired answer was used without asking the forge again")
+		t.Fatal("an expired answer was used without asking Hanzo Factory again")
 	}
 	door.Lock()
 	door.at, door.retry = time.Now().Add(-audienceTTL*5/2), time.Time{}
 	door.Unlock()
 	if err := k.bindForge(t.Context()); err == nil {
-		t.Fatal("an answer two intervals old bound a build while the forge was down")
+		t.Fatal("an answer two intervals old bound a build while Hanzo Factory was down")
 	}
 }
 
@@ -568,7 +568,7 @@ func TestCustomerOCIPushKeepsCredentialsOutOfSolveAndUsesNativeIAM(t *testing.T)
 }
 
 // Launching an oci.hanzo.ai build (estate, customer, or index) fails closed
-// before creating any Job when the forge audience cannot be bound.
+// before creating any Job when Hanzo Factory audience cannot be bound.
 func TestOCIPushRefusesLaunchWhenForgeIsUnbound(t *testing.T) {
 	forgetAudience(t)
 	was := forgeHost

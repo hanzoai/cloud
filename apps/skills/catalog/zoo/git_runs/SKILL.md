@@ -25,8 +25,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | `id` | path | yes | string | ID is the run to read, from the :id path segment. |
 | `job` | query | no | string | Job is one job of the run, by its id or its name. Empty reads every job that failed. |
 | `limit` | query | no | integer | Limit caps the answer; 0 means the default of 50, and 200 is the ceiling. |
-| `ref` | query | no | string | Ref keeps one branch, tag or commit. On the forge it is resolved to its commit and every run on that commit is answered with its jobs, and State says whether the ref is green; here it keeps the runs of that branch. |
-| `repo` | query | no | string | Repo restricts the listing to one repository. owner/name, such as hanzo-inc/cloud, is a repository on the forge, and its runs are the forge's; a bare name is one this app holds. Empty lists the whole org's runs here. |
+| `ref` | query | no | string | Ref keeps one branch, tag or commit. On Zoo Factory it is resolved to its commit and every run on that commit is answered with its jobs, and State says whether the ref is green; here it keeps the runs of that branch. |
+| `repo` | query | no | string | Repo restricts the listing to one repository. owner/name, such as hanzo-inc/cloud, is a repository on Zoo Factory, and its runs are Zoo Factory's; a bare name is one this app holds. Empty lists the whole org's runs here. |
 
 ## Response
 

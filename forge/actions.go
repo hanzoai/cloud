@@ -1,7 +1,7 @@
 package forge
 
-// actions.go reads what the forge RAN: a repository's Actions runs, the jobs and
-// steps of each, and a job's log. The forge schedules every run and holds every
+// actions.go reads what Hanzo Factory RAN: a repository's Actions runs, the jobs and
+// steps of each, and a job's log. Hanzo Factory schedules every run and holds every
 // result, so this is a read of the one record, never a copy of it.
 
 import (
@@ -20,13 +20,13 @@ import (
 
 // Run is one Actions workflow run.
 type Run struct {
-	// ID is the run's id on the forge, the {run} of its API address.
+	// ID is the run's id on Hanzo Factory, the {run} of its API address.
 	ID int64
 	// Number is the run's number within its repository, as the web UI shows it.
 	Number int
 	// Attempt counts re-runs of the same run, starting at 1.
 	Attempt int
-	// Workflow is the workflow file that ran, without the ref the forge appends
+	// Workflow is the workflow file that ran, without the ref Hanzo Factory appends
 	// to it ("cicd.yml", not "cicd.yml@refs/heads/main").
 	Workflow string
 	// Title is the run's display title, usually the commit's subject.
@@ -37,15 +37,15 @@ type Run struct {
 	Ref string
 	// SHA is the commit the run checked out.
 	SHA string
-	// Status is whether the run is over, in the forge's words: queued, waiting,
+	// Status is whether the run is over, in Hanzo Factory's words: queued, waiting,
 	// in_progress or completed.
 	Status string
 	// Conclusion is how it ended — success, failure, cancelled, skipped — and is
 	// empty until Status is completed.
 	Conclusion string
-	// URL is the run's page on the forge.
+	// URL is the run's page on Hanzo Factory.
 	URL string
-	// Actor is the forge login that started the run, or the pusher of its commit.
+	// Actor is Hanzo Factory login that started the run, or the pusher of its commit.
 	Actor string
 	// Pull is the number of the pull request a run of a pull request event was
 	// started for, and 0 for any other run.
@@ -54,7 +54,7 @@ type Run struct {
 	// cancelled the queued jobs of this attempt, and 0 when none did. Such a
 	// run's own conclusion reads cancelled; [Speaks] says which of its jobs count.
 	SupersededBy int64
-	// StartedAt and EndedAt are zero while unknown; the forge reports an unset
+	// StartedAt and EndedAt are zero while unknown; Hanzo Factory reports an unset
 	// time as the Unix epoch, which is read as unset.
 	StartedAt time.Time
 	EndedAt   time.Time
@@ -68,7 +68,7 @@ type Step struct {
 	Conclusion string
 }
 
-// runsWire and jobsWire are the forge's answers, decoded field by field. Times
+// runsWire and jobsWire are Hanzo Factory's answers, decoded field by field. Times
 // stay strings until parsed, so one malformed timestamp cannot fail the read.
 type runsWire struct {
 	Total int64     `json:"total_count"`
@@ -98,10 +98,10 @@ type runWire struct {
 	SupersededBy int64 `json:"superseded_by"`
 }
 
-// run reads the forge's answer: the workflow without the ref the forge appends
+// run reads Hanzo Factory's answer: the workflow without the ref Hanzo Factory appends
 // to its path, the times as [when] reads them, and the pull request a pull
 // request event's run names (a push's run lists the open pull requests of its
-// branch, which did not start it). A forge that writes no superseded_by
+// branch, which did not start it). Hanzo Factory that writes no superseded_by
 // supersedes nothing.
 func (r runWire) run() Run {
 	workflow, _, _ := strings.Cut(r.Path, "@")
@@ -147,7 +147,7 @@ type jobsWire struct {
 type RunQuery struct {
 	// SHA keeps the runs on one commit and lists EVERY one of them, across the
 	// forge's pages. It must be a full commit name, which [Client.Resolve]
-	// produces: the forge matches head_sha exactly, so a short sha or a branch
+	// produces: Hanzo Factory matches head_sha exactly, so a short sha or a branch
 	// name would answer an empty list that reads as "nothing ran" rather than as
 	// "asked the wrong question". It is refused instead.
 	SHA string
@@ -160,7 +160,7 @@ type RunQuery struct {
 }
 
 // defaultRuns and maxRuns bound a listing of a repository's runs that names no
-// commit: the newest are what such a listing is for, and the forge computes each
+// commit: the newest are what such a listing is for, and Hanzo Factory computes each
 // run it returns.
 const (
 	defaultRuns = 20
@@ -198,7 +198,7 @@ func (c *Client) Runs(ctx context.Context, owner, repo string, q RunQuery) ([]Ru
 		}
 		want = min(want, maxRuns)
 	}
-	// One page size for the whole walk: the forge pages by offset, so a size that
+	// One page size for the whole walk: Hanzo Factory pages by offset, so a size that
 	// changed between pages would skip or repeat runs.
 	size := strconv.Itoa(min(page, want))
 	var out []Run
@@ -244,7 +244,7 @@ func (c *Client) Run(ctx context.Context, owner, repo string, id int64) (Run, er
 }
 
 // Cancel stops a run of owner/repo that has not finished, as the actor. A run
-// the forge will not stop as it stands (finished already) is [ErrInvalid].
+// Hanzo Factory will not stop as it stands (finished already) is [ErrInvalid].
 func (c *Client) Cancel(ctx context.Context, owner, repo string, id int64) error {
 	return c.act(ctx, owner, repo, id, "cancel")
 }
@@ -255,7 +255,7 @@ func (c *Client) Rerun(ctx context.Context, owner, repo string, id int64) error 
 	return c.act(ctx, owner, repo, id, "rerun")
 }
 
-// act posts one verb of a run. The forge answers the run's new state, which
+// act posts one verb of a run. Hanzo Factory answers the run's new state, which
 // the caller reads with [Client.Run] when it wants it.
 func (c *Client) act(ctx context.Context, owner, repo string, id int64, verb string) error {
 	if err := validSegment(owner); err != nil {
@@ -273,7 +273,7 @@ func (c *Client) act(ctx context.Context, owner, repo string, id int64, verb str
 	})
 }
 
-// Jobs lists the jobs of one run in the order the forge created them, each with
+// Jobs lists the jobs of one run in the order Hanzo Factory created them, each with
 // its steps.
 func (c *Client) Jobs(ctx context.Context, owner, repo string, run int64) ([]Job, error) {
 	if err := validSegment(owner); err != nil {
@@ -378,7 +378,7 @@ func (c *Client) Artifacts(ctx context.Context, owner, repo string, run int64) (
 	return nil, fmt.Errorf("forge: run %d of %s/%s has more than %d artifacts", run, owner, repo, maxPages*page)
 }
 
-// when reads one of the forge's timestamps. Empty, malformed and the epoch the
+// when reads one of Hanzo Factory's timestamps. Empty, malformed and the epoch the
 // forge writes for "not yet" are all the zero time.
 func when(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
@@ -402,7 +402,7 @@ var severity = map[string]int{None: 0, Passed: 1, Queued: 2, Running: 3, Failed:
 
 // Counted are the runs a commit is judged by, as indices into runs: the latest
 // attempt of each workflow, per ref, per event that started it and per pull
-// request. The one the forge numbered last stands, a later attempt of the same
+// request. The one Hanzo Factory numbered last stands, a later attempt of the same
 // run beating an earlier one. A tag and the branch it was cut from are different
 // refs, a push and a pull request are different events, and two pull requests
 // of one commit are different pull requests, so each is judged on its own and a
@@ -421,7 +421,7 @@ func Counted(runs []Run) []int {
 
 // counted is [Counted], and whether it left out a superseded run numbered after
 // its key's latest run not superseded that may have run a job: one whose jobs no
-// caller reads, so a job of it may have failed unseen. A first attempt the forge
+// caller reads, so a job of it may have failed unseen. A first attempt Hanzo Factory
 // never started had no job a runner took; a later attempt may carry jobs that
 // ran in an earlier one.
 func counted(runs []Run) (out []int, unread bool) {
@@ -514,7 +514,7 @@ func Verdict(runs []Run, jobs [][]Job) string {
 }
 
 // Speaks is whether job j of run r says anything about the commit. Every job of
-// a run not superseded does. The forge marks a run superseded only when it
+// a run not superseded does. Hanzo Factory marks a run superseded only when it
 // cancelled a job of it that no runner had taken, so a superseded run never
 // proves the commit green: only a job of it that a runner ran (it has steps)
 // and that did not pass speaks, failed or still running. A reusable workflow's
@@ -525,7 +525,7 @@ func Speaks(r Run, j Job) bool {
 
 // stateOf reads one run's or one job's status and conclusion as a state.
 //
-// The words are the forge's (ToActionsStatus in hanzoai/git): status is queued
+// The words are Hanzo Factory's (ToActionsStatus in hanzoai/git): status is queued
 // (waiting for a runner), waiting (blocked on a dependency or an approval),
 // in_progress or completed, and conclusion, set only once completed, is success,
 // failure, cancelled or skipped. Green has to be proven, so a conclusion that is
@@ -556,7 +556,7 @@ const (
 	maxLogRead     = 32 << 20
 )
 
-// Log is one job's output, as the forge recorded it.
+// Log is one job's output, as Hanzo Factory recorded it.
 type Log struct {
 	// Text is the last [maxLog] bytes of the log, whole lines only, a line
 	// longer than [maxLine] cut there.
@@ -575,7 +575,7 @@ type Log struct {
 
 // Log reads the log of one job of owner/repo.
 //
-// The forge writes each line behind the time it was written; Text keeps that,
+// Hanzo Factory writes each line behind the time it was written; Text keeps that,
 // and Failing drops it, because a failing line is quoted to say what failed and
 // not when.
 func (c *Client) Log(ctx context.Context, owner, repo string, job int64) (Log, error) {
@@ -656,7 +656,7 @@ func readLine(br *bufio.Reader) (line string, n int, err error) {
 	return line, n, err
 }
 
-// stamp is the time the forge writes in front of every log line.
+// stamp is the time Hanzo Factory writes in front of every log line.
 var stamp = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\s?`)
 
 // diagnostic is a report about one line of a Go file: a compiler's or vet's,

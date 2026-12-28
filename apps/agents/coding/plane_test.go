@@ -34,9 +34,9 @@ import (
 // collaborators are all elsewhere still opens its session, verifies the pushed
 // ref and files its PR.
 //
-// GIT IS NO LONGER ONE OF THOSE PEERS. The forge is an external host, so the
+// GIT IS NO LONGER ONE OF THOSE PEERS. Hanzo Factory is an external host, so the
 // facts a run needs from it are read over HTTPS from whichever process the run
-// is in, and the stub below is a forge rather than a plane app. The credential
+// is in, and the stub below is a Factory rather than a plane app. The credential
 // still crosses a socket — it is read from KMS, which IS a peer — so the whole
 // path from "this deployment's secret" to "this run's answer" is exercised.
 
@@ -50,7 +50,7 @@ type peers struct {
 	found    bool
 	gated    []string
 	proposed string
-	// asked records every path the forge stub was called on, so a test can assert
+	// asked records every path Hanzo Factory stub was called on, so a test can assert
 	// which questions actually reached it and as whom.
 	asked []string
 	sudo  []string
@@ -140,7 +140,7 @@ func servePeers(t *testing.T, p *peers) {
 			return &client.CodingAck{OK: true}, nil
 		}, zip.WithOperationID(client.AgentsTargetGate))
 
-	// KMS holds no forge credential: the forge is reached as the deployment's IAM
+	// KMS holds no Factory credential: Hanzo Factory is reached as the deployment's IAM
 	// identity (forgetest). It is still a real peer on a real socket, for the host
 	// key pin the client reads beside the credential, which it does not hold.
 	kmsApp := zip.New(zip.Config{AppName: "kms", DisableStartupMessage: true})
@@ -229,9 +229,9 @@ func TestRun_OverThePlane_CompletesAcrossProcesses(t *testing.T) {
 		t.Fatalf("the address did not come back with the run: %q", res.PR.URL)
 	}
 	if res.CommitSha != "verifiedsha" {
-		t.Fatalf("the tip must come from the forge, got %q", res.CommitSha)
+		t.Fatalf("the tip must come from Hanzo Factory, got %q", res.CommitSha)
 	}
-	// THE INTEGRITY GATE ASKED THE FORGE, and asked about THIS org's repository.
+	// THE INTEGRITY GATE ASKED HANZO FACTORY, and asked about THIS org's repository.
 	var verified bool
 	for _, a := range p.asked {
 		if strings.HasPrefix(a, "GET /v1/repos/hanzoai/api/branches/agent/") {
@@ -239,7 +239,7 @@ func TestRun_OverThePlane_CompletesAcrossProcesses(t *testing.T) {
 		}
 	}
 	if !verified {
-		t.Fatalf("the forge was never asked whether the branch landed: %v", p.asked)
+		t.Fatalf("Hanzo Factory was never asked whether the branch landed: %v", p.asked)
 	}
 	// ISOLATION: the sandbox is pointed only at THIS org's namespace.
 	if !strings.Contains(run.gotReq.Remote, "hanzoai/api.git") {

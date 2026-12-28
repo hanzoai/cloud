@@ -116,7 +116,7 @@ func DeliverRoutedRunActivity(ctx context.Context, in agents.RoutedRun) (agents.
 	if in.Made {
 		grant, done, err := routedGranter(ctx, in)
 		if err != nil {
-			res := agents.RoutedResult{Error: "the forge would not give this run access to its repository: " + err.Error()}
+			res := agents.RoutedResult{Error: "Hanzo Factory would not give this run access to its repository: " + err.Error()}
 			finalizeRouted(ctx, in, res)
 			return res, nil
 		}
@@ -195,7 +195,7 @@ func (d Dispatcher) grantRouted(ctx context.Context, in agents.RoutedRun) (*agen
 	return &agents.RoutedGrant{Remote: g.Remote, Key: g.Key, Known: g.Known}, func() {
 		held()
 		if err := withdraw(context.WithoutCancel(ctx), in.Org, g); err != nil {
-			d.logf("coding: a routed run's forge key was not withdrawn", "org", in.Org, "session", in.SessionID, "err", err)
+			d.logf("coding: a routed run's Factory key was not withdrawn", "org", in.Org, "session", in.SessionID, "err", err)
 		}
 	}, nil
 }

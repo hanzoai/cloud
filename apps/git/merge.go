@@ -97,7 +97,7 @@ func fastForward(o ops, ctx context.Context, t tenant, repo string, p Pull) (str
 	if !ff {
 		return "", zip.ErrConflict(fmt.Sprintf(
 			"%s has commits %s does not contain, so merging them needs a three-way merge; "+
-				"this forge fast-forwards only and nothing was written. Rebase %s onto %s and merge again.",
+				"Hanzo Factory fast-forwards only and nothing was written. Rebase %s onto %s and merge again.",
 			p.Base, p.Head, p.Head, p.Base))
 	}
 

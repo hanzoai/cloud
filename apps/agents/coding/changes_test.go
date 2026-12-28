@@ -1,7 +1,7 @@
 package coding
 
 // changes_test.go pins what a run's change names: where its pull request is when
-// the forge does not hold it, and the path of every file whatever the checkout's
+// Hanzo Factory does not hold it, and the path of every file whatever the checkout's
 // git is configured to print.
 
 import (
@@ -16,7 +16,7 @@ import (
 	"hanzo.ai/cloud/client"
 )
 
-// A PULL REQUEST THE FORGE DOES NOT HOLD IS STILL THE RUN'S: its session names it,
+// A PULL REQUEST HANZO FACTORY DOES NOT HOLD IS STILL THE RUN'S: its session names it,
 // and the change answers where it is and its number.
 func TestChanges_NameThePullRequestTheSessionRecorded(t *testing.T) {
 	_, sessions := servesBox(t)

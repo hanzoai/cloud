@@ -36,8 +36,8 @@
       "url": "/.well-known/agent-skills/ci_ledger/SKILL.md"
     },
     {
-      "description": "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest..",
-      "digest": "sha256:576d63a91ec560dd4b05e85079cc3e090e0b461820f7af316d292d7d7dfc640d",
+      "description": "Read ci provenance: Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-<hex> on Zoo Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest..",
+      "digest": "sha256:c1b99ae48dce035efa4e5964458300078b682ab84bdde7dcea6da2326471aa31",
       "name": "ci_provenance",
       "service": "ci",
       "type": "skill-md",
@@ -52,16 +52,16 @@
       "url": "/.well-known/agent-skills/ci_releases/SKILL.md"
     },
     {
-      "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge..",
-      "digest": "sha256:e7910a70695f3d2424c68a25081338517ca2475d2726bcdc738638bb1247fbee",
+      "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Zoo Factory..",
+      "digest": "sha256:d4ed1a6850befc09568ab57abb99e57a79c01abd796fab7d466a53f28aab5452",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/ci_runners/SKILL.md"
     },
     {
-      "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Forge run artifacts plus comm",
-      "digest": "sha256:c4c65b5203747326458bf48f39044b002d9c81b3bc873ee1c89505f86cceaa4d",
+      "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co",
+      "digest": "sha256:68118bd869de12938191375189539c0fc21ab121e10335325c5e96f962395461",
       "name": "ci_runs",
       "service": "ci",
       "type": "skill-md",

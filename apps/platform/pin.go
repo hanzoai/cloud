@@ -405,7 +405,7 @@ func imagePullable(ctx context.Context, repository, tag string) error {
 // never as URL userinfo: /proc/<pid>/cmdline is world-readable inside the container,
 // and a URL credential is echoed back by git in its own error messages. The empty
 // credential.helper stops git from consulting any helper, and followRedirects=false
-// stops the header from riding a redirect to a host that is not the forge.
+// stops the header from riding a redirect to a host that is not Hanzo Factory.
 func pinGitEnv(u universe) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),

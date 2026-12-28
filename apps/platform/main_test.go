@@ -13,7 +13,7 @@ import (
 var mintImage = "ghcr.io/hanzoai/cloud@sha256:" + strings.Repeat("a", 64)
 
 // TestMain runs the package as the deployment every estate build launches in: its
-// own image named and the forge's audience held. A test of an unbound door says so
+// own image named and Hanzo Factory's audience held. A test of an unbound door says so
 // (forgetAudience).
 func TestMain(m *testing.M) {
 	door.image = mintImage

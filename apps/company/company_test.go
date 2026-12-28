@@ -379,7 +379,7 @@ func TestFounderKYCForgeIsClosed(t *testing.T) {
 		// the founder is NOT verified.
 		do(t, app, http.MethodPost, "/v1/company/kyc/refresh", org, nil)
 
-		// The gate is STILL closed after every forge attempt.
+		// The gate is STILL closed after every Factory attempt.
 		if code, _ := do(t, app, http.MethodPost, "/v1/company/advance", org, map[string]any{"to": "payment"}); code != http.StatusUnprocessableEntity {
 			t.Fatalf("post-forge advance to payment want 422 (gate stays closed), got %d", code)
 		}

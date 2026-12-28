@@ -56,7 +56,7 @@ Kubernetes object: an ordinary Pod spec still states no `env` key at all, which
 is what `TestAnOrdinarySandboxIsHandedNothing` has always asserted and still
 does. `hanzo` is handed the token on STDIN — never argv, which `ps` and /proc
 publish to every process in the pod — and keeps its own store. `git` is pointed
-at that store through a credential helper SCOPED TO THE FORGE HOST, so there is
+at that store through a credential helper SCOPED TO HANZO FACTORY HOST, so there is
 one credential in the pod and it is offered nowhere else.
 
 **An identity outage is not a sandbox outage.** The exchange reaches IAM and the
@@ -77,9 +77,9 @@ not a relayable bearer, so those leases start with no session rather than with a
 key in a shell.
 
 **The far end.** `git.hanzo.ai` accepts the same token as a git credential
-(hanzoai/forge `services/auth/iam.go`), verified against this deployment's own OIDC
+(hanzoai/git `services/auth/iam.go`), verified against this deployment's own OIDC
 login source and resolved to an account only through the link that sign-in
-already wrote — so a subject that never signed in to the forge resolves to
+already wrote — so a subject that never signed in to Hanzo Factory resolves to
 nobody, and nothing is created from a credential. Its scope there is
 `write:repository`: a credential that exists so a checkout works administers
 nothing.

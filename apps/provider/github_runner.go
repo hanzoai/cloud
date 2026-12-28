@@ -22,7 +22,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// A queued job on GitHub becomes a runner the same way a forge job does. The
+// A queued job on GitHub becomes a runner the same way Hanzo Factory job does. The
 // App is told through its webhook, this mints a just-in-time configuration for
 // exactly that job — a runner that registers with it takes one job and is gone
 // server-side when it exits — and platform launches it.
@@ -147,7 +147,7 @@ func jobStatus(ctx context.Context, token, owner, repo string, id int64) (string
 
 // ours reports whether a queued GitHub job asked for this fleet.
 //
-// GITHUB HAS RUNNERS OF ITS OWN AND THE FORGE DOES NOT. Every forge job is
+// GITHUB HAS RUNNERS OF ITS OWN AND HANZO FACTORY DOES NOT. Every Factory job is
 // ours by construction; a GitHub job naming ubuntu-latest is answered by
 // GitHub, and minting for it would put a pod on the cluster that nothing ever
 // claims. So a runner is minted only for a job that named the fleet: the
@@ -160,7 +160,7 @@ func jobStatus(ctx context.Context, token, owner, repo string, id int64) (string
 // among them, and nothing else answers those now.
 //
 // Only Linux is served here, because this mints a Kubernetes pod. macOS and
-// Windows are real hosts registered with the forge, not pods, so a job asking
+// Windows are real hosts registered with Hanzo Factory, not pods, so a job asking
 // for them is not something this path can answer — and it is refused before
 // self-hosted is read, because self-hosted does not say Linux: GitHub's own
 // spelling of a self-hosted Mac is [self-hosted, macOS, ARM64]. Which labels

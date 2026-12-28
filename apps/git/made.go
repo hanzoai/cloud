@@ -1,15 +1,15 @@
 package git
 
-// made.go — a repository in the org's own code workspace on the forge.
+// made.go — a repository in the org's own code workspace on Hanzo Factory.
 //
-// An org the estate's table does not name keeps its code on the forge, in a
+// An org the estate's table does not name keeps its code on Hanzo Factory, in a
 // namespace the platform made for it and recorded under the org (forge
 // workspace.go). This app's store holds none of it, so the browse reads answer
-// it from the forge as the MACHINE — and only there: the namespace is the one
+// it from Hanzo Factory as the MACHINE — and only there: the namespace is the one
 // the org's own record names, read for the caller's validated org, and nothing a
 // request sends picks another. A repository this app holds answers first, at a
 // ref it holds: the copy a project's visibility makes here for every project is
-// empty (community.go), and the branch a run pushes goes to the forge, so a held
+// empty (community.go), and the branch a run pushes goes to Hanzo Factory, so a held
 // copy that cannot resolve the ref a read asks for yields to the workspace
 // ([yields]).
 //
@@ -44,7 +44,7 @@ const (
 	madeMake = 100 * time.Second
 )
 
-// madeSource reads the forge for this app; a test stands in for it.
+// madeSource reads Hanzo Factory for this app; a test stands in for it.
 var madeSource = func(ctx context.Context) (*forge.Client, error) { return forge.Dial(ctx, cloud.KMSPeer{}) }
 
 // madeConnected reports whether org holds an active org-level GitHub App
@@ -81,14 +81,14 @@ var madeWorkspace = func(org string, create bool) (forge.Workspace, error) {
 	return forge.Answered(out.Owner, out.Made)
 }
 
-// made is the forge, the namespace and the repository a name not held here
+// made is Hanzo Factory, the namespace and the repository a name not held here
 // addresses, and the client to read it with; ok is false for every other caller
 // and name.
 //
-// A name with an owner, hanzo-inc/cloud, is the forge's repository at that
+// A name with an owner, hanzo-inc/cloud, is Hanzo Factory's repository at that
 // coordinate, read as the caller in a namespace the caller's org owns
 // ([forgeFor]). For a non-estate org whose connected GitHub account is owner,
-// it resolves owner/repo directly on the forge and falls back to the org's
+// it resolves owner/repo directly on Hanzo Factory and falls back to the org's
 // legacy flattened copy (<workspace>/<owner>_<repo>) when not yet migrated.
 // A bare name is one in the workspace the platform made for an org the
 // estate's table does not name, read as the machine.
@@ -111,7 +111,7 @@ func made(s *cloud.Service[state], ctx context.Context, t tenant, name string) (
 			}
 			return m, owner, repo, true, nil
 		}
-		return nil, "", "", false, zip.ErrForbidden(owner + " is not a forge namespace of your org")
+		return nil, "", "", false, zip.ErrForbidden(owner + " is not Hanzo Factory namespace of your org")
 	}
 	if _, found := findRepo(s, ctx, t.org, name); found {
 		return nil, "", "", false, nil
@@ -122,7 +122,7 @@ func made(s *cloud.Service[state], ctx context.Context, t tenant, name string) (
 // connectedRepo resolves a non-estate org's synced GitHub repository at its
 // canonical 1:1 coordinate (owner/repo), falling back to the legacy flattened
 // copy (<workspace>/<owner>_<repo>) in the org's made workspace when the 1:1
-// repo does not yet exist on the forge.
+// repo does not yet exist on Hanzo Factory.
 func connectedRepo(ctx context.Context, t tenant, owner, repo string) (m *forge.Client, forgeOwner, forgeRepo string, ok bool, err error) {
 	c, err := madeSource(ctx)
 	if err != nil {
@@ -140,7 +140,7 @@ func connectedRepo(ctx context.Context, t tenant, owner, repo string) (m *forge.
 // yields is the workspace's repository when the copy of a bare name held here
 // cannot resolve the ref a read asked for (miss is that read's error, unmapped):
 // the empty copy a project's visibility makes for every project (community.go),
-// or one without the branch a run pushed to the forge. ok is false for any other
+// or one without the branch a run pushed to Hanzo Factory. ok is false for any other
 // miss, and wherever [shelved] reads nothing.
 func yields(ctx context.Context, t tenant, name string, miss error) (m *forge.Client, owner, repo string, ok bool, err error) {
 	if !errors.Is(miss, ErrNoRevision) {
@@ -178,7 +178,7 @@ func shelved(ctx context.Context, t tenant, name string) (m *forge.Client, owner
 	return c.Machine(), ws.Owner, name, true, nil
 }
 
-// madeRefs lists owner/name's branches, tags and default branch on the forge, in
+// madeRefs lists owner/name's branches, tags and default branch on Hanzo Factory, in
 // the browse shape.
 func madeRefs(ctx context.Context, m *forge.Client, owner, name, fallbackDefault string) (*refsJSON, error) {
 	heads, err := m.Refs(ctx, owner, name, "heads")
@@ -213,7 +213,7 @@ func madeRefs(ctx context.Context, m *forge.Client, owner, name, fallbackDefault
 	return out, nil
 }
 
-// madeTree is one directory of owner/name on the forge, in the browse shape.
+// madeTree is one directory of owner/name on Hanzo Factory, in the browse shape.
 func madeTree(ctx context.Context, m *forge.Client, owner, name, ref, dir string) (*treeJSON, error) {
 	entries, err := m.List(ctx, owner, name, ref, dir)
 	if err != nil {
@@ -230,7 +230,7 @@ func madeTree(ctx context.Context, m *forge.Client, owner, name, ref, dir string
 	return &treeJSON{Entries: out}, nil
 }
 
-// madeBlob is one file of owner/name on the forge, in the browse shape: text
+// madeBlob is one file of owner/name on Hanzo Factory, in the browse shape: text
 // verbatim, anything else base64, past the view cap truncated with no content.
 func madeBlob(ctx context.Context, m *forge.Client, owner, name, ref, file string) (*blobJSON, error) {
 	f, err := m.Read(ctx, owner, name, ref, file)
@@ -248,11 +248,11 @@ func madeBlob(ctx context.Context, m *forge.Client, owner, name, ref, file strin
 	return &out, nil
 }
 
-// madeRefusal is a forge read's failure as the status the browse surface
+// madeRefusal is a Factory read's failure as the status the browse surface
 // answers: absent and not-a-directory are one 404 — and on a read made as the
-// caller, so is a repository they may not see, which the forge does not tell
-// apart — the forge's own refusal of the caller is 403, a name that is not a
-// path is the caller's to fix, and anything else is the forge failing.
+// caller, so is a repository they may not see, which Hanzo Factory does not tell
+// apart — Hanzo Factory's own refusal of the caller is 403, a name that is not a
+// path is the caller's to fix, and anything else is Hanzo Factory failing.
 func madeRefusal(err error, missing string) error {
 	switch {
 	case errors.Is(err, forge.ErrBadName):
@@ -261,7 +261,7 @@ func madeRefusal(err error, missing string) error {
 		errors.Is(err, forge.ErrNotDir), errors.Is(err, forge.ErrNotFile):
 		return zip.ErrNotFound(missing)
 	case errors.Is(err, forge.ErrRefused):
-		return zip.ErrForbidden("the forge refused this read for you")
+		return zip.ErrForbidden("Hanzo Factory refused this read for you")
 	}
 	return zip.Errorf(http.StatusBadGateway, "the code forge could not be read: %v", err)
 }

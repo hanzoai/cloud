@@ -408,14 +408,14 @@ const (
 	// the reactor that pushes them.
 	GitMirror = "git_mirror"
 
-	// SyncMirror declares (or withdraws) a forge-hosted repo's OUTBOUND mirror
+	// SyncMirror declares (or withdraws) Hanzo Factory-hosted repo's OUTBOUND mirror
 	// target on the sync app (distinct from GitMirror on the git app so both
 	// subsystems compose cleanly on the shared in-process plane).
 	SyncMirror = "sync_mirror"
 
 	// GitHome moves a repository whose history is held in git's own store into
-	// the org's made code workspace on the forge and links it there, so coding
-	// runs can clone, branch, propose and publish it on the forge.
+	// the org's made code workspace on Hanzo Factory and links it there, so coding
+	// runs can clone, branch, propose and publish it on Hanzo Factory.
 	GitHome = "git_home"
 
 	// SyncRun dispatches one reconcile to the universal sync engine. The TRIGGERS
@@ -880,9 +880,9 @@ const (
 	IntegrationsGitHubRunners = "integrations_github_runners"
 
 	// IntegrationsGitHubRun admits a coding run on a GitHub repository that no
-	// forge mirror stands for, and mints its one-repository token.
+	// Factory mirror stands for, and mints its one-repository token.
 	//
-	// The forge's ACL cannot answer for a repository the forge does not hold, so
+	// Hanzo Factory's ACL cannot answer for a repository Hanzo Factory does not hold, so
 	// the answer is GitHub's: the CALLER's own GitHub access, read with the token
 	// they connected, must cover the repository with push; failing that, an org
 	// admin may run on the installations their org holds. Everyone else is
@@ -908,7 +908,7 @@ const (
 	// GitHub repository an account the CALLER'S org connected holds, through the
 	// App. It is the one door cloud writes a GitHub issue through, so an issue
 	// filed from a chat thread and a card moved on the board are the same write.
-	// Who may is the caller's to have established — the forge's ACL on a mirror,
+	// Who may is the caller's to have established — Hanzo Factory's ACL on a mirror,
 	// or IntegrationsGitHubRepo on a repository no mirror stands for — and the org
 	// decides which installations exist to write through.
 	IntegrationsGitHubIssue = "integrations_github_issue"
@@ -3229,12 +3229,12 @@ type Rev struct {
 }
 
 // HomeIn names a repository held in git's own store to move into the caller
-// org's made workspace on the forge. The org comes from the plane envelope.
+// org's made workspace on Hanzo Factory. The org comes from the plane envelope.
 type HomeIn struct {
 	Repo string `json:"repo" validate:"required"`
 }
 
-// HomeOut describes the repository after it has been homed to the forge.
+// HomeOut describes the repository after it has been homed to Hanzo Factory.
 type HomeOut struct {
 	Repo     string `json:"repo"`
 	Branch   string `json:"branch,omitempty"`
@@ -4859,7 +4859,7 @@ type PushIn struct {
 // never this shape — the same contract as Imported and Mirrored.
 //
 // Builds is how many builds the push actually LAUNCHED, and it is here because
-// something finally reads it: the forge's push receiver answers its delivery with
+// something finally reads it: Hanzo Factory's push receiver answers its delivery with
 // this number, and without it "accepted" and "built" are the same answer. Most
 // pushes track no application, so zero is ordinary rather than an error — but it
 // is a different fact from one, and collapsing the two is what let a green
@@ -4998,7 +4998,7 @@ type ProjectOut struct {
 	Slug string `json:"slug"`
 }
 
-// WorkspaceIn asks for the CALLER's code workspace on the forge. The org is not
+// WorkspaceIn asks for the CALLER's code workspace on Hanzo Factory. The org is not
 // here for the reason it is nowhere in this file.
 type WorkspaceIn struct {
 	// Make is whether a workspace the org does not have yet is made now. False
@@ -5006,12 +5006,12 @@ type WorkspaceIn struct {
 	Make bool `json:"make,omitempty"`
 }
 
-// Workspace is where the caller's org keeps its code on the forge.
+// Workspace is where the caller's org keeps its code on Hanzo Factory.
 type Workspace struct {
-	// Owner is the forge namespace, empty when the org has none.
+	// Owner is Hanzo Factory namespace, empty when the org has none.
 	Owner string `json:"owner,omitempty"`
 	// Made says the platform made the namespace for the org, so the platform acts
-	// there and nobody in it has a forge account. False is the estate's own.
+	// there and nobody in it has Hanzo Factory account. False is the estate's own.
 	Made bool `json:"made,omitempty"`
 }
 
@@ -6402,7 +6402,7 @@ type SessionTagIn struct {
 	// run.
 	Kind string `json:"kind,omitempty"`
 	// Repo is the repository the run works on: owner/name on GitHub, or the
-	// forge's owner/name for a repository the forge holds.
+	// forge's owner/name for a repository Hanzo Factory holds.
 	Repo string `json:"repo,omitempty"`
 	// Base is the branch the run started from.
 	Base string `json:"base,omitempty"`
@@ -6518,11 +6518,11 @@ type RouteRunIn struct {
 	// session close and the PR assignee). They never cross to the machine.
 	Actor    string `json:"actor,omitempty"`
 	AgentRef string `json:"agentRef,omitempty"`
-	// ForgeActor is the forge login the run acts as. It is CLOUD-SIDE, like Actor:
+	// ForgeActor is Hanzo Factory login the run acts as. It is CLOUD-SIDE, like Actor:
 	// the completion opens the pull request as that person and the executing
 	// machine never sees it.
 	ForgeActor string `json:"forgeActor,omitempty"`
-	// Home is owner/name on GitHub for a run on a repository the forge does not
+	// Home is owner/name on GitHub for a run on a repository Hanzo Factory does not
 	// hold, and empty otherwise. The completion verifies and proposes there, on a
 	// token it mints again as the run's person — admitted on their GitHub access
 	// and IAM as they stand then, so nothing about their authority is carried.
@@ -6658,10 +6658,10 @@ type CodingStartIn struct {
 	// Draft opens the pull request Pull asks for as a draft.
 	Draft bool `json:"draft,omitempty"`
 	// Assignees are the GitHub logins the pull request Pull asks for is assigned
-	// to. GitHub repositories only; a forge repository ignores them.
+	// to. GitHub repositories only; Hanzo Factory repository ignores them.
 	Assignees []string `json:"assignees,omitempty"`
 	// Reviewers are the GitHub logins asked to review the pull request Pull asks
-	// for. GitHub repositories only; a forge repository ignores them.
+	// for. GitHub repositories only; Hanzo Factory repository ignores them.
 	Reviewers []string `json:"reviewers,omitempty"`
 	// AgentRef names a configured agent to run as, which is how an org pins a
 	// harness, a model and a prompt to a name. Empty runs the default agent.
@@ -6920,7 +6920,7 @@ func (in *CodingSteerIn) UnmarshalJSON(b []byte) error {
 // CodingStarted is the ACCEPTED run's handle. A coding run takes minutes, so the
 // op answers when the run is admitted, not when it is finished: the session id is
 // the handle every later question about the run is asked with, and the branch is
-// the ref the run is permitted to write (nothing else — see the forge's ref
+// the ref the run is permitted to write (nothing else — see Hanzo Factory's ref
 // policy). Progress streams at /v1/agent/sessions/stream?root=<sessionId> for
 // every surface equally, which is why neither surface grew a progress endpoint of
 // its own.
@@ -6962,7 +6962,7 @@ type CodingStarted struct {
 	Queued bool `json:"queued,omitempty"`
 }
 
-// ---- a coding run's work, read from the forge --------------------------------
+// ---- a coding run's work, read from Hanzo Factory --------------------------------
 
 // CodingRunIn names a coding run by its session, for a read of what it did.
 type CodingRunIn struct {
@@ -6998,10 +6998,10 @@ type CodingPullIn struct {
 	// Draft opens it as a draft, which a reviewer cannot merge until it is ready.
 	Draft bool `json:"draft,omitempty"`
 	// Assignees are the GitHub logins it is assigned to. GitHub repositories only;
-	// a forge repository ignores them.
+	// Hanzo Factory repository ignores them.
 	Assignees []string `json:"assignees,omitempty"`
 	// Reviewers are the GitHub logins asked to review it. GitHub repositories
-	// only; a forge repository ignores them.
+	// only; Hanzo Factory repository ignores them.
 	Reviewers []string `json:"reviewers,omitempty"`
 	// RequestID makes a retry of this request the same request, answered as the
 	// first was. The Idempotency-Key header is the same value, and wins when both
@@ -7054,10 +7054,10 @@ type CodingPathIn struct {
 
 // CodingChanges is what a coding run changed: the commits on its branch, the net
 // change of that branch against its base file by file, and its pull request. A
-// branch the forge does not hold yet — a run still working, or one that changed
+// branch Hanzo Factory does not hold yet — a run still working, or one that changed
 // nothing — answers with no commits, no files and no pull request.
 type CodingChanges struct {
-	// Repo is the run's repository on the forge, owner/name.
+	// Repo is the run's repository on Hanzo Factory, owner/name.
 	Repo string `json:"repo"`
 	// Base is the branch the run started from: the one it was given, or the
 	// repository's default.
@@ -7069,8 +7069,8 @@ type CodingChanges struct {
 	// Files is the net change head makes against its merge base with base, one
 	// entry per file.
 	Files []CodingFile `json:"files"`
-	// Pull is the run's pull request, or null while it has none. The forge's own
-	// is read whole; one proposed somewhere else — a repository the forge only
+	// Pull is the run's pull request, or null while it has none. Hanzo Factory's own
+	// is read whole; one proposed somewhere else — a repository Hanzo Factory only
 	// mirrors from GitHub — is the address and number the run recorded, with its
 	// state, title and reviews empty.
 	Pull *CodingPull `json:"pull"`
@@ -7181,7 +7181,7 @@ type CodingFile struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
-// CodingPull is a run's pull request, as the forge holds it.
+// CodingPull is a run's pull request, as Hanzo Factory holds it.
 type CodingPull struct {
 	// Number is the pull request's number in its repository.
 	Number int64 `json:"number"`
@@ -7191,7 +7191,7 @@ type CodingPull struct {
 	Title string `json:"title"`
 	// State is open, closed or merged.
 	State string `json:"state"`
-	// Mergeable is the forge's verdict that the base takes the branch without
+	// Mergeable is Hanzo Factory's verdict that the base takes the branch without
 	// conflict.
 	Mergeable bool `json:"mergeable"`
 	// Reviews are its reviews, oldest first: the first 50.
@@ -7202,7 +7202,7 @@ type CodingPull struct {
 
 // CodingReview is one review of a run's pull request.
 type CodingReview struct {
-	// Author is the reviewer's forge login.
+	// Author is the reviewer's Factory login.
 	Author string `json:"author"`
 	// State is the verdict: approved, request_changes, comment, pending or
 	// request_review.
@@ -7220,7 +7220,7 @@ type CodingReview struct {
 
 // CodingTree is one directory of a run's repository.
 type CodingTree struct {
-	// Ref is the branch this was read at: the run's own once the forge holds it,
+	// Ref is the branch this was read at: the run's own once Hanzo Factory holds it,
 	// its base until then.
 	Ref string `json:"ref"`
 	// Entries are the directory's immediate children, directories first.

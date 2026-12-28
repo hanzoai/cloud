@@ -317,8 +317,8 @@
     "/v1/ci/provenance": {
       "get": {
         "operationId": "get_ci_provenance",
-        "summary": "Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge, the latest CI runs that qualified that commit, and any verified deployments of that digest.",
-        "description": "Resolves an immutable image digest to the source commit\nrecorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge, the latest CI runs\nthat qualified that commit, and any verified deployments of that digest.",
+        "summary": "Resolves an immutable image digest to the source commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on Hanzo Factory, the latest CI runs that qualified that commit, and any verified deployments of that digest.",
+        "description": "Resolves an immutable image digest to the source commit\nrecorded by refs/tags/smoked/sha256-\u003chex\u003e on Hanzo Factory, the latest CI runs\nthat qualified that commit, and any verified deployments of that digest.",
         "tags": [
           "ci"
         ],
@@ -425,8 +425,8 @@
     "/v1/ci/runners": {
       "get": {
         "operationId": "get_ci_runners",
-        "summary": "Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge.",
-        "description": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from the Forge. Propagates Forge errors explicitly as 502/503.",
+        "summary": "Returns live runner inventory, labels, online/busy status, and capacity directly from Hanzo Factory.",
+        "description": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.",
         "tags": [
           "ci"
         ],
@@ -642,8 +642,8 @@
     "/v1/ci/runs/{id}/artifacts": {
       "get": {
         "operationId": "get_ci_runs_by_id_artifacts",
-        "summary": "Returns Forge run artifacts plus commit-linked OCI digest, SBOM, and provenance metadata for one CI run.",
-        "description": "Returns Forge run artifacts plus commit-linked OCI digest, SBOM,\nand provenance metadata for one CI run.",
+        "summary": "Returns Factory run artifacts plus commit-linked OCI digest, SBOM, and provenance metadata for one CI run.",
+        "description": "Returns Factory run artifacts plus commit-linked OCI digest, SBOM,\nand provenance metadata for one CI run.",
         "tags": [
           "ci"
         ],
@@ -833,7 +833,7 @@
             "type": "string"
           },
           "expired": {
-            "description": "Expired is true when the Forge artifact retention window has passed.",
+            "description": "Expired is true when Hanzo Factory artifact retention window has passed.",
             "type": "boolean"
           },
           "expiresAt": {
@@ -842,7 +842,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the Forge artifact identifier (0 for OCI/tag-derived digests).",
+            "description": "ID is Hanzo Factory artifact identifier (0 for OCI/tag-derived digests).",
             "format": "int64",
             "type": "integer"
           },
@@ -1280,7 +1280,7 @@
       "ci.ImageProvenance": {
         "properties": {
           "commit": {
-            "description": "Commit is the commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge.",
+            "description": "Commit is the commit recorded by refs/tags/smoked/sha256-\u003chex\u003e on Hanzo Factory.",
             "type": "string"
           },
           "deployments": {
@@ -1329,7 +1329,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the Forge job identifier.",
+            "description": "ID is Hanzo Factory job identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1345,7 +1345,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the parent Forge run identifier.",
+            "description": "RunID is the parent Factory run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1370,7 +1370,7 @@
             "type": "array"
           },
           "url": {
-            "description": "URL is the job's web URL on the Forge.",
+            "description": "URL is the job's web URL on Hanzo Factory.",
             "type": "string"
           }
         },
@@ -1398,7 +1398,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the Forge job identifier.",
+            "description": "ID is Hanzo Factory job identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1440,14 +1440,14 @@
       "ci.RunArtifacts": {
         "properties": {
           "artifacts": {
-            "description": "Artifacts are the Forge artifacts plus any commit-linked smoked OCI digests.",
+            "description": "Artifacts are Hanzo Factory artifacts plus any commit-linked smoked OCI digests.",
             "items": {
               "$ref": "#/components/schemas/ci.ArtifactDetail"
             },
             "type": "array"
           },
           "org": {
-            "description": "Org is the Forge namespace owning the repository.",
+            "description": "Org is Hanzo Factory namespace owning the repository.",
             "type": "string"
           },
           "repo": {
@@ -1455,7 +1455,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1474,7 +1474,7 @@
       "ci.RunCompletedEventIn": {
         "properties": {
           "actor": {
-            "description": "Actor is the Forge login that triggered the run.",
+            "description": "Actor is Hanzo Factory login that triggered the run.",
             "type": "string"
           },
           "attempt": {
@@ -1492,7 +1492,7 @@
             "type": "integer"
           },
           "org": {
-            "description": "Org is the Forge organization/namespace owning the repository (optional if Repo is \"owner/name\").",
+            "description": "Org is Hanzo Factory organization/namespace owning the repository (optional if Repo is \"owner/name\").",
             "type": "string"
           },
           "ref": {
@@ -1504,7 +1504,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1517,12 +1517,12 @@
             "type": "string"
           },
           "supersededBy": {
-            "description": "SupersededBy is the Forge run that superseded this one by cancelling its\nqueued jobs, and 0 when none did. A superseded run's conclusion reads\ncancelled like any other cancel; this tells them apart.",
+            "description": "SupersededBy is Hanzo Factory run that superseded this one by cancelling its\nqueued jobs, and 0 when none did. A superseded run's conclusion reads\ncancelled like any other cancel; this tells them apart.",
             "format": "int64",
             "type": "integer"
           },
           "url": {
-            "description": "URL is the run's web URL on the Forge.",
+            "description": "URL is the run's web URL on Hanzo Factory.",
             "type": "string"
           },
           "workflow": {
@@ -1581,7 +1581,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1595,7 +1595,7 @@
       "ci.RunDetail": {
         "properties": {
           "actor": {
-            "description": "Actor is the Forge login that triggered the run.",
+            "description": "Actor is Hanzo Factory login that triggered the run.",
             "type": "string"
           },
           "attempt": {
@@ -1622,7 +1622,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the Forge workflow run identifier.",
+            "description": "ID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1644,7 +1644,7 @@
             "type": "integer"
           },
           "org": {
-            "description": "Org is the Forge namespace owning the repository.",
+            "description": "Org is Hanzo Factory namespace owning the repository.",
             "type": "string"
           },
           "ref": {
@@ -1673,7 +1673,7 @@
             "type": "string"
           },
           "url": {
-            "description": "URL is the run's web URL on the Forge.",
+            "description": "URL is the run's web URL on Hanzo Factory.",
             "type": "string"
           },
           "verdict": {
@@ -1751,7 +1751,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1760,7 +1760,7 @@
             "type": "string"
           },
           "supersededBy": {
-            "description": "SupersededBy is the Forge run that superseded this one, or 0.",
+            "description": "SupersededBy is Hanzo Factory run that superseded this one, or 0.",
             "format": "int64",
             "type": "integer"
           },
@@ -1803,7 +1803,7 @@
             "type": "array"
           },
           "org": {
-            "description": "Org is the Forge namespace owning the repository.",
+            "description": "Org is Hanzo Factory namespace owning the repository.",
             "type": "string"
           },
           "repo": {
@@ -1811,7 +1811,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1842,7 +1842,7 @@
             "type": "integer"
           },
           "org": {
-            "description": "Org is the Forge namespace owning the repository.",
+            "description": "Org is Hanzo Factory namespace owning the repository.",
             "type": "string"
           },
           "repo": {
@@ -1850,7 +1850,7 @@
             "type": "string"
           },
           "runId": {
-            "description": "RunID is the Forge workflow run identifier.",
+            "description": "RunID is Hanzo Factory workflow run identifier.",
             "format": "int64",
             "type": "integer"
           }
@@ -1877,7 +1877,7 @@
             "type": "boolean"
           },
           "id": {
-            "description": "ID is the Forge runner identifier.",
+            "description": "ID is Hanzo Factory runner identifier.",
             "format": "int64",
             "type": "integer"
           },
@@ -1894,7 +1894,7 @@
             "type": "string"
           },
           "lastOnline": {
-            "description": "LastOnline is when the runner last contacted the Forge.",
+            "description": "LastOnline is when the runner last contacted Hanzo Factory.",
             "format": "date-time",
             "type": "string"
           },
@@ -1903,7 +1903,7 @@
             "type": "string"
           },
           "online": {
-            "description": "Online is true when the Forge heard from the runner within its liveness window.",
+            "description": "Online is true when Hanzo Factory heard from the runner within its liveness window.",
             "type": "boolean"
           },
           "status": {
@@ -1926,7 +1926,7 @@
             "type": "integer"
           },
           "fetchedAt": {
-            "description": "FetchedAt is when the inventory was read from the Forge.",
+            "description": "FetchedAt is when the inventory was read from Hanzo Factory.",
             "format": "date-time",
             "type": "string"
           },
@@ -1948,7 +1948,7 @@
             "type": "array"
           },
           "total": {
-            "description": "Total is the total number of registered runners observed on the Forge.",
+            "description": "Total is the total number of registered runners observed on Hanzo Factory.",
             "format": "int64",
             "type": "integer"
           }
@@ -1971,7 +1971,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the Forge step lifecycle status.",
+            "description": "Status is Hanzo Factory step lifecycle status.",
             "type": "string"
           }
         },

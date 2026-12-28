@@ -1,6 +1,6 @@
 package task
 
-// source_test.go is the task's harness now that THE FORGE IS THE STORE.
+// source_test.go is the task's harness now that HANZO FACTORY IS THE STORE.
 //
 // The stub below enforces the real forge's two load-bearing behaviours, both
 // measured against git.hanzo.ai before being written down (forge/forge.go states
@@ -46,7 +46,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// kmsStub holds no secret. The forge is reached as the deployment's IAM identity
+// kmsStub holds no secret. Hanzo Factory is reached as the deployment's IAM identity
 // (forgetest), never with a stored credential, so every read is an error and the
 // host key pin is learned rather than configured.
 type kmsStub struct{}
@@ -68,7 +68,7 @@ func (*refError) Error() string { return "unknown secret ref" }
 type stubForge struct {
 	*httptest.Server
 	mu sync.Mutex
-	// visible maps a forge actor to the orgs that actor may see.
+	// visible maps a Factory actor to the orgs that actor may see.
 	visible map[string][]string
 	// repos and issues are keyed by org.
 	repos  map[string][]map[string]any
@@ -80,14 +80,14 @@ type stubForge struct {
 	bound map[string]string
 	// comments are keyed by owner/repo#number.
 	comments map[string][]map[string]any
-	// hollow answers an issue create 201 with an empty body, as the forge did in
+	// hollow answers an issue create 201 with an empty body, as Hanzo Factory did in
 	// cloud#433: a success that names nothing it made.
 	hollow bool
 	// issueSearchCalls counts GET /repos/issues/search calls per Sudo actor.
 	issueSearchCalls map[string]int
 }
 
-// writtenBy is the Sudo actor of every write the forge received — who the board
+// writtenBy is the Sudo actor of every write Hanzo Factory received — who the board
 // acted AS, which is the only thing a caller can put another person's name on.
 func (f *stubForge) writtenBy() []string {
 	f.mu.Lock()
@@ -133,7 +133,7 @@ func newForge(t *testing.T) *stubForge {
 			name := r.URL.Query().Get("login_name")
 			out := []map[string]any{}
 			sub, seated := strings.CutPrefix(name, "seat:")
-			// By login name alone: the forge keeps no login source (forge member.go).
+			// By login name alone: Hanzo Factory keeps no login source (forge member.go).
 			if login, ok := f.bound[sub]; ok && seated {
 				out = append(out, map[string]any{"login": login, "login_name": name})
 			}
@@ -151,7 +151,7 @@ func newForge(t *testing.T) *stubForge {
 		actor := r.Header.Get("Sudo")
 		orgs, known := f.visible[actor]
 		if !known {
-			w.WriteHeader(http.StatusNotFound) // the forge's answer for an unknown sudo user
+			w.WriteHeader(http.StatusNotFound) // Hanzo Factory's answer for an unknown sudo user
 			return
 		}
 		sees := func(org string) bool {
@@ -162,7 +162,7 @@ func newForge(t *testing.T) *stubForge {
 		if r.Method != http.MethodGet {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			// A write must be visible to the actor's org or the forge refuses it.
+			// A write must be visible to the actor's org or Hanzo Factory refuses it.
 			seg := strings.Split(strings.TrimPrefix(path, "/repos/"), "/")
 			if len(seg) > 0 && !sees(seg[0]) {
 				w.WriteHeader(http.StatusForbidden)
@@ -280,7 +280,7 @@ func (f *stubForge) repo(org, name string, issues ...map[string]any) {
 	}
 }
 
-// issue builds a forge issue row.
+// issue builds Hanzo Factory issue row.
 func issue(number int, title, state string, labels ...string) map[string]any {
 	ls := []map[string]any{}
 	for _, l := range labels {
@@ -293,11 +293,11 @@ func issue(number int, title, state string, labels ...string) map[string]any {
 // identity is what the store answers about each subject, keyed by X-User-Id
 // exactly as the real op keys it. A test states rows it needs before mounting;
 // serveIdentity defaults every asUser subject to a CONFIRMED address whose local
-// part is the login, which is what the forge stub also says.
+// part is the login, which is what Hanzo Factory stub also says.
 var identity map[string]client.Email
 
 // serveIdentity stands up the iam peer scopeForge resolves the actor through.
-// Without it every forge-backed read refuses, which is the point: an
+// Without it every Factory-backed read refuses, which is the point: an
 // unresolvable identity is not a board, it is a 403.
 func serveIdentity(t *testing.T) {
 	t.Helper()
@@ -361,7 +361,7 @@ func mountForge(t *testing.T, f *stubForge) *zip.App {
 }
 
 // asUser issues a request as a VALIDATED principal: org + user id + the IAM
-// username the forge is sudoed as. All three are minted by the identity boundary
+// username Hanzo Factory is sudoed as. All three are minted by the identity boundary
 // from validated claims in production; a test supplies them directly because it
 // IS the boundary here.
 func asUser(t *testing.T, app *zip.App, method, path, org, user string, body any) (int, []byte) {
@@ -371,7 +371,7 @@ func asUser(t *testing.T, app *zip.App, method, path, org, user string, body any
 
 // ── the tenancy gate ─────────────────────────────────────────────────────────
 
-// The org is derived from the validated principal and the forge is asked through
+// The org is derived from the validated principal and Hanzo Factory is asked through
 // the caller's OWN eyes. Both controls are asserted here, because either alone
 // would let one of these cases through.
 func TestForgeTenancy_OrgComesFromThePrincipalAndTheForgeReChecksIt(t *testing.T) {
@@ -396,7 +396,7 @@ func TestForgeTenancy_OrgComesFromThePrincipalAndTheForgeReChecksIt(t *testing.T
 		})
 
 		// THE CROSS-TENANT CASE. Mallory's validated org is umbrella, so the surface
-		// asks the forge for umbrella — never for the org she might name. She cannot
+		// asks Hanzo Factory for umbrella — never for the org she might name. She cannot
 		// reach acme's board at all.
 		t.Run("a member of another org reads nothing of acme's", func(t *testing.T) {
 			code, raw := asUser(t, app, http.MethodGet, "/v1/task/projects/api/issues", "hanzo", "mallory", nil)
@@ -420,10 +420,9 @@ func TestForgeTenancy_OrgComesFromThePrincipalAndTheForgeReChecksIt(t *testing.T
 }
 
 // THE MACHINE CREDENTIAL IS THE PLATFORM'S, WHOEVER ASKS. A member of any org
-// reads their own org's boards: the token under orgs/hanzo/deploy/ is read as
-// the platform org, while the board is still asked for as the member's own forge
-// login in the member's own org namespace. An org with no forge namespace is
-// told so, never "forge unavailable".
+// The board is still asked for as the member's own Factory
+// login in the member's own org namespace. An org with no Factory namespace is
+// told so, never "Factory unavailable".
 func TestForgeTenancy_EveryOrgReadsWithThePlatformCredential(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -443,9 +442,9 @@ func TestForgeTenancy_EveryOrgReadsWithThePlatformCredential(t *testing.T) {
 			}
 		})
 
-		t.Run("an org with no forge namespace is told so", func(t *testing.T) {
+		t.Run("an org with no Factory namespace is told so", func(t *testing.T) {
 			code, raw := asUser(t, app, http.MethodGet, "/v1/task/projects", "webby-ai", "josh", nil)
-			if code != http.StatusForbidden || !strings.Contains(string(raw), "no namespace on the forge") {
+			if code != http.StatusForbidden || !strings.Contains(string(raw), "no namespace on Hanzo Factory") {
 				t.Fatalf("GET /v1/task/projects as webby-ai = %d %s, want 403 naming the missing namespace", code, raw)
 			}
 		})
@@ -477,7 +476,7 @@ func TestForgeTenancy_NoPrincipalRefusesEverything(t *testing.T) {
 	})
 }
 
-// A validated org with NO IAM username has no forge identity to act as. It must
+// A validated org with NO IAM username has no Factory identity to act as. It must
 // refuse rather than fall back to the machine credential, which would read every
 // repo the token can see.
 func TestForgeTenancy_NoActorRefusesRatherThanUsingTheMachineIdentity(t *testing.T) {
@@ -497,8 +496,8 @@ func TestForgeTenancy_NoActorRefusesRatherThanUsingTheMachineIdentity(t *testing
 
 // ── the board projection ─────────────────────────────────────────────────────
 
-// The column is a LABEL on the forge, and a closed issue is done whatever its
-// labels say — the forge's own state is the stronger fact.
+// The column is a LABEL on Hanzo Factory, and a closed issue is done whatever its
+// labels say — Hanzo Factory's own state is the stronger fact.
 func TestForgeBoard_ColumnComesFromTheLabelAndClosedWins(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -534,14 +533,14 @@ func TestForgeBoard_ColumnComesFromTheLabelAndClosedWins(t *testing.T) {
 			t.Errorf("unlabelled status = %v, want backlog", got)
 		}
 		if got := by["closed but labelled todo"]["status"]; got != "done" {
-			t.Errorf("closed issue status = %v, want done — the forge's state is the stronger fact", got)
+			t.Errorf("closed issue status = %v, want done — Hanzo Factory's state is the stronger fact", got)
 		}
 	})
 }
 
 // ── the writes ───────────────────────────────────────────────────────────────
 
-// A card moved on the board must be relabelled ON THE FORGE, as the human.
+// A card moved on the board must be relabelled ON HANZO FACTORY, as the human.
 func TestForgeWrites_MoveIsARelabelAttributedToTheUser(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -563,7 +562,7 @@ func TestForgeWrites_MoveIsARelabelAttributedToTheUser(t *testing.T) {
 			}
 		}
 		if relabel == nil {
-			t.Fatalf("no relabel reached the forge; writes = %+v", f.writes)
+			t.Fatalf("no relabel reached Hanzo Factory; writes = %+v", f.writes)
 		}
 		if relabel.actor != "alice" {
 			t.Fatalf("the move was attributed to %q, want alice — a shared bot identity destroys the audit trail", relabel.actor)
@@ -571,7 +570,7 @@ func TestForgeWrites_MoveIsARelabelAttributedToTheUser(t *testing.T) {
 	})
 }
 
-// The repository lifecycle is the forge's, not this surface's.
+// The repository lifecycle is Hanzo Factory's, not this surface's.
 func TestForgeWrites_RepositoryLifecycleIsRefused(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -587,16 +586,16 @@ func TestForgeWrites_RepositoryLifecycleIsRefused(t *testing.T) {
 			if code != http.StatusMethodNotAllowed {
 				t.Errorf("%s %s = %d, want 405", tc.method, tc.path, code)
 			}
-			if !strings.Contains(string(raw), "forge") {
-				t.Errorf("%s %s refusal does not name the forge: %s", tc.method, tc.path, raw)
+			if !strings.Contains(string(raw), "Hanzo Factory") {
+				t.Errorf("%s %s refusal does not name Hanzo Factory: %s", tc.method, tc.path, raw)
 			}
 		}
 	})
 }
 
-// doWireAs is doWire plus the IAM USERNAME the forge is sudoed as. It is a
+// doWireAs is doWire plus the IAM USERNAME Hanzo Factory is sudoed as. It is a
 // separate helper rather than a parameter on doWire because the username is the
-// fact the forge-backed surface added: a validated org alone no longer scopes a
+// fact Hanzo Factory-backed surface added: a validated org alone no longer scopes a
 // request, and a test that supplies only an org must keep meaning "no actor".
 func doWireAs(t *testing.T, app *zip.App, method, path, org, user string, body any) (int, []byte) {
 	t.Helper()
@@ -615,7 +614,7 @@ func doWireAs(t *testing.T, app *zip.App, method, path, org, user string, body a
 	if user != "" {
 		// Both are minted by the identity boundary from validated claims; a test is
 		// the boundary here. X-User-Id satisfies principal.Org's validated-principal
-		// gate, X-User-Name is what the forge acts as.
+		// gate, X-User-Name is what Hanzo Factory acts as.
 		rq.Header.Set("X-User-Id", "u_"+user)
 		rq.Header.Set(authz.HeaderUserName, user)
 	}
@@ -636,10 +635,10 @@ func doWireAs(t *testing.T, app *zip.App, method, path, org, user string, body a
 // serving arbitrary user content — so without this gate a page there could move
 // another org's cards with the visitor's own session.
 //
-// Moving to the forge did not retire this threat. It SHARPENED it: a forged write
-// now reaches the forge itself under the victim's Sudo identity, so the forge
+// Moving to Hanzo Factory did not retire this threat. It SHARPENED it: a forged write
+// now reaches Hanzo Factory itself under the victim's Sudo identity, so Hanzo Factory
 // would record the victim as having made the change. The gate is asserted on the
-// forge-backed writes for exactly that reason.
+// Factory-backed writes for exactly that reason.
 func TestAmbientCookieWritesNeedCSRF(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -702,13 +701,13 @@ func TestAmbientCookieWritesNeedCSRF(t *testing.T) {
 		})
 
 		// THE POINT OF THE GATE: it runs BEFORE the handler, so a refused write must
-		// never have reached the forge. Otherwise it is an audit trail, not a gate —
+		// never have reached Hanzo Factory. Otherwise it is an audit trail, not a gate —
 		// and the row it wrote would carry the victim's name.
-		t.Run("the refusal never reached the forge", func(t *testing.T) {
+		t.Run("the refusal never reached Hanzo Factory", func(t *testing.T) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if len(f.writes) != 0 {
-				t.Fatalf("%d CSRF-refused writes still reached the forge: %+v", len(f.writes), f.writes)
+				t.Fatalf("%d CSRF-refused writes still reached Hanzo Factory: %+v", len(f.writes), f.writes)
 			}
 		})
 
@@ -851,7 +850,7 @@ func graphQuery(kind, field string, args map[string]any) string {
 }
 
 // claimBoard and claimNum name the work item a claim acts on. It is a LOCAL
-// INDEX row, not a forge issue: claimIssue is the one write that does not go
+// INDEX row, not Hanzo Factory issue: claimIssue is the one write that does not go
 // through onForge, so it is also the one whose refusal cannot be read off the
 // forge stub's log.
 const (
@@ -933,7 +932,7 @@ func claimRow(t *testing.T) Issue {
 //     all, and TestAWriteOffTheHTTPPathIsRefused covers that shape.
 //   - the OPERATION. All three writes, because they do not share one preamble:
 //     the two forge writes go through onForge and the claim reads the local
-//     index, so a suite exercising only the forge would not notice the claim
+//     index, so a suite exercising only Hanzo Factory would not notice the claim
 //     ungated.
 //   - the HEADER. The gate steps aside for a caller holding an explicit
 //     credential, and "explicit" has to mean exactly what the identity boundary
@@ -943,7 +942,7 @@ func claimRow(t *testing.T) Issue {
 //     and the boundary come apart.
 //
 // Every row is a signed-in tab: a real session cookie, which is ambient, and no
-// CSRF token. The three writes must be refused, and must leave the forge and the
+// CSRF token. The three writes must be refused, and must leave Hanzo Factory and the
 // index untouched.
 func TestEveryWriteIsGatedOnEveryEndpointAndEveryHeader(t *testing.T) {
 	// basic64 is `user:password` — a WELL-FORMED Basic credential. Under
@@ -1081,7 +1080,7 @@ func TestEveryWriteIsGatedOnEveryEndpointAndEveryHeader(t *testing.T) {
 										endpoint, op.name, header, cred.value, body)
 								}
 								// AND IT NEVER HAPPENED. A gate that answers 403 after the write
-								// is an audit trail, and the row the forge kept would carry the
+								// is an audit trail, and the row Hanzo Factory kept would carry the
 								// victim's own name.
 								//
 								// Errorf and not Fatalf, which is the difference between a matrix
@@ -1090,7 +1089,7 @@ func TestEveryWriteIsGatedOnEveryEndpointAndEveryHeader(t *testing.T) {
 								// after it. Both sides of the state are re-read per cell, so a
 								// leak in one endpoint does not corrupt the next one's baseline.
 								if len(reached) != 0 {
-									t.Errorf("SECURITY: %s %s with %s: %q reached the forge from a cross-site page with no CSRF token: %+v",
+									t.Errorf("SECURITY: %s %s with %s: %q reached Hanzo Factory from a cross-site page with no CSRF token: %+v",
 										endpoint, op.name, header, cred.value, reached)
 								}
 								if now.Assignee != was.Assignee || now.Status != was.Status {
@@ -1126,7 +1125,7 @@ func TestEveryWriteIsGatedOnEveryEndpointAndEveryHeader(t *testing.T) {
 									continue
 								}
 								if len(reached) == 0 {
-									t.Errorf("%s %s with an explicit credential reached the forge with nothing: %d %q — "+
+									t.Errorf("%s %s with an explicit credential reached Hanzo Factory with nothing: %d %q — "+
 										"the refusals above are then refusals of a write that never worked", endpoint, op.name, code, body)
 								}
 							default:
@@ -1192,7 +1191,7 @@ func TestAWriteOffTheHTTPPathIsRefused(t *testing.T) {
 			// NAMED, not merely non-nil. scopeForge and claimIssue each refuse an
 			// unattested caller on their own, so `err != nil` is true whether or not
 			// the control ran — the ordering onForge claims (before a credential is
-			// read, before the deadline starts, before the forge hears anything)
+			// read, before the deadline starts, before Hanzo Factory hears anything)
 			// would survive being deleted. The control's own words are the only
 			// evidence that it is what answered.
 			if !strings.Contains(err.Error(), cloud.Unattested) {
@@ -1203,7 +1202,7 @@ func TestAWriteOffTheHTTPPathIsRefused(t *testing.T) {
 		reached := len(f.writes)
 		f.mu.Unlock()
 		if reached != 0 {
-			t.Errorf("%d writes with no attested caller reached the forge", reached)
+			t.Errorf("%d writes with no attested caller reached Hanzo Factory", reached)
 		}
 		if got := claimRow(t); got.Assignee != "" {
 			t.Errorf("work item #%d was taken by %q with no attested caller", claimNum, got.Assignee)
@@ -1276,7 +1275,7 @@ func TestPerProjectStoreFileIsolation(t *testing.T) {
 // here on the hanzo deployment. It arrives with an attested org and an attested
 // username. Both controls this surface relies on then do exactly what they were
 // built to do: the org scopes the query, and the username is Sudo'd against the
-// forge. But the forge is git.hanzo.ai — the DEPLOYMENT's, resolved from its own
+// forge. But Hanzo Factory is git.hanzo.ai — the DEPLOYMENT's, resolved from its own
 // domain — so "alice" there is a different human from lux.id's alice, and the
 // forge answers with that person's private issues.
 //
@@ -1312,11 +1311,11 @@ func TestForgeBrandGate_AnotherBrandsPrincipalIsRefusedEverywhere(t *testing.T) 
 			}
 		}
 
-		// Nothing reached the forge — the refusal is before the call, not after it.
+		// Nothing reached Hanzo Factory — the refusal is before the call, not after it.
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if len(f.writes) != 0 {
-			t.Fatalf("%d cross-brand writes reached the forge: %+v", len(f.writes), f.writes)
+			t.Fatalf("%d cross-brand writes reached Hanzo Factory: %+v", len(f.writes), f.writes)
 		}
 	})
 }
@@ -1413,12 +1412,12 @@ func asBrandedUser(t *testing.T, app *zip.App, method, path, org, user, brand st
 
 // ── the schedule, and the boards that are queries ────────────────────────────
 
-// A GANTT NEEDS AN INTERVAL. The forge gives an issue its deadline through its
+// A GANTT NEEDS AN INTERVAL. Hanzo Factory gives an issue its deadline through its
 // milestone and never gives it a start, so leaving StartAt at 0 made every
 // scheduled row a POINT: spanOf reads "due, no start" as a milestone diamond,
 // and the timeline was structurally incapable of drawing a bar on any board.
 //
-// The interval the forge does know is created -> due, and that is what a bar on
+// The interval Hanzo Factory does know is created -> due, and that is what a bar on
 // this timeline means. Pinned here because nothing else can see it: the row is
 // present either way, so a count passes while the track stays empty.
 func TestForgeSchedule_AMilestoneDueDateGivesTheRowAnInterval(t *testing.T) {
@@ -1559,11 +1558,11 @@ func TestForgeWrites_ACardCanBeHandedToSomebody(t *testing.T) {
 			}
 		}
 		if patch == nil {
-			t.Fatalf("no issue patch reached the forge; writes = %+v", f.writes)
+			t.Fatalf("no issue patch reached Hanzo Factory; writes = %+v", f.writes)
 		}
 		held, ok := patch.body["assignees"].([]any)
 		if !ok || len(held) != 1 || held[0] != "vi" {
-			t.Fatalf("the holder never reached the forge; body = %+v", patch.body)
+			t.Fatalf("the holder never reached Hanzo Factory; body = %+v", patch.body)
 		}
 		if patch.actor != "alice" {
 			t.Fatalf("attributed to %q, want alice — who GAVE the work is part of the trail", patch.actor)
@@ -1596,7 +1595,7 @@ func TestForgeWrites_AnEmptyAssigneeClearsTheHolder(t *testing.T) {
 				return
 			}
 		}
-		t.Fatal("no issue patch reached the forge")
+		t.Fatal("no issue patch reached Hanzo Factory")
 	})
 }
 
@@ -1625,7 +1624,7 @@ func TestForgeWrites_ATitleEditLeavesTheHolderAlone(t *testing.T) {
 }
 
 // TestForgeProjects_CachedPerActorOrg proves GET /v1/task/projects caches the
-// forge issue-derived board list per (actor, org) so repeat loads do not
+// Factory issue-derived board list per (actor, org) so repeat loads do not
 // re-paginate /repos/issues/search, while isolating different actors.
 func TestForgeProjects_CachedPerActorOrg(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -1640,7 +1639,7 @@ func TestForgeProjects_CachedPerActorOrg(t *testing.T) {
 		if code != http.StatusOK || !strings.Contains(string(raw), `"key":"api"`) {
 			t.Fatalf("alice first projects = %d %s", code, raw)
 		}
-		// Second call for alice serves from cache without hitting the forge again.
+		// Second call for alice serves from cache without hitting Hanzo Factory again.
 		code, raw = asUser(t, app, http.MethodGet, "/v1/task/projects", "hanzo", "alice", nil)
 		if code != http.StatusOK || !strings.Contains(string(raw), `"key":"api"`) {
 			t.Fatalf("alice second projects = %d %s", code, raw)

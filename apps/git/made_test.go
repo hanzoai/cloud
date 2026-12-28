@@ -1,7 +1,7 @@
 package git
 
 // made_test.go — the browse reads of a repository in an org's own code
-// workspace on the forge: read as the machine, only in the namespace the org's
+// workspace on Hanzo Factory: read as the machine, only in the namespace the org's
 // record names, and only for an org the estate's table does not.
 
 import (
@@ -20,7 +20,7 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 )
 
-// shelfForge holds acme/site on the forge, readable by the machine and by no
+// shelfForge holds acme/site on Hanzo Factory, readable by the machine and by no
 // person.
 type shelfForge struct {
 	mu    sync.Mutex
@@ -71,7 +71,7 @@ func (f *shelfForge) read() []string {
 	return append([]string(nil), f.asked...)
 }
 
-// servesShelf stands the forge up and answers acme's workspace as made.
+// servesShelf stands Hanzo Factory up and answers acme's workspace as made.
 func servesShelf(t *testing.T) (*shelfForge, *[]string) {
 	t.Helper()
 	f := &shelfForge{}
@@ -94,7 +94,7 @@ func servesShelf(t *testing.T) (*shelfForge, *[]string) {
 	return f, &asked
 }
 
-// A REPOSITORY IN THE ORG'S WORKSPACE IS READ FROM THE FORGE, as the machine,
+// A REPOSITORY IN THE ORG'S WORKSPACE IS READ FROM HANZO FACTORY, as the machine,
 // in the browse shapes: a directory, dirs first, and a file's text.
 func TestAWorkspaceRepositoryIsBrowsedOnTheForge(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -123,7 +123,7 @@ func TestAWorkspaceRepositoryIsBrowsedOnTheForge(t *testing.T) {
 		}
 		for _, a := range f.read() {
 			if (!strings.HasPrefix(a, "/repos/acme/site/") && !strings.HasPrefix(a, "/repos/acme/site?")) || !strings.HasSuffix(a, " as ") {
-				t.Fatalf("the forge was asked %s", a)
+				t.Fatalf("Hanzo Factory was asked %s", a)
 			}
 		}
 		if code, _ := do(t, app, http.MethodGet, "/v1/git/repos/site/blob?ref=agent/abc", "acme", nil); code != http.StatusBadRequest {
@@ -147,7 +147,7 @@ func TestAWorkspaceRepositoryIsBrowsedOnTheForge(t *testing.T) {
 }
 
 // ONLY THE ORG'S OWN WORKSPACE: an org with none, and the estate, read nothing
-// from the forge here — the estate is not even asked about a workspace.
+// from Hanzo Factory here — the estate is not even asked about a workspace.
 func TestOnlyTheOrgsOwnWorkspaceIsBrowsed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
@@ -158,7 +158,7 @@ func TestOnlyTheOrgsOwnWorkspaceIsBrowsed(t *testing.T) {
 			}
 		}
 		if got := f.read(); len(got) != 0 {
-			t.Fatalf("the forge was asked %v", got)
+			t.Fatalf("Hanzo Factory was asked %v", got)
 		}
 		if strings.Join(*asked, ",") != "globex" {
 			t.Fatalf("workspaces asked about: %v", *asked)
@@ -186,14 +186,14 @@ func TestARepositoryHeldHereAnswersFirst(t *testing.T) {
 			t.Fatalf("blob: %d %s", code, body)
 		}
 		if len(f.read()) != 0 || len(*asked) != 0 {
-			t.Fatalf("a repository held here was looked for on the forge: %v %v", f.read(), *asked)
+			t.Fatalf("a repository held here was looked for on Hanzo Factory: %v %v", f.read(), *asked)
 		}
 	})
 }
 
 // A HELD COPY THAT CANNOT RESOLVE THE REF YIELDS TO THE WORKSPACE: the empty copy
 // a project's visibility makes here, and one without the branch a run pushed to
-// the forge, are both read there — and nowhere for an org with no workspace.
+// Hanzo Factory, are both read there — and nowhere for an org with no workspace.
 func TestAHeldCopyWithoutTheRefYieldsToTheWorkspace(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
@@ -226,7 +226,7 @@ func TestAHeldCopyWithoutTheRefYieldsToTheWorkspace(t *testing.T) {
 		}
 		reads("empty")
 		// An empty placeholder copy (0 local branches) must ALSO yield /refs to the
-		// org's made workspace on the forge so pushed agent branches are visible.
+		// org's made workspace on Hanzo Factory so pushed agent branches are visible.
 		if code, body := do(t, app, http.MethodGet, "/v1/git/repos/site/refs", "acme", nil); code != http.StatusOK {
 			t.Fatalf("empty placeholder refs: %d %s", code, body)
 		} else {
@@ -252,7 +252,7 @@ func TestAHeldCopyWithoutTheRefYieldsToTheWorkspace(t *testing.T) {
 		reads("without the branch")
 		for _, a := range f.read() {
 			if (!strings.HasPrefix(a, "/repos/acme/site/") && !strings.HasPrefix(a, "/repos/acme/site?")) || !strings.HasSuffix(a, " as ") {
-				t.Fatalf("the forge was asked %s", a)
+				t.Fatalf("Hanzo Factory was asked %s", a)
 			}
 		}
 
@@ -262,7 +262,7 @@ func TestAHeldCopyWithoutTheRefYieldsToTheWorkspace(t *testing.T) {
 			t.Fatalf("globex's empty copy answered %d %s", code, body)
 		}
 		if len(f.read()) != before || strings.Join((*asked)[workspaces:], ",") != "globex" {
-			t.Fatalf("globex read the forge: %v %v", f.read()[before:], (*asked)[workspaces:])
+			t.Fatalf("globex read Hanzo Factory: %v %v", f.read()[before:], (*asked)[workspaces:])
 		}
 	})
 }
@@ -284,7 +284,7 @@ func TestNoRecordIsNotFound(t *testing.T) {
 // TestConnectedGitHubNamespaceResolvesCanonicalAndLegacyRepos verifies that a
 // non-estate org (e.g. mvee85560 with connected GitHub account cssprod) can
 // address its synced GitHub repositories at <account>/<repo> — hitting the 1:1
-// forge repo when present and seamlessly falling back to the legacy flattened
+// Factory repo when present and seamlessly falling back to the legacy flattened
 // <workspace>/<account>_<repo> copy when not yet migrated — while an unrelated
 // org or an attempt to claim an estate namespace is refused 403.
 func TestConnectedGitHubNamespaceResolvesCanonicalAndLegacyRepos(t *testing.T) {

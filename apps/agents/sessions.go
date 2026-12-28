@@ -678,7 +678,7 @@ type registerReq struct {
 	// moved later, because a linked shell walks around.
 	Cwd string `json:"cwd"`
 	// Repo is the code being worked on, up to 512 characters. A label the surface
-	// states; nothing resolves it against the forge.
+	// states; nothing resolves it against Hanzo Factory.
 	Repo string `json:"repo"`
 	// Target names a run-target the org has registered. Unlike Host and Repo it IS
 	// resolved: a target that does not exist in this org is a 400, so a session can

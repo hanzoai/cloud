@@ -777,7 +777,7 @@ func BrandFrom(ctx context.Context) (string, bool) {
 // predicate needs no new header — the boundary already mints X-User-IsAdmin for
 // exactly that identity, and a SuperAdmin acting at home has Owner == Org anyway.
 //
-// FAIL CLOSED. An unvalidated request bills nothing, so an off-gateway forge can
+// FAIL CLOSED. An unvalidated request bills nothing, so an off-gateway Factory can
 // neither probe nor drain a ledger; and an org that does not RESOLVE (absent, over
 // MaxOrgLen) bills nothing either, rather than falling through to a default. There
 // is no substitute payer: an unresolvable org must refuse, never charge someone else.

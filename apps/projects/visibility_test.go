@@ -33,7 +33,7 @@ import (
 // visibility_test.go proves the client that decides who can read a project's
 // source, and it is written from the RETRACTION side.
 //
-// The failure here is asymmetric. A publish that fails to reach the forge leaves
+// The failure here is asymmetric. A publish that fails to reach Hanzo Factory leaves
 // a project un-browsable, which is annoying and self-correcting. A retraction
 // that fails leaves a private, moderated or DELETED project's source readable,
 // which cannot be taken back and which nobody is notified about. So the
@@ -41,9 +41,9 @@ import (
 // reader with no credential whether it can still read the repository — the only
 // question that actually means "closed".
 
-// ── a forge to publish into ──────────────────────────────────────────────────
+// ── a Factory to publish into ──────────────────────────────────────────────────
 
-// forgery is a stand-in for the deployment's Forgejo, modelling the four things
+// forgery is a stand-in for the deployment's Hanzo Factory, modelling the four things
 // this client depends on: a repository is born private, its visibility is one
 // PATCHable bit, it can be deleted, and an anonymous reader sees a repository
 // only while it is public. The last one is the whole invariant, so it is
@@ -317,7 +317,7 @@ func (f *forgery) wrote() int {
 	return f.writes
 }
 
-// asked is how many requests this forge has been sent, of any kind.
+// asked is how many requests Hanzo Factory has been sent, of any kind.
 func (f *forgery) asked() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -326,7 +326,7 @@ func (f *forgery) asked() int {
 
 // ── the deployment ───────────────────────────────────────────────────────────
 
-// vault is the deployment's KMS. It holds no forge credential: the client mints
+// vault is the deployment's KMS. It holds no Factory credential: the client mints
 // one for the process's IAM workload identity (forgetest), never reading a field,
 // an env file, a request or a stored secret.
 type vault struct{}
@@ -509,7 +509,7 @@ func (sc *scribe) states(slug string) []string {
 
 // mountShared mounts the projects surface against a stand-in forge and a
 // stand-in git app, exactly as the unified binary does — the credential minted
-// for the process's IAM workload identity, the forge host through the one
+// for the process's IAM workload identity, Hanzo Factory host through the one
 // override a deployment whose forge is not its own sibling uses, and the git app
 // by name over the plane.
 func mountShared(t *testing.T) (*zip.App, *forgery, *scribe) {
@@ -531,7 +531,7 @@ func mountShared(t *testing.T) (*zip.App, *forgery, *scribe) {
 }
 
 // settled waits for the client's off-thread reconcile. It polls rather than
-// synchronises because the production path is off-thread on purpose (a forge
+// synchronises because the production path is off-thread on purpose (Hanzo Factory
 // must not be able to slow or fail a project write), so a test that could only
 // pass synchronously would be testing something we do not ship.
 func settled(t *testing.T, what string, ok func() bool) {
@@ -694,8 +694,8 @@ func TestRetractionClosesTheSource(t *testing.T) {
 	})
 }
 
-// A retraction is not dropped because the forge lied about it once. The write is
-// confirmed by a read, so a forge that accepts the change and does not apply it
+// A retraction is not dropped because Hanzo Factory lied about it once. The write is
+// confirmed by a read, so Hanzo Factory that accepts the change and does not apply it
 // is a FAILURE here, and the failure is retried until it lands.
 func TestARetractionSurvivesAForgeThatLies(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -712,7 +712,7 @@ func TestARetractionSurvivesAForgeThatLies(t *testing.T) {
 	})
 }
 
-// A repository that has been ARCHIVED on the forge can still be closed. Closing
+// A repository that has been ARCHIVED on Hanzo Factory can still be closed. Closing
 // needs neither the repository to be writable nor to exist, so it does not go
 // through the ensure — which refuses an archived repository, and would make an
 // archived one the only kind this client could never retract.
@@ -746,11 +746,11 @@ func TestClosingIsNotGatedOnWritability(t *testing.T) {
 	})
 }
 
-// ── every copy, not just the forge ───────────────────────────────────────────
+// ── every copy, not just Hanzo Factory ───────────────────────────────────────────
 
 // A project's source has THREE copies and a leak needs only one of them. The
 // forge is the one this client writes; the git app serves another and pushes a
-// third to github.com/hanzo-community. A retraction that reached the forge alone
+// third to github.com/hanzo-community. A retraction that reached Hanzo Factory alone
 // is a project its author believes is private, still readable at a link they
 // handed out — with nobody notified and no write coming that would notice,
 // because the publisher already made the change they meant to make.
@@ -823,7 +823,7 @@ func TestEveryCopyFollowsTheRow(t *testing.T) {
 			if code, body := do(t, app, http.MethodDelete, "/v1/project/board", "acme", nil); code != http.StatusNoContent {
 				t.Fatalf("delete want 204, got %d (%s)", code, body)
 			}
-			// Asserted with NO WAITING, like the forge half: the slug is free to
+			// Asserted with NO WAITING, like Hanzo Factory half: the slug is free to
 			// reclaim the moment the delete answers, so every copy has to have been
 			// told by then rather than be scheduled to be.
 			if !sc.heard("board", client.Gone) {
@@ -881,13 +881,13 @@ func TestAnAbsentGitAppStopsNothing(t *testing.T) {
 		t.Setenv("ZIP_RUNTIME_DIR", sockDir(t)) // no git app behind this one
 
 		create(t, app, "board")
-		settled(t, "the forge's copy to be readable", func() bool { return f.readable(t, "acme_board") })
+		settled(t, "Hanzo Factory's copy to be readable", func() bool { return f.readable(t, "acme_board") })
 
 		if code, body := do(t, app, http.MethodPatch, "/v1/project/board", "acme",
 			map[string]any{"visibility": "private"}); code != http.StatusOK {
 			t.Fatalf("go private with no git app want 200, got %d (%s)", code, body)
 		}
-		settled(t, "the forge's copy to close", func() bool { return !f.readable(t, "acme_board") })
+		settled(t, "Hanzo Factory's copy to close", func() bool { return !f.readable(t, "acme_board") })
 	})
 }
 
@@ -912,14 +912,14 @@ func TestTheAuditClosesEveryCopy(t *testing.T) {
 		}
 		drained(t, s)
 		if f.readable(t, "acme_secret") {
-			t.Fatal("the audit left the forge's copy world-readable")
+			t.Fatal("the audit left Hanzo Factory's copy world-readable")
 		}
 		if got, _ := sc.last("secret"); got.State != client.Shut {
 			t.Fatalf("the git app was last told %q, want %q", got.State, client.Shut)
 		}
 		// And everything it said was CLOSE. The audit holds an absence, not a
 		// deletion, so a store that is empty or half-restored costs closed
-		// repositories rather than deleted ones — on every copy, not only the forge's.
+		// repositories rather than deleted ones — on every copy, not only Hanzo Factory's.
 		for _, got := range sc.states("secret")[before:] {
 			if got != client.Shut {
 				t.Fatalf("the audit told the git app %q; it may only ever close", got)
@@ -950,7 +950,7 @@ func TestDeletingAProjectTakesItsSourceWithIt(t *testing.T) {
 			t.Fatal("a deleted project's source is still world-readable")
 		}
 		if f.exists("acme_board") {
-			t.Fatal("a deleted project's source is still on the forge")
+			t.Fatal("a deleted project's source is still on Hanzo Factory")
 		}
 	})
 }
@@ -980,8 +980,8 @@ func TestADeleteRetiresTheSourceBesideAWriteInFlight(t *testing.T) {
 	})
 }
 
-// A forge that is away cannot fail a delete. The row is authoritative and is
-// already gone; refusing to delete a project because the forge is unreachable
+// Hanzo Factory that is away cannot fail a delete. The row is authoritative and is
+// already gone; refusing to delete a project because Hanzo Factory is unreachable
 // would leave one nobody can address, so the retirement is retried behind the
 // answer and, past that, caught by the audit.
 func TestAForgeOutageDoesNotFailADelete(t *testing.T) {
@@ -1041,7 +1041,7 @@ func TestAReclaimedSlugGetsAFreshSource(t *testing.T) {
 }
 
 // A reclaimed slug is fresh even when the retirement NEVER LANDED. That is the
-// case that matters: a delete cannot fail on a forge that is away, and the audit
+// case that matters: a delete cannot fail on Hanzo Factory that is away, and the audit
 // may only ever close, so the leftover a create meets is a real state — a
 // repository holding a deleted project's commits, with no row. Ensuring past it
 // adopts it, and the first thing the new project does is publish. So the create
@@ -1063,7 +1063,7 @@ func TestAReclaimedSlugInheritsNothingFromALeftover(t *testing.T) {
 		drained(t, s)
 		first := f.mark(t, "acme_board")
 
-		// The row goes without the forge hearing about it, and nothing is queued: a
+		// The row goes without Hanzo Factory hearing about it, and nothing is queued: a
 		// retirement that never landed, or a process that died between the two
 		// writes and came back.
 		if _, deleted, err := s.State.store.DeleteProject(t.Context(), "acme", "board"); err != nil || !deleted {
@@ -1121,7 +1121,7 @@ func TestAReclaimedSlugIsFreshUnderAWriteThatRacesTheCreate(t *testing.T) {
 			t.Fatalf("delete the row: deleted=%v err=%v", deleted, err)
 		}
 
-		// The create's run is held in flight at the forge while an update lands under
+		// The create's run is held in flight at Hanzo Factory while an update lands under
 		// it, so the update's reconcile is queued behind a renew that has not
 		// finished.
 		release := f.stall()
@@ -1151,8 +1151,8 @@ func TestADeleteThatRacesACreateLeavesNoOpenOrphan(t *testing.T) {
 		s := mounted
 
 		release := f.stall()
-		create(t, app, "board") // public; its run blocks inside the forge's create
-		settled(t, "the create to reach the forge", func() bool { return f.asked() > 0 })
+		create(t, app, "board") // public; its run blocks inside Hanzo Factory's create
+		settled(t, "the create to reach Hanzo Factory", func() bool { return f.asked() > 0 })
 
 		if code, body := do(t, app, http.MethodDelete, "/v1/project/board", "acme", nil); code != http.StatusNoContent {
 			t.Fatalf("delete want 204, got %d (%s)", code, body)
@@ -1164,7 +1164,7 @@ func TestADeleteThatRacesACreateLeavesNoOpenOrphan(t *testing.T) {
 			t.Fatal("a deleted project's source is world-readable: the create's run opened it behind the delete")
 		}
 		if f.exists("acme_board") {
-			t.Fatal("a deleted project's source is still on the forge")
+			t.Fatal("a deleted project's source is still on Hanzo Factory")
 		}
 		if got, _ := sc.last("board"); got.State != client.Gone {
 			t.Fatalf("the git app was last told %q, want %q", got.State, client.Gone)
@@ -1197,7 +1197,7 @@ func TestRefiringIsIdempotent(t *testing.T) {
 	})
 }
 
-// The project row is the source of truth, so a forge that is down must not be
+// The project row is the source of truth, so Hanzo Factory that is down must not be
 // able to fail a project write. The row lands, the reconcile retries behind it.
 func TestAForgeOutageDoesNotFailAProjectWrite(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -1211,7 +1211,7 @@ func TestAForgeOutageDoesNotFailAProjectWrite(t *testing.T) {
 			map[string]any{"visibility": "private"}); code != http.StatusOK {
 			t.Fatalf("update against a dead forge want 200, got %d (%s)", code, body)
 		}
-		// And the write is the truth: the row says private even though the forge never
+		// And the write is the truth: the row says private even though Hanzo Factory never
 		// heard about it.
 		code, body := do(t, app, http.MethodGet, "/v1/project/alone", "acme", nil)
 		if code != http.StatusOK {
@@ -1225,7 +1225,7 @@ func TestAForgeOutageDoesNotFailAProjectWrite(t *testing.T) {
 	})
 }
 
-// A deployment with no workload identity — and so no forge credential — publishes
+// A deployment with no workload identity — and so no Factory credential — publishes
 // nothing, and a project write still succeeds. Nothing is created, so nothing is
 // exposed.
 func TestNoCredentialPublishesNothing(t *testing.T) {
@@ -1245,14 +1245,14 @@ func TestNoCredentialPublishesNothing(t *testing.T) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if len(f.seen) != 0 {
-			t.Fatalf("a deployment with no credential still reached the forge: %v", f.seen)
+			t.Fatalf("a deployment with no credential still reached Hanzo Factory: %v", f.seen)
 		}
 	})
 }
 
 // ── the audit ────────────────────────────────────────────────────────────────
 
-// A close that never landed — the process died between the row and the forge —
+// A close that never landed — the process died between the row and Hanzo Factory —
 // is found and closed at the next boot. This is the one failure the retries
 // above cannot cover, because there is no process left to retry in.
 func TestTheAuditClosesWhatWasLeftOpen(t *testing.T) {
@@ -1280,7 +1280,7 @@ func TestTheAuditClosesWhatWasLeftOpen(t *testing.T) {
 	})
 }
 
-// The audit's question is asked FROM THE FORGE: for each open repository, is
+// The audit's question is asked FROM HANZO FACTORY: for each open repository, is
 // there a live row that permits it? Asked the other way round — for each row
 // that must be closed, is its repository open? — a DELETED project has no row to
 // ask about, so the one repository nobody will ever write again is the one
@@ -1304,7 +1304,7 @@ func TestTheAuditClosesARepositoryNoRowPermits(t *testing.T) {
 		})
 		drained(t, s)
 
-		// The row goes away without the forge hearing about it: a delete that died
+		// The row goes away without Hanzo Factory hearing about it: a delete that died
 		// between the two writes, which is what leaves a repository no row can ever
 		// speak for again.
 		if _, deleted, err := s.State.store.DeleteProject(t.Context(), "acme", "app-6"); err != nil || !deleted {
@@ -1456,7 +1456,7 @@ func TestTheAuditWritesNothingInTheSteadyState(t *testing.T) {
 }
 
 // The audit is not a single shot at the least reliable moment this process has.
-// A forge that is away at boot is retried, so the one thing that recovers a
+// Hanzo Factory that is away at boot is retried, so the one thing that recovers a
 // missed close actually runs.
 func TestTheAuditRetriesUntilItLands(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -1470,7 +1470,7 @@ func TestTheAuditRetriesUntilItLands(t *testing.T) {
 			t.Fatal("the leak was not staged")
 		}
 
-		// The forge is away, which at boot is the ordinary case rather than the
+		// Hanzo Factory is away, which at boot is the ordinary case rather than the
 		// exotic one: this process comes up beside it.
 		f.set(&f.down, true)
 		if err := sweep(s, t.Context()); err == nil {
@@ -1543,7 +1543,7 @@ func TestRepoNameIsInjective(t *testing.T) {
 }
 
 // The name reads BACK to the one project that can have minted it. That is what
-// lets the audit start at the forge — the only place a deleted project's
+// lets the audit start at Hanzo Factory — the only place a deleted project's
 // leftovers are still visible — and find the row that would have to permit it.
 func TestARepositoryNameReadsBackToItsProject(t *testing.T) {
 	for _, tc := range []struct{ org, slug string }{
@@ -1572,7 +1572,7 @@ func TestARepositoryNameReadsBackToItsProject(t *testing.T) {
 
 // ── ordering ─────────────────────────────────────────────────────────────────
 
-// Two writes to one project must not race each other to the forge. The second is
+// Two writes to one project must not race each other to Hanzo Factory. The second is
 // the one that is true, so a write that arrives while a run is in flight has to
 // cause another run — and only one, however many arrive.
 func TestAWriteUnderARunningReconcileCausesAnotherRun(t *testing.T) {
@@ -1732,7 +1732,7 @@ func TestMountStartsTheBootAudit(t *testing.T) {
 // answers by name now — in this package the NEXT test's, since each test listens on a
 // runtime directory of its own and the name is resolved at the call. That is how
 // TestAReclaimedSlugInheritsNothingFromALeftover heard a "gone" after its "open"
-// (forge run 18573): a renew of acme/board queued by the case before it, still on its
+// (Factory run 18573): a renew of acme/board queued by the case before it, still on its
 // retry ladder. In production it is the same step outliving the process half that
 // owns it; the audit at the next boot is what recovers a close that did not land.
 func TestAStepDoesNotOutliveItsService(t *testing.T) {
@@ -1835,8 +1835,8 @@ func TestTheAuditSkipsAnAbsentWorkloadIdentityWithoutWarningSpam(t *testing.T) {
 		if strings.Contains(strings.ToLower(logs), `"level":"warn"`) || strings.Contains(logs, "visibility audit did not run") {
 			t.Fatalf("an absent workload identity emitted warning spam:\n%s", logs)
 		}
-		if got := strings.Count(logs, "no workload identity for the forge"); got != 1 {
-			t.Fatalf("expected exactly 1 'no workload identity for the forge' info log across ticks, got %d:\n%s", got, logs)
+		if got := strings.Count(logs, "no workload identity for Hanzo Factory"); got != 1 {
+			t.Fatalf("expected exactly 1 'no workload identity for Hanzo Factory' info log across ticks, got %d:\n%s", got, logs)
 		}
 
 		// Project the identity and verify the audit recovers on the next recheck.

@@ -19,7 +19,7 @@ import (
 // feeds in production, so a test sets X-User-Id / X-Org-Id exactly as
 // SanitizeIdentity would: X-User-Id is present ONLY for a validated principal, and
 // on the bearer-less path the client's X-Org-Id is restored while X-User-Id stays
-// empty — the forge these tests exercise.
+// empty — Hanzo Factory these tests exercise.
 func probe(t *testing.T, headers map[string]string) (org string, ok, validated bool) {
 	t.Helper()
 	app := zip.New(zip.Config{DisableStartupMessage: true})
@@ -147,12 +147,12 @@ func parked(t *testing.T, headers map[string]string) (org string, orgOK, validat
 // TestParked_TwoFactsNeverDisagree pins what the typed client carries, because two
 // planes read two different facts off it: a plane with org-scoped rows asks
 // OrgFrom, and a plane with none (engine's shared runtime, o11y's infra health)
-// asks ValidatedFrom. The forge is refused by BOTH — that is the isolation
+// asks ValidatedFrom. Hanzo Factory is refused by BOTH — that is the isolation
 // guarantee — and the org-less-but-validated caller is the ONE state where they
 // differ, which is exactly why the weaker one exists and why reading it through
 // OrgFrom would 403 an operator whose token names no home org.
 func TestParked_TwoFactsNeverDisagree(t *testing.T) {
-	// The forge: an X-Org-Id with no credential. Neither fact resolves, so
+	// Hanzo Factory: an X-Org-Id with no credential. Neither fact resolves, so
 	// neither plane serves it.
 	if org, ok, v := parked(t, map[string]string{"X-Org-Id": "victim"}); ok || v || org != "" {
 		t.Fatalf("forged org with no principal: org=%q orgOK=%v validated=%v — all must be empty/false", org, ok, v)
@@ -287,7 +287,7 @@ func TestValidatedProject_DefaultStaysSoft(t *testing.T) {
 
 // TestValidatedProject_UnvalidatedNeverHard: without a validated principal (no
 // X-User-Id) even a present X-Project-Id is NOT claim-backed — it can only harden
-// behind a validated identity, so the anonymous/forge path stays soft.
+// behind a validated identity, so the anonymous/Factory path stays soft.
 func TestValidatedProject_UnvalidatedNeverHard(t *testing.T) {
 	if p, v := validatedProjectProbe(t, map[string]string{"X-Project-Id": "research"}); v {
 		t.Fatalf("unvalidated project must be soft, got (%q,%v)", p, v)

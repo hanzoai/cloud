@@ -1,7 +1,7 @@
 ---
 name: ci_runners
 version: "8.0.0"
-description: "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge.."
+description: "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Zoo Factory.."
 ---
 
 # Zoo · CI · runners
@@ -14,7 +14,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/ci/runners` — Returns live runner inventory, labels, online/busy status, and capacity directly from the Forge.
+- `GET https://api.zoo.ngo/v1/ci/runners` — Returns live runner inventory, labels, online/busy status, and capacity directly from Zoo Factory.
 
 ## Parameters
 

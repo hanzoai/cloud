@@ -19,13 +19,13 @@ import (
 	"hanzo.ai/cloud/forge"
 )
 
-// lapseForge is a forge of accounts, each with a login_name and a sign-in bar,
+// lapseForge is a Factory of accounts, each with a login_name and a sign-in bar,
 // and, when links is set, the IAM subjects linked to them (GET /admin/iam).
 type lapseForge struct {
 	mu     sync.Mutex
 	names  map[string]string // login -> login_name
 	barred map[string]bool   // login -> prohibit_login
-	links  map[string]string // login -> linked subject; nil is a forge without the route
+	links  map[string]string // login -> linked subject; nil is Hanzo Factory without the route
 	edits  int
 }
 
@@ -125,7 +125,7 @@ func (i *iamAt) subject(_ context.Context, in *client.SubjectIn) (*client.Lapse,
 	return &client.Lapse{Held: !i.gone[in.Subject], Forbidden: i.forbidden[in.Subject]}, nil
 }
 
-// lapseWith points lapse at a forge holding n signing-in accounts (p00..,
+// lapseWith points lapse at Hanzo Factory holding n signing-in accounts (p00..,
 // login_name sub(0)..), a directory read answering dir and err, and IAM's
 // one-subject read answering at.
 func lapseWith(t *testing.T, n int, dir *client.Directory, err error, at *iamAt) *lapseForge {
@@ -343,7 +343,7 @@ func TestAReinstatedSubjectsBarIsLifted(t *testing.T) {
 	}
 }
 
-// THE SUBJECT A FORGE LINKS IS THE ONE SWEPT: an account whose login_name is not
+// THE SUBJECT A FACTORY LINKS IS THE ONE SWEPT: an account whose login_name is not
 // its binding is barred for the subject linked to it.
 func TestTheLinkedSubjectIsSwept(t *testing.T) {
 	at := &iamAt{gone: map[string]bool{sub(7): true}}

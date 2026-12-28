@@ -41,7 +41,7 @@ type rig struct {
 	origin  string
 	writers map[string]bool
 	keys    int      // forge deploy keys minted
-	synced  int      // forge mirror syncs asked for
+	synced  int      // Factory mirror syncs asked for
 	minted  []string // "<org> <owner>/<repo>" the App was asked to mint for
 	revoked []string // Authorization of every token revocation GitHub saw
 	pulls   []map[string]string
@@ -66,12 +66,12 @@ type rig struct {
 	// reads is whether each mint the App was asked for (grant or run) could only
 	// read, in the order they came.
 	reads     []bool
-	forgeHits int // every request the forge saw
+	forgeHits int // every request Hanzo Factory saw
 
 	sessions *fakeSessions
 	todo     *fakePR
 	pod      *pod
-	// secrets are values the fake KMS holds, by ref, beside the forge's own.
+	// secrets are values the fake KMS holds, by ref, beside Hanzo Factory's own.
 	secrets map[string]string
 }
 
@@ -87,7 +87,7 @@ func newRig() *rig {
 	}
 }
 
-// serve stands the rig up: the forge and GitHub over HTTP, and every plane peer
+// serve stands the rig up: Hanzo Factory and GitHub over HTTP, and every plane peer
 // on real sockets in one runtime dir.
 func (r *rig) serve(t *testing.T) {
 	t.Helper()
@@ -342,7 +342,7 @@ func (r *rig) serve(t *testing.T) {
 
 // A MIRROR OF GITHUB IS HOMED ON GITHUB. The run is handed that repository's
 // HTTPS address — where it lives now, not the name the mirror kept from before
-// a transfer — and a token minted for this org, and the forge's copy is given no
+// a transfer — and a token minted for this org, and Hanzo Factory's copy is given no
 // key at all.
 func TestDelegate_AGitHubMirrorIsHomedOnGitHub(t *testing.T) {
 	r := newRig()
@@ -363,11 +363,11 @@ func TestDelegate_AGitHubMirrorIsHomedOnGitHub(t *testing.T) {
 		t.Fatalf("the App was asked %v, want one token for the mirror's origin as org hanzo", r.minted)
 	}
 	if r.keys != 0 {
-		t.Fatalf("a key was minted on the forge's copy, which nothing pushed to can leave")
+		t.Fatalf("a key was minted on Hanzo Factory's copy, which nothing pushed to can leave")
 	}
 }
 
-// THE FORGE STILL DECIDES WHO MAY RUN. A member who cannot push the forge's copy
+// HANZO FACTORY STILL DECIDES WHO MAY RUN. A member who cannot push Hanzo Factory's copy
 // is refused before GitHub is asked for anything.
 func TestDelegate_AReaderOfTheMirrorGetsNoToken(t *testing.T) {
 	r := newRig()
@@ -381,11 +381,11 @@ func TestDelegate_AReaderOfTheMirrorGetsNoToken(t *testing.T) {
 	}
 }
 
-// ANYTHING ELSE IS ITS OWN HOME, and takes today's path: a forge key, and GitHub
+// ANYTHING ELSE IS ITS OWN HOME, and takes today's path: Hanzo Factory key, and GitHub
 // never asked.
 func TestDelegate_AForgeHomeKeepsTheForgePath(t *testing.T) {
 	for name, set := range map[string]func(*rig){
-		"forge-native":          func(r *rig) { r.mirror = false },
+		"Factory-native":          func(r *rig) { r.mirror = false },
 		"a mirror of no origin": func(r *rig) { r.origin = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -398,10 +398,10 @@ func TestDelegate_AForgeHomeKeepsTheForgePath(t *testing.T) {
 				t.Fatalf("delegate: %v", err)
 			}
 			if g.hub != nil || !strings.HasPrefix(g.Remote, "git@git.test:") {
-				t.Fatalf("a forge home was sent elsewhere: %q", g.Remote)
+				t.Fatalf("a Factory home was sent elsewhere: %q", g.Remote)
 			}
 			if r.keys != 1 || len(r.minted) != 0 {
-				t.Fatalf("keys=%d minted=%v, want one forge key and no GitHub token", r.keys, r.minted)
+				t.Fatalf("keys=%d minted=%v, want one Factory key and no GitHub token", r.keys, r.minted)
 			}
 		})
 	}
@@ -426,7 +426,7 @@ func TestAGitHubTokenIsRevokedOnWithdrawAndOnDrain(t *testing.T) {
 		t.Fatalf("GitHub saw revocations %d, want the run's token once", len(r.revoked))
 	}
 	if r.synced != 1 {
-		t.Fatalf("the forge's copy was not told to follow its home")
+		t.Fatalf("Hanzo Factory's copy was not told to follow its home")
 	}
 
 	if _, err := delegate(asCaller("sub-zoe"), estate("hanzo"), "zoe", "site", "sess_2", false); err != nil {
@@ -557,7 +557,7 @@ func TestStart_AGitHubHomeClonesPushesAndProposesThere(t *testing.T) {
 		t.Fatalf("the run's tokens were revoked %d times, want the read-only one and then the run's own", len(r.revoked))
 	}
 	if r.keys != 0 {
-		t.Fatal("a forge key was minted for a GitHub home")
+		t.Fatal("Hanzo Factory key was minted for a GitHub home")
 	}
 }
 

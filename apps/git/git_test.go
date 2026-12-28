@@ -29,7 +29,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// testCfg bounds one request. Moving a repository to the forge pushes and proves its
+// testCfg bounds one request. Moving a repository to Hanzo Factory pushes and proves its
 // refs there, which a shared CI runner has taken longer than 10s to do.
 var testCfg = zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}
 

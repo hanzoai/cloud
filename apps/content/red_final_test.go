@@ -155,7 +155,7 @@ func TestRedFinal_ExternalIDs_OmitPreserves_NoWipe_NoForge(t *testing.T) {
 // ════════════════════════════════════════════════════════════════════════════════
 
 // TestRedFinal_PublishedAt_ForgeAndFormat covers the format-differential: a DIFFERENT
-// instant must be rejected (no forge of "went live earlier/later"), while the SAME instant
+// instant must be rejected (no Factory of "went live earlier/later"), while the SAME instant
 // spelled as canonical OR RFC3339 must be an accepted no-op (no false-reject that would
 // break a legit full-doc round-trip), and omission preserves.
 func TestRedFinal_PublishedAt_ForgeAndFormat(t *testing.T) {

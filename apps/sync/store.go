@@ -16,12 +16,12 @@ import (
 // sync can only ever bind endpoints within the caller's own org. Its SQL is the
 // dialect both engines share (sdk/dialect).
 //
-// Four tables, and each is a fact the FORGE cannot hold:
+// Four tables, and each is a fact Hanzo Factory cannot hold:
 //
 //	sync     one bidirectional-sync intent — two endpoints, a direction, a
 //	         trigger, and the engine's cursor.
 //	outcome  what the last advance did to one (repo, ref, destination): when, and
-//	         whether it left a conflict. The forge holds the refs and therefore
+//	         whether it left a conflict. Hanzo Factory holds the refs and therefore
 //	         knows what a repository IS; it has nowhere to record that an upstream
 //	         tried to move one backwards and was refused. Without this, a
 //	         divergence is a log line that scrolls away.
@@ -149,11 +149,11 @@ CREATE INDEX IF NOT EXISTS ix_sync_src ON sync(org, kind, source_provider);
 -- REASON, and empty means there is none — one column, so "resolved" is a write
 -- of '' rather than a row that has to be found and deleted.
 --
--- host is WHERE the ref was advanced to: '' is the forge, the canonical store,
+-- host is WHERE the ref was advanced to: '' is Hanzo Factory, the canonical store,
 -- and a hostname is a declared replica. Both directions are the same advance and
 -- both can diverge, but they are not the same FACT — without this column a clean
 -- inbound advance would clear a replica's unresolved divergence, and a replica's
--- success would clear the forge's. One row per destination, and neither can
+-- success would clear Hanzo Factory's. One row per destination, and neither can
 -- speak for the other.
 CREATE TABLE IF NOT EXISTS outcome (
   org      TEXT NOT NULL,
@@ -353,8 +353,8 @@ func (s *store) ResolveBySource(ctx context.Context, org, kind, sourceProvider s
 	return collect(rows)
 }
 
-// ResolveByTarget returns the org's syncs of kind whose TARGET is the forge and
-// which send: the syncs a push that landed ON the forge is news to. A pull-only
+// ResolveByTarget returns the org's syncs of kind whose TARGET is Hanzo Factory and
+// which send: the syncs a push that landed ON Hanzo Factory is news to. A pull-only
 // sync is not among them, because nothing it does carries a ref outward.
 func (s *store) ResolveByTarget(ctx context.Context, org, kind string) ([]Sync, error) {
 	rows, err := s.db.QueryContext(ctx,
@@ -482,14 +482,14 @@ func (s *store) Project(ctx context.Context, id string, at int64) error {
 
 // rollup is one repository's refs folded into one answer: whether any of them is
 // in conflict, and when the most recent advance of any of them happened. It is
-// what the console renders per repository, and the forge cannot answer either
+// what the console renders per repository, and Hanzo Factory cannot answer either
 // half — it holds refs, not the history of what we tried to do to them.
 type rollup struct {
 	Conflict bool
 	At       int64
 }
 
-// Record writes the outcome of one advance of r's ref TO host ("" = the forge).
+// Record writes the outcome of one advance of r's ref TO host ("" = Hanzo Factory).
 // conflict is the reason a divergence was refused, or "" when the ref is in step
 // — so recording success and clearing a past conflict are the SAME write, and
 // there is no way to do one without the other.

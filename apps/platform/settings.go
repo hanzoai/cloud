@@ -46,7 +46,7 @@ const (
 	// defaultRunnerImage is the pinned Unified Native Hanzo OS Runner image used
 	// out of the box across CI, CD/GitOps, and sandboxes when no live
 	// admin.hanzo.ai override, RUNNER_IMAGE, or SANDBOX_IMAGE env pin is set.
-	defaultRunnerImage = "oci.hanzo.ai/hanzoai/runner:1.0.0"
+	defaultRunnerImage = "oci.hanzo.ai/hanzoai/runner:1.0.2"
 
 	// defaultSitesHost is the canonical apex domain under which deployed apps
 	// receive their default HTTPS hostname (<slug>.<sitesHost>).
@@ -83,7 +83,7 @@ type PlatformSettings struct {
 	// ephemeral Forge/Factory runners. Empty uses the canonical Hanzo estate
 	// defaults; a non-empty list replaces the defaults.
 	RunnerPairs []string `json:"runnerPairs,omitempty" url:"-"`
-	// DisableForgeRunners refuses all Factory/Forge runner launches when true,
+	// DisableForgeRunners refuses all Factory/Factory runner launches when true,
 	// regardless of RunnerPairs.
 	DisableForgeRunners bool `json:"disableForgeRunners,omitempty" url:"-"`
 	// RunnerImage is the pinned container image for ephemeral CI runner Jobs.

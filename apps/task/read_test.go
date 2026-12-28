@@ -112,7 +112,7 @@ func TestGetIssue_ReturnsTheRowInFullFromEitherSource(t *testing.T) {
 			return v
 		}
 
-		// A row the forge holds, read at its own address rather than filtered out of
+		// A row Hanzo Factory holds, read at its own address rather than filtered out of
 		// an org-wide fan-out.
 		got := one("/v1/task/projects/api/issues/7")
 		if got["identifier"] != "api-7" && got["number"] != float64(7) {

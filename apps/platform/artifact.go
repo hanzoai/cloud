@@ -273,25 +273,25 @@ var artifactPublishScript string
 // on an unauthenticated PUT rather than the Job being unschedulable.
 const artifactS3Secret = "artifact-s3"
 
-// The forge read credential this lane presents is the build's own IAM token
+// Hanzo Factory read credential this lane presents is the build's own IAM token
 // (factory_identity.go), the one the BuildKit lane fetches its git context with,
 // because it is the same authority against the same host. Only an estate build
 // is handed it (laneOf, the image lane's rule), and then on the `prepare`
 // container alone — never on a recipe container, and never on the publisher. A
 // customer's build clones and downloads anonymously, and its prepare step names
-// no forge repository at all.
+// no Factory repository at all.
 
 // artifactClone is the clone, in a file of its own because it is shell, and
 // shell is not SQL. It presents whatever GIT_CONFIG_COUNT the caller set: none
-// on a customer build, the forge's on an estate build.
+// on a customer build, Hanzo Factory's on an estate build.
 //
 //go:embed artifact_prepare.sh
 var artifactClone string
 
-// artifactForge hands git the build token for the forge's origin and no other:
-// FORGE_URL, where the forge is reached and the one audience its token is bound
+// artifactForge hands git the build token for Hanzo Factory's origin and no other:
+// FORGE_URL, where Hanzo Factory is reached and the one audience its token is bound
 // to (forge.Discover). The repository's host does not decide it, so a clone or a
-// module fetch from github.com, or from any other name for the forge, never
+// module fetch from github.com, or from any other name for Hanzo Factory, never
 // carries it.
 //
 //go:embed artifact_forge.sh
@@ -318,7 +318,7 @@ var artifactForge string
 // .gitconfig, so the token never lands on /w, the volume every recipe container
 // reads. Nothing to place correctly, nothing to clean up.
 //
-//	KEY_0, 1 authenticate every request to the forge's origins: the clone, and
+//	KEY_0, 1 authenticate every request to Hanzo Factory's origins: the clone, and
 //	         the module fetches it serves (artifactForge)
 //	KEY_n..  one per github.com/hanzoai/* repository go.sum names, written by
 //	         artifactModuleRoutes
@@ -331,7 +331,7 @@ var artifactForge string
 //
 // A customer's build gets neither the token nor the routes: its modules come
 // from the proxy and github.com anonymously, and nothing it is told names a
-// forge repository or tag.
+// Factory repository or tag.
 //
 // Measured in-cluster against the real repo: clone plus download, 54s, 4.4 GB.
 func prepareScript(l lane) string {
@@ -382,17 +382,17 @@ func shellWords(kv []string) string {
 // artifactModuleRoutes decides, per repository, where each github.com/hanzoai/*
 // module go.sum names is fetched from.
 //
-// The forge serves a hanzoai module only when it holds the repository AND
+// Hanzo Factory serves a hanzoai module only when it holds the repository AND
 // everything go.sum pins from it: every release tag, and every commit a
 // pseudo-version names. Otherwise the module comes from github.com, where every
-// hanzoai repository the build list names is public. A forge mirror is a pull
+// hanzoai repository the build list names is public. A Factory mirror is a pull
 // that lags a new tag or commit, a copy can diverge from GitHub, and a
 // repository nobody mirrored is not there at all, so sending the whole prefix to
-// the forge failed the build on the first module it did not hold.
+// Hanzo Factory failed the build on the first module it did not hold.
 //
 // A module below the repository root (github.com/hanzoai/git/modules/actions/
 // runner) is released by the tag `<subdir>/vX.Y.Z`, so that is the tag checked.
-// A commit is checked through the forge API (FORGE_API), because a tag list
+// A commit is checked through Hanzo Factory API (FORGE_API), because a tag list
 // cannot say whether an arbitrary commit exists.
 //
 // Every repository gets its own entry, including the ones that stay on GitHub,
@@ -401,7 +401,7 @@ func shellWords(kv []string) string {
 // for github.com/hanzoai/agent.
 //
 // It reads go.sum in the working directory, appends from the GIT_CONFIG_COUNT
-// the caller set, and asks the forge at FORGE_URL and its API at FORGE_API with
+// the caller set, and asks Hanzo Factory at FORGE_URL and its API at FORGE_API with
 // the caller's credentials. It runs on the estate lane only. A name that is not a
 // plain repository name is skipped rather than written into git config.
 //
@@ -611,9 +611,9 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 		"volumeMounts":    []any{map[string]any{"name": "w", "mountPath": "/w"}},
 	}
 	if l == estate {
-		// The forge serves no repository anonymously, and the module fetch is
+		// Hanzo Factory serves no repository anonymously, and the module fetch is
 		// redirected onto it too (artifactModuleRoutes), so an estate build's
-		// prepare reads the build's token, presented to the forge's origins only.
+		// prepare reads the build's token, presented to Hanzo Factory's origins only.
 		_, f := held()
 		prepare["env"] = append(prepare["env"].([]any), envVar("FORGE_URL", f.Origin), envVar("FORGE_API", f.Origin+forge.API))
 		prepare["volumeMounts"] = append(prepare["volumeMounts"].([]any), factoryIdentityMount(true))

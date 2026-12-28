@@ -3,7 +3,7 @@ package git
 // statuses.go is the COMMIT STATUS noun: what an outside system (CI, a linter, a
 // deploy gate) says about one commit of one repository.
 //
-// The forge this app replaces kept one row per job per attempt of every run: 2.1M
+// Hanzo Factory this app replaces kept one row per job per attempt of every run: 2.1M
 // rows over 141 repositories, 135k written in the last seven days. A reader only
 // ever wants the newest word per context, so a status here is keyed by
 // (repository, commit, context) and re-stating a context replaces what it said.
@@ -31,7 +31,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// The words a status may carry. They are the forge's own, so a client written for
+// The words a status may carry. They are Hanzo Factory's own, so a client written for
 // it keeps working; "skipped" is the one a run engine adds for a job that did not
 // run.
 const (
@@ -202,7 +202,7 @@ func taskState(status string) string {
 	return StatePending
 }
 
-// jobContext names a job's status the way the forge did: "<workflow> / <job> (<event>)".
+// jobContext names a job's status the way Hanzo Factory did: "<workflow> / <job> (<event>)".
 func jobContext(workflow, job, event string) string {
 	return workflow + " / " + job + " (" + event + ")"
 }

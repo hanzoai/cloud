@@ -27,7 +27,7 @@ const (
 	// short-lived native Hanzo IAM tokens instead of static Secret/push-* files.
 	ociHost = "oci.hanzo.ai"
 
-	// pushScope is the least-privilege scope for OCI image pushes to the forge
+	// pushScope is the least-privilege scope for OCI image pushes to Hanzo Factory
 	// registry: package writes only, never repository writes or admin.
 	pushScope = "write:package"
 
@@ -37,7 +37,7 @@ const (
 )
 
 // buildScope is everything a build's identity is for: cloning source and reading
-// packages from the forge, never writing either. IAM grants it only to a workload
+// packages from Hanzo Factory, never writing either. IAM grants it only to a workload
 // application that declares both scopes, and `cloud secret token` writes no token
 // IAM did not grant them on. A token carrying exactly these is confined to reads
 // on this deployment's own surfaces too (sdk repo_scope.go).
@@ -49,8 +49,8 @@ func iamOrigin() string {
 	return brand.Issuer(env.Or("CLOUD_IAM_ISSUER", ""), cloud.Brand())
 }
 
-// audienceTTL is how long the forge's answer is used without asking again. While
-// the forge cannot be asked, the last answer is used for one more interval at
+// audienceTTL is how long Hanzo Factory's answer is used without asking again. While
+// Hanzo Factory cannot be asked, the last answer is used for one more interval at
 // most; after that a build that would carry the identity is refused.
 const audienceTTL = 5 * time.Minute
 
@@ -60,7 +60,7 @@ const audienceTTL = 5 * time.Minute
 const retryFloor = 5 * time.Second
 
 // door is what every build that carries the build identity is bound to: the image
-// its token is minted with and the forge's answer to "which audience".
+// its token is minted with and Hanzo Factory's answer to "which audience".
 //
 // The image is this process's own (ownImage). The mint and the server that
 // renders its argv are then one commit by construction, so a flag the server
@@ -68,7 +68,7 @@ const retryFloor = 5 * time.Second
 //
 // The answer is asked at most once at a time (bindForge). Launches that arrive
 // while it is asked use a held answer still inside its interval, or wait for
-// the one ask in flight; none dials the forge itself.
+// the one ask in flight; none dials Hanzo Factory itself.
 var door struct {
 	sync.Mutex
 	image  string
@@ -82,8 +82,8 @@ var door struct {
 
 // bindForge readies a build that will carry the build identity, before any Job
 // exists: the image that mints its token, named by digest, and the audience the
-// token is bound to, named by the forge itself. A build whose token could not be
-// bound to the forge is refused here rather than minted for some other audience.
+// token is bound to, named by Hanzo Factory itself. A build whose token could not be
+// bound to Hanzo Factory is refused here rather than minted for some other audience.
 func (k *k8sClient) bindForge(ctx context.Context) error {
 	if err := k.bindImage(ctx); err != nil {
 		return err
@@ -138,7 +138,7 @@ func (k *k8sClient) bindForge(ctx context.Context) error {
 }
 
 func unbound(err error) error {
-	return fmt.Errorf("platform: no build token can be bound to the forge at %s: %w", forgeHost, err)
+	return fmt.Errorf("platform: no build token can be bound to Hanzo Factory at %s: %w", forgeHost, err)
 }
 
 // bindImage names the image the build token is minted with: this process's own,
@@ -152,7 +152,7 @@ func (k *k8sClient) bindImage(ctx context.Context) error {
 	}
 	img, err := k.ownImage(ctx)
 	if err != nil {
-		return fmt.Errorf("platform: a build that reads the forge mints its token with this deployment's own image, which cannot be named: %w", err)
+		return fmt.Errorf("platform: a build that reads Hanzo Factory mints its token with this deployment's own image, which cannot be named: %w", err)
 	}
 	door.Lock()
 	door.image = img
@@ -275,7 +275,7 @@ func isHex64(s string) bool {
 }
 
 // carriesIdentity reports whether a build handed secrets carries the build
-// identity: whether its Job mints a forge token at all.
+// identity: whether its Job mints Hanzo Factory token at all.
 func carriesIdentity(secrets []solveSecret) bool {
 	return slices.ContainsFunc(secrets, func(s solveSecret) bool { return s.identity })
 }
@@ -286,7 +286,7 @@ func forgeOCIHost() string {
 	return strings.ToLower(strings.TrimSpace(env.Or("CLOUD_OCI_HOST", ociHost)))
 }
 
-// ociPushHost returns the forge OCI registry host when image targets it, or ""
+// ociPushHost returns Hanzo Factory OCI registry host when image targets it, or ""
 // for registries that still use static push Secrets (such as ghcr.io).
 func ociPushHost(image string) string {
 	host, rest, ok := strings.Cut(image, "/")
@@ -299,8 +299,8 @@ func ociPushHost(image string) string {
 	return ""
 }
 
-// bindIdentity is bindForge for a build handed secrets or pushing to the forge
-// OCI registry, which needs it whenever the Job mints a forge read or OCI push
+// bindIdentity is bindForge for a build handed secrets or pushing to Hanzo Factory
+// OCI registry, which needs it whenever the Job mints a Factory read or OCI push
 // token.
 func (k *k8sClient) bindIdentity(ctx context.Context, secrets []solveSecret, push string) error {
 	if !carriesIdentity(secrets) && ociPushHost(push) == "" {
@@ -309,7 +309,7 @@ func (k *k8sClient) bindIdentity(ctx context.Context, secrets []solveSecret, pus
 	return k.bindForge(ctx)
 }
 
-// held is what bindForge last bound: the mint image and the forge's answer.
+// held is what bindForge last bound: the mint image and Hanzo Factory's answer.
 func held() (string, forge.Authority) {
 	door.Lock()
 	defer door.Unlock()
@@ -319,7 +319,7 @@ func held() (string, forge.Authority) {
 // pusherAccount is the single per-org ServiceAccount in the build namespace
 // that estate and OCI-push builds run as: `<org>-pusher`. IAM maps it to org
 // (IAM_WORKLOADS) and mints for `<org>-<account>`, which declares
-// `read:repository read:package write:package` and is seated on the forge only
+// `read:repository read:package write:package` and is seated on Hanzo Factory only
 // in org's own namespaces. Each init container narrows its token strictly via
 // RFC 8707 `scope` (`buildScope` = read-only for `factory-identity`,
 // `pushScope` = package-write for `oci-push-identity`), eliminating separate
@@ -360,7 +360,7 @@ func addOCIPushIdentity(pod map[string]any, org, registry string, uid, gid int64
 }
 
 // pushTokenCommand is oci-push-identity's argv: this image's own `cloud secret
-// token`, minting pushScope for the forge's bound audience and writing Docker
+// token`, minting pushScope for Hanzo Factory's bound audience and writing Docker
 // config.json for registry on tmpfs.
 func pushTokenCommand(registry string) []any {
 	_, f := held()
@@ -397,7 +397,7 @@ func addFactoryIdentity(pod map[string]any, org string) {
 }
 
 // tokenCommand is the init container's argv: this image's own `cloud secret
-// token`, minting buildScope for the forge's own audience. --resource is always
+// token`, minting buildScope for Hanzo Factory's own audience. --resource is always
 // rendered; `cloud secret token` refuses an empty one, so a spec rendered
 // without a bound audience mints nothing.
 func tokenCommand() []any {

@@ -205,7 +205,7 @@ func TestDurableStageCheckpointsSurviveRestartAndEnforceIdempotency(t *testing.T
 }
 
 // TestForgeCreateIssueIdempotency proves Idempotency-Key also protects normal
-// forge-backed POST /v1/task/projects/:key/issues against duplicate writes.
+// Factory-backed POST /v1/task/projects/:key/issues against duplicate writes.
 func TestForgeCreateIssueIdempotency(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)
@@ -213,7 +213,7 @@ func TestForgeCreateIssueIdempotency(t *testing.T) {
 		f.repo("hanzoai", "api")
 		app := mountForge(t, f)
 
-		body := map[string]any{"title": "idempotent forge issue", "description": "only once"}
+		body := map[string]any{"title": "idempotent Factory issue", "description": "only once"}
 		code, raw1 := doTaskReq(t, app, http.MethodPost, "/v1/task/projects/api/issues", "hanzo", "alice", "forge-idem-1", body)
 		if code != http.StatusCreated {
 			t.Fatalf("first forge create = %d %s, want 201", code, raw1)

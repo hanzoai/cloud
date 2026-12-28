@@ -3,7 +3,7 @@ package forge
 // tree.go answers the two questions a reader of code has: which commit does
 // this name mean, and what does the code SAY at it.
 //
-// Both are reads OF THE FORGE, for the reason repo.go states about refs: the
+// Both are reads OF HANZO FACTORY, for the reason repo.go states about refs: the
 // forge holds the objects, so it is the only thing that can say what is in them.
 // What is new here is that a caller no longer needs a working copy to find out.
 // A renderer needs the bytes of some files at one commit and a language server
@@ -12,7 +12,7 @@ package forge
 //
 // # One request, not one per file
 //
-// The forge can answer a tree two ways. Listing it (/git/trees/{sha}?recursive)
+// Hanzo Factory can answer a tree two ways. Listing it (/git/trees/{sha}?recursive)
 // and then reading each blob is N+1 requests — for this deployment's monorepo,
 // 4,800 of them — and N round trips is minutes of wall time whatever each one
 // costs. The ARCHIVE endpoint answers the whole tree in ONE response, already
@@ -29,7 +29,7 @@ package forge
 //
 // # What is bounded, and why each bound is where it is
 //
-// The forge is trusted, but "trusted" is a statement about intent and not about
+// Hanzo Factory is trusted, but "trusted" is a statement about intent and not about
 // compromise, and an archive is a stream this process decompresses into its own
 // memory. [maxTree] bounds the DECOMPRESSED total (a bound on the socket would
 // not see an expansion), [maxEntries] bounds the count (a million empty files
@@ -116,7 +116,7 @@ func (c *Client) Resolve(ctx context.Context, owner, repo, ref string) (string, 
 	}
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		// HEAD is the repository's own default branch and the forge resolves it.
+		// HEAD is the repository's own default branch and Hanzo Factory resolves it.
 		// Reading the repository first to learn default_branch would be a round
 		// trip spent on something the next request answers anyway.
 		ref = "HEAD"
@@ -153,8 +153,8 @@ func (c *Client) Resolve(ctx context.Context, owner, repo, ref string) (string, 
 		return "", fmt.Errorf("forge: %s/%s@%s names no commit", owner, repo, ref)
 	}
 	if !hex(sha) {
-		// The forge's own answer, checked before it is interpolated into the next
-		// request's path. It costs one comparison and it is what stops a forge that
+		// Hanzo Factory's own answer, checked before it is interpolated into the next
+		// request's path. It costs one comparison and it is what stops Hanzo Factory that
 		// has been tampered with from choosing which endpoint we call next.
 		return "", fmt.Errorf("forge: %s/%s@%s resolved to %q, which is not a commit", owner, repo, ref, sha)
 	}
@@ -195,7 +195,7 @@ func (c *Client) Refs(ctx context.Context, owner, repo, prefix string) ([]Ref, e
 	var raw json.RawMessage
 	err := c.do(ctx, gitPath(owner, repo)+"/refs/"+strings.Join(segs, "/"), nil, &raw)
 	if isMissing(err) {
-		// The forge answers 404 when nothing matches. As a person that is also its
+		// Hanzo Factory answers 404 when nothing matches. As a person that is also its
 		// answer for a repository they may not read, so the repository is read to
 		// tell the two apart: readable means the prefix simply matches nothing.
 		if _, rerr := c.Repo(ctx, owner, repo); rerr != nil {
@@ -206,7 +206,7 @@ func (c *Client) Refs(ctx context.Context, owner, repo, prefix string) ([]Ref, e
 	if err != nil {
 		return nil, err
 	}
-	// The forge answers ONE object, not a list, when a single reference matches
+	// Hanzo Factory answers ONE object, not a list, when a single reference matches
 	// the prefix exactly.
 	var refs []gitRef
 	if t := strings.TrimSpace(string(raw)); strings.HasPrefix(t, "{") {
@@ -309,7 +309,7 @@ func (c *Client) Files(ctx context.Context, owner, repo, ref, prefix string) (Tr
 	return Tree{Rev: sha, Files: files}, nil
 }
 
-// Entry is one child of a directory, as the forge lists it.
+// Entry is one child of a directory, as Hanzo Factory lists it.
 type Entry struct {
 	Name string
 	Path string
@@ -328,7 +328,7 @@ var (
 	ErrNotFile = errors.New("forge: not a file")
 )
 
-// content is one entry of the forge's contents-ext answer, the fields read of it.
+// content is one entry of Hanzo Factory's contents-ext answer, the fields read of it.
 type content struct {
 	Name    string  `json:"name"`
 	Path    string  `json:"path"`
@@ -342,7 +342,7 @@ type content struct {
 // kind by name. An empty dir is the repository's root, and an empty ref its
 // default branch.
 //
-// It is ONE request for the whole directory. The forge's contents-ext route
+// It is ONE request for the whole directory. Hanzo Factory's contents-ext route
 // answers a listing with each entry's size and kind and — unlike the classic
 // contents route — reads no file's bytes and no last commit to do it, so a
 // directory of a thousand files is one cheap answer rather than a thousand reads.
@@ -382,7 +382,7 @@ func (c *Client) List(ctx context.Context, owner, repo, ref, dir string) ([]Entr
 // and the browse path apply, so "what does this file say" has one answer. A
 // link's bytes are its target, as git stores them.
 //
-// It asks twice, and the first answer decides the second: the forge sends a
+// It asks twice, and the first answer decides the second: Hanzo Factory sends a
 // file's bytes only when asked, and asking for a file past the cap would carry
 // megabytes this read then drops.
 func (c *Client) Read(ctx context.Context, owner, repo, ref, name string) (File, error) {
@@ -420,7 +420,7 @@ func (c *Client) Read(ctx context.Context, owner, repo, ref, name string) (File,
 		return File{}, err
 	}
 	if whole.File == nil || whole.File.Content == nil {
-		// The forge keeps a cap of its own on the bytes it will send, and a file
+		// Hanzo Factory keeps a cap of its own on the bytes it will send, and a file
 		// it would not send is one this read did not read.
 		return File{Path: name, Size: f.Size, Truncated: true}, nil
 	}
@@ -481,7 +481,7 @@ func (c *Client) branch(ctx context.Context, owner, repo, name string) (string, 
 	return strings.TrimSpace(b.Commit.ID), nil
 }
 
-// unpack turns the forge's tar.gz into the files beneath prefix.
+// unpack turns Hanzo Factory's tar.gz into the files beneath prefix.
 func unpack(r io.Reader, repo, prefix string) ([]File, error) {
 	zr, err := gzip.NewReader(r)
 	if err != nil {
@@ -502,7 +502,7 @@ func unpack(r io.Reader, repo, prefix string) ([]File, error) {
 	lim := &io.LimitedReader{R: zr, N: maxTree}
 	tr := tar.NewReader(lim)
 
-	// git archive is invoked with --prefix=<repo>/ (Forgejo's PrefixArchiveFiles,
+	// git archive is invoked with --prefix=<repo>/ (Hanzo Factory's PrefixArchiveFiles,
 	// on by default), which roots every entry under one directory named for the
 	// repository AND emits that directory as the archive's first entry. So the
 	// prefix is not inferred from the paths — it is the repo name we asked for,
@@ -590,7 +590,7 @@ func under(p, dir string) bool {
 }
 
 // hex reports whether s is a bare object name — 40 characters for SHA-1, 64 for
-// the SHA-256 repositories a forge may hold.
+// the SHA-256 repositories Hanzo Factory may hold.
 func hex(s string) bool {
 	if len(s) != 40 && len(s) != 64 {
 		return false
@@ -603,7 +603,7 @@ func hex(s string) bool {
 	return true
 }
 
-// validRef refuses a ref that is not something the forge can be asked for.
+// validRef refuses a ref that is not something Hanzo Factory can be asked for.
 //
 // A ref reaches this package from an operator's configuration or from a caller's
 // request, and it is interpolated into a URL PATH — so a value bearing "?", "#"
@@ -612,7 +612,7 @@ func hex(s string) bool {
 // call site can be the place that forgot; ".." is refused twice over, since it
 // is also git's range operator and names a set of commits rather than one.
 // The refusal wraps [ErrBadName]: a ref is a name the caller chose, so a
-// surface can answer 400 rather than blame the forge.
+// surface can answer 400 rather than blame Hanzo Factory.
 func validRef(ref string) error {
 	switch {
 	case strings.TrimSpace(ref) == "":

@@ -55,7 +55,7 @@ type fakeForge struct {
 	t    *testing.T
 	mu   sync.Mutex
 	sudo []string
-	// acted records each stop or restart the forge accepted: who, and which.
+	// acted records each stop or restart Hanzo Factory accepted: who, and which.
 	acted []string
 }
 
@@ -95,7 +95,7 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if who == "u_stranger" {
-		http.NotFound(w, r) // the forge gives this person nothing
+		http.NotFound(w, r) // Hanzo Factory gives this person nothing
 		return
 	}
 	f.mu.Lock()
@@ -211,7 +211,7 @@ func get[T any](t *testing.T, app *zip.App, path, org string) T {
 	return v
 }
 
-// A tag's runs come from the forge: the commit it names, every run on it with
+// A tag's runs come from Hanzo Factory: the commit it names, every run on it with
 // its jobs in one vocabulary, and the verdict that says the release is red —
 // read as the caller, in a namespace their org owns that is not its home.
 func TestRunsOfAForgeRefSayWhyItIsRed(t *testing.T) {
@@ -243,7 +243,7 @@ func TestRunsOfAForgeRefSayWhyItIsRed(t *testing.T) {
 	})
 }
 
-// A namespace the caller's org does not own is refused before the forge is
+// A namespace the caller's org does not own is refused before Hanzo Factory is
 // asked — another tenant's, and the estate's own for an org that is not hanzo.
 func TestAnotherOrgsNamespaceIsRefusedBeforeTheForge(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -262,7 +262,7 @@ func TestAnotherOrgsNamespaceIsRefusedBeforeTheForge(t *testing.T) {
 			}
 		}
 		if len(f.sudo) != 0 {
-			t.Fatalf("the forge was asked %d times for namespaces the caller may not read", len(f.sudo))
+			t.Fatalf("Hanzo Factory was asked %d times for namespaces the caller may not read", len(f.sudo))
 		}
 	})
 }
@@ -363,7 +363,7 @@ func TestATaskLogIsReadFromItsEnd(t *testing.T) {
 	})
 }
 
-// The runners are the forge's, by pool, and a pool with work queued and no
+// The runners are Hanzo Factory's, by pool, and a pool with work queued and no
 // runner online is listed first. A SuperAdmin sees every runner by name and the
 // whole queue; anyone else sees no runner by name and only the pools their own
 // readable jobs wait on — the brand orgs are where sign-ups land, so holding the
@@ -406,7 +406,7 @@ func TestRunnersShowADeadPool(t *testing.T) {
 			t.Fatalf("an org member's pools = %+v; want only the dead pool its own job waits on", member.Pools)
 		}
 
-		// The same org, as someone the forge does not give the repository to.
+		// The same org, as someone Hanzo Factory does not give the repository to.
 		stranger := get("hanzo", map[string]string{"X-User-Id": "u_stranger"})
 		if len(stranger.Data) != 0 || len(stranger.Pools) != 0 {
 			t.Fatalf("a sign-up in the org read %+v", stranger)
@@ -414,24 +414,24 @@ func TestRunnersShowADeadPool(t *testing.T) {
 	})
 }
 
-// A forge that cannot be read is said, and the daemons here still answer.
+// Hanzo Factory that cannot be read is said, and the daemons here still answer.
 func TestRunnersSayAForgeThatCannotBeRead(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, _ := actionsApp(t)
 		madeSource = func(context.Context) (*forge.Client, error) { return nil, errors.New("forge down") }
 		got := get[runnerList](t, app, "/v1/git/runners", "hanzo")
-		if got.Fault != "the forge's runners could not be read" || got.Data == nil || got.Pools == nil {
+		if got.Fault != "Hanzo Factory's runners could not be read" || got.Data == nil || got.Pools == nil {
 			t.Fatalf("an org member's runners = %+v; want one sentence and the daemons", got)
 		}
 		code, body := doAs(t, app, http.MethodGet, "/v1/git/runners", "admin", map[string]string{"X-User-IsAdmin": "true"})
 		if code != http.StatusOK || !strings.Contains(string(body), "forge down") {
-			t.Fatalf("a SuperAdmin's runners = %d %s; want the forge's own words", code, body)
+			t.Fatalf("a SuperAdmin's runners = %d %s; want Hanzo Factory's own words", code, body)
 		}
 	})
 }
 
 // One walk of the registry and queue answers every caller at once, on its own
-// deadline: concurrent callers against a slow forge cost the forge one walk,
+// deadline: concurrent callers against a slow forge cost Hanzo Factory one walk,
 // and a caller that leaves does not take the walk with it.
 func TestTheFleetIsWalkedOnceForEveryCaller(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -470,15 +470,15 @@ func TestTheFleetIsWalkedOnceForEveryCaller(t *testing.T) {
 		if n := walks.Load(); n != 1 {
 			t.Fatalf("%d walks for seven callers, want one", n)
 		}
-		// The failure is the answer for the window: the forge is not asked again.
+		// The failure is the answer for the window: Hanzo Factory is not asked again.
 		if _, _, err := fleetCache.read(context.Background()); err == nil || walks.Load() != 1 {
 			t.Fatalf("a held failure was walked again: %v, %d walks", err, walks.Load())
 		}
 	})
 }
 
-// A forge repository's workflows are read at the commit the ref names, from
-// the forge, each job placed where the platform would run it.
+// Hanzo Factory repository's workflows are read at the commit the ref names, from
+// Hanzo Factory, each job placed where the platform would run it.
 func TestWorkflowsOfAForgeRepository(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, _ := actionsApp(t)
@@ -502,7 +502,7 @@ func TestWorkflowsOfAForgeRepository(t *testing.T) {
 	})
 }
 
-// The repositories on the forge are listed by the coordinate the other ops
+// The repositories on Hanzo Factory are listed by the coordinate the other ops
 // take, and one is read by it — owner/name, percent-encoded as one segment.
 func TestForgeRepositoriesByCoordinate(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -516,12 +516,12 @@ func TestForgeRepositoriesByCoordinate(t *testing.T) {
 			t.Fatalf("repo = %+v", one)
 		}
 		if code, _ := do(t, app, http.MethodDelete, "/v1/git/repos/"+url.PathEscape("hanzo-inc/cloud"), "hanzo", nil); code != http.StatusNotFound {
-			t.Fatalf("a forge repository was deletable here: %d", code)
+			t.Fatalf("Hanzo Factory repository was deletable here: %d", code)
 		}
 	})
 }
 
-// TestForgeAsRefusedCredentialIsBadGateway pins that a forge the platform
+// TestForgeAsRefusedCredentialIsBadGateway pins that a Factory the platform
 // credential cannot be minted for answers 502 with the reason, not a bare 500.
 func TestForgeAsRefusedCredentialIsBadGateway(t *testing.T) {
 	was := madeSource
@@ -536,9 +536,9 @@ func TestForgeAsRefusedCredentialIsBadGateway(t *testing.T) {
 	}
 }
 
-// A run is stopped and started again as the caller, through the forge's own
-// ACL: a run the forge will not move as it stands is 409, a namespace the
-// caller's org does not own is refused before the forge is asked, and a run
+// A run is stopped and started again as the caller, through Hanzo Factory's own
+// ACL: a run Hanzo Factory will not move as it stands is 409, a namespace the
+// caller's org does not own is refused before Hanzo Factory is asked, and a run
 // with no repository is no coordinate.
 func TestARunIsCancelledAndRerunAsTheCaller(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -550,13 +550,13 @@ func TestARunIsCancelledAndRerunAsTheCaller(t *testing.T) {
 		}
 		var r workflowRun
 		if err := json.Unmarshal(out, &r); err != nil || r.ID != "17677" || r.Repo != "hanzo-inc/cloud" || r.Status != Cancelled {
-			t.Fatalf("cancel answered %+v (%v), want the run as the forge holds it", r, err)
+			t.Fatalf("cancel answered %+v (%v), want the run as Hanzo Factory holds it", r, err)
 		}
 		if code, out := do(t, app, http.MethodPost, "/v1/git/runs/17654/rerun", "hanzo", body); code != http.StatusOK {
 			t.Fatalf("rerun: %d %s", code, out)
 		}
 		if want := []string{"u_hanzo 17677/cancel", "u_hanzo 17654/rerun"}; !slices.Equal(f.acted, want) {
-			t.Fatalf("the forge was told %v, want %v: every act is the caller's", f.acted, want)
+			t.Fatalf("Hanzo Factory was told %v, want %v: every act is the caller's", f.acted, want)
 		}
 		for _, c := range []struct {
 			path string
@@ -576,7 +576,7 @@ func TestARunIsCancelledAndRerunAsTheCaller(t *testing.T) {
 			}
 		}
 		if len(f.acted) != 2 {
-			t.Fatalf("a refused act reached the forge: %v", f.acted)
+			t.Fatalf("a refused act reached Hanzo Factory: %v", f.acted)
 		}
 	})
 }

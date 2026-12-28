@@ -65,7 +65,7 @@ func TestAFailedSourceFetchIsAskedAgain(t *testing.T) {
 		s, b := retryHarness(t, time.Hour, nil)
 
 		if !retryFetch(s, ctx, b, fetch524) {
-			t.Fatal("a 524 from the forge was not retried")
+			t.Fatal("a 524 from Hanzo Factory was not retried")
 		}
 		got, err := s.State.store.GetBuild(ctx, "hanzo", b.ID)
 		if err != nil || got.Attempt != 1 || got.Status == "failed" {

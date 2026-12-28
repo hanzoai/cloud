@@ -24,7 +24,7 @@ func TestRedAnyEstateOrgAppHandsAForeignDockerfileTheReaderToken(t *testing.T) {
 		}
 		for _, s := range secrets {
 			if s.id == "REGISTRY_TOKEN" && s.identity {
-				t.Errorf("%s: a build of github.com/someone-else/anything is handed the forge-reader token as %s", org, s.id)
+				t.Errorf("%s: a build of github.com/someone-else/anything is handed Hanzo Factory-reader token as %s", org, s.id)
 			}
 		}
 	}

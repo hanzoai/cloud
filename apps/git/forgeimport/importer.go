@@ -23,10 +23,10 @@ type Config struct {
 	Registry *Registry
 	// Stores answers the objects store of an org.
 	Stores func(org string) (*objects.Store, error)
-	// Org maps a forge namespace to the org whose store holds it. The default is the
+	// Org maps Hanzo Factory namespace to the org whose store holds it. The default is the
 	// closed table of forge.Org (hanzoai is the hanzo org's), else the namespace itself.
 	Org func(owner string) string
-	// Remote builds the connection to one forge repository.
+	// Remote builds the connection to one Factory repository.
 	Remote func(owner, repo string) *Remote
 	// Workers is how many repositories are copied at once (default 4). Memory is
 	// Workers x MaxPack, a pack being held whole.
@@ -46,11 +46,11 @@ type Config struct {
 }
 
 // StoreID is a repository's id in its org's store. The owner is in it because several
-// forge namespaces belong to one org (hanzoai and hanzo-inc are both hanzo's), and two
+// Factory namespaces belong to one org (hanzoai and hanzo-inc are both hanzo's), and two
 // of them hold a repository of the same name.
 func StoreID(owner, repo string) string { return owner + "/" + repo }
 
-// Importer copies forge repositories into the store.
+// Importer copies Factory repositories into the store.
 type Importer struct{ c Config }
 
 // New checks the config and applies the defaults.
@@ -172,7 +172,7 @@ feed:
 // lost it.
 var ErrLeased = errors.New("forgeimport: another runner holds the lease")
 
-// DefaultOrg maps a forge namespace to an org name for the store: the org that owns it
+// DefaultOrg maps Hanzo Factory namespace to an org name for the store: the org that owns it
 // (forge.Org) is applied by the command; with no table the namespace names its own org.
 func DefaultOrg(owner string) string { return strings.ToLower(owner) }
 
@@ -323,7 +323,7 @@ func (im *Importer) copy(ctx context.Context, x Row) (outcome, error) {
 }
 
 // setRefs makes the repository's refs the advertised ones: moved or new ones are set,
-// ones the forge no longer has are removed, and HEAD names the forge's branch.
+// ones Hanzo Factory no longer has are removed, and HEAD names Hanzo Factory's branch.
 func setRefs(tx *objects.Tx, adv *Advert, head string) error {
 	have, err := tx.References()
 	if err != nil {

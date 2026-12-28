@@ -13,7 +13,7 @@ package platform
 // cloud.OnGitPush) so a regression on either side, or in the global inversion
 // point between them, fails here.
 //
-// Wiring mirrors platform.Use exactly: the forge is mounted on its own live
+// Wiring mirrors platform.Use exactly: Hanzo Factory is mounted on its own live
 // server (its own store, its own Domain-derived clone URL); the platform Service
 // registers buildFromPush as the cloud.PushBuilder; the two subsystems share
 // NOTHING but the cloud globals and a matching clone URL — the same decoupling
@@ -95,7 +95,7 @@ func e2eLiveServer(t *testing.T, app *zip.App) string {
 func TestPushToForgeEnqueuesBuild(t *testing.T) {
 	ctx := context.Background()
 
-	// The forge's clone URL host is Domain-derived; the app's RepoURL and the
+	// Hanzo Factory's clone URL host is Domain-derived; the app's RepoURL and the
 	// builder's self-git trust must name the same host for the push→build match.
 	const gitHost = "git.hanzo.ai"
 
@@ -127,7 +127,7 @@ func TestPushToForgeEnqueuesBuild(t *testing.T) {
 	//    RepoURL omits the ".git" the clone URL carries — sameRepo must still match.
 	a := seedGitApp(t, s, "acme", "code", "https://"+gitHost+"/v1/git/acme/code", "main")
 
-	// 4. Create the repo on the forge (the push target must exist).
+	// 4. Create the repo on Hanzo Factory (the push target must exist).
 	e2eCreateRepo(t, base, "acme", "code")
 
 	// 5. A REAL git push: local commit on master → remote refs/heads/main.
@@ -162,7 +162,7 @@ func TestPushToForgeEnqueuesBuild(t *testing.T) {
 	}
 }
 
-// e2eCreateRepo creates a repo through the forge's real REST create path. It uses
+// e2eCreateRepo creates a repo through Hanzo Factory's real REST create path. It uses
 // net/http directly (not the go-git transport) with the validated-principal
 // header pair, so it exercises the same org gate a gateway request would.
 func e2eCreateRepo(t *testing.T, base, org, name string) {

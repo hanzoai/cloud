@@ -1,6 +1,6 @@
 package git
 
-// refpolicy.go is the forge's answer to the question a coding agent forces:
+// refpolicy.go is Hanzo Factory's answer to the question a coding agent forces:
 // what, exactly, can a run that has been talked into betraying you actually do
 // to a repository?
 //
@@ -109,7 +109,7 @@ import (
 //
 // A sixth writer is a change to this list, not just a new function. (There were
 // nine: the copy-style importer's three went, and SSH receive-pack went with the
-// SSH listener — the forge serves SSH for every repository whose home it is.)
+// SSH listener — Hanzo Factory serves SSH for every repository whose home it is.)
 //
 // A linked repository's push writes its HOST, not a repository here: writer 1
 // relays it (link.go relay) and writer 2 sends its commit (link.go send), each

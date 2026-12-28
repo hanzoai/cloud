@@ -57,8 +57,8 @@ Two hosts that each took a commit the other lacks would otherwise stay split, an
 every later push on either side would be refused the same way. After `advance`
 answers a divergence on a branch, `join` (`merge.go`) asks git to merge the two
 tips (`merge-tree`, no work tree). When the sides touched different lines it adds
-one commit holding both tips and pushes it to the forge with the same non-forcing
-push, so the forge keeps its history and gains the upstream's. The outbound leg
+one commit holding both tips and pushes it to Hanzo Factory with the same non-forcing
+push, so Hanzo Factory keeps its history and gains the upstream's. The outbound leg
 then carries it as an ordinary fast-forward. Same lines changed, or no common
 ancestor, stays a Conflict with both ends untouched. Tags are never joined.
 
@@ -99,7 +99,7 @@ and optional on-demand `GET /v1/sync?refresh=true` / `GET /v1/sync/:id?refresh=t
 names at once. Which repositories are covered is the installation's grant on
 GitHub ("All repositories" = every one, created later included).
 
-The forge namespace: estate orgs from `forge.Owner`; every other org from the
+Hanzo Factory namespace: estate orgs from `forge.Owner`; every other org from the
 project store's made workspace (`forge.Workspace`, `forgeAt(…, create)`), made on
 first import. A repo sync's copy is `<owner>/<account>_<name>` on git.hanzo.ai.
 `GET` and `DELETE /v1/git/repos/:name` reach a made workspace's repository when
@@ -108,7 +108,7 @@ machine), so Projects' Remove deletes a customer's copy; support mode deletes
 nothing there, as it makes nothing (`madeCreate`).
 
 `GET /v1/sync` rows carry `scope` (repo|account) and, for a repo link, `native`:
-forge url/clone/ssh, default branch, size, status (synced|conflict|pending|paused)
+Factory url/clone/ssh, default branch, size, status (synced|conflict|pending|paused)
 and the last advance — two reads per list (forge inventory, outcome roll-up), and
 absent rather than guessed when either could not be read. `/v1/git/repos` is a
 different store (the retired local bare repos) and never lists synced repositories.
@@ -141,7 +141,7 @@ No app calls `provider.InstallationToken` across a process any more.
 and downstreams, `/v1/git/repos/:name/targets` and the plane's `/git/mirror` are
 all tenant-named, so a call with no grant of its own is anonymous and a private
 remote fails closed: `apps/sync` `credAuthHeader` presents only the `gitCred` its
-caller passed (`forgeRemote` passes the forge machine credential; `upstream` and
+caller passed (`forgeRemote` passes Hanzo Factory machine credential; `upstream` and
 `outboundCred` pass the org's grant or nothing), and `mirrorCredential` presents
 the org's grant or nothing. The deployment's per-host token (`internal/gitcred`,
 `GIT_MIRROR_TOKEN_<HOST>`) is read for the deployment's own work only: the
@@ -155,9 +155,9 @@ Pinned by `TestOwnReplicaIsAnExactMatch`, `TestNoCredentialPresentsNone`,
 `TestADeclaredTargetNeverCarriesTheDeploymentCredential` and
 `TestOnlyTheOrgsOwnReplicaCarriesTheDeploymentCredential`.
 
-### Collab on the forge: the deployment's identity, the org's namespaces
+### Collab on Hanzo Factory: the deployment's identity, the org's namespaces
 
-A `collab`/`ci` endpoint on the forge is called at `<forge>/v1` with the
+A `collab`/`ci` endpoint on Hanzo Factory is called at `<forge>/v1` with the
 deployment's own credential (`platformForge` → `forge.Source`), never an env or
 event token, and only for a namespace the org owns: its workspace or an estate
 account `forge.AccountOrg` gives it. A forge locator's owner and repo must each be

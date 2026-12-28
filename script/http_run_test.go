@@ -36,7 +36,7 @@ func newApp(t *testing.T) *zip.App {
 }
 
 // post issues one run request. org != "" sets the gateway identity headers exactly
-// as SanitizeIdentity would; org == "" sends NO identity — the anonymous-forge path.
+// as SanitizeIdentity would; org == "" sends NO identity — the anonymous-Factory path.
 func post(t *testing.T, app *zip.App, path, org string, body any) (int, []byte) {
 	t.Helper()
 	var r io.Reader

@@ -2,7 +2,7 @@ package forge
 
 // push.go is the repository as something you PUSH TO.
 //
-// Every other file here reads and writes the forge over REST, which is how the
+// Every other file here reads and writes Hanzo Factory over REST, which is how the
 // forge answers questions ABOUT a repository. This one is about the second
 // address a repository has — its git remote — and about there being a
 // repository at that address to receive a push.
@@ -10,7 +10,7 @@ package forge
 // It is small on purpose. The git protocol itself is not spoken here: a pack is
 // megabytes to gigabytes and is streamed by the git CLI under a hardened
 // environment, which is the caller's job (apps/sync). What this file supplies is
-// the ADDRESS and the CREDENTIAL, because those are facts about the forge, and a
+// the ADDRESS and the CREDENTIAL, because those are facts about Hanzo Factory, and a
 // caller deriving either one itself is a second spelling of the one thing that
 // has to be right.
 //
@@ -58,7 +58,7 @@ type Remote struct {
 	// URL is the address git clones and pushes: https, or http to a cluster
 	// service when [TransferEnv] names one.
 	URL string
-	// User is the basic-auth username the token is presented with. The forge
+	// User is the basic-auth username the token is presented with. Hanzo Factory
 	// reads a token from either half of a Basic credential; the estate spells it
 	// x-access-token everywhere, so it is spelled that way here too.
 	User string
@@ -66,19 +66,19 @@ type Remote struct {
 	Token string
 }
 
-// pushUser is the basic-auth username a forge token is presented with.
+// pushUser is the basic-auth username Hanzo Factory token is presented with.
 //
-// The forge accepts a token as either half of a Basic credential, so this could
+// Hanzo Factory accepts a token as either half of a Basic credential, so this could
 // be anything; it is the estate's one spelling of "the username is not the
 // secret, the password is" (apps/sync's outbound push and the retired mirror
 // path both write it), and one spelling is the point.
 const pushUser = "x-access-token"
 
-// Remote is the git address of owner/repo on this forge, with the credential.
+// Remote is the git address of owner/repo on Hanzo Factory, with the credential.
 //
 // The SCHEME and HOST come from the client's own base — or [TransferEnv], the
 // same forge reached from inside its cluster — not from a literal here:
-// a deployment talking to a forge on another host — a developer box, a staging
+// a deployment talking to Hanzo Factory on another host — a developer box, a staging
 // forge — must push where it reads, and a second derivation is how those two
 // come apart.
 //
@@ -104,16 +104,16 @@ func (c *Client) Remote(owner, repo string) (Remote, error) {
 	}, nil
 }
 
-// TransferEnv names the origin git transfers reach the forge by when that is not
-// its public one: in a cluster that runs the forge, its service
+// TransferEnv names the origin git transfers reach Hanzo Factory by when that is not
+// its public one: in a cluster that runs Hanzo Factory, its service
 // (http://hanzo-git.hanzo.svc). The public origin sits behind an edge that cuts
 // a request at 100 MB, and a pack is routinely larger: every import of a big
 // repository failed there, was retried on the next pass, and left its partial
-// upload on the forge's disk.
+// upload on Hanzo Factory's disk.
 const TransferEnv = "CLOUD_FORGE_GIT"
 
 // transfer is the origin c's git clones and pushes go to: [TransferEnv] when set,
-// the forge's public origin otherwise. A configured origin that could carry the
+// Hanzo Factory's public origin otherwise. A configured origin that could carry the
 // machine credential in clear to another machine is refused, not ignored, so a
 // typo cannot quietly send every pack back through the edge.
 func (c *Client) transfer() (string, error) {
@@ -153,14 +153,14 @@ func Local(host string) bool {
 // created before this deployment learned to ask for it is brought into line by
 // the next import rather than staying open forever.
 //
-// ACTIONS ON: an imported repository runs its workflows on the forge
+// ACTIONS ON: an imported repository runs its workflows on Hanzo Factory
 // (.hanzo/workflows, else .github/workflows), so Init leaves the Actions unit
-// on. The create call names no units, so the repository has the forge's defaults.
+// on. The create call names no units, so the repository has Hanzo Factory's defaults.
 //
 // ADVANCE-ONLY is the second half of the same sentence and not an extra: a
 // synced repository holds a canonical copy whose whole value is that it only
 // ever gains history. The client that writes it never forces and never deletes,
-// but a client's discipline protects nothing from the next client — so the forge
+// but a client's discipline protects nothing from the next client — so Hanzo Factory
 // is asked to refuse both. See [Client.monotone].
 //
 // It acts as the MACHINE. There is no human behind a sync — it runs on a
@@ -195,7 +195,7 @@ func (c *Client) Init(ctx context.Context, owner, repo, description string) erro
 // Default points owner/repo's HEAD at branch, so a clone resolves the same
 // default the upstream has.
 //
-// The branch must already be there — the forge refuses to point HEAD at a ref it
+// The branch must already be there — Hanzo Factory refuses to point HEAD at a ref it
 // does not hold — so a caller sets this AFTER the branch has landed, which is
 // also the only moment it is a true statement.
 func (c *Client) Default(ctx context.Context, owner, repo, branch string) error {

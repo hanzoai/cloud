@@ -3,7 +3,7 @@ package task
 // home.go is a board whose issues live on GitHub, and the work an issue hands
 // the agent.
 //
-// A board is a repository on the forge, and most of the estate's repositories
+// A board is a repository on Hanzo Factory, and most of the estate's repositories
 // there are pull mirrors of GitHub (forge/github.go). An issue filed on a mirror
 // is filed where nobody looks, and no sync carries it home — so a board whose
 // repository lives on GitHub files its issues THERE, through the App
@@ -46,7 +46,7 @@ const (
 type place struct {
 	// owner and name are the repository on GitHub, when its issues live there.
 	owner, name string
-	// repo is its name on the forge, when the forge holds it — its own, or a
+	// repo is its name on Hanzo Factory, when Hanzo Factory holds it — its own, or a
 	// mirror of owner/name.
 	repo string
 }
@@ -54,8 +54,8 @@ type place struct {
 // hub reports whether the issues live on GitHub.
 func (p place) hub() bool { return p.owner != "" }
 
-// ref is how a coding run names the repository: by the forge's name when the
-// forge holds it, so the forge's ACL admits the run, and by GitHub's address
+// ref is how a coding run names the repository: by Hanzo Factory's name when the
+// forge holds it, so Hanzo Factory's ACL admits the run, and by GitHub's address
 // when only GitHub does.
 func (p place) ref() string {
 	if p.repo != "" {
@@ -65,7 +65,7 @@ func (p place) ref() string {
 }
 
 // where resolves the repository a board key names, as the caller sees it: a
-// repository on the forge, read as the actor, and its home when it mirrors
+// repository on Hanzo Factory, read as the actor, and its home when it mirrors
 // GitHub; or a repository GitHub alone holds, which the caller's own GitHub view
 // has to show them. Neither is a place the caller could not already reach.
 func (o ops) where(ctx context.Context, cl *forge.Client, ns, key string) (place, error) {
@@ -95,10 +95,10 @@ func (o ops) where(ctx context.Context, cl *forge.Client, ns, key string) (place
 	return p, nil
 }
 
-// resolveForgeRepo looks up a board key on the forge as the caller sees it:
+// resolveForgeRepo looks up a board key on Hanzo Factory as the caller sees it:
 // exact repository name first, then an org-prefixed slug (`<org>-<repo>` ->
 // `<repo>`), then imported GitHub mirror slugs whose `-` separator corresponds
-// to the forge's `<owner>_<repo>` mirror name (e.g. `cssprod-sroute` ->
+// to Hanzo Factory's `<owner>_<repo>` mirror name (e.g. `cssprod-sroute` ->
 // `cssprod_sroute` or `cssprod-my-app` -> `cssprod_my-app`). Every probe runs
 // through cl.Repo under the caller's own Sudo actor, so ACL enforcement is
 // identical to a direct read.
@@ -155,7 +155,7 @@ func mirrorSlugCandidates(name string) []string {
 
 // sameBoardKey reports whether a card's board key matches the requested filter,
 // treating hyphenated project slugs (`cssprod-sroute`) and `<org>-<repo>`
-// prefixes equivalently to their underlying forge repository (`cssprod_sroute`
+// prefixes equivalently to their underlying Factory repository (`cssprod_sroute`
 // / `<repo>`).
 func sameBoardKey(have, want, org string) bool {
 	if strings.EqualFold(have, want) {
@@ -176,7 +176,7 @@ func sameBoardKey(have, want, org string) bool {
 // github makes one write to an issue GitHub holds and renders the answer as a
 // card. The caller rides ctx, so the write is audited as them. A card on a
 // mirror keeps the board's key, so the next edit reaches it the way this one
-// did — through the forge's ACL.
+// did — through Hanzo Factory's ACL.
 func github(ctx context.Context, p place, in client.GitHubIssueIn) (*client.GitHubIssue, *issueView, error) {
 	got, err := providerpeer.IntegrationsGitHubIssue(ctx, &in)
 	if err != nil {

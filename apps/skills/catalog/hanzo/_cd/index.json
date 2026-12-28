@@ -72,7 +72,7 @@
     },
     {
       "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's",
-      "digest": "sha256:3e24f4f1f433b753dce52835ae10a1afff61ae75405a83d3eacaef6e85247743",
+      "digest": "sha256:4730666dc246f1262c6cb412197ecc755e9929cab96cef40ee41f622efc73f1f",
       "name": "cd_release",
       "service": "cd",
       "type": "skill-md",

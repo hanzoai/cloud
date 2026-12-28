@@ -19,9 +19,9 @@ import (
 // handed none of them: not the `--secret` declaration, and not the env var or
 // Secret reference behind it.
 
-// fabricIDs are the build-secret ids the estate's forge credential is declared
+// fabricIDs are the build-secret ids the estate's Factory credential is declared
 // as. Both are the build's own IAM token, read from factoryTokenPath; no Secret
-// holds a forge credential.
+// holds Hanzo Factory credential.
 var fabricIDs = []string{"GIT_AUTH_TOKEN", "REGISTRY_TOKEN"}
 
 // handed reads one build Job's solve — the container that runs buildctl, an
@@ -73,7 +73,7 @@ func job(t *testing.T, k *k8sClient, name string) *unstructured.Unstructured {
 }
 
 // noFabricSecret fails when the Job declares, or holds in its env, any of the
-// estate's forge credentials, or carries the build identity that mints them.
+// estate's Factory credentials, or carries the build identity that mints them.
 func noFabricSecret(t *testing.T, what string, j *unstructured.Unstructured) {
 	t.Helper()
 	declared, env := handed(t, j)
@@ -129,7 +129,7 @@ func TestCustomerDockerfileBuildIsHandedNoFabricCredential(t *testing.T) {
 	})
 }
 
-// A customer app whose repository is on the forge is handed no forge credential
+// A customer app whose repository is on Hanzo Factory is handed no Factory credential
 // either, so its Dockerfile cannot read the fabric's git token and its context
 // cannot clone the estate's repositories.
 func TestCustomerForgeBuildIsHandedNoForgeCredential(t *testing.T) {
@@ -207,7 +207,7 @@ func TestACustomerBuildPublishesOneImage(t *testing.T) {
 	}
 }
 
-// The estate lane needs both halves: an org the forge's table names, spelled
+// The estate lane needs both halves: an org Hanzo Factory's table names, spelled
 // byte-exact, and a caller who is its staff.
 func TestTheEstateLaneNeedsStaffOfAnEstateOrg(t *testing.T) {
 	for _, c := range []struct {
@@ -233,7 +233,7 @@ func TestTheEstateLaneNeedsStaffOfAnEstateOrg(t *testing.T) {
 }
 
 // IAM orgs are byte-exact, so an org spelled like an estate org in another case
-// is a customer. The forge's table folds case; the credentials must not.
+// is a customer. Hanzo Factory's table folds case; the credentials must not.
 func TestACaseVariantOfAnEstateOrgIsACustomer(t *testing.T) {
 	k := fakeK8s()
 	a := Application{Slug: "app", RepoURL: "https://github.com/acme/app", RepoBranch: "main", Dockerfile: "Dockerfile"}
@@ -247,7 +247,7 @@ func TestACaseVariantOfAnEstateOrgIsACustomer(t *testing.T) {
 }
 
 // An estate build keeps what it had: the package-registry credential on every
-// build, and the forge's git credential when its context is the forge.
+// build, and Hanzo Factory's git credential when its context is Hanzo Factory.
 func TestEstateBuildIsHandedTheFabricCredentials(t *testing.T) {
 	publishing(t)
 	self, fh := selfGitHost, forgeHost
@@ -261,8 +261,8 @@ func TestEstateBuildIsHandedTheFabricCredentials(t *testing.T) {
 		t.Fatalf("launch: %v", err)
 	}
 	j := job(t, k, name)
-	hasSecret(t, "hanzo building from the forge", j, "REGISTRY_TOKEN")
-	hasSecret(t, "hanzo building from the forge", j, "GIT_AUTH_TOKEN")
+	hasSecret(t, "hanzo building from Hanzo Factory", j, "REGISTRY_TOKEN")
+	hasSecret(t, "hanzo building from Hanzo Factory", j, "GIT_AUTH_TOKEN")
 
 	hub := Application{Slug: "app", RepoURL: "https://github.com/hanzoai/app", RepoBranch: "main", Dockerfile: "Dockerfile"}
 	name, err = k.launchBuildJob(context.Background(), estate, "hanzo", hub, "ghcr.io/hanzoai/app:main", "main", genID("bld"))
@@ -272,7 +272,7 @@ func TestEstateBuildIsHandedTheFabricCredentials(t *testing.T) {
 	j = job(t, k, name)
 	hasSecret(t, "hanzo building from github", j, "REGISTRY_TOKEN")
 	if declared, env := handed(t, j); declared["GIT_AUTH_TOKEN"] || env["GIT_AUTH_TOKEN"] != "" {
-		t.Errorf("hanzo building from github: the forge credential is declared=%v env=%q; github.com is never offered it",
+		t.Errorf("hanzo building from github: Hanzo Factory credential is declared=%v env=%q; github.com is never offered it",
 			declared["GIT_AUTH_TOKEN"], env["GIT_AUTH_TOKEN"])
 	}
 

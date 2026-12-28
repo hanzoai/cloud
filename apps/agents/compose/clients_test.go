@@ -115,10 +115,10 @@ func TestARoutedRunIsRefusedAnActorTheCallerIsNot(t *testing.T) {
 			t.Errorf("%s = %v, want 403", c.name, err)
 		}
 	}
-	// A run on a forge repository takes its login from the forge, so one whose caller
-	// the forge cannot resolve is not queued under the login its body names.
+	// A run on Hanzo Factory repository takes its login from Hanzo Factory, so one whose caller
+	// Hanzo Factory cannot resolve is not queued under the login its body names.
 	if _, err := routedAs(alice, &client.RouteRunIn{Repo: "hanzo/app", TargetID: "t_1", SessionID: "sess_x", ForgeActor: "bob"}); err == nil {
-		t.Error("a forge run queued under the login its body names")
+		t.Error("Hanzo Factory run queued under the login its body names")
 	}
 }
 

@@ -1,6 +1,6 @@
 package ask
 
-// git_test.go pins the ROLLUP: what the forge's repository inventory becomes
+// git_test.go pins the ROLLUP: what Hanzo Factory's repository inventory becomes
 // when a founder asks about their source. Every figure here is stated verbatim
 // by the advisor above, so a wrong one is not a rendering bug — it is the
 // advisor telling somebody a false number about their own company.
@@ -98,12 +98,12 @@ func TestGitFiguresAnonymousIsRefused(t *testing.T) {
 		t.Fatal("an anonymous rollup was answered")
 	}
 	if reached {
-		t.Fatal("an anonymous caller reached the forge")
+		t.Fatal("an anonymous caller reached Hanzo Factory")
 	}
 }
 
 // TestForgeReposRefusesAnUnmappedTenant pins the first of the two tenancy
-// controls. An IAM org reaches a forge namespace ONLY through forge.Owner's
+// controls. An IAM org reaches Hanzo Factory namespace ONLY through forge.Owner's
 // closed table — never by being spelled like one — and it is refused before a
 // credential is spent on it. The second control is the sudo actor, which
 // forge/tree_test.go pins at the wire.
@@ -111,7 +111,7 @@ func TestForgeReposRefusesAnUnmappedTenant(t *testing.T) {
 	for _, org := range []string{"hanzoai", "acme", "admin"} {
 		_, err := forgeRepos(cloud.For(context.Background(), org))
 		if err == nil {
-			t.Fatalf("org %q reached the forge", org)
+			t.Fatalf("org %q reached Hanzo Factory", org)
 		}
 		if !errors.Is(err, forge.ErrNoOwner) {
 			t.Fatalf("org %q was refused as %v, want ErrNoOwner", org, err)

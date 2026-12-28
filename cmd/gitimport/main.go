@@ -26,13 +26,13 @@ import (
 
 func main() {
 	var (
-		host    = flag.String("forge", "https://git.hanzo.ai", "the forge")
+		host    = flag.String("forge", "https://git.hanzo.ai", "Hanzo Factory base URL")
 		list    = flag.Bool("list", false, "list every repository the credential can see and register it")
 		repos   = flag.String("repos", "", "owner/name,owner/name: register these (instead of -list)")
 		workers = flag.Int("workers", 4, "repositories copied at once")
 		maxPack = flag.Int64("max-pack-mb", 2048, "largest pack taken in one fetch, in MiB")
 		rate    = flag.Int64("rate-mbps", 0, "bandwidth bound across all workers, in MiB/s (0 is none)")
-		resync  = flag.Bool("resync", false, "compare repositories already done with the forge and fetch the difference")
+		resync  = flag.Bool("resync", false, "compare repositories already done with Hanzo Factory and fetch the difference")
 		retry   = flag.Bool("retry", false, "put failed repositories back to pending")
 		sample  = flag.Float64("sample", 0.05, "fraction of repositories over 64 MiB whose clone is checked")
 		noClone = flag.Bool("no-clone-check", false, "check refs and counts only")

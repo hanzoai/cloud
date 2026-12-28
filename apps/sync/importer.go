@@ -20,29 +20,29 @@ import (
 )
 
 // importer.go implements the cloud.GitImporter and cloud.GitMirrorController
-// clients against the FORGE.
+// clients against Hanzo Factory.
 //
 // Both used to be answered by an embedded git server that held bare
-// repositories on this fleet's own disks. The repositories live on the forge
+// repositories on this fleet's own disks. The repositories live on Hanzo Factory
 // now, so the two questions those clients ask —
 //
 //	"bring this upstream in, without ever overwriting what we hold"
 //	"and keep these other places in step with it"
 //
 // — are answered the same way, over the git protocol, against a host rather than
-// a directory. What did NOT change is the rule: the forge is canonical and an
+// a directory. What did NOT change is the rule: Hanzo Factory is canonical and an
 // inbound sync may only fast-forward it. advance.go is where that is enforced;
 // this file is the plumbing around it — which repository, which refs, which
 // credential, and what to remember afterwards.
 //
 // # What each side knows
 //
-// The FORGE knows what a repository is: its refs, its default branch, whether it
-// exists at all. So "have we imported this?" is a read of the forge, not a row
+// Hanzo Factory knows what a repository is: its refs, its default branch, whether it
+// exists at all. So "have we imported this?" is a read of Hanzo Factory, not a row
 // in a table that could disagree with it.
 //
 // The STORE (store.go) knows what we TRIED: when a ref was last advanced and
-// whether an upstream was refused for diverging. The forge has nowhere to put
+// whether an upstream was refused for diverging. Hanzo Factory has nowhere to put
 // that — a refused push leaves no trace on the receiving end, which is exactly
 // what makes it safe and exactly why somebody has to write it down.
 //
@@ -50,17 +50,17 @@ import (
 //
 // The UPSTREAM is a URL the tenant declared, so it is reached with the tenant's
 // own credential — the GitHub App installation token minted for this event or
-// for this org (valid for an hour) — or, absent one, anonymously. The FORGE,
+// for this org (valid for an hour) — or, absent one, anonymously. Hanzo Factory,
 // which this deployment addresses itself, is reached with the deployment's own
 // IAM identity, minted per [forge.Source]'s refresh window.
 // Both ride an env-injected http.extraHeader and neither is ever written down —
-// which is also why the forge's own push-mirror feature is not used here: it
-// would require handing the forge a long-lived credential for the upstream to
+// which is also why Hanzo Factory's own push-mirror feature is not used here: it
+// would require handing Hanzo Factory a long-lived credential for the upstream to
 // keep, and it replicates with --mirror, which is force plus prune. Force is the
 // one thing this client exists to never do.
 
 // nameRE bounds a repository name. It is the retired store's rule and the shape
-// the forge accepts as a path segment: no slash, no traversal, no surprise. It
+// Hanzo Factory accepts as a path segment: no slash, no traversal, no surprise. It
 // permits a leading dot for GitHub metadata repositories such as .github,
 // but excludes dot traversal and a leading underscore, preserving [repo.flat].
 var nameRE = regexp.MustCompile(`^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}|\.[A-Za-z0-9][A-Za-z0-9._-]{0,62})$`)
@@ -91,7 +91,7 @@ type repo struct{ account, name string }
 //
 // # Why it folds into the name rather than the namespace
 //
-// The forge namespace is FLAT — Forgejo addresses owner/repo and holds nothing
+// Hanzo Factory namespace is FLAT — Hanzo Factory addresses owner/repo and holds nothing
 // deeper — and the owner is not ours to choose ([forge.Owner] is a closed
 // table). So the account rides in the repository name, and the fold is
 // INJECTIVE: the account may not contain the separator and a name may not begin
@@ -115,15 +115,15 @@ type repo struct{ account, name string }
 func newRepo(account, name string) (repo, error) {
 	r := repo{account: fold(account), name: fold(name)}
 	if r.account != "" && !accountRE.MatchString(r.account) {
-		return repo{}, fmt.Errorf("sync: %q is not an account the forge can hold a repository under", r.account)
+		return repo{}, fmt.Errorf("sync: %q is not an account Hanzo Factory can hold a repository under", r.account)
 	}
 	if !nameRE.MatchString(r.name) {
-		return repo{}, fmt.Errorf("sync: %q is not a repository name the forge can hold", r.name)
+		return repo{}, fmt.Errorf("sync: %q is not a repository name Hanzo Factory can hold", r.name)
 	}
 	return r, nil
 }
 
-// flat is the ONE name r takes on the forge.
+// flat is the ONE name r takes on Hanzo Factory.
 //
 // An empty account is a repository whose upstream named none, and it flattens to
 // `_name` — which no (account, name) with an account can spell, because a name
@@ -146,9 +146,9 @@ type importer struct{}
 // mirrorControl is the registered cloud.GitMirrorController.
 type mirrorControl struct{}
 
-// ── reaching the forge ───────────────────────────────────────────────────────
+// ── reaching Hanzo Factory ───────────────────────────────────────────────────────
 
-// forgeAt resolves the forge client and the namespace THIS org owns on it.
+// forgeAt resolves Hanzo Factory client and the namespace THIS org owns on it.
 //
 // The estate's orgs answer from [forge.Owner], a closed table. Every other org
 // keeps its code in the namespace the platform made for it ([forge.Workspace]),
@@ -166,14 +166,14 @@ func forgeAt(ctx context.Context, s *cloud.Service[state], org string, create bo
 	}
 	c, err := s.State.forge.Client(ctx, s.KMS, s.Domain)
 	if err != nil {
-		return nil, "", fmt.Errorf("sync: the forge is unreachable: %w", err)
+		return nil, "", fmt.Errorf("sync: Hanzo Factory is unreachable: %w", err)
 	}
 	return c, owner, nil
 }
 
 // errNoWorkspace is an org outside the estate that has not imported anything
-// yet, so the forge holds no namespace for it.
-var errNoWorkspace = errors.New("sync: this org has no workspace on the forge yet")
+// yet, so Hanzo Factory holds no namespace for it.
+var errNoWorkspace = errors.New("sync: this org has no workspace on Hanzo Factory yet")
 
 // peerCallTimeout bounds one ask of a sibling app over the plane.
 const peerCallTimeout = 20 * time.Second
@@ -187,7 +187,7 @@ func asOrg(ctx context.Context, org string) (context.Context, func()) {
 	return call, func() { stop(); cancel() }
 }
 
-// workspaceOf is org's namespace on the forge: the closed table's for the
+// workspaceOf is org's namespace on Hanzo Factory: the closed table's for the
 // estate, else the one the project store recorded, made first when create is
 // set.
 //
@@ -215,12 +215,12 @@ func workspaceOf(ctx context.Context, org string, create bool) (string, error) {
 }
 
 // canonical is the destination an outcome names when the advance went INTO the
-// forge. It is empty rather than the forge's hostname: the record is about the
+// forge. It is empty rather than Hanzo Factory's hostname: the record is about the
 // canonical store, which is one thing however this deployment addresses it, and
 // a hostname there would make a moved forge read as a second destination.
 const canonical = ""
 
-// forgeRemote is the forge end of an advance for one repository.
+// forgeRemote is Hanzo Factory end of an advance for one repository.
 func forgeRemote(c *forge.Client, owner, name string) (remote, error) {
 	r, err := c.Remote(owner, name)
 	if err != nil {
@@ -257,9 +257,9 @@ func upstream(rawURL, token string) (remote, error) {
 
 // ── import: bring a whole repository in ──────────────────────────────────────
 
-// ImportRepo makes the forge hold an upstream repository, fast-forward only.
+// ImportRepo makes Hanzo Factory hold an upstream repository, fast-forward only.
 //
-// It creates the forge repository if it is not there — EMPTY, so the first
+// It creates Hanzo Factory repository if it is not there — EMPTY, so the first
 // branch to land is a create rather than a divergence — then advances every
 // branch the upstream advertises and creates every tag it does not already have.
 // Idempotent: a second import of an unchanged upstream costs two ref
@@ -267,7 +267,7 @@ func upstream(rawURL, token string) (remote, error) {
 //
 // FAST-FORWARD ONLY, per branch, exactly like the webhook path: a branch the
 // forge has moved on independently is recorded as a conflict and LEFT ALONE,
-// rather than destroyed to make the upstream fit. On a first import the forge
+// rather than destroyed to make the upstream fit. On a first import Hanzo Factory
 // holds nothing, so every branch is a create and the whole repository lands. A
 // run where EVERY ref was refused is an error rather than a quiet success — it
 // took nothing in, and the caller reads a nil here as "synced".
@@ -298,11 +298,11 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	}
 	existing, rerr := c.Machine().Repo(ctx, targetOwner, targetRepo)
 	if rerr != nil && !errors.Is(rerr, forge.ErrNotFound) {
-		return fmt.Errorf("read forge repository %s/%s: %w", targetOwner, targetRepo, rerr)
+		return fmt.Errorf("read Factory repository %s/%s: %w", targetOwner, targetRepo, rerr)
 	}
 	if rerr == nil && existing.Mirror {
-		// Pull mirrors on the forge follow their upstream origin directly; Forgejo
-		// rejects pushes and branch edits on mirrors with 403. Ask the forge to
+		// Pull mirrors on Hanzo Factory follow their upstream origin directly; Hanzo Factory
+		// rejects pushes and branch edits on mirrors with 403. Ask Hanzo Factory to
 		// refresh the mirror instead of duplicating or pushing into it.
 		if err := c.Sync(ctx, targetOwner, targetRepo); err != nil {
 			return fmt.Errorf("sync pull mirror %s/%s: %w", targetOwner, targetRepo, err)
@@ -342,7 +342,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	}
 	dstTips, _, err := refs(ctx, to)
 	if err != nil {
-		return fmt.Errorf("read the forge's refs: %w", err)
+		return fmt.Errorf("read Hanzo Factory's refs: %w", err)
 	}
 
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
@@ -352,15 +352,15 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	defer w.close()
 
 	now := time.Now().Unix()
-	landed := map[string]string{} // ref → the tip the forge now holds
-	// ahead is the refs the forge would not take because it is FURTHER ALONG than
-	// the source: ref → the forge's own tip. Nothing diverged there. The forge
-	// holds the source's tip and more, which is a merge that landed on the forge
+	landed := map[string]string{} // ref → the tip Hanzo Factory now holds
+	// ahead is the refs Hanzo Factory would not take because it is FURTHER ALONG than
+	// the source: ref → Hanzo Factory's own tip. Nothing diverged there. Hanzo Factory
+	// holds the source's tip and more, which is a merge that landed on Hanzo Factory
 	// and has not travelled out yet — the one thing the outbound leg is for.
 	ahead := map[string]string{}
 	diverged := 0 // refs refused because the two sides really did split
 	for _, ref := range sorted(srcTips) {
-		// TAGS ARE CREATE-ONLY. A tag the forge already publishes is not re-pointed
+		// TAGS ARE CREATE-ONLY. A tag Hanzo Factory already publishes is not re-pointed
 		// — the push would refuse it anyway (git rejects any non-forced update to an
 		// existing refs/tags/ ref), so skipping is the same answer without the round
 		// trip, and without recording a "conflict" for a tag that is simply already
@@ -391,7 +391,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 		}
 		if oc.Ahead {
 			ahead[ref] = oc.Before
-			s.Log.Info("sync import: the forge is ahead", "org", org, "repo", r.flat(), "ref", ref)
+			s.Log.Info("sync import: Hanzo Factory is ahead", "org", org, "repo", r.flat(), "ref", ref)
 			continue
 		}
 		if oc.Conflict {
@@ -402,7 +402,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 		landed[ref] = oc.After
 	}
 
-	// Point the forge's HEAD where the upstream points its own, so a clone-back
+	// Point Hanzo Factory's HEAD where the upstream points its own, so a clone-back
 	// resolves the same default — but only once that branch is actually there,
 	// which is the only moment it is a true statement.
 	if head != "" && landed[head] != "" {
@@ -425,8 +425,8 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	// divergence against that replica's host, so the console says this repository
 	// is not in step even though the import worked.
 	//
-	// What goes out is what came in PLUS what the forge is ahead on. Leaving the
-	// second out is what made a merge on the forge unreachable from its own
+	// What goes out is what came in PLUS what Hanzo Factory is ahead on. Leaving the
+	// second out is what made a merge on Hanzo Factory unreachable from its own
 	// two-way sync: the inbound advance refused the ref (correctly — there was
 	// nothing to bring), that refusal was read as a disagreement, and the ref was
 	// withheld from the only leg that could have delivered it.
@@ -473,7 +473,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	// itself did not happen. An upstream that advertises no ref at all is not
 	// that: there was nothing to take, and the empty repository is the answer.
 	//
-	// Nor is a forge that was only AHEAD, once what it was ahead on has been
+	// Nor is Hanzo Factory that was only AHEAD, once what it was ahead on has been
 	// delivered: the two ends agree now, which is all a reconcile is for. ONLY
 	// ahead, though: one ref that really diverged beside it is still an import
 	// that took nothing in, and delivering another ref does not make it one.
@@ -501,13 +501,13 @@ func sorted(m map[string]string) []string {
 //
 // Only an ALREADY-IMPORTED repository is synced — a push to one nobody imported
 // is a no-op, because a webhook never provisions a repository behind somebody's
-// back. "Imported" is a read OF THE FORGE: the forge holds the repositories, so
+// back. "Imported" is a read OF HANZO FACTORY: Hanzo Factory holds the repositories, so
 // it is the thing that can answer.
 //
-// On a fast-forward it advances the forge and emits a push.landed carrying
+// On a fast-forward it advances Hanzo Factory and emits a push.landed carrying
 // Origin (so push-to-deploy fires AND an outbound target on the source's own
 // host suppresses the echo). On a divergence it records a conflict and leaves
-// the forge UNCHANGED. On an equal tip — the loop echo — it is a no-op that
+// Hanzo Factory UNCHANGED. On an equal tip — the loop echo — it is a no-op that
 // costs two ref advertisements and no transfer at all.
 func (importer) InboundSync(ctx context.Context, req cloud.GitInboundReq) (cloud.GitSyncResult, error) {
 	s := mounted.Load()
@@ -582,7 +582,7 @@ func (importer) InboundSync(ctx context.Context, req cloud.GitInboundReq) (cloud
 	}
 	dstTips, _, err := refs(ctx, to, req.Ref)
 	if err != nil {
-		return cloud.GitSyncResult{}, fmt.Errorf("read the forge's %s: %w", req.Ref, err)
+		return cloud.GitSyncResult{}, fmt.Errorf("read Hanzo Factory's %s: %w", req.Ref, err)
 	}
 
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
@@ -627,15 +627,15 @@ func (importer) InboundSync(ctx context.Context, req cloud.GitInboundReq) (cloud
 
 // ── status: what the console renders ─────────────────────────────────────────
 
-// RepoStatus reports, for each named repository, whether the forge holds it and
+// RepoStatus reports, for each named repository, whether Hanzo Factory holds it and
 // what the last advance did.
 //
 // Two reads regardless of how many names are asked about: the org's repository
-// inventory from the forge (which the forge client holds through a bounded
+// inventory from Hanzo Factory (which Hanzo Factory client holds through a bounded
 // staleness window, so a console poll is not a fan-out), and this org's outcome
 // roll-up from one grouped query.
 //
-// A name the forge does not hold is present with a ZERO status rather than
+// A name Hanzo Factory does not hold is present with a ZERO status rather than
 // absent, which is what the retired implementation answered and what the plane
 // leg turns back into absence — so neither leg can be told apart by its result.
 //
@@ -707,9 +707,9 @@ func (importer) RepoStatus(ctx context.Context, org, account string, names []str
 	return out, nil
 }
 
-// natives answers, for each repo link in rows, its copy on the forge — keyed by
+// natives answers, for each repo link in rows, its copy on Hanzo Factory — keyed by
 // sync id. Two reads however many links there are, the same two [RepoStatus]
-// makes: the org's repository inventory (held through the forge client's
+// makes: the org's repository inventory (held through Hanzo Factory client's
 // staleness window) and the outcome roll-up.
 //
 // A forge or store that could not be read yields NO entry rather than a status,
@@ -724,7 +724,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 	case errors.Is(err, errNoWorkspace):
 		c = nil
 	case err != nil:
-		s.Log.Warn("sync: read the forge for the console", "org", org, "err", err)
+		s.Log.Warn("sync: read Hanzo Factory for the console", "org", org, "err", err)
 		return out
 	default:
 		host, owner = c.Host(), o
@@ -752,7 +752,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 				heldByOwner[ns] = map[string]forge.Repo{}
 				return heldByOwner[ns], true
 			}
-			s.Log.Warn("sync: read the forge's repositories", "org", org, "owner", ns, "err", err)
+			s.Log.Warn("sync: read Hanzo Factory's repositories", "org", org, "owner", ns, "err", err)
 			failedOwner[ns] = true
 			return nil, false
 		}
@@ -813,7 +813,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 //
 // The URL passes validateMirrorTarget — https, no userinfo, on the outbound
 // allowlist — so a caller can never declare a push to an internal host, and
-// never to the forge itself.
+// never to Hanzo Factory itself.
 func (mirrorControl) EnsureMirror(ctx context.Context, org, account, repo, url string, enabled bool) error {
 	s := mounted.Load()
 	if s == nil {
@@ -841,18 +841,18 @@ func (mirrorControl) EnsureMirror(ctx context.Context, org, account, repo, url s
 	return st.DropMirror(ctx, org, r, host)
 }
 
-// pushOut advances everything the forge holds for repo out to its declared
+// pushOut advances everything Hanzo Factory holds for repo out to its declared
 // targets. It is the whole of a push-only sync's reconcile: nothing comes in,
 // and what is already canonical is offered to the replicas.
 //
-// Naming refs in `only` limits it to those: a push that landed on the forge
+// Naming refs in `only` limits it to those: a push that landed on Hanzo Factory
 // names the one ref it moved, and that ref is all its reconcile has to send.
 //
 // So it REPORTS whether that happened, and nothing here treats "we tried" as
 // "we synced". A push-only reconcile with no target declared, or with a target
 // that refused, moved no bytes at all — and the engine advances its cursor and
 // stamps "last synced" on what this returns, so an unconditional nil there is a
-// repository reading "synced, just now" forever while nothing leaves the forge.
+// repository reading "synced, just now" forever while nothing leaves Hanzo Factory.
 func pushOut(ctx context.Context, org, account, repo string, only ...string) error {
 	s := mounted.Load()
 	if s == nil {
@@ -881,10 +881,10 @@ func pushOut(ctx context.Context, org, account, repo string, only ...string) err
 	}
 	tips, _, err := refs(ctx, from, only...)
 	if err != nil {
-		return fmt.Errorf("read the forge's refs: %w", err)
+		return fmt.Errorf("read Hanzo Factory's refs: %w", err)
 	}
 	if len(tips) == 0 {
-		return fmt.Errorf("sync: the forge holds no ref for %s", r.flat())
+		return fmt.Errorf("sync: Hanzo Factory holds no ref for %s", r.flat())
 	}
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
 	if err != nil {
@@ -901,7 +901,7 @@ func pushOut(ctx context.Context, org, account, repo string, only ...string) err
 	return nil
 }
 
-// mirrorOut advances the refs the forge now holds OUT to every declared target.
+// mirrorOut advances the refs Hanzo Factory now holds OUT to every declared target.
 //
 // It is the SAME advance, with the two ends swapped, and that is the whole
 // design: a downstream is not force-fed. The retired outbound force-pushed the
@@ -913,7 +913,7 @@ func pushOut(ctx context.Context, org, account, repo string, only ...string) err
 // `landed` is what to offer. An import passes the refs it just advanced, minus
 // any that conflicted — those have already been found to disagree, and offering
 // them would earn a second refusal for the same fact. A push-only reconcile
-// passes everything the forge holds, because nothing came in.
+// passes everything Hanzo Factory holds, because nothing came in.
 //
 // Per target, and it REPORTS: it returns how many targets it left in step and an
 // error naming the ones it did not, and it RECORDS a refused ref against that
@@ -924,7 +924,7 @@ func pushOut(ctx context.Context, org, account, repo string, only ...string) err
 // push-only reconcile has done nothing else and fails.
 //
 // The outcome row it writes names the TARGET'S HOST, so a replica's divergence
-// and the forge's are different facts in the same table: neither clears the
+// and Hanzo Factory's are different facts in the same table: neither clears the
 // other, and the console's roll-up still says, in one word, that this repository
 // is not in step.
 //

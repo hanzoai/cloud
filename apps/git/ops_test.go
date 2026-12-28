@@ -28,14 +28,14 @@ import (
 // git's — the manifest row says so — which is why the loop below accepts them:
 // the check asks whether a FOREIGN app leaked into this document, and an app
 // that answers two addresses answers two. 41 with POST /v1/git/workspace, which
-// sets the org's code workspace on the forge up for its caller. 42 since a
+// sets the org's code workspace on Hanzo Factory up for its caller. 42 since a
 // repository is linked rather than mirrored: POST /repos/:name/link replaced
 // POST /repos/:name/mirror, and POST /v1/git/link links an org's rows at once.
-// 43 with POST /repos/:name/home, which moves a repository's history to the forge.
+// 43 with POST /repos/:name/home, which moves a repository's history to Hanzo Factory.
 // 40 since the SSH listener and its key registry (/v1/git/keys, three ops) went:
-// the forge serves SSH for every repository whose home it is. 41 with GET
+// Hanzo Factory serves SSH for every repository whose home it is. 41 with GET
 // /v1/git/activity, the estate's year of work. 43 with GET /v1/git, the
-// repositories on the forge, and GET /v1/git/runs/:id/logs, what a run's jobs
+// repositories on Hanzo Factory, and GET /v1/git/runs/:id/logs, what a run's jobs
 // wrote — /v1/git being the product's own address, which the loop below accepts
 // as git's. 50 with GET and POST /v1/admin/git/metrics, the estate's open source
 // figures (#456), in the operator's family /v1/admin/git. 47 with POST

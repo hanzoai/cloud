@@ -39,7 +39,7 @@ func mountLinkWith(t *testing.T, deps cloud.Deps) *zip.App {
 
 // req drives a request with a principal: X-Org-Id (the tenant) + X-User-Id (the
 // validated subject, set only from a verified credential by SanitizeIdentity in
-// prod — injected here as the gateway would). An empty user is the anonymous forge
+// prod — injected here as the gateway would). An empty user is the anonymous Factory
 // (org header, no validated principal) that every route must refuse.
 func req(t *testing.T, app *zip.App, method, path, org, user string, body any) (int, []byte) {
 	t.Helper()

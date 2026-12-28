@@ -125,7 +125,7 @@ func TestEstateReposNamesEachGitHubRepositoryOnce(t *testing.T) {
 	doc := &activityDoc{Repos: []activityRepo{
 		{Repo: "hanzoai/ui", GitHub: "https://github.com/hanzoai/ui"},
 		{Repo: "hanzo-community/ui", GitHub: "https://github.com/HanzoAI/ui"},
-		{Repo: "forge-only/x"},
+		{Repo: "Factory-only/x"},
 		{Repo: "gitlab/y", GitHub: "https://gitlab.com/gitlab/y"},
 		{Repo: "luxfi/node", GitHub: "https://github.com/luxfi/node.git"},
 	}}

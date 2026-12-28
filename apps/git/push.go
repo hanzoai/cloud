@@ -38,8 +38,8 @@ import (
 // pushFile is one file in a client-less push.
 type pushFile struct {
 	// Path is repo-relative. Absolute or traversing paths, and paths inside .git,
-	// are refused. A path that changes CI (.hanzo/workflows, .github/workflows,
-	// .forgejo, .gitea) needs an org admin.
+	// are refused. A path that changes CI (.hanzo/workflows, .github/workflows)
+	// needs an org admin.
 	Path string `json:"path"`
 	// Content is the file's bytes, carried per Encoding.
 	Content string `json:"content"`
@@ -432,10 +432,9 @@ func dotGit(seg string) bool {
 	return strings.EqualFold(strings.TrimRight(seg, ". "), ".git") || strings.EqualFold(seg, "git~1")
 }
 
-// ciDirs are where a repository's CI is declared: the runner here reads the
-// first two (journal.go), and a forge the repository is mirrored to reads all
-// four.
-var ciDirs = []string{".hanzo/workflows", ".github/workflows", ".forgejo", ".gitea"}
+// ciDirs are where a repository's CI is declared: both Hanzo Factory and
+// GitHub Actions directories read by the runner (journal.go).
+var ciDirs = []string{".hanzo/workflows", ".github/workflows"}
 
 // errCI refuses a file push that changes CI to a caller who does not administer
 // the org. Transports answer 403.

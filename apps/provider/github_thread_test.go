@@ -176,10 +176,10 @@ func TestAnIssueLabelledForTheAgentStartsARunAsThePerson(t *testing.T) {
 	}
 }
 
-// AN ISSUE'S REPOSITORY IS GITHUB'S. An org whose workspace on the forge is
+// AN ISSUE'S REPOSITORY IS GITHUB'S. An org whose workspace on Hanzo Factory is
 // spelled like its GitHub org names the issue's repository by GitHub's address,
 // so a workspace repository of the same name is never the one the run works on;
-// the estate keeps the bare name its forge mirror is reached by.
+// the estate keeps the bare name its Factory mirror is reached by.
 func TestAnIssuesRepositoryIsNamedOnGitHub(t *testing.T) {
 	for _, c := range []struct{ org, full, want string }{
 		{"acme", "acme/widgets", "github.com/acme/widgets"},

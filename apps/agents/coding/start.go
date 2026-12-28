@@ -263,7 +263,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	//
 	// No reference runs in an empty workspace of the run's own.
 	//
-	// A reference to GitHub itself (forge.GitHub) is not the forge's to
+	// A reference to GitHub itself (forge.GitHub) is not Hanzo Factory's to
 	// resolve: no mirror stands for it, so GitHub admits the run instead, below.
 	//
 	// Which namespace is the org's own is its WORKSPACE (workspace.go), read —
@@ -286,7 +286,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 			return Accepted{}, fmt.Errorf("coding: %q is not one of this organization's repositories; "+
 				"a repository on GitHub is named github.com/<owner>/<name>", ref)
 		}
-		// A name whose code is on GitHub and not in the forge namespace runs there
+		// A name whose code is on GitHub and not in Hanzo Factory namespace runs there
 		// (repo.go homes): `cloud` in hanzo is github.com/hanzoai/cloud. Only a
 		// bare name or one under the org's own name: `hanzoai/cloud` names the
 		// open-source edition's namespace, and stays there.
@@ -345,7 +345,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	if len(prompt) > maxPromptLen {
 		prompt = prompt[:maxPromptLen]
 	}
-	// A run on the forge works in the org's workspace, and an org's first such
+	// A run on Hanzo Factory works in the org's workspace, and an org's first such
 	// run MAKES it — a private namespace of its own (forge.Provision) — here,
 	// before a session is opened or a slot is taken, so a workspace that cannot
 	// be made is said plainly rather than met by whichever step first needed it.
@@ -517,7 +517,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 		granted *grant
 		repo    string
 		tagRepo string
-		// home is the repository's default branch, as GitHub names it; the forge's
+		// home is the repository's default branch, as GitHub names it; Hanzo Factory's
 		// is the one a clone with no branch checks out.
 		home string
 	)
@@ -550,7 +550,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	}
 
 	// THE CREDENTIAL IS RESOLVED HERE AND NOWHERE ELSE, and it is resolved AFTER
-	// the session, because the session id NAMES the key on the forge — it is what
+	// the session, because the session id NAMES the key on Hanzo Factory — it is what
 	// an operator reading the repository's settings sees, and what ties a live
 	// credential back to the run holding it.
 	//
@@ -623,7 +623,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	switch {
 	case name == "" && direct.owner == "":
 		// A RUN ON NO REPOSITORY works in an empty workspace of its own: nothing is
-		// cloned, nothing is made on the forge, and its work stays in its sandbox.
+		// cloned, nothing is made on Hanzo Factory, and its work stays in its sandbox.
 		req.Local = true
 	case direct.owner != "":
 		// A REPOSITORY ON GITHUB ALONE is admitted by GitHub, as the caller: their
@@ -635,12 +635,12 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 			return refuse("GitHub did not admit the run", subject, err)
 		}
 	default:
-		// THE ACTOR is the person's forge login in the estate's namespaces, where
-		// the forge's ACL applied to them decides. A workspace the platform made
-		// has no forge accounts in it: the machine acts there, and what admits the
+		// THE ACTOR is the person's Factory login in the estate's namespaces, where
+		// Hanzo Factory's ACL applied to them decides. A workspace the platform made
+		// has no Factory accounts in it: the machine acts there, and what admits the
 		// person is that the workspace is their validated org's (workspace.go).
 		//
-		// The estate's namespaces are GitHub's too, so a person the forge cannot
+		// The estate's namespaces are GitHub's too, so a person Hanzo Factory cannot
 		// act as — no account there — or a repository it does not hold is asked of
 		// GitHub before the run is refused.
 		var actor string
@@ -654,14 +654,14 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 		}
 		req.Actor = actor
 
-		// WHICH REPOSITORY, asked of the forge as the actor, for both paths: the
+		// WHICH REPOSITORY, asked of Hanzo Factory as the actor, for both paths: the
 		// sandbox run clones it and the routed run hands its address to a machine.
 		var dflt string
 		if repo, dflt, err = resolveRepo(ctx, ws, actor, name, project); err != nil {
 			if ws.Made && !errors.Is(err, errVacant) {
 				if herr := homeNativeRepo(ctx, org, name); herr == nil {
 					if log != nil {
-						log("coding: moved native git repository to org forge workspace", "org", org, "repo", name, "workspace", ws.Owner)
+						log("coding: moved native git repository to org Factory workspace", "org", org, "repo", name, "workspace", ws.Owner)
 					}
 					repo, dflt, err = resolveRepo(ctx, ws, actor, name, project)
 				}
@@ -682,7 +682,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 			d.VerifyRef, d.PR = verifyIn(ws.Owner), planePR{ws: ws}
 			g, err := delegate(ctx, ws, actor, repo, sessionID, answers(mode))
 			if err != nil {
-				return refuse("the forge refused a push credential", actor, err)
+				return refuse("Hanzo Factory refused a push credential", actor, err)
 			}
 			granted = g
 			req.Remote, req.Key, req.Known = g.Remote, g.Key, g.Known

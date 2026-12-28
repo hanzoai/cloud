@@ -17,7 +17,7 @@ import (
 //
 //   - "collab": 3-way bidirectional sync of Issues, Pull/Merge Requests,
 //     Issue/PR & Review Discussion Thread Comments, and CI/CD Commit Statuses
-//     across GitHub ⇆ Hanzo Forge ⇆ GitLab.
+//     across GitHub ⇆ Hanzo Factory ⇆ GitLab.
 //   - "ci":     CI/CD Commit Statuses only (same status reconciler, zero duplication).
 //
 // Loop prevention relies on three layered invariants:

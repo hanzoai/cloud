@@ -200,12 +200,12 @@
   },
   {
    "id": "get_agent_coding_by_session_changes",
-   "doc": "Returns what a coding run changed, read from the forge it pushed its branch\nto: the commits on its branch that the base does not have, newest first; the\nnet change of the branch against its base, one entry per file with that file's\npatch; and its pull request with the reviews it has had, or null while it has\nnone. `steers` lists the instructions said to the run while no pod held it, each\nqueued until the run took it and delivered after.\n\nA run whose branch is not on the forge yet — still working, or finished with\nnothing to change — answers with no commits, no files and no pull request.\nEvery read is made as the caller, so a repository they cannot open on the\nforge is not found here either, whoever can see the run.\n\nOne answer is bounded, and says where it was cut rather than failing: the\nnewest 250 commits (`moreCommits` when there are more), the change up to 8 MiB\nof diff or 3000 files (`moreFiles`, the last file marked truncated), and the\nfirst 50 reviews (`moreReviews`), each body up to 16 KiB and 256 KiB across\nthem (`truncated` on a cut one). A caller has at most two of these reads in\nflight and is answered 429 past that; two asking for the same change at once\nshare one read.",
+   "doc": "Returns what a coding run changed, read from Hanzo Factory it pushed its branch\nto: the commits on its branch that the base does not have, newest first; the\nnet change of the branch against its base, one entry per file with that file's\npatch; and its pull request with the reviews it has had, or null while it has\nnone. `steers` lists the instructions said to the run while no pod held it, each\nqueued until the run took it and delivered after.\n\nA run whose branch is not on Hanzo Factory yet — still working, or finished with\nnothing to change — answers with no commits, no files and no pull request.\nEvery read is made as the caller, so a repository they cannot open on the\nforge is not found here either, whoever can see the run.\n\nOne answer is bounded, and says where it was cut rather than failing: the\nnewest 250 commits (`moreCommits` when there are more), the change up to 8 MiB\nof diff or 3000 files (`moreFiles`, the last file marked truncated), and the\nfirst 50 reviews (`moreReviews`), each body up to 16 KiB and 256 KiB across\nthem (`truncated` on a cut one). A caller has at most two of these reads in\nflight and is answered 429 past that; two asking for the same change at once\nshare one read.",
    "read": true
   },
   {
    "id": "get_agent_coding_by_session_tree",
-   "doc": "Lists one directory of a coding run's repository, one level down with\ndirectories first: at the run's own branch once the forge holds it, and at the\nbranch it started from until then — `ref` says which. Walk down a level at a\ntime; an empty path is the root.",
+   "doc": "Lists one directory of a coding run's repository, one level down with\ndirectories first: at the run's own branch once Hanzo Factory holds it, and at the\nbranch it started from until then — `ref` says which. Walk down a level at a\ntime; an empty path is the root.",
    "read": true
   },
   {
@@ -335,7 +335,7 @@
   },
   {
    "id": "post_agent_coding_by_session_merge",
-   "doc": "Merges a coding run's pull request into the branch it proposes into, on the\nforge the run pushed to, and answers the pull request after.\n\nThe caller must be able to read the run: its person, or an admin of its org.\nWhat lands is the run's branch at the commit the forge holds when this asks —\na push after that is refused, not merged unseen — and nothing is forced: a\npull request that conflicts, was closed, or that a rule on its base keeps\nfrom merging is 409 with the forge's reason. One already merged answers as\nit is. `requestId`, or the Idempotency-Key header, makes a retry the same\nrequest, answered as the first was; the same id with another request is 422."
+   "doc": "Merges a coding run's pull request into the branch it proposes into, on the\nforge the run pushed to, and answers the pull request after.\n\nThe caller must be able to read the run: its person, or an admin of its org.\nWhat lands is the run's branch at the commit Hanzo Factory holds when this asks —\na push after that is refused, not merged unseen — and nothing is forced: a\npull request that conflicts, was closed, or that a rule on its base keeps\nfrom merging is 409 with Hanzo Factory's reason. One already merged answers as\nit is. `requestId`, or the Idempotency-Key header, makes a retry the same\nrequest, answered as the first was; the same id with another request is 422."
   },
   {
    "id": "post_agent_coding_by_session_pull",
@@ -537,7 +537,7 @@
  "author": [
   {
    "id": "get_author",
-   "doc": "Returns the caller's author-program dashboard: enrolment status,\nlinked forge login, verified repositories and owner-wide claims, recorded deploys,\naccrued / pending / paid royalty, and the payout history.\n\nIt answers ONE OF TWO SHAPES from this address. An org that has never connected\ngets {\"isAuthor\": false, \"defaultShareBps\", \"badgeBase\"} — an honest \"not enrolled\"\nrather than a 404, so the console can render the connect form. An enrolled org gets\nthe dashboard: isAuthor, id, status, githubLogin, verified, verifyCode, verifyFile,\nverifySnippet, shareBps, badgeBase, repos, orgs, deploys, accruedCents,\npendingCents, paidCents, payouts and ledger.\n\nFor an APPROVED author this read ALSO runs the accrual sweep opportunistically, so\nthe dashboard is self-updating. That is why the royalty AUDIT lives at its own\naddress: an audit must not move the money it is auditing.",
+   "doc": "Returns the caller's author-program dashboard: enrolment status,\nlinked Factory login, verified repositories and owner-wide claims, recorded deploys,\naccrued / pending / paid royalty, and the payout history.\n\nIt answers ONE OF TWO SHAPES from this address. An org that has never connected\ngets {\"isAuthor\": false, \"defaultShareBps\", \"badgeBase\"} — an honest \"not enrolled\"\nrather than a 404, so the console can render the connect form. An enrolled org gets\nthe dashboard: isAuthor, id, status, githubLogin, verified, verifyCode, verifyFile,\nverifySnippet, shareBps, badgeBase, repos, orgs, deploys, accruedCents,\npendingCents, paidCents, payouts and ledger.\n\nFor an APPROVED author this read ALSO runs the accrual sweep opportunistically, so\nthe dashboard is self-updating. That is why the royalty AUDIT lives at its own\naddress: an audit must not move the money it is auditing.",
    "read": true
   },
   {
@@ -547,7 +547,7 @@
   },
   {
    "id": "post_author_connect",
-   "doc": "Enrols the caller's org in the author program at status \"connected\"\nand returns its enrolment, including the verify code the file method needs. It is\nIDEMPOTENT: a second call returns the same enrolment rather than a conflict.\n\nThe forge login is taken from IAM's LINKED account for the provider when there is\none — that is identity proof, not a claim — and only otherwise from the login in\nthe body, which then has to be proven per repository. Connecting does not admit an\norg to earning: a platform reviewer approves that separately.\n\nAnswers 201 when it enrolled the org and 200 when it found an existing enrolment."
+   "doc": "Enrols the caller's org in the author program at status \"connected\"\nand returns its enrolment, including the verify code the file method needs. It is\nIDEMPOTENT: a second call returns the same enrolment rather than a conflict.\n\nHanzo Factory login is taken from IAM's LINKED account for the provider when there is\none — that is identity proof, not a claim — and only otherwise from the login in\nthe body, which then has to be proven per repository. Connecting does not admit an\norg to earning: a platform reviewer approves that separately.\n\nAnswers 201 when it enrolled the org and 200 when it found an existing enrolment."
   },
   {
    "id": "post_author_deploys_record",
@@ -555,7 +555,7 @@
   },
   {
    "id": "post_author_repos_verify",
-   "doc": "Proves that the caller owns a repository — or a whole OWNER — and\nrecords the claim, which is what makes deploys of that code earn royalty.\n\nOwnership is proven the SAME two ways in both cases, tried in order: an IAM-linked\nforge token with admin or push permission, or a hanzo.json on the default branch\ncarrying the author's verify code. Claiming an OWNER proves it against that\nowner's \".github\" control repository, and is exactly as strong as a per-repository\nclaim — an owner the caller cannot prove is refused with 422, never assumed.\n\nA per-repository claim wins over an owner-wide one, so a specifically-claimed\nrepository always earns for its own author. A repository another author has\nalready verified is a 409. The org must have connected first.\n\nAnswers 201 when it recorded a new claim and 200 when the claim already existed."
+   "doc": "Proves that the caller owns a repository — or a whole OWNER — and\nrecords the claim, which is what makes deploys of that code earn royalty.\n\nOwnership is proven the SAME two ways in both cases, tried in order: an IAM-linked\nFactory token with admin or push permission, or a hanzo.json on the default branch\ncarrying the author's verify code. Claiming an OWNER proves it against that\nowner's \".github\" control repository, and is exactly as strong as a per-repository\nclaim — an owner the caller cannot prove is refused with 422, never assumed.\n\nA per-repository claim wins over an owner-wide one, so a specifically-claimed\nrepository always earns for its own author. A repository another author has\nalready verified is a 409. The org must have connected first.\n\nAnswers 201 when it recorded a new claim and 200 when the claim already existed."
   }
  ],
  "authz": [],
@@ -1436,7 +1436,7 @@
   },
   {
    "id": "get_cd_release",
-   "doc": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
+   "doc": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from Hanzo Factory as the\ncaller, in a namespace the caller's org owns.",
    "read": true
   },
   {
@@ -1477,7 +1477,7 @@
   },
   {
    "id": "get_ci_provenance",
-   "doc": "Resolves an immutable image digest to the source commit\nrecorded by refs/tags/smoked/sha256-\u003chex\u003e on the Forge, the latest CI runs\nthat qualified that commit, and any verified deployments of that digest.",
+   "doc": "Resolves an immutable image digest to the source commit\nrecorded by refs/tags/smoked/sha256-\u003chex\u003e on Hanzo Factory, the latest CI runs\nthat qualified that commit, and any verified deployments of that digest.",
    "read": true
   },
   {
@@ -1487,7 +1487,7 @@
   },
   {
    "id": "get_ci_runners",
-   "doc": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from the Forge. Propagates Forge errors explicitly as 502/503.",
+   "doc": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.",
    "read": true
   },
   {
@@ -1502,7 +1502,7 @@
   },
   {
    "id": "get_ci_runs_by_id_artifacts",
-   "doc": "Returns Forge run artifacts plus commit-linked OCI digest, SBOM,\nand provenance metadata for one CI run.",
+   "doc": "Returns Factory run artifacts plus commit-linked OCI digest, SBOM,\nand provenance metadata for one CI run.",
    "read": true
   },
   {
@@ -3124,7 +3124,7 @@
   },
   {
    "id": "delete_git_repos_by_name",
-   "doc": "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on the forge, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it."
+   "doc": "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on Hanzo Factory, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it."
   },
   {
    "id": "delete_git_repos_by_name_subscriptions_by_id",
@@ -3136,7 +3136,7 @@
   },
   {
    "id": "get_git",
-   "doc": "Returns the repositories on the forge (git.hanzo.ai) the caller can\nread, in every forge namespace their org owns or in the one named, most\nrecently updated first.\n\nEach is named owner/name, the coordinate `repos get`, `runs`, `workflows` and\nthe browse reads take. The read is the caller's own forge login, so a private\nrepository they are not given on the forge is not listed. The repositories\nthis app holds are `repos list`.",
+   "doc": "Returns the repositories on Hanzo Factory (git.hanzo.ai) the caller can\nread, in every Factory namespace their org owns or in the one named, most\nrecently updated first.\n\nEach is named owner/name, the coordinate `repos get`, `runs`, `workflows` and\nthe browse reads take. The read is the caller's own Factory login, so a private\nrepository they are not given on Hanzo Factory is not listed. The repositories\nthis app holds are `repos list`.",
    "read": true
   },
   {
@@ -3161,12 +3161,12 @@
   },
   {
    "id": "get_git_repos_by_name",
-   "doc": "Returns one repo with its live ref state: every branch name and the\nresolved HEAD commit. Both are read from the object store on each call, so an\nempty repo reports no branches and an empty head rather than failing. A repo\noutside the caller's scope is not found.\n\nA name with an owner, hanzo-inc/cloud, is the repository on the forge\n(git.hanzo.ai), its one home, read there as the caller in a forge namespace\ntheir org owns; the tree and blob reads take the same coordinate.",
+   "doc": "Returns one repo with its live ref state: every branch name and the\nresolved HEAD commit. Both are read from the object store on each call, so an\nempty repo reports no branches and an empty head rather than failing. A repo\noutside the caller's scope is not found.\n\nA name with an owner, hanzo-inc/cloud, is the repository on Hanzo Factory\n(git.hanzo.ai), its one home, read there as the caller in Hanzo Factory namespace\ntheir org owns; the tree and blob reads take the same coordinate.",
    "read": true
   },
   {
    "id": "get_git_repos_by_name_blob",
-   "doc": "Returns one file's bytes at one revision. Text comes back verbatim,\nbinary comes back base64, and a file past the 1 MiB view cap comes back marked\ntruncated with NO content — the client is expected to clone instead. A\nrepository in the organization's own code workspace on the forge is read from\nthere.",
+   "doc": "Returns one file's bytes at one revision. Text comes back verbatim,\nbinary comes back base64, and a file past the 1 MiB view cap comes back marked\ntruncated with NO content — the client is expected to clone instead. A\nrepository in the organization's own code workspace on Hanzo Factory is read from\nthere.",
    "read": true
   },
   {
@@ -3216,27 +3216,27 @@
   },
   {
    "id": "get_git_repos_by_name_tree",
-   "doc": "Lists the immediate children of one directory at one revision,\ndirectories before files. It does not recurse — walk down a level at a time.\nA repository in the organization's own code workspace on the forge is listed\nfrom there.",
+   "doc": "Lists the immediate children of one directory at one revision,\ndirectories before files. It does not recurse — walk down a level at a time.\nA repository in the organization's own code workspace on Hanzo Factory is listed\nfrom there.",
    "read": true
   },
   {
    "id": "get_git_runners",
-   "doc": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst the forge's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups the forge's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nThe forge's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories the forge\nlets them read — with how many runners carry each and when one was last heard.",
+   "doc": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
    "read": true
   },
   {
    "id": "get_git_runs",
-   "doc": "Returns this org's runs, newest first.\n\nA repository named owner/name is on the forge, and its runs are the forge's:\nthe newest, or, when a ref is named, every run on the commit it resolves to,\neach with its jobs and steps and the ref's verdict in State.",
+   "doc": "Returns this org's runs, newest first.\n\nA repository named owner/name is on Hanzo Factory, and its runs are Hanzo Factory's:\nthe newest, or, when a ref is named, every run on the commit it resolves to,\neach with its jobs and steps and the ref's verdict in State.",
    "read": true
   },
   {
    "id": "get_git_runs_by_id",
-   "doc": "Returns one run with its jobs and their steps.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
+   "doc": "Returns one run with its jobs and their steps.\n\nA run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the\nrepository, owner/name; one this app scheduled by its id alone.",
    "read": true
   },
   {
    "id": "get_git_runs_by_id_logs",
-   "doc": "Returns what a run's jobs wrote: one job's log, named by its id\nor its name, or by default the log of every job that failed, with the lines\nin each that say what failed picked out.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
+   "doc": "Returns what a run's jobs wrote: one job's log, named by its id\nor its name, or by default the log of every job that failed, with the lines\nin each that say what failed picked out.\n\nA run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the\nrepository, owner/name; one this app scheduled by its id alone.",
    "read": true
   },
   {
@@ -3246,7 +3246,7 @@
   },
   {
    "id": "get_git_workflows",
-   "doc": "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from the forge, at the commit the ref\nresolves to, in the same two directories the forge reads (.hanzo/workflows,\nthen .github/workflows).",
+   "doc": "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from Hanzo Factory, at the commit the ref\nresolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,\nthen .github/workflows).",
    "read": true
   },
   {
@@ -3279,7 +3279,7 @@
   },
   {
    "id": "post_git_repos_by_name_home",
-   "doc": "Moves a repository whose history is HERE to the forge (git.hanzo.ai),\nthe one home of a repository no other host holds, and links it there: the\nrepository is made in the org's own namespace on the forge, every branch and\ntag is pushed to it, the forge's refs are read back and must equal these, and\nonly then does the row name the forge as its link, so this copy becomes the\ncache it can be fetched back into. A forge repository of that name that\nalready exists is refused, never overwritten. Org admins only."
+   "doc": "Moves a repository whose history is HERE to Hanzo Factory (git.hanzo.ai),\nthe one home of a repository no other host holds, and links it there: the\nrepository is made in the org's own namespace on Hanzo Factory, every branch and\ntag is pushed to it, Hanzo Factory's refs are read back and must equal these, and\nonly then does the row name Hanzo Factory as its link, so this copy becomes the\ncache it can be fetched back into. Hanzo Factory repository of that name that\nalready exists is refused, never overwritten. Org admins only."
   },
   {
    "id": "post_git_repos_by_name_link",
@@ -3311,15 +3311,15 @@
   },
   {
    "id": "post_git_runs_by_id_cancel",
-   "doc": "Stops a run of a forge repository that has not finished.\n\nThe forge's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409."
+   "doc": "Stops a run of Hanzo Factory repository that has not finished.\n\nHanzo Factory's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409."
   },
   {
    "id": "post_git_runs_by_id_rerun",
-   "doc": "Starts a finished run of a forge repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409."
+   "doc": "Starts a finished run of Hanzo Factory repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409."
   },
   {
    "id": "post_git_workspace",
-   "doc": "Sets the org's code workspace up for the caller and answers it:\nthe namespace, made when the org has none, and the caller's forge account and\nseat there. Idempotent. The estate's namespace is answered from the closed\ntable and nobody is enrolled in it. A seat is a person's: an API key or an\napplication is refused, and a SuperAdmin acting in another org reads the\nworkspace as it is and makes nothing."
+   "doc": "Sets the org's code workspace up for the caller and answers it:\nthe namespace, made when the org has none, and the caller's Factory account and\nseat there. Idempotent. The estate's namespace is answered from the closed\ntable and nobody is enrolled in it. A seat is a person's: an API key or an\napplication is refused, and a SuperAdmin acting in another org reads the\nworkspace as it is and makes nothing."
   }
  ],
  "graph": [
@@ -6805,7 +6805,7 @@
   },
   {
    "id": "post_project_fork",
-   "doc": "Creates a project seeded from a PUBLISHED EXAMPLE — either a\nstarter-kit template from the ONE embedded gallery catalog, or any live\nproject on the platform (an example a seeded creator published, or another\norg's app serving at \u003cslug\u003e.hanzo.app). Answers 201 with the new project.\n\n`slug` names the PARENT to fork and is required. Templates resolve first, and\nthe caller org's own private templates ahead of the public gallery, so a\ncurated template slug keeps meaning the same thing even if someone later\npublishes a live project under it; `variant` picks that template's\nformat/page/theme. If no template matches, the slug resolves to the UNIQUE\nlive project that owns it across all orgs — the same resolution the site edge\nuses to serve \u003cslug\u003e.hanzo.app, so what you can browse is what you can fork.\n\n`name` and `target` override the derived project name and slug; everything\nelse is inherited from the parent. A live parent contributes its REPO, so the\nchild builds from the same source — the parent's deployed bytes are never\ncopied, because releases are per-tenant by design and the fork publishes its\nown. The parent it actually resolved is stamped on the child as `forkedFrom`,\nso attribution is a fact recorded at fork time rather than a claim\nreconstructed later.\n\nA gallery template is COPIED instead: its source becomes a new private\nrepository in the org's own code workspace on the forge — made on this first\nneed if the org has none — and the project's `repo` is that copy, so what the\norg changes is its own and never the template everybody forks. A copy that\ncannot be made fails the fork with the forge's reason, and nothing is left\nbehind. The copy is then published: built from its repository in a sandbox\nand served at the project's own address, answering `status: building` until\nit is `live`. Unless `target` names the project, its slug is numbered past\nany the org holds and any address another project serves at, so the copy has\nan address of its own to publish to.\n\nIt funnels through the SAME create path POST /v1/project uses, so slug\nvalidation, org scoping, ID minting and the 409 on a slug the caller's own org\nalready uses are identical.\n\nScope: a validated principal is required (401 without one) and the child is\ncreated in THAT principal's org."
+   "doc": "Creates a project seeded from a PUBLISHED EXAMPLE — either a\nstarter-kit template from the ONE embedded gallery catalog, or any live\nproject on the platform (an example a seeded creator published, or another\norg's app serving at \u003cslug\u003e.hanzo.app). Answers 201 with the new project.\n\n`slug` names the PARENT to fork and is required. Templates resolve first, and\nthe caller org's own private templates ahead of the public gallery, so a\ncurated template slug keeps meaning the same thing even if someone later\npublishes a live project under it; `variant` picks that template's\nformat/page/theme. If no template matches, the slug resolves to the UNIQUE\nlive project that owns it across all orgs — the same resolution the site edge\nuses to serve \u003cslug\u003e.hanzo.app, so what you can browse is what you can fork.\n\n`name` and `target` override the derived project name and slug; everything\nelse is inherited from the parent. A live parent contributes its REPO, so the\nchild builds from the same source — the parent's deployed bytes are never\ncopied, because releases are per-tenant by design and the fork publishes its\nown. The parent it actually resolved is stamped on the child as `forkedFrom`,\nso attribution is a fact recorded at fork time rather than a claim\nreconstructed later.\n\nA gallery template is COPIED instead: its source becomes a new private\nrepository in the org's own code workspace on Hanzo Factory — made on this first\nneed if the org has none — and the project's `repo` is that copy, so what the\norg changes is its own and never the template everybody forks. A copy that\ncannot be made fails the fork with Hanzo Factory's reason, and nothing is left\nbehind. The copy is then published: built from its repository in a sandbox\nand served at the project's own address, answering `status: building` until\nit is `live`. Unless `target` names the project, its slug is numbered past\nany the org holds and any address another project serves at, so the copy has\nan address of its own to publish to.\n\nIt funnels through the SAME create path POST /v1/project uses, so slug\nvalidation, org scoping, ID minting and the 409 on a slug the caller's own org\nalready uses are identical.\n\nScope: a validated principal is required (401 without one) and the child is\ncreated in THAT principal's org."
   },
   {
    "id": "post_project_sites",
@@ -9225,7 +9225,7 @@
   },
   {
    "id": "get_sync",
-   "doc": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on the forge — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable. When refresh=true is passed, an on-demand, non-blocking,\ncoalesced reconcile is triggered for each active sync without polling.",
+   "doc": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on Hanzo Factory — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable. When refresh=true is passed, an on-demand, non-blocking,\ncoalesced reconcile is triggered for each active sync without polling.",
    "read": true
   },
   {
@@ -9253,7 +9253,7 @@
  "task": [
   {
    "id": "get_task_board",
-   "doc": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on the forge, so the board and the forge web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
+   "doc": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
    "read": true
   },
   {
@@ -9268,7 +9268,7 @@
   },
   {
    "id": "get_task_projects",
-   "doc": "Returns the boards of your org — the places your work actually\nis. The key addresses the board's issues.\n\nA BOARD IS A PLACE WORK IS, not an object somebody provisioned. So the list is\nassembled from the work itself: the repositories your org has filed issues on,\nplus the boards the index holds. A repository with nothing on it is not in the\nlist and is still perfectly addressable — GET /projects/\u003cname\u003e reads it and a\ncreate files into it — so nothing is lost by leaving it out.\n\nMeasured, which is why: reading the forge's whole repository inventory put 745\nboards here, of which all but a handful were vendored forks and mirrors\n(.github, .profile, DOMPurify, BoatAttack) that will never carry this org's\nwork. A list that long is not a list — the estate's real roadmap was in it\nsomewhere and no one could see it.\n\nThe forge half is the FORGE's answer for your own account, so two people in\none org can legitimately see different boards.",
+   "doc": "Returns the boards of your org — the places your work actually\nis. The key addresses the board's issues.\n\nA BOARD IS A PLACE WORK IS, not an object somebody provisioned. So the list is\nassembled from the work itself: the repositories your org has filed issues on,\nplus the boards the index holds. A repository with nothing on it is not in the\nlist and is still perfectly addressable — GET /projects/\u003cname\u003e reads it and a\ncreate files into it — so nothing is lost by leaving it out.\n\nMeasured, which is why: reading Hanzo Factory's whole repository inventory put 745\nboards here, of which all but a handful were vendored forks and mirrors\n(.github, .profile, DOMPurify, BoatAttack) that will never carry this org's\nwork. A list that long is not a list — the estate's real roadmap was in it\nsomewhere and no one could see it.\n\nHanzo Factory half is Hanzo Factory's answer for your own account, so two people in\none org can legitimately see different boards.",
    "read": true
   },
   {
@@ -9278,12 +9278,12 @@
   },
   {
    "id": "get_task_projects_by_key_issues",
-   "doc": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on the forge, so the board and the forge web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
+   "doc": "Returns a board's issues — work items with their column, priority,\nassignee, labels and schedule.\n\nWHICH board is a filter, not an address. Bound to a repository (the key from\nthe path) it is that project's board; left unbound it is the org's whole\nboard; narrowed by label it is a board smaller than any repository — which is\nthe only way an app that lives as a directory inside a shared repository can\nhave one. Every combination is the same rows through the same projection, so\nno two boards can disagree about what a column means.\n\nThe column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the\nsame object seen twice: relabelling in either moves the card in both. A closed\nissue reads as done whatever its labels say.",
    "read": true
   },
   {
    "id": "get_task_projects_by_key_issues_by_num",
-   "doc": "Returns ONE work item in full — its description included.\n\nThe list reads answer a board, and a board is a summary: the description is\nwhere the actual content of a work item lives — what an issue asks for, what\nan epic's acceptance criteria are — and no read on this surface returned it.\nThe address is the one PATCH already accepts, so an item you can move is now\nan item you can read.\n\nIt reads the forge directly rather than filtering the org fan-out, then falls\nback to the index for a board the forge has never heard of — the same order,\nand the same reason, as GetProject: a row is one kind of thing however it came\nto exist, so a caller does not have to know which store it is in to fetch it.",
+   "doc": "Returns ONE work item in full — its description included.\n\nThe list reads answer a board, and a board is a summary: the description is\nwhere the actual content of a work item lives — what an issue asks for, what\nan epic's acceptance criteria are — and no read on this surface returned it.\nThe address is the one PATCH already accepts, so an item you can move is now\nan item you can read.\n\nIt reads Hanzo Factory directly rather than filtering the org fan-out, then falls\nback to the index for a board Hanzo Factory has never heard of — the same order,\nand the same reason, as GetProject: a row is one kind of thing however it came\nto exist, so a caller does not have to know which store it is in to fetch it.",
    "read": true
   },
   {
@@ -9293,11 +9293,11 @@
   },
   {
    "id": "patch_task_projects_by_key_issues_by_num",
-   "doc": "Edits a work item — rename it, rewrite it, move it to another\ncolumn, re-prioritise it, hand it to somebody, or comment on it. Absent fields\nare left alone. An issue on GitHub is edited there.\n\nMOVING A CARD IS A RELABEL. The column lives in the forge's label set, so the\nmove replaces that set rather than writing a status column here that a\nforge-side change could contradict. Moving to `done` also CLOSES the issue,\nbecause a done card and an open issue are a contradiction.\n\nAssigning it to `agent` hands it to the coding agent: see `assignee`."
+   "doc": "Edits a work item — rename it, rewrite it, move it to another\ncolumn, re-prioritise it, hand it to somebody, or comment on it. Absent fields\nare left alone. An issue on GitHub is edited there.\n\nMOVING A CARD IS A RELABEL. The column lives in Hanzo Factory's label set, so the\nmove replaces that set rather than writing a status column here that a\nFactory-side change could contradict. Moving to `done` also CLOSES the issue,\nbecause a done card and an open issue are a contradiction.\n\nAssigning it to `agent` hands it to the coding agent: see `assignee`."
   },
   {
    "id": "post_task_projects_by_key_issues",
-   "doc": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository the forge mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there."
+   "doc": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there."
   },
   {
    "id": "post_task_projects_by_key_issues_by_num_claim",

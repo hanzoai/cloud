@@ -14,8 +14,8 @@ import (
 
 // RED-R1: two GitHub jobs of one workflow wait for room; admitting the first
 // ends the provider's wait for both (outruns keys the wait by provider, not by
-// job or org), so once the first runner is gone the forge takes the whole quota
-// and the second — never asked again while the forge fills every free slot
+// job or org), so once the first runner is gone Hanzo Factory takes the whole quota
+// and the second — never asked again while Hanzo Factory fills every free slot
 // (drain returns before the GitHub phase when free <= 0) — starves.
 func TestRedOneGitHubAdmissionEndsEveryGitHubWait(t *testing.T) {
 	for _, otherOrg := range []bool{false, true} {
@@ -53,7 +53,7 @@ func TestRedOneGitHubAdmissionEndsEveryGitHubWait(t *testing.T) {
 			if err != nil {
 				t.Fatalf("forge alone takes both slots: %v", err)
 			}
-			// Two GitHub jobs are delivered while the forge holds the quota.
+			// Two GitHub jobs are delivered while Hanzo Factory holds the quota.
 			if _, err := gh("hanzo", 10); !errors.Is(err, errTooManyRunners) {
 				t.Fatalf("J1: %v", err)
 			}
@@ -62,7 +62,7 @@ func TestRedOneGitHubAdmissionEndsEveryGitHubWait(t *testing.T) {
 			}
 			del(f1)
 			if _, err := fg(3, "amd64"); err == nil || !strings.Contains(err.Error(), "half") {
-				t.Fatalf("control: with GitHub waiting the forge is held to its half: %v", err)
+				t.Fatalf("control: with GitHub waiting Hanzo Factory is held to its half: %v", err)
 			}
 			// The free slot goes to one GitHub job.
 			first := "hanzo"
@@ -81,7 +81,7 @@ func TestRedOneGitHubAdmissionEndsEveryGitHubWait(t *testing.T) {
 			_, err = fg(5, "amd64")
 			t.Logf("forge 5 after J1 finished, J2 still queued: %v; rivals now %v", err, s.State.rivals.waiting(time.Now()))
 			if err == nil {
-				t.Errorf("RED-R1: J1's admission ended J2's wait; the forge took the whole quota while J2 waits, and drain never re-asks GitHub when the forge fills every free slot")
+				t.Errorf("RED-R1: J1's admission ended J2's wait; Hanzo Factory took the whole quota while J2 waits, and drain never re-asks GitHub when Hanzo Factory fills every free slot")
 			}
 		})
 	}

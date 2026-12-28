@@ -15,8 +15,8 @@ Failure here is a green run that did not test, or a red run that blocked a chang
 
 This release carries an explicit Testing/Risk/How-to-revert sign-off in its commit messages.
 
-Shopify connector actions are gated by the forge CI run on this commit range.
+Shopify connector actions are gated by Hanzo Factory CI run on this commit range.
 
-Network invite intake is gated by the forge run on this commit range.
+Network invite intake is gated by Hanzo Factory run on this commit range.
 
 Retrying image build after forge git 503.

@@ -27,7 +27,7 @@ const (
 func aRunToPull(t *testing.T, held map[string]string, session agents.Session) *rig {
 	t.Helper()
 	r := newRig()
-	// The forge holds the repository as a mirror of the GitHub one the run is admitted on.
+	// Hanzo Factory holds the repository as a mirror of the GitHub one the run is admitted on.
 	r.origin = "https://github.com/hanzo-apps/site.git"
 	r.admit = pushes(map[string]string{"sub-zoe": "zoe-gh"}, nil)
 	r.refs = held

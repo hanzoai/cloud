@@ -269,21 +269,21 @@ var allowedRequestUses = map[string]string{
 		"which every op asks; it fails closed OFF the HTTP path too, where there is no request at all " +
 		"— the CLI projection invokes an op with nothing to read, and the honest answer there is that " +
 		"there is no principal, not that there is a default one.",
-	"apps/task/source.go": "scopeForge. The forge-backed board needs the caller's IAM USERNAME " +
-		"(X-User-Name) as well as their org: the org says WHICH tenant's work to ask the forge for, and the " +
-		"username is who the forge is asked AS (Forgejo Sudo), which drops privilege to that user so the " +
+	"apps/task/source.go": "scopeForge. Hanzo Factory-backed board needs the caller's IAM USERNAME " +
+		"(X-User-Name) as well as their org: the org says WHICH tenant's work to ask Hanzo Factory for, and the " +
+		"username is who Hanzo Factory is asked AS (Hanzo Factory Sudo), which drops privilege to that user so the " +
 		"forge's own ACL re-checks the answer. principal.OrgFrom carries the org and nothing else, so an op " +
-		"without the request could not name an actor — and an actorless forge call would fall back to the " +
+		"without the request could not name an actor — and an actorless Factory call would fall back to the " +
 		"deployment's machine credential, reading every repository that token can see. In a made workspace " +
 		"the actor is the person's seat, found by the attested token `sub` (person): principal.Minted's " +
 		"Kind, Subject and Holder are a request-local attestation only the boundary writes, and no context " +
 		"field carries them. Fails closed off the HTTP path with the same 403.",
 	"apps/git/link.go": "bearerOf — a proxy that FORWARDS the caller's identity: a push to a repository " +
-		"whose home is the forge goes up under the caller's own Hanzo sign-in (cloud.CallerBearer), which " +
-		"the forge takes as their git credential, so the push is theirs and the forge's ACL decides it. " +
+		"whose home is Hanzo Factory goes up under the caller's own Hanzo sign-in (cloud.CallerBearer), which " +
+		"Hanzo Factory takes as their git credential, so the push is theirs and Hanzo Factory's ACL decides it. " +
 		"The tenant is read with principal (tenantOf), never through the request. Fails closed off the " +
 		"HTTP path: no bearer, and the push is refused before anything is sent.",
-	"apps/git/workspace.go": "seated. A seat in an org's code workspace (a forge account, forge " +
+	"apps/git/workspace.go": "seated. A seat in an org's code workspace (Hanzo Factory account, forge " +
 		"member.go) is bound to the attested `sub` of an access token a person holds themselves, and is " +
 		"refused to an API key, an application and a token acting for someone else. That is principal." +
 		"Minted's Kind, Subject and Holder, a request-local attestation only the identity boundary writes; " +
@@ -313,7 +313,7 @@ var allowedRequestUses = map[string]string{
 	"apps/author/typed.go": "requireAdmin / connect+verify / requireBody. requireAdmin is the SuperAdmin " +
 		"gate on the six /v1/admin/author ops, reading X-User-IsAdmin, which principal.OrgFrom does not " +
 		"carry. connect and verify need the validated user subject (X-User-Id) to ask IAM for the caller's " +
-		"LINKED forge account, which is the strong proof of a login and the difference between a claimed " +
+		"LINKED Factory account, which is the strong proof of a login and the difference between a claimed " +
 		"and a proven identity. requireBody replays the c.Bind refusal the payout route has always answered " +
 		"on a bodyless request. All fail closed off the HTTP path.",
 	"apps/edge/ingress/ingress.go": "admin — the SuperAdmin gate on the fleet EDGE's config. The edge is platform " +
@@ -850,7 +850,7 @@ var allowedRequestUses = map[string]string{
 	"apps/workflow/flow/identity.go":           "the signed-in person a schedule is stamped to run as, read from the identity boundary",
 	"apps/workflow/flow/runs.go":               "a sibling call made as the caller, and the headers an async run keeps",
 	"apps/functions/fleet.go":         "a sibling call made as the caller (cloud.As forwards its identity)",
-	"apps/git/exchange.go":            "the signed principal whose token is exchanged for the forge",
+	"apps/git/exchange.go":            "the signed principal whose token is exchanged for Hanzo Factory",
 	"apps/iam/setup.go":               "the setup token, which arrives in a header",
 	"apps/kms/sign_ops.go":            "the minted principal that holds a signing key",
 	"apps/knowledge/memory_api.go":    "the actor's email, an attribution",

@@ -61,7 +61,7 @@ func init() {
 			"projectsProject.upstream":            "Upstream credits the third-party work this project was published from — a\nfree-text line, because the honest answer is a name and a title that no enum\ncould hold. Absent means NOBODY HAS SAID, not that there is nothing to say.",
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})
@@ -100,7 +100,7 @@ func init() {
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRef.slug":                    "Slug is the project to act on, from the path. It is unique within the\ncaller's org and nowhere else, so another tenant's slug is a 404.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})
@@ -274,7 +274,7 @@ func init() {
 			"projectsProject.upstream":            "Upstream credits the third-party work this project was published from — a\nfree-text line, because the honest answer is a name and a title that no enum\ncould hold. Absent means NOBODY HAS SAID, not that there is nothing to say.",
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 			"projectsUpdate.cacheControl":         "CacheControl replaces the Cache-Control policy the edge serves this site's\nHTML under. Absent leaves it.",
 			"projectsUpdate.description":          "Description replaces the one-line summary. Absent leaves it.",
@@ -403,10 +403,10 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/projects POST /projects/workspace", zip.Doc{
-		Description: "Answers the CALLER's org's workspace, making it when the call\nasks and the org has none.\n\nThe org is the caller's plane identity and never an argument —\nclient.WorkspaceIn has no org field, because the org is what decides which\nnamespace is answered, and a caller able to name one could take another's.\nIt passes the same path check planeCreate applies, because it becomes a forge\nname.",
+		Description: "Answers the CALLER's org's workspace, making it when the call\nasks and the org has none.\n\nThe org is the caller's plane identity and never an argument —\nclient.WorkspaceIn has no org field, because the org is what decides which\nnamespace is answered, and a caller able to name one could take another's.\nIt passes the same path check planeCreate applies, because it becomes a Factory\nname.",
 		Fields: map[string]string{
-			"Workspace.made":   "Made says the platform made the namespace for the org, so the platform acts\nthere and nobody in it has a forge account. False is the estate's own.",
-			"Workspace.owner":  "Owner is the forge namespace, empty when the org has none.",
+			"Workspace.made":   "Made says the platform made the namespace for the org, so the platform acts\nthere and nobody in it has Hanzo Factory account. False is the estate's own.",
+			"Workspace.owner":  "Owner is Hanzo Factory namespace, empty when the org has none.",
 			"WorkspaceIn.make": "Make is whether a workspace the org does not have yet is made now. False\nonly reads, and an org with none is answered with an empty Owner.",
 		},
 	})
@@ -471,7 +471,7 @@ func init() {
 			"projectsProject.upstream":            "Upstream credits the third-party work this project was published from — a\nfree-text line, because the honest answer is a name and a title that no enum\ncould hold. Absent means NOBODY HAS SAID, not that there is nothing to say.",
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})
@@ -620,7 +620,7 @@ func init() {
 			"projectsProject.upstream":            "Upstream credits the third-party work this project was published from — a\nfree-text line, because the honest answer is a name and a title that no enum\ncould hold. Absent means NOBODY HAS SAID, not that there is nothing to say.",
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})
@@ -675,7 +675,7 @@ func init() {
 			"projectsPurgeIn.paths":               "Paths optionally narrows edge invalidation to these exact route paths\n(e.g. [\"/pricing\", \"/docs/api\"]) across liveUrl and all verified custom\ndomains, without invalidating the whole site cache tag.",
 			"projectsPurgeIn.slug":                "Slug is the project's org-unique handle, from the path.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})
@@ -710,7 +710,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/projects POST /v1/project/fork", zip.Doc{
-		Description: "Creates a project seeded from a PUBLISHED EXAMPLE — either a\nstarter-kit template from the ONE embedded gallery catalog, or any live\nproject on the platform (an example a seeded creator published, or another\norg's app serving at <slug>.hanzo.app). Answers 201 with the new project.\n\n`slug` names the PARENT to fork and is required. Templates resolve first, and\nthe caller org's own private templates ahead of the public gallery, so a\ncurated template slug keeps meaning the same thing even if someone later\npublishes a live project under it; `variant` picks that template's\nformat/page/theme. If no template matches, the slug resolves to the UNIQUE\nlive project that owns it across all orgs — the same resolution the site edge\nuses to serve <slug>.hanzo.app, so what you can browse is what you can fork.\n\n`name` and `target` override the derived project name and slug; everything\nelse is inherited from the parent. A live parent contributes its REPO, so the\nchild builds from the same source — the parent's deployed bytes are never\ncopied, because releases are per-tenant by design and the fork publishes its\nown. The parent it actually resolved is stamped on the child as `forkedFrom`,\nso attribution is a fact recorded at fork time rather than a claim\nreconstructed later.\n\nA gallery template is COPIED instead: its source becomes a new private\nrepository in the org's own code workspace on the forge — made on this first\nneed if the org has none — and the project's `repo` is that copy, so what the\norg changes is its own and never the template everybody forks. A copy that\ncannot be made fails the fork with the forge's reason, and nothing is left\nbehind. The copy is then published: built from its repository in a sandbox\nand served at the project's own address, answering `status: building` until\nit is `live`. Unless `target` names the project, its slug is numbered past\nany the org holds and any address another project serves at, so the copy has\nan address of its own to publish to.\n\nIt funnels through the SAME create path POST /v1/project uses, so slug\nvalidation, org scoping, ID minting and the 409 on a slug the caller's own org\nalready uses are identical.\n\nScope: a validated principal is required (401 without one) and the child is\ncreated in THAT principal's org.",
+		Description: "Creates a project seeded from a PUBLISHED EXAMPLE — either a\nstarter-kit template from the ONE embedded gallery catalog, or any live\nproject on the platform (an example a seeded creator published, or another\norg's app serving at <slug>.hanzo.app). Answers 201 with the new project.\n\n`slug` names the PARENT to fork and is required. Templates resolve first, and\nthe caller org's own private templates ahead of the public gallery, so a\ncurated template slug keeps meaning the same thing even if someone later\npublishes a live project under it; `variant` picks that template's\nformat/page/theme. If no template matches, the slug resolves to the UNIQUE\nlive project that owns it across all orgs — the same resolution the site edge\nuses to serve <slug>.hanzo.app, so what you can browse is what you can fork.\n\n`name` and `target` override the derived project name and slug; everything\nelse is inherited from the parent. A live parent contributes its REPO, so the\nchild builds from the same source — the parent's deployed bytes are never\ncopied, because releases are per-tenant by design and the fork publishes its\nown. The parent it actually resolved is stamped on the child as `forkedFrom`,\nso attribution is a fact recorded at fork time rather than a claim\nreconstructed later.\n\nA gallery template is COPIED instead: its source becomes a new private\nrepository in the org's own code workspace on Hanzo Factory — made on this first\nneed if the org has none — and the project's `repo` is that copy, so what the\norg changes is its own and never the template everybody forks. A copy that\ncannot be made fails the fork with Hanzo Factory's reason, and nothing is left\nbehind. The copy is then published: built from its repository in a sandbox\nand served at the project's own address, answering `status: building` until\nit is `live`. Unless `target` names the project, its slug is numbered past\nany the org holds and any address another project serves at, so the copy has\nan address of its own to publish to.\n\nIt funnels through the SAME create path POST /v1/project uses, so slug\nvalidation, org scoping, ID minting and the 409 on a slug the caller's own org\nalready uses are identical.\n\nScope: a validated principal is required (401 without one) and the child is\ncreated in THAT principal's org.",
 		Fields: map[string]string{
 			"projectsFork.name":                   "target project name (optional; defaults to the parent's title)",
 			"projectsFork.slug":                   "parent slug to fork — catalog template or published project (required)",
@@ -747,7 +747,7 @@ func init() {
 			"projectsProject.upstream":            "Upstream credits the third-party work this project was published from — a\nfree-text line, because the honest answer is a name and a title that no enum\ncould hold. Absent means NOBODY HAS SAID, not that there is nothing to say.",
 			"projectsProject.visibility":          "Visibility is \"public\" or \"private\", and Hidden reports platform\nmoderation. Both are always present (never omitempty) so a consumer can\ntell a real answer from \"this API is too old to say\" — and so a console\nnever renders a project as public because a field was missing.\n\nAuthorship is deliberately absent: it is Org, above.",
 			"projectsRepo.branch":                 "Branch is the ref a push has to touch for this project to rebuild. Pushes to\nany other branch are ignored.",
-			"projectsRepo.provider":               "Provider is the forge the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
+			"projectsRepo.provider":               "Provider is Hanzo Factory the URL was recognised as — it decides which webhook\nand which credential reach the repository, and is DERIVED from the URL rather\nthan chosen by the caller.",
 			"projectsRepo.url":                    "URL is the clone address of the repository this project builds from.",
 		},
 	})

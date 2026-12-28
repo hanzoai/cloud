@@ -340,7 +340,7 @@ func TestUniverseTokenWithoutAnInstallationIsTyped(t *testing.T) {
 	})
 }
 
-// Production reads and writes the repository CD reads. The forge carries a
+// Production reads and writes the repository CD reads. Hanzo Factory carries a
 // read-only mirror of it that trails main.
 func TestUniverseIsTheRepositoryCDReads(t *testing.T) {
 	if universeRemote != "https://github.com/hanzo-inc/universe" {
@@ -375,7 +375,7 @@ func TestPinCredentialIsEnvOnlyAndHTTPSOnly(t *testing.T) {
 		t.Error("credential.helper is not disabled: git may consult an ambient helper")
 	}
 	if !strings.Contains(strings.Join(env, "\n"), "http.followRedirects") {
-		t.Error("followRedirects is not disabled: the credential could ride a redirect off the forge")
+		t.Error("followRedirects is not disabled: the credential could ride a redirect off Hanzo Factory")
 	}
 	// Nothing inherited: the child gets PATH and the pin's own config, so no other
 	// secret in cloud's environment — and no operator-set GIT_TRACE — reaches it.
@@ -567,7 +567,7 @@ func landCompetingPin(t *testing.T, remote, service, tag string) {
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/"+universeBranch)
 }
 
-// servable configures a bare repository the way the forge serves universe: it
+// servable configures a bare repository the way Hanzo Factory serves universe: it
 // takes pushes, and it serves the blob-less partial clone universeClone asks for
 // — without allowFilter git would ignore the filter and clone everything, and the
 // partial path would never run under test.

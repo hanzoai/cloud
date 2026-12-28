@@ -1,28 +1,28 @@
 package task
 
-// source.go binds the task to the forge.
+// source.go binds the task to Hanzo Factory.
 //
-// The forge (git.hanzo.ai beside api.hanzo.ai) is the SINGLE source of truth for
+// Hanzo Factory (git.hanzo.ai beside api.hanzo.ai) is the SINGLE source of truth for
 // this estate's work items. An issue is filed, labelled, assigned and closed
 // there, so that is where the task reads it from — not from a copy. There is
 // deliberately no mirror, no cache table and no write-through: a second store at
 // this prefix would be a second answer to "what is the state of this work", and
-// the two would drift the first time anyone touched the forge directly, which is
+// the two would drift the first time anyone touched Hanzo Factory directly, which is
 // every day.
 //
 // # What maps to what
 //
-// The forge already has every noun the board needs, so nothing is invented:
+// Hanzo Factory already has every noun the board needs, so nothing is invented:
 //
-//	task project   a forge REPOSITORY (its name is the key)
-//	task issue     a forge ISSUE (its per-repo number is the number)
-//	board column   a forge LABEL drawn from the closed `statuses` set
-//	priority       a forge LABEL drawn from the closed `priorities` set
-//	deadline       a forge MILESTONE's due date, read onto the issue it dates
+//	task project   a Factory REPOSITORY (its name is the key)
+//	task issue     a Factory ISSUE (its per-repo number is the number)
+//	board column   a Factory LABEL drawn from the closed `statuses` set
+//	priority       a Factory LABEL drawn from the closed `priorities` set
+//	deadline       a Factory MILESTONE's due date, read onto the issue it dates
 //
-// Reading the column off a LABEL is what makes the board and the forge the same
+// Reading the column off a LABEL is what makes the board and Hanzo Factory the same
 // object seen twice: moving a card is a relabel, and an engineer who relabels in
-// the forge web UI has moved the card. A status column in a table here could not
+// Hanzo Factory web UI has moved the card. A status column in a table here could not
 // have that property.
 //
 // # Tenancy, and the two independent controls
@@ -32,12 +32,12 @@ package task
 // a cross-tenant read the caller asserted for itself. That is control one, and it
 // is the same rule typed.go states for In fields.
 //
-// Control two is the forge's own ACL: every call is made with Sudo as the
+// Control two is Hanzo Factory's own ACL: every call is made with Sudo as the
 // requesting user (forge.Client.As), which DROPS PRIVILEGE to that user. So the
 // deployment's machine token cannot read an org the user could not read anyway,
 // and a bug in control one cannot leak a private repo on its own. The two are
 // independent, and neither is trusted to be sufficient — which matters here
-// because this forge really does host private orgs whose issues must not cross.
+// because Hanzo Factory really does host private orgs whose issues must not cross.
 //
 // The actor is X-User-Name, the IAM username, which the identity boundary strips
 // on ingress and re-mints only from validated claims (middleware_identity.go). A
@@ -64,22 +64,22 @@ import (
 	"zap-proto.io/zip"
 )
 
-// forgeOwner is the forge org for a VALIDATED IAM org, from forge's own CLOSED
+// forgeOwner is Hanzo Factory org for a VALIDATED IAM org, from forge's own CLOSED
 // table. It lived here as a second copy of that table until the coding path
 // needed the same translation; two copies of "which namespace is this tenant's"
 // is two chances to disagree, and the copy that fell back to the org's own name
 // made an unmapped IAM org address the estate's repositories directly.
 //
-// An org with no forge namespace is REFUSED, which reads to a caller as 403
-// rather than as an empty board — an org that has no forge is a fact about the
+// An org with no Factory namespace is REFUSED, which reads to a caller as 403
+// rather than as an empty board — an org that has no Factory is a fact about the
 // deployment, not about the user's work.
 func forgeOwner(org string) (string, error) { return forge.Owner(org) }
 
 // workspaceCall bounds the read of an org's workspace record.
 const workspaceCall = 10 * time.Second
 
-// boardWorkspace is the org's workspace on the forge: the estate's from the
-// closed table, else the one the project store records (forge workspace.go),
+// boardWorkspace is the org's workspace on Hanzo Factory: the estate's from the
+// closed table, else the one the project store records (Factory workspace.go),
 // never made here — POST /v1/git/workspace makes it. A test stands in for it.
 //
 // The record is asked AS org on a context of its own, because the store answers
@@ -121,10 +121,10 @@ func person(ctx context.Context) (string, bool) {
 // seat in it, is not set up yet: opening any of the three surfaces sets both up.
 const setUp = "open Codebase, Projects or Issues in Hanzo Dev to set it up"
 
-// budget bounds a forge-backed request end to end.
+// budget bounds Hanzo Factory-backed request end to end.
 //
 // It had to EXIST, which is the half that was missing and the reason a board
-// could hang forever. The forge client's own 30s timeout bounds ONE request,
+// could hang forever. Hanzo Factory client's own 30s timeout bounds ONE request,
 // and a read here makes many — up to maxPages of them for a list, plus one per
 // repository for a rollup — so with no deadline over the whole operation a slow
 // forge is an unbounded wait. The browser gets no response and no error, and
@@ -143,19 +143,19 @@ const setUp = "open Codebase, Projects or Issues in Hanzo Dev to set it up"
 // production value that test would take half a minute to make its point.
 var budget = 30 * time.Second
 
-// onForge runs a forge-backed operation under a deadline, with a client scoped
+// onForge runs Hanzo Factory-backed operation under a deadline, with a client scoped
 // to the validated tenant and actor.
 //
 // It is the ONE place the budget is applied, and the closure is what makes that
 // unforgettable: the bounded context SHADOWS the request's inside fn, so a call
 // site cannot reach the unbounded one even by accident. Every op below is
-// written in terms of this for the same reason every forge call is written in
+// written in terms of this for the same reason every Factory call is written in
 // terms of do() — a control that each call site has to remember is a control
 // that one of them will eventually be written without.
 func onForge[T any](o ops, ctx context.Context, act bool, fn func(context.Context, *forge.Client, string) (T, error)) (T, error) {
 	var zero T
 	// The anti-CSRF control, ahead of everything — before a credential is read,
-	// before the deadline starts, and before the forge hears anything. It is
+	// before the deadline starts, and before Hanzo Factory hears anything. It is
 	// asked HERE rather than on the route group because the group's middleware
 	// reaches the route's handler and not the op, and MCP calls the op (task.go
 	// says what that costs). act is what makes the question answerable at all:
@@ -176,8 +176,8 @@ func onForge[T any](o ops, ctx context.Context, act bool, fn func(context.Contex
 	return fn(ctx, cl, org)
 }
 
-// scopeForge resolves the two facts every forge-backed read needs: the validated
-// ORG (which tenant's work this is) and the ACTOR (whose eyes the forge should
+// scopeForge resolves the two facts every Factory-backed read needs: the validated
+// ORG (which tenant's work this is) and the ACTOR (whose eyes Hanzo Factory should
 // answer through), returning a client already scoped to both.
 //
 // Both come from the validated principal and neither can be supplied by the
@@ -199,12 +199,12 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 	// unions BrandIssuers) — so a lux.id- or zoo.ngo-issued token validates here,
 	// on the hanzo deployment, and arrives with a perfectly good org and username.
 	//
-	// But the forge is resolved from the DEPLOYMENT's own domain (brand.Sibling),
+	// But Hanzo Factory is resolved from the DEPLOYMENT's own domain (brand.Sibling),
 	// not from the principal's. Without this check a token from another brand's
 	// IAM would be Sudo'd against git.hanzo.ai as whoever happens to hold that
-	// login THERE — a different person entirely — and the forge would answer with
+	// login THERE — a different person entirely — and Hanzo Factory would answer with
 	// that person's private issues. The org and the actor are both attested, and
-	// both attested by the WRONG AUTHORITY for this forge; two sound controls
+	// both attested by the WRONG AUTHORITY for Hanzo Factory; two sound controls
 	// compose into a cross-brand private-repo read because neither asks who
 	// vouched.
 	//
@@ -217,15 +217,15 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 		!strings.EqualFold(strings.TrimSpace(vouched), strings.TrimSpace(o.s.Brand)) {
 		o.s.Log.Warn("task: refusing a principal vouched by another brand",
 			"vouched", vouched, "deployment", o.s.Brand, "org", org)
-		return nil, "", zip.ErrForbidden("this deployment's forge does not serve that brand's principals")
+		return nil, "", zip.ErrForbidden("this deployment's Hanzo Factory instance does not serve that brand's principals")
 	}
 	// The machine credential is the platform's, read as the platform whoever
-	// asked (forge.Source.Client). Who the forge answers as, and which org it
+	// asked (forge.Source.Client). Who Hanzo Factory answers as, and which org it
 	// is asked about, are the caller's alone and are settled below.
 	cl, err := o.s.State.forge.Client(ctx, o.s.KMS, o.s.Domain)
 	if err != nil {
-		o.s.Log.Error("forge credential unavailable", "err", err)
-		return nil, "", zip.Errorf(http.StatusServiceUnavailable, "forge unavailable")
+		o.s.Log.Error("Factory credential unavailable", "err", err)
+		return nil, "", zip.Errorf(http.StatusServiceUnavailable, "Factory unavailable")
 	}
 	// WHERE the org's work lives: the estate's namespace, or the workspace the
 	// platform made for the org. In a made workspace the person acts through the
@@ -242,26 +242,26 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 		return nil, "", zip.Errorf(http.StatusBadGateway, "this organization's code workspace could not be read")
 	}
 	if ws.Owner == "" {
-		return nil, "", zip.ErrForbidden("this org has no namespace on the forge yet; " + setUp)
+		return nil, "", zip.ErrForbidden("this org has no namespace on Hanzo Factory yet; " + setUp)
 	}
 	if ws.Made {
 		sub, ok := person(ctx)
 		if !ok {
-			return nil, "", zip.ErrForbidden("no forge identity for this principal: a seat in a code workspace is a person's")
+			return nil, "", zip.ErrForbidden("no Factory identity for this principal: a seat in a code workspace is a person's")
 		}
 		login, lerr := cl.Machine().Account(ctx, sub)
 		if lerr != nil {
 			return nil, "", o.answer(lerr)
 		}
 		if login == "" {
-			return nil, "", zip.ErrForbidden("no forge identity for this principal yet; " + setUp)
+			return nil, "", zip.ErrForbidden("no Factory identity for this principal yet; " + setUp)
 		}
 		return cl.As(login), ws.Owner, nil
 	}
-	// WHO the forge answers as, resolved and PROVED — see forge.Client.Caller.
+	// WHO Hanzo Factory answers as, resolved and PROVED — see forge.Client.Caller.
 	//
 	// This used to be the IAM username, handed straight to Sudo. The two are
-	// different namespaces: a forge login is the local part of a confirmed
+	// different namespaces: Hanzo Factory login is the local part of a confirmed
 	// address, and an IAM username is separately chosen. On a shared signup org
 	// they collide by choice — a stranger picking the username `z` sudoed as the
 	// staff member whose address is z@…, and this surface WRITES: it opens issues
@@ -271,88 +271,88 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 	// answer, and no second implementation to drift.
 	actor, aerr := cl.Caller(ctx)
 	if aerr != nil {
-		// A FORGE THAT DID NOT ANSWER IN TIME IS NOT A MISSING IDENTITY. The
-		// resolution reads the forge, so a wedged one fails here first — and
+		// A FACTORY INSTANCE THAT DID NOT ANSWER IN TIME IS NOT A MISSING IDENTITY. The
+		// resolution reads Hanzo Factory, so a wedged one fails here first — and
 		// reporting that as 403 would send an operator looking for a permissions
 		// problem that does not exist. The deadline keeps its own answer (504),
 		// which is what o.answer already says about every other read.
 		if errors.Is(aerr, context.DeadlineExceeded) || errors.Is(aerr, context.Canceled) {
 			return nil, "", o.answer(aerr)
 		}
-		o.s.Log.Warn("task: no proved forge identity for this principal", "err", aerr)
-		return nil, "", zip.ErrForbidden("no forge identity for this principal")
+		o.s.Log.Warn("task: no proved Factory identity for this principal", "err", aerr)
+		return nil, "", zip.ErrForbidden("no Factory identity for this principal")
 	}
 	return cl.As(actor), ws.Owner, nil
 }
 
-// answer renders a forge error onto the wire.
+// answer renders a Factory error onto the wire.
 //
-// An unknown actor is 403 and says so: the user has no forge identity, which is
+// An unknown actor is 403 and says so: the user has no Factory identity, which is
 // a fact about them and is fixable, unlike an empty board which is indistinguishable
 // from "no work". A rejected credential invalidates the cache and reads 503 —
 // the deployment is broken, not the request.
 func (o ops) answer(err error) error {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		// The budget ran out. 504 rather than 502: the forge did not refuse us
+		// The budget ran out. 504 rather than 502: Hanzo Factory did not refuse us
 		// and did not answer wrongly, it did not answer IN TIME, which is a
 		// different fact and the only one of the three a caller can usefully
 		// retry. It must reach the wire as an error and never as an empty list —
-		// a board rendering "no work" because the forge was slow is exactly the
+		// a board rendering "no work" because Hanzo Factory was slow is exactly the
 		// silent failure this path exists to remove.
-		o.s.Log.Error("forge read exceeded its budget", "budget", budget)
-		return zip.Errorf(http.StatusGatewayTimeout, "the forge did not answer within %s", budget)
+		o.s.Log.Error("Factory read exceeded its budget", "budget", budget)
+		return zip.Errorf(http.StatusGatewayTimeout, "Hanzo Factory did not answer within %s", budget)
 	case errors.Is(err, context.Canceled):
 		// The CALLER went away — a closed tab, a navigation. Nothing is broken
 		// and nobody is listening, so this is not an error to raise the alarm
 		// with; logging it as one would bury the real failures above in noise.
-		o.s.Log.Debug("forge read abandoned by the caller")
+		o.s.Log.Debug("Factory read abandoned by the caller")
 		return zip.Errorf(http.StatusGatewayTimeout, "request abandoned")
 	case errors.Is(err, forge.ErrBadName):
 		// The CALLER's own key, refused before a request was built. 400, because
 		// nothing upstream was asked and nothing upstream is wrong — this used to
-		// answer "502 forge read failed", which is the same shape of lie the
+		// answer "502 Factory read failed", which is the same shape of lie the
 		// milestone rollup told when it declined to make a read it could have made.
 		return zip.ErrBadRequest("that is not a valid board key")
 	case errors.Is(err, forge.ErrUnknownActor):
-		return zip.ErrForbidden("no forge identity for this principal")
+		return zip.ErrForbidden("no Factory identity for this principal")
 	case errors.Is(err, forge.ErrNoActor), errors.Is(err, forge.ErrNoToken):
-		o.s.Log.Error("forge call made unscoped or uncredentialed", "err", err)
-		return zip.Errorf(http.StatusServiceUnavailable, "forge unavailable")
+		o.s.Log.Error("Factory call made unscoped or uncredentialed", "err", err)
+		return zip.Errorf(http.StatusServiceUnavailable, "Factory unavailable")
 	case errors.Is(err, forge.ErrRefused):
-		// The forge refused the ACTOR, not us. 403 to the caller, and nothing is
+		// Hanzo Factory refused the ACTOR, not us. 403 to the caller, and nothing is
 		// invalidated — this used to be folded in with a rejected credential and
 		// cost every tenant the cached client.
-		return zip.ErrForbidden("the forge refused this account")
+		return zip.ErrForbidden("Hanzo Factory refused this account")
 	case errors.Is(err, forge.ErrUnanswered):
 		// A 2xx that names nothing made. Not success — the card would be number 0
 		// with no address — and not a refusal either: the issue may or may not be
 		// on the board, so the caller is told to look before filing it again.
-		o.s.Log.Error("forge answered a create without what it made", "err", err)
-		return zip.Errorf(http.StatusBadGateway, "the forge answered without the issue it opened; check the board before filing it again")
+		o.s.Log.Error("Factory answered a create without what it made", "err", err)
+		return zip.Errorf(http.StatusBadGateway, "Hanzo Factory answered without the issue it opened; check the board before filing it again")
 	default:
 		if errors.Is(err, forge.ErrCredentialRejected) {
 			o.s.State.forge.Invalidate()
-			// CARRY THE ERROR. The forge answers 401 and 403 to different problems
+			// CARRY THE ERROR. Hanzo Factory answers 401 and 403 to different problems
 			// and the client folds both into this one string, so the status code in
 			// it is the only thing that separates "the identity is not accepted" —
-			// IAM's grant or the forge's account for it — from "the token is fine and
+			// IAM's grant or Hanzo Factory's account for it — from "the token is fine and
 			// its account may not Sudo", which no re-mint ever fixes. The error
 			// carries a path and a code, never the credential.
-			o.s.Log.Error("forge rejected the machine credential", "err", err)
-			return zip.Errorf(http.StatusServiceUnavailable, "forge unavailable")
+			o.s.Log.Error("Factory rejected the machine credential", "err", err)
+			return zip.Errorf(http.StatusServiceUnavailable, "Factory unavailable")
 		}
-		o.s.Log.Error("forge read failed", "err", err)
-		return zip.Errorf(http.StatusBadGateway, "forge read failed")
+		o.s.Log.Error("Factory read failed", "err", err)
+		return zip.Errorf(http.StatusBadGateway, "Factory read failed")
 	}
 }
 
 // ── the projections ──────────────────────────────────────────────────────────
 //
-// A forge row rendered as the shape this surface already publishes, so the
+// Hanzo Factory row rendered as the shape this surface already publishes, so the
 // shipped SPA keeps working against a different source of truth.
 
-// repoProject renders a forge repository as a task project. The repo NAME is
+// repoProject renders Hanzo Factory repository as a task project. The repo NAME is
 // the key: it is already unique within the org and already the thing every URL,
 // clone and issue reference addresses, so deriving a separate short key would
 // invent a second name for one object.
@@ -367,7 +367,7 @@ func repoProject(org string, r forge.Repo) boardView {
 
 // ident is the human handle for a work item: the board it is on, then its number
 // on that board. ONE spelling, used by both projections below — a board whose
-// forge rows read `cli#1` and whose index rows read `OPS-3` is two products in
+// Factory rows read `cli#1` and whose index rows read `OPS-3` is two products in
 // one list, and a person cannot tell that the difference is about where we
 // happen to store the row rather than about the work.
 func ident(key string, number int) string { return fmt.Sprintf("%s#%d", key, number) }
@@ -383,7 +383,7 @@ func indexProject(p Project) boardView {
 	}
 }
 
-// indexIssue renders an index row as the same view a forge issue renders as, so
+// indexIssue renders an index row as the same view Hanzo Factory issue renders as, so
 // a caller cannot tell which source answered from the shape of the answer — the
 // property task.go already states for the search, now holding for the board.
 func indexIssue(key string, i Issue) issueView {
@@ -404,13 +404,13 @@ func indexIssue(key string, i Issue) issueView {
 }
 
 // index opens the caller's work-item index — the org's default project store,
-// which is where every source that is not the forge lands (github_sink.go, the
+// which is where every source that is not Hanzo Factory lands (github_sink.go, the
 // plane upsert, an agent filing its own work). It returns the store and the
 // validated IAM org, which is the tenant key every query below filters on.
 //
 // The IAM org, NOT forgeOwner(org): the index is keyed by the tenant IAM named,
-// while the forge is asked about the org that tenant's work lives under. Passing
-// the forge spelling here would open a different file — one nothing writes.
+// while Hanzo Factory is asked about the org that tenant's work lives under. Passing
+// Hanzo Factory spelling here would open a different file — one nothing writes.
 func (o ops) index(ctx context.Context) (*Store, string, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -443,7 +443,7 @@ func boardKeys(ctx context.Context, st *Store, org string) (map[string]string, e
 	return m, nil
 }
 
-// forgeIssue renders a forge issue as a task issue.
+// forgeIssue renders Hanzo Factory issue as a task issue.
 //
 // Status and priority are LIFTED OUT of the label set rather than sitting beside
 // it: a label that means "in_progress" is the column, so leaving it in the
@@ -455,7 +455,7 @@ func forgeIssue(i forge.Issue) issueView {
 		repo = i.Repository.Name
 	}
 	status, priority, rest := classify(i.Labels)
-	// A closed issue is done regardless of its labels: the forge's own state is
+	// A closed issue is done regardless of its labels: Hanzo Factory's own state is
 	// the stronger fact, and a card sitting in "todo" after being closed on the
 	// forge is precisely the drift this design removes.
 	if strings.EqualFold(i.State, "closed") {
@@ -475,7 +475,7 @@ func forgeIssue(i forge.Issue) issueView {
 		ProjectKey: repo,
 		Number:     int(i.Number),
 		Kind:       kind,
-		// Every row on this surface now originates on the forge. `git` is the
+		// Every row on this surface now originates on Hanzo Factory. `git` is the
 		// contract's word for that origin (contract.go), and it is a fact rather
 		// than a default.
 		Source:      "git",
@@ -490,7 +490,7 @@ func forgeIssue(i forge.Issue) issueView {
 		UpdatedAt:   unix(i.Updated),
 		URL:         i.URL,
 	}
-	// THE SCHEDULE. A forge issue's deadline is its milestone's due date — the
+	// THE SCHEDULE. Hanzo Factory issue's deadline is its milestone's due date — the
 	// forge has no per-issue one — and the interval it occupies runs from when it
 	// was opened to when it is due.
 	//
@@ -498,7 +498,7 @@ func forgeIssue(i forge.Issue) issueView {
 	// incapable of drawing a bar: spanOf reads a due date with no start as a
 	// POINT, so every scheduled row on every board rendered as a milestone
 	// diamond and the gantt was a column of dots. Filling it from Created is not
-	// an invented field — it is the one instant the forge actually knows the work
+	// an invented field — it is the one instant Hanzo Factory actually knows the work
 	// began to exist, and "open since -> due" is what the bar means.
 	if i.Milestone != nil && i.Milestone.Due != "" {
 		v.DueAt = unix(i.Milestone.Due)
@@ -513,16 +513,16 @@ func forgeIssue(i forge.Issue) issueView {
 	return v
 }
 
-// classify splits a forge label set into the board column, the priority, and
+// classify splits Hanzo Factory label set into the board column, the priority, and
 // everything else. The first label matching each closed set wins; a repo that
-// carries two status labels is mis-labelled on the forge, and picking the first
+// carries two status labels is mis-labelled on Hanzo Factory, and picking the first
 // deterministically is better than refusing to render the card.
 func classify(labels []forge.Label) (status, priority string, rest []string) {
 	status, priority = "", ""
 	rest = []string{}
 	for _, l := range labels {
 		n := strings.ToLower(strings.TrimSpace(l.Name))
-		// A forge label is conventionally "status/in progress" or "in_progress";
+		// Hanzo Factory label is conventionally "status/in progress" or "in_progress";
 		// normalise the separator so both spell the same column.
 		n = strings.ReplaceAll(strings.TrimPrefix(n, "status/"), " ", "_")
 		switch {
@@ -543,7 +543,7 @@ func classify(labels []forge.Label) (status, priority string, rest []string) {
 	return status, priority, rest
 }
 
-// unix converts a forge RFC3339 timestamp to unix seconds, 0 when absent or
+// unix converts a Factory RFC3339 timestamp to unix seconds, 0 when absent or
 // unparseable — the wire shape publishes 0 as "unset" and a rendering failure
 // must not fail the read.
 func unix(s string) int64 {
@@ -568,13 +568,13 @@ func unix(s string) int64 {
 // list and is still perfectly addressable — GET /projects/<name> reads it and a
 // create files into it — so nothing is lost by leaving it out.
 //
-// Measured, which is why: reading the forge's whole repository inventory put 745
+// Measured, which is why: reading Hanzo Factory's whole repository inventory put 745
 // boards here, of which all but a handful were vendored forks and mirrors
 // (.github, .profile, DOMPurify, BoatAttack) that will never carry this org's
 // work. A list that long is not a list — the estate's real roadmap was in it
 // somewhere and no one could see it.
 //
-// The forge half is the FORGE's answer for your own account, so two people in
+// Hanzo Factory half is Hanzo Factory's answer for your own account, so two people in
 // one org can legitimately see different boards.
 func (o ops) forgeProjects(ctx context.Context, _ *cloud.Unit) (*boardList, error) {
 	if localTaskEnabled() {
@@ -639,7 +639,7 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, owner string) (*boardView, error) {
 		// ONE repository, read directly. Scanning the org's inventory to find a
 		// board whose name we already have is what made this page cost twenty
-		// seconds on a large org; the forge will simply hand it over for ~1s.
+		// seconds on a large org; Hanzo Factory will simply hand it over for ~1s.
 		iamOrg, _ := principal.Acting(ctx)
 		_, r, err := resolveForgeRepo(ctx, cl, owner, iamOrg, in.Key)
 		if err == nil && !r.Archived {
@@ -657,10 +657,10 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 				return &v, nil
 			}
 		}
-		// The forge answers 404 for "no such repository" and for "your account
+		// Hanzo Factory answers 404 for "no such repository" and for "your account
 		// cannot see it" alike, and for a board addressed BY NAME those are one
 		// answer — which also declines to tell a caller that a private board is
-		// there. A forge that FAILED, rather than declined, is still reported as
+		// there. Hanzo Factory that FAILED, rather than declined, is still reported as
 		// the failure it was.
 		if err != nil && !errors.Is(err, forge.ErrUnknownActor) {
 			return nil, o.answer(err)
@@ -679,7 +679,7 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 // have one. Every combination is the same rows through the same projection, so
 // no two boards can disagree about what a column means.
 //
-// The column is a LABEL on the forge, so the board and the forge web UI are the
+// The column is a LABEL on Hanzo Factory, so the board and Hanzo Factory web UI are the
 // same object seen twice: relabelling in either moves the card in both. A closed
 // issue reads as done whatever its labels say.
 func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error) {
@@ -688,7 +688,7 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 	}
 	// Durable workflow stage checkpoint query: rebuilds checkpoints strictly
 	// from the org's durable SQLite/PostgreSQL store across restarts, even when
-	// no git forge namespace is configured for the org.
+	// no git Factory namespace is configured for the org.
 	if strings.TrimSpace(in.WorkflowID) != "" || strings.TrimSpace(in.OpportunityID) != "" {
 		if err := csrf(ctx, reads); err != nil {
 			return nil, err
@@ -732,7 +732,7 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 		if err != nil {
 			return nil, o.answer(err)
 		}
-		// TWO SOURCES, ONE BOARD. The forge answers for the work filed on its
+		// TWO SOURCES, ONE BOARD. Hanzo Factory answers for the work filed on its
 		// repositories; the index answers for everything else that files against
 		// this estate — an agent's own roadmap, a mirrored GitHub issue, a
 		// helpdesk escalation. Reading only the first is what made the product
@@ -776,7 +776,7 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 				continue
 			}
 			seen[h] = true
-			// WHICH board is a filter, and it filters on the BOARD KEY. For a forge
+			// WHICH board is a filter, and it filters on the BOARD KEY. For a Factory
 			// row that key is the repository, which is why this used to read the
 			// repo field and still worked; for an index row the two are different
 			// facts and only the key addresses the board.
@@ -797,7 +797,7 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 			if in.Status != "" && v.Status != in.Status {
 				continue
 			}
-			// Kind and Source are narrowed at the forge for the forge's half (f.Type
+			// Kind and Source are narrowed at Hanzo Factory for Hanzo Factory's half (f.Type
 			// above) and nowhere at all for the index's, so both are applied here.
 			// `source` was declared on this query, documented, and silently ignored
 			// while every row on the surface carried the same value — a filter that
@@ -825,8 +825,8 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 // The address is the one PATCH already accepts, so an item you can move is now
 // an item you can read.
 //
-// It reads the forge directly rather than filtering the org fan-out, then falls
-// back to the index for a board the forge has never heard of — the same order,
+// It reads Hanzo Factory directly rather than filtering the org fan-out, then falls
+// back to the index for a board Hanzo Factory has never heard of — the same order,
 // and the same reason, as GetProject: a row is one kind of thing however it came
 // to exist, so a caller does not have to know which store it is in to fetch it.
 func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
@@ -850,13 +850,13 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 			v := forgeIssue(r)
 			return &v, nil
 		}
-		// THE INDEX IS ORG-SCOPED, AND ONLY ORG-SCOPED. The forge half above drops
+		// THE INDEX IS ORG-SCOPED, AND ONLY ORG-SCOPED. Hanzo Factory half above drops
 		// privilege to the caller through Sudo, so a repository they cannot see is
 		// 404; this half filters on the validated IAM org and nothing finer. The
-		// two ACLs are deliberately different — the index holds work the forge
+		// two ACLs are deliberately different — the index holds work Hanzo Factory
 		// never had (an agent's roadmap, a helpdesk escalation) and an org's
 		// members are meant to see their org's work — but it does mean a row
-		// MIRRORED here from a repository the caller cannot read on the forge is
+		// MIRRORED here from a repository the caller cannot read on Hanzo Factory is
 		// readable through this address. The list and the search have always
 		// unioned it the same way; this is the same rule, not a new one.
 		if st, iamOrg, ierr := o.index(ctx); ierr == nil {
@@ -876,7 +876,7 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 				}
 			}
 		}
-		// A forge that FAILED, rather than declined, is reported as the failure it
+		// Hanzo Factory that FAILED, rather than declined, is reported as the failure it
 		// was; "no such issue" and "not yours to see" are one answer, which is what
 		// declines to tell a caller that a private row is there.
 		if !errors.Is(err, forge.ErrUnknownActor) {
@@ -946,7 +946,7 @@ func hasLabel(labels []string, want string) bool {
 
 // ── the writes ───────────────────────────────────────────────────────────────
 //
-// Each one is made on the forge under the caller's own Sudo actor, so the forge
+// Each one is made on Hanzo Factory under the caller's own Sudo actor, so Hanzo Factory
 // records the HUMAN as the author and as the mover of every card. A shared bot
 // identity would make the audit trail say "the task did it", which is not an
 // answer to who did it.
@@ -1042,7 +1042,7 @@ func taskIdempotencyHeader(ctx context.Context) string {
 
 // CreateIssue opens a work item on the board, filed as YOU, where the
 // repository lives: an issue on the deployment's forge, or on GitHub for a
-// repository the forge mirrors from there or does not hold at all. Answers 201
+// repository Hanzo Factory mirrors from there or does not hold at all. Answers 201
 // with the card: its `number`, its `id`, and the issue's address as `url`. A
 // create that cannot say what it made answers 502, never an empty 2xx.
 //
@@ -1065,7 +1065,7 @@ func (o ops) forgeCreateIssue(ctx context.Context, in *newIssue) (*issueView, er
 	}
 	return onForge(o, ctx, changes, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
 		// THE TITLE IS REQUIRED HERE, AND ONLY HERE. A blank or whitespace title
-		// is refused with 400 before the forge hears of it
+		// is refused with 400 before Hanzo Factory hears of it
 		// (TestCreateIssue_ATitleIsRequired). It is not a `validate:"required"`
 		// tag on newIssue.Title: zip validates a tag BEFORE the write gate runs,
 		// so a forged create carrying only a session cookie was answered "field
@@ -1225,7 +1225,7 @@ type issueEdit struct {
 	// Priority re-prioritises it.
 	Priority string `json:"priority"`
 	// Assignee hands the work to somebody — a person or an agent, by the name
-	// they are known by on the forge. "" TAKES IT OFF whoever holds it, which is
+	// they are known by on Hanzo Factory. "" TAKES IT OFF whoever holds it, which is
 	// why this is a pointer: absent leaves the holder alone.
 	//
 	// It is the other half of `claim`, which that handler already named: a claim
@@ -1234,7 +1234,7 @@ type issueEdit struct {
 	// and until it existed a board could only be worked by whoever clicked
 	// first — an agent could never be given anything.
 	//
-	// `me` is you, by the GitHub account IAM links to you (or your forge login).
+	// `me` is you, by the GitHub account IAM links to you (or your Factory login).
 	// `agent` hands the issue to the coding agent: it is labelled `agent`, and a
 	// coding run starts on its repository with the issue as the task, narrating
 	// in the thread the hand-off was asked in; its pull request closes the issue.
@@ -1253,9 +1253,9 @@ type issueEdit struct {
 // column, re-prioritise it, hand it to somebody, or comment on it. Absent fields
 // are left alone. An issue on GitHub is edited there.
 //
-// MOVING A CARD IS A RELABEL. The column lives in the forge's label set, so the
+// MOVING A CARD IS A RELABEL. The column lives in Hanzo Factory's label set, so the
 // move replaces that set rather than writing a status column here that a
-// forge-side change could contradict. Moving to `done` also CLOSES the issue,
+// Factory-side change could contradict. Moving to `done` also CLOSES the issue,
 // because a done card and an open issue are a contradiction.
 //
 // Assigning it to `agent` hands it to the coding agent: see `assignee`.
@@ -1302,7 +1302,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 				return nil, zip.ErrBadRequest("unknown status")
 			}
 			// settled (channel.go) is the ONE predicate for "this status ends the
-			// work", so the forge issue this closes and the open count a channel
+			// work", so Hanzo Factory issue this closes and the open count a channel
 			// header shows cannot disagree about which columns are finished.
 			state := "open"
 			if settled(in.Status) {
@@ -1311,7 +1311,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 			patch.State = &state
 		}
 		if in.Assignee != nil {
-			// A SET OF ONE, or none. The forge models assignment as a set; this
+			// A SET OF ONE, or none. Hanzo Factory models assignment as a set; this
 			// surface offers a single holder, so the set it sends has one member
 			// or is empty.
 			held := []string{}
@@ -1325,7 +1325,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 				return nil, o.answer(err)
 			}
 		}
-		// The relabel is a SEPARATE call because the forge models the label set as its
+		// The relabel is a SEPARATE call because Hanzo Factory models the label set as its
 		// own sub-resource, and replacing it is the one unambiguous "move".
 		if in.Status != "" || in.Priority != "" {
 			labels, err := columnLabels(in.Status, in.Priority)
@@ -1359,8 +1359,8 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 				return nil, o.answer(err)
 			}
 		}
-		// Answer with the row as the FORGE now holds it, not with the patch echoed
-		// back: the forge is the source of truth, and a response assembled from the
+		// Answer with the row as Hanzo Factory now holds it, not with the patch echoed
+		// back: Hanzo Factory is the source of truth, and a response assembled from the
 		// request would be this surface asserting a state it has not confirmed.
 		//
 		// One read, at the address just written. It used to be the org-wide search,
@@ -1370,9 +1370,9 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 		//
 		// THE READ-BACK IS A SECOND FAILURE POINT ON A PATH THAT HAS ALREADY
 		// WRITTEN, so what it says must be about the ROW and never about the
-		// caller. Under Sudo the forge answers 404 for "not there" and for "not
+		// caller. Under Sudo Hanzo Factory answers 404 for "not there" and for "not
 		// yours" alike, and both arrive as ErrUnknownActor — which o.answer renders
-		// as "no forge identity for this principal", a claim about the caller's
+		// as "no Factory identity for this principal", a claim about the caller's
 		// IDENTITY that sends whoever reads it to IAM to fix a missing issue.
 		//
 		// It still reports an ERROR when the read-back fails, and that is a choice
@@ -1380,7 +1380,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 		// body, a state and a label set, each set to a value, not incremented — so
 		// a caller that retries on this error re-applies exactly the same row and
 		// nothing is duplicated. The alternative is answering 200 with a row this
-		// surface never read back, which is the one thing the forge-is-the-truth
+		// surface never read back, which is the one thing Hanzo Factory-is-the-truth
 		// rule above forbids.
 		r, err := cl.Issue(ctx, org, in.Key, in.Num)
 		if err != nil {
@@ -1400,7 +1400,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 // own label coming back from GitHub is not a second hand-off.
 //
 // GitHub has no columns, so a status moves the issue only as far as open or
-// closed; the labels a status is spelled with on the forge are not written.
+// closed; the labels a status is spelled with on Hanzo Factory are not written.
 func (o ops) patchHub(ctx context.Context, p place, in *issueEdit, handed bool) (*issueView, error) {
 	w := client.GitHubIssueIn{
 		Owner: p.owner, Repo: p.name, Number: int(in.Num),
@@ -1436,7 +1436,7 @@ func (o ops) patchHub(ctx context.Context, p place, in *issueEdit, handed bool) 
 	return v, nil
 }
 
-// columnLabels renders a board column and a priority as the forge label set that
+// columnLabels renders a board column and a priority as Hanzo Factory label set that
 // represents them. Validated against the SAME closed sets the board renders from
 // (statuses, priorities), so a column can never be written that cannot be read
 // back.
@@ -1459,9 +1459,9 @@ func columnLabels(status, priority string) ([]string, error) {
 
 // projectLifecycle refuses to create, rename or delete a board.
 //
-// A board IS a repository on the forge. Its lifecycle is a forge operation with
-// forge permissions, and offering a second endpoint onto it here would mean this
-// surface's guard, not the forge's, decided who may make and destroy
+// A board IS a repository on Hanzo Factory. Its lifecycle is a Factory operation with
+// Factory permissions, and offering a second endpoint onto it here would mean this
+// surface's guard, not Hanzo Factory's, decided who may make and destroy
 // repositories — a weaker guard on the same object.
 //
 // 405 and not 404: the route exists and the answer is "not this service's job",
@@ -1471,7 +1471,7 @@ func projectLifecycle(c *zip.Ctx) error {
 	return c.JSON(http.StatusMethodNotAllowed, map[string]any{
 		"error": map[string]any{
 			"code": "forge_owns_repositories",
-			"message": "a board is a repository on the forge — create, rename and delete it there; " +
+			"message": "a board is a repository on Hanzo Factory — create, rename and delete it there; " +
 				"this surface reads and moves the work items on it",
 		},
 	})

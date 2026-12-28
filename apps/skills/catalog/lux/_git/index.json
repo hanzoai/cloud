@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/git_activity/SKILL.md"
     },
     {
-      "description": "Read git git: Returns the repositories on the forge (git.lux.network) the caller can read, in every forge namespace their org owns or in the one named, most recently updated first..",
-      "digest": "sha256:975d1ff16efdb8f29ad01e808df0afeda9926f41b242d570031e88c3c978f543",
+      "description": "Read git git: Returns the repositories on Lux Factory (git.lux.network) the caller can read, in every Factory namespace their org owns or in the one named, most recently updated first..",
+      "digest": "sha256:25613d0aa6a8e9c256a839171f5196ef369d3d03996bdaddf10976724b18863f",
       "name": "git_git",
       "service": "git",
       "type": "skill-md",
@@ -72,7 +72,7 @@
     },
     {
       "description": "Read git runs: Returns this org's runs, newest first., Returns one run with its jobs and their steps., Returns what a run's jobs wrote: one job's log, named by its id or its name, or by default the log of every job that failed, with the lines in each that say what failed picked o",
-      "digest": "sha256:9c857ba5b016dbf09a858e2145325d16133dcc1f466d4772664cc72b0a754322",
+      "digest": "sha256:3dc023b655479d705224fa61e67486c0684052c66e6e6df77b0a86cc065f9d1c",
       "name": "git_runs",
       "service": "git",
       "type": "skill-md",
@@ -91,7 +91,7 @@
     },
     {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",
-      "digest": "sha256:fc599bf51a5ec11fb911d3f66c10f46a67390a39db24681a74c41c3aace18b7a",
+      "digest": "sha256:65945629c9e53654dcede89cd7040571c72aafc16f00787ba40c05f243e53a11",
       "name": "git_workflows",
       "service": "git",
       "type": "skill-md",

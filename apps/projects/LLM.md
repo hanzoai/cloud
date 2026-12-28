@@ -93,7 +93,7 @@ because a build reads from GitHub and must not be lost to a sync outage.
 **One repository, two spellings.** `normRepo` drops the HOST on the mirrored pair
 — the upstream and this deployment's forge — so `github.com/hanzoai/cloud` and
 `git.hanzo.ai/hanzoai/cloud` are the same repository while the migration runs.
-Without it every forge delivery matched no application, built nothing, and looked
+Without it every Factory delivery matched no application, built nothing, and looked
 green. The path is compared WHOLE and never by its last two segments: the embedded
 git server's clone URL is `/v1/git/<org>/<project>/<repo>`, whose tail a tenant
 names, and a project `hanzoai` holding a repo `cloud` would otherwise spell the

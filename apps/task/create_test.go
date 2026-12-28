@@ -42,7 +42,7 @@ func TestCreateIssue_AnswersCreatedWithTheCard(t *testing.T) {
 	})
 }
 
-// The forge answering 201 with nothing is not an issue made. It was a card
+// Hanzo Factory answering 201 with nothing is not an issue made. It was a card
 // numbered 0 with no address; it is a 502 that says to look before filing again.
 func TestCreateIssue_AnAnswerWithoutTheIssueIsAnError(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -63,7 +63,7 @@ func TestCreateIssue_AnAnswerWithoutTheIssueIsAnError(t *testing.T) {
 	})
 }
 
-// A request that cannot make a card is refused before the forge hears of it,
+// A request that cannot make a card is refused before Hanzo Factory hears of it,
 // with a message naming what is missing.
 func TestCreateIssue_ATitleIsRequired(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -83,7 +83,7 @@ func TestCreateIssue_ATitleIsRequired(t *testing.T) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if len(f.writes) != 0 {
-			t.Fatalf("an untitled create reached the forge: %+v", f.writes)
+			t.Fatalf("an untitled create reached Hanzo Factory: %+v", f.writes)
 		}
 	})
 }
@@ -125,7 +125,7 @@ func TestCreateIssue_IdempotencyKeyReplayConflictAndConcurrent(t *testing.T) {
 		f.repo("hanzoai", "api")
 		app := mountForge(t, f)
 
-		// 1. Invalid key (>128 chars) refused 400 before hitting the forge.
+		// 1. Invalid key (>128 chars) refused 400 before hitting Hanzo Factory.
 		if code, _ := doWireWithIdem(t, app, http.MethodPost, "/v1/task/projects/api/issues",
 			"hanzo", "alice", strings.Repeat("k", 129), map[string]any{"title": "too long"}); code != http.StatusBadRequest {
 			t.Fatalf("overlong Idempotency-Key want 400, got %d", code)

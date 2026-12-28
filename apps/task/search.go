@@ -2,7 +2,7 @@ package task
 
 // search.go — find an issue, and take it.
 //
-// The other issue ops proxy the FORGE, which answers per repository. That is the
+// The other issue ops proxy Hanzo Factory, which answers per repository. That is the
 // right shape for browsing one project and the wrong shape for the question
 // people actually ask: "is anyone tracking X?" — where X might be a GitHub issue
 // mirrored under the org's default project, something a colleague filed from the
@@ -198,7 +198,7 @@ type issueClaim struct {
 // silently taken — two agents on one issue is the failure this prevents, and a
 // claim that quietly wins a race is worse than one that says no.
 func (o ops) claimIssue(ctx context.Context, in *issueClaim) (*issueHit, error) {
-	// Taking work is a WRITE and this is the only preamble it has: the forge ops
+	// Taking work is a WRITE and this is the only preamble it has: Hanzo Factory ops
 	// share onForge, and a claim reads the local index instead. Same control,
 	// asked the same way, because the seam it covers is the same one — a group
 	// gate reaches the route's handler and MCP calls the op (task.go).

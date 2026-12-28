@@ -14,7 +14,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// metrics.go — the estate's open source adoption, as figures the forge holds
+// metrics.go — the estate's open source adoption, as figures Hanzo Factory holds
 // (#456): GitHub stars, forks and traffic, registry downloads and pulls, one
 // figure per entity, metric and UTC day.
 //
@@ -27,7 +27,7 @@ import (
 // are metrics_rules.go; the table is metrics_store.go. Nothing here fetches a
 // figure: the collector reads GitHub and the registries and posts what it read.
 
-// openMetrics opens the platform's one forge metrics store through the one
+// openMetrics opens the platform's one Factory metrics store through the one
 // opener, where it lives now (hanzo-sql when the DSN is set: manifest.SQLStores).
 func openMetrics(dir string) (*metricsStore, error) {
 	return locus.Use(context.Background(), nil, namespace.System(), metricsSubsystem, dir, newMetricsStore)

@@ -44,7 +44,7 @@ func author(ctx context.Context) Author {
 	return Author{Name: who.Name, Email: who.Address}
 }
 
-// authorIn is the author of a run's commit: the person, for a run on the forge
+// authorIn is the author of a run's commit: the person, for a run on Hanzo Factory
 // in a workspace the platform made; the zero Author — the agent is author and
 // committer — for every other run, the estate's and GitHub's, whose commits are
 // authored exactly as they were before a person was ever named.

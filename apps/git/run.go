@@ -252,7 +252,7 @@ func split(s string) (org, pool, clear string, ok bool) {
 	return org, pool, clear, true
 }
 
-// handle is the runner credential the forge mints: an org-qualified opaque id.
+// handle is the runner credential Hanzo Factory mints: an org-qualified opaque id.
 // Every op but register arrives with nothing but this and a token, and the org
 // is what says which store holds the runner — so the org travels in the handle
 // rather than being hunted for across every org file on the host.
@@ -912,17 +912,17 @@ func (o ops) listPools(ctx context.Context, _ *cloud.Unit) (*poolList, error) {
 type runnerView struct {
 	// Name is what the daemon called itself when it registered.
 	Name string `json:"name"`
-	// Pool is the declared capacity it entered; for a runner on the forge, the
+	// Pool is the declared capacity it entered; for a runner on Hanzo Factory, the
 	// label set it answers to, sorted and joined by "+".
 	Pool string `json:"pool"`
-	// Forge is true for a runner registered on the forge (git.hanzo.ai), which
+	// Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which
 	// runs the repositories whose home is there, and false for a daemon in one of
 	// this org's declared pools.
 	Forge bool `json:"forge"`
-	// Online is whether it was heard from lately: within the forge's offline
-	// window for a forge runner, within a minute for a daemon here.
+	// Online is whether it was heard from lately: within Hanzo Factory's offline
+	// window for Hanzo Factory runner, within a minute for a daemon here.
 	Online bool `json:"online"`
-	// Busy is whether it is executing a job now. Known for a forge runner only.
+	// Busy is whether it is executing a job now. Known for Hanzo Factory runner only.
 	Busy bool `json:"busy,omitempty"`
 	// Labels are what the daemon last said it can do.
 	Labels []string `json:"labels"`
@@ -939,15 +939,15 @@ type runnerView struct {
 }
 
 type runnerList struct {
-	// Data is the runners that can run the caller's work: the forge's, then the
+	// Data is the runners that can run the caller's work: Hanzo Factory's, then the
 	// daemons registered into this org's pools, newest first.
 	Data []runnerView `json:"data"`
-	// Pools is each label set a forge runner answers to or a queued job asks for,
+	// Pools is each label set Hanzo Factory runner answers to or a queued job asks for,
 	// with how many runners carry it, how many of those are online, and how many
 	// of the caller's jobs wait on it. A pool with jobs queued and no runner
 	// online is a dead pool.
 	Pools []poolHealth `json:"pools"`
-	// Fault says why the forge's runners are missing from this answer, when the
+	// Fault says why Hanzo Factory's runners are missing from this answer, when the
 	// forge could not be read; the daemons here are listed either way.
 	Fault string `json:"fault,omitempty"`
 }
@@ -955,16 +955,16 @@ type runnerList struct {
 // listRunners returns the runners that can run the caller's work, each with
 // when it was last heard from, and the health of every pool.
 //
-// First the forge's: the runners registered on git.hanzo.ai, which run every
+// First Hanzo Factory's: the runners registered on git.hanzo.ai, which run every
 // repository whose home is there — the platform starts one for each job the
 // forge queues, labelled as the job asked. Then the daemons registered into this
-// org's own declared pools. Pools groups the forge's by label set, with the
+// org's own declared pools. Pools groups Hanzo Factory's by label set, with the
 // caller's jobs queued on each, so a label set with work waiting and no runner
 // online — a dead pool — is visible.
 //
-// The forge's runners serve every tenant and are named for the repository whose
+// Hanzo Factory's runners serve every tenant and are named for the repository whose
 // job they took, so they are listed by name to a SuperAdmin; anyone else sees
-// the pools their own queued jobs wait on — the jobs of repositories the forge
+// the pools their own queued jobs wait on — the jobs of repositories Hanzo Factory
 // lets them read — with how many runners carry each and when one was last heard.
 func (o ops) listRunners(ctx context.Context, _ *cloud.Unit) (*runnerList, error) {
 	t, err := tenantOf(ctx)
@@ -991,7 +991,7 @@ func (o ops) listRunners(ctx context.Context, _ *cloud.Unit) (*runnerList, error
 }
 
 // heard is how long after a daemon here last called it still reads as online:
-// the forge's own window for its runners (RunnerOfflineTime).
+// Hanzo Factory's own window for its runners (RunnerOfflineTime).
 const heard = time.Minute
 
 // workflowRun is one run of one workflow, as a caller sees it. Named for what it
@@ -1017,14 +1017,14 @@ type workflowRun struct {
 	// Actor is who caused it.
 	Actor string `json:"actor"`
 	// Status is waiting, running, success, failure, cancelled or skipped: waiting
-	// until a runner takes it (or, on the forge, while a job it needs is still
+	// until a runner takes it (or, on Hanzo Factory, while a job it needs is still
 	// going), running while it executes, and then how it ended.
 	Status string `json:"status"`
-	// Title is the run's display title on the forge, usually its commit's subject.
+	// Title is the run's display title on Hanzo Factory, usually its commit's subject.
 	Title string `json:"title,omitempty"`
-	// Attempt counts the forge's re-runs of this run, from 1.
+	// Attempt counts Hanzo Factory's re-runs of this run, from 1.
 	Attempt int `json:"attempt,omitempty"`
-	// URL is the run's page on the forge.
+	// URL is the run's page on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// CreatedAt is when the run was opened, in unix seconds.
 	CreatedAt int64 `json:"createdAt"`
@@ -1051,7 +1051,7 @@ type runJob struct {
 	Runner string `json:"runner,omitempty"`
 	// Labels are what the job's runs-on asked for.
 	Labels []string `json:"labels,omitempty"`
-	// URL is the job's page on the forge.
+	// URL is the job's page on Hanzo Factory.
 	URL string `json:"url,omitempty"`
 	// StartedAt is when it started, RFC 3339; absent until it has.
 	StartedAt time.Time `json:"startedAt,omitzero"`
@@ -1083,7 +1083,7 @@ type workflowRuns struct {
 	// Commit is the commit a ref named, when the listing asked for one: the runs
 	// are the ones on it, and a branch that moves does not move them.
 	Commit string `json:"commit,omitempty"`
-	// State answers "is this ref green?" when the listing named a forge ref:
+	// State answers "is this ref green?" when the listing named Hanzo Factory ref:
 	// passed, failed, running, queued or none. It is read over the latest attempt
 	// of each workflow on the commit: any failed or cancelled run or job is
 	// failed; otherwise any still going is running, any waiting for a runner is
@@ -1095,10 +1095,10 @@ type workflowRuns struct {
 // runQuery narrows a run listing.
 type runQuery struct {
 	// Repo restricts the listing to one repository. owner/name, such as
-	// hanzo-inc/cloud, is a repository on the forge, and its runs are the forge's;
+	// hanzo-inc/cloud, is a repository on Hanzo Factory, and its runs are Hanzo Factory's;
 	// a bare name is one this app holds. Empty lists the whole org's runs here.
 	Repo string `json:"repo,omitempty"`
-	// Ref keeps one branch, tag or commit. On the forge it is resolved to its
+	// Ref keeps one branch, tag or commit. On Hanzo Factory it is resolved to its
 	// commit and every run on that commit is answered with its jobs, and State
 	// says whether the ref is green; here it keeps the runs of that branch.
 	Ref string `json:"ref,omitempty"`
@@ -1108,7 +1108,7 @@ type runQuery struct {
 
 // listRuns returns this org's runs, newest first.
 //
-// A repository named owner/name is on the forge, and its runs are the forge's:
+// A repository named owner/name is on Hanzo Factory, and its runs are Hanzo Factory's:
 // the newest, or, when a ref is named, every run on the commit it resolves to,
 // each with its jobs and steps and the ref's verdict in State.
 //
@@ -1150,14 +1150,14 @@ func (o ops) listRuns(ctx context.Context, in *runQuery) (*workflowRuns, error) 
 type runRef struct {
 	// ID is the run to read, from the :id path segment.
 	ID string `json:"id"`
-	// Repo is the forge repository the run belongs to, owner/name; empty for a
+	// Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a
 	// run this app scheduled.
 	Repo string `json:"repo,omitempty"`
 }
 
 // getRun returns one run with its jobs and their steps.
 //
-// A run of a forge repository is addressed by its id on the forge and the
+// A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
 // repository, owner/name; one this app scheduled by its id alone.
 //
 // Example: {"id": "17677", "repo": "hanzo-inc/cloud"}
@@ -1285,7 +1285,7 @@ type jobView struct {
 	Needs []string `json:"needs,omitempty"`
 	// Pool is where the job would run. Here it is the declared pool carrying
 	// every one of those labels, or empty when no pool does — which is the answer
-	// to "why is nothing running". On the forge it is the label set, sorted and
+	// to "why is nothing running". On Hanzo Factory it is the label set, sorted and
 	// joined by "+", that the platform starts a runner for when the job queues,
 	// and empty when no node in the cluster can run it (macOS, Windows) or the job
 	// asks for nothing.
@@ -1312,7 +1312,7 @@ type workflowList struct {
 
 // workflowQuery names the repository and ref to read workflows at.
 type workflowQuery struct {
-	// Repo is the repository whose workflows to read: owner/name on the forge,
+	// Repo is the repository whose workflows to read: owner/name on Hanzo Factory,
 	// such as hanzo-inc/cloud, or a bare name this app holds.
 	Repo string `json:"repo"`
 	// Ref is the branch to read them at; empty means the default.
@@ -1323,8 +1323,8 @@ type workflowQuery struct {
 // declared pool would execute each job — the answer to "would a push here run,
 // and where".
 //
-// A repository named owner/name is read from the forge, at the commit the ref
-// resolves to, in the same two directories the forge reads (.hanzo/workflows,
+// A repository named owner/name is read from Hanzo Factory, at the commit the ref
+// resolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,
 // then .github/workflows).
 //
 // Example: {"repo": "hanzo-inc/cloud", "ref": "main"}

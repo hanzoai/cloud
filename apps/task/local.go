@@ -23,7 +23,7 @@ const taskStoreEnv = "CLOUD_TASK_STORE"
 
 // localTaskEnabled reports whether task serves boards and issues from its
 // embedded tracker Store instead of proxying an external forge. Disabled in
-// production so prod always treats the forge as the single source of truth.
+// production so prod always treats Hanzo Factory as the single source of truth.
 func localTaskEnabled() bool {
 	if object.Production() {
 		return false

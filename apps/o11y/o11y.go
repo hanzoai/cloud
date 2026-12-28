@@ -200,7 +200,7 @@ func newHandler(rawURL string) (http.Handler, error) {
 // gate decides, per request, WHAT SCOPE the o11y runtime may serve — it is not a
 // single all-or-nothing admission test:
 //
-//	no validated principal            → 403 (the anonymous-forge path)
+//	no validated principal            → 403 (the anonymous-Factory path)
 //	a member of an org                → that org, and only that org
 //	a validated platform SuperAdmin   → the cross-tenant view
 //

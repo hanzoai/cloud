@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// queue serves n queued jobs, oldest first, paged the way the forge pages them,
+// queue serves n queued jobs, oldest first, paged the way Hanzo Factory pages them,
 // and records what each read asked for.
 func queue(t *testing.T, n int, jobURL func(id int) string) (*Client, *[]url.Values) {
 	t.Helper()
@@ -78,7 +78,7 @@ func TestQueuedRefusesAJobWithNoRepository(t *testing.T) {
 }
 
 // The registry is read whole, as the machine, with each runner's labels and
-// when it was last heard from; a forge that does not say reads as zero.
+// when it was last heard from; Hanzo Factory that does not say reads as zero.
 func TestRunnersReadsTheRegistry(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != API+"/admin/actions/runners" || r.Header.Get("Sudo") != "" {
@@ -117,6 +117,6 @@ func TestRunnersReadsTheRegistry(t *testing.T) {
 		t.Fatalf("runner = %+v", first)
 	}
 	if rs[1].Online || !rs[1].LastOnline.IsZero() {
-		t.Fatalf("an offline runner the forge said nothing about = %+v", rs[1])
+		t.Fatalf("an offline runner Hanzo Factory said nothing about = %+v", rs[1])
 	}
 }

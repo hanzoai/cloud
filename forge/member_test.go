@@ -1,9 +1,9 @@
 package forge
 
-// member_test.go — a person's account on the forge and their seat in a made
-// namespace, against a forge that answers as this one does: a taken name and a
-// taken address are each 422 with the forge's own sentence, the forge keeps no
-// login source (any named one is 422, as the forge answers since its migration
+// member_test.go — a person's account on Hanzo Factory and their seat in a made
+// namespace, against Hanzo Factory that answers as this one does: a taken name and a
+// taken address are each 422 with Hanzo Factory's own sentence, Hanzo Factory keeps no
+// login source (any named one is 422, as Hanzo Factory answers since its migration
 // 346) so an account is local and made only with a password, the admin search
 // filters by login name (and by source only when one is named), and a team member
 // is 404 until seated.
@@ -46,7 +46,7 @@ type crew struct {
 	seats map[string]bool
 }
 
-// roll is a forge with people, orgs and teams.
+// roll is Hanzo Factory with people, orgs and teams.
 type roll struct {
 	*httptest.Server
 	mu      sync.Mutex
@@ -54,12 +54,12 @@ type roll struct {
 	orgs    map[string][]*crew
 	writes  []string
 	loose   bool // the admin search ignores its filters and answers everyone
-	lax     bool // the forge drops prohibit_login on an edit
-	stiff   bool // the forge refuses every edit
+	lax     bool // Hanzo Factory drops prohibit_login on an edit
+	stiff   bool // Hanzo Factory refuses every edit
 	nextID  int64
 	created []map[string]any
 	edited  []map[string]any
-	links   map[string]string // IAM subject → login, the forge's external links; nil answers the link route 404
+	links   map[string]string // IAM subject → login, Hanzo Factory's external links; nil answers the link route 404
 }
 
 func newRoll(t *testing.T, orgs ...string) *roll {
@@ -167,7 +167,7 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 		vis, _ := in["visibility"].(string)
 		r.nextID++
 		p := &person{ID: r.nextID, Login: login, Email: email, LoginName: name, Restricted: restricted, Visibility: vis,
-			MaxRepos: -1, MakesOrgs: true} // the forge's defaults for an account it makes
+			MaxRepos: -1, MakesOrgs: true} // Hanzo Factory's defaults for an account it makes
 		r.people = append(r.people, p)
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(p)
@@ -185,7 +185,7 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 			fail(http.StatusInternalServerError, "edit refused")
 			return
 		}
-		// The forge's EditUser requires a login name, sets it, and refuses a source it does not hold.
+		// Hanzo Factory's EditUser requires a login name, sets it, and refuses a source it does not hold.
 		name, _ := in["login_name"].(string)
 		if name == "" {
 			fail(http.StatusUnprocessableEntity, "LoginName: Required")
@@ -228,7 +228,7 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 
 	case path == "/admin/iam" && q.Method == http.MethodGet && r.links != nil:
-		// The forge's Links: individual accounts in account order, paged.
+		// Hanzo Factory's Links: individual accounts in account order, paged.
 		type link struct {
 			Login   string `json:"login"`
 			Subject string `json:"subject"`
@@ -247,7 +247,7 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 		_ = json.NewEncoder(w).Encode(out[lo:min(lo+n, len(out))])
 
 	case len(parts) == 4 && parts[0] == "admin" && parts[1] == "users" && parts[3] == "iam" && q.Method == http.MethodPut && r.links != nil:
-		// The forge's Bind: a person's subject, an individual that is not a site
+		// Hanzo Factory's Bind: a person's subject, an individual that is not a site
 		// administrator, and a link that is never moved.
 		p := r.find(parts[2])
 		if p == nil {
@@ -288,7 +288,7 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 		if teams == nil {
 			teams = []*crew{}
 		}
-		// Paged as the forge pages: `limit` a page, `page` counted from 1.
+		// Paged as Hanzo Factory pages: `limit` a page, `page` counted from 1.
 		if n, _ := strconv.Atoi(q.URL.Query().Get("limit")); n > 0 {
 			p, _ := strconv.Atoi(q.URL.Query().Get("page"))
 			lo := min(max(p-1, 0)*n, len(teams))
@@ -355,7 +355,7 @@ func (r *roll) wrote() []string {
 var josh = Person{Subject: "8f1c-josh", Address: "josh@webby.example", Name: "Josh"}
 
 // AN ACCOUNT TIED TO THE PERSON'S IAM SUBJECT: made by the machine under the
-// login the forge's own sign-in would derive, bound to the login source and the
+// login Hanzo Factory's own sign-in would derive, bound to the login source and the
 // subject, restricted and private, with nothing to change at a first sign-in —
 // then prohibited from signing in, and seated in the namespace's members team,
 // which reads code and writes issues across every repository and creates none.
@@ -373,7 +373,7 @@ func TestEnrollMakesAnAccountTiedToTheSubject(t *testing.T) {
 		!p.Restricted || !p.Prohibited || p.Visibility != "private" {
 		t.Fatalf("account = %+v", p)
 	}
-	// The seat's own address, under the forge's no-reply domain: never the person's.
+	// The seat's own address, under Hanzo Factory's no-reply domain: never the person's.
 	host, _, _ := strings.Cut(strings.TrimPrefix(r.URL, "http://"), ":")
 	if p.Email == josh.Address || !strings.HasPrefix(p.Email, "seat-") || !strings.HasSuffix(p.Email, "@noreply."+host) {
 		t.Fatalf("seat address = %q", p.Email)
@@ -454,7 +454,7 @@ func TestEnrollNumbersPastATakenLogin(t *testing.T) {
 	}
 }
 
-// THE FORGE KEEPS NO LOGIN SOURCE, so none is named: an account is a local one,
+// HANZO FACTORY KEEPS NO LOGIN SOURCE, so none is named: an account is a local one,
 // made with a password nobody holds, and bound by its login name alone. Naming
 // the source it used to keep was refused ("login source does not exist [id: 1]"),
 // and no seat was ever made. Every account made and every edit names none, and two
@@ -481,7 +481,7 @@ func TestEnrollAndProvisionNameNoLoginSource(t *testing.T) {
 	}
 }
 
-// A SEAT MADE WHILE THE FORGE STILL KEPT A LOGIN SOURCE IS THE SAME SEAT: its
+// A SEAT MADE WHILE HANZO FACTORY STILL KEPT A LOGIN SOURCE IS THE SAME SEAT: its
 // login name is the binding, so it is found, kept and seated, and nothing is made.
 func TestASeatMadeBeforeTheSourceWentIsStillTheSeat(t *testing.T) {
 	r := newRoll(t, "webby-ai")
@@ -496,7 +496,7 @@ func TestASeatMadeBeforeTheSourceWentIsStillTheSeat(t *testing.T) {
 }
 
 // AN ACCOUNT UNDER A SEAT BINDING THAT CAN SIGN IN IS CLOSED BEFORE IT IS
-// SEATED, and one the forge will not close is never seated.
+// SEATED, and one Hanzo Factory will not close is never seated.
 func TestEnrollClosesAnOpenSeat(t *testing.T) {
 	r := newRoll(t, "webby-ai")
 	r.people = append(r.people, &person{ID: 1, Login: "seat-josh", Email: josh.Address, LoginName: "seat:" + josh.Subject, Restricted: true})
@@ -517,10 +517,10 @@ func TestEnrollClosesAnOpenSeat(t *testing.T) {
 }
 
 // A PERSON'S OWN SIGN-IN ACCOUNT IS NOT A SEAT, AND DOES NOT STAND IN ITS WAY: an
-// account bound to the bare subject (the forge's sign-in, or Provision) is not
+// account bound to the bare subject (Hanzo Factory's sign-in, or Provision) is not
 // found as the seat, and the seat is made beside it under its own binding and its
 // own address. It used to take the person's address, which their own account
-// already held, so nobody with a forge account of their own could be seated.
+// already held, so nobody with Hanzo Factory account of their own could be seated.
 // Their own account is left as it was: it still signs in, and is seated nowhere.
 func TestASignInAccountIsNotASeat(t *testing.T) {
 	r := newRoll(t, "webby-ai")
@@ -721,10 +721,10 @@ func TestProvisionConfinesOnlyAFoundProvisionAccount(t *testing.T) {
 	}
 }
 
-// WHAT PROVISION CONFINES IT LINKS TO THE SUBJECT AT THE FORGE: the account it
+// WHAT PROVISION CONFINES IT LINKS TO THE SUBJECT AT HANZO FACTORY: the account it
 // makes and a found account of its shape resolve from the subject's link, and
 // provisioning again changes nothing; the person's own account and a site
-// administrator's are never linked; an older forge, which lacks the link route
+// administrator's are never linked; an older Factory, which lacks the link route
 // (404), still provisions, resolving the subject by login name.
 func TestProvisionLinksWhatItConfines(t *testing.T) {
 	ctx := context.Background()
@@ -764,15 +764,15 @@ func TestProvisionLinksWhatItConfines(t *testing.T) {
 	c := old.machine(t)
 	c.old = true
 	if login, made, err := c.Provision(ctx, josh); err != nil || !made || login != "josh" {
-		t.Fatalf("a forge without the link route: Provision = %q, %v, %v", login, made, err)
+		t.Fatalf("Hanzo Factory without the link route: Provision = %q, %v, %v", login, made, err)
 	}
 	if !slices.Contains(old.wrote(), "PUT /admin/users/josh/iam") {
 		t.Fatalf("no link was asked: %v", old.wrote())
 	}
 }
 
-// A 404 FROM A FORGE THAT NAMES ITS AUDIENCE IS NO ANSWER: that forge has the
-// link route, so the 404 is the account gone, never an older forge. Provision
+// A 404 FROM A FACTORY THAT NAMES ITS AUDIENCE IS NO ANSWER: that Factory has the
+// link route, so the 404 is the account gone, never an older Factory. Provision
 // answers no account, deletes the one it made, and links nothing.
 func TestALinkNotFoundOnACurrentForgeIsRefused(t *testing.T) {
 	ctx := context.Background()
@@ -789,7 +789,7 @@ func TestALinkNotFoundOnACurrentForgeIsRefused(t *testing.T) {
 	}
 }
 
-// A LINK THE FORGE REFUSES IS PROVISION'S ERROR: the subject already names another
+// A LINK HANZO FACTORY REFUSES IS PROVISION'S ERROR: the subject already names another
 // account (409), so the account Provision made is deleted, and a found account of
 // Provision's shape is answered as nobody's and left in place.
 func TestAProvisionTheForgeWillNotLinkIsRefused(t *testing.T) {
@@ -800,7 +800,7 @@ func TestAProvisionTheForgeWillNotLinkIsRefused(t *testing.T) {
 	r.people = append(r.people, other)
 	r.links = map[string]string{josh.Subject: "someone"}
 	if login, made, err := r.machine(t).Provision(ctx, josh); !errors.Is(err, ErrExists) || login != "" || made {
-		t.Fatalf("Provision = %q, %v, %v; want the forge's refusal", login, made, err)
+		t.Fatalf("Provision = %q, %v, %v; want Hanzo Factory's refusal", login, made, err)
 	}
 	if p := r.find("josh"); p != nil || r.links[josh.Subject] != "someone" {
 		t.Fatalf("the made account %+v was left, links %v", p, r.links)
@@ -810,14 +810,14 @@ func TestAProvisionTheForgeWillNotLinkIsRefused(t *testing.T) {
 	r.people = append(r.people, other, &person{ID: 2, Login: "josh", Email: josh.Address, LoginName: josh.Subject, Restricted: true})
 	r.links = map[string]string{josh.Subject: "someone"}
 	if login, made, err := r.machine(t).Provision(ctx, josh); !errors.Is(err, ErrExists) || login != "" || made {
-		t.Fatalf("found: Provision = %q, %v, %v; want the forge's refusal", login, made, err)
+		t.Fatalf("found: Provision = %q, %v, %v; want Hanzo Factory's refusal", login, made, err)
 	}
 	if r.find("josh") == nil {
 		t.Fatal("a found account was deleted")
 	}
 }
 
-// AN ACCOUNT THAT WILL NOT CONFINE IS NOT LEFT BEHIND: the forge refuses the edit,
+// AN ACCOUNT THAT WILL NOT CONFINE IS NOT LEFT BEHIND: Hanzo Factory refuses the edit,
 // Provision answers the error, and the account it made is deleted.
 func TestAProvisionThatWillNotConfineMakesNoAccount(t *testing.T) {
 	r := newRoll(t)
@@ -898,7 +898,7 @@ func TestEnrollReadsTeamsUpToTheBound(t *testing.T) {
 }
 
 // SIGNERS ARE THE ACCOUNTS A SUBJECT SIGNS IN TO, keyed on the subject linked to
-// each where the forge links one and on a UUID login_name otherwise: past the
+// each where Hanzo Factory links one and on a UUID login_name otherwise: past the
 // first page, and never a seat, a barred account, a site administrator, an
 // account bound to no subject, or one linked to something that is not a person's
 // subject, even when the search ignores its filters.

@@ -35,10 +35,10 @@ func redLAN(vanGi int) []runtime.Object {
 	return objs
 }
 
-// RED-1: a GitHub job refused for room on van (amd64) halves the forge's
+// RED-1: a GitHub job refused for room on van (amd64) halves Hanzo Factory's
 // runners on dgx (arm64), where the GitHub job can never run: the room the half
 // keeps idles.
-func TestRedRivalOnAnotherArchHalvesTheForge(t *testing.T) {
+func TestRedRivalOnAnotherArchHalvesHanzoFactory(t *testing.T) {
 	for _, rival := range []bool{false, true} {
 		t.Run(map[bool]string{false: "no github", true: "github waits for van"}[rival], func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
@@ -53,20 +53,20 @@ func TestRedRivalOnAnotherArchHalvesTheForge(t *testing.T) {
 			ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"linux-arm64"}}
 			ev.ID = 1
 			if _, err := launch(s, ctx, ev); err != nil {
-				t.Fatalf("forge 1 on dgx: %v", err)
+				t.Fatalf("factory 1 on dgx: %v", err)
 			}
 			ev.ID = 2
 			_, err := launch(s, ctx, ev)
-			t.Logf("forge 2 on dgx: %v", err)
+			t.Logf("factory 2 on dgx: %v", err)
 			if rival {
 				gh.ID = 10
 				_, gerr := launch(s, ctx, gh)
 				t.Logf("github amd64 again: %v", gerr)
 				if err != nil && errors.Is(gerr, errLane) {
-					t.Errorf("RED-1: forge 2 refused (%v) while the only rival needs van, which the forge does not hold: dgx room idles", err)
+					t.Errorf("RED-1: factory 2 refused (%v) while the only rival needs van, which Hanzo Factory does not hold: dgx room idles", err)
 				}
 			} else if err != nil {
-				t.Fatalf("control: forge alone should take dgx: %v", err)
+				t.Fatalf("control: Hanzo Factory alone should take dgx: %v", err)
 			}
 		})
 	}

@@ -159,7 +159,7 @@ func TestSessionEventSeqConcurrent(t *testing.T) {
 
 // ---- HTTP: helpers ----
 
-// doNoUser sends X-Org-Id WITHOUT X-User-Id — the anonymous-forge path the
+// doNoUser sends X-Org-Id WITHOUT X-User-Id — the anonymous-Factory path the
 // principal gate must refuse (no validated principal).
 func doNoUser(t *testing.T, app *zip.App, method, path, org string, body any) (int, []byte) {
 	t.Helper()

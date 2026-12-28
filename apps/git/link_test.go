@@ -62,7 +62,7 @@ func serveHost(t *testing.T) *hostServer {
 		h.sent = append(h.sent, r.Method+" "+r.URL.Path+" "+auth)
 		h.mu.Unlock()
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
-			// The clone host serves git alone: its edge refuses the forge's API.
+			// The clone host serves git alone: its edge refuses Hanzo Factory's API.
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}

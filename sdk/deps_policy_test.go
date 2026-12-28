@@ -24,7 +24,7 @@ import (
 // call site, and impossible to see the runtime contents of without attaching a
 // debugger — so a POLICY that lives here is a decision nobody can find. That is
 // not hypothetical. apps/platform read deps.Domain as the git apex it trusts for
-// builds; deps.Domain is the API host (api.hanzo.ai) and the forge is a SIBLING
+// builds; deps.Domain is the API host (api.hanzo.ai) and Hanzo Factory is a SIBLING
 // (git.hanzo.ai), so the self-hosted-git allowance could never match and EVERY
 // native build was refused, silently falling back to GitHub — until GitHub
 // access moved and the whole build train stopped (fixed dc84b46d).
@@ -242,7 +242,7 @@ func TestApexIsOneDerivation(t *testing.T) {
 	if got := brand.Sibling("cloud.hanzo.ai", "git"); got != "git.hanzo.ai" {
 		t.Errorf("brand.Sibling(cloud.hanzo.ai, git) = %q, want git.hanzo.ai "+
 			"— the old TrimPrefix(\"api.\") rule returned git.cloud.hanzo.ai, "+
-			"a forge host platform's own allowlist would then refuse", got)
+			"Hanzo Factory host platform's own allowlist would then refuse", got)
 	}
 }
 

@@ -14,9 +14,9 @@ import (
 	"unicode/utf8"
 )
 
-// pullForge is a forge that serves one repository whose default branch is
+// pullForge is Hanzo Factory that serves one repository whose default branch is
 // "trunk", opens pull requests, and refuses a second one for the same head the
-// way Forgejo does (422), so Propose's re-proposal path is exercised for real.
+// way Hanzo Factory does (422), so Propose's re-proposal path is exercised for real.
 type pullForge struct {
 	*httptest.Server
 	mu    sync.Mutex
@@ -75,7 +75,7 @@ func newPullForge(t *testing.T) *pullForge {
 }
 
 // TestAProposalIsTheActorsPullRequestOnce pins the coding agent's pull request on
-// a forge-hosted repository: opened as the person the run is for, into the
+// Hanzo Factory-hosted repository: opened as the person the run is for, into the
 // repository's own default branch, and the same proposal again answers with the
 // pull request already open rather than an error.
 func TestAProposalIsTheActorsPullRequestOnce(t *testing.T) {
@@ -129,7 +129,7 @@ func reviewStub(t *testing.T) *forgeStub {
 	return s
 }
 
-// A merged pull request says merged, not the closed the forge files it under, and
+// A merged pull request says merged, not the closed Hanzo Factory files it under, and
 // its reviews come back in the order they were given, their verdicts one word.
 func TestPull_AMergedPullRequestAndItsReviews(t *testing.T) {
 	s := reviewStub(t)
@@ -175,7 +175,7 @@ func TestPullFor_FindsTheHeadInAnyState(t *testing.T) {
 	}
 }
 
-// Only this forge's address for THIS repository names a pull request here. A
+// Only Hanzo Factory's address for THIS repository names a pull request here. A
 // GitHub address, another repository's, or a branch page is not followed.
 func TestPullOf_OnlyThisRepositorysAddressOnThisForge(t *testing.T) {
 	c, err := New("git.hanzo.ai", "machine")
@@ -200,7 +200,7 @@ func TestPullOf_OnlyThisRepositorysAddressOnThisForge(t *testing.T) {
 	}
 }
 
-// headRepo is a pull request head's repository as the forge sends it.
+// headRepo is a pull request head's repository as Hanzo Factory sends it.
 func headRepo(fullName string) *struct {
 	FullName string `json:"full_name"`
 } {
@@ -265,7 +265,7 @@ func TestPullFor_AForkWithTheRunsBranchNameIsNotTheRunsPullRequest(t *testing.T)
 	}
 }
 
-// A proposal the forge refuses is not answered with a fork's pull request from a
+// A proposal Hanzo Factory refuses is not answered with a fork's pull request from a
 // branch of the same name: the refusal is reported, and no stranger's link is
 // handed back as the run's.
 func TestProposeNeverAnswersAForksPullRequest(t *testing.T) {
@@ -277,7 +277,7 @@ func TestProposeNeverAnswersAForksPullRequest(t *testing.T) {
 	}
 	got, err := c.As("alice").Propose(context.Background(), "acme", "app", "trunk", "agent/0123456789ab", "", "")
 	if err == nil || got != "" {
-		t.Fatalf("Propose = %q, %v; want the forge's refusal, not the fork's pull request", got, err)
+		t.Fatalf("Propose = %q, %v; want Hanzo Factory's refusal, not the fork's pull request", got, err)
 	}
 }
 

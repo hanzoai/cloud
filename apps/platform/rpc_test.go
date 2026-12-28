@@ -261,7 +261,7 @@ func TestFleetPlane_RoleGateIsFailClosed(t *testing.T) {
 		t.Fatalf("member refusal should name the reason, got: %s", refusal)
 	}
 
-	// An org claim with NO validated user is the classic off-gateway forge: a raw
+	// An org claim with NO validated user is the classic off-gateway Factory: a raw
 	// X-Org-Id and no credential. It must not become a tenant key.
 	if rows, refusal := observeAs(t, app, "", "acme", true, false); refusal == "" {
 		t.Fatalf("an unvalidated X-Org-Id was ANSWERED with %d rows; it must be refused", len(rows))

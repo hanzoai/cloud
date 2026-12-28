@@ -6,10 +6,10 @@ package forge
 //     serve one user the repository set of whoever asked first — a cross-user
 //     read of the private repos Sudo exists to keep apart. That is the test
 //     that must never be deleted.
-//  2. That a deadline still reaches the forge THROUGH the cache. The bug this
+//  2. That a deadline still reaches Hanzo Factory THROUGH the cache. The bug this
 //     file exists to fix was an unbounded wait, and a cache that swallowed
 //     cancellation would reintroduce it one layer up.
-//  3. That the cache actually spares the forge the call — the whole point.
+//  3. That the cache actually spares Hanzo Factory the call — the whole point.
 //  4. That a failure is not remembered, and that a caller cannot corrupt what
 //     the next caller reads.
 
@@ -37,7 +37,7 @@ type countingForge struct {
 	// hold, when non-nil, blocks every answer until it is closed.
 	hold chan struct{}
 	// body is the JSON the repo list answers with; swapped to prove a refresh
-	// actually re-read the forge rather than replaying what it had. count is the
+	// actually re-read Hanzo Factory rather than replaying what it had. count is the
 	// X-Total-Count that goes with it.
 	mu    sync.Mutex
 	body  string
@@ -104,7 +104,7 @@ func clock(c *Client) func(time.Duration) {
 // ── 1. tenancy: the key carries the actor ────────────────────────────────────
 
 // THE test. Two actors ask for the same org and see legitimately different
-// repositories, because the forge answers as the sudoed user. A cache keyed by
+// repositories, because Hanzo Factory answers as the sudoed user. A cache keyed by
 // org alone would hand the second caller the first caller's answer, which is a
 // private-repo disclosure dressed as a cache hit — and it would look like a
 // working board while doing it.
@@ -141,7 +141,7 @@ func TestReposCache_KeyedByActorSoOneUserNeverSeesAnothersRepositories(t *testin
 	}
 }
 
-// ── 2. a deadline still reaches the forge through the cache ──────────────────
+// ── 2. a deadline still reaches Hanzo Factory through the cache ──────────────────
 
 // The regression this whole change exists for, asserted at the layer that could
 // silently undo it: a cache sitting between the caller and the transport must
@@ -149,7 +149,7 @@ func TestReposCache_KeyedByActorSoOneUserNeverSeesAnothersRepositories(t *testin
 // again one layer up.
 func TestReposCache_ADeadlineStillReachesTheForge(t *testing.T) {
 	f := newCounting(t)
-	f.hold = make(chan struct{}) // never released: this forge does not answer
+	f.hold = make(chan struct{}) // never released: Hanzo Factory does not answer
 	c := f.client(t).As("alice")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
@@ -166,7 +166,7 @@ func TestReposCache_ADeadlineStillReachesTheForge(t *testing.T) {
 	}
 }
 
-// A forge that never answers must not be REMEMBERED as an empty board either.
+// Hanzo Factory that never answers must not be REMEMBERED as an empty board either.
 func TestReposCache_AFailureIsNotRemembered(t *testing.T) {
 	f := newCounting(t)
 	f.hold = make(chan struct{})
@@ -175,9 +175,9 @@ func TestReposCache_AFailureIsNotRemembered(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	if _, err := c.Repos(ctx, "acme"); err == nil {
-		t.Fatal("want an error from a forge that does not answer")
+		t.Fatal("want an error from Hanzo Factory that does not answer")
 	}
-	// Now the forge works. The next caller must get the real list, not a cached
+	// Now Hanzo Factory works. The next caller must get the real list, not a cached
 	// failure and not a cached empty set.
 	close(f.hold)
 	got, err := c.Repos(t.Context(), "acme")
@@ -189,7 +189,7 @@ func TestReposCache_AFailureIsNotRemembered(t *testing.T) {
 	}
 }
 
-// ── 3. the cache actually spares the forge the call ──────────────────────────
+// ── 3. the cache actually spares Hanzo Factory the call ──────────────────────────
 
 func TestReposCache_SecondCallerDoesNotAskTheForgeAgain(t *testing.T) {
 	f := newCounting(t)
@@ -201,7 +201,7 @@ func TestReposCache_SecondCallerDoesNotAskTheForgeAgain(t *testing.T) {
 		}
 	}
 	if n := f.calls.Load(); n != 1 {
-		t.Fatalf("5 board loads asked the forge %d times, want 1", n)
+		t.Fatalf("5 board loads asked Hanzo Factory %d times, want 1", n)
 	}
 }
 
@@ -232,7 +232,7 @@ func TestReposCache_ConcurrentMissesCollapseIntoOneCall(t *testing.T) {
 		}
 	}
 	if n := f.calls.Load(); n != 1 {
-		t.Fatalf("20 concurrent callers made %d forge calls, want 1", n)
+		t.Fatalf("20 concurrent callers made %d Factory calls, want 1", n)
 	}
 }
 
@@ -248,7 +248,7 @@ func TestReposCache_StaleIsServedAtOnceAndRefreshedBehind(t *testing.T) {
 	if _, err := c.Repos(t.Context(), "acme"); err != nil {
 		t.Fatalf("warm: %v", err)
 	}
-	// The forge now holds a DIFFERENT answer, so a served-stale read and a
+	// Hanzo Factory now holds a DIFFERENT answer, so a served-stale read and a
 	// refreshed read are distinguishable.
 	f.setBody(`[{"name":"api","full_name":"acme/api"},{"name":"web","full_name":"acme/web"}]`, 2)
 	move(repoFresh + time.Second)
@@ -261,13 +261,13 @@ func TestReposCache_StaleIsServedAtOnceAndRefreshedBehind(t *testing.T) {
 		t.Fatalf("a stale read should answer from the cache at once, got %d repos", len(got))
 	}
 
-	// The refresh runs behind it; wait for the forge to be asked a second time.
+	// The refresh runs behind it; wait for Hanzo Factory to be asked a second time.
 	deadline := time.Now().Add(5 * time.Second)
 	for f.calls.Load() < 2 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if n := f.calls.Load(); n != 2 {
-		t.Fatalf("the stale read did not trigger a refresh: %d forge calls, want 2", n)
+		t.Fatalf("the stale read did not trigger a refresh: %d Factory calls, want 2", n)
 	}
 	// And the refreshed answer is what the next caller gets.
 	got, err = c.Repos(t.Context(), "acme")
@@ -280,7 +280,7 @@ func TestReposCache_StaleIsServedAtOnceAndRefreshedBehind(t *testing.T) {
 }
 
 // Past the stale window an entry is no longer an answer, and the caller waits
-// for the forge rather than being served something arbitrarily old.
+// for Hanzo Factory rather than being served something arbitrarily old.
 func TestReposCache_PastTheStaleWindowTheCallerWaitsForTheForge(t *testing.T) {
 	f := newCounting(t)
 	c := f.client(t).As("alice")
@@ -297,7 +297,7 @@ func TestReposCache_PastTheStaleWindowTheCallerWaitsForTheForge(t *testing.T) {
 		t.Fatalf("cold read: %v", err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("past the stale window the caller must get the forge's current answer, got %d repos", len(got))
+		t.Fatalf("past the stale window the caller must get Hanzo Factory's current answer, got %d repos", len(got))
 	}
 }
 
@@ -339,7 +339,7 @@ func TestReuse_KeepsTheWarmListAcrossACredentialRotation(t *testing.T) {
 		t.Fatalf("after rotation: %v", err)
 	}
 	if n := f.calls.Load(); n != 1 {
-		t.Fatalf("rotating the credential threw away the cache: %d forge calls, want 1", n)
+		t.Fatalf("rotating the credential threw away the cache: %d Factory calls, want 1", n)
 	}
 
 	// Without Reuse it is genuinely a new cache — otherwise the test above would
@@ -350,7 +350,7 @@ func TestReuse_KeepsTheWarmListAcrossACredentialRotation(t *testing.T) {
 		t.Fatalf("lone client: %v", err)
 	}
 	if n := f.calls.Load(); n != 2 {
-		t.Fatalf("a client built without Reuse shared another's cache: %d forge calls, want 2", n)
+		t.Fatalf("a client built without Reuse shared another's cache: %d Factory calls, want 2", n)
 	}
 }
 
@@ -364,7 +364,7 @@ func TestReposCache_UnscopedClientRefusesWithoutCaching(t *testing.T) {
 		t.Fatalf("want ErrNoActor, got %v", err)
 	}
 	if n := f.calls.Load(); n != 0 {
-		t.Fatalf("an unscoped client reached the forge %d times", n)
+		t.Fatalf("an unscoped client reached Hanzo Factory %d times", n)
 	}
 }
 
@@ -479,7 +479,7 @@ func TestListRepos_PagesAreFetchedConcurrently(t *testing.T) {
 
 // ── 5. the read that is deliberately not cached ──────────────────────────────
 
-// A JUDGEMENT reads the forge. The visibility audit closes every repository no
+// A JUDGEMENT reads Hanzo Factory. The visibility audit closes every repository no
 // live project permits to be open, and a list minutes old would have it act on a
 // repository that has since changed and, worse, silently skip one that has since
 // been opened. So Inventory neither reads the cache nor fills it: it cannot be
@@ -498,10 +498,10 @@ func TestInventory_NeitherReadsNorFillsTheCache(t *testing.T) {
 		t.Fatalf("Inventory = (whole %v, %v), want (true, nil)", whole, err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("Inventory answered %d repositories from a forge holding 2 — it read the cache", len(got))
+		t.Fatalf("Inventory answered %d repositories from Hanzo Factory holding 2 — it read the cache", len(got))
 	}
 	if n := f.calls.Load(); n != 2 {
-		t.Fatalf("the forge was asked %d times, want one per call", n)
+		t.Fatalf("Hanzo Factory was asked %d times, want one per call", n)
 	}
 
 	// And the entry a board is being served is untouched.
@@ -513,7 +513,7 @@ func TestInventory_NeitherReadsNorFillsTheCache(t *testing.T) {
 		t.Fatalf("Inventory overwrote the cached list: %d repositories, want the held 1", len(cached))
 	}
 	if n := f.calls.Load(); n != 2 {
-		t.Fatalf("the cached read reached the forge: %d calls", n)
+		t.Fatalf("the cached read reached Hanzo Factory: %d calls", n)
 	}
 }
 
@@ -525,7 +525,7 @@ func TestInventory_UnscopedRefuses(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoActor", err)
 	}
 	if n := f.calls.Load(); n != 0 {
-		t.Fatalf("%d requests reached the forge from an unscoped client", n)
+		t.Fatalf("%d requests reached Hanzo Factory from an unscoped client", n)
 	}
 }
 
@@ -550,10 +550,10 @@ func TestListRepos_SaysWhenTheNamespaceOutgrewTheWalk(t *testing.T) {
 
 	for _, tc := range []struct {
 		name  string
-		count bool // does this forge count its lists?
+		count bool // does Hanzo Factory count its lists?
 	}{
-		{"a forge that counts its lists", true},
-		{"a forge that does not", false},
+		{"Hanzo Factory that counts its lists", true},
+		{"Hanzo Factory that does not", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -796,7 +796,7 @@ func TestIssueReposCache_KeyedByActorSWRAndReuse(t *testing.T) {
 	aliceCalls := calls["alice"]
 	mu.Unlock()
 	if aliceCalls != 2 { // 1 failed + 1 warm fill; second call was cached
-		t.Fatalf("alice forge calls = %d, want 2 (1 failed + 1 fill)", aliceCalls)
+		t.Fatalf("alice Factory calls = %d, want 2 (1 failed + 1 fill)", aliceCalls)
 	}
 
 	// Actor isolation: bob never sees alice's secret repo.

@@ -37,7 +37,7 @@ func unansweredForge(t *testing.T, body string, listed bool) *httptest.Server {
 }
 
 // TestAProposalAnsweredWithoutItsAddressIsReadBackOrRefused pins cloud#126: a
-// create the forge answers 2xx without the pull request's address must not come
+// create Hanzo Factory answers 2xx without the pull request's address must not come
 // back as a pull request with no address. The branch's open pull request is read
 // back when it can be, and otherwise the proposal fails with ErrUnanswered.
 func TestAProposalAnsweredWithoutItsAddressIsReadBackOrRefused(t *testing.T) {

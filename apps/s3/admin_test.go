@@ -55,7 +55,7 @@ type bucketStore struct {
 // 501 it is asked again 1s, 2s, 4s… later, four racing writes each time
 // (tenure.ProbeCAS). So those writes land in whichever call is in flight, and a table
 // asking whose namespace a CALLER reached read them as the caller's
-// (TestNoCallerReachesAnotherOrgsBuckets, forge run 18549, on a commit that touched
+// (TestNoCallerReachesAnotherOrgsBuckets, Factory run 18549, on a commit that touched
 // nothing here). They are still answered; they are not recorded. Every other address,
 // the durable bucket's own included, still is.
 const hostProbe = "/org-db/.probe/"

@@ -14,35 +14,35 @@ import (
 	"hanzo.ai/cloud/secret"
 )
 
-// Scope is what this deployment's forge client asks IAM for, in the forge's own
+// Scope is what this deployment's Factory client asks IAM for, in Hanzo Factory's own
 // scope vocabulary (RFC 9068 `scope` claim), and nothing it does not use:
-// runners and jobs across the forge, account provisioning and Sudo (admin);
+// runners and jobs across Hanzo Factory, account provisioning and Sudo (admin);
 // repositories, keys, branch protection, runs and git transport (repository);
 // organizations, teams and members (organization); issue comments and labels
 // (issue); and account lookups (user).
 //
 // IAM grants a scope only when the application declares it (the application's
-// `scopes` in IAM provisioning) and strips the rest. The forge makes an
+// `scopes` in IAM provisioning) and strips the rest. Hanzo Factory makes an
 // application token a site administrator only when its scope holds write:admin
 // (read:admin is read-only and never Sudo), and only for a token whose `aud` is
-// the forge. Every other token, a build's included, is held to its scope and its
+// Hanzo Factory. Every other token, a build's included, is held to its scope and its
 // bot account's team grants.
 const Scope = "write:admin write:repository write:organization write:issue read:user"
 
 // ErrNoIdentity means this process holds no workload identity to present to IAM:
 // no projected assertion, as on a local or dev Cloud. It is a permanent condition
-// of the host, not a failure of the forge, and callers say so once.
+// of the host, not a failure of Hanzo Factory, and callers say so once.
 var ErrNoIdentity = errors.New("forge: this process has no workload identity")
 
-// iamToken mints the deployment's forge credential at IAM for the forge that
+// iamToken mints the deployment's Factory credential at IAM for Hanzo Factory that
 // will be presented it.
 //
-// The forge is asked first, anonymously, who it trusts and what it answers to
-// ([Discover]); nothing is minted for a forge that does not name this IAM. The
+// Hanzo Factory is asked first, anonymously, who it trusts and what it answers to
+// ([Discover]); nothing is minted for Hanzo Factory that does not name this IAM. The
 // pod's projected assertion is then exchanged (RFC 7523) for a short-lived JWT
-// carrying [Scope] whose `aud` is the audience the forge named (RFC 8707
+// carrying [Scope] whose `aud` is the audience Hanzo Factory named (RFC 8707
 // resource); [secret.WorkloadToken] refuses one IAM did not grant every scope of.
-// There is no other credential to fall back to. The forge's answer is returned
+// There is no other credential to fall back to. Hanzo Factory's answer is returned
 // with the credential minted under it.
 func (s *Source) iamToken(ctx context.Context, domain string, hc *http.Client) (string, Authority, time.Duration, error) {
 	issuer := strings.TrimRight(strings.TrimSpace(os.Getenv("HANZO_IAM_ISSUER")), "/")
@@ -55,7 +55,7 @@ func (s *Source) iamToken(ctx context.Context, domain string, hc *http.Client) (
 	mint := s.WorkloadToken
 	if mint == nil {
 		// A process with no workload assertion has no identity to bind, and says
-		// so before the forge is dialed.
+		// so before Hanzo Factory is dialed.
 		if err := secret.Projected(); errors.Is(err, fs.ErrNotExist) {
 			return "", Authority{}, 0, fmt.Errorf("%w: %w", ErrNoIdentity, err)
 		}

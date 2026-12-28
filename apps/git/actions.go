@@ -1,9 +1,9 @@
 package git
 
-// actions.go — what the forge ran for a repository whose home is there, what it
+// actions.go — what Hanzo Factory ran for a repository whose home is there, what it
 // logged, and the runners it ran on.
 //
-// The forge schedules every run of a repository it holds and keeps every result
+// Hanzo Factory schedules every run of a repository it holds and keeps every result
 // and log, so each answer here is a read of that one record, never a copy. The
 // ops are the same ones a repository this app holds answers through (run.go);
 // [place] decides which record a repository argument names, and [forgeFor]
@@ -37,8 +37,8 @@ import (
 // that schedules every build is never worth degrading it.
 const jobReads = 4
 
-// word is a forge status and conclusion in this surface's one vocabulary:
-// waiting, running, or how it ended. A run the forge calls completed without a
+// word is a Factory status and conclusion in this surface's one vocabulary:
+// waiting, running, or how it ended. A run Hanzo Factory calls completed without a
 // conclusion did not prove it passed, so it is a failure.
 func word(status, conclusion string) string {
 	switch {
@@ -79,7 +79,7 @@ func forgeJobView(j forge.Job) runJob {
 	return v
 }
 
-// forgeRuns lists a forge repository's runs: the newest, or every run on the
+// forgeRuns lists Hanzo Factory repository's runs: the newest, or every run on the
 // commit ref resolves to, with jobs and the ref's verdict.
 func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int) (*workflowRuns, error) {
 	m, err := forgeFor(ctx, t, owner)
@@ -89,7 +89,7 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 	if ref == "" {
 		runs, err := m.Runs(ctx, owner, name, forge.RunQuery{Limit: limit})
 		if err != nil {
-			return nil, madeRefusal(err, "no such repository on the forge")
+			return nil, madeRefusal(err, "no such repository on Hanzo Factory")
 		}
 		out := &workflowRuns{Data: make([]workflowRun, 0, len(runs))}
 		for _, r := range runs {
@@ -99,11 +99,11 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 	}
 	sha, err := m.Resolve(ctx, owner, name, ref)
 	if err != nil {
-		return nil, madeRefusal(err, "no such repository or ref on the forge")
+		return nil, madeRefusal(err, "no such repository or ref on Hanzo Factory")
 	}
 	runs, err := m.Runs(ctx, owner, name, forge.RunQuery{SHA: sha})
 	if err != nil {
-		return nil, madeRefusal(err, "no such repository on the forge")
+		return nil, madeRefusal(err, "no such repository on Hanzo Factory")
 	}
 	out := &workflowRuns{Data: make([]workflowRun, len(runs)), Commit: sha}
 	for i, r := range runs {
@@ -123,7 +123,7 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, madeRefusal(err, "no such run on the forge")
+		return nil, madeRefusal(err, "no such run on Hanzo Factory")
 	}
 	for i := range runs {
 		for _, j := range jobs[i] {
@@ -134,7 +134,7 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 	return out, nil
 }
 
-// forgeRun reads one run of a forge repository with its jobs.
+// forgeRun reads one run of Hanzo Factory repository with its jobs.
 func forgeRun(ctx context.Context, t tenant, owner, name, id string) (*workflowRun, error) {
 	m, err := forgeFor(ctx, t, owner)
 	if err != nil {
@@ -147,15 +147,15 @@ func forgeRun(ctx context.Context, t tenant, owner, name, id string) (*workflowR
 func readRun(ctx context.Context, m *forge.Client, owner, name, id string) (*workflowRun, error) {
 	n, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
 	if err != nil || n <= 0 {
-		return nil, zip.ErrBadRequest("a forge run is addressed by its numeric id")
+		return nil, zip.ErrBadRequest("Hanzo Factory run is addressed by its numeric id")
 	}
 	r, err := m.Run(ctx, owner, name, n)
 	if err != nil {
-		return nil, madeRefusal(err, "no such run on the forge")
+		return nil, madeRefusal(err, "no such run on Hanzo Factory")
 	}
 	jobs, err := m.Jobs(ctx, owner, name, n)
 	if err != nil {
-		return nil, madeRefusal(err, "no such run on the forge")
+		return nil, madeRefusal(err, "no such run on Hanzo Factory")
 	}
 	v := forgeRunView(owner, name, r)
 	for _, j := range jobs {
@@ -164,8 +164,8 @@ func readRun(ctx context.Context, m *forge.Client, owner, name, id string) (*wor
 	return &v, nil
 }
 
-// actOnRun stops or restarts a forge run, as the caller, and answers the run as
-// the forge holds it afterwards.
+// actOnRun stops or restarts Hanzo Factory run, as the caller, and answers the run as
+// Hanzo Factory holds it afterwards.
 func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*forge.Client, context.Context, string, string, int64) error) (*workflowRun, error) {
 	t, err := tenantOf(ctx)
 	if err != nil {
@@ -177,7 +177,7 @@ func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*for
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(in.ID), 10, 64)
 	if err != nil || n <= 0 {
-		return nil, zip.ErrBadRequest("a forge run is addressed by its numeric id")
+		return nil, zip.ErrBadRequest("Hanzo Factory run is addressed by its numeric id")
 	}
 	m, err := forgeFor(ctx, t, owner)
 	if err != nil {
@@ -188,16 +188,16 @@ func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*for
 		case errors.Is(err, forge.ErrInvalid), errors.Is(err, forge.ErrNotNow):
 			return nil, zip.Errorf(http.StatusConflict, "the run cannot be %sed as it stands: %v", verb, err)
 		case errors.Is(err, forge.ErrRefused):
-			return nil, zip.ErrForbidden("the forge refused this change for you")
+			return nil, zip.ErrForbidden("Hanzo Factory refused this change for you")
 		}
-		return nil, madeRefusal(err, "no such run on the forge")
+		return nil, madeRefusal(err, "no such run on Hanzo Factory")
 	}
 	return readRun(ctx, m, owner, name, in.ID)
 }
 
-// cancelRun stops a run of a forge repository that has not finished.
+// cancelRun stops a run of Hanzo Factory repository that has not finished.
 //
-// The forge's own ACL decides: it is the caller's write access to the
+// Hanzo Factory's own ACL decides: it is the caller's write access to the
 // repository, acting as the caller, that stops it. A run that already finished
 // is 409.
 //
@@ -206,7 +206,7 @@ func (o ops) cancelRun(ctx context.Context, in *runRef) (*workflowRun, error) {
 	return o.actOnRun(ctx, in, "cancel", (*forge.Client).Cancel)
 }
 
-// rerunRun starts a finished run of a forge repository again.
+// rerunRun starts a finished run of Hanzo Factory repository again.
 //
 // The same ACL as cancel: the caller's write access to the repository. A run
 // still going is 409.
@@ -218,10 +218,10 @@ func (o ops) rerunRun(ctx context.Context, in *runRef) (*workflowRun, error) {
 
 // runLogRef addresses one run's log.
 type runLogRef struct {
-	// ID is the run, from the :id path segment: its id on the forge for a forge
+	// ID is the run, from the :id path segment: its id on Hanzo Factory for Hanzo Factory
 	// repository, or the id this app gave it.
 	ID string `json:"id"`
-	// Repo is the forge repository the run belongs to, owner/name; empty for a
+	// Repo is Hanzo Factory repository the run belongs to, owner/name; empty for a
 	// run this app scheduled.
 	Repo string `json:"repo,omitempty"`
 	// Job is one job of the run, by its id or its name. Empty reads every job
@@ -270,7 +270,7 @@ const maxJobLogs = 4
 // or its name, or by default the log of every job that failed, with the lines
 // in each that say what failed picked out.
 //
-// A run of a forge repository is addressed by its id on the forge and the
+// A run of Hanzo Factory repository is addressed by its id on Hanzo Factory and the
 // repository, owner/name; one this app scheduled by its id alone.
 //
 // Example: {"id": "17647", "repo": "hanzo-inc/cloud", "job": "unit"}
@@ -338,7 +338,7 @@ func (o ops) readRunLogs(ctx context.Context, in *runLogRef) (*runLogs, error) {
 }
 
 // taskLog is the log a daemon here wrote for one task: one JSON line per line
-// of output (runner.go append), read through the same reader the forge's is.
+// of output (runner.go append), read through the same reader Hanzo Factory's is.
 //
 // The file is the tenant's own daemon's to grow, so it is read from its END: at
 // most the last [taskLogRead] bytes, streamed line by line into forge.ReadLog,
@@ -430,20 +430,20 @@ func taskView(k Task) runJob {
 	return v
 }
 
-// poolHealth is one label set's capacity on the forge and the work waiting on it.
+// poolHealth is one label set's capacity on Hanzo Factory and the work waiting on it.
 type poolHealth struct {
 	// Pool is the label set, sorted and joined by "+".
 	Pool string `json:"pool"`
 	// Labels are the labels in it.
 	Labels []string `json:"labels"`
-	// Runners is how many registered forge runners carry every one of them.
+	// Runners is how many registered Factory runners carry every one of them.
 	Runners int `json:"runners"`
-	// Online is how many of those the forge heard from lately.
+	// Online is how many of those Hanzo Factory heard from lately.
 	Online int `json:"online"`
 	// Busy is how many of those are executing a job now.
 	Busy int `json:"busy"`
 	// LastOnline is when any of them was last heard from, in unix seconds; 0 when
-	// none ever was, or the forge does not say.
+	// none ever was, or Hanzo Factory does not say.
 	LastOnline int64 `json:"lastOnline"`
 	// Queued is how many of the caller's jobs are waiting for a runner with this
 	// label set. Queued with nothing Online is a dead pool.
@@ -457,7 +457,7 @@ func poolOf(labels []string) string {
 	return strings.Join(slices.Compact(l), "+")
 }
 
-// launchPool is the pool a forge job's labels are run in: the platform starts a
+// launchPool is the pool Hanzo Factory job's labels are run in: the platform starts a
 // runner for any job a Linux node can run, labelled as the job asked, so the
 // pool is the label set — and none for a job that asks for nothing or for a
 // platform no node here is (macOS, Windows).
@@ -473,17 +473,17 @@ func launchPool(want []string) string {
 	return poolOf(want)
 }
 
-// forgeRunners reads the forge's runners and queue as the machine, through
+// forgeRunners reads Hanzo Factory's runners and queue as the machine, through
 // [fleetCache], and answers what the caller may see of them.
 //
 // The runners serve every tenant and are named for the repository whose job
 // they took, and the queue names repositories too, so a SuperAdmin sees all of
-// both. Anyone else sees the queued jobs of repositories the FORGE lets them
+// both. Anyone else sees the queued jobs of repositories Hanzo Factory lets them
 // read — sudoed as their own login, each answer remembered for [fleetFresh] —
 // and the pools those jobs wait on, counted but never named: an org's
 // namespace set is not enough, because the brand orgs are where sign-ups land.
 //
-// A forge that cannot be read is said in fault — its own words to a
+// Hanzo Factory that cannot be read is said in fault — its own words to a
 // SuperAdmin, one sentence to anyone else — and the daemons here still answer.
 var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, pools []poolHealth, fault string) {
 	super := principal.SuperFrom(ctx)
@@ -494,9 +494,9 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	fleet, jobs, err := fleetCache.read(ctx)
 	if err != nil {
 		if super {
-			return nil, []poolHealth{}, "the forge's runners could not be read: " + err.Error()
+			return nil, []poolHealth{}, "Hanzo Factory's runners could not be read: " + err.Error()
 		}
-		return nil, []poolHealth{}, "the forge's runners could not be read"
+		return nil, []poolHealth{}, "Hanzo Factory's runners could not be read"
 	}
 	if super {
 		return fleetViews(fleet), health(fleet, jobs), ""
@@ -509,7 +509,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	}
 	m, err := forgeAs(ctx)
 	if err != nil {
-		return nil, []poolHealth{}, "your forge login could not be read"
+		return nil, []poolHealth{}, "your Factory login could not be read"
 	}
 	var mine []forge.Job
 	asked := 0
@@ -522,7 +522,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 			asked++
 			_, rerr := m.Repo(ctx, j.Owner, j.Repo)
 			ok = rerr == nil
-			// Only the forge's answer is remembered: a timeout or a 5xx says nothing
+			// Only Hanzo Factory's answer is remembered: a timeout or a 5xx says nothing
 			// about whether this person may read the repository.
 			if ok || errors.Is(rerr, forge.ErrUnknownActor) || errors.Is(rerr, forge.ErrNotFound) || errors.Is(rerr, forge.ErrRefused) {
 				fleetCache.remember(m.Actor(), j.Owner, j.Repo, ok)
@@ -535,17 +535,17 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	return nil, slices.DeleteFunc(health(fleet, mine), func(h poolHealth) bool { return h.Queued == 0 }), ""
 }
 
-// queueRepos bounds the repositories one request asks the forge the caller may
+// queueRepos bounds the repositories one request asks Hanzo Factory the caller may
 // read; what was asked is remembered, so the next request asks past them.
 const queueRepos = 32
 
-// fleetCache holds the forge's runner registry and queue for [fleetFresh]: both
+// fleetCache holds Hanzo Factory's runner registry and queue for [fleetFresh]: both
 // are whole walks as the site administrator, the same for every caller, and a
-// dashboard asking every few seconds must not cost the forge two walks a time.
+// dashboard asking every few seconds must not cost Hanzo Factory two walks a time.
 var fleetCache = &fleet{}
 
 // fleetFresh is how long one read of the registry and queue answers — a
-// failure included, so a forge that is down is asked once a window, not once a
+// failure included, so Hanzo Factory that is down is asked once a window, not once a
 // caller. fleetWalk bounds one read, whoever is waiting on it.
 const (
 	fleetFresh = 15 * time.Second
@@ -560,7 +560,7 @@ type fleet struct {
 	err     error
 	// walk is the read in flight, closed when it lands; nil when none is.
 	walk chan struct{}
-	// seen is whether a forge login may read a repository, as the forge said
+	// seen is whether Hanzo Factory login may read a repository, as Hanzo Factory said
 	// within fleetFresh, keyed login + "\x00" + owner/repo; swept is when it was
 	// last cleared of answers past that.
 	seen  map[string]seenRepo
@@ -612,7 +612,7 @@ func (f *fleet) fetch(done chan struct{}) {
 	defer func() {
 		if p := recover(); p != nil {
 			runners, jobs, err = nil, nil, fmt.Errorf("the walk panicked: %v", p)
-			slog.Error("git: the forge's runners could not be read", "err", err)
+			slog.Error("git: Hanzo Factory's runners could not be read", "err", err)
 		}
 		f.mu.Lock()
 		f.at, f.runners, f.jobs, f.err, f.walk = time.Now(), runners, jobs, err, nil
@@ -628,12 +628,12 @@ func (f *fleet) fetch(done chan struct{}) {
 		err = g.Wait()
 	}
 	if err != nil {
-		slog.Warn("git: the forge's runners could not be read", "err", err)
+		slog.Warn("git: Hanzo Factory's runners could not be read", "err", err)
 		runners, jobs = nil, nil
 	}
 }
 
-// readable is what the forge last said about login reading owner/repo, and
+// readable is what Hanzo Factory last said about login reading owner/repo, and
 // whether it said so within fleetFresh.
 func (f *fleet) readable(login, owner, repo string) (ok, known bool) {
 	f.mu.Lock()
@@ -645,7 +645,7 @@ func (f *fleet) readable(login, owner, repo string) (ok, known bool) {
 	return s.ok, true
 }
 
-// remember files what the forge said, dropping answers past fleetFresh so the
+// remember files what Hanzo Factory said, dropping answers past fleetFresh so the
 // map holds one window's worth.
 func (f *fleet) remember(login, owner, repo string, ok bool) {
 	f.mu.Lock()
@@ -669,7 +669,7 @@ func seenKey(login, owner, repo string) string {
 	return login + "\x00" + strings.ToLower(owner+"/"+repo)
 }
 
-// fleetViews are the forge's runners in this surface's shape, busy and online
+// fleetViews are Hanzo Factory's runners in this surface's shape, busy and online
 // first, then the most recently heard from.
 func fleetViews(runners []forge.Runner) []runnerView {
 	out := make([]runnerView, 0, len(runners))
@@ -692,7 +692,7 @@ func fleetViews(runners []forge.Runner) []runnerView {
 
 // health groups runners and queued jobs into pools: every label set a runner
 // answers to or a queued job asks for. A runner counts toward a pool when it
-// carries every label in it, which is how the forge hands it a job.
+// carries every label in it, which is how Hanzo Factory hands it a job.
 func health(runners []forge.Runner, jobs []forge.Job) []poolHealth {
 	sets := map[string][]string{}
 	for _, r := range runners {
@@ -741,12 +741,12 @@ func unix(t time.Time) int64 {
 	return t.Unix()
 }
 
-// workflowDirs are where a repository's workflows live, in the order the forge
+// workflowDirs are where a repository's workflows live, in the order Hanzo Factory
 // reads them: the first that holds any decides (setting.Actions.WorkflowDirs in
 // hanzoai/git; journal.go reads the same two here).
 var workflowDirs = []string{".hanzo/workflows", ".github/workflows"}
 
-// forgeWorkflows reads a forge repository's workflow documents at the commit
+// forgeWorkflows reads Hanzo Factory repository's workflow documents at the commit
 // ref resolves to, each job placed in the pool the platform would run it in.
 func forgeWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*workflowList, error) {
 	m, err := forgeFor(ctx, t, owner)
@@ -755,7 +755,7 @@ func forgeWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*wo
 	}
 	sha, err := m.Resolve(ctx, owner, name, ref)
 	if err != nil {
-		return nil, madeRefusal(err, "no such repository or ref on the forge")
+		return nil, madeRefusal(err, "no such repository or ref on Hanzo Factory")
 	}
 	out := &workflowList{Data: []workflowView{}, Commit: sha}
 	for _, dir := range workflowDirs {
@@ -764,7 +764,7 @@ func forgeWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*wo
 			continue // a repository need not carry either directory
 		}
 		if err != nil {
-			return nil, madeRefusal(err, "no such repository on the forge")
+			return nil, madeRefusal(err, "no such repository on Hanzo Factory")
 		}
 		for _, e := range entries {
 			low := strings.ToLower(e.Name)

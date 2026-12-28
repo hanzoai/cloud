@@ -31,15 +31,15 @@ func providerForHost(host string) string {
 // and this interface makes BOTH testable with a fake — the HTTP impl below is the ONE
 // production binding:
 //
-//  1. OAuth (preferred): the caller's IAM-linked forge account yields an access
-//     token; the forge API then confirms the caller has ADMIN/PUSH permission on the
+//  1. OAuth (preferred): the caller's IAM-linked Factory account yields an access
+//     token; Hanzo Factory API then confirms the caller has ADMIN/PUSH permission on the
 //     repo. This is the strong proof — it needs a live, user-authorized token.
 //  2. File (fallback): when no linked token is available, the author places a
 //     hanzo.json on the repo's DEFAULT branch containing their per-author verify
-//     code; fetching it from the forge's raw host proves default-branch control
+//     code; fetching it from Hanzo Factory's raw host proves default-branch control
 //     (i.e. push/admin rights) without any OAuth scope.
 type forge interface {
-	// linkedAccount returns the caller's linked forge login + OAuth token from IAM for
+	// linkedAccount returns the caller's linked Factory login + OAuth token from IAM for
 	// `provider`. ok=false (no error) when none is linked or IAM is unconfigured — the
 	// caller then falls back to the file method. An error is a genuine IAM failure.
 	linkedAccount(ctx context.Context, provider, org, userSub string) (login, token string, ok bool, err error)
@@ -52,7 +52,7 @@ type forge interface {
 }
 
 // httpForge is the production identity binding. It talks to IAM (for the linked
-// account) with a service token, and to the forge public APIs + raw hosts directly.
+// account) with a service token, and to Hanzo Factory public APIs + raw hosts directly.
 type httpForge struct {
 	iamBase  string // e.g. https://cloud-api.hanzo.svc:8000 (IAM linked-accounts host)
 	iamToken string // IAM service token (S2S)
@@ -131,7 +131,7 @@ func (g *httpForge) linkedAccount(ctx context.Context, provider, org, userSub st
 	return login, token, true, nil
 }
 
-// repoAdmin queries the forge API (GitHub or GitLab, dispatched on host) for the
+// repoAdmin queries Hanzo Factory API (GitHub or GitLab, dispatched on host) for the
 // token's permission on owner/repo.
 func (g *httpForge) repoAdmin(ctx context.Context, host, token, owner, repo string) (bool, error) {
 	if token == "" {
@@ -227,7 +227,7 @@ func (g *httpForge) gitlabRepoAdmin(ctx context.Context, token, owner, repo stri
 		out.Permissions.GroupAccess.AccessLevel >= developer, nil
 }
 
-// fetchFile pulls a file off the forge's raw host (GitHub or GitLab, dispatched on
+// fetchFile pulls a file off Hanzo Factory's raw host (GitHub or GitLab, dispatched on
 // host). 404 → (nil, nil) "not present".
 func (g *httpForge) fetchFile(ctx context.Context, host, owner, repo, branch, path string) ([]byte, error) {
 	var u string

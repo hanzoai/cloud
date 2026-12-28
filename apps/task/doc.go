@@ -8,11 +8,11 @@
 // execution there. The SPA's host and image still spell it the old way and are
 // not this repo's to move.
 //
-// It mounts the Hanzo Cloud /v1/task/* surface. THE FORGE IS THE STORE
+// It mounts the Hanzo Cloud /v1/task/* surface. HANZO FACTORY IS THE STORE
 // (source.go): a board is a repository on git.hanzo.ai and an issue is its issue,
-// so the reads below are reads OF the forge and nothing here mirrors them — a
+// so the reads below are reads OF Hanzo Factory and nothing here mirrors them — a
 // second copy of a work item is a second answer to what its state is. The local
-// per-org SQLite (store.go) holds only what the forge cannot answer: the org-wide
+// per-org SQLite (store.go) holds only what Hanzo Factory cannot answer: the org-wide
 // index every source lands in (github_sink.go), which is what makes "is anyone
 // tracking X" a question with an answer.
 //
@@ -26,9 +26,9 @@
 //
 //	GET    /v1/task/projects                          list boards             -> [Project]
 //	GET    /v1/task/projects/:key                     board detail            -> Project
-//	POST   /v1/task/projects                          405, named at the forge
-//	PATCH  /v1/task/projects/:key                     405, named at the forge
-//	DELETE /v1/task/projects/:key                     405, named at the forge
+//	POST   /v1/task/projects                          405, named at Hanzo Factory
+//	PATCH  /v1/task/projects/:key                     405, named at Hanzo Factory
+//	DELETE /v1/task/projects/:key                     405, named at Hanzo Factory
 //	GET    /v1/task/projects/:key/issues[?status=&kind=&repo=&label=&source=&scheduled=]  -> [Issue]
 //	POST   /v1/task/projects/:key/issues              file an issue           -> Issue (201)
 //	GET    /v1/task/projects/:key/issues/:num         one issue, in full      -> Issue

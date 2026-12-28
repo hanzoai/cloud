@@ -36,7 +36,7 @@ func TestPlaneHomeMovesNativeRepoForMadeWorkspace(t *testing.T) {
 			t.Fatal("estate planeHome succeeded")
 		}
 
-		// Made workspace org moves cleanly to the forge.
+		// Made workspace org moves cleanly to Hanzo Factory.
 		out, err := planeHome(plane.For(context.Background(), "sheroes"), &client.HomeIn{Repo: "sheroes"})
 		if err != nil {
 			t.Fatalf("planeHome: %v", err)
@@ -48,7 +48,7 @@ func TestPlaneHomeMovesNativeRepoForMadeWorkspace(t *testing.T) {
 			t.Fatalf("forge main = %s, want %s", got, here)
 		}
 
-		// Second call is idempotent when already linked to this org's own forge workspace.
+		// Second call is idempotent when already linked to this org's own Factory workspace.
 		out2, err := planeHome(plane.For(context.Background(), "sheroes"), &client.HomeIn{Repo: "sheroes"})
 		if err != nil {
 			t.Fatalf("idempotent planeHome: %v", err)

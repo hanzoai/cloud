@@ -210,9 +210,9 @@ func TestEngineHopLimitTerminatesChain(t *testing.T) {
 	})
 }
 
-// TestEngineRoutesAPushOnTheForgeToTheSyncsThatSend: the forge is a git sync's
+// TestEngineRoutesAPushOnTheForgeToTheSyncsThatSend: Hanzo Factory is a git sync's
 // TARGET, so an event from it resolves by target, and only for the syncs that
-// send. Before this, such an event resolved nothing at all: a merge on the forge
+// send. Before this, such an event resolved nothing at all: a merge on Hanzo Factory
 // had no route to the upstream of its own two-way sync.
 func TestEngineRoutesAPushOnTheForgeToTheSyncsThatSend(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -234,7 +234,7 @@ func TestEngineRoutesAPushOnTheForgeToTheSyncsThatSend(t *testing.T) {
 			t.Fatal(err)
 		}
 		if r.Ran != 2 || r.Skipped != 0 {
-			t.Fatalf("a push on the forge want the two sending syncs run and no other resolved, got %+v", r)
+			t.Fatalf("a push on Hanzo Factory want the two sending syncs run and no other resolved, got %+v", r)
 		}
 		// The engine's own push comes back as the same position: answered from
 		// the cursor, with nothing reconciled.
@@ -284,7 +284,7 @@ func TestEngineCursorKeepsEveryRefThatLandedTogether(t *testing.T) {
 	})
 }
 
-// A push on the forge resolves every sync that sends, and only the one it names
+// A push on Hanzo Factory resolves every sync that sends, and only the one it names
 // waits for a reconcile slot: with every slot held, the others answer at once.
 func TestEngineForgePushTakesNoSlotForASyncItDoesNotConcern(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {

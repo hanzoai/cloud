@@ -15,7 +15,7 @@ import (
 )
 
 // collab_identity_test.go proves who the collab sync is on the platform's forge:
-// the deployment's own forge client ([platformForge]), confined to the namespaces
+// the deployment's own Factory client ([platformForge]), confined to the namespaces
 // the org owns, and never a token from the environment or an event.
 
 // seen records what reached a stand-in forge.
@@ -44,7 +44,7 @@ func forgeAPI(t *testing.T) (*httptest.Server, *seen) {
 	return srv, rec
 }
 
-// platform mounts the app against a stand-in forge at the deployment's forge host,
+// platform mounts the app against a stand-in forge at the deployment's Factory host,
 // with a token on the event that must go unused.
 func platform(t *testing.T) *seen {
 	t.Helper()
@@ -73,7 +73,7 @@ func TestForgeCollabCallsAsTheDeployment(t *testing.T) {
 		"Bearer " + forgeToken + " /v1/repos/hanzo-apps/widgets/issues",
 	}
 	if got := rec.list(); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("the forge saw\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		t.Fatalf("Hanzo Factory saw\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -86,7 +86,7 @@ func TestForgeCollabStaysInTheOrgsNamespaces(t *testing.T) {
 		}
 	}
 	if got := rec.list(); len(got) != 0 {
-		t.Fatalf("the forge was called: %q", got)
+		t.Fatalf("Hanzo Factory was called: %q", got)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestForgeCollabNeverCallsAnotherHost(t *testing.T) {
 	other, elsewhere := forgeAPI(t)
 	_, _, err := defaultCollabClient(context.Background(), forgeOrg, Endpoint{Provider: provForge, Locator: other.URL + "/hanzoai/widgets"}, eventToken)
 	if err == nil {
-		t.Fatal("a forge endpoint on another host was accepted")
+		t.Fatal("a Factory endpoint on another host was accepted")
 	}
 	if got := append(rec.list(), elsewhere.list()...); len(got) != 0 {
 		t.Fatalf("a credential left: %q", got)
@@ -104,7 +104,7 @@ func TestForgeCollabNeverCallsAnotherHost(t *testing.T) {
 
 // A locator a tenant writes, aimed past the namespace check: another namespace
 // through an escaped or dotted path, another host by any spelling, or a "." or
-// ".." where a name goes. Each is refused before the forge is called.
+// ".." where a name goes. Each is refused before Hanzo Factory is called.
 func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
 	rec := platform(t)
 	ctx := context.Background()
@@ -132,7 +132,7 @@ func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
 		}
 	}
 	if got := rec.list(); len(got) != 0 {
-		t.Fatalf("the forge was called: %q", got)
+		t.Fatalf("Hanzo Factory was called: %q", got)
 	}
 
 	// The org's own namespace in another case is the same namespace.
@@ -144,7 +144,7 @@ func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
 		t.Fatalf("ListIssues: %v", err)
 	}
 	if got, want := rec.list(), []string{"Bearer " + forgeToken + " /v1/repos/HANZOAI/widgets/issues"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("the forge saw %q, want %q", got, want)
+		t.Fatalf("Hanzo Factory saw %q, want %q", got, want)
 	}
 }
 
@@ -186,7 +186,7 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 	}
 
 	foreign := run(put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""))
-	if want := "target: the forge namespace is not the org's"; foreign.Refused != want {
+	if want := "target: Hanzo Factory namespace is not the org's"; foreign.Refused != want {
 		t.Fatalf("refused = %q, want %q", foreign.Refused, want)
 	}
 	if foreign.UpdatedAt != now {
@@ -196,7 +196,7 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 		t.Fatalf("the view says %q", v.Refused)
 	}
 	if got := rec.list(); len(got) != 0 {
-		t.Fatalf("the forge was called: %q", got)
+		t.Fatalf("Hanzo Factory was called: %q", got)
 	}
 
 	// A re-declaration does not clear it; only a reconcile that reaches both does.
@@ -214,7 +214,7 @@ func TestForgeCollabRefusalIsAFixedSentence(t *testing.T) {
 	platform(t)
 	ctx := context.Background()
 	for loc, want := range map[string]string{
-		"https://forge.hanzo.ai/zooai/widgets": "the forge namespace is not the org's",
+		"https://forge.hanzo.ai/zooai/widgets": "Hanzo Factory namespace is not the org's",
 		"https://evil.example/hanzoai/widgets": "the locator names a host other than this deployment's forge",
 		"hanzoai/..":                           "the locator's owner or repository is not one path segment",
 		"widgets":                              "the locator is not owner/repo or an https URL of one",
@@ -240,7 +240,7 @@ func TestForgeCollabRefusalKeepsTheDeploymentsInternals(t *testing.T) {
 	ctx := context.Background()
 	const internals = "kms:/hanzo/forge/token https://iam.internal/v1/token dial tcp 10.0.0.19:443"
 	setCollabClientFactory(func(context.Context, string, Endpoint, Event) (collabClient, collabRepo, error) {
-		return nil, collabRepo{}, fmt.Errorf("sync: the forge is unreachable: %w", errors.New(internals))
+		return nil, collabRepo{}, fmt.Errorf("sync: Hanzo Factory is unreachable: %w", errors.New(internals))
 	})
 	t.Cleanup(func() { setCollabClientFactory(nil) })
 	st, err := storeFor(mounted.Load(), forgeOrg)

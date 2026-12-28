@@ -228,7 +228,7 @@ func TestAIHTTP_M2M(t *testing.T) {
 				t.Errorf("creds not in form body: id=%q", r.PostFormValue("client_id"))
 			}
 			// A scope-less grant is answered with the application's whole declared
-			// list, the forge's write:admin included (iam.MachineScope).
+			// list, Hanzo Factory's write:admin included (iam.MachineScope).
 			if r.PostFormValue("scope") != "openid" {
 				t.Errorf("scope: got %q want openid", r.PostFormValue("scope"))
 			}

@@ -31,7 +31,7 @@ func TestGrantRouted_AMirrorOfGitHubSaysWhatToNameInstead(t *testing.T) {
 
 	_, _, err := Dispatcher{}.grantRouted(context.Background(), agents.RoutedRun{Org: "acme", Repo: "site", SessionID: "sess_m", Made: true})
 	if err == nil {
-		t.Fatal("a run on a mirror of GitHub was granted a key on the forge")
+		t.Fatal("a run on a mirror of GitHub was granted a key on Hanzo Factory")
 	}
 	want := "acme/site mirrors github.com/hanzo-apps/site: to run it on a machine, name github.com/hanzo-apps/site as the repository"
 	if !strings.Contains(err.Error(), want) {

@@ -349,7 +349,7 @@ func TestAPushOfACustomerRepositoryBuildsAsACustomerInAnEstateOrg(t *testing.T) 
 // A PUSH OF THE ESTATE'S OWN REPOSITORY BUILDS THE ESTATE JOB, the one an
 // estate build of that app has always been. hanzo/console tracks
 // github.com/hanzoai/console: whoever landed the push was given write access to
-// that repository by GitHub, or by the forge that mirrors it, and that is the
+// that repository by GitHub, or by Hanzo Factory that mirrors it, and that is the
 // staff signal a push carries. The Job must be byte for byte the estate lane's,
 // build id aside.
 func TestAPushOfAnEstateRepositoryBuildsTheEstateJob(t *testing.T) {
@@ -357,7 +357,7 @@ func TestAPushOfAnEstateRepositoryBuildsTheEstateJob(t *testing.T) {
 	const commit = "deadbeefcafe0123456789abcdef0123456789ab"
 	for _, clone := range []string{
 		"https://github.com/hanzoai/console.git",   // the GitHub App's delivery
-		"https://git.hanzo.ai/hanzoai/console.git", // the forge's
+		"https://git.hanzo.ai/hanzoai/console.git", // Hanzo Factory's
 	} {
 		// Each delivery is its own database, as each was its own temp dir: on hanzo-sql
 		// the second would otherwise find the first's app.
@@ -384,7 +384,7 @@ func TestAPushOfAnEstateRepositoryBuildsTheEstateJob(t *testing.T) {
 }
 
 // estateSource admits exactly an owner/name repository on the estate's hosts
-// under a namespace the forge's tables name or keep.
+// under a namespace Hanzo Factory's tables name or keep.
 func TestEstateSourceIsTheEstatesOwnRepository(t *testing.T) {
 	self, fh := selfGitHost, forgeHost
 	selfGitHost, forgeHost = "hanzo.ai", "git.hanzo.ai"

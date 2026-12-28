@@ -16,7 +16,7 @@ func TestOrgReadsTheEstatesOwnNamespaces(t *testing.T) {
 			t.Fatalf("Org(%q) = %q, %v; want %q", owner, got, err, want)
 		}
 	}
-	// Non-existent GitHub orgs ("hanzo", "lux", "zoo") are NOT forge namespaces
+	// Non-existent GitHub orgs ("hanzo", "lux", "zoo") are NOT Factory namespaces
 	// in Org(), though they remain Reserved() so no customer can claim them.
 	for _, owner := range []string{"nobody-here", "hanzo", "lux", "zoo"} {
 		if _, err := Org(owner); err == nil {

@@ -1462,7 +1462,7 @@ func run(s *cloud.Service[state], c *zip.Ctx) error {
 	// tenant() above already required a VALIDATED principal (principal.Org
 	// returns ok only when c.User() — set solely from a JWT SanitizeIdentity
 	// verified — is non-empty), so every path here, run included, is closed to the
-	// no-bearer direct-to-pod forge path. This explicit re-assertion is a local,
+	// no-bearer direct-to-pod Factory path. This explicit re-assertion is a local,
 	// money-path invariant: a run MOVES MONEY (debits the org's commerce ledger),
 	// so the debit's principal requirement is stated where the money moves and
 	// never silently depends on tenant()'s internals (Red MEDIUM-2). Same guard the

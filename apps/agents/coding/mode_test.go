@@ -67,12 +67,12 @@ func (r *rig) terminal(t *testing.T) map[string]any {
 	return last
 }
 
-// A PLAN ON A REPOSITORY THE FORGE HOLDS is handed a key that can only read,
+// A PLAN ON A REPOSITORY HANZO FACTORY HOLDS is handed a key that can only read,
 // clones, runs its agent told it is planning, and ends with the plan — no
 // commit, no push, no proposal, no branch named anywhere.
 func TestPlan_ReadsAndAnswersAndDeliversNothing(t *testing.T) {
 	r := newRig()
-	r.mirror = false // the forge is home: a deploy key
+	r.mirror = false // Hanzo Factory is home: a deploy key
 	planPod(r)
 	r.serve(t)
 

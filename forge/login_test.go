@@ -1,9 +1,9 @@
 package forge
 
-// login_test.go pins the forge's own username rule.
+// login_test.go pins Hanzo Factory's own username rule.
 //
 // The rule is not ours: this deployment registers through OIDC with
-// oauth2_client.USERNAME=email, so the forge's login is the address run through
+// oauth2_client.USERNAME=email, so Hanzo Factory's login is the address run through
 // its NormalizeUserName. These cases are taken from that function
 // (models/user/user.go) so a drift shows up here rather than as "unknown actor"
 // against a live forge.
@@ -21,7 +21,7 @@ import (
 
 func TestLogin_IsTheEmailLocalPartFoldedTheForgesWay(t *testing.T) {
 	for _, tc := range []struct{ email, want string }{
-		// The case that shipped broken: a real user, and the login the forge holds.
+		// The case that shipped broken: a real user, and the login Hanzo Factory holds.
 		{"a@hanzo.ai", "a"},
 		{"z@hanzo.ai", "z"},
 		{"first.last@hanzo.ai", "first.last"},
@@ -51,10 +51,10 @@ func TestLogin_IsTheEmailLocalPartFoldedTheForgesWay(t *testing.T) {
 	}
 }
 
-// Case is LEFT ALONE. The forge stores the name as given and enforces
+// Case is LEFT ALONE. Hanzo Factory stores the name as given and enforces
 // uniqueness on a lowercased copy, and Sudo resolves case-insensitively
 // (models/user/user.go GetUserByName on lower_name) — so folding case here
-// would be a transformation the forge does not make, for no gain.
+// would be a transformation Hanzo Factory does not make, for no gain.
 func TestLogin_DoesNotFoldCase(t *testing.T) {
 	if got := Login("Zoe@hanzo.ai"); got != "Zoe" {
 		t.Fatalf("Login = %q, want the address's own case", got)
@@ -63,7 +63,7 @@ func TestLogin_DoesNotFoldCase(t *testing.T) {
 
 // ── ownership, which is what makes a derived login an identity ───────────────
 
-// userStub is a forge that answers /users/{login} from a table of login→email.
+// userStub is Hanzo Factory that answers /users/{login} from a table of login→email.
 func userStub(t *testing.T, users map[string]string) *Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +128,7 @@ func TestLoginFor_AnAbsentUserIsAnUnknownActor(t *testing.T) {
 	}
 }
 
-// A forge that hides the address answers a PLACEHOLDER (services/convert
+// Hanzo Factory that hides the address answers a PLACEHOLDER (services/convert
 // toUser), which can never equal a real caller's address — so a deployment whose
 // machine credential lost its administrator rights refuses everyone rather than
 // admitting anyone.
@@ -143,7 +143,7 @@ func TestLoginFor_APlaceholderAddressRefuses(t *testing.T) {
 func TestLoginFor_NoAddressIsARefusal(t *testing.T) {
 	c := userStub(t, map[string]string{"": "anything"})
 	if _, err := c.LoginFor(context.Background(), ""); err == nil {
-		t.Fatal("an empty address resolved to a forge identity")
+		t.Fatal("an empty address resolved to Hanzo Factory identity")
 	}
 }
 

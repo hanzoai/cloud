@@ -319,7 +319,7 @@ func TestRedIso_B_ForgedOrgHeader(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, key, path := isoWorld(t)
 
-		// No credential, forged org — the anonymous-forge signature.
+		// No credential, forged org — the anonymous-Factory signature.
 		isoGet(t, app, "(b) forged X-Org-Id, NO bearer", path, "", map[string]string{"X-Org-Id": paasOrgA}).
 			noLeak(t, paasValueA).
 			isStatus(t, 401)

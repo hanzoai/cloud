@@ -167,7 +167,7 @@ func TestADeadlineNamesWhatTheBuildWaitedOn(t *testing.T) {
 // A private repository on github.com is cloned by the frontend before any step
 // runs, so the only credential that can read it is one presented to the git
 // context. It rides the read credential's own admission and goes to github.com
-// alone, never to the forge.
+// alone, never to Hanzo Factory.
 func TestAnAdmittedGitHubContextIsCheckedOutWithTheReadCredential(t *testing.T) {
 	const repo = "https://github.com/hanzo-inc/kai.git"
 	if _, _, ok := githubReadRepo("hanzo", repo); !ok {
@@ -185,7 +185,7 @@ func TestAnAdmittedGitHubContextIsCheckedOutWithTheReadCredential(t *testing.T) 
 		t.Fatalf("the context credential is not declared: %s", argv)
 	}
 	if strings.Contains(argv, "id=GIT_AUTH_TOKEN,") {
-		t.Fatalf("the forge credential is declared for a github.com context: %s", argv)
+		t.Fatalf("Hanzo Factory credential is declared for a github.com context: %s", argv)
 	}
 	env := fmt.Sprint(c["env"])
 	if !strings.Contains(env, "name:GIT_AUTH_TOKEN_github_com") || !strings.Contains(env, "name:"+githubReadSecret) {

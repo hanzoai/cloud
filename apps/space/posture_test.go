@@ -137,7 +137,7 @@ func TestHealthIsUngated(t *testing.T) {
 
 // TestNothingIsReachedWithoutAValidatedPrincipal. X-Org-Id survives the identity
 // boundary on the anonymous data path, so a caller presenting one and no
-// validated user is exactly the forge this admission exists to refuse — and it is
+// validated user is exactly Hanzo Factory this admission exists to refuse — and it is
 // refused with NOTHING touched.
 func TestNothingIsReachedWithoutAValidatedPrincipal(t *testing.T) {
 	for _, tc := range []struct {

@@ -1,16 +1,16 @@
 package task
 
-// actor_test.go pins WHO the board acts as on the forge.
+// actor_test.go pins WHO the board acts as on Hanzo Factory.
 //
 // This surface WRITES — it opens issues and moves cards — so acting as the wrong
 // person is not a wrong view, it is somebody else's words under their name.
 //
-// It used to sudo as the IAM USERNAME. A forge login and an IAM username are
+// It used to sudo as the IAM USERNAME. Hanzo Factory login and an IAM username are
 // different namespaces: a login is the local part of a confirmed address, a
 // username is separately chosen. On the shared signup org those collide BY
-// CHOICE — pick the username `z` and the forge answers as whoever holds z@… —
+// CHOICE — pick the username `z` and Hanzo Factory answers as whoever holds z@… —
 // so the resolution is now the same proved one the coding path uses
-// (forge.Client.Caller): subject → confirmed address → the login the forge
+// (forge.Client.Caller): subject → confirmed address → the login Hanzo Factory
 // agrees is theirs.
 
 import (
@@ -56,9 +56,9 @@ func asSubject(t *testing.T, app *zip.App, method, path, org, subject, username 
 
 // THE COLLISION, exactly as T1 describes it, on the write path.
 //
-// mallory CHOOSES the IAM username `z`, which is the forge login a colleague
+// mallory CHOOSES the IAM username `z`, which is Hanzo Factory login a colleague
 // holds. Sudoing as the username handed her that colleague's identity. Her own
-// confirmed address is z@elsewhere.example, and the forge says `z` is
+// confirmed address is z@elsewhere.example, and Hanzo Factory says `z` is
 // z@hanzo.ai — so the resolution that replaced it has nothing to act as.
 func TestBoardActor_RefusesAUsernameThatIsSomebodyElsesLogin(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
@@ -83,7 +83,7 @@ func TestBoardActor_RefusesAUsernameThatIsSomebodyElsesLogin(t *testing.T) {
 		}
 		for _, w := range f.writtenBy() {
 			if w == "z" {
-				t.Fatal("the forge was written to as z by a caller who is not z")
+				t.Fatal("Hanzo Factory was written to as z by a caller who is not z")
 			}
 		}
 	})
@@ -125,13 +125,13 @@ func TestBoardActor_TheOwnerResolvesAndReads(t *testing.T) {
 			t.Fatalf("not an array: %s", raw)
 		}
 		if len(boards) == 0 {
-			t.Fatal("the board is empty; the actor the forge saw was not z")
+			t.Fatal("the board is empty; the actor Hanzo Factory saw was not z")
 		}
 	})
 }
 
 // A principal the identity store does not know is refused — never a client
-// carrying the bare machine identity, which can see every org on the forge.
+// carrying the bare machine identity, which can see every org on Hanzo Factory.
 func TestBoardActor_RefusesAnUnknownPrincipal(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := newForge(t)

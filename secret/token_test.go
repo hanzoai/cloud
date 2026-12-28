@@ -74,7 +74,7 @@ func TestWorkloadTokenFileNeverContainsAssertionAndRefusesShortExpiry(t *testing
 }
 
 // IAM drops a scope the application does not declare rather than refusing the
-// request. A token missing one, or missing all of them (which a forge reads as an
+// request. A token missing one, or missing all of them (which Hanzo Factory reads as an
 // unscoped token, wider than read-only), is refused and never written.
 func TestWorkloadTokenRejectsAScopeIAMDidNotGrant(t *testing.T) {
 	for name, granted := range map[string]string{

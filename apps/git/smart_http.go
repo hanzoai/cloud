@@ -286,7 +286,7 @@ func receivePack(s *cloud.Service[state], c *zip.Ctx) error {
 		s.Log.Warn("git push refused by ref policy", "org", org, "repo", name, "reason", verr.Error())
 		// 200 with a report-status, NOT a 403. The push is refused either way;
 		// the difference is whether the human reads the reason or reads
-		// "RPC failed; HTTP 403" and concludes the forge is broken. Nothing is
+		// "RPC failed; HTTP 403" and concludes Hanzo Factory is broken. Nothing is
 		// applied — receive-pack never runs and the pack is never unpacked.
 		c.SetHeader("Content-Type", "application/x-"+svcReceivePack+"-result")
 		setGitNoCache(c)
@@ -446,7 +446,7 @@ func packProject(c *zip.Ctx, authed bool) (string, error) {
 // member, reaching every repository that org owns, bound by the ref policy's
 // namespace rules. A second credential class used to be honoured here — a
 // bearer that resolved to no principal, minted for one repository and one ref —
-// and it is gone: the runs that held it now push to the forge (git.hanzo.ai),
+// and it is gone: the runs that held it now push to Hanzo Factory (git.hanzo.ai),
 // which issues its own per-repository key, so nothing in this binary is reached
 // by anything but a validated principal or a public read.
 type packCaller struct {

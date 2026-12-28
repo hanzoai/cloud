@@ -29,8 +29,8 @@ const (
 
 // ONE WAY TO MINT A MACHINE TOKEN AT IAM. IAM answers a machine grant that asks
 // no scope with the application's whole declared list, and this deployment's
-// application declares the forge's write scopes, so every construction of a grant
-// is a chance to mint a forge administrator by omission. A client_credentials
+// application declares Hanzo Factory's write scopes, so every construction of a grant
+// is a chance to mint a Factory administrator by omission. A client_credentials
 // grant is built by ClientCredentials alone, which asks MachineScope; a workload
 // (jwt-bearer) grant by package secret alone, which refuses to ask none.
 //

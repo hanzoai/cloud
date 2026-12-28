@@ -283,7 +283,7 @@ func TestCompare_IsTheActorsReadOfTheCommits(t *testing.T) {
 		t.Fatalf("Compare: %v, more=%v", err, more)
 	}
 	if len(got) != 2 || got[0].SHA != sideSHA || got[0].Author != "hanzo-agent" || got[0].Message != "Rename the helper\n\nbody" {
-		t.Fatalf("commits = %+v, want the forge's two, newest first", got)
+		t.Fatalf("commits = %+v, want Hanzo Factory's two, newest first", got)
 	}
 	if !got[0].Date.Equal(time.Date(2026, 9, 27, 8, 5, 0, 0, time.UTC)) {
 		t.Fatalf("date = %v", got[0].Date)
@@ -332,12 +332,12 @@ func TestCompare_RefusesWhatTheActorCannotSeeAndWhatIsNotARef(t *testing.T) {
 		}
 	}
 	if len(s.got.all()) != before {
-		t.Fatal("a bad ref reached the forge")
+		t.Fatal("a bad ref reached Hanzo Factory")
 	}
 }
 
 // A comparison of more commits than one read lists keeps the newest and says
-// there are more; the forge's list past the bound is left unread.
+// there are more; Hanzo Factory's list past the bound is left unread.
 func TestCompare_KeepsTheNewestAndSaysThereAreMore(t *testing.T) {
 	s := changeStub(t)
 	var many []map[string]any
