@@ -165,7 +165,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	// its own dynamic client because it observes the whole platform tier, not one
 	// tenant namespace; the routes are siblings under the one /v1/platform prefix.
 	fb := cloud.NewBase(deps, "platform")
-	fs := &cloud.Service[fleetState]{Base: fb, State: buildFleet(fb)}
+	fs := &cloud.Service[fleetState]{Base: fb, State: buildFleet(fb, k.dyn, k.initErr)}
 	fleetRoutes(app, fs)
 
 	// The delivery surface (/v1/platform/apps, /v1/platform/cd) — declarations in

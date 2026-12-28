@@ -208,7 +208,7 @@ type k8sClient struct {
 }
 
 // newK8sClient builds the dynamic client from the in-cluster service account,
-// falling back to KUBECONFIG for local/dev — identical to newFleetDynamic.
+// falling back to KUBECONFIG for local/dev (shared with fleetState).
 func newK8sClient(imagePrefix, buildNS string) *k8sClient {
 	c := &k8sClient{imagePrefix: imagePrefix, buildNS: buildNS, limits: newResourceLimits(), kmsSync: newKMSSyncConfig(), self: selfPod(), sandbox: newSandboxBuilder()}
 	cfg, err := rest.InClusterConfig()

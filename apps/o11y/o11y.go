@@ -417,7 +417,7 @@ func registerRuntimeDirect(h http.Handler) {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		out := append([]byte(nil), rec.buf.Bytes()...)
+		out := rec.buf.Bytes()
 		rec.hdr.Set("X-Hanzo-Transport", "zap+direct")
 		return &http.Response{
 			StatusCode:    status,

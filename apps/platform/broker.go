@@ -55,14 +55,29 @@ func runnerPaired(ctx context.Context, s *cloud.Service[state], org, owner strin
 	return fmt.Errorf("%w: the forge pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
 }
 
+// maxRefusals bounds the deduplicated refusal log cache against arbitrary pairs.
+const maxRefusals = 512
+
 // refusals is the pairs a refusal was already logged for. A refused job is sent again by every delivery
 // that names its namespace, and the first line says all there is to say.
-var refusals sync.Map
+var refusals = struct {
+	sync.Mutex
+	seen map[string]struct{}
+}{seen: map[string]struct{}{}}
 
 // firstRefusal reports whether this is the first refusal of the pair since the process started.
 func firstRefusal(org, owner string) bool {
-	_, seen := refusals.LoadOrStore(org+":"+owner, struct{}{})
-	return !seen
+	key := org + ":" + owner
+	refusals.Lock()
+	defer refusals.Unlock()
+	if _, ok := refusals.seen[key]; ok {
+		return false
+	}
+	if len(refusals.seen) >= maxRefusals {
+		clear(refusals.seen)
+	}
+	refusals.seen[key] = struct{}{}
+	return true
 }
 
 // runnerCredentialRef is where the runner credential held for an org is sealed: the org's own path

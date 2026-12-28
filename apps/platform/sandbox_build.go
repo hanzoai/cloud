@@ -46,9 +46,11 @@ const (
 	sandboxMaxZTServices             = 16
 	sandboxMaxAllowHosts             = 32
 
-	sandboxCreateTimeout = 45 * time.Second
-	sandboxDeleteTimeout = 15 * time.Second
-	sandboxMaxLogBytes   = 256 * 1024
+	sandboxCreateTimeout       = 45 * time.Second
+	sandboxDeleteTimeout       = 15 * time.Second
+	sandboxMaxLogBytes         = 256 * 1024
+	sandboxMaxCompletedRecords = 64
+	sandboxCompletedTTL        = 30 * time.Minute
 )
 
 // sandboxCreateRequest matches hanzod CreateSandboxReq (serde deny_unknown_fields).
@@ -118,16 +120,17 @@ type sandboxBuildRequest struct {
 }
 
 type sandboxBuildRecord struct {
-	sandboxID string
-	buildID   string
-	org       string
-	startedAt time.Time
-	done      bool
-	succeeded bool
-	reason    string
-	logs      string
-	digest    string
-	finished  chan struct{}
+	sandboxID   string
+	buildID     string
+	org         string
+	startedAt   time.Time
+	completedAt time.Time
+	done        bool
+	succeeded   bool
+	reason      string
+	logs        string
+	digest      string
+	finished    chan struct{}
 }
 
 // sandboxBuilder dispatches customer builds to hanzod /v1/sandbox L1 KVM microVMs
@@ -374,6 +377,7 @@ func (sb *sandboxBuilder) Launch(ctx context.Context, req sandboxBuildRequest) (
 		finished:  make(chan struct{}),
 	}
 	sb.mu.Lock()
+	sb.pruneLocked(rec.startedAt)
 	sb.byJob[createReq.ID] = rec
 	sb.byBuild[req.BuildID] = rec
 	sb.mu.Unlock()
@@ -456,16 +460,56 @@ func (sb *sandboxBuilder) finish(rec *sandboxBuildRecord, succeeded bool, reason
 	if succeeded && logs != "" {
 		digest = parseBuildDigest(logs)
 	}
+	now := time.Now()
 	sb.mu.Lock()
 	rec.done = true
+	rec.completedAt = now
 	rec.succeeded = succeeded
 	rec.reason = reason
 	rec.logs = logs
 	rec.digest = digest
+	sb.pruneLocked(now)
 	wake := sb.wake
 	sb.mu.Unlock()
 	if wake != nil {
 		wake(rec)
+	}
+}
+
+// pruneLocked drops expired completed records and caps completed history so
+// finished builds (up to 256 KiB of logs each) never accumulate unbounded.
+// Caller holds sb.mu. Active (!done) records are never evicted.
+func (sb *sandboxBuilder) pruneLocked(now time.Time) {
+	completed := 0
+	for id, rec := range sb.byJob {
+		if !rec.done {
+			continue
+		}
+		if now.Sub(rec.completedAt) >= sandboxCompletedTTL {
+			delete(sb.byJob, id)
+			delete(sb.byBuild, rec.buildID)
+			continue
+		}
+		completed++
+	}
+	for completed > sandboxMaxCompletedRecords {
+		var oldestID string
+		var oldest *sandboxBuildRecord
+		for id, rec := range sb.byJob {
+			if !rec.done {
+				continue
+			}
+			if oldest == nil || rec.completedAt.Before(oldest.completedAt) {
+				oldestID = id
+				oldest = rec
+			}
+		}
+		if oldest == nil {
+			break
+		}
+		delete(sb.byJob, oldestID)
+		delete(sb.byBuild, oldest.buildID)
+		completed--
 	}
 }
 

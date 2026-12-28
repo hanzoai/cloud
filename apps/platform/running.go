@@ -172,7 +172,10 @@ func containerReady(p *unstructured.Unstructured, name string) (bool, string) {
 
 // latestTTL is how long a registry's answer is reused. A release is a
 // human-paced event and a board polls.
-const latestTTL = 10 * time.Minute
+const (
+	latestTTL        = 10 * time.Minute
+	latestMaxEntries = 256
+)
 
 // latestPages bounds how far a tag listing is followed. ghcr pages at the n it is
 // asked for, and a repository with more tags than this has its newest ones in
@@ -195,10 +198,14 @@ type latestEntry struct {
 // the anonymous pull token cannot list, or a repository with no semver tag. An
 // unknown is "", never a guess.
 func newestTag(ctx context.Context, repository string) string {
+	now := time.Now()
 	latestCache.Lock()
-	if e, ok := latestCache.tags[repository]; ok && time.Since(e.at) < latestTTL {
-		latestCache.Unlock()
-		return e.tag
+	if e, ok := latestCache.tags[repository]; ok {
+		if now.Sub(e.at) < latestTTL {
+			latestCache.Unlock()
+			return e.tag
+		}
+		delete(latestCache.tags, repository)
 	}
 	latestCache.Unlock()
 
@@ -208,8 +215,19 @@ func newestTag(ctx context.Context, repository string) string {
 		// answered and not remembered.
 		return tag
 	}
+	now = time.Now()
 	latestCache.Lock()
-	latestCache.tags[repository] = latestEntry{tag: tag, at: time.Now()}
+	if len(latestCache.tags) >= latestMaxEntries {
+		for k, e := range latestCache.tags {
+			if now.Sub(e.at) >= latestTTL {
+				delete(latestCache.tags, k)
+			}
+		}
+		if len(latestCache.tags) >= latestMaxEntries {
+			clear(latestCache.tags)
+		}
+	}
+	latestCache.tags[repository] = latestEntry{tag: tag, at: now}
 	latestCache.Unlock()
 	return tag
 }

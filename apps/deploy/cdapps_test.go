@@ -177,3 +177,45 @@ func TestApplicationsAndGitOpsExposeOrgAuthorizedCDAppsWithStrictTenantIsolation
 		t.Fatalf("acme GET /v1/cd leaked applications = %v, want 0", apps)
 	}
 }
+
+// TestApplicationsOverlaysEmbeddedGitOpsState pins that /v1/cd/applications
+// overlays live sync, revision, health, and reconciledAt from the embedded
+// controller's ec.records just like /v1/cd does, instead of returning blank
+// status fields when the Application CR has no external controller status yet.
+func TestApplicationsOverlaysEmbeddedGitOpsState(t *testing.T) {
+	s := fakeServiceWithEngine(
+		cdApp("iam", "https://git.hanzo.ai/hanzoai/universe", "", "", "", nil),
+	)
+	started := time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC)
+	finished := started.Add(12 * time.Second)
+	s.State.engine.recordRun(
+		SourceSpec{Name: "iam", Repo: "https://git.hanzo.ai/hanzoai/universe", Ref: "main", Path: "infra/k8s/iam", Namespace: "hanzo"},
+		&reconcileReport{Revision: "rev-embed-1", Declared: 7, Synced: 7},
+		nil,
+		true,
+		started,
+		finished,
+	)
+
+	status, body := listApplicationsAs(t, s, map[string]string{"X-User-IsAdmin": "true"})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d; want 200", status)
+	}
+	items, _ := body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("got %d items, want 1", len(items))
+	}
+	first, _ := items[0].(map[string]any)
+	st, _ := first["status"].(map[string]any)
+	sync, _ := st["sync"].(map[string]any)
+	health, _ := st["health"].(map[string]any)
+	if sync["status"] != "Synced" || sync["revision"] != "rev-embed-1" {
+		t.Fatalf("sync = %v, want Synced/rev-embed-1", sync)
+	}
+	if health["status"] != "Healthy" {
+		t.Fatalf("health = %v, want Healthy", health)
+	}
+	if st["reconciledAt"] != finished.Format(time.RFC3339) {
+		t.Fatalf("reconciledAt = %v, want %s", st["reconciledAt"], finished.Format(time.RFC3339))
+	}
+}

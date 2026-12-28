@@ -70,8 +70,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 )
 
 // k8s.Apps is the operator App CR — the one workload kind the fleet runs on. The
@@ -190,8 +188,6 @@ var appNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // to a floating tag is possible, but the drift board then flags it loudly).
 var imageRepoRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*[a-z0-9]$`)
 
-const fleetUserAgent = "hanzo-cloud-platform-fleet"
-
 // fleetState is the fleet board's own data; shared deps live in the embedded cloud.Base.
 type fleetState struct {
 	dyn     dynamic.Interface // nil when no kubeconfig resolved (fail-closed)
@@ -216,15 +212,13 @@ type nsCache struct {
 	at    time.Time
 }
 
-// buildFleet resolves the in-process k8s dynamic client (fail-closed: when no
-// kubeconfig resolves the board still mounts and every endpoint 503s honestly).
-func buildFleet(b cloud.Base) fleetState {
-	st := fleetState{scan: &nsCache{}}
-	if dyn, err := newFleetDynamic(); err != nil {
-		st.initErr = err.Error()
-		b.Log.Warn("kubernetes client unavailable; /v1/platform/fleet will fail closed", "err", err)
-	} else {
-		st.dyn = dyn
+// buildFleet reuses platform's in-process k8s dynamic client so the process
+// keeps a single kubeconfig parse and HTTP/2 transport pool. Fail-closed: when
+// dyn is nil the board still mounts and every endpoint 503s with initErr.
+func buildFleet(b cloud.Base, dyn dynamic.Interface, initErr string) fleetState {
+	st := fleetState{dyn: dyn, initErr: initErr, scan: &nsCache{}}
+	if st.dyn == nil {
+		b.Log.Warn("kubernetes client unavailable; /v1/platform/fleet will fail closed", "err", st.initErr)
 	}
 	b.Log.Info("fleet board mounted",
 		"prefix", "/v1/platform/fleet", "k8s", st.dyn != nil, "brand", b.Brand, "env", b.Env)
@@ -844,20 +838,6 @@ func fleetK8sErr(s *cloud.Service[fleetState], op string, err error) error {
 // newDynamic builds the dynamic client from the in-cluster service account,
 // falling back to KUBECONFIG / ~/.kube/config for local/dev — identical to
 // clients/ml.newDynamic.
-func newFleetDynamic() (dynamic.Interface, error) {
-	cfg, err := rest.InClusterConfig()
-	if err != nil {
-		cc := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-			clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{})
-		cfg, err = cc.ClientConfig()
-		if err != nil {
-			return nil, fmt.Errorf("no in-cluster config and no kubeconfig: %w", err)
-		}
-	}
-	cfg.UserAgent = fleetUserAgent
-	return dynamic.NewForConfig(cfg)
-}
-
 // ── pure mapping helpers (unit-tested without a cluster) ─────────────────────
 
 // scanOrder returns the platform namespaces in a stable env order (main first),

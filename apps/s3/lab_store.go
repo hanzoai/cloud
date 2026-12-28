@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	labMaxOpenStores = 256
-	labIdleStoreTTL  = 5 * time.Minute
+	labMaxOpenStores = 32
+	labIdleStoreTTL  = 2 * time.Minute
 	labStoreOpenWait = time.Minute
 )
 

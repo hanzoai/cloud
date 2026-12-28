@@ -133,7 +133,7 @@ func trainForge(t *testing.T) *atomic.Int64 {
 // trainService is hanzo-cloud running and pinned to v8.5.1129.
 func trainService(t *testing.T) *atomic.Int64 {
 	t.Helper()
-	stubLabels(t, map[string]label{"ghcr.io/hanzo-inc/cloud@" + digest: {Commit: sha1129, Repo: "https://github.com/hanzoai/cloud"}})
+	stubLabels(t, map[string]label{"ghcr.io/hanzo-inc/cloud@" + digest: {Commit: sha1129, Repo: "https://git.hanzo.ai/hanzo-inc/cloud"}})
 	stubPins(t, map[string]layer{
 		"r9:" + file("hanzo-cloud"):    {Repository: "ghcr.io/hanzo-inc/cloud", Tag: "v8.5.1129", Digest: digest},
 		"r9:" + overlay("hanzo-cloud"): {Absent: true},

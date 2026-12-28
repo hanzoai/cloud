@@ -1101,12 +1101,16 @@ type inventoryCache struct {
 
 var inventory = &inventoryCache{}
 
-// fresh answers the cached inventory while it is younger than inventoryTTL.
+// fresh answers the cached inventory while it is younger than inventoryTTL,
+// releasing expired snapshots so idle processes do not pin stale inventory.
 func (c *inventoryCache) fresh() (inventoryRead, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.inv != nil && time.Since(c.at) < inventoryTTL {
-		return *c.inv, true
+	if c.inv != nil {
+		if time.Since(c.at) < inventoryTTL {
+			return *c.inv, true
+		}
+		c.inv, c.at = nil, time.Time{}
 	}
 	return inventoryRead{}, false
 }

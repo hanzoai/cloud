@@ -53,17 +53,32 @@ func (o ops) cdApplications(ctx context.Context, sc scope) ([]argoApp, error) {
 	list, err := o.s.State.dyn.Resource(k8s.CDApplications).Namespace("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
-			return nil, nil
+			embedded := embeddedGitOpsApps(o.s.State.engine, sc)
+			if len(embedded) == 0 {
+				return nil, nil
+			}
+			out := make([]argoApp, 0, len(embedded))
+			for _, g := range embedded {
+				out = append(out, projectCDApp(g, nil))
+			}
+			return out, nil
 		}
 		return nil, err
 	}
-	out := make([]argoApp, 0, len(list.Items))
+	apps := make([]GitOpsApp, 0, len(list.Items))
+	rawByKey := make(map[string]*unstructured.Unstructured, len(list.Items))
 	for i := range list.Items {
 		g := observeGitOpsApp(&list.Items[i])
 		if !sc.allowsCD(g, &list.Items[i]) {
 			continue
 		}
-		out = append(out, projectCDApp(g, &list.Items[i]))
+		apps = append(apps, g)
+		rawByKey[g.Namespace+"/"+g.Name] = &list.Items[i]
+	}
+	apps = mergeEmbeddedGitOps(apps, o.s.State.engine, sc)
+	out := make([]argoApp, 0, len(apps))
+	for _, g := range apps {
+		out = append(out, projectCDApp(g, rawByKey[g.Namespace+"/"+g.Name]))
 	}
 	return out, nil
 }
@@ -101,16 +116,19 @@ func (o ops) cdObject(ctx context.Context, sc scope, name string) (*unstructured
 // list and /v1/cd can never disagree about an application's sync state,
 // health, or the revision it has applied.
 func projectCDApp(g GitOpsApp, raw *unstructured.Unstructured) argoApp {
+	meta := argoMeta{
+		Name:      g.Name,
+		Namespace: g.Namespace,
+	}
+	if raw != nil {
+		meta.UID = string(raw.GetUID())
+		meta.CreationTimestamp = raw.GetCreationTimestamp().Format("2006-01-02T15:04:05Z07:00")
+		meta.Labels = raw.GetLabels()
+	}
 	return argoApp{
 		APIVersion: "argoproj.io/v1alpha1",
 		Kind:       "Application",
-		Metadata: argoMeta{
-			Name:              g.Name,
-			Namespace:         g.Namespace,
-			UID:               string(raw.GetUID()),
-			CreationTimestamp: raw.GetCreationTimestamp().Format("2006-01-02T15:04:05Z07:00"),
-			Labels:            raw.GetLabels(),
-		},
+		Metadata:   meta,
 		Spec: argoSpec{
 			Source: argoSource{
 				RepoURL:        g.RepoURL,
