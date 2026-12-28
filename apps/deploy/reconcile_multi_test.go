@@ -21,6 +21,7 @@ import (
 	"zap-proto.io/zip"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -499,5 +500,56 @@ func TestLeaderElectedEventDrivenReconcilerAndShutdown(t *testing.T) {
 	defer mu.Unlock()
 	if len(got) != 1 || got[0] != "universe-iam" {
 		t.Fatalf("auto-reconciled = %v, want only automated [universe-iam]", got)
+	}
+}
+
+// TestPersistApplicationStatus_RoundTripsAcrossReplicas proves that the leader's
+// reconcile outcome is persisted onto the apps.hanzo.ai/v1alpha1 Application CR
+// so kubectl and every follower cloud replica observe identical sync, health,
+// operationState, and newest-first deploy history.
+func TestPersistApplicationStatus_RoundTripsAcrossReplicas(t *testing.T) {
+	s := fakeServiceWithEngine(
+		cdAppCR("ingress-routes", "hanzo-cd", "hanzo-platform",
+			"https://factory.hanzo.ai/hanzo-inc/universe.git", "main", "deploy/k3s-cloud",
+			inClusterServer, "hanzo", true, false, true, nil),
+	)
+	sp := SourceSpec{
+		Name:        "ingress-routes",
+		CRNamespace: "hanzo-cd",
+		Project:     "hanzo-platform",
+		Repo:        "https://factory.hanzo.ai/hanzo-inc/universe.git",
+		Ref:         "main",
+		Path:        "deploy/k3s-cloud",
+		Namespace:   "hanzo",
+		Automated:   true,
+		SelfHeal:    true,
+	}
+	t0 := time.Date(2026, 12, 28, 6, 30, 0, 0, time.UTC)
+	st1 := s.State.engine.recordRun(sp, &reconcileReport{
+		Declared: 4, Synced: 4, Revision: "rev-111",
+	}, nil, true, t0, t0.Add(2*time.Second))
+	if err := persistApplicationStatusWith(context.Background(), s.State.dyn, st1); err != nil {
+		t.Fatalf("persist rev-111: %v", err)
+	}
+	st2 := s.State.engine.recordRun(sp, &reconcileReport{
+		Declared: 4, Synced: 4, Revision: "rev-222",
+	}, nil, false, t0.Add(time.Minute), t0.Add(time.Minute+3*time.Second))
+	if err := persistApplicationStatusWith(context.Background(), s.State.dyn, st2); err != nil {
+		t.Fatalf("persist rev-222: %v", err)
+	}
+
+	cr, err := s.State.dyn.Resource(k8s.CDApplications).Namespace("hanzo-cd").Get(context.Background(), "ingress-routes", metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get Application CR: %v", err)
+	}
+	obs := observeGitOpsApp(cr)
+	if obs.Sync != "Synced" || obs.Health != "Healthy" || obs.Revision != "rev-222" {
+		t.Fatalf("observed = %+v, want Synced/Healthy/rev-222", obs)
+	}
+	if obs.Operation == nil || obs.Operation.Phase != "Succeeded" || obs.Operation.Revision != "rev-222" {
+		t.Fatalf("operation = %+v, want Succeeded rev-222", obs.Operation)
+	}
+	if len(obs.History) != 2 || obs.History[0].Revision != "rev-222" || obs.History[1].Revision != "rev-111" {
+		t.Fatalf("history = %+v, want newest-first [rev-222, rev-111]", obs.History)
 	}
 }

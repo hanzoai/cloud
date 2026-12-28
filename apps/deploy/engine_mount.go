@@ -21,9 +21,13 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"zap-proto.io/zip"
@@ -211,8 +215,9 @@ type sourceSyncFunc func(ctx context.Context, spec SourceSpec, fuse PruneFuse) (
 // engineController owns the embedded reconciler's trigger queue, background
 // leader loop, and recorded per-source status.
 type engineController struct {
-	trigger *reconcileTrigger
-	runSync sourceSyncFunc // nil uses syncSourceDefault; overridable in tests
+	trigger     *reconcileTrigger
+	runSync     sourceSyncFunc // nil uses syncSourceDefault; overridable in tests
+	writeStatus func(ctx context.Context, st embeddedSourceState) error
 
 	mu      sync.RWMutex
 	records map[string]*embeddedSourceState
@@ -312,7 +317,7 @@ func (ec *engineController) sync(ctx context.Context, spec SourceSpec, fuse Prun
 	return syncSourceDefault(ctx, spec, fuse)
 }
 
-func (ec *engineController) recordRun(spec SourceSpec, report *reconcileReport, runErr error, automated bool, startedAt, finishedAt time.Time) {
+func (ec *engineController) recordRun(spec SourceSpec, report *reconcileReport, runErr error, automated bool, startedAt, finishedAt time.Time) embeddedSourceState {
 	ec.mu.Lock()
 	defer ec.mu.Unlock()
 	st := ec.records[spec.Name]
@@ -336,7 +341,7 @@ func (ec *engineController) recordRun(spec SourceSpec, report *reconcileReport, 
 			StartedAt:  started,
 			FinishedAt: finished,
 		}
-		return
+		return copyEmbeddedState(st)
 	}
 	st.revision = report.Revision
 	st.resources = report.Declared
@@ -369,6 +374,90 @@ func (ec *engineController) recordRun(spec SourceSpec, report *reconcileReport, 
 	if len(st.history) > gitOpsHistoryMax {
 		st.history = st.history[:gitOpsHistoryMax]
 	}
+	return copyEmbeddedState(st)
+}
+
+func copyEmbeddedState(st *embeddedSourceState) embeddedSourceState {
+	cp := *st
+	if st.operation != nil {
+		op := *st.operation
+		cp.operation = &op
+	}
+	if len(st.history) > 0 {
+		cp.history = append([]GitOpsDeploy(nil), st.history...)
+	}
+	return cp
+}
+
+func (ec *engineController) persistStatus(ctx context.Context, st embeddedSourceState) error {
+	if st.spec.CRNamespace == "" || st.spec.Name == "" {
+		return nil
+	}
+	if ec.writeStatus != nil {
+		return ec.writeStatus(ctx, st)
+	}
+	if ec.runSync != nil {
+		// Tests that inject runSync without writeStatus do not dial a real apiserver.
+		return nil
+	}
+	cfg, err := engineRestConfig()
+	if err != nil {
+		return err
+	}
+	dyn, err := dynamic.NewForConfig(cfg)
+	if err != nil {
+		return err
+	}
+	return persistApplicationStatusWith(ctx, dyn, st)
+}
+
+func persistApplicationStatusWith(ctx context.Context, dyn dynamic.Interface, st embeddedSourceState) error {
+	if dyn == nil || st.spec.CRNamespace == "" || st.spec.Name == "" {
+		return nil
+	}
+	// History is stored oldest-first on the Application CR (matching gitOpsHistory).
+	history := make([]map[string]any, 0, len(st.history))
+	for i := len(st.history) - 1; i >= 0; i-- {
+		h := st.history[i]
+		history = append(history, map[string]any{
+			"id":              h.ID,
+			"revision":        h.Revision,
+			"deployStartedAt": h.StartedAt,
+			"deployedAt":      h.DeployedAt,
+			"initiatedBy":     map[string]any{"automated": h.Automated},
+		})
+	}
+	statusObj := map[string]any{
+		"sync": map[string]any{
+			"status":   st.sync,
+			"revision": st.revision,
+		},
+		"health": map[string]any{
+			"status": st.health,
+		},
+		"reconciledAt": st.reconciledAt,
+		"history":      history,
+	}
+	if st.operation != nil {
+		op := map[string]any{
+			"phase":      st.operation.Phase,
+			"message":    st.operation.Message,
+			"startedAt":  st.operation.StartedAt,
+			"finishedAt": st.operation.FinishedAt,
+		}
+		if st.operation.Revision != "" {
+			op["syncResult"] = map[string]any{"revision": st.operation.Revision}
+		}
+		statusObj["operationState"] = op
+	}
+	patch, err := json.Marshal(map[string]any{"status": statusObj})
+	if err != nil {
+		return err
+	}
+	_, err = dyn.Resource(k8s.CDApplications).Namespace(st.spec.CRNamespace).Patch(
+		ctx, st.spec.Name, k8stypes.MergePatchType, patch, metav1.PatchOptions{},
+	)
+	return err
 }
 
 func (ec *engineController) snapshot() []embeddedSourceState {
@@ -518,6 +607,9 @@ func (ec *engineController) runScheduledPass(ctx context.Context, s *cloud.Servi
 	}
 	targets := matchTriggeredSources(all, repos, names)
 	if len(targets) == 0 {
+		if len(all) > 0 && len(repos) == 0 && len(names) == 0 {
+			s.Log.Warn("deploy engine: discovered Application CRs have automated sync disabled", "discovered", len(all))
+		}
 		return
 	}
 	fuse := pruneFuse()
@@ -527,7 +619,10 @@ func (ec *engineController) runScheduledPass(ctx context.Context, s *cloud.Servi
 		}
 		started := time.Now()
 		report, err := ec.sync(ctx, sp, fuse)
-		ec.recordRun(sp, report, err, true, started, time.Now())
+		st := ec.recordRun(sp, report, err, true, started, time.Now())
+		if pErr := ec.persistStatus(ctx, st); pErr != nil {
+			s.Log.Warn("deploy engine: persist Application status failed", "source", sp.Name, "err", pErr)
+		}
 		if err != nil {
 			s.Log.Warn("deploy engine auto-reconcile failed", "source", sp.Name, "repo", sp.Repo, "err", err)
 			continue
@@ -620,7 +715,10 @@ func (o ops) reconcile(ctx context.Context, in *reconcileRequest) (*reconcileRep
 		sp := targets[0]
 		started := time.Now()
 		report, err := ec.sync(ctx, sp, fuse)
-		ec.recordRun(sp, report, err, false, started, time.Now())
+		st := ec.recordRun(sp, report, err, false, started, time.Now())
+		if pErr := ec.persistStatus(ctx, st); pErr != nil {
+			o.s.Log.Warn("deploy engine: persist Application status failed", "source", sp.Name, "err", pErr)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -638,7 +736,10 @@ func (o ops) reconcile(ctx context.Context, in *reconcileRequest) (*reconcileRep
 	for _, sp := range targets {
 		started := time.Now()
 		report, err := ec.sync(ctx, sp, fuse)
-		ec.recordRun(sp, report, err, false, started, time.Now())
+		st := ec.recordRun(sp, report, err, false, started, time.Now())
+		if pErr := ec.persistStatus(ctx, st); pErr != nil {
+			o.s.Log.Warn("deploy engine: persist Application status failed", "source", sp.Name, "err", pErr)
+		}
 		if err != nil {
 			agg.Failed++
 			agg.Results = append(agg.Results, appliedResource{
