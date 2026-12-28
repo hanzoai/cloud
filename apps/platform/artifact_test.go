@@ -876,3 +876,54 @@ func TestPrepareResolvesModulesAsTheImageBuildDoes(t *testing.T) {
 		}
 	}
 }
+
+func TestArtifactPutBaseNormalizesZAPAndSchemes(t *testing.T) {
+	cases := []struct {
+		name     string
+		adminEP  string
+		s3EP     string
+		secure   string
+		wantBase string
+	}{
+		{
+			name:     "default unset",
+			wantBase: "http://s3-http.zt:9005/plugins/hanzoai/cloud/v1",
+		},
+		{
+			name:     "bare s3-ha http port",
+			adminEP:  "s3-ha.hanzo.svc.cluster.local:9005",
+			wantBase: "http://s3-ha.hanzo.svc.cluster.local:9005/plugins/hanzoai/cloud/v1",
+		},
+		{
+			name:     "zap+pq endpoint rewrites to curl-compatible http :9005 without double scheme",
+			adminEP:  "zap+pq://s3-ha.hanzo.svc.cluster.local:18901",
+			wantBase: "http://s3-ha.hanzo.svc.cluster.local:9005/plugins/hanzoai/cloud/v1",
+		},
+		{
+			name:     "zt://s3 maps to s3-http.zt:9005",
+			adminEP:  "zt://s3",
+			wantBase: "http://s3-http.zt:9005/plugins/hanzoai/cloud/v1",
+		},
+		{
+			name:     "https endpoint preserves https scheme",
+			adminEP:  "https://s3.example.com:443",
+			wantBase: "https://s3.example.com:443/plugins/hanzoai/cloud/v1",
+		},
+		{
+			name:     "S3_ENDPOINT fallback honored when S3_ADMIN_ENDPOINT unset",
+			s3EP:     "zap+pq://s3-ha.hanzo.svc.cluster.local:18901",
+			wantBase: "http://s3-ha.hanzo.svc.cluster.local:9005/plugins/hanzoai/cloud/v1",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("S3_ADMIN_ENDPOINT", tc.adminEP)
+			t.Setenv("S3_ENDPOINT", tc.s3EP)
+			t.Setenv("S3_SECURE", tc.secure)
+			got := artifactPutBase("plugins", "hanzoai/cloud", "v1")
+			if got != tc.wantBase {
+				t.Fatalf("artifactPutBase() = %q, want %q", got, tc.wantBase)
+			}
+		})
+	}
+}

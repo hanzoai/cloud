@@ -829,7 +829,7 @@ func TestZAPStore_FailClosedSecurityAndHTTPFallback(t *testing.T) {
 			{"", "zt://s3"},
 			{"s3.hanzo.svc:9000", "zap+pq://s3.hanzo.svc:18901"},
 			{"http://s3.hanzo.svc.cluster.local:9000", "zap+pq://s3.hanzo.svc.cluster.local:18901"},
-			{"s3-ha.hanzo.svc.cluster.local:9005", "zap+pq://s3.hanzo.svc.cluster.local:18901"},
+			{"s3-ha.hanzo.svc.cluster.local:9005", "zap+pq://s3-ha.hanzo.svc.cluster.local:18901"},
 			{"s3-archive.hanzo.svc:9000", "zap+pq://s3-archive.hanzo.svc:18911"},
 			{"127.0.0.1:18901", "zap+pq://127.0.0.1:18901"},
 		}

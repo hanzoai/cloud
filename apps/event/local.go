@@ -30,7 +30,7 @@ func localEventEnabled() bool {
 	if object.Production() {
 		return false
 	}
-	if env.Or("DATASTORE_ADDR", "") != "" || env.Or("CLOUD_PUBSUB_URL", "") != "" {
+	if env.First("DATASTORE_ZAP_ADDR", "DATASTORE_ZAP_URL", "DATASTORE_ADDR", "DATASTORE_URL") != "" || env.Or("CLOUD_PUBSUB_URL", "") != "" {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(env.Or(eventStoreEnv, ""))) {

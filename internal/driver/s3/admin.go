@@ -72,7 +72,7 @@ func publicHost() string {
 //	                       disables presigning)
 //	S3_PUBLIC_SECURE       TLS for the public host (default true)
 func New() Admin {
-	explicitAdminEP := strings.TrimSpace(env.Or("S3_ADMIN_ENDPOINT", ""))
+	explicitAdminEP := strings.TrimSpace(env.First("S3_ADMIN_ENDPOINT", "S3_ENDPOINT"))
 	ep := explicitAdminEP
 	if ep == "" {
 		ep = "s3-http.zt:9005"
@@ -81,10 +81,10 @@ func New() Admin {
 	if zapEP == "" {
 		if explicitAdminEP == "" && cloudzt.InClusterMode() {
 			zapEP = cloudzt.DefaultS3Endpoint
-		} else if hasZAPScheme(ep) {
-			zapEP = strings.TrimSpace(ep)
 		} else if derived, ok := internalHanzoZAPEndpoint(ep); ok {
 			zapEP = derived
+		} else if hasZAPScheme(ep) {
+			zapEP = strings.TrimSpace(ep)
 		}
 	}
 	return Admin{
@@ -174,15 +174,12 @@ func internalHanzoZAPEndpoint(raw string) (string, bool) {
 			return "zt://s3", true
 		case "s3-archive.zt":
 			return "zt://s3-archive", true
-		case "s3.hanzo.svc", "s3.hanzo.svc.cluster.local":
+		case "s3.hanzo.svc", "s3.hanzo.svc.cluster.local",
+			"s3-ha.hanzo.svc", "s3-ha.hanzo.svc.cluster.local":
 			if port == "" || port == "9000" || port == "9005" {
 				port = "18901"
 			}
 			return zapSchemePQ + net.JoinHostPort(base, port), true
-		case "s3-ha.hanzo.svc", "s3-ha.hanzo.svc.cluster.local":
-			// svc/s3-ha proxies HTTP :9005 -> :9000 only; Pure-PQ ZAP :18901 lives on svc/s3.
-			target := "s3." + strings.TrimPrefix(base, "s3-ha.")
-			return zapSchemePQ + net.JoinHostPort(target, "18901"), true
 		case "s3-archive.hanzo.svc", "s3-archive.hanzo.svc.cluster.local":
 			if port == "" || port == "9000" || port == "9005" {
 				port = "18911"

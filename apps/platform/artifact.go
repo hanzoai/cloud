@@ -38,6 +38,8 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"net"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -433,7 +435,48 @@ func artifactPutBase(bucket, repo, tag string) string {
 	if strings.EqualFold(env.Or("S3_SECURE", "false"), "true") {
 		scheme = "https"
 	}
-	return scheme + "://" + env.Or("S3_ADMIN_ENDPOINT", "s3-http.zt:9005") + "/" + bucket + "/" + repo + "/" + tag
+	raw := strings.TrimSpace(env.First("S3_ADMIN_ENDPOINT", "S3_ENDPOINT"))
+	if raw == "" {
+		raw = "s3-http.zt:9005"
+	}
+	hostPort := normalizeArtifactS3Host(raw, &scheme)
+	return scheme + "://" + hostPort + "/" + bucket + "/" + repo + "/" + tag
+}
+
+// normalizeArtifactS3Host converts any S3_ADMIN_ENDPOINT / S3_ENDPOINT shape
+// (bare host:port, http(s)://, zap+pq://...:18901, zt://s3) into the HTTP(S)
+// host:port the build-job curl publisher can PUT against without ever producing
+// a malformed double-scheme URL like http://zap+pq://...
+func normalizeArtifactS3Host(raw string, scheme *string) string {
+	s := strings.TrimRight(strings.TrimSpace(raw), "/")
+	lower := strings.ToLower(s)
+	switch {
+	case strings.HasPrefix(lower, "https://"):
+		*scheme = "https"
+		s = s[len("https://"):]
+	case strings.HasPrefix(lower, "http://"):
+		*scheme = "http"
+		s = s[len("http://"):]
+	case strings.Contains(s, "://"):
+		if u, err := url.Parse(s); err == nil && u.Hostname() != "" {
+			h := strings.ToLower(u.Hostname())
+			p := u.Port()
+			switch {
+			case h == "s3" || h == "s3.zt" || h == "s3-http" || h == "s3-ha":
+				return "s3-http.zt:9005"
+			case h == "s3-archive" || h == "s3-archive.zt":
+				return "s3-archive.zt:9005"
+			case p == "" || p == "18901" || p == "18911":
+				return net.JoinHostPort(u.Hostname(), "9005")
+			default:
+				return net.JoinHostPort(u.Hostname(), p)
+			}
+		}
+	}
+	if host, port, err := net.SplitHostPort(s); err == nil && (port == "18901" || port == "18911") {
+		return net.JoinHostPort(host, "9005")
+	}
+	return s
 }
 
 // repoSlug reduces a validated clone URL to the <owner>/<repo> the publish path

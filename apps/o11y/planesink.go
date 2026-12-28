@@ -299,9 +299,9 @@ var embeddedPlaneSink *planeSink
 func mountPlaneIngest(deps cloud.Deps) error {
 	log := luxlog.Default().New("subsystem", "o11y-plane-ingest")
 
-	dsn := embeddedDSN()
+	dsn := planeSinkDSN()
 	if dsn == "" {
-		log.Warn("plane ingest not started: no datastore DSN (needs O11Y_DATASTORE_DSN)")
+		log.Warn("plane ingest not started: no datastore DSN (needs O11Y_DATASTORE_ZAP_DSN or O11Y_DATASTORE_DSN)")
 		return nil
 	}
 	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)

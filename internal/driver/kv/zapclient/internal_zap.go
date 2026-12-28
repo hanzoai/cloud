@@ -16,14 +16,17 @@ import (
 
 const envKVZAPURL = "KV_ZAP_URL"
 
-// InternalZAPEndpoint promotes internal Hanzo KV addresses (both *.zt fabric
-// targets like kv.zt / zt://kv / kv+zt://kv and in-cluster K8s services like
-// kv.hanzo.svc:6379 / kv.hanzo.svc.cluster.local:6379 / valkey.hanzo.svc, plus
-// explicit ZAP port :9653) to a Pure-PQ mTLS 1.3 ZAP URL (zap+pq://...:9653).
+// InternalZAPEndpoint promotes explicit Hanzo KV ZAP targets (zap*:// schemes,
+// explicit ZAP port :9653, and explicit kv-zap.* / zt://kv-zap service names)
+// to a Pure-PQ mTLS 1.3 ZAP URL (zap+pq://...:9653).
 //
-// Loopback / local dev addresses on non-ZAP ports (e.g. kv://127.0.0.1:6379,
-// redis://localhost:6379) and external BYO Redis/Valkey hosts return ("", false)
-// so local development and unit test fixtures continue using RESP cleanly.
+// Plain RESP endpoints on RESP ports (e.g. kv://kv-ha.hanzo.svc.cluster.local:6381,
+// kv://kv.hanzo.svc.cluster.local:6380, kv://127.0.0.1:6379) return ("", false)
+// because live sts/kv serves RESP on :6380 (proxied via kv-ha:6381) and does
+// not yet expose a Pure-PQ ZAP listener on :9653; silently rewriting :6380/:6381
+// to :9653 would break live KV connectivity. Plaintext RESP still fails closed
+// under HANZO_ZAP_REQUIRE_PQ=true via pq.EnforceTLS / cloudzt.RequirePQ.
+// Operators switching to KV ZAP set KV_ZAP_URL or a zap+pq:// / :9653 KV_URL.
 func InternalZAPEndpoint(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
@@ -69,9 +72,8 @@ func InternalZAPEndpoint(raw string) (string, bool) {
 
 func canonicalInternalKVHost(raw, host, port string) (string, bool) {
 	if svc, ok := cloudzt.ServiceName(raw); ok {
-		switch strings.ToLower(strings.TrimSpace(svc)) {
-		case "kv", "kv-zap", "kv-ha":
-			return "kv.zt", true
+		if strings.EqualFold(strings.TrimSpace(svc), "kv-zap") {
+			return "kv-zap.zt", true
 		}
 	}
 	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
@@ -79,14 +81,10 @@ func canonicalInternalKVHost(raw, host, port string) (string, bool) {
 		return "", false
 	}
 	switch h {
-	case "kv.zt", "kv-zap.zt", "kv-ha.zt":
-		return "kv.zt", true
-	case "kv.hanzo.svc",
-		"kv.hanzo.svc.cluster.local",
-		"kv-ha.hanzo.svc",
-		"kv-ha.hanzo.svc.cluster.local",
-		"valkey.hanzo.svc",
-		"valkey.hanzo.svc.cluster.local":
+	case "kv-zap.zt":
+		return "kv-zap.zt", true
+	case "kv-zap.hanzo.svc",
+		"kv-zap.hanzo.svc.cluster.local":
 		return h, true
 	}
 	if port == zapKVDefaultPort {

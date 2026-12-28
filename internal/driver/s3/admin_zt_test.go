@@ -94,7 +94,9 @@ func TestInternalZAPEndpointMapping(t *testing.T) {
 		{"zt://s3-archive", "zt://s3-archive", true},
 		{"s3.hanzo.svc:9000", "zap+pq://s3.hanzo.svc:18901", true},
 		{"s3.hanzo.svc:9005", "zap+pq://s3.hanzo.svc:18901", true},
-		{"s3-ha.hanzo.svc.cluster.local:9005", "zap+pq://s3.hanzo.svc.cluster.local:18901", true},
+		{"s3-ha.hanzo.svc:9005", "zap+pq://s3-ha.hanzo.svc:18901", true},
+		{"s3-ha.hanzo.svc.cluster.local:9005", "zap+pq://s3-ha.hanzo.svc.cluster.local:18901", true},
+		{"s3-ha.hanzo.svc.cluster.local:18901", "zap+pq://s3-ha.hanzo.svc.cluster.local:18901", true},
 		{"s3-archive.hanzo.svc:9000", "zap+pq://s3-archive.hanzo.svc:18911", true},
 		{"s3-archive.hanzo.svc:9005", "zap+pq://s3-archive.hanzo.svc:18911", true},
 		{"http://s3-archive.hanzo.svc:9005", "zap+pq://s3-archive.hanzo.svc:18911", true},
@@ -127,6 +129,25 @@ func TestInternalZAPEndpointMapping(t *testing.T) {
 	if ext.ZAPConfigured() {
 		t.Fatalf("external BYO S3 must not force ZAP, got %q", ext.ZAPEndpoint())
 	}
+
+	// S3_ENDPOINT is honored when S3_ADMIN_ENDPOINT is unset and promotes internal
+	// s3-ha to Pure-PQ ZAP (:18901).
+	t.Setenv("S3_ADMIN_ENDPOINT", "")
+	t.Setenv("S3_ENDPOINT", "s3-ha.hanzo.svc.cluster.local:9005")
+	fromS3EP := New()
+	if !fromS3EP.ZAPConfigured() || fromS3EP.ZAPEndpoint() != "zap+pq://s3-ha.hanzo.svc.cluster.local:18901" {
+		t.Fatalf("S3_ENDPOINT=s3-ha:9005 => ZAPConfigured=%v ZAPEndpoint=%q, want (true, zap+pq://s3-ha.hanzo.svc.cluster.local:18901)", fromS3EP.ZAPConfigured(), fromS3EP.ZAPEndpoint())
+	}
+
+	// Explicit S3_ZAP_ENDPOINT takes precedence over any legacy ClusterIP S3_ADMIN_ENDPOINT.
+	t.Setenv("S3_ADMIN_ENDPOINT", "10.43.40.207:9005")
+	t.Setenv("S3_ZAP_ENDPOINT", "zap+pq://s3-ha.hanzo.svc.cluster.local:18901")
+	fromZAP := New()
+	if !fromZAP.ZAPConfigured() || fromZAP.ZAPEndpoint() != "zap+pq://s3-ha.hanzo.svc.cluster.local:18901" {
+		t.Fatalf("S3_ZAP_ENDPOINT override => ZAPConfigured=%v ZAPEndpoint=%q, want (true, zap+pq://s3-ha.hanzo.svc.cluster.local:18901)", fromZAP.ZAPConfigured(), fromZAP.ZAPEndpoint())
+	}
+	t.Setenv("S3_ZAP_ENDPOINT", "")
+	t.Setenv("S3_ENDPOINT", "")
 
 	// NewForEndpoint maps internal archive endpoints directly to Pure-PQ ZAP
 	// (:18911 / zt://s3-archive) while preserving external BYO-S3 on HTTP(S).

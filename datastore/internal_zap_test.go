@@ -48,4 +48,18 @@ func TestOpenForConfigPromotesInternalToPurePQZAPAndFailsClosed(t *testing.T) {
 			t.Fatalf("Wait() = %v, want ormds.ErrUnavailable", err)
 		}
 	})
+
+	t.Run("Configured detects DATASTORE_ZAP_ADDR without DATASTORE_ADDR", func(t *testing.T) {
+		t.Setenv("DATASTORE_ADDR", "")
+		t.Setenv("DATASTORE_URL", "")
+		t.Setenv("DATASTORE_ZAP_ADDR", "")
+		t.Setenv("DATASTORE_ZAP_URL", "")
+		if Configured() {
+			t.Fatal("Configured() = true when all datastore env vars are empty")
+		}
+		t.Setenv("DATASTORE_ZAP_ADDR", "zap+pq://datastore.hanzo.svc.cluster.local:9996")
+		if !Configured() {
+			t.Fatal("Configured() = false when DATASTORE_ZAP_ADDR is set")
+		}
+	})
 }

@@ -76,6 +76,16 @@ func openForConfig(cfg ormds.Config) warehouseClient {
 	return ormds.Open(cfg)
 }
 
+// Configured reports whether any Hanzo Datastore endpoint env var
+// (DATASTORE_ZAP_ADDR, DATASTORE_ZAP_URL, DATASTORE_ADDR, or DATASTORE_URL) is set.
+func Configured() bool {
+	if dsdriver.ExplicitZAPAddr() != "" {
+		return true
+	}
+	return strings.TrimSpace(os.Getenv("DATASTORE_ADDR")) != "" ||
+		strings.TrimSpace(os.Getenv("DATASTORE_URL")) != ""
+}
+
 // Connect starts the connection now rather than at the first call that needs
 // it. It never blocks. A subsystem calls it at mount so its first request finds
 // a dial already under way instead of the one that request itself began.

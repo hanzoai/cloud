@@ -33,6 +33,16 @@ type datastoreSink struct {
 	zap  *dsdriver.ZAPClient
 }
 
+// planeSinkDSN resolves the datastore endpoint for plane ingest, honoring an
+// explicit O11Y_DATASTORE_ZAP_DSN ahead of O11Y_DATASTORE_DSN /
+// O11Y_TELEMETRYSTORE_DATASTORE_DSN.
+func planeSinkDSN() string {
+	if z := strings.TrimSpace(env.Or("O11Y_DATASTORE_ZAP_DSN", "")); z != "" {
+		return z
+	}
+	return embeddedDSN()
+}
+
 // newDatastoreSink opens (and pings) the Datastore connection from the DSN.
 // O11Y_DATASTORE_ZAP_DSN, zap*:// DSNs, and canonical internal Hanzo Datastore
 // endpoints (datastore.zt, datastore.hanzo.svc*, :9996) speak Pure-PQ mTLS 1.3

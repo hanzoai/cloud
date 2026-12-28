@@ -18,16 +18,18 @@ func TestInternalZAPEndpointAndResolve(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{"kv://kv.hanzo.svc:6379", "zap+pq://kv.hanzo.svc:9653", true},
-		{"kv://user:pass@kv.hanzo.svc.cluster.local:6379/2", "zap+pq://user:pass@kv.hanzo.svc.cluster.local:9653/2", true},
-		{"redis://:secret@valkey.hanzo.svc:6379/0", "zap+pq://:secret@valkey.hanzo.svc:9653/0", true},
-		{"kv://:secret@kv.zt:6381", "zap+pq://:secret@kv.zt:9653", true},
-		{"zt://:secret@kv", "zap+pq://:secret@kv.zt:9653", true},
-		{"kv+zt://:secret@kv", "zap+pq://:secret@kv.zt:9653", true},
-		{"kvs://:secret@kv.zt:6381", "zap+pq://:secret@kv.zt:9653", true},
+		// Explicit ZAP endpoints (scheme, :9653 port, or kv-zap service) select Pure-PQ ZAP.
+		{"kv://kv.hanzo.svc:9653", "zap+pq://kv.hanzo.svc:9653", true},
+		{"kv://user:pass@kv-ha.hanzo.svc.cluster.local:9653/2", "zap+pq://user:pass@kv-ha.hanzo.svc.cluster.local:9653/2", true},
+		{"kv://:secret@kv-zap.zt:6381", "zap+pq://:secret@kv-zap.zt:9653", true},
+		{"zt://:secret@kv-zap", "zap+pq://:secret@kv-zap.zt:9653", true},
+		{"kv://kv-zap.hanzo.svc.cluster.local:6380/0", "zap+pq://kv-zap.hanzo.svc.cluster.local:9653/0", true},
 		{"kv://127.0.0.1:9653/0", "zap+pq://127.0.0.1:9653/0", true},
 		{"zap+pq://127.0.0.1:19653/0", "zap+pq://127.0.0.1:19653/0", true},
-		// Loopback & external BYO stay RESP.
+		// Live RESP ports (:6380/:6381/:6379) stay on RESP (sts/kv has no :9653 ZAP listener yet).
+		{"kv://:secret@kv-ha.hanzo.svc.cluster.local:6381", "", false},
+		{"kv://kv.hanzo.svc.cluster.local:6380/0", "", false},
+		{"kv://:secret@kv.zt:6381", "", false},
 		{"kv://127.0.0.1:6379/0", "", false},
 		{"redis://localhost:6379", "", false},
 		{"rediss://external.redis.example:6379/0", "", false},
@@ -43,7 +45,7 @@ func TestInternalZAPEndpointAndResolve(t *testing.T) {
 
 	t.Run("KV_ZAP_URL override takes precedence", func(t *testing.T) {
 		t.Setenv(envKVZAPURL, "kv.zt:9653")
-		eff, ok := ResolveEndpoint("kv://127.0.0.1:6379/0")
+		eff, ok := ResolveEndpoint("kv://:secret@kv-ha.hanzo.svc.cluster.local:6381")
 		if !ok || eff != "zap+pq://kv.zt:9653" {
 			t.Fatalf("ResolveEndpoint with KV_ZAP_URL = (%q, %v), want (zap+pq://kv.zt:9653, true)", eff, ok)
 		}
@@ -57,7 +59,7 @@ func TestInternalZAPEndpointAndResolve(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for range 50 {
-					eff, ok := ResolveEndpoint("kv://kv.hanzo.svc.cluster.local:6379/0")
+					eff, ok := ResolveEndpoint("kv://kv.hanzo.svc.cluster.local:9653/0")
 					if !ok || eff != "zap+pq://kv.hanzo.svc.cluster.local:9653/0" {
 						t.Errorf("unexpected ResolveEndpoint = (%q, %v)", eff, ok)
 						return

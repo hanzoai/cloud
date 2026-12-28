@@ -213,7 +213,7 @@ type dsTelemetry struct {
 // Creds are the ONE shared namespace (KMS-injected, never hard-coded), resolved
 // by clients/datastore: DATASTORE_ADDR / DATASTORE_DB / DATASTORE_USER / DATASTORE_PASSWORD.
 func newDatastoreTelemetry(log luxlog.Logger) (Telemetry, error) {
-	if env.Or("DATASTORE_ADDR", "") == "" {
+	if !datastore.Configured() {
 		return nil, nil // no datastore configured — telemetry disabled.
 	}
 	return &dsTelemetry{db: env.Or("DATASTORE_DB", "hanzo"), log: log}, nil

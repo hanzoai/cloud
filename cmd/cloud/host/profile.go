@@ -74,7 +74,7 @@ func applyCoreEmbeddedDefaults(p profile.Profile, selected []manifest.App, liste
 	if env.Or(object.ConfigEnv, "") == "" {
 		setDefault(object.LocalEnv, "local")
 	}
-	if env.Or("DATASTORE_ADDR", "") == "" && env.Or("CLOUD_PUBSUB_URL", "") == "" {
+	if env.First("DATASTORE_ZAP_ADDR", "DATASTORE_ZAP_URL", "DATASTORE_ADDR", "DATASTORE_URL") == "" && env.Or("CLOUD_PUBSUB_URL", "") == "" {
 		setDefault("CLOUD_EVENT_STORE", "local")
 	}
 	if !hasSQL {

@@ -41,4 +41,11 @@ func TestDatastoreZAPDSNAutoPromotionAndRequirePQ(t *testing.T) {
 	if _, err := newDatastoreSink(context.Background(), "tcp://127.0.0.1:9000/event"); !errors.Is(err, cloudzt.ErrPQRequired) {
 		t.Fatalf("newDatastoreSink(plaintext) under RequirePQ: err=%v, want ErrPQRequired", err)
 	}
+
+	t.Setenv("O11Y_DATASTORE_DSN", "")
+	t.Setenv("O11Y_TELEMETRYSTORE_DATASTORE_DSN", "")
+	t.Setenv("O11Y_DATASTORE_ZAP_DSN", "zap+pq://datastore.hanzo.svc.cluster.local:9996/event")
+	if got := planeSinkDSN(); got != "zap+pq://datastore.hanzo.svc.cluster.local:9996/event" {
+		t.Fatalf("planeSinkDSN() = %q, want zap+pq://datastore.hanzo.svc.cluster.local:9996/event", got)
+	}
 }
