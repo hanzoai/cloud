@@ -24,6 +24,7 @@ import (
 	"hanzo.ai/base/core"
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/readiness"
@@ -65,8 +66,9 @@ var (
 // subsystem is the mounted state, retained package-globally so Shutdown can
 // release the platform app + every pooled per-org app.
 type subsystem struct {
-	pool    *pool
-	stopBus context.CancelFunc
+	pool     *pool
+	stopBus  context.CancelFunc
+	realtime *realtimeRouter
 
 	platformMu      sync.RWMutex
 	platform        *baseapp.Base
@@ -83,8 +85,17 @@ var mounted *subsystem
 // route, then — behind CLOUD_BASE_EMBED — the public waitlist lane and the
 // authenticated per-org hosting lane.
 func Use(app cloud.Router, deps cloud.Deps) error {
+	s, err := use(app, deps, cloud.NewBase(deps, "base").Coord, resolveRealtimeSelfURL())
+	if err != nil {
+		return err
+	}
+	mounted = s
+	return nil
+}
+
+func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*subsystem, error) {
 	if app == nil {
-		return errors.New("base: nil app")
+		return nil, errors.New("base: nil app")
 	}
 	log := luxlog.Default().New("subsystem", "base")
 
@@ -143,24 +154,24 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	if !embedEnabled() {
 		log.Info("base embed disabled; /v1/base + /v1/waitlist off (set CLOUD_BASE_EMBED=1 to enable)")
-		return nil
+		return &subsystem{}, nil
 	}
 	if cloud.DataDir() == "" {
-		return fmt.Errorf("base.Use:  empty DataDir")
+		return nil, fmt.Errorf("base.Use:  empty DataDir")
 	}
 
 	// More than one writer needs the rows where every pod reaches them: a per-pod
 	// file is a per-pod answer, and an org would write a record through one pod and
 	// not read it back through the next.
 	if deps.Peers && locus.DSN() == "" {
-		return fmt.Errorf("base.Use:  this deployment runs more than one writer and %s names no hanzo-sql: each pod would serve every org from its own file and they would never converge", locus.Env)
+		return nil, fmt.Errorf("base.Use:  this deployment runs more than one writer and %s names no hanzo-sql: each pod would serve every org from its own file and they would never converge", locus.Env)
 	}
 
 	// Pin Base's router prefix to /v1/base (its documented multi-app knob) unless
 	// the operator already set one. Read once, applied to EVERY app built below.
 	if strings.TrimRight(env.Or("BASE_API_PREFIX", ""), "/") == "" {
 		if err := os.Setenv("BASE_API_PREFIX", apiPrefix); err != nil {
-			return fmt.Errorf("base.Use:  set BASE_API_PREFIX: %w", err)
+			return nil, fmt.Errorf("base.Use:  set BASE_API_PREFIX: %w", err)
 		}
 	}
 
@@ -169,7 +180,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// it for every app built below unless the operator explicitly set the knob.
 	if _, set := os.LookupEnv("ZAP_DISABLED"); !set {
 		if err := os.Setenv("ZAP_DISABLED", "true"); err != nil {
-			return fmt.Errorf("base.Use:  set ZAP_DISABLED: %w", err)
+			return nil, fmt.Errorf("base.Use:  set ZAP_DISABLED: %w", err)
 		}
 	}
 
@@ -197,6 +208,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &subsystem{
 		pool:          p,
 		stopBus:       stopBus,
+		realtime:      newRealtimeRouter(co, p, selfURL),
 		platformReady: make(chan struct{}),
 		platformDone:  make(chan struct{}),
 	}
@@ -236,12 +248,15 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	waitlist.Raw(zip.MethodAll, "/*", s.serveWaitlist)
 
 	hosting.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
+		if handled, err := s.maybeProxyRealtime(c); handled {
+			return err
+		}
 		org, ok := principal.Org(c)
 		if !ok {
 			// A realtime stream is opened by EventSource, which sends no
 			// header, so it carries a grant instead of a credential. The grant
 			// was minted by the org's own Base, and names it.
-			if org, ok = streamOrg(c); !ok {
+			if org, ok = s.streamOrg(c); !ok {
 				if publicHostEnabled() {
 					if siteOrg := validSiteOrg(c.Header(principal.HeaderSiteOrg)); siteOrg != "" {
 						return p.serve(siteOrg, c)
@@ -253,13 +268,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return p.serve(org, c)
 	})
 
-	mounted = s
-
-	// Host-as-project-ref (HIP-0014, gated by CLOUD_BASE_PUBLIC_HOST, default OFF):
-	// let a published site host serve /v1/base, /v1/realtime and /_/ scoped to the
-	// org its SUBDOMAIN resolves to — so an anon page can reach its own Base, authz
-	// by Base's collection rules. The org comes from the resolved site, never the
-	// caller. Absent the flag, site hosts serve only static files (unchanged).
 	if publicHostEnabled() {
 		sites.SetBaseHostHandler(p.serve)
 		log.Info("base public-host routing enabled", "flag", publicHostEnv)
@@ -268,13 +276,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	log.Info("base app embedded",
 		"waitlist", "/v1/waitlist/*", "hosting", "/v1/base/*",
 		"prefix", env.Or("BASE_API_PREFIX", ""), "brand", cloud.Brand(), "env", cloud.Env())
-	return nil
+	return s, nil
 }
 
 // streamOrg answers the org a realtime stream request is for, read off the
 // grant in its query, when the request is the stream's own GET. A grant nobody
 // minted, or one already spent or expired, names no org.
-func streamOrg(c *zip.Ctx) (string, bool) {
+func (s *subsystem) streamOrg(c *zip.Ctx) (string, bool) {
 	if c.Method() != http.MethodGet || strings.TrimRight(c.Path(), "/") != apiPrefix+"/realtime" {
 		return "", false
 	}
@@ -282,7 +290,7 @@ func streamOrg(c *zip.Ctx) (string, bool) {
 	if token == "" {
 		return "", false
 	}
-	return apis.StreamGrantOrg(token)
+	return s.realtime.localGrant(token)
 }
 
 // publicHostEnv gates host-as-project-ref Base routing (default OFF).
@@ -456,13 +464,18 @@ func (s *subsystem) retryPlatform(ctx context.Context, dir string, log luxlog.Lo
 // Shutdown releases the platform app + every pooled per-org app. Idempotent.
 func Shutdown(context.Context) error {
 	s := mounted
+	mounted = nil
+	return s.shutdown()
+}
+
+func (s *subsystem) shutdown() error {
 	if s == nil {
 		return nil
 	}
-	mounted = nil
 	if s.stopBus != nil {
 		s.stopBus()
 	}
+	s.realtime.stop()
 	if s.platformDone != nil {
 		<-s.platformDone
 	}

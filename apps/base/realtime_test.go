@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/base/core"
 	"hanzo.ai/base/tools/security"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -248,6 +249,105 @@ func TestAnOrgsBaseRefusesAnotherOrgsToken(t *testing.T) {
 	code, body := call(t, http.MethodGet, base+"/v1/base/collections/users/records", "acme", zoo, nil)
 	if code != http.StatusForbidden {
 		t.Fatalf("acme's Base answered zoo's token with %d %s", code, body)
+	}
+}
+
+// TestMultiReplicaRealtimeGrantAndSubscribe verifies cross-pod SSE forwarding:
+// Pod A mints the grant, Pod B serves the EventSource GET by streaming from Pod A,
+// and Pod C forwards the POST subscription update to Pod A where the SSE client lives.
+func TestMultiReplicaRealtimeGrantAndSubscribe(t *testing.T) {
+	i := newIAM(t)
+	mem := coord.NewMemory()
+	leases := coord.NewLeases()
+	t.Setenv("CLOUD_BASE_EMBED", "1")
+	t.Setenv("BASE_API_PREFIX", apiPrefix)
+
+	startPod := func(name string) (*subsystem, string) {
+		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+		co := mem.Replica(name, 3, leases)
+		t.Cleanup(func() { co.Close(context.Background()) })
+
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen(%s): %v", name, err)
+		}
+		baseURL := "http://" + ln.Addr().String()
+		app := zip.New(zip.Config{Logger: luxlog.New("test"), ReadBufferSize: 32 << 10})
+		s, err := use(app, cloud.Deps{Discovery: i.issuer + cloud.WellKnown}, co, baseURL)
+		if err != nil {
+			_ = ln.Close()
+			t.Fatalf("use(%s): %v", name, err)
+		}
+		s.pool.changes = nil
+		f := app.Fiber()
+		go func() { _ = f.Listener(ln) }()
+		t.Cleanup(func() {
+			_ = f.ShutdownWithTimeout(2 * time.Second)
+			_ = s.shutdown()
+		})
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if c, derr := net.DialTimeout("tcp", ln.Addr().String(), 200*time.Millisecond); derr == nil {
+				_ = c.Close()
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return s, baseURL
+	}
+
+	podA, urlA := startPod("cloud-0")
+	podB, urlB := startPod("cloud-1")
+	podC, urlC := startPod("cloud-2")
+
+	// Separate processes would not share base's in-process streamGrants singleton, so
+	// force Pod B & Pod C to miss locally and resolve Pod A via coord.
+	podB.realtime.localGrantFn = func(string) (string, bool) { return "", false }
+	podC.realtime.localGrantFn = func(string) (string, bool) { return "", false }
+
+	appA, err := podA.pool.appFor("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := core.NewBaseCollection("notes")
+	member := `@request.auth.id != ""`
+	notes.ListRule, notes.ViewRule = &member, &member
+	notes.Fields.Add(&core.TextField{Name: "title"})
+	if err := appA.Save(notes); err != nil {
+		t.Fatal(err)
+	}
+
+	token := i.token(t, "ann", "acme", "member")
+	code, body := call(t, http.MethodPost, urlA+"/v1/base/realtime/token", "acme", token, nil)
+	if code != http.StatusOK {
+		t.Fatalf("grant on podA: %d %s", code, body)
+	}
+	var grant struct{ Token string }
+	_ = json.Unmarshal(body, &grant)
+
+	// Open the SSE stream through Pod B (different replica than minter Pod A).
+	stream, code := openStream(t, urlB+"/v1/base/realtime?token="+grant.Token)
+	if code != http.StatusOK {
+		t.Fatalf("stream via podB did not open: %d", code)
+	}
+	var connect struct{ ClientId string }
+	_ = json.Unmarshal([]byte(stream.next(t, "CONNECT")), &connect)
+
+	// Subscribe through Pod C (neither the minter nor the SSE holder).
+	code, body = call(t, http.MethodPost, urlC+"/v1/base/realtime", "acme", token,
+		map[string]any{"clientId": connect.ClientId, "subscriptions": []string{"notes/*"}})
+	if code != http.StatusNoContent {
+		t.Fatalf("subscribe via podC: %d %s", code, body)
+	}
+
+	r := core.NewRecord(notes)
+	r.Set("title", "cross-pod-live")
+	if err := appA.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	ev := stream.next(t, "notes/*")
+	if !strings.Contains(ev, `"action":"create"`) || !strings.Contains(ev, `"title":"cross-pod-live"`) {
+		t.Fatalf("cross-pod event: %s", ev)
 	}
 }
 

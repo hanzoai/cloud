@@ -287,6 +287,26 @@ func (p *pool) appFor(org string) (*baseapp.Base, error) {
 	return e.app, nil
 }
 
+// hasRealtimeClient reports whether org already has a pooled Base holding an
+// active SSE subscription client with clientID, without opening or migrating a Base.
+func (p *pool) hasRealtimeClient(org, clientID string) bool {
+	if p == nil || strings.TrimSpace(org) == "" || strings.TrimSpace(clientID) == "" {
+		return false
+	}
+	seg := tenantSegment(org)
+	p.mu.Lock()
+	e, ok := p.m[seg]
+	if !ok {
+		p.mu.Unlock()
+		return false
+	}
+	e.inUse++
+	p.mu.Unlock()
+	defer p.releaser(e)()
+	_, err := e.app.SubscriptionsBroker().ClientById(clientID)
+	return err == nil
+}
+
 // releaser decrements the pin count for one entry (called when a request ends).
 func (p *pool) releaser(e *appEntry) func() {
 	return func() {
