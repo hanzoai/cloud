@@ -35,9 +35,11 @@ const patience = 15 * time.Second
 // that outliving the process would leak, and an empty release hook is a line that
 // only ever needs maintaining.
 type state struct {
-	base string
-	http *http.Client
-	kept *coord.Cached[*Roster]
+	base        string
+	rpcOrigin   string
+	rpcExplicit bool
+	http        *http.Client
+	kept        *coord.Cached[*Roster]
 }
 
 // Use registers the read surface.
@@ -50,9 +52,15 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // mounts: the operations answer Unconfigured, which is the true report, where
 // refusing to mount would take the surface away and say nothing at all.
 func build(b cloud.Base) (state, error) {
-	s := state{base: base(b.Env), http: &http.Client{Timeout: patience},
-		kept: &coord.Cached[*Roster]{Name: "market.chains", Fresh: 30 * time.Second, Keep: 10 * time.Minute}}
-	b.Log.Info("market surface mounted", "prefix", prefix, "env", b.Env, "registry", s.base)
+	rpcOrigin, rpcExplicit := rpcBase()
+	s := state{
+		base:        base(b.Env),
+		rpcOrigin:   rpcOrigin,
+		rpcExplicit: rpcExplicit,
+		http:        &http.Client{Timeout: patience},
+		kept:        &coord.Cached[*Roster]{Name: "market.chains", Fresh: 30 * time.Second, Keep: 10 * time.Minute},
+	}
+	b.Log.Info("market surface mounted", "prefix", prefix, "env", b.Env, "registry", s.base, "rpcOrigin", s.rpcOrigin)
 	return s, nil
 }
 
@@ -198,7 +206,7 @@ func (s *state) figures(ctx context.Context, c *Market) {
 	c.Figures = &Figures{}
 	if len(t.Factories) > 0 {
 		f := t.Factories[0]
-		c.Figures = &Figures{Pools: f.Pools, Count: f.Count, Locked: f.Locked, Volume: f.Volume}
+		c.Figures = &Figures{Pools: int(f.Pools), Count: int(f.Count), Locked: f.Locked, Volume: f.Volume}
 	}
 	// A chain that has never traded has no day. That stays ABSENT rather than
 	// becoming a zero dated at the epoch, which would put January 1970 on a screen.
@@ -347,7 +355,7 @@ func (o ops) token(ctx context.Context, in *which) (*History, error) {
 // It reads presence and nothing else. No market, no quote, no depth and no order is
 // requested here, and `eth_getCode` is the only method this operation ever sends.
 func (o ops) survey(ctx context.Context, in *where) (*Survey, error) {
-	c, reach, err := o.s.State.find(ctx, in.Chain)
+	c, reach, err := o.s.State.findSurvey(ctx, in.Chain)
 	if err != nil {
 		return nil, err
 	}
@@ -356,6 +364,33 @@ func (o ops) survey(ctx context.Context, in *where) (*Survey, error) {
 	}
 	v := o.s.State.survey(ctx, c)
 	return &v, nil
+}
+
+// findSurvey resolves a slug for /v1/market/survey, which reads only the chain's
+// JSON-RPC endpoint and does not require an AMM GraphQL subgraph.
+func (s *state) findSurvey(ctx context.Context, slug string) (Market, Reach, error) {
+	if strings.TrimSpace(slug) == "" {
+		return Market{}, Reach{}, zip.ErrBadRequest("market: name a chain — `chain` is its slug, as /v1/market/chains reports it")
+	}
+	if s.base == "" {
+		if cc, ok := canonicalBySlug[slug]; ok {
+			return market("", s.canonicalRow(cc)), read(), nil
+		}
+		return Market{}, unconfigured(), nil
+	}
+	rows, err := s.roster(ctx)
+	if err != nil {
+		if cc, ok := canonicalBySlug[slug]; ok {
+			return market(s.base, s.canonicalRow(cc)), read(), nil
+		}
+		return Market{}, reachOf(err), nil
+	}
+	for _, r := range rows {
+		if r.Slug == slug {
+			return market(s.base, r), read(), nil
+		}
+	}
+	return Market{}, Reach{}, zip.ErrNotFound("market: no chain is served under " + slug)
 }
 
 // find resolves a slug to the chain the registry has for it.

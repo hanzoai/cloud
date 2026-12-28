@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"hanzo.ai/cloud/sdk/text"
@@ -142,15 +143,81 @@ type Token struct {
 	Decimals int    `json:"decimals"`
 }
 
+// flexInt decodes a JSON integer whether the upstream sent a number (3000) or a
+// decimal string ("3000"), which GraphQL indexers vary on across deployments.
+type flexInt int
+
+func (n *flexInt) UnmarshalJSON(data []byte) error {
+	b := bytes.TrimSpace(data)
+	if len(b) == 0 || bytes.Equal(b, []byte("null")) {
+		*n = 0
+		return nil
+	}
+	if b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			*n = 0
+			return nil
+		}
+		v, err := strconv.Atoi(s)
+		if err != nil {
+			return err
+		}
+		*n = flexInt(v)
+		return nil
+	}
+	var v int
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*n = flexInt(v)
+	return nil
+}
+
 // asset is the indexer's spelling of Token. It is separate from the published type
 // because `id` is the indexer's word for an address and `at` is ours — one rename,
 // here, rather than an `id` on the wire that every caller has to learn means an
 // address.
+//
+// Explorer's Postgres GraphQL returns Token0/Token1 on pools as flat hex address
+// strings ("0x4888...") while other subgraphs return nested objects ({id, symbol,
+// name, decimals}) in either camelCase or PascalCase; UnmarshalJSON accepts both.
 type asset struct {
 	ID       string `json:"id"`
 	Symbol   string `json:"symbol"`
 	Name     string `json:"name"`
 	Decimals int    `json:"decimals"`
+}
+
+func (a *asset) UnmarshalJSON(data []byte) error {
+	b := bytes.TrimSpace(data)
+	if len(b) == 0 || bytes.Equal(b, []byte("null")) {
+		*a = asset{}
+		return nil
+	}
+	if b[0] == '"' {
+		var id string
+		if err := json.Unmarshal(b, &id); err != nil {
+			return err
+		}
+		*a = asset{ID: id}
+		return nil
+	}
+	var raw struct {
+		ID       string  `json:"id"`
+		Symbol   string  `json:"symbol"`
+		Name     string  `json:"name"`
+		Decimals flexInt `json:"decimals"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*a = asset{ID: raw.ID, Symbol: raw.Symbol, Name: raw.Name, Decimals: int(raw.Decimals)}
+	return nil
 }
 
 func (a asset) out() Token {
@@ -179,22 +246,22 @@ type Pool struct {
 
 // pool is the indexer's spelling.
 type pool struct {
-	ID          string `json:"id"`
-	FeeTier     int    `json:"feeTier"`
-	Token0      asset  `json:"token0"`
-	Token1      asset  `json:"token1"`
-	Token0Price string `json:"token0Price"`
-	Token1Price string `json:"token1Price"`
-	Locked      string `json:"totalValueLockedUSD"`
-	Volume      string `json:"volumeUSD"`
-	Count       int    `json:"txCount"`
+	ID          string  `json:"id"`
+	FeeTier     flexInt `json:"feeTier"`
+	Token0      asset   `json:"token0"`
+	Token1      asset   `json:"token1"`
+	Token0Price string  `json:"token0Price"`
+	Token1Price string  `json:"token1Price"`
+	Locked      string  `json:"totalValueLockedUSD"`
+	Volume      string  `json:"volumeUSD"`
+	Count       flexInt `json:"txCount"`
 }
 
 func (p pool) out() Pool {
 	return Pool{
-		At: p.ID, Token0: p.Token0.out(), Token1: p.Token1.out(), Fee: p.FeeTier,
+		At: p.ID, Token0: p.Token0.out(), Token1: p.Token1.out(), Fee: int(p.FeeTier),
 		Token0Price: p.Token0Price, Token1Price: p.Token1Price,
-		Locked: p.Locked, Volume: p.Volume, Count: p.Count,
+		Locked: p.Locked, Volume: p.Volume, Count: int(p.Count),
 	}
 }
 
@@ -221,19 +288,19 @@ type Day struct {
 }
 
 type day struct {
-	Date   int    `json:"date"`
-	Count  int    `json:"txCount"`
-	Open   string `json:"open"`
-	High   string `json:"high"`
-	Low    string `json:"low"`
-	Close  string `json:"close"`
-	Price  string `json:"priceUSD"`
-	Volume string `json:"volumeUSD"`
-	Locked string `json:"totalValueLockedUSD"`
+	Date   flexInt `json:"date"`
+	Count  flexInt `json:"txCount"`
+	Open   string  `json:"open"`
+	High   string  `json:"high"`
+	Low    string  `json:"low"`
+	Close  string  `json:"close"`
+	Price  string  `json:"priceUSD"`
+	Volume string  `json:"volumeUSD"`
+	Locked string  `json:"totalValueLockedUSD"`
 }
 
 func (d day) out() Day {
-	return Day{Date: d.Date, Count: d.Count, Open: d.Open, High: d.High, Low: d.Low, Close: d.Close,
+	return Day{Date: int(d.Date), Count: int(d.Count), Open: d.Open, High: d.High, Low: d.Low, Close: d.Close,
 		Price: d.Price, Volume: d.Volume, Locked: d.Locked}
 }
 
@@ -251,10 +318,10 @@ type Figures struct {
 }
 
 type figures struct {
-	Pools  int    `json:"poolCount"`
-	Count  int    `json:"txCount"`
-	Locked string `json:"totalValueLockedUSD"`
-	Volume string `json:"totalVolumeUSD"`
+	Pools  flexInt `json:"poolCount"`
+	Count  flexInt `json:"txCount"`
+	Locked string  `json:"totalValueLockedUSD"`
+	Volume string  `json:"totalVolumeUSD"`
 }
 
 // chainDay is the venue-wide daily row. It decodes separately from [day] because
@@ -262,14 +329,14 @@ type figures struct {
 // `totalValueLockedUSD` — one published Day, two wire spellings, and the mapping
 // stated where the difference actually is.
 type chainDay struct {
-	Date   int    `json:"date"`
-	Count  int    `json:"txCount"`
-	Volume string `json:"volumeUSD"`
-	Locked string `json:"tvlUSD"`
+	Date   flexInt `json:"date"`
+	Count  flexInt `json:"txCount"`
+	Volume string  `json:"volumeUSD"`
+	Locked string  `json:"tvlUSD"`
 }
 
 func (d chainDay) out() Day {
-	return Day{Date: d.Date, Count: d.Count, Volume: d.Volume, Locked: d.Locked}
+	return Day{Date: int(d.Date), Count: int(d.Count), Volume: d.Volume, Locked: d.Locked}
 }
 
 // ---- the queries ----
