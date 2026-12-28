@@ -1,7 +1,7 @@
 ---
 name: event_insights
 version: "8.0.0"
-description: "Read event insights: Returns the caller org's most recent product events, newest first., Reports that the unified insights surface is serving.."
+description: "Read event insights: Returns the caller org's most recent product events, newest first., Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live)., Reports pure process liveness for the unified insights surface.."
 ---
 
 # Zoo · EVENT · insights
@@ -15,7 +15,9 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.zoo.ngo/v1/event/insights/events` — Returns the caller org's most recent product events, newest first.
-- `GET https://api.zoo.ngo/v1/event/insights/health` — Reports that the unified insights surface is serving.
+- `GET https://api.zoo.ngo/v1/event/insights/health` — Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live).
+- `GET https://api.zoo.ngo/v1/event/insights/livez` — Reports pure process liveness for the unified insights surface.
+- `GET https://api.zoo.ngo/v1/event/insights/readyz` — Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live).
 
 ## Parameters
 
@@ -23,11 +25,14 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 |---|---|---|---|---|
 | `impersonated` | query | no | string | Impersonated is which events to return against the mark a platform operator leaves acting as someone else: exclude (the default, the tenant's own traffic), include, or only. Anything else is a 400. |
 | `limit` | query | no | integer | Limit is how many rows to return, newest first. Default 50, maximum 200; a value at or below zero, or one that is not a number, takes the default. |
+| `mode` | query | no | string | Mode selects the probe semantics: "live" reports process liveness without querying storage (always 200); empty or "ready" verifies Datastore connectivity and data freshness (503 when storage is unreachable). |
 
 ## Response
 
 - `/v1/event/insights/events` → `event.eventList` object with fields: `data`.
-- `/v1/event/insights/health` → `event.insightsStatus` object with fields: `engine`, `ok`, `surface`.
+- `/v1/event/insights/health` → `event.insightsStatus` object with fields: `engine`, `error`, `fresh`, `lag_seconds`, `latest_fact_at`, `live`, `ok`, `ready`, `status`, `surface`.
+- `/v1/event/insights/livez` → `event.insightsStatus` object with fields: `engine`, `error`, `fresh`, `lag_seconds`, `latest_fact_at`, `live`, `ok`, `ready`, `status`, `surface`.
+- `/v1/event/insights/readyz` → `event.insightsStatus` object with fields: `engine`, `error`, `fresh`, `lag_seconds`, `latest_fact_at`, `live`, `ok`, `ready`, `status`, `surface`.
 
 ## Example
 

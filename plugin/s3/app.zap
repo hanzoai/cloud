@@ -60,6 +60,92 @@ struct s3Health {
     Error   text @24
 }
 
+struct s3LabBackupCreateIn {
+    NodeID         text       @0
+    SourceKind     text       @8
+    SourceRef      text       @16
+    TargetBucket   text       @24
+    TargetPrefix   text       @32
+    VerifySHA256   list<bool> @40
+    Status         text       @48
+    ObjectsCount   i64        @56
+    BytesTotal     i64        @64
+    ManifestSHA256 text       @72
+    ErrorMessage   text       @80
+}
+
+struct s3LabBackupRun {
+    ID             text @0
+    NodeID         text @8
+    SourceKind     text @16
+    SourceRef      text @24
+    TargetBucket   text @32
+    TargetPrefix   text @40
+    Status         text @48
+    VerifySHA256   bool @56
+    Verified       bool @57
+    ObjectsCount   i64  @64
+    BytesTotal     i64  @72
+    ManifestSHA256 text @80
+    ErrorMessage   text @88
+    CreatedAt      i64  @96
+    CompletedAt    i64  @104
+}
+
+struct s3LabBackupsList {
+    Backups list<bytes> @0
+}
+
+struct s3LabBackupsListIn {
+    NodeID text @0
+}
+
+struct s3LabNode {
+    ID           text @0
+    Name         text @8
+    MachineID    text @16
+    HanzodURL    text @24
+    S3Endpoint   text @32
+    BucketPrefix text @40
+    AccessKey    text @48
+    SecretKeyRef text @56
+    Role         text @64
+    MinFreeGiB   i64  @72
+    Status       text @80
+    PressureTier text @88
+    FreeBytes    i64  @96
+    TotalBytes   i64  @104
+    LastError    text @112
+    LastProbedAt i64  @120
+    CreatedAt    i64  @128
+    SetupCommand text @136
+}
+
+struct s3LabNodeCreateIn {
+    Name         text @0
+    MachineID    text @8
+    HanzodURL    text @16
+    S3Endpoint   text @24
+    BucketPrefix text @32
+    AccessKey    text @40
+    SecretKeyRef text @48
+    Role         text @56
+    MinFreeGiB   i64  @64
+}
+
+struct s3LabNodeDeleteOut {
+    Deleted bool @0
+    ID      text @8
+}
+
+struct s3LabNodeRef {
+    NodeID text @0
+}
+
+struct s3LabNodesList {
+    Nodes list<bytes> @0
+}
+
 struct storedParts {
     Upload text        @0
     Key    text        @8
@@ -130,6 +216,9 @@ interface s3 {
     # Aborts a multipart upload and deletes the parts it stored. The
     # object it would have become is never created.
     delete_s3_buckets_by_bucket_uploads_by_upload(req: uploadRef) returns (rep: uploadGone)
+    # Removes a registered lab backup node from the caller's organization.
+    # Existing objects stored on the physical machine are never deleted by unregistering.
+    delete_s3_lab_nodes_by_nodeid(req: s3LabNodeRef) returns (rep: s3LabNodeDeleteOut)
     # Lists the caller org's own buckets.
     # Only the caller's: every bucket is physically named under a per-org prefix and
     # the listing strips that prefix, so a tenant sees friendly names and another
@@ -172,6 +261,12 @@ interface s3 {
     # without a token — so it is the one operation here that names no bucket and
     # bills nothing.
     get_s3_health() returns (rep: s3Health)
+    # Returns backup runs and SHA-256 verification receipts for the
+    # caller's organization, optionally filtered to one lab backup node.
+    get_s3_lab_backups(req: s3LabBackupsListIn) returns (rep: s3LabBackupsList)
+    # Returns every lab hanzod S3 backup node registered by the caller's
+    # organization. Raw secret keys are never stored or returned.
+    get_s3_lab_nodes() returns (rep: s3LabNodesList)
     # Makes a new bucket for the caller's org and answers 201 with it.
     # It requires an admin of the org, a SuperAdmin, or the org's own application
     # (CI makes its cache bucket on first use): every member of the org uses
@@ -212,13 +307,33 @@ interface s3 {
     # PUT a part's bytes to its URL as they are — no headers are signed — and the
     # store answers the part's ETag, which completing does not need.
     post_s3_buckets_by_bucket_uploads_by_upload_parts(req: uploadParts) returns (rep: partURLs)
+    # Schedules or records a verified backup run into a registered
+    # lab S3 node owned by the caller's organization. Requires org admin.
+    post_s3_lab_backups(req: s3LabBackupCreateIn) returns (rep: s3LabBackupRun)
+    # Registers a local or lab machine running hanzod + hanzo-s3 as an
+    # isolated backup target for the caller's organization. Requires org admin.
+    post_s3_lab_nodes(req: s3LabNodeCreateIn) returns (rep: s3LabNode)
+    # Checks the live health and storage capacity of a registered lab node
+    # via its hanzod /v1/storage endpoint (falling back to probing its S3 gateway) and
+    # persists the observed free/total capacity and pressure tier.
+    post_s3_lab_nodes_by_nodeid_probe(req: s3LabNodeRef) returns (rep: s3LabNode)
 }
 
 # ---------------------------------------------------------------------
-# 13 op(s) here. What follows is what this schema does not carry.
+# 19 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (4) — crosses, arrives without its name:
+# opaque (6) — crosses, arrives without its name:
 #   bucketList.Buckets  s3.bucketItem (list element)
 #   objectList.Objects  s3.objectItem (list element)
 #   partURLs.URLs  s3.partURL (list element)
+#   s3LabBackupsList.Backups  s3.s3LabBackupRun (list element)
+#   s3LabNodesList.Nodes  s3.s3LabNode (list element)
 #   storedParts.Parts  s3.storedPart (list element)
+#
+# renamed (6) — spelled differently here than on every other surface:
+#   delete_s3_lab-nodes_by_nodeid  ->  delete_s3_lab_nodes_by_nodeid
+#   get_s3_lab-backups  ->  get_s3_lab_backups
+#   get_s3_lab-nodes  ->  get_s3_lab_nodes
+#   post_s3_lab-backups  ->  post_s3_lab_backups
+#   post_s3_lab-nodes  ->  post_s3_lab_nodes
+#   post_s3_lab-nodes_by_nodeid_probe  ->  post_s3_lab_nodes_by_nodeid_probe

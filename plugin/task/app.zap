@@ -61,13 +61,15 @@ struct issueHits {
 }
 
 struct issueQuery {
-    Key       text @0
-    Status    text @8
-    Kind      text @16
-    Repo      text @24
-    Label     text @32
-    Source    text @40
-    Scheduled bool @48
+    Key           text @0
+    Status        text @8
+    Kind          text @16
+    Repo          text @24
+    Label         text @32
+    Source        text @40
+    Scheduled     bool @48
+    WorkflowID    text @56
+    OpportunityID text @64
 }
 
 struct issueRef {
@@ -88,25 +90,39 @@ struct issueSearch {
 }
 
 struct issueView {
-    ID          text       @0
-    Identifier  text       @8
-    ProjectKey  text       @16
-    Number      i64        @24
-    Kind        text       @32
-    Source      text       @40
-    Repo        text       @48
-    ExtRef      text       @56
-    Title       text       @64
-    Description text       @72
-    Status      text       @80
-    Priority    text       @88
-    Assignee    text       @96
-    Labels      list<text> @104
-    StartAt     i64        @112
-    DueAt       i64        @120
-    CreatedAt   i64        @128
-    UpdatedAt   i64        @136
-    URL         text       @144
+    ID                text       @0
+    Identifier        text       @8
+    ProjectKey        text       @16
+    Number            i64        @24
+    Num               i64        @32
+    OrgID             text       @40
+    Kind              text       @48
+    Source            text       @56
+    Repo              text       @64
+    ExtRef            text       @72
+    Title             text       @80
+    Description       text       @88
+    Status            text       @96
+    Priority          text       @104
+    Assignee          text       @112
+    Labels            list<text> @120
+    StartAt           i64        @128
+    DueAt             i64        @136
+    CreatedAt         i64        @144
+    UpdatedAt         i64        @152
+    URL               text       @160
+    Stage             text       @168
+    WorkflowID        text       @176
+    OpportunityID     text       @184
+    FlowRunID         text       @192
+    CheckpointDigest  text       @200
+    PayloadHash       text       @208
+    IdempotencyKey    text       @216
+    ApprovalID        text       @224
+    ApprovalReceiptID text       @232
+    CommsReceiptID    text       @240
+    ContractReceiptID text       @248
+    CompletedAt       text       @256
 }
 
 struct newIssue {

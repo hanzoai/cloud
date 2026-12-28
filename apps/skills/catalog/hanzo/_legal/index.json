@@ -29,7 +29,7 @@
     },
     {
       "description": "Read legal health: Reports that the legal subsystem is serving and how many built-in templates its catalog carries..",
-      "digest": "sha256:6adc2ab80fc2e6c9374bbb87d3a0c7acc5e7c6bb60ca7cf3283fa639c331dd10",
+      "digest": "sha256:8350605867ff5704e94f021129cb03ef018ea7667278cc0d196f980c636404c5",
       "name": "legal_health",
       "service": "legal",
       "type": "skill-md",

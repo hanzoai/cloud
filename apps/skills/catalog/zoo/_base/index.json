@@ -29,7 +29,7 @@
     },
     {
       "description": "Read base health: Reports that the base subsystem is serving..",
-      "digest": "sha256:d0c3513f810e9a63b657f68304cece3368aec0ab523d0f06d9c47f5c74ae9617",
+      "digest": "sha256:991366fca151f62c5e8092150127434b2c36904ea386286abd37fb6244e9f21a",
       "name": "base_health",
       "service": "base",
       "type": "skill-md",

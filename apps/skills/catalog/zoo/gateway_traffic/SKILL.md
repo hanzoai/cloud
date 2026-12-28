@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/gateway/traffic` → `gateway.TrafficView` object with fields: `blind`, `callers`, `ceiling`, `denied`, `lanes`, `mode`, `org`, `refused`, `requests`, `screens`, `strain`, `tracked`.
+- `/v1/gateway/traffic` → `edge.TrafficView` object with fields: `blind`, `callers`, `ceiling`, `denied`, `lanes`, `mode`, `org`, `refused`, `requests`, `screens`, `strain`, `tracked`.
 
 ## Example
 

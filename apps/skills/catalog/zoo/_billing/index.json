@@ -37,7 +37,7 @@
     },
     {
       "description": "Read billing catalog: What is for sale in dollars and how it is paid for.",
-      "digest": "sha256:c4c32ec10b8a3c1d16885651710ec669e1201f8105fa6132f2ed506f6ec78e19",
+      "digest": "sha256:9429220a356a150ac7bf48a74ea9dd66e6a0a3de7ea122a2fbb67ed854ae8f0e",
       "name": "billing_catalog",
       "service": "billing",
       "type": "skill-md",
@@ -77,7 +77,7 @@
     },
     {
       "description": "Read billing discovery: Answers where the purchase surface is and what it speaks: its version, the paths of its parts, the checkout's verbs in order, the payment types a checkout completes with, and how a subscription is renewed by an agent..",
-      "digest": "sha256:8e9af22beebbd6c5052af3128fb53112d6a5590cb708d2f1157ab2ede4d084a9",
+      "digest": "sha256:34ce2c0dff1c5d0c556c23a85822a28db4d44c112aaeb178b4178fefa7c28567",
       "name": "billing_discovery",
       "service": "billing",
       "type": "skill-md",

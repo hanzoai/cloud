@@ -29,15 +29,15 @@
     },
     {
       "description": "Read event health: Reports whether the event plane can take a write and the warehouse can answer a read..",
-      "digest": "sha256:a34bbc6844707f4f5286f2c17f2a76b0611a618c455b95e9fd69be7a66b6498a",
+      "digest": "sha256:950aa4f3b713fe606930fd04838a1c66d060401d243ba2d96a612b70826792a7",
       "name": "event_health",
       "service": "event",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/event_health/SKILL.md"
     },
     {
-      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports that the unified insights surface is serving..",
-      "digest": "sha256:e6cd175c4be44262c15d31adc303f79dc73509840c28fa28e417bbe9ae7a63e0",
+      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live)., Reports pure process liveness for the unified insights surface..",
+      "digest": "sha256:68d2ef30976a68dc961d8c15ca9e390e1e089fae5ba96f837cf95054bcb0987b",
       "name": "event_insights",
       "service": "event",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read event tag js: The Hanzo event tag — the one-line install for a surface with no bundler.",
-      "digest": "sha256:0a4515f3d7e10d8484139ab17d56c90ad8db121feaa377d795ba5557751defb9",
+      "digest": "sha256:3d295b2827960829116bbce34c106d69a5fb1399ae0e714416546bb7ca8a9b02",
       "name": "event_tag-js",
       "service": "event",
       "type": "skill-md",

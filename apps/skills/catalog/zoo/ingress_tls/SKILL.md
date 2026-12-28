@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/ingress/tls` → `ingress.ingressTLS` object with fields: `acmeDirectory`, `acmeEmail`, `config`, `edgeEnabled`, `managedHosts`, `note`, `role`.
+- `/v1/ingress/tls` → `edge.ingressTLS` object with fields: `acmeDirectory`, `acmeEmail`, `config`, `edgeEnabled`, `managedHosts`, `note`, `role`.
 
 ## Example
 

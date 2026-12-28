@@ -49,7 +49,7 @@ func billed(t *testing.T, l *planetest.Ledger) *cloud.Service[state] {
 // resolved the way production resolves it.
 func syncAs(t *testing.T, s *cloud.Service[state], org string) error {
 	t.Helper()
-	app := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test"), DisableStartupMessage: true})
 	app.Use(cloud.Bridge())
 	var out error
 	app.Raw(http.MethodPost, "/probe", func(c *zip.Ctx) error {

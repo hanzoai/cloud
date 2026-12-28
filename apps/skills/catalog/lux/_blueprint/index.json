@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read blueprint blueprint: Returns every deployable blueprint with its service count and estimated monthly compute cost..",
-      "digest": "sha256:152807024ae208453c2986af0c7507c0c451f39a324a0d9cabeb33e12291b9cd",
+      "digest": "sha256:8f1cb4e1dbba6cea47bed903bc0e6bb3a8541c3710ea86ce020c6efe6d5bd913",
       "name": "blueprint_blueprint",
       "service": "blueprint",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read blueprint health: Reports blueprint liveness and echoes the compute rate card in force..",
-      "digest": "sha256:12cd879d55a7781d2f5a0274ab9e8d5d5306aacc05d0848e2f5755db51610ae9",
+      "digest": "sha256:c63738c65e0277a38f90cbe052f6667965ad20b23da6c71df09648d8343bbe9d",
       "name": "blueprint_health",
       "service": "blueprint",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read blueprint sbom: A blueprint's bill of images and what running it costs.",
-      "digest": "sha256:0b3c4fd5bf0a7e0224ad81fd5f0c830d292f822818765d975e08969333d37e5b",
+      "digest": "sha256:bf0614b55cd6a1037183647d434a51ada0dd551ede01586b7bc8c03be2d4318e",
       "name": "blueprint_sbom",
       "service": "blueprint",
       "type": "skill-md",

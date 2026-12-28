@@ -30,6 +30,12 @@ struct helpCategoryList {
     Data list<bytes> @0
 }
 
+struct helpFeedbackReceipt {
+    ID     text @0
+    Status text @8
+    Kind   text @16
+}
+
 struct helpTicketFiled {
     Ticket text @0
     Status text @8
@@ -73,6 +79,9 @@ interface help {
 
 # ---------------------------------------------------------------------
 # 4 op(s) here. What follows is what this schema does not carry.
+#
+# blocked (1) — the op is absent; the field has no wire form:
+#   post_help_feedback  helpFeedbackIntake.Context  map[string]string  (map)
 #
 # opaque (2) — crosses, arrives without its name:
 #   helpArticleList.Data  help.helpArticleCard (list element)

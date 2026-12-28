@@ -418,9 +418,7 @@ struct workspaceView {
 }
 
 interface git {
-    # Removes a key; a push or fetch with it fails from the next connection.
-    # Answers 204. The person who registered it or an org admin may remove it; any
-    # other caller, and an id that is not this org's, is not found.
+    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
     delete_git_keys_by_id(req: keyRef)
     # Removes a repo's metadata and purges its storage. Answers 204 with
     # no body. The metadata row is the source of truth for existence, so a storage
@@ -452,8 +450,7 @@ interface git {
     # repository they are not given on the forge is not listed. The repositories
     # this app holds are `repos list`.
     get_git(req: forgeQuery) returns (rep: repoList)
-    # Reads the keys the caller may see: their own, or every key of the org
-    # for an org admin. `repo` narrows to one repository's deploy keys.
+    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
     get_git_keys(req: keyListQuery) returns (rep: keyList)
     # Returns the capacity this org has declared and how many daemons have
     # entered each pool.
@@ -571,10 +568,7 @@ interface git {
     # ecosystem, name and metric is replaced, so re-sending a window is safe.
     # SuperAdmin only.
     post_admin_git_metrics(req: putMetricsIn) returns (rep: putMetricsOut)
-    # Registers an SSH public key: the caller's own, or — with `repo` — a deploy
-    # key for one repository. Answers 201. A key already registered anywhere is a 409,
-    # and a repository outside the caller's scope is not found. Deploy keys are an
-    # admin's to register; a user key authenticates its owner into this org only.
+    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
     post_git_keys(req: keyIn) returns (rep: keyView)
     # Links every repository of the caller's org that holds no history
     # here and names no link to github.com/<owner>/<name>, where GitHub lets the
@@ -617,7 +611,8 @@ interface git {
     # the repository first when the org has none of that name. Nothing is copied:
     # a read is served from a cache filled from the host, as the host lets the
     # caller read, and a push goes to the host. A repository whose history is HERE
-    # is refused (409): a link would hide what only this store holds.
+    # is refused (409): a link would hide what only this store holds. It takes an
+    # org admin (403), as /link and /home do.
     post_git_repos_by_name_link(req: linkReq) returns (rep: repoView)
     # Proposes a branch for merging and returns it with its number. Answers
     # 201. Both branches must already exist — a proposal naming a branch nobody
@@ -667,6 +662,15 @@ interface git {
     # mechanism with one idempotency rule and not two that can disagree. Asking
     # twice for the same commit yields the same run.
     post_git_runs(req: runStart) returns (rep: workflowRuns)
+    # Stops a run of a forge repository that has not finished.
+    # The forge's own ACL decides: it is the caller's write access to the
+    # repository, acting as the caller, that stops it. A run that already finished
+    # is 409.
+    post_git_runs_by_id_cancel(req: runRef) returns (rep: workflowRun)
+    # Starts a finished run of a forge repository again.
+    # The same ACL as cancel: the caller's write access to the repository. A run
+    # still going is 409.
+    post_git_runs_by_id_rerun(req: runRef) returns (rep: workflowRun)
     # Sets the org's code workspace up for the caller and answers it:
     # the namespace, made when the org has none, and the caller's forge account and
     # seat there. Idempotent. The estate's namespace is answered from the closed
@@ -677,7 +681,7 @@ interface git {
 }
 
 # ---------------------------------------------------------------------
-# 44 op(s) here. What follows is what this schema does not carry.
+# 46 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   workflowRun.EndedAt  time.Time  (empty message)

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hanzo Cloud API",
-    "description": "Package sandbox is the ONE compute primitive: a sandbox is a gVisor pod that runs somebody else's code, and every lifetime is the same object.",
+    "description": "Package sandbox is the ONE compute primitive: a sandbox is a Hanzo microVM (`vm`) that runs somebody else's code, and every lifetime is the same object.",
     "version": "v1"
   },
   "servers": [
@@ -275,6 +275,27 @@
         },
         "x-public": true,
         "x-tool": true
+      }
+    },
+    "/v1/dev/zap/{id}": {
+      "get": {
+        "operationId": "get_dev_zap_by_id",
+        "summary": "Upgrades GET /v1/dev/zap/:id to a binary WebSocket carrying ZAP RPC envelopes.",
+        "description": "Upgrades GET /v1/dev/zap/:id to a binary WebSocket carrying ZAP RPC\nenvelopes. Origin is unrestricted because browsers authenticate with an IAM\nbearer in the first ZAP envelope (same model as crossOrigin in zap.go).",
+        "tags": [
+          "dev"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
       }
     },
     "/v1/sandbox": {
@@ -1675,7 +1696,7 @@
             "type": "string"
           },
           "cluster": {
-            "description": "Cluster names one of the org's ATTACHED clusters to run the lease on —\nthe fleet-local name a BYO cluster was registered under. Empty runs where\nleases have always run, the home cluster. The named cluster must carry\nthe sandbox namespace and the gvisor runtime class; a name the org has\nnot attached is refused 404.",
+            "description": "Cluster names one of the org's ATTACHED clusters to run the lease on —\nthe fleet-local name a BYO cluster was registered under. Empty runs where\nleases have always run, the home cluster. The named cluster must carry\nthe sandbox namespace and the required vm runtime class. An unknown\ncluster returns 404.",
             "type": "string"
           },
           "disk": {
@@ -1691,7 +1712,7 @@
             "type": "string"
           },
           "runtime": {
-            "description": "Runtime is the isolation boundary asked for: `gvisor` shares a filesystem\nand holds a project volume, `kata-fc` is a microVM that boots slower and\nreads files faster but has no shared filesystem at all. Empty asks for the\nfleet's default, which is the right answer unless you are measuring.\n\nIt is a REQUEST. The owner decides, and refuses a combination it cannot\nhonour — a volume under a runtime with no shared filesystem would write\ninto a tmpfs and lose the bytes at exit. Read Leased.Runtime for what the\nsandbox actually got.",
+            "description": "Runtime defaults to canonical \"vm\" (handler hanzo-vm); explicit \"visor\" is allowed for local DX. Raw runsc and Kata are retired.",
             "type": "string"
           },
           "ttlSec": {
@@ -1872,7 +1893,7 @@
       "sandbox.Sandbox": {
         "properties": {
           "actor": {
-            "description": "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
+            "description": "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds).",
             "type": "string"
           },
           "class": {
@@ -1919,6 +1940,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "network": {
+            "description": "Network is the sandbox's networking mode: \"\" for a standard isolated\nsandbox, or \"zt\" for a native Hanzo Zero Trust dark microVM mediated by an\nephemeral zt-tunnel sidecar.",
+            "type": "string"
+          },
           "org": {
             "description": "Org is the org that holds the lease — the validated caller's, never a value\na request supplied. It is also the store's key, so a sandbox is not merely\nfiltered out of another org's answers; it is unreachable from them.",
             "type": "string"
@@ -1938,6 +1963,13 @@
           "volume": {
             "description": "Volume is the persistent volume attached to the sandbox, when it has one. A\nproject sandbox keeps its work across leases through the project's disk; a\nsandbox with no project has one only if its lease asked for a disk of its\nown, which keeps its files across a park and is deleted with the lease.\nWithout either, everything is lost with the pod.",
             "type": "string"
+          },
+          "ztServices": {
+            "description": "ZTServices lists the org-scoped .zt services this sandbox is permitted to\ndial through its zt-tunnel sidecar over loopback. Empty on a \"zt\" sandbox\nmeans a fully air-gapped dark microVM with no Dial policy.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -2112,11 +2144,15 @@
             "type": "string"
           },
           "cluster": {
-            "description": "Cluster names one of the org's attached clusters to run the sandbox on —\nthe fleet-local name it was registered under. Empty runs on the home\ncluster. The named cluster must carry the sandbox namespace and the\nvisor runtime class; a name the org has not attached is 404.",
+            "description": "Cluster names one of the org's attached clusters to run the sandbox on —\nthe fleet-local name it was registered under. Empty runs on the home\ncluster. The named cluster must carry the sandbox namespace and the\nrequired vm runtime class. An unknown cluster returns 404.",
             "type": "string"
           },
           "image": {
             "description": "Image overrides the image the class would pick. Honoured only for a caller\nthe policy admits, and the sandbox that comes back names the image it GOT.",
+            "type": "string"
+          },
+          "network": {
+            "description": "Network selects the sandbox's networking mode: \"\" for the standard\nisolated sandbox, or \"zt\" for a native Hanzo Zero Trust dark microVM\nmediated by an ephemeral zt-tunnel sidecar. Empty falls back to the\ndeployment default.",
             "type": "string"
           },
           "project": {
@@ -2124,13 +2160,20 @@
             "type": "string"
           },
           "runtime": {
-            "description": "Runtime asks for an isolation: runc, visor, kata-clh or kata-fc. It is a\nREQUEST, not a guarantee — the sandbox that comes back carries the runtime\nit was actually given, which is the field to read.",
+            "description": "Runtime must be canonical \"vm\" (handler hanzo-vm). Visor, raw runsc, and Kata are retired.",
             "type": "string"
           },
           "ttlSec": {
             "description": "TTLSec is how long the lease runs before the reaper may take it, in\nseconds. Zero takes the class's own default.",
             "format": "int64",
             "type": "integer"
+          },
+          "ztServices": {
+            "description": "ZTServices lists the org-scoped .zt service names (for example\n\"api.myorg\" or \"api.myorg.zt\") the sandbox is permitted to dial through\nits zt-tunnel sidecar. Refused when network is not \"zt\".",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"

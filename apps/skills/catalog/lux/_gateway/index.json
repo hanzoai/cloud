@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read gateway config: Returns the EFFECTIVE edge policy the caller is subject to: the platform CORS allowlist and pre-auth per-IP flood cap in force, plus the caller's own authenticated rate ceiling, edge-cache TTLs and accepted-method allowlist..",
-      "digest": "sha256:80a19dbed61912b6ea4a6fecc77d11309d970fb06e0209a9918c934f5942cb9e",
+      "digest": "sha256:a69d2f1a54d1a8ab8c23eba4f6d7a37452636eaf4dab287c89749c124f2dbe84",
       "name": "gateway_config",
       "service": "gateway",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read gateway traffic: Report who is calling this org's API right now.",
-      "digest": "sha256:3387febe6df76f2db69be1dfc156e8e4b733414479e96c1b3fa7f9970d9f8644",
+      "digest": "sha256:37262b31e90071093ad1d3f76bba67b78eeb9266d152c04b598cb86c86c5c0a7",
       "name": "gateway_traffic",
       "service": "gateway",
       "type": "skill-md",

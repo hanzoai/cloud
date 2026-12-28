@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read tel calls: Lists the calls this org has placed or received, newest first..",
-      "digest": "sha256:fd2f9d8af21a87b2311771db5686eaf0aad9274a602d9322315c1c526078c8c3",
+      "digest": "sha256:ea5ef0a3929ae5e4abeeba4683ffe25d6f0574a8e94f1a4b084b06af60a7c08b",
       "name": "tel_calls",
       "service": "tel",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read tel messages: Lists the messages this org has sent or received, newest first..",
-      "digest": "sha256:a514a3df891b1e0cec1c035e9b71ab94a0b0056bb1af35e1da6b7335b87a148b",
+      "digest": "sha256:516b6fadf7f6eb0a9bb8eb7e3b88b03422f8e02802b901ec17c83c682b8a2d59",
       "name": "tel_messages",
       "service": "tel",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read tel numbers: Lists the phone numbers this org HOLDS — the ones it has bought and not released., Asks the carrier what is available to buy..",
-      "digest": "sha256:4a16aa386d27a19c2104ebc41a20de4147dc50f911dea59604f863dd45324b5a",
+      "digest": "sha256:e3c3eb4781271fcb0d45414db0f6208ae6b0dfb3c66c8efc77becaeee1144a93",
       "name": "tel_numbers",
       "service": "tel",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read tel summary: Counts what this org holds on the telephony plane: its numbers, its calls and its messages..",
-      "digest": "sha256:55b241094af2ace27289580827762c6c57a2b4a3588f4405961fb4a72ed7a950",
+      "digest": "sha256:43e6f33db07cb5a2a8f11822fc1be84f782b2e5916954ff14044a6b2781b059a",
       "name": "tel_summary",
       "service": "tel",
       "type": "skill-md",

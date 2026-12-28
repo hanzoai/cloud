@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 35,
+  "skill_count": 36,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -212,6 +212,14 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
+      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
+      "digest": "sha256:224817c12a8fa5483b0f02e7e4ee6b4a55c90448317f2b955b2506e3d6d44317",
+      "name": "iam_ssh",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_ssh/SKILL.md"
+    },
+    {
       "description": "Read iam stats: Public aggregate counts of Zoo IAM users and organizations.",
       "digest": "sha256:6cdd60285c3583bff1d82c386f6e1c1716670a4c1c49967cf385cc095790afc8",
       "name": "iam_stats",
@@ -269,7 +277,7 @@
     },
     {
       "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
-      "digest": "sha256:e6647846318a7ab332951c638bae843059c57eadc0f0421da80f02b74cf9cb15",
+      "digest": "sha256:f695b322ba90835c3da5b214a032fcd5f6ed9c146db96f1af7339c958b1889ca",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",

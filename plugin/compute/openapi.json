@@ -3042,7 +3042,7 @@
       "get": {
         "operationId": "listOrgGpus",
         "summary": "Returns the caller org's physical GPUs across all devices (linked /v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU machines), each as an independently addressable GPU object.",
-        "description": "Returns the caller org's physical GPUs across all devices (linked\n/v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU\nmachines), each as an independently addressable GPU object. Multi-GPU devices\nemit one entry per accelerator (index 0..N-1); legacy single-GPU devices\nsynthesize index 0; CPU-only devices emit none.\n\nSupports query filters ?device_id=, ?backend=, ?idle=true, and ?min_memory_gb=.",
+        "description": "Returns the caller org's physical GPUs across all devices (linked\n/v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU\nmachines), each as an independently addressable GPU object. Multi-GPU devices\nemit one entry per accelerator (index 0..N-1); legacy single-GPU devices\nsynthesize index 0; CPU-only devices emit none.\n\nSupports query filters ?device_id=, ?backend=, ?idle=true, ?min_memory_gb=,\n?include_offline=true, and ?all=true. By default, duplicate registrations for\nthe same physical (hostname, index, backend) collapse to the freshest active\nregistration and stale offline BYO worker rows are omitted.",
         "tags": [
           "gpus"
         ],
@@ -3082,6 +3082,24 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "name": "include_offline",
+            "in": "query",
+            "required": false,
+            "description": "IncludeOffline, when true, includes stale offline BYO worker rows alongside live devices (still deduplicated per physical GPU).",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "description": "All, when true, disables physical-GPU deduplication and returns every raw device and BYO registration, including historical offline entries.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

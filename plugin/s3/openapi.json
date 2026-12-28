@@ -753,6 +753,260 @@
             "description": "refused"
           }
         },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/s3/lab-backups": {
+      "get": {
+        "operationId": "get_s3_lab-backups",
+        "summary": "Returns backup runs and SHA-256 verification receipts for the caller's organization, optionally filtered to one lab backup node.",
+        "description": "Returns backup runs and SHA-256 verification receipts for the\ncaller's organization, optionally filtered to one lab backup node.",
+        "tags": [
+          "s3"
+        ],
+        "parameters": [
+          {
+            "name": "NodeID",
+            "in": "query",
+            "required": false,
+            "description": "NodeID optionally narrows results to one target lab backup node.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabBackupsList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_s3_lab-backups",
+        "summary": "Schedules or records a verified backup run into a registered lab S3 node owned by the caller's organization.",
+        "description": "Schedules or records a verified backup run into a registered\nlab S3 node owned by the caller's organization. Requires org admin.",
+        "tags": [
+          "s3"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/s3.s3LabBackupCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabBackupRun"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/s3/lab-nodes": {
+      "get": {
+        "operationId": "get_s3_lab-nodes",
+        "summary": "Returns every lab hanzod S3 backup node registered by the caller's organization.",
+        "description": "Returns every lab hanzod S3 backup node registered by the caller's\norganization. Raw secret keys are never stored or returned.",
+        "tags": [
+          "s3"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabNodesList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_s3_lab-nodes",
+        "summary": "Registers a local or lab machine running hanzod + hanzo-s3 as an isolated backup target for the caller's organization.",
+        "description": "Registers a local or lab machine running hanzod + hanzo-s3 as an\nisolated backup target for the caller's organization. Requires org admin.",
+        "tags": [
+          "s3"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/s3.s3LabNodeCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabNode"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/s3/lab-nodes/{nodeId}": {
+      "delete": {
+        "operationId": "delete_s3_lab-nodes_by_nodeid",
+        "summary": "Removes a registered lab backup node from the caller's organization.",
+        "description": "Removes a registered lab backup node from the caller's organization.\nExisting objects stored on the physical machine are never deleted by unregistering.",
+        "tags": [
+          "s3"
+        ],
+        "parameters": [
+          {
+            "name": "nodeId",
+            "in": "path",
+            "required": true,
+            "description": "NodeID is the lab backup node id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabNodeDeleteOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/s3/lab-nodes/{nodeId}/probe": {
+      "post": {
+        "operationId": "post_s3_lab-nodes_by_nodeid_probe",
+        "summary": "Checks the live health and storage capacity of a registered lab node via its hanzod /v1/storage endpoint (falling back to probing its S3 gateway) and persists the observed free/total capacity and pressure tier.",
+        "description": "Checks the live health and storage capacity of a registered lab node\nvia its hanzod /v1/storage endpoint (falling back to probing its S3 gateway) and\npersists the observed free/total capacity and pressure tier.",
+        "tags": [
+          "s3"
+        ],
+        "parameters": [
+          {
+            "name": "nodeId",
+            "in": "path",
+            "required": true,
+            "description": "NodeID is the lab backup node id from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/s3.s3LabNode"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
         "x-public": true,
         "x-tool": true
       }
@@ -958,6 +1212,287 @@
           "status": {
             "description": "Status is \"ok\" when the store is reachable in principle, \"degraded\" when it\nis not. It is the field to read; the HTTP status carries the same fact for a\ncaller that only looks at the code.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabBackupCreateIn": {
+        "properties": {
+          "bytesTotal": {
+            "description": "BytesTotal optionally records the total bytes transferred for a completed backup receipt.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errorMessage": {
+            "description": "ErrorMessage optionally records an error reason when reporting a failed backup.",
+            "type": "string"
+          },
+          "manifestSha256": {
+            "description": "ManifestSHA256 optionally records the verified SHA-256 manifest digest.",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "NodeID is the target registered lab backup node id (required).",
+            "type": "string"
+          },
+          "objectsCount": {
+            "description": "ObjectsCount optionally records the object count for a completed backup receipt.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceKind": {
+            "description": "SourceKind must be one of \"models\", \"sql\", \"git\", \"bucket\", or \"archive\".",
+            "type": "string"
+          },
+          "sourceRef": {
+            "description": "SourceRef names the source path, bucket, or dataset to preserve (required).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status optionally records an explicit run state (\"queued\", \"running\", \"verified\", \"completed\", \"failed\").",
+            "type": "string"
+          },
+          "targetBucket": {
+            "description": "TargetBucket is the destination S3 bucket on the lab node (required, valid friendly bucket name).",
+            "type": "string"
+          },
+          "targetPrefix": {
+            "description": "TargetPrefix is the optional key prefix inside TargetBucket.",
+            "type": "string"
+          },
+          "verifySha256": {
+            "description": "VerifySHA256 enables checksum verification (defaults to true when omitted).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabBackupRun": {
+        "properties": {
+          "bytesTotal": {
+            "description": "BytesTotal is the total number of bytes transferred in this backup run.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "completedAt": {
+            "description": "CompletedAt is the unix timestamp (seconds) when the backup run finished, or 0 while in flight.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "CreatedAt is the unix timestamp (seconds) when the backup run was created.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errorMessage": {
+            "description": "ErrorMessage explains why a failed backup run did not complete.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the unique identifier for this backup run.",
+            "type": "string"
+          },
+          "manifestSha256": {
+            "description": "ManifestSHA256 is the optional SHA-256 digest of the backup manifest receipt.",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "NodeID is the target lab backup node id.",
+            "type": "string"
+          },
+          "objectsCount": {
+            "description": "ObjectsCount is the number of objects written in this backup run.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceKind": {
+            "description": "SourceKind classifies what is backed up: \"models\", \"sql\", \"git\", \"bucket\", or \"archive\".",
+            "type": "string"
+          },
+          "sourceRef": {
+            "description": "SourceRef names the source path, database, repo, or bucket being backed up.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the current backup state: \"queued\", \"running\", \"verified\", \"completed\", or \"failed\".",
+            "type": "string"
+          },
+          "targetBucket": {
+            "description": "TargetBucket is the destination S3 bucket on the lab node.",
+            "type": "string"
+          },
+          "targetPrefix": {
+            "description": "TargetPrefix is the optional key prefix inside TargetBucket.",
+            "type": "string"
+          },
+          "verified": {
+            "description": "Verified is true once object sizes and checksums have been verified on the lab node.",
+            "type": "boolean"
+          },
+          "verifySha256": {
+            "description": "VerifySHA256 is true when integrity verification is required before pruning source data.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabBackupsList": {
+        "properties": {
+          "backups": {
+            "description": "Backups is the list of backup runs ordered newest first.",
+            "items": {
+              "$ref": "#/components/schemas/s3.s3LabBackupRun"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabNode": {
+        "properties": {
+          "accessKey": {
+            "description": "AccessKey is the non-secret SigV4 access key id configured on this lab node.",
+            "type": "string"
+          },
+          "bucketPrefix": {
+            "description": "BucketPrefix is the default prefix for backup buckets created on this node.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is the unix timestamp (seconds) when the node was registered.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "freeBytes": {
+            "description": "FreeBytes is the latest observed free disk space on the lab node in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hanzodUrl": {
+            "description": "HanzodURL is the node's hanzod control plane URL probed for live storage telemetry (for example, \"http://10.0.0.31:3690\").",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the stable server-assigned identifier for this lab backup node.",
+            "type": "string"
+          },
+          "lastError": {
+            "description": "LastError holds the latest probe error message when the node is unreachable or degraded.",
+            "type": "string"
+          },
+          "lastProbedAt": {
+            "description": "LastProbedAt is the unix timestamp (seconds) of the most recent health probe.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "machineId": {
+            "description": "MachineID optionally links this backup target to a Hanzo Machine id (for example, \"isis-hanzod\").",
+            "type": "string"
+          },
+          "minFreeGiB": {
+            "description": "MinFreeGiB is the disk reserve floor enforced on the lab node before accepting writes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name is the human-friendly lab machine label (for example, \"isis\").",
+            "type": "string"
+          },
+          "pressureTier": {
+            "description": "PressureTier is the node's reported storage pressure tier (\"normal\", \"monitor\", \"warning\", \"critical\", \"emergency\").",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is \"lab-backup\" (isolated single-node 000 archive) or \"mesh\".",
+            "type": "string"
+          },
+          "s3Endpoint": {
+            "description": "S3Endpoint is the node's S3-compatible gateway URL (for example, \"http://10.0.0.31:8333\").",
+            "type": "string"
+          },
+          "secretKeyRef": {
+            "description": "SecretKeyRef names the Hanzo KMS secret holding the SigV4 secret key. The raw secret is never returned.",
+            "type": "string"
+          },
+          "setupCommand": {
+            "description": "SetupCommand is a copyable one-liner to bring up or verify the lab S3 node via hanzod.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the latest probed reachability state: \"online\", \"degraded\", \"offline\", or \"unknown\".",
+            "type": "string"
+          },
+          "totalBytes": {
+            "description": "TotalBytes is the latest observed total disk capacity on the lab node in bytes.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabNodeCreateIn": {
+        "properties": {
+          "accessKey": {
+            "description": "AccessKey is the optional non-secret SigV4 access key id configured on the lab node.",
+            "type": "string"
+          },
+          "bucketPrefix": {
+            "description": "BucketPrefix is the optional default bucket prefix (defaults to \"hanzo-lab\").",
+            "type": "string"
+          },
+          "hanzodUrl": {
+            "description": "HanzodURL is the optional http(s) URL of the machine's hanzod daemon (for example, \"http://10.0.0.31:3690\").",
+            "type": "string"
+          },
+          "machineId": {
+            "description": "MachineID optionally links to an enrolled hanzod machine id (for example, \"isis-hanzod\").",
+            "type": "string"
+          },
+          "minFreeGiB": {
+            "description": "MinFreeGiB is the minimum free disk space floor in GiB (defaults to 100 GiB).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name is the human-friendly label for the lab machine (required, 1–64 chars).",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role selects \"lab-backup\" (default, single-node 000 archive) or \"mesh\".",
+            "type": "string"
+          },
+          "s3Endpoint": {
+            "description": "S3Endpoint is the required http(s) URL of the machine's S3 gateway (for example, \"http://10.0.0.31:8333\").",
+            "type": "string"
+          },
+          "secretKeyRef": {
+            "description": "SecretKeyRef is the optional Hanzo KMS secret path storing the lab node's SigV4 secret key.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabNodeDeleteOut": {
+        "properties": {
+          "deleted": {
+            "description": "Deleted is true once the node registration has been removed.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the removed lab backup node id.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "s3.s3LabNodesList": {
+        "properties": {
+          "nodes": {
+            "description": "Nodes is the list of lab backup nodes registered by the caller's organization.",
+            "items": {
+              "$ref": "#/components/schemas/s3.s3LabNode"
+            },
+            "type": "array"
           }
         },
         "type": "object"

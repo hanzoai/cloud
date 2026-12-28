@@ -28,7 +28,7 @@ var emitEvent = eventpeer.EventCapture
 // session injection ledger, compiled knowledge lifecycle, and MIF 1.0 routes.
 func registerMemoryRoutes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
-	g := app.Group("/v1/memory")
+	g := app.Group("/v1/knowledge/memory")
 
 	// Signed recall search + receipt verification.
 	g.Post("/search", o.memorySearch)

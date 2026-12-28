@@ -354,8 +354,8 @@
     "/v1/guide/portfolio": {
       "get": {
         "operationId": "get_guide_portfolio",
-        "summary": "Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture operated by the studio organization.",
-        "description": "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture operated by the studio organization.",
+        "summary": "Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture in the studio the caller holds a seat on.",
+        "description": "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture in the studio the caller holds a seat on.",
         "tags": [
           "guide"
         ],
@@ -755,7 +755,7 @@
       "post": {
         "operationId": "post_guide_ventures",
         "summary": "Creates or imports a venture under the caller studio's portfolio, captures its thesis, sponsor, owner, initial budget and seed evidence, and enrolls its isolated venture organization in a versioned Guide playbook (defaulting to venture).",
-        "description": "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget.",
+        "description": "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget; resuming takes a seat on the venture, else 403, and never\nchanges its sponsor, owner or seats.",
         "tags": [
           "guide"
         ],
@@ -843,8 +843,8 @@
     "/v1/guide/ventures/{slug}/lifecycle": {
       "post": {
         "operationId": "post_guide_ventures_by_slug_lifecycle",
-        "summary": "Executes a portfolio lifecycle operation on a venture (pause, resume, advance, form, export, sync, offboard, assign_member, or revoke_member) and updates its operational telemetry (spend, pending decisions, failed runs, latest evidence, or company formation ID).",
-        "description": "Executes a portfolio lifecycle operation on a venture\n(pause, resume, advance, form, export, sync, offboard, assign_member, or\nrevoke_member) and updates its operational telemetry (spend, pending\ndecisions, failed runs, latest evidence, or company formation ID).",
+        "summary": "Executes a portfolio lifecycle operation on a venture the caller holds a seat on (pause, resume, advance, form, export, sync, offboard, assign_member, or revoke_member) and updates its operational telemetry (spend, pending decisions, failed runs, latest evidence, or company formation ID).",
+        "description": "Executes a portfolio lifecycle operation on a venture\nthe caller holds a seat on (pause, resume, advance, form, export, sync,\noffboard, assign_member, or revoke_member) and updates its operational\ntelemetry (spend, pending decisions, failed runs, latest evidence, or company\nformation ID). A caller without a seat gets 403.",
         "tags": [
           "guide"
         ],
@@ -1306,7 +1306,7 @@
             "type": "array"
           },
           "owner": {
-            "description": "Owner is the venture lead (person or lead agent handle) accountable for executing the playbook.",
+            "description": "Owner is the subject of the venture lead accountable for executing the playbook; it holds a seat and manages seats.",
             "type": "string"
           },
           "pendingDecisions": {
@@ -1320,7 +1320,7 @@
           },
           "progress": {
             "$ref": "#/components/schemas/guide.progressView",
-            "description": "Progress is the venture's live checklist completion read from its isolated organization store."
+            "description": "Progress is the venture's live checklist completion read from its own store."
           },
           "resumed": {
             "description": "Resumed is true when a repeated or interrupted create call resumed an existing venture without duplicating budget or team.",
@@ -1340,7 +1340,7 @@
             "type": "integer"
           },
           "sponsor": {
-            "description": "Sponsor is the studio partner or executive sponsoring the venture.",
+            "description": "Sponsor is the subject of the studio partner sponsoring the venture; it holds a seat and manages seats.",
             "type": "string"
           },
           "stage": {
@@ -1374,10 +1374,6 @@
             "description": "UpdatedAt is when the venture record was last updated, as Unix seconds.",
             "format": "int64",
             "type": "integer"
-          },
-          "ventureOrg": {
-            "description": "VentureOrg is the isolated organization namespace holding this venture's private progress, documents, runs, and secrets.",
-            "type": "string"
           }
         },
         "type": "object"
@@ -1389,7 +1385,7 @@
             "type": "boolean"
           },
           "members": {
-            "description": "Members lists the teammate subjects explicitly assigned access to this venture.",
+            "description": "Members lists the subjects seated on this venture. A subject is a person as the identity boundary attests them: an IAM `sub` for a person's token, `\u003cowner\u003e/\u003cname\u003e` for an API key, matched exactly.",
             "items": {
               "type": "string"
             },
@@ -1403,8 +1399,15 @@
             "description": "PlaybookEnrolled is true once the versioned curriculum has been persisted in the venture's store.",
             "type": "boolean"
           },
+          "revokedBy": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "RevokedBy names, for each revocation a sponsor or owner made, the subject who made it. A revocation it does not name was made by the studio's admin, or before revokers were recorded, and only the admin clears it.",
+            "type": "object"
+          },
           "revokedMembers": {
-            "description": "RevokedMembers lists teammate subjects whose seat access to this venture has been revoked.",
+            "description": "RevokedMembers lists the subjects whose seat on this venture was revoked; a revoked subject holds no seat whatever role the record gives it.",
             "items": {
               "type": "string"
             },
@@ -1601,14 +1604,14 @@
             "type": "integer"
           },
           "members": {
-            "description": "Members optionally assigns initial teammate subjects access to this venture.",
+            "description": "Members optionally seats initial subjects on this venture. Set at creation only; seats change afterwards through assign_member and revoke_member.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "owner": {
-            "description": "Owner names the venture lead (person or lead agent handle) driving the venture.",
+            "description": "Owner is the subject of the venture lead driving the venture. Set at creation only; a resume never changes it.",
             "type": "string"
           },
           "playbook": {
@@ -1620,7 +1623,7 @@
             "type": "string"
           },
           "sponsor": {
-            "description": "Sponsor names the studio partner or executive sponsoring the venture.",
+            "description": "Sponsor is the subject of the studio partner sponsoring the venture. Set at creation only; a resume never changes it.",
             "type": "string"
           },
           "stage": {
@@ -1637,10 +1640,6 @@
           },
           "title": {
             "description": "Title is the human-readable name of the venture.",
-            "type": "string"
-          },
-          "ventureOrg": {
-            "description": "VentureOrg optionally names the explicit venture organization slug; when omitted it defaults to \"\u003cstudioOrg\u003e--\u003cslug\u003e\".",
             "type": "string"
           }
         },
@@ -1738,7 +1737,7 @@
             "type": "integer"
           },
           "totalVentures": {
-            "description": "TotalVentures is the total number of ventures registered in the studio portfolio.",
+            "description": "TotalVentures is how many ventures in the studio portfolio the caller holds a seat on.",
             "format": "int64",
             "type": "integer"
           },
@@ -2003,10 +2002,6 @@
               "$ref": "#/components/schemas/guide.stepView"
             },
             "type": "array"
-          },
-          "ventureOrg": {
-            "description": "VentureOrg is the isolated venture organization identifier.",
-            "type": "string"
           }
         },
         "type": "object"

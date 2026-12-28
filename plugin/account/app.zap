@@ -89,7 +89,8 @@ interface account {
     # Revokes exactly one API key, by id. Every other key keeps working.
     # The key stays listed as revoked, with who revoked it and when, and can never be
     # used again. IAM refuses it at once; cloud caches a resolved key for up to 60
-    # seconds, so a request inside that window may still be served.
+    # seconds, so a request inside that window may still be served (an IAM readback
+    # verifies authoritative IAM state, not fleet-wide cache invalidation).
     # A member revokes their own keys; an org admin revokes any of the org's, and
     # revoking someone else's is recorded on the audit trail.
     delete_account_keys_by_id(req: keyRef) returns (rep: apiKey)

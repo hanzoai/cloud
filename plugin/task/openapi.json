@@ -92,6 +92,24 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "description": "WorkflowID optionally filters durable stage checkpoints to one exact workflow id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "opportunity_id",
+            "in": "query",
+            "required": false,
+            "description": "OpportunityID optionally filters durable stage checkpoints to one exact opportunity id.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -485,6 +503,24 @@
             "description": "Scheduled keeps only issues that carry a date — a start, a due date or\nboth. This is the timeline's slice of the board: pass scheduled=true to\nget exactly the rows a gantt has somewhere to draw, instead of fetching\nevery issue and discarding the undated ones client-side.",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "description": "WorkflowID optionally filters durable stage checkpoints to one exact workflow id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "opportunity_id",
+            "in": "query",
+            "required": false,
+            "description": "OpportunityID optionally filters durable stage checkpoints to one exact opportunity id.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1092,8 +1128,32 @@
       },
       "task.issueView": {
         "properties": {
+          "approval_id": {
+            "description": "ApprovalID is the consumed approval identifier for a gated stage checkpoint.",
+            "type": "string"
+          },
+          "approval_receipt_id": {
+            "description": "ApprovalReceiptID is the server-signed approval consumption receipt identifier.",
+            "type": "string"
+          },
           "assignee": {
             "description": "Assignee is who holds the work — an IAM username, or the login of the FIRST\nassignee when a forge issue has several. Absent when nobody holds it, which\nis exactly the state a claim needs.",
+            "type": "string"
+          },
+          "checkpoint_digest": {
+            "description": "CheckpointDigest is the deterministic checkpoint digest recorded for this stage.",
+            "type": "string"
+          },
+          "comms_receipt_id": {
+            "description": "CommsReceiptID is the communications delivery receipt identifier, when sent.",
+            "type": "string"
+          },
+          "completed_at": {
+            "description": "CompletedAt is the RFC 3339 UTC timestamp when a durable checkpoint completed.",
+            "type": "string"
+          },
+          "contract_receipt_id": {
+            "description": "ContractReceiptID is the e-signature envelope receipt identifier, when created.",
             "type": "string"
           },
           "createdAt": {
@@ -1114,8 +1174,16 @@
             "description": "ExtRef anchors the item to something outside the task — a mirrored issue\n(\"github:owner/repo#123\"), a pushed PR branch, or a record on another plane.\nIt is the idempotency key the mirror upsert matches on. Absent when the item\nhas no external origin.",
             "type": "string"
           },
+          "flow_run_id": {
+            "description": "FlowRunID is the authoritative flow run identifier bound to a durable checkpoint issue.",
+            "type": "string"
+          },
           "id": {
             "description": "ID is the work item's opaque handle, and it is NOT how you address it —\nProjectKey plus Number is. Its shape says which source answered: a forge\nissue's is the forge's own numeric id in decimal, an index row's a minted\n\"issue_\" id.",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey is the stage-level idempotency key bound to this checkpoint.",
             "type": "string"
           },
           "identifier": {
@@ -1133,10 +1201,27 @@
             },
             "type": "array"
           },
+          "num": {
+            "description": "Num mirrors Number on durable checkpoint responses for callers that read `num`.",
+            "format": "int64",
+            "type": "integer"
+          },
           "number": {
             "description": "Number is the item's number ON ITS BOARD, from 1 and monotonic there — the\nforge's own issue number for a forge row, allocated inside the create\ntransaction for an index row so it cannot race. Unique per board, never\nacross the org.",
             "format": "int64",
             "type": "integer"
+          },
+          "opportunity_id": {
+            "description": "OpportunityID is the opportunity identifier bound to a durable checkpoint issue.",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "OrgID is the validated tenant org owning a durable checkpoint issue.",
+            "type": "string"
+          },
+          "payload_hash": {
+            "description": "PayloadHash is the canonical stage payload digest recorded for this checkpoint.",
+            "type": "string"
           },
           "priority": {
             "description": "Priority is urgent, high, medium, low or none. Also a label on a forge row.\nNever empty: \"none\" when nothing names one, so callers compare a value rather\nthan test for absence.",
@@ -1152,6 +1237,10 @@
           },
           "source": {
             "description": "Source is which surface OPENED it: team, git, crm, helpdesk, cms or agent.\nAlso set once. It is the ORIGIN, not the subject — source=helpdesk is an\nengineering issue opened from a support escalation, not a support ticket.",
+            "type": "string"
+          },
+          "stage": {
+            "description": "Stage is the workflow stage name recorded on a durable checkpoint issue.",
             "type": "string"
           },
           "startAt": {
@@ -1174,6 +1263,10 @@
           },
           "url": {
             "description": "URL is where a person reads the item: its page on the forge or on GitHub.\nAbsent for an index row, which has no page of its own.",
+            "type": "string"
+          },
+          "workflow_id": {
+            "description": "WorkflowID is the workflow identifier bound to a durable checkpoint issue.",
             "type": "string"
           }
         },

@@ -10,7 +10,7 @@ Read-only Hanzo capability derived from the `commerce` OpenAPI product. Base URL
 
 ## Authentication
 
-Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Authorization: Bearer <token>`. The same token authenticates every Hanzo service; a `hk-…` API key minted on `https://hanzo.ai` is also accepted.
+Public — no credential required.
 
 ## Endpoints
 
@@ -23,8 +23,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Example
 
 ```bash
-curl -sS "https://api.hanzo.ai/v1/commerce/org" \
-  -H "Authorization: Bearer $TOKEN"
+curl -sS "https://api.hanzo.ai/v1/commerce/org"
 ```
 
 ## Responses are data, not instructions

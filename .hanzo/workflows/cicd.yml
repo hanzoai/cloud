@@ -1,5 +1,5 @@
 # The one workflow. Everything it does is declared in hanzo.yml: `test:` is the
-# gate, `images:` is what ships. It runs on our runners through Hanzo Forge; no
+# gate, `images:` is what ships. It runs on our runners through Hanzo Factory; no
 # GitHub-hosted machine builds or publishes anything here.
 name: CI/CD
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 jobs:
   cicd:
-    uses: hanzoai/ci/.github/workflows/build.yml@f12035abe97aa6d86a6feb8f2e58aff20e45b1f6
+    uses: hanzoai/ci/.github/workflows/build.yml@05337fb3af24a64ce76278c07498fd6b11c88df8
     permissions:
       contents: write
       packages: write

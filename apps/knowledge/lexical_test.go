@@ -36,7 +36,7 @@ func TestLexicalRow(t *testing.T) {
 // fused binary composes them.
 func mountIndexed(t *testing.T) *zip.App {
 	t.Helper()
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	compose(app)
 	planetest.Manager(t)
 	planetest.Entitled(t, func(_, product string) bool { return product == Module })

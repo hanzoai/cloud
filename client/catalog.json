@@ -2,7 +2,7 @@
  "account": [
   {
    "id": "delete_account_keys_by_id",
-   "doc": "Revokes exactly one API key, by id. Every other key keeps working.\nThe key stays listed as revoked, with who revoked it and when, and can never be\nused again. IAM refuses it at once; cloud caches a resolved key for up to 60\nseconds, so a request inside that window may still be served.\n\nA member revokes their own keys; an org admin revokes any of the org's, and\nrevoking someone else's is recorded on the audit trail."
+   "doc": "Revokes exactly one API key, by id. Every other key keeps working.\nThe key stays listed as revoked, with who revoked it and when, and can never be\nused again. IAM refuses it at once; cloud caches a resolved key for up to 60\nseconds, so a request inside that window may still be served (an IAM readback\nverifies authoritative IAM state, not fleet-wide cache invalidation).\n\nA member revokes their own keys; an org admin revokes any of the org's, and\nrevoking someone else's is recorded on the audit trail."
   },
   {
    "id": "get_account_appearance",
@@ -1134,6 +1134,10 @@
    "doc": "Charges a single-use card token and credits the caller's\nbalance.\n\nThe token comes from the payment form and is vaulted as part of the charge, so\nno card number reaches this service and none is stored here. The receipt names\nthe ledger entry, the new balance, and the PROCESSOR's own reference — which is\nthe only field that proves money moved at the gateway rather than only in our\nledger.\n\nRetry-safe on X-Idempotency-Key: the same key settles one charge and returns\nthe first receipt. An org selected with X-Org-Id that the sign-in does not list\nis 409, and nothing is charged."
   },
   {
+   "id": "post_billing_transfer",
+   "doc": "Carries credit from one wallet to another, in one org's books or two, once per ref: the\nway a balance left where its owner no longer works is moved to where they do. The amount\nleaves the source and arrives exactly, as a transfer. Nothing is minted and nothing is\nrevenue, and only credit moves; a wallet whose credit does not cover the amount is 400.\n\nA repeat answers the first and posts nothing, and a ref already naming another amount or\nanother pair of wallets is 409. A transfer that stopped between the books is finished by\nasking it again.\n\nSuperAdmin only. Every transfer, and every refusal of one, is on the audit trail as\nbilling.transferred, naming both ends, the amount, the ref and who attested it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
    "id": "post_billing_usage",
    "doc": "Debits one act an application metered to the org it acts for, and\nanswers the receipt.\n\nThe caller is an application acting as itself — an IAM client_credentials\ntoken — and the org is the one that token acts in: the application's own, or\none that granted it membership, selected with X-Org-Id and named again in\n`org`. A person, an API key, an unauthenticated caller, and a body naming an\norg the token does not act in are all refused before anything is debited.\n\nThe debit lands in the same ledger every other meter writes, in the wallet GET\n/v1/billing/balance reports for the same caller. It is exactly-once on `id`: a\nretry answers the same receipt, and the same id for a different amount is 409.\nRecording does not gate — the work already happened — so a caller that must\nrefuse unfunded work asks GET /v1/billing/balance and GET\n/v1/billing/alerts/authorize first."
   },
@@ -2159,7 +2163,7 @@
   },
   {
    "id": "listOrgGpus",
-   "doc": "Returns the caller org's physical GPUs across all devices (linked\n/v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU\nmachines), each as an independently addressable GPU object. Multi-GPU devices\nemit one entry per accelerator (index 0..N-1); legacy single-GPU devices\nsynthesize index 0; CPU-only devices emit none.\n\nSupports query filters ?device_id=, ?backend=, ?idle=true, and ?min_memory_gb=.",
+   "doc": "Returns the caller org's physical GPUs across all devices (linked\n/v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU\nmachines), each as an independently addressable GPU object. Multi-GPU devices\nemit one entry per accelerator (index 0..N-1); legacy single-GPU devices\nsynthesize index 0; CPU-only devices emit none.\n\nSupports query filters ?device_id=, ?backend=, ?idle=true, ?min_memory_gb=,\n?include_offline=true, and ?all=true. By default, duplicate registrations for\nthe same physical (hostname, index, backend) collapse to the freshest active\nregistration and stale offline BYO worker rows are omitted.",
    "read": true
   },
   {
@@ -2760,7 +2764,17 @@
   },
   {
    "id": "get_event_insights_health",
-   "doc": "Reports that the unified insights surface is serving. It reads no\ntenant data and consults no dependency, so it answers 200 unconditionally and needs\nno principal — liveness must be probe-able. The warehouse-connectivity probe is a\ndifferent question and lives at GET /v1/event/health.",
+   "doc": "Reports storage readiness and data freshness for the unified\ninsights surface (or pure liveness when mode=live). It runs a bounded-timeout\nquery against the analytics Datastore to verify connectivity and inspect the\nnewest stored fact timestamp, returning 200 when ready and 503 when storage\nis unreachable. It reads no tenant-specific rows and requires no principal.",
+   "read": true
+  },
+  {
+   "id": "get_event_insights_livez",
+   "doc": "Reports pure process liveness for the unified insights surface.\nIt reads no tenant data and touches no dependency, so it answers 200\nunconditionally without a principal.",
+   "read": true
+  },
+  {
+   "id": "get_event_insights_readyz",
+   "doc": "Reports storage readiness and data freshness for the unified\ninsights surface (or pure liveness when mode=live). It runs a bounded-timeout\nquery against the analytics Datastore to verify connectivity and inspect the\nnewest stored fact timestamp, returning 200 when ready and 503 when storage\nis unreachable. It reads no tenant-specific rows and requires no principal.",
    "read": true
   },
   {
@@ -3106,7 +3120,7 @@
  "git": [
   {
    "id": "delete_git_keys_by_id",
-   "doc": "Removes a key; a push or fetch with it fails from the next connection.\nAnswers 204. The person who registered it or an org admin may remove it; any\nother caller, and an id that is not this org's, is not found."
+   "doc": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca."
   },
   {
    "id": "delete_git_repos_by_name",
@@ -3132,7 +3146,7 @@
   },
   {
    "id": "get_git_keys",
-   "doc": "Reads the keys the caller may see: their own, or every key of the org\nfor an org admin. `repo` narrows to one repository's deploy keys.",
+   "doc": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
    "read": true
   },
   {
@@ -3241,7 +3255,7 @@
   },
   {
    "id": "post_git_keys",
-   "doc": "Registers an SSH public key: the caller's own, or — with `repo` — a deploy\nkey for one repository. Answers 201. A key already registered anywhere is a 409,\nand a repository outside the caller's scope is not found. Deploy keys are an\nadmin's to register; a user key authenticates its owner into this org only."
+   "doc": "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca."
   },
   {
    "id": "post_git_link",
@@ -3269,7 +3283,7 @@
   },
   {
    "id": "post_git_repos_by_name_link",
-   "doc": "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds."
+   "doc": "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds. It takes an\norg admin (403), as /link and /home do."
   },
   {
    "id": "post_git_repos_by_name_pulls",
@@ -3294,6 +3308,14 @@
   {
    "id": "post_git_runs",
    "doc": "Runs a repository's workflows at a ref, on demand.\n\nIt takes the SAME path a push takes: the request is recorded in the journal\nand delivered from there, so an explicit run and a pushed one are one\nmechanism with one idempotency rule and not two that can disagree. Asking\ntwice for the same commit yields the same run."
+  },
+  {
+   "id": "post_git_runs_by_id_cancel",
+   "doc": "Stops a run of a forge repository that has not finished.\n\nThe forge's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409."
+  },
+  {
+   "id": "post_git_runs_by_id_rerun",
+   "doc": "Starts a finished run of a forge repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409."
   },
   {
    "id": "post_git_workspace",
@@ -3405,7 +3427,7 @@
   },
   {
    "id": "get_guide_portfolio",
-   "doc": "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture operated by the studio organization.",
+   "doc": "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture in the studio the caller holds a seat on.",
    "read": true
   },
   {
@@ -3455,11 +3477,11 @@
   },
   {
    "id": "post_guide_ventures",
-   "doc": "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget."
+   "doc": "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget; resuming takes a seat on the venture, else 403, and never\nchanges its sponsor, owner or seats."
   },
   {
    "id": "post_guide_ventures_by_slug_lifecycle",
-   "doc": "Executes a portfolio lifecycle operation on a venture\n(pause, resume, advance, form, export, sync, offboard, assign_member, or\nrevoke_member) and updates its operational telemetry (spend, pending\ndecisions, failed runs, latest evidence, or company formation ID)."
+   "doc": "Executes a portfolio lifecycle operation on a venture\nthe caller holds a seat on (pause, resume, advance, form, export, sync,\noffboard, assign_member, or revoke_member) and updates its operational\ntelemetry (spend, pending decisions, failed runs, latest evidence, or company\nformation ID). A caller without a seat gets 403."
   }
  ],
  "help": [
@@ -3477,6 +3499,10 @@
    "id": "get_help_categories",
    "doc": "Returns the knowledge-base sections for the public center's\nnavigation — but ONLY the sections that front at least one Published, public\narticle, so an internal (agent-only) category name or description never leaks. A\nsection with no public article is invisible; a center with no public articles has\nno sections, which is an empty list rather than an error — as is a center that\nhas not installed the Help model.",
    "read": true
+  },
+  {
+   "id": "post_help_feedback",
+   "doc": "Accepts user feedback, bug/billing reports, and automatic client\nexception captures from any Hanzo surface. It always emits a structured telemetry\nlog record, files a support ticket into the public help center when installed,\nand attaches a CRM lead when an email is provided. Answers 201 with an opaque ID."
   },
   {
    "id": "post_help_tickets",
@@ -3841,6 +3867,10 @@
    "doc": "Makes a role — a named group of people that permissions are granted to.\nGranting to a role rather than to each person is what keeps access correct as\nyour team changes: add someone to the role and they inherit everything it can\ndo. A name already used in your organization is refused."
   },
   {
+   "id": "post_iam_setup",
+   "doc": "Bootstrap the initial owner=admin account using the one-time setup token"
+  },
+  {
    "id": "post_iam_teams",
    "doc": "Makes a team — a named set of people that roles and permissions grant\nto. Granting to a team rather than to each person keeps access correct as\npeople come and go: add someone and they inherit what the team can do. A name\nalready used in your organization is refused."
   },
@@ -4036,6 +4066,11 @@
    "read": true
   },
   {
+   "id": "get_kms_keys_by_keyref_public",
+   "doc": "Returns the public key, algorithm, and version for a non-exportable\nsigning key in your org.\n\nZero private key material is touched or returned. Publish and verification\npipelines fetch the public half here to verify release signatures offline.",
+   "read": true
+  },
+  {
    "id": "get_kms_secrets",
    "doc": "Lists the secrets your org holds, without their values.\n\nReturns the METADATA of the caller's own secrets: each one's name, path,\nenvironment and sealing scheme. No value and no ciphertext is included — this\noperation exists to enumerate what is held, and reading a value is a separate,\nper-secret call.\n\nScoped to the caller's own org and nothing else, structurally: there is no org\nin the path, the store root is derived from the validated org claim, and a\ncaller therefore has no way to name another tenant's namespace. `path` narrows\nto a subpath and `env` selects the environment; both are also accepted under\nthe operator's spellings, `secretPath` and `environment`. An omitted `env`\nmeans every environment and an omitted `path` means the whole org, because a\ndefault here reported a populated store as empty.\n\nWho sees what: a SuperAdmin holding an access token (audited) sees every name,\nand so does an admin of the org holding their own access token, outside the\nbrand and platform orgs, whose stores are the platform's. Any other caller sees\nonly the names a declared grant lets it read or write, and is refused with a 403\nwhen none of its grants lies inside the subtree asked about. Membership alone\nshows nothing.\n\nAdmission is fail-closed and in order: a validated member, an org that is a\nDNS-1123 label, a store holding a master key, well-formed input, then who may\nlist — 403, 400, 503, 400 and 403 respectively, all decided before any record\nis touched.",
    "read": true
@@ -4050,8 +4085,20 @@
    "doc": "Exchanges a machine credential for an IAM bearer token.\n\nTakes a tenant's machine credential — a client id and client secret — and\nreturns an owner-scoped IAM access token with its lifetime, which is the\nbearer the caller then carries on the org-scoped secret operations.\n\nIt is deliberately public and unauthenticated, because it IS the credential\nexchange and runs before any principal exists. That makes it the one route in\nthis subsystem rate-limited PER SOURCE IP, keyed on the real TCP peer rather\nthan on any caller-supplied header, and body-capped in the same place.\n\nThe submitted secret is never logged and never echoed, and failures collapse\nto one clean status with no upstream detail: 401 when the credential does not\nauthenticate, 502 when the identity provider is unreachable, 503 when no\nissuer is configured. That is on purpose — a richer error would be a validity\noracle for guessed credentials."
   },
   {
+   "id": "post_kms_keys_import",
+   "doc": "Imports an existing private signing key into non-exportable KMS\ncustody (`signing-keys/*`) for seamless key custody migration.\n\nStrictly SuperAdmin-only (`owner == \"admin\"` IAM predicate via `cloud.Super`,\nrequiring an authenticated access token holder): customer org admins and\nnon-SuperAdmin members are refused with HTTP 403. Private material is\ndecrypted in-memory when encrypted (for example an encrypted Tauri minisign\nkey), sealed immediately under a per-key AES-256-GCM DEK with AAD binding,\nand zeroized before returning.\n\nWrite-only: the response returns ONLY public key metadata (`key_id`,\n`key_version`, `algorithm`, `public_key`, `fingerprint`, `allowed_callers`)\nand NEVER returns private key bytes. Any `/v1/kms/secrets` read, write, or\ndelete targeting `signing-keys/*` remains refused with HTTP 403."
+  },
+  {
    "id": "post_kms_secrets",
    "doc": "Stores or replaces one secret in your org.\n\nUpserts one secret under the caller's own org. The value is sealed before it\nis written — a fresh per-secret data key, itself wrapped by the master key —\nso plaintext never reaches disk. The receipt confirms the name and environment\nthat were written and does not echo the value.\n\n`env` is REQUIRED on a write and has no default, which is the rule most easily\ngot wrong here: reads and deletes still fall back to the default environment\nfor older callers, but a write must not, because the environment is part of\nthe storage key. A silently defaulted write lands in a bucket the readers that\nresolve project, environment and path never look in, and the stale value keeps\nbeing served — so the write fails loudly instead.\n\n`name` is required, `path` is an optional subpath beneath the org root, and\nthe org is taken from the validated claim rather than the body. A `path` that\nstarts with `/orgs/` is refused with a 400 that names where it would have\nlanded: the root is already `/orgs/\u003corg\u003e`, so `/orgs/hanzo` written in org\nadmin is stored at `/orgs/admin/orgs/hanzo`, which no reader of org hanzo\nlooks in. The org is chosen with the credential (the CLI's `--as`).\n\nOpens only for SuperAdmin holding an access token, audited, or for a holder\na declared WRITE grant covers at this exact path, key and environment. Org\nadmin confers nothing here. Fail-closed admission, in order: a validated\nmember, well-formed org, master key present, well-formed input, then the\ngrant — 401/403, 400, 503, 400 and 403, all decided before any record is\ntouched.\n\nA value this deployment seals on the org's behalf — an MCP server's\ncredential, a wallet's signing key, a delivery provider's token — is written\nby the app that holds it, through that app's own operation, and is never\nreplaced here for membership or org admin, whatever the grant declaration\nsays about enforcement."
+  },
+  {
+   "id": "post_kms_sign",
+   "doc": "Signs an attestation-bound artifact digest using a non-exportable\nsigning key in your org.\n\nPrivate signing keys never leave KMS: CI and release services submit immutable\nartifact and provenance digests (`artifact_sha256`, `repo_id`, `commit_sha`,\n`provenance_digest`) with a short-lived authenticated IAM/OIDC workload token,\nand receive an immutable SignReceipt after policy and tamper-evident audit\nenforcement pass.\n\nAdmission is strictly fail-closed: the caller must be a SuperAdmin holding an\naccess token, hold a declared `sign` grant for `/signing-keys/\u003ckey_ref\u003e@signing`,\nor be explicitly listed in the key's `allowed_callers` policy. Every allowed\nand denied signing attempt is appended to the audit trail before any signature\nleaves the process."
+  },
+  {
+   "id": "post_kms_verify",
+   "doc": "Verifies an artifact signature against a non-exportable key's\npublic half in your org with zero private key access.\n\nPublish and verification stages call this endpoint to confirm that a signed\nartifact digest and attestation bindings match the org's public key before\npublishing artifacts."
   }
  ],
  "knowledge": [
@@ -4114,6 +4161,61 @@
    "read": true
   },
   {
+   "id": "get_knowledge_memory_audit_by_id",
+   "doc": "Returns the full per-memory hash-chained ML-DSA-65 audit\ntrail alongside its cryptographic verification status.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_commits_by_id_checkout_by_hash",
+   "doc": "Returns the exact verified immutable snapshot of a memory\nat commit_hash, failing closed if the stored hash does not match its content.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_commits_by_id_diff",
+   "doc": "Computes a deterministic line-level and metadata diff between\ntwo immutable commits of a memory.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_commits_by_id_log",
+   "doc": "Returns the immutable content-addressed version history\n(newest first) for one memory.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_compiled",
+   "doc": "Lists compiled knowledge records for the caller's org.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_compiled_by_id",
+   "doc": "Returns one compiled knowledge record alongside its\nquery-time derived backlinks.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_compiled_by_id_backlinks",
+   "doc": "Computes incoming links_to, cites, and supersedes edges\ndynamically at query time for any compiled record or memory ID.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_injections",
+   "doc": "Queries session_memory_injections by session_id,\nmemory_id, commit_hash, or receipt_id for poisoned-memory blast-radius forensics.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_mif_export",
+   "doc": "Exports the caller org's latest memory commits, compiled records,\nderived semantic edges, and optional recall receipts as a MIF 1.0 JSON-LD\nbundle for interop with NCZ MNEMOS and zoo.network memory banks.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_receipts",
+   "doc": "Lists stored Signed Recall Receipts for the caller's org.",
+   "read": true
+  },
+  {
+   "id": "get_knowledge_memory_receipts_by_id",
+   "doc": "Fetches one stored Signed Recall Receipt by ID.",
+   "read": true
+  },
+  {
    "id": "post_knowledge_connectors_by_provider_sync",
    "doc": "Pulls the provider's documents for the caller's org and files\nthem as knowledge sources, which the store's own hook then indexes — so a\nsynced document is retrievable exactly like a hand-written page. The org is the\nvalidated tenant and the credential is read from KMS, so an org can only ever\nsync its own connection. A provider failure is reported honestly (502) and\nrecorded on the connector rather than silently swallowed."
   },
@@ -4130,12 +4232,56 @@
    "doc": "Answers the passages of the caller's org files that match a query,\neach citing its file › section › paragraph: the search behind Drive's box,\nand the first step an agent takes across a workspace. Name file ids to search\nonly those files; name none to search them all. A semantic leg compares the\nquery with every embedded passage and a full-text leg finds the passages\nholding its words; the two are fused, so a passage both found comes first."
   },
   {
+   "id": "post_knowledge_memory_audit_by_id_verify",
+   "doc": "Cryptographically validates a memory's entire SHA-256\nhash chain and FIPS 204 ML-DSA-65 signatures from GenesisHash to HEAD."
+  },
+  {
+   "id": "post_knowledge_memory_commits",
+   "doc": "Appends an immutable content-addressed commit to a memory's\nDAG and atomically chains a FIPS 204 ML-DSA-65 signed audit entry. When\naudit_required is true (the default), any signing or audit write failure rolls\nback the entire transaction so no unaudited mutation can ever land."
+  },
+  {
+   "id": "post_knowledge_memory_commits_by_id_revert",
+   "doc": "Restores a historical commit snapshot by appending a new\nimmutable revert commit on top of HEAD (never rewriting history) and signing\nthe revert into the per-memory ML-DSA-65 audit chain."
+  },
+  {
+   "id": "post_knowledge_memory_compiled",
+   "doc": "Validates a compiled draft through the hard\nverbatim-span quote firewall (ValidateCompiledDrafts) and stores it in draft\nstate with an optimistic content_hash lock and ML-DSA-65 audit entry."
+  },
+  {
+   "id": "post_knowledge_memory_compiled_by_id_publish",
+   "doc": "Promotes a verified compiled record to published\n(rejects draft records with 409 Conflict)."
+  },
+  {
+   "id": "post_knowledge_memory_compiled_by_id_verify",
+   "doc": "Promotes a compiled record from draft to verified\nafter verifying its optimistic content_hash lock and re-running the verbatim\nquote firewall against current source commits."
+  },
+  {
+   "id": "post_knowledge_memory_injections",
+   "doc": "Logs one memory commit injected into an agent session\nso poisoned or stale memories can always be traced back to affected sessions."
+  },
+  {
+   "id": "post_knowledge_memory_mif_import",
+   "doc": "Validates and imports a MIF 1.0 JSON-LD bundle (verifying commit\nhashes, verbatim quote grounding, and recall receipt signatures) into the\ncaller org's signed memory DAG."
+  },
+  {
+   "id": "post_knowledge_memory_receipts_verify",
+   "doc": "Cryptographically verifies a Pure-PQ ML-DSA-65 Signed\nRecall Receipt (canonical digest over query_hash, ordered hits, timestamp,\ntenant, and session_id plus ML-DSA-65 signature)."
+  },
+  {
+   "id": "post_knowledge_memory_search",
+   "doc": "Searches the caller org's immutable memory commits and returns\na FIPS 204 ML-DSA-65 Signed Recall Receipt. When session_id is supplied, every\nrecalled commit is recorded in session_memory_injections, and a verified\nprovenance span event is emitted to Hanzo O11y."
+  },
+  {
    "id": "post_knowledge_reindex",
    "doc": "Rebuilds the caller org's retrieval from its documents: every passage\nis removed, and every page, memory and source is cut into passages and\nembedded again with the configured model; the lexical index is reconciled to\nthe same documents. It is what an operator runs after the embedding model\nchanges — passages of another model are never compared with the query, so\nuntil then they are unread — and what puts an org's retrieval right after an\noutage of the ai plane. It requires ORG ADMIN and runs inline: an org's\nknowledge is a few thousand documents, and the answer is the count.\n\nThe request has no body. Response: {\"vectors\": 412, \"lexical\": 412, \"removed\": 3, \"failed\": 0}"
   },
   {
    "id": "post_knowledge_search",
    "doc": "Runs a hybrid search over the caller org's own knowledge —\nits wiki pages, its agent memories and everything its connectors have synced.\nThis is the RAG entry point: an agent asks \"what does this org know about X\"\nand the org's OWN knowledge answers. Two legs run and are fused by reciprocal\nrank: a semantic leg that embeds the query and compares it with every passage\nof every document in reach (a document is cut into passages of about 2000\nbytes, so a fact deep in a long page is found), and a keyword leg over the\norg's knowledge index. The org comes from the validated principal and its\npassages live in its own database, so cross-tenant retrieval is impossible. A\nfailed leg answers 200 with what the other leg found and degraded=true, never\na 5xx."
+  },
+  {
+   "id": "put_knowledge_memory_compiled_by_id",
+   "doc": "Applies a manual edit guarded by an optimistic\ncontent_hash lock (409 on stale hash), re-runs the verbatim-span quote gate,\nand demotes verified or published records back to draft."
   }
  ],
  "kv": [
@@ -4613,7 +4759,7 @@
    "read": true
   },
   {
-   "id": "get_email_sendgrid_status",
+   "id": "get_email_relay_status",
    "doc": "Reports the org's SendGrid configuration: whether it holds the\ncredentials a send needs, the account's credits as SendGrid answers them, what\nthe org's ledger counted sent by SendGrid in the last 24 hours, and the DNS\nrecords of the sending domain.\n\nGET /v1/email/relay/status",
    "read": true
   },
@@ -4634,12 +4780,12 @@
   },
   {
    "id": "get_tel_calls",
-   "doc": "Lists the calls this org has placed or received, newest first. Like the\nmessage list beside it, these are our own records rather than the carrier's.",
+   "doc": "Lists the calls this org has placed or received, newest first. Like the\nmessage list beside it, these are our own records rather than the carrier's.\n\n`clientRef` lists only the calls placed under that reference, inside this org:\none that was never placed answers an empty list, which is how a caller whose\nanswer was lost learns the call was not made.",
    "read": true
   },
   {
    "id": "get_tel_messages",
-   "doc": "Lists the messages this org has sent or received, newest first. Records from\nour own store, not the carrier's — so it is what this platform did on the\norg's behalf, which is the set an audit or a bill has to agree with.",
+   "doc": "Lists the messages this org has sent or received, newest first. Records from\nour own store, not the carrier's — so it is what this platform did on the\norg's behalf, which is the set an audit or a bill has to agree with.\n\n`clientRef` lists only the messages sent under that reference, inside this org.",
    "read": true
   },
   {
@@ -4667,23 +4813,23 @@
   },
   {
    "id": "post_notify_send",
-   "doc": "Delivers one transactional message by email or SMS through the caller\norg's own provider credential.\n\nThe channel comes from the body — sms or email — and the provider credential is\nread from KMS at orgs/\u003corg\u003e/notify/\u003cservice\u003e/\u003ckey\u003e, never from the environment.\nThe org is the validated principal's, never a client-supplied value, so a caller\ncan only ever send as their own tenant; an unauthenticated caller gets 401.\nNaming no provider picks the one whose credentials are actually configured\n(Twilio, then Plivo for SMS; Twilio Email, then SMTP for email) and fails closed\nwhen none is. Delivery is synchronous and per recipient: one recipient answers\nthe bare {message_id,status} outcome, several answer the {items:[…]} envelope. A\nterminal provider failure is a 200 whose status is failed with the reason in\nerror, never a transport error. sync=true is REQUIRED — an async dispatch\nanswers 503, because the queue plane that would run it is owned elsewhere. The\nmessage body wins verbatim when present; otherwise template_id (or the event\nname) selects a built-in template rendered against template_vars."
+   "doc": "Delivers one transactional message by email or SMS through the caller\norg's own provider credential.\n\nThe channel comes from the body — sms or email — and the provider credential is\nread from KMS at orgs/\u003corg\u003e/notify/\u003cservice\u003e/\u003ckey\u003e, never from the environment.\nThe org is the validated principal's, never a client-supplied value, so a caller\ncan only ever send as their own tenant; an unauthenticated caller gets 401.\nNaming no provider picks the one whose credentials are actually configured\n(Twilio, then Plivo for SMS; Twilio Email, then SMTP for email) and fails closed\nwhen none is. Delivery is synchronous and per recipient: one recipient answers\nthe bare {message_id,status} outcome, several answer the {items:[…]} envelope. A\nprovider failure is a 200 whose status is failed, when the message provably did\nnot leave, or unknown, when the provider was reached and did not answer and may\nhave delivered, with the reason in error; never a transport error. sync=true is REQUIRED — an async dispatch\nanswers 503, because the queue plane that would run it is owned elsewhere. The\nmessage body wins verbatim when present; otherwise template_id (or the event\nname) selects a built-in template rendered against template_vars.\n\nAn Idempotency-Key header makes a retry safe. The same key with the same\nmessage, in this org, answers what the first send answered and sends nothing;\nthe same key with another message is 409, and so is a send under a key another\nsend is still using. A key under which every recipient failed is given back, so\nit can send again, when no provider was asked or the provider refused the request\n(a 4xx). A key whose provider did not answer (a timeout, a dropped connection, a\n5xx) stays claimed, as does one whose first send stopped before it finished: both\nanswer 409 with code idempotency_key_stuck, unless another recipient was sent, and\nthen the answer is the batch's, with the status unknown on the recipient that may\nhave received it. Find out whether the message arrived before sending it again\nunder a new key. A key is at most 128 characters."
   },
   {
    "id": "post_notify_send_email",
-   "doc": "Delivers one transactional email through the caller org's own\nprovider credential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to email, OVERRIDING whatever the body names —\nso a body that says sms still goes out as mail. The provider is the org's own\nemail credential from KMS (Twilio Email, then SMTP), resolved for the validated\nprincipal's org; an unauthenticated caller gets 401. Subject is carried on the\nemail channel only."
+   "doc": "Delivers one transactional email through the caller org's own\nprovider credential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to email, OVERRIDING whatever the body names —\nso a body that says sms still goes out as mail. The provider is the org's own\nemail credential from KMS (Twilio Email, then SMTP), resolved for the validated\nprincipal's org; an unauthenticated caller gets 401. Subject is carried on the\nemail channel only.\n\nAn Idempotency-Key header makes a retry safe, as on the generic send: a repeat\nwith the same key and message answers the first send and sends nothing."
   },
   {
    "id": "post_notify_send_sms",
-   "doc": "Delivers one transactional SMS through the caller org's own provider\ncredential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to sms, OVERRIDING whatever the body names —\nso a body that says email still goes out as a text message. The provider is the\norg's own SMS credential from KMS (Twilio, then Plivo), resolved for the\nvalidated principal's org; an unauthenticated caller gets 401."
+   "doc": "Delivers one transactional SMS through the caller org's own provider\ncredential.\n\nIt is the channel-pinned form of the generic send: identical in every respect\nexcept that the channel is fixed to sms, OVERRIDING whatever the body names —\nso a body that says email still goes out as a text message. The provider is the\norg's own SMS credential from KMS (Twilio, then Plivo), resolved for the\nvalidated principal's org; an unauthenticated caller gets 401.\n\nAn Idempotency-Key header makes a retry safe, as on the generic send: a repeat\nwith the same key and message answers the first send and sends nothing."
   },
   {
    "id": "post_tel_calls",
-   "doc": "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it."
+   "doc": "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it.\n\nSend an Idempotency-Key to make a retry the same call: dialled once, and a\nrepeat answers the first call. The same key with another request is 409. A key\nwhose first call stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the call was placed before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the call again by your own reference."
   },
   {
    "id": "post_tel_messages",
-   "doc": "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust — a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something."
+   "doc": "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust — a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something.\n\nSend an Idempotency-Key to make a retry the same message: sent once, and a\nrepeat answers the first. The same key with another message is 409. A key whose\nfirst send stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the message arrived before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the message again by your own reference."
   },
   {
    "id": "post_tel_numbers",
@@ -7649,6 +7795,10 @@
    "doc": "Aborts a multipart upload and deletes the parts it stored. The\nobject it would have become is never created."
   },
   {
+   "id": "delete_s3_lab-nodes_by_nodeid",
+   "doc": "Removes a registered lab backup node from the caller's organization.\nExisting objects stored on the physical machine are never deleted by unregistering."
+  },
+  {
    "id": "get_s3_buckets",
    "doc": "Lists the caller org's own buckets.\n\nOnly the caller's: every bucket is physically named under a per-org prefix and\nthe listing strips that prefix, so a tenant sees friendly names and another\ntenant's buckets are not in the answer at all. Another org's bucket is not\nrefused but INVISIBLE, so this cannot be used to learn that a name is taken\nelsewhere.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing done, and the debit lands only once the\nwork has succeeded.",
    "read": true
@@ -7674,6 +7824,16 @@
    "read": true
   },
   {
+   "id": "get_s3_lab-backups",
+   "doc": "Returns backup runs and SHA-256 verification receipts for the\ncaller's organization, optionally filtered to one lab backup node.",
+   "read": true
+  },
+  {
+   "id": "get_s3_lab-nodes",
+   "doc": "Returns every lab hanzod S3 backup node registered by the caller's\norganization. Raw secret keys are never stored or returned.",
+   "read": true
+  },
+  {
    "id": "post_s3_buckets",
    "doc": "Makes a new bucket for the caller's org and answers 201 with it.\n\nIt requires an admin of the org, a SuperAdmin, or the org's own application\n(CI makes its cache bucket on first use): every member of the org uses\nits buckets, and only an admin makes or removes one. Anyone else is refused 403\nwith nothing created.\n\nThe physical name is derived from the caller's validated org, so a tenant can\nonly ever create inside its own namespace and no request field can redirect\nthat. A name already taken in the org is 409.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing created, and the debit lands only once the\nbucket exists."
   },
@@ -7692,6 +7852,18 @@
   {
    "id": "post_s3_buckets_by_bucket_uploads_by_upload_parts",
    "doc": "Answers presigned PUT URLs for some parts of a multipart upload, at\nmost 64 a call, each valid for minutes: mint them as the upload reaches them.\nPUT a part's bytes to its URL as they are — no headers are signed — and the\nstore answers the part's ETag, which completing does not need."
+  },
+  {
+   "id": "post_s3_lab-backups",
+   "doc": "Schedules or records a verified backup run into a registered\nlab S3 node owned by the caller's organization. Requires org admin."
+  },
+  {
+   "id": "post_s3_lab-nodes",
+   "doc": "Registers a local or lab machine running hanzod + hanzo-s3 as an\nisolated backup target for the caller's organization. Requires org admin."
+  },
+  {
+   "id": "post_s3_lab-nodes_by_nodeid_probe",
+   "doc": "Checks the live health and storage capacity of a registered lab node\nvia its hanzod /v1/storage endpoint (falling back to probing its S3 gateway) and\npersists the observed free/total capacity and pressure tier."
   }
  ],
  "sandbox": [

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 42,
+  "skill_count": 41,
   "skills": [
     {
       "description": "Read ai account: Account.",
@@ -180,14 +180,6 @@
       "url": "/.well-known/agent-skills/ai_placement/SKILL.md"
     },
     {
-      "description": "Read ai prometheus: Prometheus.",
-      "digest": "sha256:5eb9570bbee3155f154eb640a1cbf5913fad2c7c28e41fe9f2d7e55f6f310813",
-      "name": "ai_prometheus",
-      "service": "ai",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/ai_prometheus/SKILL.md"
-    },
-    {
       "description": "Read ai providers: List providers, List providers across tenants, Retrieve a provider.",
       "digest": "sha256:9c1ee5df3806709617d28e5ea09e82a188a3668b20ac02ca45970f3c0c29fb0f",
       "name": "ai_providers",
@@ -293,7 +285,7 @@
     },
     {
       "description": "Read ai traffic: Returns the PUBLIC live request-geo aggregate for the world.zoo.ngo \"Zoo mode\" globe: WHERE requests to api.zoo.ngo are coming from, as country/region points with per-service-class counts, plus headline throughput rates..",
-      "digest": "sha256:193d5f633ee86270801f15bd5736af9379285b41a252d910cb53c3d2dadc7e0a",
+      "digest": "sha256:bf10f177d45fcba0c4dae86840879fd84a4f0a7dd90e95b3f273d6e48cd33e3e",
       "name": "ai_traffic",
       "service": "ai",
       "type": "skill-md",

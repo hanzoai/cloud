@@ -25,8 +25,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/ingress/routes` → `ingress.ingressRoutes` object with fields: `routes`.
-- `/v1/ingress/routes/{id}` → `ingress.Route` object with fields: `host`, `id`, `middlewares`, `pathPrefix`, `priority`, `service`, `tls`.
+- `/v1/ingress/routes` → `edge.ingressRoutes` object with fields: `routes`.
+- `/v1/ingress/routes/{id}` → `edge.Route` object with fields: `host`, `id`, `middlewares`, `pathPrefix`, `priority`, `service`, `tls`.
 
 ## Example
 

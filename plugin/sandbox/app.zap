@@ -105,26 +105,31 @@ struct RunIn {
 }
 
 struct Sandbox {
-    ID            text @0
-    Org           text @8
-    Kind          text @16
-    Actor         text @24
-    Class         text @32
-    Project       text @40
-    Status        text @48
-    Image         text @56
-    Pod           text @64
-    Runtime       text @72
-    Volume        text @80
-    Cluster       text @88
-    Error         text @96
-    CreatedAt     i64  @104
-    LastUsedAt    i64  @112
-    ConnectedAt   i64  @120
-    ExpiresAt     i64  @128
-    Payer         text @136
-    MeteredAt     i64  @144
-    DiskMeteredAt i64  @152
+    ID            text       @0
+    Org           text       @8
+    Kind          text       @16
+    Actor         text       @24
+    Class         text       @32
+    Project       text       @40
+    Status        text       @48
+    Image         text       @56
+    Pod           text       @64
+    Runtime       text       @72
+    Volume        text       @80
+    Cluster       text       @88
+    Network       text       @96
+    ZTServices    list<text> @104
+    ZTIdentityID  text       @112
+    ZTPolicyID    text       @120
+    ZTSecret      text       @128
+    Error         text       @136
+    CreatedAt     i64        @144
+    LastUsedAt    i64        @152
+    ConnectedAt   i64        @160
+    ExpiresAt     i64        @168
+    Payer         text       @176
+    MeteredAt     i64        @184
+    DiskMeteredAt i64        @192
 }
 
 struct Session {
@@ -205,12 +210,14 @@ struct sandboxFilter {
 }
 
 struct sandboxIn {
-    Class   text @0
-    Project text @8
-    Image   text @16
-    Runtime text @24
-    TTLSec  i64  @32
-    Cluster text @40
+    Class      text       @0
+    Project    text       @8
+    Image      text       @16
+    Runtime    text       @24
+    TTLSec     i64        @32
+    Cluster    text       @40
+    Network    text       @48
+    ZTServices list<text> @56
 }
 
 struct sandboxList {

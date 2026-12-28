@@ -22,9 +22,11 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the physical GPU identifier ("<device_id>:<index>" or "<device_id>"), bound from the URL path. |
+| `all` | query | no | boolean | All, when true, disables physical-GPU deduplication and returns every raw device and BYO registration, including historical offline entries. |
 | `backend` | query | no | string | Backend narrows results to one compute runtime backend ("cuda", "rocm", "metal", or "vulkan"). |
 | `device_id` | query | no | string | DeviceID narrows results to GPUs hosted on one device (matched against device_id). |
 | `idle` | query | no | boolean | Idle, when true, returns only online GPUs that are currently idle (no active job, not busy). |
+| `include_offline` | query | no | boolean | IncludeOffline, when true, includes stale offline BYO worker rows alongside live devices (still deduplicated per physical GPU). |
 | `min_memory_gb` | query | no | integer | MinMemoryGB returns only GPUs with at least this many GiB of reported memory. |
 
 ## Response

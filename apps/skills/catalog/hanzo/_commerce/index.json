@@ -21,7 +21,7 @@
     },
     {
       "description": "Read commerce catalog: The public product catalog projection for a brand.",
-      "digest": "sha256:da23925d75853e4e7e0a6b33a4c7841ae215c32cfc7699570d4493a7a56ad6ad",
+      "digest": "sha256:f6948f6dd88a6f3879d2008caf06e757671ed86b3f71206709ebaf84a091f5a1",
       "name": "commerce_catalog",
       "service": "commerce",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read commerce currencies: The reference currency list the price and settings pickers render.",
-      "digest": "sha256:b6dde5bf84f2604155e56618343a528da7f3eb48017efc01f2c69ebd4ff3410e",
+      "digest": "sha256:443b3d7a92cad19d1bdf5ec471211cac8cb3f16db1d5a67b146e7502bfdb72af",
       "name": "commerce_currencies",
       "service": "commerce",
       "type": "skill-md",
@@ -101,7 +101,7 @@
     },
     {
       "description": "Read commerce health: Answers ok whenever the commerce subsystem is mounted..",
-      "digest": "sha256:7babd445d8e9f0ee4116edd22f077828c9abdabfbf739d544519b46ada8ce0e7",
+      "digest": "sha256:dcd31672236aee5e7ac3f093a4c0cdc3570b020693558ef1e0d902d73cee52e1",
       "name": "commerce_health",
       "service": "commerce",
       "type": "skill-md",
@@ -149,7 +149,7 @@
     },
     {
       "description": "Read commerce org: The public org configuration a checkout page boots from.",
-      "digest": "sha256:4c6f703774e87bb8090aacbcc9b941eb32bb49faae8588c4744815a08260ba86",
+      "digest": "sha256:e8547b7fcba8adc1deaee43981cc89f739b4d78003bf3e4b71d9cc0477e6b739",
       "name": "commerce_org",
       "service": "commerce",
       "type": "skill-md",

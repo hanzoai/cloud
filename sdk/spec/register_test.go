@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -357,5 +358,51 @@ func TestParamsCarriesARelayedHeader(t *testing.T) {
 	}
 	if _, minted := doc.Paths["/v1/ghost/params"]; minted {
 		t.Error("an orphan Params minted a path — the registry must never add routes")
+	}
+}
+
+// The relayed set is the process's and a process holds many apps: a document
+// carries the schemas it refers to, through any depth, and none of the others.
+func TestADocumentCarriesOnlyTheRelayedSchemasItRefersTo(t *testing.T) {
+	regMu.Lock()
+	before := maps.Clone(relayed)
+	regMu.Unlock()
+	t.Cleanup(func() {
+		unregister("/v1/carrier", "GET")
+		regMu.Lock()
+		relayed = before
+		regMu.Unlock()
+	})
+	ref := func(name string) map[string]any {
+		return map[string]any{"$ref": "#/components/schemas/" + name}
+	}
+	Schemas(map[string]any{
+		"CarrierOuter": map[string]any{"type": "object", "properties": map[string]any{"in": ref("CarrierInner")}},
+		"CarrierInner": map[string]any{"type": "object", "properties": map[string]any{"out": ref("CarrierOuter")}},
+		"CarrierOther": map[string]any{"type": "object"},
+	})
+	Answers("/v1/carrier", "GET", map[string]any{"200": map[string]any{
+		"description": "ok", "content": map[string]any{"application/json": map[string]any{"schema": ref("CarrierOuter")}},
+	}})
+
+	doc, err := From([]Route{{Method: "GET", Path: "/v1/carrier"}}, Info{Title: "t", Version: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"CarrierOuter", "CarrierInner"} {
+		if _, ok := doc.Components.Schemas[name]; !ok {
+			t.Errorf("%s is referred to and missing", name)
+		}
+	}
+	if _, ok := doc.Components.Schemas["CarrierOther"]; ok {
+		t.Error("CarrierOther is carried and nothing refers to it")
+	}
+
+	bare, err := From([]Route{{Method: "GET", Path: "/v1/uncarried"}}, Info{Title: "t", Version: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bare.Components != nil && len(bare.Components.Schemas) > 0 {
+		t.Errorf("a document that refers to no schema carries %d", len(bare.Components.Schemas))
 	}
 }

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 35,
+  "skill_count": 36,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -212,6 +212,14 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
+      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
+      "digest": "sha256:5958df40e8c447e1823af768bb0425566f38fe3cd24df9a3ca139753512c22a5",
+      "name": "iam_ssh",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_ssh/SKILL.md"
+    },
+    {
       "description": "Read iam stats: Public aggregate counts of Lux IAM users and organizations.",
       "digest": "sha256:92f999a13c5b6b2a4023027d02bf973d0b7d678f57fbf19933e0e2c31771faec",
       "name": "iam_stats",
@@ -269,7 +277,7 @@
     },
     {
       "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
-      "digest": "sha256:d458602eaaad18747bd77d4f968e8ecbab157c62f843a101e5d5060e41755aa5",
+      "digest": "sha256:912e78fb6b4cccf6f3726c156ee8b6d90c14807ee7deae21a1e4b5998901fff4",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",

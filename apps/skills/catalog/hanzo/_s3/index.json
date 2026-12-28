@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read s3 buckets: Lists the caller org's own buckets., Read one object's bytes, Lists one folder level of a bucket..",
@@ -21,11 +21,27 @@
     },
     {
       "description": "Read s3 health: Reports whether this deployment can serve object storage..",
-      "digest": "sha256:6bd38afb18deae8927003f272f846e2591600665c34bb394475f8ee27f60f0de",
+      "digest": "sha256:9c16f12c5119aec5d125eda28f655e52eea968ec8f4902d52fab1cffda34465c",
       "name": "s3_health",
       "service": "s3",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/s3_health/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab backups: Returns backup runs and SHA-256 verification receipts for the caller's organization, optionally filtered to one lab backup node..",
+      "digest": "sha256:b70206e5ab330d17dd69c5f6282953bcbb363f5ccd1831f93a2515307ba263b7",
+      "name": "s3_lab-backups",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-backups/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab nodes: Returns every lab hanzod S3 backup node registered by the caller's organization..",
+      "digest": "sha256:d2b0866cfb2f2eb669618890c53de994b24630d8e7376b45987d02eaf4f19f3c",
+      "name": "s3_lab-nodes",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-nodes/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

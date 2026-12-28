@@ -37,7 +37,7 @@
     },
     {
       "description": "Read train models: Answers each base the caller can train today, in one shape: the base, the methods it trains by (adaptations), where it runs (runs: Lux's devices or the org's machines) with what one device-second costs there in nano-USD, then the resources that run it (nouns), ",
-      "digest": "sha256:3dbbe9043337655efba86890735fa3af6074add333431bcec2575e6fdc766455",
+      "digest": "sha256:cea16f119036cd0ed28a1b030e344f5f41527b70358c9e60f2c803fded19d012",
       "name": "train_models",
       "service": "train",
       "type": "skill-md",

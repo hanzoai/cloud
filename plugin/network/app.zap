@@ -318,6 +318,18 @@ struct NetworkSettlementView {
     SettledAt        bytes @208
 }
 
+struct RegistryReconcileOut {
+    ReconciledServices   i64         @0
+    ReconciledIdentities i64         @8
+    Results              list<bytes> @16
+}
+
+struct RegistrySpec {
+    Services     list<bytes> @0
+    Identities   list<bytes> @8
+    RegistryYAML text        @16
+}
+
 struct WaitlistEntry {
     Status text @0
 }
@@ -528,6 +540,13 @@ interface network {
     # A count is 1 to 100 and a life 1 to 365 days, and an absent one is one code for
     # 30 days; anything else is 400.
     post_admin_network_invites(req: InviteIssueIn) returns (rep: InviteIssued)
+    # Idempotently reconciles declarative Zero Trust platform
+    # services and identity dial roles against the ZT controller.
+    # SuperAdmin only: enforced both by the /v1/admin/network route group and
+    # inside the handler via principal.SuperFrom (fail-closed 403). Fail-closed 503
+    # when the ZT controller client is unconfigured. Accepts inline services and
+    # identities, inline registry_yaml, or an empty body {} to read ZT_REGISTRY_FILE.
+    post_admin_network_registry_reconcile(req: RegistrySpec) returns (rep: RegistryReconcileOut)
     # Records an on-chain transaction hash and verified
     # finality proof for a pending settlement record.
     # SuperAdmin only: gated both by the /v1/admin/network route group and inside
@@ -688,7 +707,7 @@ interface network {
 }
 
 # ---------------------------------------------------------------------
-# 32 op(s) here. What follows is what this schema does not carry.
+# 33 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (4) — the value does not cross, and nothing fails:
 #   CommunityTaskLeaseView.ExpiresAt  time.Time  (empty message)
@@ -701,7 +720,7 @@ interface network {
 #   get_network_cohort  CommunityCohortView.ByTeeTier  map[string]network.CommunityCohortBucket  (map)
 #   get_network_cohort  CommunityCohortView.ByTier  map[string]network.CommunityCohortBucket  (map)
 #
-# opaque (31) — crosses, arrives without its name:
+# opaque (34) — crosses, arrives without its name:
 #   CommunityHeartbeatBatchIn.Heartbeats  network.CommunityHeartbeatSample (list element)
 #   CommunityHeartbeatOut.Evaluations  network.CommunityNodeEvaluation (list element)
 #   CommunityHeartbeatOut.Settlements  network.NetworkSettlementView (list element)
@@ -728,6 +747,9 @@ interface network {
 #   NetworkSettlementList.Settlements  network.NetworkSettlementView (list element)
 #   NetworkSettlementView.CreatedAt  time.Time
 #   NetworkSettlementView.SettledAt  time.Time
+#   RegistryReconcileOut.Results  network.RegistryReconcileResult (list element)
+#   RegistrySpec.Identities  network.RegistryIdentitySpec (list element)
+#   RegistrySpec.Services  network.RegistryServiceSpec (list element)
 #   identityList.Identities  network.identityView (list element)
 #   meshServiceList.Services  network.meshView (list element)
 #   networkList.Networks  network.networkView (list element)

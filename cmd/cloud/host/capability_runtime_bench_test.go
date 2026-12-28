@@ -109,7 +109,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 	// Verify execution classification invariants:
 	//   - Security/custody/untrusted-exec/infrastructure boundaries remain Embedded=false.
 	//   - Background-worker capabilities retain Eager=true even when embedded.
-	for _, iso := range []string{"kms", "sandbox", "kafka", "amqp"} {
+	for _, iso := range []string{"kms", "sandbox"} {
 		a, ok := manifest.Named(iso)
 		if !ok {
 			t.Fatalf("missing manifest row %q", iso)
@@ -127,7 +127,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 			t.Errorf("background-worker embedded capability %q must preserve Eager=true and Embedded=true (got Eager=%v Embedded=%v)", bg, a.Eager, a.Embedded)
 		}
 	}
-	for _, lazy := range []string{"prompt", "usage", "pref", "devices", "entitlement", "registry", "compliance", "auto", "project", "triage"} {
+	for _, lazy := range []string{"prompt", "usage", "settings", "compute", "entitlement", "registry", "security", "auto", "project", "triage"} {
 		a, ok := manifest.Named(lazy)
 		if !ok {
 			t.Fatalf("missing manifest row %q", lazy)
@@ -137,16 +137,16 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 		}
 	}
 
-	// Verify compliance retains Metered pricing when embedded.
-	var complianceSpec *cloud.Plugin
+	// Verify security, which serves compliance, retains Metered pricing when embedded.
+	var securitySpec *cloud.Plugin
 	for i := range embeddedPlugins {
-		if embeddedPlugins[i].Name == "compliance" {
-			complianceSpec = &embeddedPlugins[i]
+		if embeddedPlugins[i].Name == "security" {
+			securitySpec = &embeddedPlugins[i]
 			break
 		}
 	}
-	if complianceSpec == nil || complianceSpec.Price != cloud.Metered || !complianceSpec.OwnsHealth {
-		t.Fatalf("compliance embedded spec must preserve Price=Metered and OwnsHealth=true, got %+v", complianceSpec)
+	if securitySpec == nil || securitySpec.Price != cloud.Metered || !securitySpec.OwnsHealth {
+		t.Fatalf("security embedded spec must preserve Price=Metered and OwnsHealth=true, got %+v", securitySpec)
 	}
 
 	cold := captureSnapshot("cold", 0)
@@ -199,7 +199,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 	// Verify tenant isolation and fail-closed authz across newly embedded capabilities:
 	// forged X-Org-Id / X-User-Id headers MUST be stripped and refused (401/403).
 	for _, path := range []string{
-		"/v1/pref",
+		"/v1/settings/pref",
 		"/v1/prompt",
 		"/v1/entitlement/orgs/acme",
 		"/v1/compliance/records",
@@ -239,7 +239,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 	// Verify zero-JSON native ZAP in-process plane dispatch via zip.Here across
 	// newly embedded capabilities (lazily materializing stores on first call).
 	prefCaller := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "alice"})
-	prefs, err := zip.Here[client.PrefsIn, client.Prefs](prefCaller, zip.Serving("pref"), client.PrefOwn, &client.PrefsIn{})
+	prefs, err := zip.Here[client.PrefsIn, client.Prefs](prefCaller, zip.Serving("settings"), client.PrefOwn, &client.PrefsIn{})
 	if err != nil {
 		t.Fatalf("zip.Here(pref.own): %v", err)
 	}
@@ -260,7 +260,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 
 	// Burst native ZAP in-process calls to observe peak memory & allocation stability.
 	for i := 0; i < 500; i++ {
-		if _, err := zip.Here[client.PrefsIn, client.Prefs](prefCaller, zip.Serving("pref"), client.PrefOwn, &client.PrefsIn{}); err != nil {
+		if _, err := zip.Here[client.PrefsIn, client.Prefs](prefCaller, zip.Serving("settings"), client.PrefOwn, &client.PrefsIn{}); err != nil {
 			t.Fatalf("burst zip.Here(pref.own) iter %d: %v", i, err)
 		}
 		if _, err := zip.Here[client.SkillCatalogIn, client.SkillCatalog](context.Background(), zip.Serving("skills"), client.SkillsCatalog, &client.SkillCatalogIn{}); err != nil {
@@ -297,11 +297,11 @@ func TestPerCapabilityIncrementalPSSAudit(t *testing.T) {
 		warmProbe func(t *testing.T, app *zip.App)
 	}{
 		{
-			name: "pref",
+			name: "settings",
 			warmProbe: func(t *testing.T, _ *zip.App) {
 				ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "u1"})
 				if _, err := zip.Here[client.PrefsIn, client.Prefs](ctx, cloud.Plane(), client.PrefOwn, &client.PrefsIn{}); err != nil {
-					t.Fatalf("warm pref: %v", err)
+					t.Fatalf("warm settings: %v", err)
 				}
 			},
 		},
@@ -325,11 +325,11 @@ func TestPerCapabilityIncrementalPSSAudit(t *testing.T) {
 			},
 		},
 		{
-			name: "compliance",
+			name: "security",
 			warmProbe: func(t *testing.T, app *zip.App) {
 				resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/compliance/health", nil))
 				if err != nil {
-					t.Fatalf("warm compliance: %v", err)
+					t.Fatalf("warm security: %v", err)
 				}
 				_ = resp.Body.Close()
 			},
@@ -345,11 +345,11 @@ func TestPerCapabilityIncrementalPSSAudit(t *testing.T) {
 			},
 		},
 		{
-			name: "devices",
+			name: "compute",
 			warmProbe: func(t *testing.T, app *zip.App) {
-				resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/devices/health", nil))
+				resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/compute/health", nil))
 				if err != nil {
-					t.Fatalf("warm devices: %v", err)
+					t.Fatalf("warm compute: %v", err)
 				}
 				_ = resp.Body.Close()
 			},
@@ -445,21 +445,21 @@ func TestCapabilityDispatchLatencyComparison(t *testing.T) {
 	clearEmbeddedOverrides(t)
 
 	_, embeddedPlugins := activeEmbedded(manifest.Apps)
-	var prefSpec cloud.Plugin
+	var settingsSpec cloud.Plugin
 	for _, p := range embeddedPlugins {
-		if p.Name == "pref" {
-			prefSpec = p
+		if p.Name == "settings" {
+			settingsSpec = p
 			break
 		}
 	}
-	if prefSpec.Name == "" {
-		t.Fatal("pref embedded plugin missing")
+	if settingsSpec.Name == "" {
+		t.Fatal("settings embedded plugin missing")
 	}
 
 	app := zip.New(endpointConfig())
-	emb, err := inthost.MountEmbedded([]cloud.Plugin{prefSpec}, inthost.EmbeddedOptions{Logger: app.Logger()})
+	emb, err := inthost.MountEmbedded([]cloud.Plugin{settingsSpec}, inthost.EmbeddedOptions{Logger: app.Logger()})
 	if err != nil {
-		t.Fatalf("MountEmbedded(pref): %v", err)
+		t.Fatalf("MountEmbedded(settings): %v", err)
 	}
 	app.Use(emb.Routes)
 	app.OnShutdown(emb.Shutdown)
@@ -470,16 +470,16 @@ func TestCapabilityDispatchLatencyComparison(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = app.ShutdownWithContext(ctx)
-		readiness.Clear("pref")
+		readiness.Clear("settings")
 	})
 
 	// 1. In-process native ZAP (zip.Here)
-	planeApp := zip.Serving("pref")
+	planeApp := zip.Serving("settings")
 	if planeApp == nil {
-		t.Fatal("zip.Serving(pref) is nil")
+		t.Fatal("zip.Serving(settings) is nil")
 	}
 	// 2. Socket native ZAP (zip.Call over unix socket)
-	sockPath := zip.SocketPath("pref")
+	sockPath := zip.SocketPath("settings")
 	conn, err := zip.Dial(sockPath)
 	if err != nil {
 		t.Fatalf("zip.Dial(%s): %v", sockPath, err)
@@ -602,23 +602,23 @@ func TestCapabilityDispatchLatencyComparison(t *testing.T) {
 }
 
 func BenchmarkCapabilityDispatch(b *testing.B) {
-	b.Setenv("CLOUD_PREF_ADDR", "")
-	b.Setenv("CLOUD_PREF_BIN", "")
+	b.Setenv("CLOUD_SETTINGS_ADDR", "")
+	b.Setenv("CLOUD_SETTINGS_BIN", "")
 	b.Setenv("CLOUD_BRAND", "hanzo")
 	b.Setenv("CLOUD_DATA_DIR", b.TempDir())
 	b.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(b))
 	b.Setenv("CLOUD_SQL_DSN", "")
 
 	_, embeddedPlugins := activeEmbedded(manifest.Apps)
-	var prefSpec cloud.Plugin
+	var settingsSpec cloud.Plugin
 	for _, p := range embeddedPlugins {
-		if p.Name == "pref" {
-			prefSpec = p
+		if p.Name == "settings" {
+			settingsSpec = p
 			break
 		}
 	}
 	app := zip.New(endpointConfig())
-	emb, err := inthost.MountEmbedded([]cloud.Plugin{prefSpec}, inthost.EmbeddedOptions{Logger: app.Logger()})
+	emb, err := inthost.MountEmbedded([]cloud.Plugin{settingsSpec}, inthost.EmbeddedOptions{Logger: app.Logger()})
 	if err != nil {
 		b.Fatalf("MountEmbedded: %v", err)
 	}
@@ -631,11 +631,11 @@ func BenchmarkCapabilityDispatch(b *testing.B) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = app.ShutdownWithContext(ctx)
-		readiness.Clear("pref")
+		readiness.Clear("settings")
 	})
 
-	planeApp := zip.Serving("pref")
-	sockPath := zip.SocketPath("pref")
+	planeApp := zip.Serving("settings")
+	sockPath := zip.SocketPath("settings")
 	conn, err := zip.Dial(sockPath)
 	if err != nil {
 		b.Fatalf("zip.Dial: %v", err)

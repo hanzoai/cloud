@@ -45,7 +45,7 @@
     },
     {
       "description": "Read sandbox sandbox: Lists the sandboxes the caller holds, newest first., Returns one sandbox: its class, project, image, the runtime it was given, its status and when its lease ends..",
-      "digest": "sha256:1a88d7f5eadf809b21b0d105b009509ed9b37973d268f4e2125f83f0f38aa171",
+      "digest": "sha256:a2fadda15de189900b675b78a1fe826f0cfe85f67314fa3b97816d7a0da35648",
       "name": "sandbox_sandbox",
       "service": "sandbox",
       "type": "skill-md",

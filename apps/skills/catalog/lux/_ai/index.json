@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 42,
+  "skill_count": 41,
   "skills": [
     {
       "description": "Read ai account: Account.",
@@ -180,14 +180,6 @@
       "url": "/.well-known/agent-skills/ai_placement/SKILL.md"
     },
     {
-      "description": "Read ai prometheus: Prometheus.",
-      "digest": "sha256:76bc916f782d621a38558404cda7d74c660d3b05607d3fce323fc0fed895dc71",
-      "name": "ai_prometheus",
-      "service": "ai",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/ai_prometheus/SKILL.md"
-    },
-    {
       "description": "Read ai providers: List providers, List providers across tenants, Retrieve a provider.",
       "digest": "sha256:da4a495b24768c8513a0f80f3293f627f6e0593ebde5a2be7c04c709a1127a11",
       "name": "ai_providers",
@@ -293,7 +285,7 @@
     },
     {
       "description": "Read ai traffic: Returns the PUBLIC live request-geo aggregate for the world.lux.network \"Lux mode\" globe: WHERE requests to api.lux.network are coming from, as country/region points with per-service-class counts, plus headline throughput rates..",
-      "digest": "sha256:f1b6312129583a868645765ea82f15bd6179df2117e10df3b19c1d9a83cfcd27",
+      "digest": "sha256:8ee235119a8cd982a88e4495ce04b34e2ea54348956b03ba020bc40c8a60a297",
       "name": "ai_traffic",
       "service": "ai",
       "type": "skill-md",

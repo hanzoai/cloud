@@ -25,8 +25,8 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/ingress/middlewares` → `ingress.ingressMiddlewares` object with fields: `middlewares`.
-- `/v1/ingress/middlewares/{id}` → `ingress.Middleware` object with fields: `config`, `id`, `type`.
+- `/v1/ingress/middlewares` → `edge.ingressMiddlewares` object with fields: `middlewares`.
+- `/v1/ingress/middlewares/{id}` → `edge.Middleware` object with fields: `config`, `id`, `type`.
 
 ## Example
 

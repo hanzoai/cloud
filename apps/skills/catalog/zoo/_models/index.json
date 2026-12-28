@@ -21,7 +21,7 @@
     },
     {
       "description": "Read models models: Returns the list of available models from the routing table..",
-      "digest": "sha256:7fce242690ef8b45d1756fff9d44cff2233c605373226378fbf911faf38bf193",
+      "digest": "sha256:da90db1e9a208a1edd3afa17c323a01846a83cf89c5ec7770440c408c4b4dd68",
       "name": "models_models",
       "service": "models",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read models providers: Public, secret-free list of the providers serving the models that GET /v1/models lists — the same source, projected..",
-      "digest": "sha256:dbf8c0ed8b77c290882130264aebb62cc86c3b9bd0cff3bad7cbbd12b6e50fb9",
+      "digest": "sha256:417b13354220e5e86f27d912fcac333cbafe8874a341879614da12292aa72764",
       "name": "models_providers",
       "service": "models",
       "type": "skill-md",

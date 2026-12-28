@@ -57,6 +57,7 @@
         "tags": [
           "iam"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -68,6 +69,7 @@
         "tags": [
           "iam"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -79,6 +81,7 @@
         "tags": [
           "iam"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -90,6 +93,7 @@
         "tags": [
           "iam"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -179,7 +183,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/account.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -189,7 +201,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/account.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -199,7 +219,33 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/account.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/account.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -313,7 +359,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/address.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -323,7 +377,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/address.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -333,7 +395,15 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/address.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "409": {
             "content": {
@@ -343,7 +413,33 @@
                 }
               }
             },
-            "description": "conflict"
+            "description": "conflict",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/address.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/address.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -900,7 +996,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -910,7 +1014,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -920,7 +1032,15 @@
                 }
               }
             },
-            "description": "unauthorized"
+            "description": "unauthorized",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -930,7 +1050,15 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -940,7 +1068,33 @@
                 }
               }
             },
-            "description": "not found"
+            "description": "not found",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/assume.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -1292,7 +1446,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/application.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -1302,7 +1464,33 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/application.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/application.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -1429,7 +1617,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/methods.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -1439,7 +1635,33 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/methods.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by GET /v1/iam/auth/methods.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -1807,7 +2029,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -1817,7 +2047,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -1827,7 +2065,15 @@
                 }
               }
             },
-            "description": "unauthorized"
+            "description": "unauthorized",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -1837,7 +2083,15 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -1847,7 +2101,15 @@
                 }
               }
             },
-            "description": "not found"
+            "description": "not found",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "409": {
             "content": {
@@ -1857,7 +2119,33 @@
                 }
               }
             },
-            "description": "conflict"
+            "description": "conflict",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/charter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -2003,7 +2291,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -2013,7 +2309,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -2023,7 +2327,15 @@
                 }
               }
             },
-            "description": "unauthorized"
+            "description": "unauthorized",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -2033,7 +2345,15 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -2043,7 +2363,33 @@
                 }
               }
             },
-            "description": "not found"
+            "description": "not found",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/impersonate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -2243,7 +2589,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -2253,7 +2607,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -2263,7 +2625,15 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -2273,7 +2643,15 @@
                 }
               }
             },
-            "description": "too many requests"
+            "description": "too many requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -2283,7 +2661,15 @@
                 }
               }
             },
-            "description": "bad gateway"
+            "description": "bad gateway",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -2293,7 +2679,15 @@
                 }
               }
             },
-            "description": "service unavailable"
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/invitations/accept.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -3125,7 +3519,7 @@
       "get": {
         "operationId": "get_iam_mfa_challenge",
         "summary": "Reads the second step a held sign-in is waiting on, from the challenge cookie the sign-in page holds: its kind, and the factors it may be answered with — preferred first, each saying whether a code is already out and showing a masked destination.",
-        "description": "Reads the second step a held sign-in is waiting on, from the challenge cookie the sign-in page holds: its kind, and the factors it may be answered with — preferred first, each saying whether a code is already out and showing a masked destination. It changes nothing.",
+        "description": "Reads the second step a held sign-in is waiting on,\nfrom the challenge cookie the sign-in page holds: its kind, and the factors\nit may be answered with — preferred first, each saying whether a code is\nalready out and showing a masked destination. It changes nothing.",
         "tags": [
           "iam"
         ],
@@ -3147,7 +3541,7 @@
       "post": {
         "operationId": "post_iam_mfa_send",
         "summary": "Sends a one-time code for one of the held sign-in's delivered factors (sms or email), to the destination on file and nowhere else.",
-        "description": "Sends a one-time code for one of the held sign-in's delivered factors (sms or email), to the destination on file and nowhere else. Asked again too soon, it refuses rather than send twice.",
+        "description": "Sends a one-time code for one of the held sign-in's\ndelivered factors (sms or email), to the destination on file and nowhere\nelse. Asked again too soon, it refuses rather than send twice.",
         "tags": [
           "iam"
         ],
@@ -4012,7 +4406,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -4022,7 +4424,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -4032,7 +4442,69 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "internal server error",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "gateway timeout",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/password.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -5039,7 +5511,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/release.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -5049,7 +5529,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/release.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -5059,7 +5547,15 @@
                 }
               }
             },
-            "description": "unauthorized"
+            "description": "unauthorized",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/release.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -5069,7 +5565,33 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/release.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by POST /v1/iam/release.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -5865,6 +6387,17 @@
         "x-public": true
       }
     },
+    "/v1/iam/service-accounts/runner": {
+      "post": {
+        "operationId": "post_iam_service-accounts_runner",
+        "summary": "Mints the credential for the organization the body names, to that organization's administrator presenting their own sign-in.",
+        "description": "Mints the credential for the organization the body names, to\nthat organization's administrator presenting their own sign-in.",
+        "tags": [
+          "iam"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/iam/service-accounts/{name}": {
       "delete": {
         "operationId": "delete_iam_service-accounts_by_name",
@@ -6245,6 +6778,50 @@
         "x-tool": true
       }
     },
+    "/v1/iam/setup": {
+      "post": {
+        "operationId": "post_iam_setup",
+        "summary": "Bootstrap the initial owner=admin account using the one-time setup token",
+        "tags": [
+          "iam"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.setupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.setupResponse"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/iam/signin": {
       "post": {
         "operationId": "post_iam_signin",
@@ -6261,6 +6838,37 @@
         "operationId": "post_iam_signup",
         "summary": "Creates an account from the sign-up form and applies the application's own sign-up rules — whether self-service registration is open at all, and which fields it requires.",
         "description": "Creates an account from the sign-up form and applies the\napplication's own sign-up rules — whether self-service registration is open at\nall, and which fields it requires.\n\nThe password is hashed before it is stored and is never returned.",
+        "tags": [
+          "iam"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/iam/ssh/ca": {
+      "get": {
+        "operationId": "get_iam_ssh_ca",
+        "summary": "Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key.",
+        "description": "Handles GET /v1/iam/ssh/ca, returning one OpenSSH\nauthorized_keys line per configured CA public key. Fails closed (503) when\nunconfigured.",
+        "tags": [
+          "iam"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_iam_ssh_ca",
+        "summary": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
+        "description": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
+        "tags": [
+          "iam"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/iam/ssh/certificate": {
+      "post": {
+        "operationId": "post_iam_ssh_certificate",
+        "summary": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
+        "description": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
         "tags": [
           "iam"
         ],
@@ -6696,7 +7304,15 @@
                 }
               }
             },
-            "description": "ok"
+            "description": "ok",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/terms.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -6706,7 +7322,15 @@
                 }
               }
             },
-            "description": "bad request"
+            "description": "bad request",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/terms.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -6716,7 +7340,33 @@
                 }
               }
             },
-            "description": "forbidden"
+            "description": "forbidden",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/terms.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.Answer"
+                }
+              }
+            },
+            "description": "service unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Set by PUT /v1/iam/terms.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -8462,6 +9112,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "ipRestriction": {
@@ -8657,6 +9308,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isTriggered": {
@@ -8767,7 +9419,12 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
+          },
+          "legacyInterop": {
+            "description": "LegacyInterop explicitly opts a signing Cert into a legacy classical\nalgorithm (RS256, RS512, ES256, ES384, ES512).\n\nWARNING: Enabling legacy classical cryptography exposes tokens signed by\nthis Cert to quantum-vulnerable algorithms (Shor's algorithm against\nRSA/ECDSA). Omit this field (default false) to enforce native\npost-quantum ML-DSA-65 (FIPS 204).",
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -8901,6 +9558,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -9222,6 +9880,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isRegexp": {
@@ -9328,6 +9987,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -9475,6 +10135,7 @@
             "type": "string"
           },
           "destination": {
+            "description": "Destination is where a delivered factor's code goes, masked for the screen\n(\"•••• 34\", \"z•••@hanzo.ai\"), so a person choosing \"send by email\ninstead\" sees which address that is. Answer-time only, never stored.",
             "type": "string"
           },
           "enabled": {
@@ -9491,6 +10152,7 @@
             "type": "string"
           },
           "sent": {
+            "description": "Sent is set on the factors a login challenge answers with (NextMfa data2):\ntrue on the delivered factor whose code the gate sent for this challenge. It\nis an answer-time mark, never stored: deliver sets it on copies.",
             "type": "boolean"
           },
           "url": {
@@ -9584,6 +10246,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -9782,6 +10445,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -9859,6 +10523,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isDefault": {
@@ -9977,6 +10642,7 @@
             "type": "object"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "idP": {
@@ -10156,6 +10822,7 @@
             "type": "array"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -10271,6 +10938,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -10429,6 +11097,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -10534,10 +11203,15 @@
             "type": "integer"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "loginHint": {
             "description": "LoginHint is the address an agent registration (internal/oidc agent.go) named\nas the person it acts for, normalized. Only the account whose VERIFIED email is\nthis address may approve the registration; empty on every other row.",
+            "type": "string"
+          },
+          "minter": {
+            "description": "Minter is the account (\"owner/name\") whose administrator filed a runner credential\n(internal/oidc runner.go). Every exchange of the credential asks again whether it\nstill holds the owner role of the organization the runner is for; empty on every\nother row, and a credential that names none exchanges for nothing.",
             "type": "string"
           },
           "name": {
@@ -10636,6 +11310,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -10749,6 +11424,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -11034,6 +11710,7 @@
             "type": "string"
           },
           "confirmed": {
+            "description": "Confirmed says the account holds an email address a code proved: the one fact\na leaderboard, a reward or a gate asks of whether a person is a person. It is\nDERIVED — from Email and EmailVerified — on every save (BeforeCreate,\nBeforeUpdate) and on every response (Mask), never stated by a writer, so no\nbody can claim it and no row can drift from the fields it summarizes.",
             "type": "boolean"
           },
           "countryCode": {
@@ -11592,6 +12269,7 @@
             "type": "boolean"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -11652,6 +12330,7 @@
             "type": "string"
           },
           "id": {
+            "description": "Persisted fields",
             "type": "string"
           },
           "isDefault": {
@@ -12142,6 +12821,7 @@
       "iam.passwordBody": {
         "properties": {
           "challenge": {
+            "description": "Challenge is a short-lived KindPasswordChange challenge issued when an\naccount flagged needUpdatePassword=true signs in and must set a fresh\npassword before receiving a full session or token.",
             "type": "string"
           },
           "code": {
@@ -12292,7 +12972,7 @@
             "type": "boolean"
           },
           "expireInHours": {
-            "description": "ExpireInHours and RefreshExpireInHours are the application's token\nlifetimes. They are the ONLY declarative way to say that a refresh token\nmust OUTLIVE its access token: with neither stated, oidc.refreshTTL clamps\nthe refresh lifetime to the access lifetime, so the refresh_token grant the\nregistration advertises expires at the same instant as the token it was\nmeant to renew and can never be exercised. `hanzo-cli` sat in exactly that\nstate — a browser re-login every hour, and a live refresh returning 401.\n\nPOINTERS, for the same reason as IsShared: a plain float would read as 0 on\nevery reconcile that says nothing and reset a deliberate lifetime back to\nthe default. Nil means \"not stated, leave it\".",
+            "description": "ExpireInHours and RefreshExpireInHours are the application's token\nlifetimes in hours. When omitted on creation, a new registration is seeded\nwith schema.DefaultExpireInHours (168h / 7 days) and\nschema.DefaultRefreshExpireInHours (720h / 30 days) — and oidc.refreshTTL\nfalls back to max(appTTL(app), 720h) when RefreshExpireInHours is unset,\nso interactive clients never inherit a dead-on-arrival refresh token.\n\nPOINTERS, for the same reason as IsShared: a plain float would read as 0 on\nevery reconcile that says nothing and reset a deliberate lifetime back to\nthe default. Nil means \"not stated, leave it\".",
             "format": "double",
             "type": "number"
           },
@@ -12327,6 +13007,7 @@
             "type": "number"
           },
           "scopes": {
+            "description": "Scopes declares the application's OAuth scope ceiling (e.g.\n[\"read:repository\", \"read:package\"]). A POINTER so omitting it preserves\nwhat the application already holds rather than clearing it on reconcile.",
             "items": {
               "type": "string"
             },
@@ -12389,6 +13070,58 @@
             "type": "boolean"
           },
           "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.setupRequest": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.setupResponse": {
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "otpauthUrl": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "totpSecret": {
             "type": "string"
           }
         },

@@ -29,15 +29,15 @@
     },
     {
       "description": "Read event health: Reports whether the event plane can take a write and the warehouse can answer a read..",
-      "digest": "sha256:a26941df0b8db5c1fbf0a5dc908299bd0d4483ecd69cd1f4c1194856c199efde",
+      "digest": "sha256:366fac42234752c08af99204fc3fb26845dcb025fd75554aee42040f73c6ab9a",
       "name": "event_health",
       "service": "event",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/event_health/SKILL.md"
     },
     {
-      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports that the unified insights surface is serving..",
-      "digest": "sha256:e8b33c931e268a1a25888cb43bd4a7af22de11998531018a8860420e79b2ebc7",
+      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live)., Reports pure process liveness for the unified insights surface..",
+      "digest": "sha256:4aff443fdca240f3d7ba6bc781d6b943eba2bab82560be084077ab3519c2ecbd",
       "name": "event_insights",
       "service": "event",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read event tag js: The Lux event tag — the one-line install for a surface with no bundler.",
-      "digest": "sha256:076a9bbb17499e3db2e36fc5d3d248a17053b197beffd91e51da5a8153447772",
+      "digest": "sha256:06d05fd73cdaae89d9b41edb4bbb7a99079dead027c59f2c5c33f246198ab479",
       "name": "event_tag-js",
       "service": "event",
       "type": "skill-md",

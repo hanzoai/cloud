@@ -21,7 +21,7 @@
     },
     {
       "description": "Read help categories: Returns the knowledge-base sections for the public center's navigation — but ONLY the sections that front at least one Published, public article, so an internal (agent-only) category name or description never leaks..",
-      "digest": "sha256:a4ef66701a5a98d50a39125d192304eaa876f55384923901cd7d66dbf682f3f8",
+      "digest": "sha256:f4f602a0b5204ae8b4e9109057c142a2c9ae427473f5a098dc5277ddd82ed612",
       "name": "help_categories",
       "service": "help",
       "type": "skill-md",

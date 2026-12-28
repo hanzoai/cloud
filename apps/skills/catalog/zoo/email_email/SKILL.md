@@ -32,8 +32,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/email` → `email.ListMessagesResult` object with fields: `messages`, `next`.
-- `/v1/email/{id}` → `email.MessageRecord` object with fields: `bounce`, `bounced_at`, `campaign`, `clicked_at`, `complained_at`, `created_at`, `delivered_at`, `error`, `from`, `id`, `idempotency_key`, `opened_at`.
+- `/v1/email` → `notify.ListMessagesResult` object with fields: `messages`, `next`.
+- `/v1/email/{id}` → `notify.MessageRecord` object with fields: `bounce`, `bounced_at`, `campaign`, `clicked_at`, `complained_at`, `created_at`, `delivered_at`, `error`, `from`, `id`, `idempotency_key`, `opened_at`.
 
 ## Example
 

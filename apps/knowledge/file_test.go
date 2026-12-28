@@ -181,7 +181,7 @@ func mountFiles(t *testing.T, ai infer.Client) (*zip.App, *memObjects) {
 // test composer, or the real identity boundary (manage_test.go).
 func mountFilesBehind(t *testing.T, ai infer.Client, front func(*zip.App)) (*zip.App, *memObjects) {
 	t.Helper()
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	front(app)
 	planetest.Manager(t)
 	planetest.Entitled(t, func(_, product string) bool { return product == Module })

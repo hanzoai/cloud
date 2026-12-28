@@ -32,7 +32,7 @@
     },
     {
       "name": "ai",
-      "skill_count": 42,
+      "skill_count": 41,
       "url": "/.well-known/agent-skills/_ai/index.json"
     },
     {
@@ -197,7 +197,7 @@
     },
     {
       "name": "dev",
-      "skill_count": 1,
+      "skill_count": 2,
       "url": "/.well-known/agent-skills/_dev/index.json"
     },
     {
@@ -317,7 +317,7 @@
     },
     {
       "name": "iam",
-      "skill_count": 35,
+      "skill_count": 36,
       "url": "/.well-known/agent-skills/_iam/index.json"
     },
     {
@@ -337,12 +337,12 @@
     },
     {
       "name": "kms",
-      "skill_count": 3,
+      "skill_count": 4,
       "url": "/.well-known/agent-skills/_kms/index.json"
     },
     {
       "name": "knowledge",
-      "skill_count": 3,
+      "skill_count": 4,
       "url": "/.well-known/agent-skills/_knowledge/index.json"
     },
     {
@@ -512,7 +512,7 @@
     },
     {
       "name": "s3",
-      "skill_count": 2,
+      "skill_count": 4,
       "url": "/.well-known/agent-skills/_s3/index.json"
     },
     {
@@ -681,7 +681,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 811,
+  "skill_count": 816,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -1047,14 +1047,6 @@
       "url": "/.well-known/agent-skills/ai_placement/SKILL.md"
     },
     {
-      "description": "Read ai prometheus: Prometheus.",
-      "digest": "sha256:8623d8b92347260f8daf1dd1b6e3d686f447ed74e29876b1206e246f309ef9d2",
-      "name": "ai_prometheus",
-      "service": "ai",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/ai_prometheus/SKILL.md"
-    },
-    {
       "description": "Read ai providers: List providers, List providers across tenants, Retrieve a provider.",
       "digest": "sha256:9da0d76a728e92fb5747d7be3a7f109f14f04fa81c27f92b2b8ea9f297f8eebc",
       "name": "ai_providers",
@@ -1160,7 +1152,7 @@
     },
     {
       "description": "Read ai traffic: Returns the PUBLIC live request-geo aggregate for the world.hanzo.ai \"Hanzo mode\" globe: WHERE requests to api.hanzo.ai are coming from, as country/region points with per-service-class counts, plus headline throughput rates..",
-      "digest": "sha256:8e47ab05a48a4bb48f3ecdd9a798f233b2106ead2c688137ef1e3a0797179c2c",
+      "digest": "sha256:2bcfa55cfb1f1615429f04375f900b63cf9c0c4f13879fd1601eb1413209c0e3",
       "name": "ai_traffic",
       "service": "ai",
       "type": "skill-md",
@@ -1408,7 +1400,7 @@
     },
     {
       "description": "Read base health: Reports that the base subsystem is serving..",
-      "digest": "sha256:ba575b68a35104d1bb3aea3b85c7dc059f382f2d3302c1705ac87c9c0691a297",
+      "digest": "sha256:ad9191af57f7de0d8e8115184209849ae9f3a80eb7a95aee4273e61b5e6821b8",
       "name": "base_health",
       "service": "base",
       "type": "skill-md",
@@ -1491,7 +1483,7 @@
     },
     {
       "description": "Read billing catalog: What is for sale in dollars and how it is paid for.",
-      "digest": "sha256:b0b6fd9be59413223f0e7816fab9cb93b69e5450a7a8dc1a40e82724a78bad61",
+      "digest": "sha256:cd370747d0388eecb07d562a21b23a61eac279e104bfd4c66cb5bfc52de0ccd9",
       "name": "billing_catalog",
       "service": "billing",
       "type": "skill-md",
@@ -1531,7 +1523,7 @@
     },
     {
       "description": "Read billing discovery: Answers where the purchase surface is and what it speaks: its version, the paths of its parts, the checkout's verbs in order, the payment types a checkout completes with, and how a subscription is renewed by an agent..",
-      "digest": "sha256:7de3af10c3f7199687783127bc1fbba5bab878f66473ed4d963f2893e12642a4",
+      "digest": "sha256:a8ad3e1900522139ef38e6ff51e9f64f6320c4a2f1d3e30b6b832d911474f215",
       "name": "billing_discovery",
       "service": "billing",
       "type": "skill-md",
@@ -1681,7 +1673,7 @@
     },
     {
       "description": "Read blueprint blueprint: Returns every deployable blueprint with its service count and estimated monthly compute cost..",
-      "digest": "sha256:250c3992c5c3a32b384b392e9f88974b30f5e713fbbe46c373e911cc5d74c46a",
+      "digest": "sha256:545ceafdc5e1c5dc3107480ace434dc705615a1bd38ad39b18adb9d6019290c6",
       "name": "blueprint_blueprint",
       "service": "blueprint",
       "type": "skill-md",
@@ -1689,7 +1681,7 @@
     },
     {
       "description": "Read blueprint health: Reports blueprint liveness and echoes the compute rate card in force..",
-      "digest": "sha256:23d52aae42f2c0e1e759bf1bc213660be4d0a4a57adee72b628e29ffdb088319",
+      "digest": "sha256:f1e41ead7fad1d638b91508119bea7723de90c7110922a58b9c26372f7563685",
       "name": "blueprint_health",
       "service": "blueprint",
       "type": "skill-md",
@@ -1697,7 +1689,7 @@
     },
     {
       "description": "Read blueprint sbom: A blueprint's bill of images and what running it costs.",
-      "digest": "sha256:fcf3f5820c6d6cd5fcb7eb6e38b253d35024727e7ef60101660960158791f6f8",
+      "digest": "sha256:741f6823cd3aa78e21589026758f641e6c851896bb3f7dc4900d2ac93d7b3222",
       "name": "blueprint_sbom",
       "service": "blueprint",
       "type": "skill-md",
@@ -1903,7 +1895,7 @@
     },
     {
       "description": "Read catalog catalog: Searches AND browses the cross-org catalog: every project, app and site the fleet has built, whichever org built it..",
-      "digest": "sha256:c11a9f48d304f7554932f4b8a698205e0a01a1254d2792af5829581c3de92b97",
+      "digest": "sha256:798d86384b0d61c18395fc42098e4f44f9722e215093c7f83c5c9e549a0073e4",
       "name": "catalog_catalog",
       "service": "catalog",
       "type": "skill-md",
@@ -2131,7 +2123,7 @@
     },
     {
       "description": "Read commerce catalog: The public product catalog projection for a brand.",
-      "digest": "sha256:da23925d75853e4e7e0a6b33a4c7841ae215c32cfc7699570d4493a7a56ad6ad",
+      "digest": "sha256:f6948f6dd88a6f3879d2008caf06e757671ed86b3f71206709ebaf84a091f5a1",
       "name": "commerce_catalog",
       "service": "commerce",
       "type": "skill-md",
@@ -2147,7 +2139,7 @@
     },
     {
       "description": "Read commerce currencies: The reference currency list the price and settings pickers render.",
-      "digest": "sha256:b6dde5bf84f2604155e56618343a528da7f3eb48017efc01f2c69ebd4ff3410e",
+      "digest": "sha256:443b3d7a92cad19d1bdf5ec471211cac8cb3f16db1d5a67b146e7502bfdb72af",
       "name": "commerce_currencies",
       "service": "commerce",
       "type": "skill-md",
@@ -2211,7 +2203,7 @@
     },
     {
       "description": "Read commerce health: Answers ok whenever the commerce subsystem is mounted..",
-      "digest": "sha256:7babd445d8e9f0ee4116edd22f077828c9abdabfbf739d544519b46ada8ce0e7",
+      "digest": "sha256:dcd31672236aee5e7ac3f093a4c0cdc3570b020693558ef1e0d902d73cee52e1",
       "name": "commerce_health",
       "service": "commerce",
       "type": "skill-md",
@@ -2259,7 +2251,7 @@
     },
     {
       "description": "Read commerce org: The public org configuration a checkout page boots from.",
-      "digest": "sha256:4c6f703774e87bb8090aacbcc9b941eb32bb49faae8588c4744815a08260ba86",
+      "digest": "sha256:e8547b7fcba8adc1deaee43981cc89f739b4d78003bf3e4b71d9cc0477e6b739",
       "name": "commerce_org",
       "service": "commerce",
       "type": "skill-md",
@@ -2483,7 +2475,7 @@
     },
     {
       "description": "Read compliance health: Reports subsystem liveness and the wired verification provider..",
-      "digest": "sha256:bf5cd5173f1467e2d26b08010d694520dcd57750fb3881f17ee245dba5efb3fc",
+      "digest": "sha256:d31459cb6ac145f005dc62a969e99cffd1dd2cb246e18f62830cc42b4be436f7",
       "name": "compliance_health",
       "service": "compliance",
       "type": "skill-md",
@@ -2721,7 +2713,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Hanzo Cyber cloud subsystem..",
-      "digest": "sha256:62058f900195069a3ef91e4361ff2d8a950ba0759769b19ce53a94273a9c8b34",
+      "digest": "sha256:ca3cb8d35e2d6e075589cf872984cf0f877d7b8489f83758c0174ddcb519626c",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",
@@ -2788,7 +2780,7 @@
     },
     {
       "description": "Read dataroom health: Reports that the data room subsystem is up..",
-      "digest": "sha256:969f3a63f3027e5b352b05813a4fd341ca652ef0624f0b6b062d7581d003a9da",
+      "digest": "sha256:768dc921bdb4efb805ff88f5283c70e2cc04d2860ce00b1673d32d80dca68683",
       "name": "dataroom_health",
       "service": "dataroom",
       "type": "skill-md",
@@ -2873,6 +2865,14 @@
       "url": "/.well-known/agent-skills/dev_health/SKILL.md"
     },
     {
+      "description": "Read dev zap: Upgrades GET /v1/dev/zap/:id to a binary WebSocket carrying ZAP RPC envelopes..",
+      "digest": "sha256:19bf008f3a75bae20b3e28cd17e09bc732fdc3d229f13ebbd369f804e03c1b75",
+      "name": "dev_zap",
+      "service": "dev",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dev_zap/SKILL.md"
+    },
+    {
       "description": "Read devices accounts: Returns provider accounts with the route class each may run under: keys sealed into KMS, and logins/local AI engines reported by linked sources..",
       "digest": "sha256:312cd140f9d523e82e99057aa44f200b52ee16b53ba78e50c9a1ee3a26bbacf9",
       "name": "devices_accounts",
@@ -2946,7 +2946,7 @@
     },
     {
       "description": "Read email email: Reads a page of the org's ledger, newest first: every message sent through POST /v1/email, and every message SES or SendGrid told of by its events, sent from anywhere on the org's account., Reads one message of the org's ledger, sent through this API or told of ",
-      "digest": "sha256:3c4a0ba7292fe7a3a8e05d7df4f8d151f455e771fb5b166592a1092fb5d494cb",
+      "digest": "sha256:49fb33633bdd8ed04eb3419cea165c5fa1dcda4fb47ff025e8e00850e953f451",
       "name": "email_email",
       "service": "email",
       "type": "skill-md",
@@ -2954,7 +2954,7 @@
     },
     {
       "description": "Read email relay: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
-      "digest": "sha256:496d30e0f0cb109d4c81858c2d6d0e4fc79a5d1ce22d09b7fdb08f82257ece78",
+      "digest": "sha256:54dca1357e66e44cc815b644f776bbfa8f4d40fd0b00343f1bb3c329c3635a0b",
       "name": "email_relay",
       "service": "email",
       "type": "skill-md",
@@ -2962,7 +2962,7 @@
     },
     {
       "description": "Read email ses: Reports the org's Amazon SES configuration: whether it holds the credentials a send needs, the account's limits as SES answers them (sandbox, sending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's ledger counted sent by SES in the last 24",
-      "digest": "sha256:e4962e54704e2ccdb710a24c1369de84ef33a70e6295624e5f26441ae7458bcb",
+      "digest": "sha256:98f3b96ab507c155c3f65b3076c463ab2b41994118c2423311a69cb0879774b1",
       "name": "email_ses",
       "service": "email",
       "type": "skill-md",
@@ -2970,7 +2970,7 @@
     },
     {
       "description": "Read email stats: Counts the org's mail over a range: sent, delivered, opened, clicked, bounced, complained and unsubscribed, each a count of messages, in all, by provider, by campaign and by day or hour (UTC)..",
-      "digest": "sha256:b08121e1c9376ba807c676c33264c6e47356c184a0fca50a7a56449c62a8e757",
+      "digest": "sha256:b93e66a262431135d3a34d03b35e07a2a458f9cb670f0c15648ccb58e157781c",
       "name": "email_stats",
       "service": "email",
       "type": "skill-md",
@@ -3112,15 +3112,15 @@
     },
     {
       "description": "Read event health: Reports whether the event plane can take a write and the warehouse can answer a read..",
-      "digest": "sha256:a34bbc6844707f4f5286f2c17f2a76b0611a618c455b95e9fd69be7a66b6498a",
+      "digest": "sha256:950aa4f3b713fe606930fd04838a1c66d060401d243ba2d96a612b70826792a7",
       "name": "event_health",
       "service": "event",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/event_health/SKILL.md"
     },
     {
-      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports that the unified insights surface is serving..",
-      "digest": "sha256:e6cd175c4be44262c15d31adc303f79dc73509840c28fa28e417bbe9ae7a63e0",
+      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live)., Reports pure process liveness for the unified insights surface..",
+      "digest": "sha256:68d2ef30976a68dc961d8c15ca9e390e1e089fae5ba96f837cf95054bcb0987b",
       "name": "event_insights",
       "service": "event",
       "type": "skill-md",
@@ -3144,7 +3144,7 @@
     },
     {
       "description": "Read event tag js: The Hanzo event tag — the one-line install for a surface with no bundler.",
-      "digest": "sha256:0a4515f3d7e10d8484139ab17d56c90ad8db121feaa377d795ba5557751defb9",
+      "digest": "sha256:3d295b2827960829116bbce34c106d69a5fb1399ae0e714416546bb7ca8a9b02",
       "name": "event_tag-js",
       "service": "event",
       "type": "skill-md",
@@ -3247,7 +3247,7 @@
     },
     {
       "description": "Read flag health: Reports that the flag engine is serving..",
-      "digest": "sha256:dfb57d81a1bdfc9b354720795da4ff5a77a4005a2f452649ae52563ba0e43ec8",
+      "digest": "sha256:2454055cd345a842e79e6f8fac1c22e595628099ed9d4b08a98165dc8b7ce450",
       "name": "flag_health",
       "service": "flag",
       "type": "skill-md",
@@ -3427,7 +3427,7 @@
     },
     {
       "description": "Read gateway config: Returns the EFFECTIVE edge policy the caller is subject to: the platform CORS allowlist and pre-auth per-IP flood cap in force, plus the caller's own authenticated rate ceiling, edge-cache TTLs and accepted-method allowlist..",
-      "digest": "sha256:af50534b8a4772a446d567447c3ac807f9abf94c147f6ec0d7fda32216a95e51",
+      "digest": "sha256:d205dd7fd3e39209372ac7df87f2fd4a3c8542beadfd9ac410586d288c540c18",
       "name": "gateway_config",
       "service": "gateway",
       "type": "skill-md",
@@ -3435,7 +3435,7 @@
     },
     {
       "description": "Read gateway traffic: Report who is calling this org's API right now.",
-      "digest": "sha256:9caeceaf54413e4f7cdee9bc4f25dd7f6df8b833e336c9a90fe4e6535c1f9c32",
+      "digest": "sha256:b615cf6ec67996f3ee0d19bda8632c6185c6e27ce39047dc283d553c10785cb9",
       "name": "gateway_traffic",
       "service": "gateway",
       "type": "skill-md",
@@ -3443,7 +3443,7 @@
     },
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
-      "digest": "sha256:85f2fe849d4a3a673ac23066698fb8639e96316edb9a1abcd459f82a11a876a3",
+      "digest": "sha256:2aacdb17f89e631d80985f24318ccaffe92bbe1350fcef1c8af52caa72cf73db",
       "name": "git_activity",
       "service": "git",
       "type": "skill-md",
@@ -3466,8 +3466,8 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Reads the keys the caller may see: their own, or every key of the org for an org admin..",
-      "digest": "sha256:8d4c8811c88a0ced920e4bf06c4fb98b3d25f715ae733de72b23ff6bd609fbb6",
+      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
+      "digest": "sha256:42855bcd8269e4b8ff55f8fe8aa91e02cf09a89e17b535d4a20ded1d06f78537",
       "name": "git_keys",
       "service": "git",
       "type": "skill-md",
@@ -3529,7 +3529,7 @@
     },
     {
       "description": "Read gpus gpus: Returns the caller org's physical GPUs across all devices (linked /v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU machines), each as an independently addressable GPU object., Returns detailed status for one physical GPU in the caller's or",
-      "digest": "sha256:13f0b23260171ab9781b7f2f7fb65b7be0220e315ce965af3345808e0a81f879",
+      "digest": "sha256:4e0eafb78a0d06bcca45bf078f85042c6fc8486abcb88ecac40e8271485cc841",
       "name": "gpus_gpus",
       "service": "gpus",
       "type": "skill-md",
@@ -3561,7 +3561,7 @@
     },
     {
       "description": "Read graph ontology: Lists the entity classes, predicates, classifier features and kinship scorecard columns of the personal knowledge graph ontology..",
-      "digest": "sha256:4a740b43bc0ee7bb9a2f9fac4457ff8fca5c8370e4086878d5b5797b463aeb49",
+      "digest": "sha256:299481791bfeeb07f47d15bf01cae083b4edf2e7cc4d3ff13137276ac10c9b74",
       "name": "graph_ontology",
       "service": "graph",
       "type": "skill-md",
@@ -3616,8 +3616,8 @@
       "url": "/.well-known/agent-skills/guide_guide/SKILL.md"
     },
     {
-      "description": "Read guide portfolio: Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture operated by the studio organization..",
-      "digest": "sha256:0d549baba50a9c4cc0edfe186fa9176ab0537572c85c4ecc1d18cc0a3b293880",
+      "description": "Read guide portfolio: Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture in the studio the caller holds a seat on..",
+      "digest": "sha256:ad54c0f29a5b81fd714f63781fa162edeb341af654c9837f7fccff33fcd68250",
       "name": "guide_portfolio",
       "service": "guide",
       "type": "skill-md",
@@ -3671,7 +3671,7 @@
     },
     {
       "description": "Read help categories: Returns the knowledge-base sections for the public center's navigation — but ONLY the sections that front at least one Published, public article, so an internal (agent-only) category name or description never leaks..",
-      "digest": "sha256:a4ef66701a5a98d50a39125d192304eaa876f55384923901cd7d66dbf682f3f8",
+      "digest": "sha256:f4f602a0b5204ae8b4e9109057c142a2c9ae427473f5a098dc5277ddd82ed612",
       "name": "help_categories",
       "service": "help",
       "type": "skill-md",
@@ -3878,6 +3878,14 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
+      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
+      "digest": "sha256:d2951c174646f944d4fe40b5d48a9182a16ad71149d626ec2e23bf3ccff6888b",
+      "name": "iam_ssh",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_ssh/SKILL.md"
+    },
+    {
       "description": "Read iam stats: Public aggregate counts of Hanzo IAM users and organizations.",
       "digest": "sha256:5c55872b54760530dde911c792fdb9c5f455677177ee503a71d2c937d68bb4f5",
       "name": "iam_stats",
@@ -3935,7 +3943,7 @@
     },
     {
       "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
-      "digest": "sha256:55698e0c08598620dfc2b6a62a9bc3fe0d7106b34d43092641afc3c3999e425e",
+      "digest": "sha256:1082ca47d32d63cc0bb977f940248588a56041dad44aaf827ecc49ccd8be5608",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",
@@ -3991,7 +3999,7 @@
     },
     {
       "description": "Read index health: Reports whether the search plane can serve..",
-      "digest": "sha256:673e964fe5b767504d86bbf5f5e87caaa3c7051228f56b017682c696960ca1fa",
+      "digest": "sha256:261144937082ee82f69d60e0d0e666c8e94d3f182a3f74270fa8284d8210c02c",
       "name": "index_health",
       "service": "index",
       "type": "skill-md",
@@ -4023,7 +4031,7 @@
     },
     {
       "description": "Read index version: Identifies the search implementation answering..",
-      "digest": "sha256:e832f48d66a85bcd16ae1562a680b6d264efcfd122e1280218de39d02d6af2e9",
+      "digest": "sha256:d5eb0d1ac673cf0cc3e7ec958f894788fa4b529e378ca2ccf1066e440aa37e77",
       "name": "index_version",
       "service": "index",
       "type": "skill-md",
@@ -4031,7 +4039,7 @@
     },
     {
       "description": "Read ingress middlewares: Returns every edge transform the caller's org has configured, ordered by id., Returns one of the caller org's edge transforms by id..",
-      "digest": "sha256:9d19814a52bef0f90da3f4c2b64aaf8bfd8eb61463ee5e0288715d06adc90efd",
+      "digest": "sha256:2f4422216832226b0b01b2472c4550928d2ee0b9b92c30e7ea39f1940227905b",
       "name": "ingress_middlewares",
       "service": "ingress",
       "type": "skill-md",
@@ -4039,7 +4047,7 @@
     },
     {
       "description": "Read ingress routes: Returns every routing rule the caller's org has configured, ordered by id., Returns one of the caller org's routing rules by id..",
-      "digest": "sha256:64eb1e391b8137e3e97af4451194d843d091aba144d5fb0d464abe6e83e93d1e",
+      "digest": "sha256:040fa0c7163c7dabfbbf5200127b816422d2035466d22be21f8551b07774132d",
       "name": "ingress_routes",
       "service": "ingress",
       "type": "skill-md",
@@ -4047,7 +4055,7 @@
     },
     {
       "description": "Read ingress services: Returns every backend pool the caller's org has configured, ordered by id., Returns one of the caller org's backend pools by id..",
-      "digest": "sha256:737501d5015fe4b3328430f9648a0f53d4dd5eafb58e1aa62eb298e0231fa973",
+      "digest": "sha256:de7eea400006f75b775d86b8b2d8ae585267a229565fc18a65fb822d18b1dbc0",
       "name": "ingress_services",
       "service": "ingress",
       "type": "skill-md",
@@ -4055,7 +4063,7 @@
     },
     {
       "description": "Read ingress status: Reports the ingress edge's live posture: the role this instance runs in (app or edge), whether its listeners are bound and on which addresses, the ACME posture (staging flag and certificate cache directory), how many hosts the compiled route table currently s",
-      "digest": "sha256:030ec179967b35701f1aa509a118bc57a90ce7c2cceb09cd921f47ca7c1568a8",
+      "digest": "sha256:9bab58dda0f397cfce1183ad5154e16b4bf3b58429ecc8a580ab0d6768d37aa4",
       "name": "ingress_status",
       "service": "ingress",
       "type": "skill-md",
@@ -4063,7 +4071,7 @@
     },
     {
       "description": "Read ingress tls: Returns the caller org's ACME intent together with the edge-wide TLS facts it lands in: which role this instance runs in, whether its listeners are bound, every host the ACME HostPolicy will issue a certificate for (the union across ALL orgs of TLS-marked routes",
-      "digest": "sha256:cfe93fd506a2eb9a5d2d1d29a0e67a4827beece840d1475d9a24e22e8b3d8e5c",
+      "digest": "sha256:e59a4d4b4f8901e533bc479c7c4249b9a2c68a4fd4176954be041a98795416a1",
       "name": "ingress_tls",
       "service": "ingress",
       "type": "skill-md",
@@ -4084,6 +4092,14 @@
       "service": "kms",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/kms_health/SKILL.md"
+    },
+    {
+      "description": "Read kms keys: Returns the public key, algorithm, and version for a non-exportable signing key in your org..",
+      "digest": "sha256:909afc6311a7d8a7514ef3bba9e5aabaaff8c36e99c1eda97fe0a0ac559d4e90",
+      "name": "kms_keys",
+      "service": "kms",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/kms_keys/SKILL.md"
     },
     {
       "description": "Read kms secrets: Lists the secrets your org holds, without their values., Reads one secret's value from your org..",
@@ -4124,6 +4140,14 @@
         "data",
         "education"
       ]
+    },
+    {
+      "description": "Read knowledge memory: Returns the full per-memory hash-chained ML-DSA-65 audit trail alongside its cryptographic verification status., Returns the exact verified immutable snapshot of a memory at commit_hash, failing closed if the stored hash does not match its content., Compute",
+      "digest": "sha256:2823219e3ded89a649d0797c3c6dcef902724d81c2f0a8e24f43916866ac0b40",
+      "name": "knowledge_memory",
+      "service": "knowledge",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/knowledge_memory/SKILL.md"
     },
     {
       "description": "Read kv history: Returns one key's retained revisions, oldest first — every put and every delete marker up to the bucket's History depth..",
@@ -4287,7 +4311,7 @@
     },
     {
       "description": "Read legal health: Reports that the legal subsystem is serving and how many built-in templates its catalog carries..",
-      "digest": "sha256:6adc2ab80fc2e6c9374bbb87d3a0c7acc5e7c6bb60ca7cf3283fa639c331dd10",
+      "digest": "sha256:8350605867ff5704e94f021129cb03ef018ea7667278cc0d196f980c636404c5",
       "name": "legal_health",
       "service": "legal",
       "type": "skill-md",
@@ -4538,7 +4562,7 @@
     },
     {
       "description": "Read models models: Returns the list of available models from the routing table..",
-      "digest": "sha256:d20e876790787211e744b6a65b604f0d63cb1a3d88672c1f386f476fa662d026",
+      "digest": "sha256:6c3550546cd880d05ae5a75a09b320905832eab0392a16ff8090240a15794754",
       "name": "models_models",
       "service": "models",
       "type": "skill-md",
@@ -4546,7 +4570,7 @@
     },
     {
       "description": "Read models providers: Public, secret-free list of the providers serving the models that GET /v1/models lists — the same source, projected..",
-      "digest": "sha256:9d825d9377a16a28f00da3128c7ec18d17a6b47a1419c6bf2a3c2448c742b2ce",
+      "digest": "sha256:82072fb98bd9fdde990f618a369a304568d557c26becf3e2e065c0d99f3ff24b",
       "name": "models_providers",
       "service": "models",
       "type": "skill-md",
@@ -4682,7 +4706,7 @@
     },
     {
       "description": "Read notify health: Reports that the notify send surface is mounted..",
-      "digest": "sha256:914019e3d87fb361d1b092d686f2c38f2765d617249111089f4896c94c31b635",
+      "digest": "sha256:963d5efa8c2e3c86c610ee71b0641f2ad67033715a62ab62db37ce4525fa52ab",
       "name": "notify_health",
       "service": "notify",
       "type": "skill-md",
@@ -5541,7 +5565,7 @@
     },
     {
       "description": "Read project edge: health reports whether a publish reaches readers, rather than whether it was accepted..",
-      "digest": "sha256:331eb73cfe5cc100668451945eaa66f1bda8290672a20abfa8360e9fdadba2b8",
+      "digest": "sha256:515c1b6b2542a02054ca311fb4a8a195f4f4dbd058e7400f4632851e2666e143",
       "name": "project_edge",
       "service": "project",
       "type": "skill-md",
@@ -5592,7 +5616,7 @@
     },
     {
       "description": "Read prompt catalog: Returns the read-only starter prompt library shipped with the binary — reference content every tenant sees the same, NOT the caller's own prompts and never mixed into them..",
-      "digest": "sha256:4933e82ef5ad899d7d29e3d6e1eaf5c3b20ce31bf01a2f9c51eba8b3967c26a9",
+      "digest": "sha256:8db98ff97cd3be52d03521dcc6482a26fb8a7cd0635ffeb995efb1c7bad2678e",
       "name": "prompt_catalog",
       "service": "prompt",
       "type": "skill-md",
@@ -6155,11 +6179,27 @@
     },
     {
       "description": "Read s3 health: Reports whether this deployment can serve object storage..",
-      "digest": "sha256:6bd38afb18deae8927003f272f846e2591600665c34bb394475f8ee27f60f0de",
+      "digest": "sha256:9c16f12c5119aec5d125eda28f655e52eea968ec8f4902d52fab1cffda34465c",
       "name": "s3_health",
       "service": "s3",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/s3_health/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab backups: Returns backup runs and SHA-256 verification receipts for the caller's organization, optionally filtered to one lab backup node..",
+      "digest": "sha256:b70206e5ab330d17dd69c5f6282953bcbb363f5ccd1831f93a2515307ba263b7",
+      "name": "s3_lab-backups",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-backups/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab nodes: Returns every lab hanzod S3 backup node registered by the caller's organization..",
+      "digest": "sha256:d2b0866cfb2f2eb669618890c53de994b24630d8e7376b45987d02eaf4f19f3c",
+      "name": "s3_lab-nodes",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-nodes/SKILL.md"
     },
     {
       "description": "Read sandbox fs: Read a file, or list a directory.",
@@ -6195,7 +6235,7 @@
     },
     {
       "description": "Read sandbox sandbox: Lists the sandboxes the caller holds, newest first., Returns one sandbox: its class, project, image, the runtime it was given, its status and when its lease ends..",
-      "digest": "sha256:e62d0c6eb1c17f89a5477bb4f33b1651c04c6e7d019c22e70a37e7cabf7bd7b4",
+      "digest": "sha256:2044d8feec89cb7c050f938ee92d5fc11132983dcf33aa2f42064a5727174e59",
       "name": "sandbox_sandbox",
       "service": "sandbox",
       "type": "skill-md",
@@ -6222,7 +6262,7 @@
     },
     {
       "description": "Read sbom health: Health is a pure liveness probe: the service is up; datastore reflects whether the datastore store is connected..",
-      "digest": "sha256:b87bfa7933e3b0aa33181805a5ec8f08643642b9973f238d81d105c71c3f0e70",
+      "digest": "sha256:ea08581e3635ecb127719c431f60c2041c897e43f25adbfbb9a9c27453c14eb2",
       "name": "sbom_health",
       "service": "sbom",
       "type": "skill-md",
@@ -6318,7 +6358,7 @@
     },
     {
       "description": "Read security health: Reports that the scanning subsystem is serving and how many secret-detection rules the engine holds..",
-      "digest": "sha256:0273d90b440120c8cdd4ea58b86b6ee3c108263b9c16ab188e520ce5bf37a623",
+      "digest": "sha256:84e794a58d260a651058f802c8de034f22378c5a87cb109c69d9d27fd4d0bf7b",
       "name": "security_health",
       "service": "security",
       "type": "skill-md",
@@ -6334,7 +6374,7 @@
     },
     {
       "description": "Read security rules: Is the secret-detection catalog the engine scans with..",
-      "digest": "sha256:d293d2790203610fb752181ae3b2f239f67c5889fdca356d4dd7b1947a4b238a",
+      "digest": "sha256:80212b3ffca12809d0072e10c3c07fcd0b088b57cbba8ea2a77e83a274a35ab8",
       "name": "security_rules",
       "service": "security",
       "type": "skill-md",
@@ -6428,7 +6468,7 @@
     },
     {
       "description": "Read space health: Reports whether this deployment can serve spaces, drives and files..",
-      "digest": "sha256:dac93bcbf505c2dfd01a82b402f10d719dc315ef8fe5ad7a8f1c2a8af7d670f4",
+      "digest": "sha256:56f814e904d2a16616d7b30bc028d68d8e0e6122c22f0d161898c0975bdb386b",
       "name": "space_health",
       "service": "space",
       "type": "skill-md",
@@ -6523,7 +6563,7 @@
     },
     {
       "description": "Read task board: Returns a board's issues — work items with their column, priority, assignee, labels and schedule..",
-      "digest": "sha256:1eb57c4ad9be1cc6fd2a26ef8f46744c63e9a55dfda6f1c1b7b74200a1acb3ba",
+      "digest": "sha256:d988e87d0df69aa14142a6a96297ab56210a80b2d2d2a828aea878302db8bf9f",
       "name": "task_board",
       "service": "task",
       "type": "skill-md",
@@ -6554,7 +6594,7 @@
     },
     {
       "description": "Read task projects: Returns the boards of your org — the places your work actually is., Returns one board of your org by its key — the repository name., Returns a board's issues — work items with their column, priority, assignee, labels and schedule..",
-      "digest": "sha256:1835f7e4e55a8991e815e35d9605c5398c1a989724b96c4f8185c4c843af66b5",
+      "digest": "sha256:947ea213db3276fa45992398effb8c0cd52dea8e77e412ae1a2619df99944b20",
       "name": "task_projects",
       "service": "task",
       "type": "skill-md",
@@ -6613,7 +6653,7 @@
     },
     {
       "description": "Read taxonomy taxonomy: Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Hanzo's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in the",
-      "digest": "sha256:5197aac9ab1fa860123f496a8108d14a25fb95860a189729c05f3ff363d2d665",
+      "digest": "sha256:64271a6650e7aa2144957d9cadf17b80ff78792639ff1dce872d0aa3e571f91f",
       "name": "taxonomy_taxonomy",
       "service": "taxonomy",
       "type": "skill-md",
@@ -6728,7 +6768,7 @@
     },
     {
       "description": "Read tel calls: Lists the calls this org has placed or received, newest first..",
-      "digest": "sha256:ed4fef94c76f3b3fa7c106a928f04672e4a90da7936b8c58be408630fb6e8873",
+      "digest": "sha256:cfff1e6ab33a5f2f47bd41cfc2e6bad9755efe2b149e24aa6fcaca4b3211a7d4",
       "name": "tel_calls",
       "service": "tel",
       "type": "skill-md",
@@ -6736,7 +6776,7 @@
     },
     {
       "description": "Read tel messages: Lists the messages this org has sent or received, newest first..",
-      "digest": "sha256:9c3acf79a5fd8ad7d60323fb4485c4741395290b6aee681fb74e354c34d112c5",
+      "digest": "sha256:c52122dd4dc8d5f7a205495a4bfd827b79cc35f76faa256084f55f6fc61255f2",
       "name": "tel_messages",
       "service": "tel",
       "type": "skill-md",
@@ -6744,7 +6784,7 @@
     },
     {
       "description": "Read tel numbers: Lists the phone numbers this org HOLDS — the ones it has bought and not released., Asks the carrier what is available to buy..",
-      "digest": "sha256:1a1e3019014207c728e01f06b142781f9d322d056c68e5d38a86c6db8cd909d0",
+      "digest": "sha256:3780b9dfa3731015491a7ba854a29e962b76b3d87eea6f85c31b869168b01ff3",
       "name": "tel_numbers",
       "service": "tel",
       "type": "skill-md",
@@ -6752,7 +6792,7 @@
     },
     {
       "description": "Read tel summary: Counts what this org holds on the telephony plane: its numbers, its calls and its messages..",
-      "digest": "sha256:a2a8c6a2cda8e580bac50334f8bd0b7d327d4932508ba92336d8a8c1a73718f1",
+      "digest": "sha256:865d48c06d4dd8b85d2d65badc6200932bd27a33afca462229296f9f27fd2a8d",
       "name": "tel_summary",
       "service": "tel",
       "type": "skill-md",
@@ -6864,7 +6904,7 @@
     },
     {
       "description": "Read train models: Answers each base the caller can train today, in one shape: the base, the methods it trains by (adaptations), where it runs (runs: Hanzo's devices or the org's machines) with what one device-second costs there in nano-USD, then the resources that run it (nouns)",
-      "digest": "sha256:ec6ae3a23ea97e6f35aba1935b3735137ef6113e4f6a3d0835c810c1a4c8d027",
+      "digest": "sha256:6f02d2580a5ed96b365d2732863aec19302a013ab2d40b8d7f127dd067a19420",
       "name": "train_models",
       "service": "train",
       "type": "skill-md",

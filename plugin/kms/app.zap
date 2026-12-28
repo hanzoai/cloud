@@ -23,6 +23,38 @@ struct kmsHealth {
     Status    text       @64
 }
 
+struct kmsImportKeyIn {
+    Algorithm        text       @0
+    AllowedCallers   list<text> @8
+    AllowedModes     list<text> @16
+    AllowedRepos     list<text> @24
+    AllowedWorkflows list<text> @32
+    KeyID            text       @40
+    MinisignKeyID    text       @48
+    Passphrase       text       @56
+    PrivateKey       text       @64
+    RequireApproval  bool       @72
+    Rotate           bool       @73
+}
+
+struct kmsKeyMetadata {
+    Algorithm         text       @0
+    AllowedCallers    list<text> @8
+    AllowedModes      list<text> @16
+    AllowedRepos      list<text> @24
+    AllowedWorkflows  list<text> @32
+    CreatedAt         bytes      @40
+    Disabled          bool       @48
+    Fingerprint       text       @56
+    KeyID             text       @64
+    KeyVersion        u32        @72
+    MinisignKeyID     text       @80
+    MinisignPublicKey text       @88
+    NonExportable     bool       @96
+    PublicKey         text       @104
+    RequireApproval   bool       @112
+}
+
 struct kmsList {
     Env         text @0
     Environment text @8
@@ -33,6 +65,23 @@ struct kmsList {
 struct kmsLogin {
     ClientID     text @0
     ClientSecret text @8
+}
+
+struct kmsPublicKey {
+    Algorithm         text  @0
+    CreatedAt         bytes @8
+    Disabled          bool  @16
+    Fingerprint       text  @24
+    KeyID             text  @32
+    KeyVersion        u32   @40
+    MinisignKeyID     text  @48
+    MinisignPublicKey text  @56
+    NonExportable     bool  @64
+    PublicKey         text  @72
+}
+
+struct kmsPublicKeyIn {
+    KeyRef text @0
 }
 
 struct kmsPut {
@@ -65,6 +114,43 @@ struct kmsSecrets {
     Total   i64         @16
 }
 
+struct kmsSignIn {
+    Algorithm          text @0
+    ApprovalID         text @8
+    ArtifactBLAKE2b512 text @16
+    ArtifactSHA256     text @24
+    ArtifactSHA384     text @32
+    CallerSub          text @40
+    CommitSHA          text @48
+    KeyRef             text @56
+    Mode               text @64
+    ProvenanceDigest   text @72
+    ReleaseVersion     text @80
+    RepoID             text @88
+    WorkflowRef        text @96
+    WorkflowSHA        text @104
+}
+
+struct kmsSignReceipt {
+    Algorithm         text  @0
+    ApprovalID        text  @8
+    ArtifactSHA256    text  @16
+    AuditID           text  @24
+    CallerSub         text  @32
+    CommitSHA         text  @40
+    KeyID             text  @48
+    KeyVersion        u32   @56
+    MinisignPublicKey text  @64
+    Mode              text  @72
+    ProvenanceDigest  text  @80
+    PublicKey         text  @88
+    ReleaseVersion    text  @96
+    RepoID            text  @104
+    Signature         text  @112
+    SignedAt          bytes @120
+    TrustedComment    text  @128
+}
+
 struct kmsStored {
     Env    text @0
     Name   text @8
@@ -75,6 +161,34 @@ struct kmsToken {
     AccessToken text @0
     ExpiresIn   i64  @8
     TokenType   text @16
+}
+
+struct kmsVerifyIn {
+    Algorithm          text @0
+    ApprovalID         text @8
+    ArtifactBLAKE2b512 text @16
+    ArtifactSHA256     text @24
+    ArtifactSHA384     text @32
+    CallerSub          text @40
+    CommitSHA          text @48
+    KeyRef             text @56
+    KeyVersion         u32  @64
+    Mode               text @72
+    ProvenanceDigest   text @80
+    ReleaseVersion     text @88
+    RepoID             text @96
+    Signature          text @104
+    WorkflowRef        text @112
+    WorkflowSHA        text @120
+}
+
+struct kmsVerifyOut {
+    Algorithm      text @0
+    KeyID          text @8
+    KeyVersion     u32  @16
+    Reason         text @24
+    TrustedComment text @32
+    Valid          bool @40
 }
 
 interface kms {
@@ -117,6 +231,11 @@ interface kms {
     # credential. It reports the broker's configuration state only; no secret, no
     # key material and no tenant name appears in it.
     get_kms_health() returns (rep: kmsHealth)
+    # Returns the public key, algorithm, and version for a non-exportable
+    # signing key in your org.
+    # Zero private key material is touched or returned. Publish and verification
+    # pipelines fetch the public half here to verify release signatures offline.
+    get_kms_keys_by_keyref_public(req: kmsPublicKeyIn) returns (rep: kmsPublicKey)
     # Lists the secrets your org holds, without their values.
     # Returns the METADATA of the caller's own secrets: each one's name, path,
     # environment and sealing scheme. No value and no ciphertext is included — this
@@ -179,6 +298,19 @@ interface kms {
     # issuer is configured. That is on purpose — a richer error would be a validity
     # oracle for guessed credentials.
     post_kms_auth_login(req: kmsLogin) returns (rep: kmsToken)
+    # Imports an existing private signing key into non-exportable KMS
+    # custody (`signing-keys/*`) for seamless key custody migration.
+    # Strictly SuperAdmin-only (`owner == "admin"` IAM predicate via `cloud.Super`,
+    # requiring an authenticated access token holder): customer org admins and
+    # non-SuperAdmin members are refused with HTTP 403. Private material is
+    # decrypted in-memory when encrypted (for example an encrypted Tauri minisign
+    # key), sealed immediately under a per-key AES-256-GCM DEK with AAD binding,
+    # and zeroized before returning.
+    # Write-only: the response returns ONLY public key metadata (`key_id`,
+    # `key_version`, `algorithm`, `public_key`, `fingerprint`, `allowed_callers`)
+    # and NEVER returns private key bytes. Any `/v1/kms/secrets` read, write, or
+    # delete targeting `signing-keys/*` remains refused with HTTP 403.
+    post_kms_keys_import(req: kmsImportKeyIn) returns (rep: kmsKeyMetadata)
     # Stores or replaces one secret in your org.
     # Upserts one secret under the caller's own org. The value is sealed before it
     # is written — a fresh per-secret data key, itself wrapped by the master key —
@@ -208,10 +340,37 @@ interface kms {
     # replaced here for membership or org admin, whatever the grant declaration
     # says about enforcement.
     post_kms_secrets(req: kmsPut) returns (rep: kmsStored)
+    # Signs an attestation-bound artifact digest using a non-exportable
+    # signing key in your org.
+    # Private signing keys never leave KMS: CI and release services submit immutable
+    # artifact and provenance digests (`artifact_sha256`, `repo_id`, `commit_sha`,
+    # `provenance_digest`) with a short-lived authenticated IAM/OIDC workload token,
+    # and receive an immutable SignReceipt after policy and tamper-evident audit
+    # enforcement pass.
+    # Admission is strictly fail-closed: the caller must be a SuperAdmin holding an
+    # access token, hold a declared `sign` grant for `/signing-keys/<key_ref>@signing`,
+    # or be explicitly listed in the key's `allowed_callers` policy. Every allowed
+    # and denied signing attempt is appended to the audit trail before any signature
+    # leaves the process.
+    post_kms_sign(req: kmsSignIn) returns (rep: kmsSignReceipt)
+    # Verifies an artifact signature against a non-exportable key's
+    # public half in your org with zero private key access.
+    # Publish and verification stages call this endpoint to confirm that a signed
+    # artifact digest and attestation bindings match the org's public key before
+    # publishing artifacts.
+    post_kms_verify(req: kmsVerifyIn) returns (rep: kmsVerifyOut)
 }
 
 # ---------------------------------------------------------------------
-# 7 op(s) here. What follows is what this schema does not carry.
+# 11 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (1) — crosses, arrives without its name:
+# dropped (3) — the value does not cross, and nothing fails:
+#   kmsKeyMetadata.CreatedAt  time.Time  (empty message)
+#   kmsPublicKey.CreatedAt  time.Time  (empty message)
+#   kmsSignReceipt.SignedAt  time.Time  (empty message)
+#
+# opaque (4) — crosses, arrives without its name:
+#   kmsKeyMetadata.CreatedAt  time.Time
+#   kmsPublicKey.CreatedAt  time.Time
 #   kmsSecrets.Secrets  kms.SecretMeta (list element)
+#   kmsSignReceipt.SignedAt  time.Time

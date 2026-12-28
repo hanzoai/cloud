@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read taxonomy taxonomy: Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Zoo's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in their",
-      "digest": "sha256:d38ae466cec2bb5f7bf3202749289ff6366dec82a8782fc5c0e115102db963f5",
+      "digest": "sha256:3c751cc816531cd040ed6c49e671f8b52ae52322eaeda855e7358f16003f4f64",
       "name": "taxonomy_taxonomy",
       "service": "taxonomy",
       "type": "skill-md",

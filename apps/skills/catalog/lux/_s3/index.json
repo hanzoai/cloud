@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read s3 buckets: Lists the caller org's own buckets., Read one object's bytes, Lists one folder level of a bucket..",
@@ -21,11 +21,27 @@
     },
     {
       "description": "Read s3 health: Reports whether this deployment can serve object storage..",
-      "digest": "sha256:21cf3ade27ada1a5fec651dd2e4061990eaec206c7ac81df687f5f18b04b29ff",
+      "digest": "sha256:576ddd828a007f8e329df28d1dfd8467570d0b1bcbb9ed2319f9a0e0b7275b29",
       "name": "s3_health",
       "service": "s3",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/s3_health/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab backups: Returns backup runs and SHA-256 verification receipts for the caller's organization, optionally filtered to one lab backup node..",
+      "digest": "sha256:a0bcddd35c59da5306d802d85aa1e14d30a93f6a9d9a0385d7ee6ca7ac7ae707",
+      "name": "s3_lab-backups",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-backups/SKILL.md"
+    },
+    {
+      "description": "Read s3 lab nodes: Returns every lab hanzod S3 backup node registered by the caller's organization..",
+      "digest": "sha256:2381ed785c199f729e6d17973f92458213c43980bcdaa66182cf2e632062c631",
+      "name": "s3_lab-nodes",
+      "service": "s3",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/s3_lab-nodes/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

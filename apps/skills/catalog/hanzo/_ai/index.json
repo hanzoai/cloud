@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 42,
+  "skill_count": 41,
   "skills": [
     {
       "description": "Read ai account: Account.",
@@ -180,14 +180,6 @@
       "url": "/.well-known/agent-skills/ai_placement/SKILL.md"
     },
     {
-      "description": "Read ai prometheus: Prometheus.",
-      "digest": "sha256:8623d8b92347260f8daf1dd1b6e3d686f447ed74e29876b1206e246f309ef9d2",
-      "name": "ai_prometheus",
-      "service": "ai",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/ai_prometheus/SKILL.md"
-    },
-    {
       "description": "Read ai providers: List providers, List providers across tenants, Retrieve a provider.",
       "digest": "sha256:9da0d76a728e92fb5747d7be3a7f109f14f04fa81c27f92b2b8ea9f297f8eebc",
       "name": "ai_providers",
@@ -293,7 +285,7 @@
     },
     {
       "description": "Read ai traffic: Returns the PUBLIC live request-geo aggregate for the world.hanzo.ai \"Hanzo mode\" globe: WHERE requests to api.hanzo.ai are coming from, as country/region points with per-service-class counts, plus headline throughput rates..",
-      "digest": "sha256:8e47ab05a48a4bb48f3ecdd9a798f233b2106ead2c688137ef1e3a0797179c2c",
+      "digest": "sha256:2bcfa55cfb1f1615429f04375f900b63cf9c0c4f13879fd1601eb1413209c0e3",
       "name": "ai_traffic",
       "service": "ai",
       "type": "skill-md",

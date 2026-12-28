@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read kms config: Returns the runtime configuration for the KMS console..",
@@ -26,6 +26,14 @@
       "service": "kms",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/kms_health/SKILL.md"
+    },
+    {
+      "description": "Read kms keys: Returns the public key, algorithm, and version for a non-exportable signing key in your org..",
+      "digest": "sha256:1af1bf0243c767674103d0a1b7f7859ac919aa741c89ec4c6e5e6e7b77157891",
+      "name": "kms_keys",
+      "service": "kms",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/kms_keys/SKILL.md"
     },
     {
       "description": "Read kms secrets: Lists the secrets your org holds, without their values., Reads one secret's value from your org..",

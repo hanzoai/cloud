@@ -26,8 +26,11 @@ func TestParseProcPPID(t *testing.T) {
 }
 
 func TestMatchSpawnedApp(t *testing.T) {
-	if name, ok := matchSpawnedApp("compute"); !ok || name != "compute" {
-		t.Fatalf("expected spawned app compute to match, got (%q, %v)", name, ok)
+	if name, ok := matchSpawnedApp("sandbox"); !ok || name != "sandbox" {
+		t.Fatalf("expected spawned app sandbox to match, got (%q, %v)", name, ok)
+	}
+	if name, ok := matchSpawnedApp("compute"); ok {
+		t.Fatalf("expected in-process app compute to fail, got (%q, %v)", name, ok)
 	}
 	if name, ok := matchSpawnedApp("not-a-real-app"); ok {
 		t.Fatalf("expected unknown app to fail, got (%q, %v)", name, ok)

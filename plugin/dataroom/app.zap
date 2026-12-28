@@ -5,11 +5,10 @@
 package dataroom
 
 struct dataroomAddDocument {
-    SizedIn    bytes @0
-    DocumentId text  @8
-    FolderPath text  @16
-    ID         text  @24
-    OrderIndex text  @32
+    DocumentId text @0
+    FolderPath text @8
+    ID         text @16
+    OrderIndex text @24
 }
 
 struct dataroomAuditPage {
@@ -24,9 +23,8 @@ struct dataroomAuditQuery {
 }
 
 struct dataroomCreate {
-    SizedIn     bytes @0
-    Description text  @8
-    Name        text  @16
+    Description text @0
+    Name        text @8
 }
 
 struct dataroomDocumentOne {
@@ -38,12 +36,11 @@ struct dataroomDocuments {
 }
 
 struct dataroomDriveLinkIn {
-    SizedIn  bytes @0
-    DriveId  text  @8
-    FolderId text  @16
-    ID       text  @24
-    Name     text  @32
-    SyncMode text  @40
+    DriveId  text @0
+    FolderId text @8
+    ID       text @16
+    Name     text @24
+    SyncMode text @32
 }
 
 struct dataroomDriveLinkOut {
@@ -69,9 +66,8 @@ struct dataroomDriveStatusOut {
 }
 
 struct dataroomDriveSyncIn {
-    SizedIn   bytes @0
-    Direction text  @8
-    ID        text  @16
+    Direction text @0
+    ID        text @8
 }
 
 struct dataroomDriveSyncOut {
@@ -87,17 +83,16 @@ struct dataroomDriveSyncOut {
 }
 
 struct dataroomLinkCreate {
-    SizedIn         bytes      @0
-    AllowDownload   text       @8
-    AllowList       list<text> @16
-    DataroomId      text       @24
-    DenyList        list<text> @32
-    DocumentId      text       @40
-    EmailProtected  text       @48
-    EnableWatermark text       @56
-    ExpiresAt       text       @64
-    Name            text       @72
-    Password        text       @80
+    AllowDownload   text       @0
+    AllowList       list<text> @8
+    DataroomId      text       @16
+    DenyList        list<text> @24
+    DocumentId      text       @32
+    EmailProtected  text       @40
+    EnableWatermark text       @48
+    ExpiresAt       text       @56
+    Name            text       @64
+    Password        text       @72
 }
 
 struct dataroomLinkOne {
@@ -163,13 +158,12 @@ struct slugRef {
 }
 
 struct trustAsk {
-    SizedIn bytes @0
-    Accept  bool  @8
-    Email   text  @16
-    Item    text  @24
-    Party   text  @32
-    Reason  text  @40
-    Slug    text  @48
+    Accept bool @0
+    Email  text @8
+    Item   text @16
+    Party  text @24
+    Reason text @32
+    Slug   text @40
 }
 
 struct trustAsked {
@@ -178,10 +172,9 @@ struct trustAsked {
 }
 
 struct trustDecision {
-    SizedIn bytes @0
-    Days    i64   @8
-    ID      text  @16
-    Note    text  @24
+    Days i64  @0
+    ID   text @8
+    Note text @16
 }
 
 struct trustDesk {
@@ -195,15 +188,14 @@ struct trustDesk {
 }
 
 struct trustEdit {
-    SizedIn   bytes      @0
-    Body      list<text> @8
-    Document  list<text> @16
-    Framework list<text> @24
-    ID        text       @32
-    Name      list<text> @40
-    Retired   list<bool> @48
-    Summary   list<text> @56
-    Tier      list<text> @64
+    Body      list<text> @0
+    Document  list<text> @8
+    Framework list<text> @16
+    ID        text       @24
+    Name      list<text> @32
+    Retired   list<bool> @40
+    Summary   list<text> @48
+    Tier      list<text> @56
 }
 
 struct trustGranted {
@@ -236,15 +228,14 @@ struct trustPage {
 }
 
 struct trustPublish {
-    SizedIn   bytes @0
-    Attester  text  @8
-    Body      text  @16
-    Document  text  @24
-    Framework text  @32
-    Kind      text  @40
-    Name      text  @48
-    Summary   text  @56
-    Tier      text  @64
+    Attester  text @0
+    Body      text @8
+    Document  text @16
+    Framework text @24
+    Kind      text @32
+    Name      text @40
+    Summary   text @48
+    Tier      text @56
 }
 
 struct trustRefused {
@@ -256,11 +247,10 @@ struct trustRosters {
 }
 
 struct trustSettings {
-    SizedIn bytes @0
-    Name    text  @8
-    Nda     text  @16
-    Publish bool  @24
-    Slug    text  @32
+    Name    text @0
+    Nda     text @8
+    Publish bool @16
+    Slug    text @24
 }
 
 interface dataroom {
@@ -527,43 +517,21 @@ interface dataroom {
 # ---------------------------------------------------------------------
 # 24 op(s) here. What follows is what this schema does not carry.
 #
-# dropped (10) — the value does not cross, and nothing fails:
-#   dataroomAddDocument.SizedIn  goja.SizedIn  (empty message)
-#   dataroomCreate.SizedIn  goja.SizedIn  (empty message)
-#   dataroomDriveLinkIn.SizedIn  goja.SizedIn  (empty message)
-#   dataroomDriveSyncIn.SizedIn  goja.SizedIn  (empty message)
-#   dataroomLinkCreate.SizedIn  goja.SizedIn  (empty message)
-#   trustAsk.SizedIn  goja.SizedIn  (empty message)
-#   trustDecision.SizedIn  goja.SizedIn  (empty message)
-#   trustEdit.SizedIn  goja.SizedIn  (empty message)
-#   trustPublish.SizedIn  goja.SizedIn  (empty message)
-#   trustSettings.SizedIn  goja.SizedIn  (empty message)
-#
 # blocked (1) — the op is absent; the field has no wire form:
 #   get_dataroom_datarooms_by_id  dataroomRoomDetailOne.Dataroom  dataroom.dataroomRoomDetail  (reaches one)
 #
-# opaque (24) — crosses, arrives without its name:
-#   dataroomAddDocument.SizedIn  goja.SizedIn
+# opaque (14) — crosses, arrives without its name:
 #   dataroomAuditPage.Events  dataroom.dataroomAuditEvent (list element)
-#   dataroomCreate.SizedIn  goja.SizedIn
 #   dataroomDocumentOne.Document  dataroom.dataroomDocument
 #   dataroomDocuments.Documents  dataroom.dataroomDocument (list element)
-#   dataroomDriveLinkIn.SizedIn  goja.SizedIn
-#   dataroomDriveSyncIn.SizedIn  goja.SizedIn
-#   dataroomLinkCreate.SizedIn  goja.SizedIn
 #   dataroomLinkOne.Link  dataroom.dataroomLink
 #   dataroomLinkStats.Pages  dataroom.dataroomPageStat (list element)
 #   dataroomLinks.Links  dataroom.dataroomLink (list element)
 #   dataroomRoomOne.Dataroom  dataroom.dataroomRoom
 #   dataroomRooms.Datarooms  dataroom.dataroomRoom (list element)
 #   dataroomStats.Links  dataroom.dataroomLinkStats (list element)
-#   trustAsk.SizedIn  goja.SizedIn
-#   trustDecision.SizedIn  goja.SizedIn
 #   trustDesk.Grants  dataroom.trustGrantView (list element)
 #   trustDesk.Items  dataroom.trustItemView (list element)
 #   trustDesk.Requests  dataroom.trustAskView (list element)
-#   trustEdit.SizedIn  goja.SizedIn
 #   trustPage.Items  dataroom.trustItem (list element)
-#   trustPublish.SizedIn  goja.SizedIn
 #   trustRosters.Centers  dataroom.trustRoster (list element)
-#   trustSettings.SizedIn  goja.SizedIn

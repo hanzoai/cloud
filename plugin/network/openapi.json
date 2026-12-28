@@ -163,6 +163,49 @@
         "x-tool": true
       }
     },
+    "/v1/admin/network/registry/reconcile": {
+      "post": {
+        "operationId": "post_admin_network_registry_reconcile",
+        "summary": "Idempotently reconciles declarative Zero Trust platform services and identity dial roles against the ZT controller.",
+        "description": "Idempotently reconciles declarative Zero Trust platform\nservices and identity dial roles against the ZT controller.\n\nSuperAdmin only: enforced both by the /v1/admin/network route group and\ninside the handler via principal.SuperFrom (fail-closed 403). Fail-closed 503\nwhen the ZT controller client is unconfigured. Accepts inline services and\nidentities, inline registry_yaml, or an empty body {} to read ZT_REGISTRY_FILE.",
+        "tags": [
+          "admin"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.RegistrySpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.RegistryReconcileOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-tool": true
+      }
+    },
     "/v1/admin/network/settlements/ack": {
       "post": {
         "operationId": "post_admin_network_settlements_ack",
@@ -3273,6 +3316,137 @@
           "tx_hash": {
             "description": "TxHash is the on-chain settlement transaction hash once observed or finalized.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.RegistryIdentitySpec": {
+        "properties": {
+          "auth_policy_id": {
+            "description": "AuthPolicyID is the optional auth policy identifier declared in registry manifests.",
+            "type": "string"
+          },
+          "is_admin": {
+            "description": "IsAdmin records whether the manifest marks the identity as an admin.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Name is the ZT identity name to look up on the controller.",
+            "type": "string"
+          },
+          "roles": {
+            "description": "Roles lists the ZT roleAttributes to union onto the identity.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.RegistryReconcileOut": {
+        "properties": {
+          "reconciled_identities": {
+            "description": "ReconciledIdentities is the number of declared identities found and reconciled.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reconciled_services": {
+            "description": "ReconciledServices is the number of declared services reconciled on the fabric.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "results": {
+            "description": "Results lists per-resource reconciliation outcomes in declaration order.",
+            "items": {
+              "$ref": "#/components/schemas/network.RegistryReconcileResult"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.RegistryReconcileResult": {
+        "properties": {
+          "detail": {
+            "description": "Detail provides optional context such as the intercept address or added role count.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the controller resource identifier when present on the fabric.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"service\" or \"identity\".",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the reconciled service or identity name.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is one of \"created\", \"updated\", \"unchanged\", or \"not_found\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.RegistryServiceSpec": {
+        "properties": {
+          "bind_roles": {
+            "description": "BindRoles overrides the bind policy identityRoles; defaults to [\"#edge-router\"].",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forward_port": {
+            "description": "ForwardPort enables host.v1 port forwarding with allowedPortRanges.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Host is the backend address the hosting edge-router forwards TCP traffic to.",
+            "type": "string"
+          },
+          "intercept": {
+            "description": "Intercept is the ZT DNS address intercepted for clients; defaults to \"\u003cname\u003e.zt\".",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the service DNS label (lowercase letters, digits, inner hyphens).",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port is the single TCP port (1-65535) when port_range is not specified.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port_range": {
+            "description": "PortRange is an optional inclusive TCP port range formatted as \"low-high\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.RegistrySpec": {
+        "properties": {
+          "identities": {
+            "description": "Identities lists existing ZT identities whose roleAttributes are unioned with declared roles.",
+            "items": {
+              "$ref": "#/components/schemas/network.RegistryIdentitySpec"
+            },
+            "type": "array"
+          },
+          "registry_yaml": {
+            "description": "RegistryYAML is an optional inline YAML manifest decoded before reconciling.",
+            "type": "string"
+          },
+          "services": {
+            "description": "Services lists the platform ZT services to upsert (host.v1, intercept.v1, service, bind and dial policies).",
+            "items": {
+              "$ref": "#/components/schemas/network.RegistryServiceSpec"
+            },
+            "type": "array"
           }
         },
         "type": "object"

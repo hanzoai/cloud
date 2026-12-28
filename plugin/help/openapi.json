@@ -72,6 +72,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -139,6 +140,51 @@
               }
             },
             "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/help/feedback": {
+      "post": {
+        "operationId": "post_help_feedback",
+        "summary": "Accepts user feedback, bug/billing reports, and automatic client exception captures from any Hanzo surface.",
+        "description": "Accepts user feedback, bug/billing reports, and automatic client\nexception captures from any Hanzo surface. It always emits a structured telemetry\nlog record, files a support ticket into the public help center when installed,\nand attaches a CRM lead when an email is provided. Answers 201 with an opaque ID.",
+        "tags": [
+          "help"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/help.helpFeedbackIntake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/help.helpFeedbackReceipt"
+                }
+              }
+            },
+            "description": "created"
           },
           "default": {
             "content": {
@@ -291,6 +337,79 @@
               "$ref": "#/components/schemas/help.helpCategory"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "help.helpFeedbackIntake": {
+        "properties": {
+          "app": {
+            "description": "App identifies the surface that submitted the report (app, pay, chat, dev, docs, console).",
+            "type": "string"
+          },
+          "context": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Context carries optional flat key-value metadata (plan, org, browser, request_id).",
+            "type": "object"
+          },
+          "email": {
+            "description": "Email is the optional reply-to email of the user submitting feedback.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error is the optional exception name or message for client crash reports.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind classifies the submission: bug, billing, feature, exception, or feedback.",
+            "type": "string"
+          },
+          "message": {
+            "description": "Message is the user's description or error message. Clipped at 16 KiB.",
+            "type": "string"
+          },
+          "page": {
+            "description": "Page is the URL or route path where the feedback or exception occurred.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority overrides urgency (Low, Medium, High, Urgent); defaults from Kind.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "Stack is the optional stack trace for client crash reports, clipped at 8 KiB.",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is a short one-line summary; derived from Error or Message when omitted.",
+            "type": "string"
+          },
+          "user": {
+            "description": "User is the optional user or organization identifier of the reporter.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version is the optional client build or commit identifier.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "help.helpFeedbackReceipt": {
+        "properties": {
+          "id": {
+            "description": "ID is the opaque reference (tkt_... when filed as a support ticket, or fb_...).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the normalized submission kind (bug, billing, feature, exception, feedback).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is always \"received\" once accepted.",
+            "type": "string"
           }
         },
         "type": "object"

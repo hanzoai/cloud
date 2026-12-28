@@ -103,7 +103,7 @@ func TestSaveReachesTheKnowledgeProcess(t *testing.T) {
 		got := record[client.KnowledgeIndexIn](peer, "/knowledge/index", client.KnowledgeIndex)
 		serve(t, peer, "knowledge")
 
-		app := zip.New(zip.Config{Logger: luxlog.New("test")})
+		app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 		compose(app)
 		planetest.Manager(t)
 		planetest.Entitled(t, func(_, product string) bool { return product == Module })

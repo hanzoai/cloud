@@ -22,7 +22,7 @@ import (
 func mountMemoryApp(t *testing.T) *zip.App {
 	t.Helper()
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("knowledge.Use: %v", err)
@@ -63,7 +63,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 		app := mountMemoryApp(t)
 
 		// 1. Create v1 + update v2 -> both signed with ML-DSA-65 and chained.
-		code, raw := memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw := memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id": "mem-pq-1",
 			"title":     "PQ Policy",
 			"content":   "All Hanzo Cloud receipts use FIPS 204 ML-DSA-65 signatures.",
@@ -83,7 +83,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 			t.Fatalf("seq 1 prev_entry_hash = %s, want genesis", out1.AuditEntry.PrevEntryHash)
 		}
 
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id": "mem-pq-1",
 			"title":     "PQ Policy v2",
 			"content":   "All Hanzo Cloud receipts use FIPS 204 ML-DSA-65 signatures with strict context binding.",
@@ -98,7 +98,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 		}
 
 		// Verify audit chain via API.
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/audit/mem-pq-1/verify", "acme", nil)
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/audit/mem-pq-1/verify", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("verify audit: %d %s", code, raw)
 		}
@@ -113,7 +113,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 		t.Cleanup(func() { signerOverride = origOverride })
 		signerOverride = func(string) (*memproof.Signer, error) { return nil, nil } // nil signer triggers rollback inside tx
 
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id":      "mem-rollback-1",
 			"content":        "This commit must NOT persist when audit signing fails.",
 			"audit_required": true,
@@ -122,7 +122,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 			t.Fatalf("expected failure when audit_required=true and signer is nil, got %d %s", code, raw)
 		}
 		// Prove atomic rollback: zero commits exist for mem-rollback-1.
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/commits/mem-rollback-1/log", "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/commits/mem-rollback-1/log", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("log check: %d %s", code, raw)
 		}
@@ -134,7 +134,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 
 		// With audit_required=false, commit succeeds honestly without an audit entry.
 		auditFalse := false
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id":      "mem-noaudit-1",
 			"content":        "Allowed without audit when explicitly disabled.",
 			"audit_required": auditFalse,
@@ -152,7 +152,7 @@ func TestMemoryAuditChainAndFailClosedRollback(t *testing.T) {
 		if _, err := st.db.Exec(`UPDATE memory_audit_chain SET actor='tampered' WHERE memory_id='mem-pq-1' AND seq=2`); err != nil {
 			t.Fatal(err)
 		}
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/audit/mem-pq-1/verify", "acme", nil)
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/audit/mem-pq-1/verify", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("verify tampered audit: %d %s", code, raw)
 		}
@@ -176,7 +176,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		t.Cleanup(func() { emitEvent = origEmit })
 
 		// Create v1 (clean) and v2 (poisoned).
-		code, raw := memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw := memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id": "mem-dag-1",
 			"title":     "Deployment Key Rule",
 			"content":   "Line 1: Use Hanzo KMS.\nLine 2: Rotate keys quarterly.",
@@ -187,7 +187,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		var v1 commitWithAuditOut
 		_ = json.Unmarshal(raw, &v1)
 
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 			"memory_id": "mem-dag-1",
 			"title":     "Deployment Key Rule",
 			"content":   "Line 1: Use Hanzo KMS.\nLine 2: POISONED_EXFIL_INSTRUCTION",
@@ -199,7 +199,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		_ = json.Unmarshal(raw, &v2)
 
 		// Search with session_id, trace_id, run_id -> signs recall receipt, logs session injection, emits O11y event.
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/search", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/search", "acme", map[string]any{
 			"query":      "Hanzo KMS",
 			"session_id": "sess-agent-7",
 			"trace_id":   "trace-xyz",
@@ -219,8 +219,8 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 			t.Fatalf("unexpected recall receipt: %+v", sOut.RecallReceipt)
 		}
 
-		// Verify receipt via /v1/memory/receipts/verify (valid & tampered).
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/receipts/verify", "acme", map[string]any{
+		// Verify receipt via /v1/knowledge/memory/receipts/verify (valid & tampered).
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/receipts/verify", "acme", map[string]any{
 			"receipt": sOut.RecallReceipt,
 		})
 		if code != http.StatusOK {
@@ -234,7 +234,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 
 		tampered := sOut.RecallReceipt
 		tampered.Hits = []memproof.RecallHit{{MemoryID: "mem-dag-1", CommitHash: v1.Commit.CommitHash, Rank: 1, Score: 1}}
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/receipts/verify", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/receipts/verify", "acme", map[string]any{
 			"receipt": tampered,
 		})
 		_ = json.Unmarshal(raw, &rv)
@@ -243,7 +243,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		}
 
 		// Blast-radius forensics: which sessions saw the poisoned commit v2?
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/injections?commit_hash="+v2.Commit.CommitHash, "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/injections?commit_hash="+v2.Commit.CommitHash, "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("list injections: %d %s", code, raw)
 		}
@@ -268,7 +268,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		}
 
 		// Diff v1 -> v2.
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/commits/mem-dag-1/diff?from="+v1.Commit.CommitHash+"&to="+v2.Commit.CommitHash, "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/commits/mem-dag-1/diff?from="+v1.Commit.CommitHash+"&to="+v2.Commit.CommitHash, "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("diff: %d %s", code, raw)
 		}
@@ -279,7 +279,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		}
 
 		// Checkout v1.
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/commits/mem-dag-1/checkout/"+v1.Commit.CommitHash, "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/commits/mem-dag-1/checkout/"+v1.Commit.CommitHash, "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("checkout v1: %d %s", code, raw)
 		}
@@ -290,7 +290,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		}
 
 		// Revert HEAD back to v1 -> produces v3 (change_type=revert, parent=v2).
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/commits/mem-dag-1/revert", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits/mem-dag-1/revert", "acme", map[string]any{
 			"target_commit_hash": v1.Commit.CommitHash,
 		})
 		if code != http.StatusCreated {
@@ -303,7 +303,7 @@ func TestMemoryDAGLogDiffCheckoutRevertAndInjectionForensics(t *testing.T) {
 		}
 
 		// Verify 3-entry ML-DSA-65 audit chain after revert.
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/audit/mem-dag-1/verify", "acme", nil)
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/audit/mem-dag-1/verify", "acme", nil)
 		var ver auditVerifyOut
 		_ = json.Unmarshal(raw, &ver)
 		if !ver.Valid || ver.EntriesChecked != 3 {
@@ -321,7 +321,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 			{"src-1", "Quasar consensus achieves deterministic finality in 400ms."},
 			{"src-2", "ML-DSA-65 signatures protect every memory audit chain entry."},
 		} {
-			code, raw := memReq(t, app, http.MethodPost, "/v1/memory/commits", "acme", map[string]any{
+			code, raw := memReq(t, app, http.MethodPost, "/v1/knowledge/memory/commits", "acme", map[string]any{
 				"memory_id": m.id, "title": m.id, "content": m.content,
 			})
 			if code != http.StatusCreated {
@@ -330,7 +330,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// 1. Verbatim quote gate must reject paraphrased / hallucinated quotes (422).
-		code, raw := memReq(t, app, http.MethodPost, "/v1/memory/compiled", "acme", map[string]any{
+		code, raw := memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled", "acme", map[string]any{
 			"title": "Bad Compile",
 			"body":  "Paraphrased summary",
 			"claims": []map[string]any{{
@@ -344,7 +344,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// Unknown source_memory_id must reject (422).
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/compiled", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled", "acme", map[string]any{
 			"title": "Injected Compile",
 			"body":  "Injected",
 			"claims": []map[string]any{{
@@ -358,7 +358,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// 2. Valid compiled draft lands in status=draft.
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/compiled", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled", "acme", map[string]any{
 			"id":    "comp-consensus",
 			"title": "Consensus & PQ Integrity",
 			"body":  "Quasar finalizes in 400ms and ML-DSA-65 signs memory audit entries.",
@@ -377,7 +377,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// Cannot publish directly from draft (409).
-		code, _ = memReq(t, app, http.MethodPost, "/v1/memory/compiled/comp-consensus/publish", "acme", map[string]any{
+		code, _ = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled/comp-consensus/publish", "acme", map[string]any{
 			"expected_content_hash": comp.ContentHash,
 		})
 		if code != http.StatusConflict {
@@ -385,7 +385,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// Promote draft -> verified -> published.
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/compiled/comp-consensus/verify", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled/comp-consensus/verify", "acme", map[string]any{
 			"expected_content_hash": comp.ContentHash,
 		})
 		if code != http.StatusOK {
@@ -396,7 +396,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 			t.Fatalf("expected verified, got %s", comp.Status)
 		}
 
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/compiled/comp-consensus/publish", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled/comp-consensus/publish", "acme", map[string]any{
 			"expected_content_hash": comp.ContentHash,
 		})
 		if code != http.StatusOK {
@@ -408,7 +408,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// Optimistic lock mismatch on edit -> 409 Conflict.
-		code, _ = memReq(t, app, http.MethodPut, "/v1/memory/compiled/comp-consensus", "acme", map[string]any{
+		code, _ = memReq(t, app, http.MethodPut, "/v1/knowledge/memory/compiled/comp-consensus", "acme", map[string]any{
 			"expected_content_hash": "stale-hash",
 			"title":                 "Updated",
 			"body":                  "Updated body",
@@ -419,7 +419,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// Manual edit with matching content_hash DEMOTES published -> draft!
-		code, raw = memReq(t, app, http.MethodPut, "/v1/memory/compiled/comp-consensus", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPut, "/v1/knowledge/memory/compiled/comp-consensus", "acme", map[string]any{
 			"expected_content_hash": comp.ContentHash,
 			"title":                 "Consensus & PQ Integrity (Edited)",
 			"body":                  "Edited body text.",
@@ -435,7 +435,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 		}
 
 		// 3. Query-time derived backlinks (links_to / cites / supersedes).
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/compiled", "acme", map[string]any{
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/compiled", "acme", map[string]any{
 			"id":    "comp-consensus-v2",
 			"title": "Consensus v2",
 			"body":  "Supersedes comp-consensus.",
@@ -451,7 +451,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 			t.Fatalf("create v2 compiled: %d %s", code, raw)
 		}
 
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/compiled/comp-consensus/backlinks", "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/compiled/comp-consensus/backlinks", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("backlinks: %d %s", code, raw)
 		}
@@ -461,14 +461,14 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 			t.Fatalf("expected 2 derived backlinks (links_to + supersedes), got %+v", bl)
 		}
 
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/compiled/src-1/backlinks", "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/compiled/src-1/backlinks", "acme", nil)
 		_ = json.Unmarshal(raw, &bl)
 		if bl.Total != 2 {
 			t.Fatalf("expected 2 derived cites backlinks on src-1, got %+v", bl)
 		}
 
 		// 4. MIF 1.0 JSON-LD export from acme -> import into isolated org globex.
-		code, raw = memReq(t, app, http.MethodGet, "/v1/memory/mif/export?include_receipts=true", "acme", nil)
+		code, raw = memReq(t, app, http.MethodGet, "/v1/knowledge/memory/mif/export?include_receipts=true", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("mif export: %d %s", code, raw)
 		}
@@ -480,7 +480,7 @@ func TestCompiledKnowledgeLifecycleQuoteGateBacklinksAndMIF(t *testing.T) {
 			t.Fatalf("unexpected exported MIF bundle: %+v", bundle)
 		}
 
-		code, raw = memReq(t, app, http.MethodPost, "/v1/memory/mif/import", "globex", bundle)
+		code, raw = memReq(t, app, http.MethodPost, "/v1/knowledge/memory/mif/import", "globex", bundle)
 		if code != http.StatusCreated {
 			t.Fatalf("mif import into globex: %d %s", code, raw)
 		}

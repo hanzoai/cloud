@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read email email: Reads a page of the org's ledger, newest first: every message sent through POST /v1/email, and every message SES or SendGrid told of by its events, sent from anywhere on the org's account., Reads one message of the org's ledger, sent through this API or told of ",
-      "digest": "sha256:3c4a0ba7292fe7a3a8e05d7df4f8d151f455e771fb5b166592a1092fb5d494cb",
+      "digest": "sha256:49fb33633bdd8ed04eb3419cea165c5fa1dcda4fb47ff025e8e00850e953f451",
       "name": "email_email",
       "service": "email",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read email relay: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
-      "digest": "sha256:496d30e0f0cb109d4c81858c2d6d0e4fc79a5d1ce22d09b7fdb08f82257ece78",
+      "digest": "sha256:54dca1357e66e44cc815b644f776bbfa8f4d40fd0b00343f1bb3c329c3635a0b",
       "name": "email_relay",
       "service": "email",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read email ses: Reports the org's Amazon SES configuration: whether it holds the credentials a send needs, the account's limits as SES answers them (sandbox, sending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's ledger counted sent by SES in the last 24",
-      "digest": "sha256:e4962e54704e2ccdb710a24c1369de84ef33a70e6295624e5f26441ae7458bcb",
+      "digest": "sha256:98f3b96ab507c155c3f65b3076c463ab2b41994118c2423311a69cb0879774b1",
       "name": "email_ses",
       "service": "email",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read email stats: Counts the org's mail over a range: sent, delivered, opened, clicked, bounced, complained and unsubscribed, each a count of messages, in all, by provider, by campaign and by day or hour (UTC)..",
-      "digest": "sha256:b08121e1c9376ba807c676c33264c6e47356c184a0fca50a7a56449c62a8e757",
+      "digest": "sha256:b93e66a262431135d3a34d03b35e07a2a458f9cb670f0c15648ccb58e157781c",
       "name": "email_stats",
       "service": "email",
       "type": "skill-md",

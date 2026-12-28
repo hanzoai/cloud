@@ -28,7 +28,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/email/stats` → `email.Stats` object with fields: `campaign`, `campaigns`, `interval`, `provider`, `providers`, `series`, `since`, `totals`, `until`.
+- `/v1/email/stats` → `notify.Stats` object with fields: `campaign`, `campaigns`, `interval`, `provider`, `providers`, `series`, `since`, `totals`, `until`.
 
 ## Example
 

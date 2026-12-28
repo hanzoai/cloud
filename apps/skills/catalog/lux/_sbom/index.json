@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read sbom health: Health is a pure liveness probe: the service is up; datastore reflects whether the datastore store is connected..",
-      "digest": "sha256:49a300b74933eebbd2ffa48fd3b61fa5d78d4577349c1c476bc540478d48baa0",
+      "digest": "sha256:f9240ff76e683dcfa468d5d85231068e7c3ee308ae289085b2b96c4c45db8e5c",
       "name": "sbom_health",
       "service": "sbom",
       "type": "skill-md",
