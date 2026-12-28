@@ -37,6 +37,8 @@ func init() {
 		{Key: client.PlatformRunnerReserve, Category: "Platform", Label: "Runner reserve, percent", Desc: "The percent of every node's allocatable CPU, memory and disk that CI runner requests leave free for serving workloads (0-90). A runner that does not fit beside it waits its turn.", Type: TypeInt, Default: strconv.Itoa(client.PlatformRunnerReserveSeed)},
 		{Key: client.PlatformRunnerHeadroom, Category: "Platform", Label: "Runner headroom, percent", Desc: "The percent added to a workload's observed p90 CPU and memory when its next runner is sized (0-200).", Type: TypeInt, Default: strconv.Itoa(client.PlatformRunnerHeadroomSeed)},
 		{Key: client.PlatformRunnerWindow, Category: "Platform", Label: "Runner history, runs", Desc: "How many of a workload's most recent finished runners its next runner is sized from (1-200).", Type: TypeInt, Default: strconv.Itoa(client.PlatformRunnerWindowSeed)},
+		{Key: client.PlatformRunnerBaselineMemMiB, Category: "Platform", Label: "Runner baseline memory, MiB", Desc: "Cold-start memory in MiB (request and limit) for a standard CI runner pool without history (512-32768).", Type: TypeInt, Default: strconv.Itoa(client.PlatformRunnerBaselineMemMiBSeed)},
+		{Key: client.PlatformRunnerFloorMemMiB, Category: "Platform", Label: "Runner floor memory, MiB", Desc: "Minimum memory in MiB (request and limit) for a standard CI runner pool sized from history, clamped at or below baseline (256-16384).", Type: TypeInt, Default: strconv.Itoa(client.PlatformRunnerFloorMemMiBSeed)},
 
 		// ── Signup (runtime flag: /v1/flag only) ──
 		{Key: "public_signup", Category: "Signup", Label: "Public open signup", Desc: "Allow anyone to create an account (off = invite / waitlist only).", Type: TypeBool, Default: "false"},

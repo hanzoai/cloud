@@ -1005,6 +1005,8 @@ type policy struct {
 	reserve  int64 // percent of each node's allocatable that runner requests leave for serving workloads
 	headroom int64 // percent added to a workload's p90
 	window   int   // finished runs of a workload that size its next runner
+	baseMem  int64 // bytes for standard pool cold start (0 -> standardMem)
+	floorMem int64 // bytes minimum for standard pool with history (0 -> standardMin)
 }
 
 // runnerPolicy reads the switches as the platform's own; a value out of its
@@ -1017,10 +1019,14 @@ func runnerPolicy(ctx context.Context) policy {
 		}
 		return seed
 	}
+	baseMiB := pick(client.PlatformRunnerBaselineMemMiB, client.PlatformRunnerBaselineMemMiBSeed, 512, 32768)
+	floorMiB := min(pick(client.PlatformRunnerFloorMemMiB, client.PlatformRunnerFloorMemMiBSeed, 256, 16384), baseMiB)
 	return policy{
 		reserve:  int64(pick(client.PlatformRunnerReserve, client.PlatformRunnerReserveSeed, 0, 90)),
 		headroom: int64(pick(client.PlatformRunnerHeadroom, client.PlatformRunnerHeadroomSeed, 0, 200)),
 		window:   pick(client.PlatformRunnerWindow, client.PlatformRunnerWindowSeed, 1, usageKept),
+		baseMem:  int64(baseMiB) << 20,
+		floorMem: int64(floorMiB) << 20,
 	}
 }
 
@@ -1135,10 +1141,21 @@ func (pl placement) memory(n node) (base, least int64) {
 	if !pl.standard {
 		return baselineMem, floorMem
 	}
-	if len(pl.runs[n.labels["kubernetes.io/arch"]]) < 3 {
-		return standardMem, standardMem
+	base = standardMem
+	if pl.policy.baseMem > 0 {
+		base = pl.policy.baseMem
 	}
-	return standardMem, standardMin
+	least = standardMin
+	if pl.policy.floorMem > 0 {
+		least = pl.policy.floorMem
+	}
+	if least > base {
+		least = base
+	}
+	if len(pl.runs[n.labels["kubernetes.io/arch"]]) < 3 {
+		return base, base
+	}
+	return base, least
 }
 
 // choice is where a runner goes and what it asks for there.

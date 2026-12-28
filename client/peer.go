@@ -2141,23 +2141,30 @@ const (
 	PlatformBuildsPerOrgSeed = 20
 )
 
-// PlatformRunnerReserve, PlatformRunnerHeadroom and PlatformRunnerWindow tune how
+// PlatformRunnerReserve, PlatformRunnerHeadroom, PlatformRunnerWindow,
+// PlatformRunnerBaselineMemMiB and PlatformRunnerFloorMemMiB tune how
 // apps/platform sizes and places a CI runner (capacity.go). Reserve is the percent
 // of every node's allocatable CPU, memory and disk that runner requests leave for
 // serving workloads; headroom is the percent added to a workload's observed p90;
-// window is how many of a workload's finished runs size its next one. Platform
-// switches a SuperAdmin sets on the board, read with [FlagsValue]; a value out of
-// range, or a plane that cannot be read, leaves the seeds. The ceilings themselves
-// (per-container max, namespace quota) are not switches: they are the namespace's
-// LimitRange and ResourceQuota, declared in universe.
+// window is how many of a workload's finished runs size its next one; baseline is
+// the cold-start memory in MiB of a standard runner pool; floor is the minimum
+// memory in MiB once a standard pool has history, clamped at or below baseline.
+// Platform switches a SuperAdmin sets on the board, read with [FlagsValue]; a
+// value out of range, or a plane that cannot be read, leaves the seeds. The
+// ceilings themselves (per-container max, namespace quota) are not switches: they
+// are the namespace's LimitRange and ResourceQuota, declared in universe.
 const (
-	PlatformRunnerReserve  = "platform_runner_reserve"
-	PlatformRunnerHeadroom = "platform_runner_headroom"
-	PlatformRunnerWindow   = "platform_runner_window"
+	PlatformRunnerReserve        = "platform_runner_reserve"
+	PlatformRunnerHeadroom       = "platform_runner_headroom"
+	PlatformRunnerWindow         = "platform_runner_window"
+	PlatformRunnerBaselineMemMiB = "platform_runner_baseline_mem_mib"
+	PlatformRunnerFloorMemMiB    = "platform_runner_floor_mem_mib"
 
-	PlatformRunnerReserveSeed  = 20
-	PlatformRunnerHeadroomSeed = 25
-	PlatformRunnerWindowSeed   = 20
+	PlatformRunnerReserveSeed        = 20
+	PlatformRunnerHeadroomSeed       = 25
+	PlatformRunnerWindowSeed         = 20
+	PlatformRunnerBaselineMemMiBSeed = 3072
+	PlatformRunnerFloorMemMiBSeed    = 1024
 )
 
 // FlagIn names the flag to evaluate, and nothing else. The subject rides the
