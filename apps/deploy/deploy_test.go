@@ -19,21 +19,22 @@ import (
 func fakeService(objs ...runtime.Object) *cloud.Service[state] {
 	scheme := runtime.NewScheme()
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
-		k8s.Apps:           "AppList",
-		k8s.Deployments:    "DeploymentList",
-		replicaSetsGVR:     "ReplicaSetList",
-		podsGVR:            "PodList",
-		coreSvcGVR:         "ServiceList",
-		ingressGVR:         "IngressList",
-		hpaGVR:             "HorizontalPodAutoscalerList",
-		pdbGVR:             "PodDisruptionBudgetList",
-		configMapsGVR:      "ConfigMapList",
-		k8s.CDAppProjects:  "AppProjectList",
-		middlewaresGVR:     "MiddlewareList",
-		ingressRoutesGVR:   "IngressRouteList",
-		k8s.CDApplications: "ApplicationList",
+		k8s.Apps:          "AppList",
+		k8s.Deployments:   "DeploymentList",
+		replicaSetsGVR:    "ReplicaSetList",
+		podsGVR:           "PodList",
+		coreSvcGVR:        "ServiceList",
+		ingressGVR:        "IngressList",
+		hpaGVR:            "HorizontalPodAutoscalerList",
+		pdbGVR:            "PodDisruptionBudgetList",
+		configMapsGVR:     "ConfigMapList",
+		k8s.CDAppProjects: "AppProjectList",
+		middlewaresGVR:    "MiddlewareList",
+		ingressRoutesGVR:  "IngressRouteList",
 	}, objs...)
-	return &cloud.Service[state]{Log: luxlog.New("test"), State: state{dyn: dyn}}
+	e, empty := newEngine(), on()
+	e.cluster = func() (live, error) { return empty, nil } // never the developer's own cluster
+	return &cloud.Service[state]{Log: luxlog.New("test"), State: state{dyn: dyn, store: memoryStore(), engine: e}}
 }
 
 func appCR(kind, ns, name, uid, repo, tag, phase string, replicas, ready int) *unstructured.Unstructured {

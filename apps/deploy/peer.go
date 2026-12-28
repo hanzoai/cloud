@@ -47,10 +47,8 @@ func (o ops) planeReleases(ctx context.Context, in *client.DeployReleasesIn) (*c
 		return nil, err
 	}
 	out := &client.DeployReleasesOut{
-		Installed: lv.Installed,
-		Reason:    lv.Reason,
-		Live:      lv.Live,
-		Releases:  make([]client.DeployRelease, 0, len(lv.Services)),
+		Live:     lv.Live,
+		Releases: make([]client.DeployRelease, 0, len(lv.Services)),
 	}
 	for _, row := range lv.Services {
 		imgs := make([]client.DeployImage, 0, len(row.Images))
@@ -60,7 +58,6 @@ func (o ops) planeReleases(ctx context.Context, in *client.DeployReleasesIn) (*c
 		rel := client.DeployRelease{
 			Service:   row.Name,
 			Namespace: row.Namespace,
-			RepoURL:   row.RepoURL,
 			Revision:  row.Revision,
 			Sync:      row.Sync,
 			Health:    row.Health,

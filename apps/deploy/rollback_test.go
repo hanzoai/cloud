@@ -16,13 +16,10 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 )
@@ -155,7 +152,8 @@ const siteSyncPath = "/v1/cd/applications/site-hanzo-ai/sync"
 // members (and a SuperAdmin acting in that org), and not found for anyone else.
 func TestAnOrgsSitesAreItsApplications(t *testing.T) {
 	standInSites(t)
-	s := fakeService(hanzoGit())
+	s := fakeService()
+	place(t, s, "hanzo", "hanzo-git", "git"+oneSum)
 
 	code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", hanzoMember, nil)
 	if code != http.StatusOK || !strings.Contains(body, `"name":"site-hanzo-ai"`) {
@@ -228,10 +226,8 @@ func TestASiteRollsBackBySyncingToAnEarlierRevision(t *testing.T) {
 // Nothing else is a rollback, and nobody else may make one.
 func TestARollbackOutsideItsGrantIsRefused(t *testing.T) {
 	f := standInSites(t)
-	gitApp := hanzoGit()
-	unstructured.RemoveNestedField(gitApp.Object, "spec", "syncPolicy", "automated")
-	_ = unstructured.SetNestedSlice(gitApp.Object, []any{cdHistory(1, "1111aaaa", "2026-11-18T00:00:00Z"), cdHistory(2, "672f1e2843", "2026-11-19T00:00:00Z")}, "status", "history")
-	s := fakeService(gitApp)
+	s := fakeService()
+	place(t, s, "hanzo", "hanzo-git", "git"+oneSum, "git"+twoSum)
 
 	for _, tc := range []struct {
 		why     string
@@ -245,7 +241,7 @@ func TestARollbackOutsideItsGrantIsRefused(t *testing.T) {
 		{"another org's site is not found", siteSyncPath, rollbackTo(relGood), acmeMember, nil, http.StatusNotFound},
 		{"a site the org does not hold is not found", "/v1/cd/applications/site-nope/sync", rollbackTo(relGood), hanzoMember, nil, http.StatusNotFound},
 		{"an unvalidated caller is refused", siteSyncPath, rollbackTo(relGood), map[string]string{"X-Org-Id": "hanzo"}, nil, http.StatusForbidden},
-		{"a member may not roll back a CD Application", "/v1/cd/applications/hanzo-git/sync", rollbackTo("1111aaaa"), hanzoMember, nil, http.StatusForbidden},
+		{"a member may not roll back a CD Application", "/v1/cd/applications/hanzo-git/sync", rollbackTo("1"), hanzoMember, nil, http.StatusForbidden},
 		{"a member may not sync a CD Application", "/v1/cd/applications/hanzo-git/sync", "", hanzoMember, nil, http.StatusForbidden},
 		{"a key limited to sync may not roll back", siteSyncPath, rollbackTo(relGood), hanzoMember, keyOf("product:deploy", "deploy:sync"), http.StatusForbidden},
 		{"a revision longer than any is a 400", siteSyncPath, rollbackTo(strings.Repeat("a", maxRevisionLen+1)), hanzoMember, nil, http.StatusBadRequest},
@@ -257,12 +253,8 @@ func TestARollbackOutsideItsGrantIsRefused(t *testing.T) {
 	if len(f.asked) != 0 {
 		t.Fatalf("a refused rollback reached the projects app: %+v", f.asked)
 	}
-	got, err := s.State.dyn.Resource(k8s.CDApplications).Namespace("hanzo-cd").Get(t.Context(), "hanzo-git", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if op, ok, _ := unstructured.NestedMap(got.Object, "operation"); ok {
-		t.Fatalf("a refused sync wrote an operation: %v", op)
+	if _, waiting, err := s.State.store.next(t.Context(), "hanzo-git"); waiting || err != nil {
+		t.Fatalf("a refused sync made a release: %v %v", waiting, err)
 	}
 }
 
@@ -271,7 +263,8 @@ func TestARollbackOutsideItsGrantIsRefused(t *testing.T) {
 // so it can publish nothing and edit no configuration.
 func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 	f := standInSites(t)
-	s := fakeService(hanzoGit())
+	s := fakeService()
+	place(t, s, "hanzo", "hanzo-git", "git"+oneSum)
 	bot := key("product:deploy", "deploy:rollback")
 	asKey := map[string]string{"X-User-Id": "hanzo/grok-bot-iam", "X-Org-Id": "hanzo"}
 
@@ -285,7 +278,7 @@ func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 		t.Fatalf("projects asked %d times, want once", len(f.asked))
 	}
 	for _, tc := range []struct{ method, path, body string }{
-		{http.MethodPost, siteSyncPath, ""},                             // a sync is not a rollback
+		{http.MethodPost, siteSyncPath, ""},                         // a sync is not a rollback
 		{http.MethodPost, "/v1/cd/applications/hanzo-git/sync", ""}, // nor a CD sync
 		{http.MethodGet, "/v1/cd/settings", ""},                     // nor the console's configuration
 	} {
@@ -301,58 +294,10 @@ func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 	}
 }
 
-// A CD Application rolls back to a commit CD deployed it at before, for a
-// SuperAdmin, unless CD would undo it.
-func TestACDApplicationRollsBackToAnEarlierCommit(t *testing.T) {
-	manual := func() *unstructured.Unstructured {
-		app := hanzoGit()
-		unstructured.RemoveNestedField(app.Object, "spec", "syncPolicy", "automated")
-		_ = unstructured.SetNestedSlice(app.Object, []any{
-			cdHistory(1, "1111aaaa", "2026-11-17T00:00:00Z"),
-			cdHistory(2, "2222bbbb", "2026-11-18T00:00:00Z"),
-			cdHistory(3, "672f1e2843", "2026-11-19T00:00:00Z"),
-		}, "status", "history")
-		return app
-	}
-	gitSync := "/v1/cd/applications/hanzo-git/sync"
-
-	s := fakeService(manual())
-	code, body := call(t, s, http.MethodGet, "/v1/cd/applications/hanzo-git", "", superHeaders, nil)
-	var read argoApp
-	if code != http.StatusOK || json.Unmarshal([]byte(body), &read) != nil {
-		t.Fatalf("read = %d %s", code, body)
-	}
-	if h := read.Status.History; len(h) != 3 || h[0] != (argoHistory{ID: 1, Revision: "1111aaaa", DeployedAt: "2026-11-17T00:00:00Z"}) || h[2].Revision != "672f1e2843" {
-		t.Fatalf("history = %+v, want its three deploys oldest first", h)
-	}
-	if code, body := call(t, s, http.MethodPost, gitSync, rollbackTo("1111aaaa"), superHeaders, nil); code != http.StatusOK {
-		t.Fatalf("rollback = %d %s", code, body)
-	}
-	got, err := s.State.dyn.Resource(k8s.CDApplications).Namespace("hanzo-cd").Get(t.Context(), "hanzo-git", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	op, _, _ := unstructured.NestedMap(got.Object, "operation")
-	if sync, _ := op["sync"].(map[string]any); sync["revision"] != "1111aaaa" || sync["prune"] != false {
-		t.Fatalf("operation = %v, want a sync of 1111aaaa without prune", op)
-	}
-
-	for _, tc := range []struct {
-		why string
-		app *unstructured.Unstructured
-		to  string
-	}{
-		{"a commit CD never deployed", manual(), "deadbeef"},
-		{"the commit it runs", manual(), "672f1e2843"},
-		{"an application that syncs itself", hanzoGit(), "672f1e2843"},
-	} {
-		if code, body := call(t, fakeService(tc.app), http.MethodPost, gitSync, rollbackTo(tc.to), superHeaders, nil); code != http.StatusConflict {
-			t.Errorf("%s: %d %s, want 409", tc.why, code, body)
-		}
-	}
-	// An App CR keeps no history, so it has nothing to roll back to.
-	cr := fakeService(appCR("App", "hanzo", "iam", "u1", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1))
-	if code, body := call(t, cr, http.MethodPost, "/v1/cd/applications/iam/sync", rollbackTo("v0"), superHeaders, nil); code != http.StatusConflict {
+// An App CR keeps no history, so it has nothing to roll back to.
+func TestAnAppCRHasNothingToRollBackTo(t *testing.T) {
+	s := fakeService(appCR("App", "hanzo", "iam", "u1", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1))
+	if code, body := call(t, s, http.MethodPost, "/v1/cd/applications/iam/sync", rollbackTo("v0"), superHeaders, nil); code != http.StatusConflict {
 		t.Fatalf("App CR rollback = %d %s, want 409", code, body)
 	}
 }

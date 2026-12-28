@@ -134,10 +134,6 @@ func trainForge(t *testing.T) *atomic.Int64 {
 func trainService(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	stubLabels(t, map[string]label{"ghcr.io/hanzo-inc/cloud@" + digest: {Commit: sha1129, Repo: "https://git.hanzo.ai/hanzo-inc/cloud"}})
-	stubPins(t, map[string]layer{
-		"r9:" + file("hanzo-cloud"):    {Repository: "ghcr.io/hanzo-inc/cloud", Tag: "v8.5.1129", Digest: digest},
-		"r9:" + overlay("hanzo-cloud"): {Absent: true},
-	})
 	return trainForge(t)
 }
 
@@ -158,12 +154,12 @@ func decodeRelease(t *testing.T, resp *http.Response) Release {
 
 // "Why isn't hanzo-cloud on v8.5.1131?" in one answer: the newest versions
 // claimed, what their runs said and which jobs failed with the lines that say
-// why, what was smoked, what universe pins and what the pods run — and the
+// why, what was smoked, what CD's release declares and what the pods run — and the
 // sentence that says where the newest one stopped.
 func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 	peels := trainService(t)
-	s := fakeService(pinnedApp("hanzo-cloud", "r9", "Synced", "Healthy",
-		[]any{"ghcr.io/hanzo-inc/cloud:v8.5.1129@" + digest}, nil))
+	s := fakeService()
+	place(t, s, "hanzo", "hanzo-cloud", "ghcr.io/hanzo-inc/cloud:v8.5.1129@"+digest)
 
 	out := decodeRelease(t, getAs(t, s, "/v1/cd/release?service=hanzo-cloud", superInHanzo))
 	if out.Repo != "hanzo-inc/cloud" || out.Live == nil || out.Live.Commit != sha1129 || out.Pinned == nil || out.Pinned.Tag != "v8.5.1129" {
@@ -206,11 +202,9 @@ func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 // the caller's org owns: refused before the forge is asked.
 func TestReleaseIsScopedLikeLive(t *testing.T) {
 	trainService(t)
-	own := pinnedApp("hanzo-site", "r9", "Synced", "Healthy",
-		[]any{"ghcr.io/hanzo-inc/site:v1.0.0@" + digest}, nil)
-	own.Object["spec"].(map[string]any)["destination"] = map[string]any{"namespace": "tenant-hanzo"}
-	s := fakeService(pinnedApp("hanzo-cloud", "r9", "Synced", "Healthy",
-		[]any{"ghcr.io/hanzo-inc/cloud:v8.5.1129@" + digest}, nil), own)
+	s := fakeService()
+	place(t, s, "hanzo", "hanzo-cloud", "ghcr.io/hanzo-inc/cloud:v8.5.1129@"+digest)
+	place(t, s, "tenant-hanzo", "hanzo-site", "ghcr.io/hanzo-inc/site:v1.0.0@"+digest)
 	for _, c := range []struct {
 		path string
 		org  string

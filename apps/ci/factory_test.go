@@ -315,8 +315,7 @@ func TestReleasesDelegatesToDeployOverPeerPlane(t *testing.T) {
 			gotOrg, _ = cloud.Tenant(ctx)
 			gotIn = in
 			return &client.DeployReleasesOut{
-				Installed: true,
-				Live:      &liveTrue,
+				Live: &liveTrue,
 				Releases: []client.DeployRelease{
 					{
 						Service:   "hanzo-cloud",
@@ -349,7 +348,7 @@ func TestReleasesDelegatesToDeployOverPeerPlane(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &relOut); err != nil {
 		t.Fatalf("decode ReleasesResponse: %v", err)
 	}
-	if !relOut.Installed || len(relOut.Releases) != 1 || relOut.Releases[0].Previous == nil || relOut.Releases[0].Previous.Tag != "v8.5.1521" {
+	if len(relOut.Releases) != 1 || relOut.Releases[0].Previous == nil || relOut.Releases[0].Previous.Tag != "v8.5.1521" {
 		t.Fatalf("unexpected releases linkage: %+v", relOut)
 	}
 

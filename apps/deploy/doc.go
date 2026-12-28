@@ -1,30 +1,27 @@
 // Package deploy is Hanzo CD: see what each app is running, sync it, and roll
 // back a bad release.
 //
-// It is the GitOps plane at /v1/cd — observe the operator-managed fleet
-// (applications, resource tree, per-object health, live diff, logs), and
-// reconcile it (sync, git → cluster with prune-safe self-heal).
+// An app CD keeps is a set of Kubernetes objects and a numbered history of releases, both
+// in SQL (store.go). The newest live release is what the cluster is held at. A release is
+// asked of any replica and rolled out by the one that leads (engine.go, roll.go): offered
+// to the API server first, written a workload at a time, watched until every pod is ready
+// and the app's addresses still answer, and put back if not.
 //
-// Each operator hanzo.ai/v1 App CR IS a GitOps Application: the desired state
-// declared for one workload, which the Hanzo operator reconciles into a
-// Deployment + Service + Ingress (+ HPA/PDB/Pods). This plane OBSERVES that
-// reconciliation the way a CD controller observes a synced Application —
+//	POST /v1/cd/applications/{name}/adopt       — record what runs as release 1.
+//	POST /v1/cd/applications/{name}/releases    — change images or objects.
+//	GET  /v1/cd/applications/{name}/releases    — the history, and how each ended.
+//	GET  /v1/cd                                 — every app, held at what, how it is.
+//	GET  /v1/cd/live                            — what each app's pods run now.
 //
-// and it does so at the ArgoCD dashboard's own addresses, because the console that
-// consumes it is that dashboard (dashboard.go):
+// Beside them this plane shows tenants' operator App CRs and sites, at the ArgoCD
+// dashboard's own addresses, because the console that consumes it is that dashboard
+// (dashboard.go):
 //
-//	GET  /v1/cd/applications                    — the fleet list: name, declared
-//	                                                  version, health, sync, per app.
-//	GET  /v1/cd/applications/{name}             — one app, with its resource list.
-//	GET  /v1/cd/applications/{name}/resource-tree — the owned-resource tree
-//	                                                  (ownerRef edges) with per-node
-//	                                                  health + sync.
-//	POST /v1/cd/applications/{name}/sync        — sync the application now (SuperAdmin).
-//	GET  /v1/cd                          — the CD plane's own Applications.
-//	GET  /v1/cd/live                            — what each service runs: images,
-//	                                                  build commit, applied commit.
-//	POST /v1/cd/reconcile                       — render the configured git source
-//	                                                  and apply it, once (engine_mount.go).
+//	GET  /v1/cd/applications                      — the list: version, health, sync.
+//	GET  /v1/cd/applications/{name}               — one, with its history.
+//	GET  /v1/cd/applications/{name}/resource-tree — its objects and their health.
+//	POST /v1/cd/applications/{name}/sync          — look again now, or go back to an
+//	                                                earlier revision.
 //
 // SECURITY — the projection READS are TENANT-SCOPED and the WRITES stay SuperAdmin-
 // only, all fail-closed on the SAME identity boundary the rest of cloud trusts
@@ -35,13 +32,4 @@
 // surfaced (no node, no manifest) so the tree can never leak materialized env. The
 // user-facing per-org PaaS is /v1/platform; this is the platform-operator console the
 // admin dashboard consumes, now also serving a read-only per-org reflection.
-//
-// GitOps note (the follow-on client): today the CR is the desired-state source and a
-// rollback/rollout PATCHES it directly (P1's RegisterServiceReleaser), so deploys
-// work now. The end-state is true GitOps on OUR native git — RegisterPushBuilder
-// commits the CR image-tag change to the manifest repo on git.hanzo.ai
-// (github.com/hanzoai/git) and this engine syncs that repo → cluster with
-// self-heal. The desired-vs-live diff below is already structured for that: it
-// reads a desired source that is "cluster last-applied" now and becomes the
-// git.hanzo.ai manifest later, with no shape change.
 package deploy

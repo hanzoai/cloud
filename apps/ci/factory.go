@@ -297,10 +297,6 @@ type ReleasesQuery struct {
 
 // ReleasesResponse links CI builds to live deployments and rollback targets via /v1/deploy.
 type ReleasesResponse struct {
-	// Installed reports whether the CD Application CRD is served in the cluster.
-	Installed bool `json:"installed"`
-	// Reason explains why the deploy plane is absent when Installed is false.
-	Reason string `json:"reason,omitempty"`
 	// Live answers whether any returned service runs an image built from Commit.
 	Live *bool `json:"live,omitempty"`
 	// Releases lists deployment and rollback state for each visible service.
@@ -657,10 +653,8 @@ func (o ops) releases(ctx context.Context, in *ReleasesQuery) (*ReleasesResponse
 		releases = []client.DeployRelease{}
 	}
 	return &ReleasesResponse{
-		Installed: out.Installed,
-		Reason:    out.Reason,
-		Live:      out.Live,
-		Releases:  releases,
+		Live:     out.Live,
+		Releases: releases,
 	}, nil
 }
 

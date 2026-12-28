@@ -10,6 +10,7 @@ package deploy
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -127,7 +128,7 @@ func (o ops) revisionMetadata(ctx context.Context, in *revisionRef) (*argoRevisi
 		return &meta, nil
 	}
 	if t.cd != nil {
-		meta := revisionMetadataOfCD(t.cd, in.Revision)
+		meta := revisionMetadataOfCD(*t.cd, in.Revision)
 		return &meta, nil
 	}
 	meta := revisionMetadataOf(t.cr, in.Revision)
@@ -152,21 +153,12 @@ func revisionMetadataOf(cr *unstructured.Unstructured, revision string) argoRevi
 	}
 }
 
-// revisionMetadataOfCD is the same honest minimum for a CD Application, whose
-// revision is a git commit: the empty revision and "HEAD" resolve to the commit CD
-// last compared, and the date is when the Application was created.
-func revisionMetadataOfCD(cd *unstructured.Unstructured, revision string) argoRevisionMetadata {
-	if len(revision) > maxRevisionLen {
-		revision = revision[:maxRevisionLen]
+// revisionMetadataOfCD is the same honest minimum for an app CD keeps, whose revision is a
+// release: the empty revision and "HEAD" are the one it is held at.
+func revisionMetadataOfCD(a App, revision string) argoRevisionMetadata {
+	revision = revision[:min(len(revision), maxRevisionLen)]
+	if revision == "" || revision == "HEAD" {
+		revision = strconv.FormatInt(a.Current, 10)
 	}
-	message := revision
-	if message == "" || message == "HEAD" {
-		if rev, _, _ := unstructured.NestedString(cd.Object, "status", "sync", "revision"); rev != "" {
-			message = rev
-		}
-	}
-	return argoRevisionMetadata{
-		Date:    cd.GetCreationTimestamp().UTC().Format(time.RFC3339),
-		Message: message,
-	}
+	return argoRevisionMetadata{Date: rfc3339(a.CreatedAt), Message: revision}
 }

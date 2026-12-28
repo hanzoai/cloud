@@ -63,11 +63,10 @@ type appRef struct {
 type syncRef struct {
 	// Name is the application to sync, from the path. It must be a DNS-1123 label.
 	Name string `json:"name"`
-	// Revision is what to sync it to. Empty is what its source declares now: the
-	// commit CD last compared with git, or what an App CR declares. Any other
-	// value is a ROLLBACK and must be an earlier revision from the application's
-	// own status.history: a commit CD deployed it at, or a release a site was
-	// kept as.
+	// Revision is what to sync it to. Empty is what it should run now: the current
+	// release, or what an App CR declares. Any other value is a ROLLBACK and must be
+	// an earlier revision from the application's own status.history: the number of a
+	// CD release, or a release a site was kept as.
 	Revision string `json:"revision,omitempty"`
 }
 

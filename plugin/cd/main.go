@@ -22,7 +22,6 @@ func main() {
 		Name:       "cd",
 		Price:      cloud.Free,
 		Use:        deploy.Use,
-		Shutdown:   deploy.Shutdown,
 		OwnsHealth: true,
 	}}, []string{"cd"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)

@@ -6,7 +6,7 @@ const DeployReleases = "deploy_releases"
 
 // DeployReleasesIn narrows a deploy_releases peer call.
 type DeployReleasesIn struct {
-	// Service filters to one CD Application name. Empty lists every visible service.
+	// Service filters to one CD app by name. Empty lists every visible service.
 	Service string `json:"service,omitempty"`
 	// Commit filters/checks whether listed services run an image built from this
 	// source commit prefix (at least seven hex characters).
@@ -31,15 +31,13 @@ type DeployImage struct {
 
 // DeployRelease links a service's live deployment and rollback target to CI builds.
 type DeployRelease struct {
-	// Service is the CD Application name.
+	// Service is the CD app's name.
 	Service string `json:"service"`
 	// Namespace is the target Kubernetes namespace.
 	Namespace string `json:"namespace"`
-	// RepoURL is the GitOps declaration repository URL.
-	RepoURL string `json:"repoURL,omitempty"`
-	// Revision is the last applied GitOps revision.
+	// Revision is the number of the CD release the service is held at.
 	Revision string `json:"revision,omitempty"`
-	// Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).
+	// Sync is CD's sync verdict (Synced, OutOfSync, Unknown).
 	Sync string `json:"sync"`
 	// Health is the workload health verdict (Healthy, Progressing, Degraded, etc.).
 	Health string `json:"health"`
@@ -49,7 +47,7 @@ type DeployRelease struct {
 	Converged bool `json:"converged"`
 	// Drift lists what disagrees between declared and running state.
 	Drift []string `json:"drift"`
-	// Pinned is the declared image pinned in GitOps values.
+	// Pinned is the image that release declares.
 	Pinned *DeployImage `json:"pinned,omitempty"`
 	// Live is the primary running image observed on pods.
 	Live *DeployImage `json:"live,omitempty"`
@@ -61,10 +59,6 @@ type DeployRelease struct {
 
 // DeployReleasesOut is the deploy plane's release linkage snapshot.
 type DeployReleasesOut struct {
-	// Installed reports whether the CD Application CRD is served in this cluster.
-	Installed bool `json:"installed"`
-	// Reason explains why the CD plane is unavailable when Installed is false.
-	Reason string `json:"reason,omitempty"`
 	// Live answers whether any returned service runs an image built from Commit.
 	Live *bool `json:"live,omitempty"`
 	// Releases lists visible services with their live, pinned, and rollback state.

@@ -21,8 +21,10 @@ func TestDeployRoutesRequireAdmin(t *testing.T) {
 	routes(app, fakeService()) // the COMPLETE surface: native + engine + dashboard
 
 	guarded := []struct{ method, path string }{
-		// engine
-		{"POST", "/v1/cd/reconcile"},
+		// releases
+		{"POST", "/v1/cd/applications/cloud/adopt"},
+		{"GET", "/v1/cd/applications/cloud/releases"},
+		{"POST", "/v1/cd/applications/cloud/releases"},
 		// projection API — clean /v1/cd/<resource> (no /api/, no inner /v1)
 		{"GET", "/v1/cd/settings"},
 		{"GET", "/v1/cd/version"},

@@ -70,25 +70,34 @@ var appNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 const userAgent = "hanzo-cloud-deploy"
 
-// state is gitops's own data; shared deps live in the embedded cloud.Base.
+// state is deploy's own data; shared deps live in the embedded cloud.Base.
 type state struct {
 	dyn       dynamic.Interface // nil when no kubeconfig resolved (fail-closed)
 	clientset kubernetes.Interface
 	initErr   string
 	oauth     oauth // sign-in configuration (login.go)
-	engine    *engineController
+	store     *Store
+	engine    *engine
 }
 
 // Mount wires /v1/cd/* onto app. Every handler gates on principal.Super first.
 func Use(app cloud.Router, deps cloud.Deps) error {
-	return cloud.Use(app, deps, "deploy",
-		func(b cloud.Base) (state, error) { return build(b, newOAuth(deps)) }, routes)
+	return cloud.Use(app, deps, subsystem,
+		func(b cloud.Base) (state, error) { return build(b, newOAuth(deps)) },
+		func(app cloud.Router, s *cloud.Service[state]) {
+			routes(app, s)
+			startEngine(app, s)
+		})
 }
 
 // build resolves the in-process k8s clients (fail-closed: when no kubeconfig
 // resolves the subsystem still mounts and every endpoint 503s honestly).
 func build(b cloud.Base, o oauth) (state, error) {
-	st := state{oauth: o, engine: newEngineController()}
+	store, err := openStore(cloud.DataDir())
+	if err != nil {
+		return state{}, err
+	}
+	st := state{oauth: o, store: store, engine: newEngine()}
 	dyn, cs, err := newClients()
 	if err != nil {
 		st.initErr = err.Error()
@@ -166,9 +175,9 @@ func init() {
 // not the path, so it refuses to compose middleware no route beneath it can reach.
 // Deploy declares its subtree as an explicit list of /v1/cd/<resource> paths
 // rather than /v1/cd itself, and that list covers every route registered here:
-// health, login, callback, logout, reconcile, and the dashboard's settings,
+// health, login, callback, logout, and the dashboard's settings,
 // session/userinfo, version, account/can-i, applications, stream/applications,
-// clusters, projects, gitops and live. What the change drops is /v1/cd paths with no
+// clusters, projects and live. What the change drops is /v1/cd paths with no
 // route, which answer 404 — and bounce reshapes a 403 and nothing else, so their
 // answer is what it was.
 func routes(app cloud.Router, s *cloud.Service[state]) {
@@ -232,10 +241,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// the route's whole effect in the document instead of in a side channel. See
 	// EndDeploySession in login.go.
 	app.Group("/v1/cd/logout").Post("", ops{s: s}.logout, zip.WithResponseHeader("Set-Cookie"))
-	// Engine (write) reconcile — the embedded gitops-engine that reconciles
-	// each universe's own Application CRs. Gated by DEPLOY_ENGINE_ENABLED; see engine_mount.go.
-	registerEngineRoutes(app, s)
-	startReconciler(app, s)
+	// Adopt an app and release it (releases.go); the leader rolls it out (engine.go).
+	registerReleaseRoutes(app, s)
 	// The deploy API at /v1/cd/<resource> (no /api/ prefix, no inner /v1) —
 	// the App-CR projection the monochrome dashboard SPA (cd-ui) consumes. This
 	// IS the deploy API; the FE is the separate hanzoai/spa cd-ui App.

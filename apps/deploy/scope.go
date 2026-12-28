@@ -175,21 +175,6 @@ func (sc scope) allows(cr *unstructured.Unstructured) bool {
 	return sc.org != "" && orgOf(cr) == sc.org
 }
 
-// allowsCD reports whether a Hanzo CD Application CR is visible to this scope.
-// A SuperAdmin sees every CD Application. An org sees one only when the
-// namespace it deploys into, or the AppProject fence it syncs under, is one the
-// platform derived for that org (kube.Owns: tenant-<org>, ml-<org>). A
-// namespace, project or name that merely shares the org's slug grants nothing:
-// zen, zoo, team, enso and hanzo are platform namespaces whatever an org is
-// called.
-func (sc scope) allowsCD(g GitOpsApp, raw *unstructured.Unstructured) bool {
-	if sc.superAdmin {
-		return true
-	}
-	destNS, _, _ := unstructured.NestedString(raw.Object, "spec", "destination", "namespace")
-	return kube.Owns(destNS, sc.org) || kube.Owns(g.Project, sc.org)
-}
-
 // namespaces is the ordered set of namespaces this scope reads App CRs from. A SuperAdmin
 // scans the whole platform tier (scanOrder, unchanged — preserving the pre-tenant fleet
 // view); a normal org scans ONLY its own tenant namespace, tenant-<org>.

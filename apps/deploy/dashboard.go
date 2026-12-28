@@ -32,10 +32,8 @@
 package deploy
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -44,9 +42,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 )
 
@@ -129,12 +125,11 @@ func registerDashboardRoutes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/clusters", o.clusters)
 	g.Get("/projects", o.projects)
 
-	// The CD plane's own state (gitops.go) — the git source it polls, the commit it
-	// last applied, and its deploy history. Mounted at the flat root GET /v1/cd
-	// beside /v1/ci and /v1/git.
-	g.Get("", o.gitops)
-	// What each service runs (live.go): its images, the commit each was built
-	// from, the universe commit CD applied, and CD's verdicts. Scoped as gitops is.
+	// The apps CD keeps and their releases (cd.go), at the flat root GET /v1/cd beside
+	// /v1/ci and /v1/git.
+	g.Get("", o.plane)
+	// What each service runs (live.go): its images, the commit each was built from, and
+	// the release it should be at. Scoped as the root is.
 	g.Get("/live", o.live)
 	// Why a service is or is not live (release.go): its newest claimed versions,
 	// what the pipeline's runs said of each, what was smoked, pinned and is live.
@@ -475,14 +470,14 @@ func (o ops) listApplications(ctx context.Context, _ *cloud.Unit) (*argoAppList,
 			list.Items = append(list.Items, projectApp(&crs[i], ns, running[crs[i].GetName()]))
 		}
 	}
-	// The CD plane, filtered by the caller's scope (sc.allowsCD): a SuperAdmin sees
-	// the whole fleet, and a validated org caller sees only CD Applications that
-	// belong to its org.
-	cd, err := o.cdApplications(ctx, sc)
+	// The apps CD keeps, by the caller's scope (sc.allowsCD).
+	cd, err := o.cdApps(ctx, sc)
 	if err != nil {
-		return nil, k8sErr(o.s, "list", err)
+		return nil, err
 	}
-	list.Items = append(list.Items, cd...)
+	for _, a := range cd {
+		list.Items = append(list.Items, projectCDApp(a))
+	}
 	// The caller's org's sites, read from the projects app for the caller (sites.go).
 	list.Items = append(list.Items, o.siteApps(ctx, sc)...)
 	return &list, nil
@@ -520,10 +515,7 @@ func (o ops) getApplication(ctx context.Context, in *appRef) (*argoApp, error) {
 		return &app, nil
 	}
 	if t.cd != nil {
-		g := observeGitOpsApp(t.cd)
-		app := projectCDApp(g, t.cd)
-		app.Status.History = argoHistoryOf(g)
-		return &app, nil
+		return o.detailCD(ctx, *t.cd)
 	}
 	cr, ns := t.cr, t.ns
 	running := runningVersions(o.s, ctx, ns)
@@ -569,8 +561,7 @@ func (o ops) resourceTree(ctx context.Context, in *appRef) (*argoTree, error) {
 		return &tree, nil
 	}
 	if t.cd != nil {
-		tree := cdTree(t.cd)
-		return &tree, nil
+		return o.treeCD(ctx, *t.cd)
 	}
 	tree := projectTree(buildTree(o.s, ctx, t.ns, name, t.cr))
 	return &tree, nil
@@ -584,18 +575,14 @@ const syncAnnotation = "gitops.hanzo.ai/sync-requested-at"
 // SyncDeployApplication syncs ONE application to what its source declares now
 // or, given a revision from its own history, back to that revision: the rollback.
 //
-// A Hanzo CD Application (what the estate runs) gets the sync operation
-// cd.hanzo.ai's Sync button requests: CD applies a commit to that one
-// application, with its own sync options and no pruning. With no revision that is
-// the commit CD last compared with git. A revision must be one CD deployed the
-// application at before (status.history), not the one it runs, and the
-// application must not sync itself, or CD would put git's head back on its next
-// poll. A tenant's operator App CR gets a sync-requested timestamp the operator
-// reconciles on its own clock; it keeps no history, so it has no revision to go
-// back to. A site (site-<slug>) is synced only to a revision: one of the releases
-// its live deployments were kept as (its status.history), which it then serves
-// again — the projects app moves its serving pointer and purges the edge. Its next
-// deployment serves that deployment, as always.
+// An app CD keeps is looked at now rather than on the next pass. A revision is the number
+// of an earlier release that was live: what it declared is released again, and rolls out
+// as any release does (CreateDeployRelease). A tenant's operator App CR gets a
+// sync-requested timestamp the operator reconciles on its own clock; it keeps no
+// history, so it has no revision to go back to. A site (site-<slug>) is synced only to a
+// revision: one of the releases its live deployments were kept as (its status.history),
+// which it then serves again — the projects app moves its serving pointer and purges the
+// edge. Its next deployment serves that deployment, as always.
 //
 // WHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a
 // rollback of a site of the caller's own org, by a validated member, because the
@@ -607,12 +594,11 @@ const syncAnnotation = "gitops.hanzo.ai/sync-requested-at"
 // rather than in middleware around the route: this op is also reached by POST
 // /mcp and by the by-name call plane, neither of which runs route middleware.
 //
-// It answers the application re-projected; a CD operation is QUEUED, so poll the
+// It answers the application re-projected; a release is QUEUED, so poll the
 // application for how it ends. An unknown name is a 404 (never a 403, which would
 // confirm the application exists), a name that is not a DNS-1123 label is a 400,
-// a sync or rollback refused for the application's state (one already queued or
-// running, a revision not in its history or the one it runs, an application that
-// syncs itself) is a 409, a site release retention has reclaimed is a 410, and no
+// a rollback refused for the application's state (a revision not in its history, one that
+// was never live, the one it runs) is a 409, a site release retention has reclaimed is a 410, and no
 // cluster client is a 503.
 func (o ops) sync(ctx context.Context, in *syncRef) (*argoApp, error) {
 	sc, err := scopeOf(ctx)
@@ -654,7 +640,7 @@ func (o ops) sync(ctx context.Context, in *syncRef) (*argoApp, error) {
 		}
 		return o.rollbackSite(ctx, t, revision)
 	case t.cd != nil:
-		return o.syncCD(ctx, t.cd, actor, revision)
+		return o.syncCD(ctx, *t.cd, actor, revision)
 	case revision != "":
 		return nil, zip.ErrConflict(name + " is an App CR, which keeps no history to roll back to")
 	}
@@ -666,32 +652,5 @@ func (o ops) sync(ctx context.Context, in *syncRef) (*argoApp, error) {
 	o.s.Log.Info("dashboard reconcile requested", "app", name, "namespace", t.ns, "actor", actor)
 	app := projectApp(t.cr, t.ns, runningVersions(o.s, ctx, t.ns)[name])
 	publishDeployEvent(deployTargetOrg(sc), "MODIFIED", &app, nil)
-	return &app, nil
-}
-
-// syncCD requests the sync of one CD Application, to revision or (empty) to the
-// commit CD compared, through k8s.RequestSyncTo, the one implementation of the
-// request the platform surface shares.
-func (o ops) syncCD(ctx context.Context, cd *unstructured.Unstructured, actor, revision string) (*argoApp, error) {
-	actor, org := consoleActor(ctx, actor)
-	reason := "synced from cd.hanzo.ai"
-	if revision != "" {
-		reason = "rolled back from cd.hanzo.ai"
-	}
-	got, err := k8s.RequestSyncTo(ctx, o.s.State.dyn, cd, revision, actor, reason)
-	switch {
-	case errors.Is(err, k8s.ErrSyncRefused):
-		return nil, zip.ErrConflict(err.Error())
-	case apierrors.IsConflict(err):
-		return nil, zip.ErrConflict(cd.GetName() + " changed while this sync was requested; read it again and sync")
-	case err != nil:
-		return nil, k8sErr(o.s, "patch", err)
-	}
-	o.s.Log.Info("cd sync requested", "application", cd.GetName(), "to", cmp.Or(revision, "compared"),
-		"rollback", revision != "", "actor", actor, "org", org)
-	g := observeGitOpsApp(got)
-	app := projectCDApp(g, got)
-	app.Status.History = argoHistoryOf(g)
-	publishDeployEvent(org, "MODIFIED", &app, nil)
 	return &app, nil
 }

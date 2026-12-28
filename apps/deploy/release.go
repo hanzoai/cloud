@@ -8,7 +8,7 @@ package deploy
 //	claimed   the version tag on the source commit         the forge (refs/tags/v*)
 //	ran       the pipeline's runs on that commit, its jobs  the forge (Actions)
 //	smoked    refs/tags/smoked/sha256-<digest> at it        the forge (the RECORD fact)
-//	pinned    the image universe's values files name        universe at CD's commit (pin.go)
+//	pinned    the image the app's current release declares  CD's store (store.go)
 //	live      the image the pods run, and its commit        CD and the registry (live.go)
 //
 // The service's row is live's own (one reading of an Application); the source
@@ -74,12 +74,12 @@ type Release struct {
 	// way to live, and what is live instead. Empty when the newest claimed
 	// version is the one live.
 	Stuck string `json:"stuck,omitempty"`
-	// Pinned is the image universe pins the service to.
+	// Pinned is the image the service's current release declares.
 	Pinned *Image `json:"pinned,omitempty"`
 	// Live is the service's image of Repo its pods run now, with the commit it
 	// was built from where the registry answers it.
 	Live *Image `json:"live,omitempty"`
-	// Sync is CD's verdict on git against the cluster: Synced, OutOfSync or Unknown.
+	// Sync is CD's verdict on the release against the cluster: Synced, OutOfSync or Unknown.
 	Sync string `json:"sync"`
 	// Health is CD's verdict on the objects it manages: Healthy, Progressing,
 	// Degraded, Suspended, Missing or Unknown.
@@ -101,7 +101,7 @@ type Version struct {
 	// version's commit (refs/tags/smoked/sha256-<digest>). Empty means no image of
 	// it was ever proven to boot, so nothing may pin it.
 	Smoked []string `json:"smoked"`
-	// Pinned is whether universe pins the service to it.
+	// Pinned is whether the service's current release declares it.
 	Pinned bool `json:"pinned"`
 	// Live is whether the service's pods run it.
 	Live bool `json:"live"`
@@ -161,7 +161,7 @@ const (
 // release answers why a service is, or is not, live: for the newest versions
 // claimed in its source repository, the commit each names, whether the
 // pipeline's runs on it passed and which jobs failed with the lines that say
-// why, whether an image of it was smoked, whether universe pins it, and whether
+// why, whether an image of it was smoked, whether CD's current release is it, and whether
 // it is what the pods run — and stuck, one sentence saying where the newest
 // version stopped.
 //
@@ -401,9 +401,9 @@ func stuck(r *Release) string {
 	case len(v.Smoked) == 0:
 		why = at + " was claimed and never smoked: " + said(v.Built)
 	case !v.Pinned:
-		why = at + " was smoked and universe does not pin it"
+		why = at + " was smoked and never released to CD"
 	default:
-		why = at + " is pinned and its pods do not run it: CD is " + r.Sync + "/" + r.Health
+		why = at + " is released and its pods do not run it: CD is " + r.Sync + "/" + r.Health
 	}
 	if r.Live != nil && r.Live.Tag != "" {
 		why += "; " + r.Live.Tag + " is live"

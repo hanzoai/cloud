@@ -157,7 +157,7 @@ func TestNewRoutesRequireAdmin(t *testing.T) {
 // TestStreamFailsClosedWithoutCluster: no k8s client → the handler 503s BEFORE
 // returning any snapshot or descriptor (fail-closed).
 func TestStreamFailsClosedWithoutCluster(t *testing.T) {
-	noK8s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{initErr: "no kubeconfig"}}
+	noK8s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{initErr: "no kubeconfig", store: memoryStore(), engine: newEngine()}}
 	_, err := (ops{s: noK8s}).streamApplications(t.Context(), &cloud.Unit{})
 	if err == nil {
 		t.Fatal("streamApplications with no cluster client = nil error, want 503")

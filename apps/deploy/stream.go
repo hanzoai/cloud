@@ -151,7 +151,11 @@ func (o ops) streamResourceTree(ctx context.Context, in *appRef) (*deployResourc
 	case t.site != nil:
 		tree = siteTree()
 	case t.cd != nil:
-		tree = cdTree(t.cd)
+		made, err := o.treeCD(ctx, *t.cd)
+		if err != nil {
+			return nil, err
+		}
+		tree = *made
 	default:
 		tree = projectTree(buildTree(o.s, ctx, t.ns, name, t.cr))
 	}

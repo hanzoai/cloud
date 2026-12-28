@@ -223,8 +223,6 @@ func TestTheBodylessPostsKeepTheirWire(t *testing.T) {
 		want  int
 	}{
 		{"/v1/cd/logout", false, http.StatusOK},                       // clears the cookie regardless
-		{"/v1/cd/reconcile", true, http.StatusServiceUnavailable},     // engine disabled
-		{"/v1/cd/reconcile", false, http.StatusForbidden},             // the gate answers FIRST
 		{"/v1/cd/applications/iam/sync", true, http.StatusOK},         // reconcile requested
 		{"/v1/cd/applications/iam/sync", false, http.StatusForbidden}, // the gate answers FIRST
 	} {
@@ -259,8 +257,9 @@ func TestAMalformedBodyIsTheOneAnswerThatMoved(t *testing.T) {
 	s := fakeService(appCR("App", "hanzo", "iam", "u1", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1))
 	for _, path := range []string{
 		"/v1/cd/logout",
-		"/v1/cd/reconcile",
 		"/v1/cd/applications/iam/sync",
+		"/v1/cd/applications/iam/adopt",
+		"/v1/cd/applications/iam/releases",
 	} {
 		for _, admin := range []bool{true, false} {
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{not json"))
@@ -297,7 +296,8 @@ func TestAMalformedBodyIsTheOneAnswerThatMoved(t *testing.T) {
 func TestTheWritesAreShutToANonAdminOnTheToolPlane(t *testing.T) {
 	tools := []struct{ tool, args string }{
 		{"post_cd_applications_by_name_sync", `{"name":"iam"}`},
-		{"post_cd_reconcile", `{}`},
+		{"post_cd_applications_by_name_adopt", `{"name":"iam","namespace":"hanzo","objects":[]}`},
+		{"post_cd_applications_by_name_releases", `{"name":"iam"}`},
 	}
 	callers := map[string]map[string]string{
 		"anonymous":  {},
@@ -377,68 +377,6 @@ func TestSignOutClearsTheSessionCookieVerbatim(t *testing.T) {
 	}
 }
 
-// TestReconcileReportIsByteIdenticalToTheMapItReplaced is what proves naming the
-// engine run's answer did not move it. encoding/json writes a map's keys SORTED
-// and a struct's fields in DECLARATION order, so the models declare theirs
-// alphabetically and this compares the marshalled BYTES rather than an equal
-// value — the only comparison that can see the difference.
-func TestReconcileReportIsByteIdenticalToTheMapItReplaced(t *testing.T) {
-	report := reconcileReport{
-		Declared: 3,
-		Failed:   1,
-		Instance: "universe",
-		Prune:    true,
-		Pruned:   2,
-		Results: []appliedResource{{
-			Message: "refused", Resource: "apps/v1/Deployment/hanzo/iam", Status: "SyncFailed",
-		}},
-		Revision: "abc123",
-		Source:   reconcileSource{Path: "infra/k8s/operator/crs", Ref: "main", Repo: "https://github.com/hanzoai/universe"},
-		Synced:   4,
-	}
-	// The map the handler assembled, verbatim.
-	prior := map[string]any{
-		"revision": "abc123",
-		"source": map[string]any{
-			"repo": "https://github.com/hanzoai/universe", "ref": "main", "path": "infra/k8s/operator/crs",
-		},
-		"instance": "universe",
-		"prune":    true,
-		"declared": 3,
-		"synced":   4,
-		"pruned":   2,
-		"failed":   1,
-		"results": []map[string]any{{
-			"resource": "apps/v1/Deployment/hanzo/iam", "status": "SyncFailed", "message": "refused",
-		}},
-	}
-	want, err := json.Marshal(prior)
-	if err != nil {
-		t.Fatalf("marshal the map: %v", err)
-	}
-	got, err := json.Marshal(report)
-	if err != nil {
-		t.Fatalf("marshal the report: %v", err)
-	}
-	if string(got) != string(want) {
-		t.Errorf("reconcile answer moved:\n got %s\nwant %s", got, want)
-	}
-}
-
-// TestAnEmptyRunReportsAnEmptyListRatherThanNull pins the one presence rule the
-// byte comparison above cannot reach: Results is made rather than declared, so a
-// run that reconciled nothing answers `[]` and never `null`. A client that
-// iterates the list would have to special-case the second.
-func TestAnEmptyRunReportsAnEmptyListRatherThanNull(t *testing.T) {
-	got, err := json.Marshal(reconcileReport{Results: make([]appliedResource, 0)})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	if !strings.Contains(string(got), `"results":[]`) {
-		t.Errorf("empty run = %s, want results:[]", got)
-	}
-}
-
 // TestEveryTypedOpIsInTheDocumentWithProse is the projection proof: each op this
 // pass typed carries a description in the app's OWN document, which is the same
 // value the MCP tool and the generated SDK method read. It also states, in one
@@ -506,7 +444,9 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 		// published an unguarded alias of three fleet-mutating admin writes.
 		"POST /v1/cd/applications/{name}/sync",
 		"POST /v1/cd/logout",
-		"POST /v1/cd/reconcile",
+		"POST /v1/cd/applications/{name}/adopt",
+		"GET /v1/cd/applications/{name}/releases",
+		"POST /v1/cd/applications/{name}/releases",
 	}
 	// untypedByDesign is the CLOSED list of addresses that stay raw handlers, each
 	// with the wire fact that keeps it there, re-derived from the PINNED zip

@@ -1,41 +1,33 @@
 package deploy
 
-// live.go — GET /v1/cd/live: which image, and which commit, each service is
-// running, as Hanzo CD itself reports it, and whether that is what it is pinned to.
+// live.go — GET /v1/cd/live: which image, and which commit, each app is running, and
+// whether that is what its current release says.
 //
-// Every fact here is CD's own except two. The images are status.summary.images,
-// which CD collects from the live pods it manages; the commit applied, the sync
-// and health verdicts and the deploy history are the same reads /v1/cd
-// makes (observeGitOpsApp). CD does not hold the commit an image was BUILT from,
-// which only the registry knows (revision.go), nor the image a service is PINNED
-// to, which is a value in the universe files CD renders (pin.go).
+// The release and CD's verdicts are the store's (store.go). The images are read off the
+// pods themselves. The commit an image was built FROM only the registry knows
+// (revision.go).
 
 import (
 	"context"
+	"maps"
+	"path"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
 	"golang.org/x/sync/errgroup"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8slabels "k8s.io/apimachinery/pkg/labels"
 
 	"zap-proto.io/zip"
-
-	"hanzo.ai/cloud/k8s"
 )
 
-// Live is the reply: one row per CD Application the caller may see.
+// Live is the reply: one row per app the caller may see.
 type Live struct {
-	// Installed is whether this cluster serves the CD Application CRD at all.
-	// False is a fact about the cluster, not a failure of the request.
-	Installed bool `json:"installed"`
-	// Reason says why the plane is absent. Empty when Installed.
-	Reason string `json:"reason,omitempty"`
-	// Services is every visible Application the query keeps, ordered by namespace
+	// Services is every visible app the query keeps, ordered by namespace
 	// then name. Empty, never null.
 	Services []Running `json:"services"`
 	// Live answers the commit query: whether any listed service runs an image
@@ -56,43 +48,33 @@ type liveQuery struct {
 
 // Running is what one service has live.
 type Running struct {
-	// Name is the CD Application's name, which the fleet mints as
-	// <namespace>-<app>.
+	// Name is the app's name in CD.
 	Name string `json:"name"`
-	// Namespace is where the service's workloads run (spec.destination.namespace).
+	// Namespace is where the app's workloads run.
 	Namespace string `json:"namespace"`
-	// Images are the images the service's pods are running now, as CD collected
-	// them from the live pods. Two of one repository is a rollout in progress.
+	// Images are the images the app's pods are running now. Two of one repository is a
+	// rollout in progress.
 	Images []Image `json:"images"`
-	// RepoURL is the git repository CD applies this service from, usually universe.
-	RepoURL string `json:"repoURL,omitempty"`
-	// Revision is the commit of that repository CD last applied. Empty means it
-	// has applied none.
-	Revision string `json:"revision,omitempty"`
-	// Sync is CD's verdict on git against the cluster: Synced, OutOfSync or Unknown.
+	// Revision is the number of the release the app is held at.
+	Revision string `json:"revision"`
+	// Sync is whether the cluster is at that release: Synced, OutOfSync or Unknown.
 	Sync string `json:"sync"`
-	// Health is CD's verdict on the objects it manages: Healthy, Progressing,
-	// Degraded, Suspended, Missing or Unknown.
+	// Health is the least healthy workload's state: Healthy, Progressing, Degraded,
+	// Suspended, Missing or Unknown.
 	Health string `json:"health"`
-	// SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when
-	// it never has.
+	// SyncedAt is when that release became live, RFC 3339.
 	SyncedAt string `json:"syncedAt,omitempty"`
-	// Declared is the image the service's values files pin at Revision: what
-	// universe says it should run. Absent for a service CD renders from plain
-	// manifests, one that pins no image, and one whose files could not be read
-	// (Drift says unread).
+	// Declared is the app's own image in that release: its first workload's first
+	// container.
 	Declared *Image `json:"declared,omitempty"`
 	// Converged is whether nothing disagrees: Drift is empty.
 	Converged bool `json:"converged"`
-	// Drift names what disagrees, from: image, the pods do not run the declared
-	// tag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not
-	// Healthy; unread, the declaration could not be read so agreement is unproven.
+	// Drift names what disagrees, from: image, no pod runs an image the release
+	// declares; sync, the verdict is not Synced; health, the verdict is not Healthy.
 	// Empty, never null, when converged.
 	Drift []string `json:"drift"`
-	// Previous is the image CD deployed before the one it deployed last: the
-	// newest earlier deploy in CD's history whose pin differs, which is what a
-	// rollback returns to. Deploys that changed something else are passed over.
-	// Absent when CD's history, which it bounds itself, holds no earlier image.
+	// Previous is the image that container ran in the newest earlier live release where
+	// it differs: what a rollback returns to. Absent when there is none.
 	Previous *Image `json:"previous,omitempty"`
 }
 
@@ -117,30 +99,16 @@ type Image struct {
 	Repo string `json:"repo,omitempty"`
 }
 
-// live answers, for each service, what it is running and whether that is what
-// universe says it should run.
+// live answers, for each app the caller may see, what it is running and whether that is
+// what its current release says: the images its pods run (tag, digest, and the source
+// commit and repository each was built from where the registry answers it), the release
+// it is held at, CD's sync and health verdicts, the image that release declares, what
+// disagrees, and the image to go back to.
 //
-// For every Hanzo CD Application the caller may see: the images its live pods run
-// (tag, digest, and the source commit and repository each was built from where
-// the registry answers it), the universe commit CD last applied, CD's sync and
-// health verdicts, when it last synced, the image its values files pin at that
-// commit, whether the two agree and which of them does not, and the image CD
-// deployed before this one.
-//
-// `service` lists one service. `commit` — at least seven hex characters of a sha
-// — adds a top-level `live`: whether any listed service runs an image built from
-// that commit. Together they answer "is commit X live for service Y", and a
-// service's `previous` is where to roll back to.
-//
-// It reads CD's own state and derives nothing CD already says. The declared image
-// is read from the universe files the Application names, at the commits CD
-// names. A value the registry or the repository has not yet answered is left out
-// of this answer and read again on the next. Read-only, and scoped exactly as
-// /v1/cd is: a SuperAdmin sees every Application, a validated org
-// member only its own org's, anyone else 403s.
-//
-// installed is false — with a reason and an empty list — when the CD CRD is not
-// served in this cluster.
+// `service` lists one app. `commit` — at least seven hex characters of a sha — adds a
+// top-level `live`: whether any listed app runs an image built from that commit. A value
+// the registry has not yet answered is left out of this answer and read again on the
+// next. Read-only, and scoped as /v1/cd is.
 func (o ops) live(ctx context.Context, in *liveQuery) (*Live, error) {
 	sc, err := scopeOf(ctx)
 	if err != nil {
@@ -160,45 +128,30 @@ func (o ops) liveWithScope(ctx context.Context, sc scope, in *liveQuery) (*Live,
 	if err := ready(o.s); err != nil {
 		return nil, err
 	}
-	list, err := o.s.State.dyn.Resource(k8s.CDApplications).Namespace("").List(ctx, metav1.ListOptions{})
+	apps, err := o.cdApps(ctx, sc)
 	if err != nil {
-		if apierrors.IsNotFound(err) {
-			return &Live{
-				Reason:   "Hanzo CD is not installed in this cluster (no apps.hanzo.ai/Application CRD)",
-				Services: []Running{},
-			}, nil
+		return nil, err
+	}
+	if in.Service != "" {
+		apps = slices.DeleteFunc(apps, func(a App) bool { return a.Name != in.Service })
+	}
+	pods := map[string][]unstructured.Unstructured{}
+	out := make([]Running, len(apps))
+	for i, a := range apps {
+		if _, read := pods[a.Namespace]; !read {
+			l, err := o.s.State.dyn.Resource(podsGVR).Namespace(a.Namespace).List(ctx, metav1.ListOptions{})
+			if err != nil {
+				return nil, k8sErr(o.s, "list", err)
+			}
+			pods[a.Namespace] = l.Items
 		}
-		return nil, k8sErr(o.s, "list", err)
+		if out[i], err = o.running(ctx, a, pods[a.Namespace]); err != nil {
+			return nil, storeError(err)
+		}
 	}
 
-	type found struct {
-		row Running
-		src track
-	}
-	var kept []found
-	for i := range list.Items {
-		cr := &list.Items[i]
-		g := observeGitOpsApp(cr)
-		if !sc.allowsCD(g, cr) || (in.Service != "" && g.Name != in.Service) {
-			continue
-		}
-		kept = append(kept, found{running(g, cr), trackOf(g, cr)})
-	}
-	sort.Slice(kept, func(i, j int) bool {
-		a, b := kept[i].row, kept[j].row
-		if a.Namespace != b.Namespace {
-			return a.Namespace < b.Namespace
-		}
-		return a.Name < b.Name
-	})
-	out := make([]Running, len(kept))
-	tracks := make([]track, len(kept))
-	for i, k := range kept {
-		out[i], tracks[i] = k.row, k.src
-	}
-
-	unknown := enrich(ctx, out, tracks)
-	reply := &Live{Installed: true, Services: out}
+	unknown := origins(ctx, out)
+	reply := &Live{Services: out}
 	if commit != "" {
 		hit := slices.ContainsFunc(out, func(r Running) bool {
 			return slices.ContainsFunc(r.Images, func(im Image) bool {
@@ -212,39 +165,95 @@ func (o ops) liveWithScope(ctx context.Context, sc scope, in *liveQuery) (*Live,
 	return reply, nil
 }
 
-// running reads one Application. Everything but the images comes from the one
-// reading of an Application this package has, so this row and /v1/cd
-// cannot disagree about it.
-func running(g GitOpsApp, cr *unstructured.Unstructured) Running {
-	ns, _, _ := unstructured.NestedString(cr.Object, "spec", "destination", "namespace")
-	refs, _, _ := unstructured.NestedStringSlice(cr.Object, "status", "summary", "images")
-	sort.Strings(refs)
-	images := make([]Image, 0, len(refs))
-	for _, ref := range refs {
-		images = append(images, imageOf(ref))
+// running is one app's row, without what the registry knows.
+func (o ops) running(ctx context.Context, a App, pods []unstructured.Unstructured) (Running, error) {
+	objs, err := o.s.State.store.objects(ctx, a.Name, a.Current)
+	if err != nil {
+		return Running{}, err
 	}
-	r := Running{
-		Name: g.Name, Namespace: ns, Images: images, RepoURL: g.RepoURL,
-		Revision: g.Revision, Sync: g.Sync, Health: g.Health,
+	cuts, err := o.s.State.store.cuts(ctx, a.Name, historyMax)
+	if err != nil {
+		return Running{}, err
 	}
-	switch {
-	case len(g.History) > 0:
-		r.SyncedAt = g.History[0].DeployedAt
-	case g.Operation != nil && g.Operation.Phase == "Succeeded":
-		r.SyncedAt = g.Operation.FinishedAt
+	r := Running{Name: a.Name, Namespace: a.Namespace, Images: podImages(objs, pods),
+		Revision: strconv.FormatInt(a.Current, 10), Sync: a.Sync, Health: a.Health, Drift: []string{}}
+	var own Used
+	for _, c := range cuts {
+		switch {
+		case len(c.Images) == 0 || c.State != stateLive || c.Number > a.Current:
+		case c.Number == a.Current:
+			own, r.SyncedAt = c.Images[0], rfc3339(c.FinishedAt)
+			im := imageOf(own.Image)
+			r.Declared = &im
+			if !slices.ContainsFunc(r.Images, func(got Image) bool { return same(got, im) }) {
+				r.Drift = append(r.Drift, "image")
+			}
+		case r.Previous == nil:
+			for _, u := range c.Images {
+				if u.Workload == own.Workload && u.Container == own.Container && u.Image != own.Image {
+					im := imageOf(u.Image)
+					r.Previous = &im
+				}
+			}
+		}
 	}
-	return r
+	if a.Sync != synced {
+		r.Drift = append(r.Drift, "sync")
+	}
+	if a.Health != "Healthy" {
+		r.Drift = append(r.Drift, "health")
+	}
+	r.Converged = len(r.Drift) == 0
+	return r, nil
 }
 
-// enrich fills what only the registry and the universe repository know, inside one
-// budget: each image's commit and repo, each service's declared and previous
-// image, and then its drift. It reports whether any image's labels went unanswered.
-func enrich(ctx context.Context, rows []Running, tracks []track) (unknown bool) {
+// podImages are the images of the running pods the app's workloads select, sorted.
+func podImages(objs []*unstructured.Unstructured, pods []unstructured.Unstructured) []Image {
+	refs := map[string]bool{}
+	for _, o := range objs {
+		want, _, _ := unstructured.NestedStringMap(o.Object, "spec", "selector", "matchLabels")
+		if !isWorkload(o) || len(want) == 0 {
+			continue
+		}
+		sel := k8slabels.SelectorFromSet(want)
+		for i := range pods {
+			phase, _, _ := unstructured.NestedString(pods[i].Object, "status", "phase")
+			if phase == "Succeeded" || phase == "Failed" || !sel.Matches(k8slabels.Set(pods[i].GetLabels())) {
+				continue
+			}
+			cs, _, _ := unstructured.NestedSlice(pods[i].Object, "spec", "containers")
+			for _, c := range cs {
+				if m, ok := c.(map[string]any); ok {
+					if ref, _ := m["image"].(string); ref != "" {
+						refs[ref] = true
+					}
+				}
+			}
+		}
+	}
+	out := make([]Image, 0, len(refs))
+	for _, ref := range slices.Sorted(maps.Keys(refs)) {
+		out = append(out, imageOf(ref))
+	}
+	return out
+}
+
+// same reports whether a running image is the declared one: the same image name and
+// digest, or tag when nothing pins the bytes. The registry host and organisation are left
+// out because the nodes serve oci.hanzo.ai from ghcr.io, so one image can run under
+// either; the digest says the bytes are the same either way.
+func same(got, want Image) bool {
+	return path.Base(got.Repository) == path.Base(want.Repository) && got.Digest == want.Digest &&
+		(want.Digest != "" || got.Tag == want.Tag)
+}
+
+// origins fills in, inside one budget, the commit and repository each image was built from.
+// It reports whether any image's labels went unanswered.
+func origins(ctx context.Context, rows []Running) (unknown bool) {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var g errgroup.Group
 	g.SetLimit(reads)
-
 	var mu sync.Mutex
 	got := map[string]label{}
 	asked := map[string]bool{}
@@ -266,15 +275,7 @@ func enrich(ctx context.Context, rows []Running, tracks []track) (unknown bool) 
 			})
 		}
 	}
-	read := make([]bool, len(rows))
-	for i := range rows {
-		g.Go(func() error {
-			read[i] = pin(ctx, &rows[i], tracks[i])
-			return nil
-		})
-	}
 	_ = g.Wait()
-
 	for i := range rows {
 		for j, img := range rows[i].Images {
 			ref, ok := pinned(img)
@@ -287,8 +288,6 @@ func enrich(ctx context.Context, rows []Running, tracks []track) (unknown bool) 
 			}
 			rows[i].Images[j].Commit, rows[i].Images[j].Repo = l.Commit, l.Repo
 		}
-		rows[i].Drift = drift(rows[i], read[i])
-		rows[i].Converged = len(rows[i].Drift) == 0
 	}
 	return unknown
 }
