@@ -34,6 +34,10 @@ type state struct {
 
 var mounted *state
 
+// Queued answers for a run on a machine queue, and nil for one the queue does
+// not hold. A distribution that runs a queue sets it before serving.
+var Queued func(ctx context.Context, runID string) (*Run, error)
+
 // Use mounts the /v1/science composition layer on app.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if cloud.DataDir() == "" {
@@ -109,7 +113,7 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 
 	g.Post("/operations", o.recordOperation, zip.WithStatus(http.StatusCreated))
 	g.Get("/operations", o.listOperations)
-	g.Get("/runs/:run_id", o.getRunLineage)
+	g.Get("/runs/:run_id", o.getRun)
 }
 
 type ops struct{ s *cloud.Service[*state] }
@@ -945,17 +949,44 @@ func (o ops) listOperations(ctx context.Context, in *operationFilter) (*operatio
 	return &operationList{Data: list, Total: len(list)}, nil
 }
 
-// getRunLineage returns the complete cross-surface lineage for one shared
-// run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id,
-// and trace_id links as well as every retained failed or partial operation.
-func (o ops) getRunLineage(ctx context.Context, in *runIDRef) (*RunLineage, error) {
+// getRun returns one run: its place on the queue when it has one, and the
+// cross-surface lineage recorded under its run_id, preserving distinct study_id,
+// benchmark_id, candidate_id, item_id, and trace_id links as well as every
+// retained failed or partial operation.
+func (o ops) getRun(ctx context.Context, in *runIDRef) (*Run, error) {
 	org, project, err := tenant(ctx)
 	if err != nil {
 		return nil, err
 	}
-	runID := strings.TrimSpace(in.RunID)
-	if !slugRE.MatchString(runID) {
+	id := strings.TrimSpace(in.RunID)
+	var run *Run
+	if Queued != nil {
+		if run, err = Queued(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	if run != nil {
+		id = run.RunID
+	}
+	lin, err := o.lineage(ctx, org, project, id)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case run != nil:
+	case lin != nil:
+		run = &Run{RunID: id}
+	default:
 		return nil, zip.ErrNotFound("run not found")
+	}
+	run.Lineage = lin
+	return run, nil
+}
+
+// lineage is every operation recorded under runID, or nil when there is none.
+func (o ops) lineage(ctx context.Context, org, project, runID string) (*RunLineage, error) {
+	if !slugRE.MatchString(runID) {
+		return nil, nil
 	}
 	st, err := storeFor(o.s, org, project)
 	if err != nil {
@@ -966,7 +997,7 @@ func (o ops) getRunLineage(ctx context.Context, in *runIDRef) (*RunLineage, erro
 		return nil, err
 	}
 	if len(opsList) == 0 {
-		return nil, zip.ErrNotFound("run not found")
+		return nil, nil
 	}
 	lin := &RunLineage{
 		RunID:           runID,

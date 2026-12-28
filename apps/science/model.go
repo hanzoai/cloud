@@ -967,6 +967,57 @@ type Operation struct {
 	RecordedAt string `json:"recordedAt"`
 }
 
+// Run is one command on the fleet queue.
+type Run struct {
+	// RunID is the Science run id.
+	RunID string `json:"run_id"`
+	// JobID is the fleet job that carries the run.
+	JobID string `json:"job_id,omitempty"`
+	// Kind is build, test, bench, eval, train or serve.
+	Kind string `json:"kind,omitempty"`
+	// State is queued, running, stalled, completed, failed or canceled. A run
+	// that was never queued has no state and no job, only its lineage.
+	State string `json:"state,omitempty"`
+	// Machine is the device id the run is for or was claimed by.
+	Machine string `json:"machine,omitempty"`
+	// MachineName is what that machine is called.
+	MachineName string `json:"machine_name,omitempty"`
+	// AskedBy is the IAM subject that queued the run.
+	AskedBy string `json:"asked_by,omitempty"`
+	// Waiting says why a queued run is not running: busy, reserved, machine
+	// offline, or no worker claims this id.
+	Waiting string `json:"waiting,omitempty"`
+	// Target through Mode are what asking for the run again takes. Target is
+	// the machine the caller named, and is empty when the run did not name one.
+	Target          string `json:"target,omitempty"`
+	Command         string `json:"command,omitempty"`
+	RequiredBackend string `json:"required_backend,omitempty"`
+	MemoryGB        int    `json:"memory_gb,omitempty"`
+	// MemoryUsedGB and MemoryPeakGB are what the worker measured: the memory
+	// held at its last report, and the most held.
+	MemoryUsedGB   *float64 `json:"memory_used_gb,omitempty"`
+	MemoryPeakGB   *float64 `json:"memory_peak_gb,omitempty"`
+	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
+	ArtifactPaths  []string `json:"artifact_paths,omitempty"`
+	Repo           string   `json:"repo,omitempty"`
+	Ref            string   `json:"ref,omitempty"`
+	CandidateID    string   `json:"candidate_id,omitempty"`
+	Mode           string   `json:"mode,omitempty"`
+	StudyID        string   `json:"study_id,omitempty"`
+	BenchmarkID    string   `json:"benchmark_id,omitempty"`
+	SubmittedAt    string   `json:"submitted_at,omitempty"`
+	StartedAt      string   `json:"started_at,omitempty"`
+	EndedAt        string   `json:"ended_at,omitempty"`
+	Attempt        int      `json:"attempt,omitempty"`
+	ExitCode       *int     `json:"exit_code,omitempty"`
+	// OutputTail is the end of the output, so far while the run is running.
+	OutputTail string            `json:"output_tail,omitempty"`
+	Artifacts  []json.RawMessage `json:"artifacts,omitempty"`
+	Error      string            `json:"error,omitempty"`
+	// Lineage is every operation recorded under the run id, when there is any.
+	Lineage *RunLineage `json:"lineage,omitempty"`
+}
+
 // RunLineage aggregates every append-only composable operation linked by one
 // shared run_id across all nine stages and all eight upstream Hanzo surfaces.
 type RunLineage struct {

@@ -59,6 +59,7 @@ func TestScienceOperationVerifiesMemoryRecallReceiptsAndLineage(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("get run lineage: %d %v", code, lin)
 		}
+		lin, _ = lin["lineage"].(map[string]any)
 		rids, _ := lin["memoryReceiptIds"].([]any)
 		commits, _ := lin["memoryCommits"].([]any)
 		if len(rids) != 1 || rids[0] != "mrcpt-sci-1" {

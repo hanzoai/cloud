@@ -248,7 +248,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science GET /v1/science/runs/:run_id", zip.Doc{
-		Description: "Returns the complete cross-surface lineage for one shared\nrun_id, preserving distinct study_id, benchmark_id, candidate_id, item_id,\nand trace_id links as well as every retained failed or partial operation.",
+		Description: "Returns one run: its place on the queue when it has one, and the\ncross-surface lineage recorded under its run_id, preserving distinct study_id,\nbenchmark_id, candidate_id, item_id, and trace_id links as well as every\nretained failed or partial operation.",
 		Fields: map[string]string{
 			"IntegrityAttestation.evidence_refs":                "EvidenceRefs lists attached per-question/per-item evidence artifact refs.",
 			"IntegrityAttestation.holdout_blind":                "HoldoutBlind is whether candidate selection remained blind to holdout splits.\nDerived, never taken from a write: true is refused 422.",
@@ -292,6 +292,18 @@ func init() {
 			"RecallReceipt.signature_alg":                       "SignatureAlg is the FIPS 204 algorithm name (\"ML-DSA-65\").",
 			"RecallReceipt.tenant":                              "Tenant is the validated org slug that executed the recall.",
 			"RecallReceipt.timestamp":                           "Timestamp is the RFC3339Nano UTC timestamp when the recall occurred.",
+			"Run.asked_by":                                      "AskedBy is the IAM subject that queued the run.",
+			"Run.job_id":                                        "JobID is the fleet job that carries the run.",
+			"Run.kind":                                          "Kind is build, test, bench, eval, train or serve.",
+			"Run.lineage":                                       "Lineage is every operation recorded under the run id, when there is any.",
+			"Run.machine":                                       "Machine is the device id the run is for or was claimed by.",
+			"Run.machine_name":                                  "MachineName is what that machine is called.",
+			"Run.memory_used_gb":                                "MemoryUsedGB and MemoryPeakGB are what the worker measured: the memory\nheld at its last report, and the most held.",
+			"Run.output_tail":                                   "OutputTail is the end of the output, so far while the run is running.",
+			"Run.run_id":                                        "RunID is the Science run id.",
+			"Run.state":                                         "State is queued, running, stalled, completed, failed or canceled. A run\nthat was never queued has no state and no job, only its lineage.",
+			"Run.target":                                        "Target through Mode are what asking for the run again takes. Target is\nthe machine the caller named, and is empty when the run did not name one.",
+			"Run.waiting":                                       "Waiting says why a queued run is not running: busy, reserved, machine\noffline, or no worker claims this id.",
 			"RunLineage.benchmarkIds":                           "BenchmarkIDs lists distinct benchmark identifiers linked to this run.",
 			"RunLineage.candidateIds":                           "CandidateIDs lists distinct candidate digests linked to this run.",
 			"RunLineage.hasFailedOrPartial":                     "HasFailedOrPartial is true if any linked operation recorded failed, partial, inconsistent, or aborted status.",
