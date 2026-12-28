@@ -3,6 +3,7 @@ package spec
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -513,16 +514,13 @@ func From(rs []Route, info Info, servers ...Server) (*Document, error) {
 		doc.Paths[path][strings.ToLower(r.Method)] = op
 	}
 	// A relayed document's own schemas, beside the ones reflected from Go types
-	// here. Only where this app has not already claimed the name: a Go type in
-	// this binary is the more specific claim, exactly as it is for a response.
-	// A collision ACROSS apps is the fleet's business and the noun gate's.
-	regMu.Lock()
-	for name, schema := range relayed {
-		if _, claimed := comp.schemas[name]; !claimed {
-			comp.schemas[name] = schema
-		}
+	// here. Only those this document refers to: the set is the process's, and a
+	// process holds many apps, so the rest belong to other documents. And only
+	// where this app has not already claimed the name: a Go type in this binary is
+	// the more specific claim, exactly as it is for a response.
+	if err := carry(doc, comp.schemas); err != nil {
+		return nil, err
 	}
-	regMu.Unlock()
 	if len(comp.schemas) > 0 {
 		doc.Components = &Components{Schemas: comp.schemas}
 	}
@@ -537,6 +535,40 @@ func From(rs []Route, info Info, servers ...Server) (*Document, error) {
 	}
 	return doc, nil
 }
+
+// carry copies into have the relayed schemas doc refers to, and the ones those
+// refer to in turn.
+func carry(doc *Document, have map[string]any) error {
+	regMu.Lock()
+	defer regMu.Unlock()
+	if len(relayed) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal([]any{doc.Paths, have})
+	if err != nil {
+		return fmt.Errorf("openapi: %w", err)
+	}
+	for next := [][]byte{raw}; len(next) > 0; {
+		raw, next = next[0], next[1:]
+		for _, m := range refTo.FindAllSubmatch(raw, -1) {
+			name := string(m[1])
+			schema, ok := relayed[name]
+			if _, claimed := have[name]; claimed || !ok {
+				continue
+			}
+			have[name] = schema
+			in, err := json.Marshal(schema)
+			if err != nil {
+				return fmt.Errorf("openapi: schema %s: %w", name, err)
+			}
+			next = append(next, in)
+		}
+	}
+	return nil
+}
+
+// refTo matches a reference to a named schema in marshalled JSON.
+var refTo = regexp.MustCompile(`"#/components/schemas/([^"\\\\/]+)"`)
 
 // Registry is zip's typed-op projection, reduced to what the router cannot
 // supply: the operations that carry schema and prose, keyed by the same
