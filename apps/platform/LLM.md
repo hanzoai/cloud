@@ -134,7 +134,7 @@ register with the Factory this deployment dials (`forgeURL`, from `forgeHost`): 
 is not read, because the broker sends the credential to the address it is given.
 
 The pod is two containers (`broker.go`). The broker, a native sidecar (an init container that restarts
-always) running `git-runner broker`, mounts the credential read-only at `/run/secrets/hanzo/iam`.
+always) running `/usr/local/bin/runner broker`, mounts the credential read-only at `/run/secrets/hanzo/iam`.
 This avoids the `/var/run` symlink in the runner image. The credential comes from the Job’s own
 Secret (named for the Job with a random part, `registrationName`, created after it
 with the Job as owner, so the garbage collector deletes it with the Job). The runner container, where a

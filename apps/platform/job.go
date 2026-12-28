@@ -459,14 +459,22 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			return "", err
 		}
 		labels := forgeRunnerLabels(ev.Labels)
-		// The names are the ones the runner image's entrypoint reads (git-runner), and the
-		// Factory organization the runner is registered for is the owner of the repository.
-		env = []any{
-			map[string]any{"name": "GIT_INSTANCE_URL", "value": ev.URL},
-			map[string]any{"name": "GIT_RUNNER_LABELS", "value": strings.Join(labels, ",")},
-			map[string]any{"name": "GIT_RUNNER_OWNER", "value": owner},
-			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
-			map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
+		if isLegacyGitRunnerImage(image) {
+			env = []any{
+				map[string]any{"name": "GIT_INSTANCE_URL", "value": ev.URL},
+				map[string]any{"name": "GIT_RUNNER_LABELS", "value": strings.Join(labels, ",")},
+				map[string]any{"name": "GIT_RUNNER_OWNER", "value": owner},
+				map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
+				map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
+			}
+		} else {
+			env = []any{
+				map[string]any{"name": "RUNNER_INSTANCE_URL", "value": ev.URL},
+				map[string]any{"name": "RUNNER_LABELS", "value": strings.Join(labels, ",")},
+				map[string]any{"name": "RUNNER_OWNER", "value": owner},
+				map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
+				map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
+			}
 		}
 	case "github":
 		env = []any{
@@ -476,8 +484,8 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	default:
 		return "", fmt.Errorf("runner: unknown provider %q", ev.Provider)
 	}
-	nameVar := "RUNNER_NAME" // a GitHub runner's own
-	if forgeProvider(ev.Provider) {
+	nameVar := "RUNNER_NAME"
+	if forgeProvider(ev.Provider) && isLegacyGitRunnerImage(image) {
 		nameVar = "GIT_RUNNER_NAME"
 	}
 	env = append(env, map[string]any{"name": nameVar, "value": registered})
@@ -500,11 +508,12 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		workloadAnnotation: work,
 		orgAnnotation:      ev.Org,
 	}
+	uid, gid := runnerIdentityFor(image)
 	container := map[string]any{
 		"name":            "runner",
 		"image":           image,
 		"env":             env,
-		"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
+		"securityContext": hardenedContainerSecurityContext(uid, gid),
 	}
 	job := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "batch/v1",
@@ -549,7 +558,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 					"hostNetwork":                  false,
 					"hostPID":                      false,
 					"hostIPC":                      false,
-					"securityContext":              hardenedPodSecurityContext(runnerUID, runnerGID, true),
+					"securityContext":              hardenedPodSecurityContext(uid, gid, true),
 					"priorityClassName":            priority,
 					"tolerations":                  tolerations,
 					"automountServiceAccountToken": false,

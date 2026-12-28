@@ -140,13 +140,23 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 			"sizeLimit": "16Mi",
 		}},
 	)
+	legacy := isLegacyGitRunnerImage(image)
+	brokerBin := "/usr/local/bin/runner"
+	instanceVar := "RUNNER_INSTANCE_URL"
+	ephemeralVar := "RUNNER_EPHEMERAL"
+	if legacy {
+		brokerBin = "/usr/local/bin/git-runner"
+		instanceVar = "GIT_INSTANCE_URL"
+		ephemeralVar = "GIT_RUNNER_EPHEMERAL"
+	}
+	uid, gid := runnerIdentityFor(image)
 	broker := map[string]any{
 		"name":          "broker",
 		"image":         image,
 		"restartPolicy": "Always",
-		"command":       []any{"/usr/local/bin/git-runner", "broker"},
+		"command":       []any{brokerBin, "broker"},
 		"env": []any{
-			envVar("GIT_INSTANCE_URL", ev.URL),
+			envVar(instanceVar, ev.URL),
 			envVar("HANZO_RUNNER_JOB", strconv.FormatInt(ev.ID, 10)),
 			envVar("HANZO_IAM_ISSUER", issuer),
 			envVar("HANZO_IAM_ASSERTION", runnerCredentialDir+"/token"),
@@ -157,7 +167,7 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 			map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true},
 			map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},
 		},
-		"securityContext": brokerSecurityContext(),
+		"securityContext": brokerSecurityContextFor(uid, gid),
 	}
 	pod["initContainers"] = append([]any{broker}, listOf(pod["initContainers"])...)
 	runner := pod["containers"].([]any)[0].(map[string]any)
@@ -166,14 +176,18 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 	)
 	runner["env"] = append(runner["env"].([]any),
 		envVar("HANZO_RUNNER_BROKER", brokerAddr),
-		envVar("GIT_RUNNER_EPHEMERAL", "true"))
+		envVar(ephemeralVar, "true"))
 	return broker, nil
 }
 
-// brokerSecurityContext is the runner's confinement, and a root filesystem that is read only: the
-// broker keeps what it holds in memory.
 func brokerSecurityContext() map[string]any {
-	sc := hardenedContainerSecurityContext(runnerUID, runnerGID)
+	return brokerSecurityContextFor(runnerUID, runnerGID)
+}
+
+// brokerSecurityContextFor is the runner's confinement, and a root filesystem that is read only: the
+// broker keeps what it holds in memory.
+func brokerSecurityContextFor(uid, gid int64) map[string]any {
+	sc := hardenedContainerSecurityContext(uid, gid)
 	sc["readOnlyRootFilesystem"] = true
 	return sc
 }

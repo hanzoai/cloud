@@ -342,21 +342,21 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		if v, ok := m["value"].(string); ok {
 			env[m["name"].(string)] = v
 		}
-		if m["name"] == "GIT_RUNNER_TOKEN" {
+		if m["name"] == "RUNNER_REGISTRATION_TOKEN" || m["name"] == "GIT_RUNNER_TOKEN" {
 			t.Fatal("a forge runner carries no registration token: it holds its org's credential through its broker")
 		}
 	}
-	if env["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" {
+	if env["RUNNER_INSTANCE_URL"] != "https://git.hanzo.ai" {
 		t.Fatalf("runner env %v", env)
 	}
-	if env["GIT_RUNNER_LABELS"] != "hanzo-build-linux-amd64:host" {
-		t.Fatalf("labels %q", env["GIT_RUNNER_LABELS"])
+	if env["RUNNER_LABELS"] != "hanzo-build-linux-amd64:host" {
+		t.Fatalf("labels %q", env["RUNNER_LABELS"])
 	}
-	if env["GIT_RUNNER_OWNER"] != "hanzoai" {
-		t.Fatalf("a forge runner is registered for the owner of the repository, got %q", env["GIT_RUNNER_OWNER"])
+	if env["RUNNER_OWNER"] != "hanzoai" {
+		t.Fatalf("a forge runner is registered for the owner of the repository, got %q", env["RUNNER_OWNER"])
 	}
-	if env["GIT_RUNNER_NAME"] == "" || env["RUNNER_NAME"] != "" || env["GIT_RUNNER_URL"] != "" || env["RUNNER_LABELS"] != "" {
-		t.Fatalf("a forge runner is told its name, address and labels as scripts/run.sh reads them, and by no other name: %v", env)
+	if env["RUNNER_NAME"] == "" || env["GIT_RUNNER_NAME"] != "" || env["GIT_INSTANCE_URL"] != "" || env["GIT_RUNNER_LABELS"] != "" {
+		t.Fatalf("a unified forge runner uses canonical RUNNER_* env vars only: %v", env)
 	}
 	raw, _ := json.Marshal(job.Object)
 	if strings.Contains(string(raw), "hanzo-runner-credential") {
@@ -440,7 +440,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 	if broker["name"] != "broker" || broker["restartPolicy"] != "Always" {
 		t.Fatalf("the broker is %v: want a native sidecar", broker["name"])
 	}
-	if cmd := broker["command"].([]any); cmd[len(cmd)-1] != "broker" {
+	if cmd := broker["command"].([]any); len(cmd) != 2 || cmd[0] != "/usr/local/bin/runner" || cmd[1] != "broker" {
 		t.Fatalf("the broker runs %v", cmd)
 	}
 	var mountedCred, mountedSock bool
@@ -461,7 +461,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 		m := e.(map[string]any)
 		benv[m["name"].(string)] = m["value"].(string)
 	}
-	if benv["HANZO_RUNNER_JOB"] != "43" || benv["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" || benv["HANZO_IAM_ISSUER"] != iamOrigin() || benv["HANZO_IAM_ASSERTION"] != runnerCredentialDir+"/token" || benv["HANZO_RUNNER_BROKER_ADDR"] != brokerAddr {
+	if benv["HANZO_RUNNER_JOB"] != "43" || benv["RUNNER_INSTANCE_URL"] != "https://git.hanzo.ai" || benv["HANZO_IAM_ISSUER"] != iamOrigin() || benv["HANZO_IAM_ASSERTION"] != runnerCredentialDir+"/token" || benv["HANZO_RUNNER_BROKER_ADDR"] != brokerAddr {
 		t.Fatalf("the broker is told %v", benv)
 	}
 
@@ -483,7 +483,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 		}
 		env[m["name"].(string)], _ = m["value"].(string)
 	}
-	if env["HANZO_RUNNER_BROKER"] != brokerAddr || env["GIT_RUNNER_EPHEMERAL"] != "true" {
+	if env["HANZO_RUNNER_BROKER"] != brokerAddr || env["RUNNER_EPHEMERAL"] != "true" {
 		t.Fatalf("the runner is told %v", env)
 	}
 	for k, v := range env {
@@ -537,11 +537,11 @@ func TestAForgeRunnerRegistersOnlyWithTheForgeTheDeploymentDials(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(string(raw), `"name":"GIT_INSTANCE_URL","value":"https://git.hanzo.ai"`); n != 2 {
+		if n := strings.Count(string(raw), `"name":"RUNNER_INSTANCE_URL","value":"https://git.hanzo.ai"`); n != 2 {
 			t.Fatalf("%q: the broker and the runner are told the Factory %d times, want 2: %s", url, n, raw)
 		}
-		if got := strings.Count(string(raw), "GIT_INSTANCE_URL"); got != 2 {
-			t.Fatalf("%q: GIT_INSTANCE_URL is set %d times, want 2", url, got)
+		if got := strings.Count(string(raw), "RUNNER_INSTANCE_URL"); got != 2 {
+			t.Fatalf("%q: RUNNER_INSTANCE_URL is set %d times, want 2", url, got)
 		}
 		if strings.Contains(string(raw), "evil.example") {
 			t.Fatalf("%q: the pod names the caller's host: %s", url, raw)
@@ -612,7 +612,7 @@ func TestAForgeRunnerOfAnOrgWithNoCredentialIsNotStarted(t *testing.T) {
 		}
 		job, _ := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
 		for _, e := range podSpec(job.Object)["containers"].([]any)[0].(map[string]any)["env"].([]any) {
-			if m := e.(map[string]any); m["name"] == "GIT_RUNNER_NAME" {
+			if m := e.(map[string]any); m["name"] == "RUNNER_NAME" {
 				reg := m["value"].(string)
 				if !strings.HasPrefix(reg, name+"-") || len(reg) < len(name)+25 || seen[reg] {
 					t.Fatalf("the runner registers as %q", reg)
@@ -1887,4 +1887,66 @@ func TestForgeRunnerLabels(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestACanonicalAndLegacyRunnerImageDispatch(t *testing.T) {
+	t.Run("canonical runner uses /usr/local/bin/runner RUNNER_* and uid 1000", func(t *testing.T) {
+		s := jobService(t)
+		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/runner:1.0.0")
+		name, err := launch(s, context.Background(), cloud.JobEvent{
+			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 91,
+			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai",
+		})
+		if err != nil {
+			t.Fatalf("launch: %v", err)
+		}
+		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		spec := podSpec(job.Object)
+		broker := spec["initContainers"].([]any)[0].(map[string]any)
+		cmd := broker["command"].([]any)
+		if len(cmd) != 2 || cmd[0] != "/usr/local/bin/runner" || cmd[1] != "broker" {
+			t.Fatalf("canonical broker command = %v", cmd)
+		}
+		if uid, _, _ := unstructured.NestedInt64(spec, "securityContext", "runAsUser"); uid != 1000 {
+			t.Fatalf("canonical runAsUser = %d, want 1000", uid)
+		}
+	})
+
+	t.Run("legacy git-runner image keeps transition compatibility until cutover", func(t *testing.T) {
+		s := jobService(t)
+		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/git-runner:9.2.2@sha256:524fe44e96aa7e17181cd6fa08a5029ee459964af56f40ccd4e127efc6e0f484")
+		name, err := launch(s, context.Background(), cloud.JobEvent{
+			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 92,
+			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai",
+		})
+		if err != nil {
+			t.Fatalf("launch: %v", err)
+		}
+		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		spec := podSpec(job.Object)
+		broker := spec["initContainers"].([]any)[0].(map[string]any)
+		cmd := broker["command"].([]any)
+		if len(cmd) != 2 || cmd[0] != "/usr/local/bin/git-runner" || cmd[1] != "broker" {
+			t.Fatalf("legacy broker command = %v", cmd)
+		}
+		if uid, _, _ := unstructured.NestedInt64(spec, "securityContext", "runAsUser"); uid != 1001 {
+			t.Fatalf("legacy runAsUser = %d, want 1001", uid)
+		}
+		env := map[string]string{}
+		for _, e := range spec["containers"].([]any)[0].(map[string]any)["env"].([]any) {
+			m := e.(map[string]any)
+			if v, ok := m["value"].(string); ok {
+				env[m["name"].(string)] = v
+			}
+		}
+		if env["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" || env["GIT_RUNNER_EPHEMERAL"] != "true" || env["GIT_RUNNER_NAME"] == "" {
+			t.Fatalf("legacy runner env missing GIT_* compat keys: %v", env)
+		}
+	})
 }
