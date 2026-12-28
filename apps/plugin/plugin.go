@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"runtime"
 	"slices"
 	"sort"
+	"sync"
+	"sync/atomic"
 
 	"hanzo.ai/cloud/sdk/env"
 
@@ -16,48 +19,76 @@ import (
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/ha"
 	"zap-proto.io/zip"
 )
 
-// ops holds what the control plane needs and nothing else: the app whose
-// plugins these are, the audit chain, and the live peer set.
+// ops holds what the plugin control plane and org plugin registry need: the app
+// whose plugins these are, the audit chain, the live peer set, and the org-scoped
+// plugin registry (native, oauth, key, channel, mcp).
 type ops struct {
-	z       *zip.App
-	audit   *audit.Recorder
-	members func() []ha.Member
-	self    string
-	log     interface{ Error(string, ...any) }
+	z        *zip.App
+	audit    *audit.Recorder
+	members  func() []ha.Member
+	self     string
+	log      interface{ Error(string, ...any) }
+	regMu    sync.Mutex
+	registry *Registry
 }
 
-// Use registers the control plane. It takes the app because Plugins, Reload and
-// Unload are the app's.
+var mountedRegistry atomic.Pointer[Registry]
+
+// Use registers both the org-scoped /v1/plugins registry (with /v1/mcp dynamic
+// projection for kind="mcp" plugins) and the SuperAdmin /v1/admin/plugins fleet
+// control plane.
 func Use(z *zip.App, deps cloud.Deps) error {
 	if z == nil {
 		return errors.New("plugin: nil app")
 	}
+	reg := newRegistry(deps)
+	mountedRegistry.Store(reg)
+	mcp.RegisterDynamic("plugins", reg)
 	o := &ops{
-		z:       z,
-		audit:   deps.Audit,
-		members: liveMembers(deps),
-		self:    self(),
-		log:     luxlog.Default().New("subsystem", "plugins"),
+		z:        z,
+		audit:    deps.Audit,
+		members:  liveMembers(deps),
+		self:     self(),
+		log:      luxlog.Default().New("subsystem", "plugins"),
+		registry: reg,
 	}
 	Routes(z, o)
 	return nil
 }
 
-// Routes is separate from Mount so the surface can be registered against a bare
+// Shutdown unregisters the dynamic MCP tool projector and closes any open
+// per-org plugin stores. Idempotent.
+func Shutdown() error {
+	mcp.UnregisterDynamic("plugins")
+	reg := mountedRegistry.Swap(nil)
+	return reg.close()
+}
+
+// Routes is separate from Use so the surface can be registered against a bare
 // app in a test without a full Deps.
 //
-// The list IS the prefix: an empty leaf declares /v1/admin/plugins, not
-// /v1/admin/plugins/.
+// The list IS the prefix: an empty leaf declares /v1/admin/plugins and
+// /v1/plugins, not trailing-slash paths.
 func Routes(z *zip.App, o *ops) {
 	g := z.Group("/v1/admin/plugins")
 	g.Get("", o.list, zip.WithOperationID("adminPlugins"), zip.WithTags("plugins"))
 	g.Post("/:name/reload", o.reload, zip.WithOperationID("adminReloadPlugin"), zip.WithTags("plugins"))
 	g.Post("/:name/enable", o.enable, zip.WithOperationID("adminEnablePlugin"), zip.WithTags("plugins"))
 	g.Post("/:name/disable", o.disable, zip.WithOperationID("adminDisablePlugin"), zip.WithTags("plugins"))
+
+	pg := z.Group("/v1/plugins")
+	pg.Get("", o.listPlugins, zip.WithOperationID("listPlugins"), zip.WithTags("plugins"))
+	pg.Post("", o.registerPlugin, zip.WithOperationID("registerPlugin"), zip.WithTags("plugins"), zip.WithStatus(http.StatusCreated))
+	pg.Get("/tools", o.listPluginMCPTools, zip.WithOperationID("listPluginMCPTools"), zip.WithTags("plugins"))
+	pg.Get("/:id", o.getPlugin, zip.WithOperationID("getPlugin"), zip.WithTags("plugins"))
+	pg.Post("/:id/discover", o.discoverPlugin, zip.WithOperationID("discoverPlugin"), zip.WithTags("plugins"))
+	pg.Post("/:id/call", o.callPluginMCPTool, zip.WithOperationID("callPluginMCPTool"), zip.WithTags("plugins"))
+	pg.Delete("/:id", o.deletePlugin, zip.WithOperationID("deletePlugin"), zip.WithTags("plugins"), zip.WithStatus(http.StatusNoContent))
 }
 
 // --- the wire ------------------------------------------------------------

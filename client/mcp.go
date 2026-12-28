@@ -5,6 +5,7 @@ package client
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -279,7 +280,27 @@ func (d *MCP) list(c *zip.Ctx, req message, at At) error {
 	// ONE TOOL PER SUBSYSTEM, the operation carried in an argument. The flat
 	// projection was 1,189 tools in 977 KB, which no model holds and every client
 	// truncates. See client/grouped.go.
-	result := map[string]any{"tools": group(tools)}
+	grouped := group(tools)
+	if org := c.Org(); org != "" {
+		for _, dp := range mcp.DynamicProviders() {
+			dynTools, err := dp.ListDynamic(c.Context(), org)
+			if err != nil {
+				continue
+			}
+			for _, dt := range dynTools {
+				schema := dt.InputSchema
+				if len(schema) == 0 {
+					schema = json.RawMessage(`{"type":"object"}`)
+				}
+				grouped = append(grouped, map[string]any{
+					"name":        dt.Name,
+					"description": dt.Description,
+					"inputSchema": json.RawMessage(schema),
+				})
+			}
+		}
+	}
+	result := map[string]any{"tools": grouped}
 	meta := map[string]any{}
 	if held > 0 {
 		// The same obligation as Unavailable, for a different cause: a list
@@ -348,6 +369,31 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 
 	op, app := d.find(c, p.Name, at)
 	if app == "" {
+		// Check tenant-scoped dynamic MCP tool projectors (e.g. registered
+		// kind="mcp" plugins) before answering unknown tool.
+		if org := c.Org(); org != "" {
+			for _, dp := range mcp.DynamicProviders() {
+				res, err := dp.CallDynamic(c.Context(), org, p.Name, p.Arguments)
+				if errors.Is(err, mcp.ErrDynamicToolNotFound) {
+					continue
+				}
+				if err != nil {
+					return c.JSON(200, rpcResult(req.ID, map[string]any{
+						"content": []map[string]any{{"type": "text", "text": scrub.Text(err.Error())}},
+						"isError": true,
+					}))
+				}
+				if m, ok := res.(map[string]any); ok {
+					if _, hasContent := m["content"]; hasContent {
+						return c.JSON(200, rpcResult(req.ID, m))
+					}
+				}
+				b, _ := json.Marshal(res)
+				return c.JSON(200, rpcResult(req.ID, map[string]any{
+					"content": []map[string]any{{"type": "text", "text": string(b)}},
+				}))
+			}
+		}
 		// Either nobody serves it, or refuse() withheld it — and the caller gets
 		// the same answer for both. Telling a client which of the two it hit would
 		// turn the server into an oracle for the identity surface it just declined

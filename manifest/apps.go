@@ -678,5 +678,5 @@ var Apps = []App{
 	// Gates, not Prefixes: zen ROUTES nothing and WRAPS ai's "/v1". Stating it
 	// here is what gives plugin/zen a grant to install the Claim on, without
 	// re-making the routing claim that Coresident exists to remove.
-	{Name: "plugins", Prefixes: []string{"/v1/admin/plugins"}, Embedded: true},
+	{Name: "plugins", Prefixes: []string{"/v1/plugins", "/v1/admin/plugins"}, Embedded: true},
 }

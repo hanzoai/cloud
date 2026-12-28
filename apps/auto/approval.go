@@ -123,7 +123,7 @@ type Approval struct {
 func approvalParams(step FlowStep, then []FlowStep) string {
 	type thenStep struct {
 		Name   string         `json:"name"`
-		Piece  string         `json:"piece"`
+		Plugin string         `json:"plugin"`
 		Action string         `json:"action"`
 		Input  map[string]any `json:"input"`
 	}
@@ -132,7 +132,7 @@ func approvalParams(step FlowStep, then []FlowStep) string {
 		Then  []thenStep     `json:"then"`
 	}{Input: step.Input, Then: make([]thenStep, 0, len(then))}
 	for _, s := range then {
-		p.Then = append(p.Then, thenStep{Name: s.Name, Piece: s.ProviderName, Action: s.ActionName, Input: s.Input})
+		p.Then = append(p.Then, thenStep{Name: s.Name, Plugin: s.ProviderName, Action: s.ActionName, Input: s.Input})
 	}
 	b, _ := json.Marshal(p)
 	return string(b)

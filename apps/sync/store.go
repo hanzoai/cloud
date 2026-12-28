@@ -201,6 +201,37 @@ CREATE TABLE IF NOT EXISTS collab_link (
 );
 CREATE INDEX IF NOT EXISTS ix_collab_link_dst
   ON collab_link(sync_id, kind, dst_provider, dst_id);
+
+-- Layer-2 durable webhook/event deduplication across restarts and concurrent
+-- replays: one receipt per (sync_id, source_event_id) and per (sync_id, idempotency_key).
+CREATE TABLE IF NOT EXISTS sync_event_dedupe (
+  sync_id         TEXT NOT NULL,
+  source_event_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  cursor_after    TEXT NOT NULL DEFAULT '',
+  applied_at      BIGINT NOT NULL,
+  PRIMARY KEY (sync_id, source_event_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_sync_event_idem
+  ON sync_event_dedupe(sync_id, idempotency_key);
+
+-- Layer-3 durable item-level idempotent mapping for SaaS SyncPlugin adapters
+-- (drive, mail, crm, cms): tracks (src_id -> dst_id, idempotency_key, content_hash)
+-- so unchanged records and duplicate deliveries produce zero duplicate writes.
+CREATE TABLE IF NOT EXISTS saas_item_link (
+  sync_id         TEXT NOT NULL,
+  kind            TEXT NOT NULL,
+  src_provider    TEXT NOT NULL,
+  src_id          TEXT NOT NULL,
+  dst_provider    TEXT NOT NULL,
+  dst_id          TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL DEFAULT '',
+  content_hash    TEXT NOT NULL DEFAULT '',
+  updated_at      BIGINT NOT NULL,
+  PRIMARY KEY (sync_id, kind, src_provider, src_id, dst_provider)
+);
+CREATE INDEX IF NOT EXISTS ix_saas_item_link_dst
+  ON saas_item_link(sync_id, kind, dst_provider, dst_id);
 `
 
 // dropPreAccount removes table if it is there WITHOUT an account column — the
@@ -409,6 +440,12 @@ func (s *store) Delete(ctx context.Context, org, id string) (bool, error) {
 		}
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM collab_link WHERE sync_id=$1`, id); err != nil {
 			return true, fmt.Errorf("delete collab links: %w", err)
+		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM sync_event_dedupe WHERE sync_id=$1`, id); err != nil {
+			return true, fmt.Errorf("delete event dedupe: %w", err)
+		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM saas_item_link WHERE sync_id=$1`, id); err != nil {
+			return true, fmt.Errorf("delete saas item links: %w", err)
 		}
 	}
 	return n > 0, nil
@@ -681,6 +718,148 @@ func (s *store) ListCollabLinks(ctx context.Context, syncID, kind, srcProvider, 
 		var l CollabLink
 		if err := rows.Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.ContentHash, &l.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan collab_link: %w", err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// ── sync_event_dedupe: Layer-2 durable event & idempotency receipt ───────────
+
+// ClaimEventReceipt atomically claims (syncID, sourceEventID, idempotencyKey).
+// It returns claimed=false when either sourceEventID or idempotencyKey was
+// already recorded for this sync, guaranteeing 0 duplicate writes under replay
+// and concurrent delivery.
+func (s *store) ClaimEventReceipt(ctx context.Context, syncID, sourceEventID, idempotencyKey, cursorAfter string, appliedAt int64) (bool, error) {
+	if sourceEventID == "" && idempotencyKey == "" {
+		return true, nil
+	}
+	if sourceEventID == "" {
+		sourceEventID = "idem:" + idempotencyKey
+	}
+	if idempotencyKey == "" {
+		idempotencyKey = "evt:" + sourceEventID
+	}
+	if err := dialect.Text(syncID, sourceEventID, idempotencyKey, cursorAfter); err != nil {
+		return false, fmt.Errorf("claim event receipt: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO sync_event_dedupe (sync_id,source_event_id,idempotency_key,cursor_after,applied_at)
+		 VALUES ($1,$2,$3,$4,$5)
+		 ON CONFLICT DO NOTHING`,
+		syncID, sourceEventID, idempotencyKey, cursorAfter, appliedAt)
+	if err != nil {
+		return false, fmt.Errorf("claim event receipt: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ReleaseEventReceipt removes a claimed receipt when reconciliation failed with
+// a transient error so subsequent retries are not permanently suppressed.
+func (s *store) ReleaseEventReceipt(ctx context.Context, syncID, sourceEventID, idempotencyKey string) {
+	if sourceEventID == "" && idempotencyKey == "" {
+		return
+	}
+	if sourceEventID == "" {
+		sourceEventID = "idem:" + idempotencyKey
+	}
+	_, _ = s.db.ExecContext(ctx,
+		`DELETE FROM sync_event_dedupe WHERE sync_id=$1 AND source_event_id=$2`,
+		syncID, sourceEventID)
+}
+
+// HasEventReceipt reports whether sourceEventID or idempotencyKey has been
+// applied for syncID.
+func (s *store) HasEventReceipt(ctx context.Context, syncID, sourceEventID, idempotencyKey string) (bool, error) {
+	if sourceEventID == "" && idempotencyKey == "" {
+		return false, nil
+	}
+	var one int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM sync_event_dedupe
+		  WHERE sync_id=$1 AND (($2 <> '' AND source_event_id=$2) OR ($3 <> '' AND idempotency_key=$3))
+		  LIMIT 1`,
+		syncID, sourceEventID, idempotencyKey).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("has event receipt: %w", err)
+	}
+	return true, nil
+}
+
+// ── saas_item_link: Layer-3 durable SaaS item idempotency mapping ────────────
+
+// SaaSItemLink records one converged SaaS item mapping across endpoints.
+type SaaSItemLink struct {
+	SyncID         string
+	Kind           string
+	SrcProvider    string
+	SrcID          string
+	DstProvider    string
+	DstID          string
+	IdempotencyKey string
+	ContentHash    string
+	UpdatedAt      int64
+}
+
+// UpsertSaaSItemLink records or updates one SaaS item mapping idempotently.
+func (s *store) UpsertSaaSItemLink(ctx context.Context, l SaaSItemLink) error {
+	if err := dialect.Text(l.SyncID, l.Kind, l.SrcProvider, l.SrcID, l.DstProvider, l.DstID, l.IdempotencyKey, l.ContentHash); err != nil {
+		return fmt.Errorf("upsert saas_item_link: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO saas_item_link (sync_id,kind,src_provider,src_id,dst_provider,dst_id,idempotency_key,content_hash,updated_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		 ON CONFLICT(sync_id,kind,src_provider,src_id,dst_provider) DO UPDATE SET
+		   dst_id=excluded.dst_id,
+		   idempotency_key=excluded.idempotency_key,
+		   content_hash=excluded.content_hash,
+		   updated_at=excluded.updated_at`,
+		l.SyncID, l.Kind, l.SrcProvider, l.SrcID, l.DstProvider, l.DstID, l.IdempotencyKey, l.ContentHash, l.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("upsert saas_item_link: %w", err)
+	}
+	return nil
+}
+
+// GetSaaSItemLink returns the durable mapping for (syncID, kind, srcProvider, srcID, dstProvider).
+func (s *store) GetSaaSItemLink(ctx context.Context, syncID, kind, srcProvider, srcID, dstProvider string) (SaaSItemLink, bool, error) {
+	var l SaaSItemLink
+	err := s.db.QueryRowContext(ctx,
+		`SELECT sync_id,kind,src_provider,src_id,dst_provider,dst_id,idempotency_key,content_hash,updated_at
+		   FROM saas_item_link
+		  WHERE sync_id=$1 AND kind=$2 AND src_provider=$3 AND src_id=$4 AND dst_provider=$5`,
+		syncID, kind, srcProvider, srcID, dstProvider).
+		Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.IdempotencyKey, &l.ContentHash, &l.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SaaSItemLink{}, false, nil
+	}
+	if err != nil {
+		return SaaSItemLink{}, false, fmt.Errorf("get saas_item_link: %w", err)
+	}
+	return l, true, nil
+}
+
+// ListSaaSItemLinks returns all durable item mappings for a sync and kind.
+func (s *store) ListSaaSItemLinks(ctx context.Context, syncID, kind string) ([]SaaSItemLink, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT sync_id,kind,src_provider,src_id,dst_provider,dst_id,idempotency_key,content_hash,updated_at
+		   FROM saas_item_link
+		  WHERE sync_id=$1 AND kind=$2
+		  ORDER BY src_id ASC`,
+		syncID, kind)
+	if err != nil {
+		return nil, fmt.Errorf("list saas_item_link: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SaaSItemLink
+	for rows.Next() {
+		var l SaaSItemLink
+		if err := rows.Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.IdempotencyKey, &l.ContentHash, &l.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan saas_item_link: %w", err)
 		}
 		out = append(out, l)
 	}

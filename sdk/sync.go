@@ -19,18 +19,21 @@ import (
 // for the org and applies each. Flat + string-typed so it crosses the trigger→
 // engine without importing the engine.
 type SyncEvent struct {
-	Kind     string // sync kind, e.g. "git"
-	Provider string // endpoint the event came from: "github" | "gitlab" | "hanzo-git"
-	Org      string // tenant (from the signed installation / gateway identity)
-	Locator  string // source repo locator (a clone URL, or "<org>/<repo>")
-	Repo     string // short repo name (git)
-	Ref      string // FULL ref: refs/heads/<branch> or refs/tags/<tag>
-	Before   string
-	After    string
-	Actor    string // who made the upstream push — the loop guard compares it to the sync's own Actor
-	Token    string // OPTIONAL short-lived credential the trigger already minted (git: installation token); never logged
-	Manual   bool   // a manual /run or an initial sync reconcile (no specific push)
-	Hop      int    // chained-propagation depth (bounded by the engine's hop limit)
+	Kind           string         // sync kind, e.g. "git" | "collab" | "ci" | "drive" | "mail" | "crm" | "cms"
+	Provider       string         // endpoint the event came from: "github" | "gitlab" | "hanzo-git" | "google-drive" | "gmail" | "hubspot" | "notion" | ...
+	Org            string         // tenant (from the signed installation / gateway identity)
+	Locator        string         // source resource locator (clone URL, folder/mailbox/pipeline/space locator, or "<org>/<repo>")
+	Repo           string         // short repo name (git)
+	Ref            string         // partition / FULL ref: refs/heads/<branch>, refs/tags/<tag>, or SaaS partition stream
+	Before         string
+	After          string         // cursor position value (git: tip SHA; SaaS: change token / historyId / revision)
+	Actor          string         // who made the upstream change — the loop guard compares it to the sync's own Actor
+	Token          string         // OPTIONAL short-lived credential the trigger already minted (git: installation token); never logged
+	Manual         bool           // a manual /run or an initial sync reconcile (no specific event)
+	Hop            int            // chained-propagation depth (bounded by the engine's hop limit)
+	SourceEventID  string         // OPTIONAL upstream webhook/event delivery id for durable 3-layer deduplication
+	IdempotencyKey string         // OPTIONAL explicit idempotency key for replay-safe reconciliation
+	Payload        map[string]any // OPTIONAL event-driven payload carried by SaaS webhooks (drive, mail, crm, cms)
 }
 
 // SyncResult is the outcome of dispatching one SyncEvent across the resolved syncs.

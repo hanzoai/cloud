@@ -77,7 +77,7 @@ func reconcileEvent(ctx context.Context, se cloud.SyncEvent) (cloud.SyncResult, 
 	ev := eventFromClient(se)
 	var syncs []Sync
 	switch {
-	case isCollabKind(se.Kind):
+	case isCollabKind(se.Kind) || isSaaSKind(se.Kind):
 		syncs, err = st.ResolveByEndpoint(ctx, se.Org, se.Kind, ev.Provider)
 	case onForge(ev.Provider):
 		// A push that landed on the forge. The forge is where a git sync's refs
@@ -134,8 +134,9 @@ func runBounded(ctx context.Context, st *store, sy Sync, ev Event) bool {
 }
 
 // runOne reconciles one Sync for one event: hop guard → direction/off → loop guard
-// → cursor idempotency → provider.Reconcile → advance cursor → propagate the chain.
-// Returns whether the target changed.
+// → per-sync lock (for event-keyed SaaS dedupe) → Layer-1 cursor idempotency →
+// Layer-2 source_event_id / idempotency_key receipt → provider.Reconcile →
+// advance cursor → propagate the chain. Returns whether the target changed.
 func runOne(ctx context.Context, st *store, sy Sync, ev Event) bool {
 	s := mounted.Load()
 	if s == nil {
@@ -158,26 +159,72 @@ func runOne(ctx context.Context, st *store, sy Sync, ev Event) bool {
 		s.Log.Warn("sync: no provider for kind", "kind", sy.Kind, "sync", sy.ID)
 		return false
 	}
-	// Cursor idempotency: an event at a position the cursor already holds is the
-	// identical-fingerprint echo (generalized). Manual runs reconcile regardless,
-	// and collab/ci kinds deduplicate per item via collab_link content_hash so
-	// multiple status transitions or thread comments on the same SHA still land.
+
+	// Serialize concurrent event deliveries for the same sync ID when event
+	// receipts or SaaS adapters are active so racing duplicate webhooks cannot
+	// double-execute under -race.
+	if !ev.Manual && (ev.SourceEventID != "" || ev.IdempotencyKey != "" || isSaaSKind(sy.Kind)) {
+		mu := lockForSync(sy.ID)
+		mu.Lock()
+		defer mu.Unlock()
+		if latest, err := st.Get(ctx, sy.Org, sy.ID); err == nil {
+			sy = latest
+		}
+	}
+
+	// Layer 1: Cursor idempotency — an event at a position the cursor already holds
+	// is an identical-fingerprint echo. Manual runs reconcile regardless, and
+	// collab/ci kinds deduplicate per item via collab_link content_hash so multiple
+	// status transitions or thread comments on the same SHA still land.
 	cur := parseCursor(sy.Cursor)
-	if !ev.Manual && !isCollabKind(sy.Kind) && ev.Ref != "" && ev.After != "" && cur[ev.Ref] == ev.After {
+	cursorKey := ev.Ref
+	if cursorKey == "" && isSaaSKind(sy.Kind) {
+		cursorKey = sy.Kind
+	}
+	if !ev.Manual && !isCollabKind(sy.Kind) && cursorKey != "" && ev.After != "" && cur[cursorKey] == ev.After {
 		return false
 	}
+
+	// Layer 2: Durable source_event_id + idempotency_key deduplication.
+	claimedReceipt := false
+	if !ev.Manual && (ev.SourceEventID != "" || ev.IdempotencyKey != "") {
+		claimed, err := st.ClaimEventReceipt(ctx, sy.ID, ev.SourceEventID, ev.IdempotencyKey, ev.After, time.Now().Unix())
+		if err != nil {
+			s.Log.Warn("sync: claim event receipt failed", "sync", sy.ID, "kind", sy.Kind, "err", err)
+			return false
+		}
+		if !claimed {
+			return false
+		}
+		claimedReceipt = true
+	}
+
 	changed, err := prov.Reconcile(ctx, sy, ev)
 	if err != nil {
+		if claimedReceipt {
+			st.ReleaseEventReceipt(ctx, sy.ID, ev.SourceEventID, ev.IdempotencyKey)
+		}
 		s.Log.Warn("sync: reconcile failed", "sync", sy.ID, "kind", sy.Kind, "err", err)
 		return false
 	}
 	if !changed {
 		return false
 	}
+	if ev.Ref == "" && cursorKey != "" {
+		ev.Ref = cursorKey
+	}
 	advanceCursor(ctx, st, s, sy, cur, ev)
 	s.Log.Info("sync reconciled", "sync", sy.ID, "kind", sy.Kind, "ref", ev.Ref)
 	propagate(ctx, st, sy, ev)
 	return true
+}
+
+// syncRunLocks serializes concurrent webhook/event reconciles for the same sync ID.
+var syncRunLocks sync.Map // syncID -> *sync.Mutex
+
+func lockForSync(syncID string) *sync.Mutex {
+	v, _ := syncRunLocks.LoadOrStore(syncID, &sync.Mutex{})
+	return v.(*sync.Mutex)
 }
 
 // cursorMu orders the read-merge-write of a cursor, so two refs of one sync that
@@ -292,6 +339,7 @@ func eventFromClient(se cloud.SyncEvent) Event {
 		Provider: se.Provider, Org: se.Org, Locator: se.Locator, Repo: se.Repo,
 		Ref: se.Ref, Before: se.Before, After: se.After, Actor: se.Actor,
 		Token: se.Token, Manual: se.Manual, Hop: se.Hop,
+		SourceEventID: se.SourceEventID, IdempotencyKey: se.IdempotencyKey, Payload: se.Payload,
 	}
 }
 

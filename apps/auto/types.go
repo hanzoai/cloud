@@ -1,8 +1,5 @@
-// types.go ports the ActivePieces shared contract
-// (auto/packages/shared/src/lib/automation/) to plain Go structs + string-const
-// enums. The JSON tags match the TypeScript field names verbatim because the
-// reused web/ flow builder is the contract consumer — it authors the same
-// trigger→action tree this engine walks.
+// types.go defines the flow and step wire contract as plain Go structs +
+// string-const enums for the trigger→action tree this engine walks.
 //
 // TENANT ISOLATION is a physical property, not a policy: every stored row leads
 // its indexes with `org`, and the durable engine's ONLY credential scope is
@@ -78,10 +75,14 @@ type FlowVersion struct {
 // ── Step tree (triggers/trigger.ts + actions/action.ts) ─────────────────────
 
 // FlowTriggerType / FlowActionType mirror the discriminants of the step nodes.
+// TriggerTypePlugin and ActionTypePlugin are the canonical HIP-1505 names;
+// TriggerTypeProvider and ActionTypeProvider stay accepted for existing wire callers.
 const (
+	TriggerTypePlugin   = "PLUGIN_TRIGGER"
 	TriggerTypeProvider = "PIECE_TRIGGER"
 	TriggerTypeEmpty    = "EMPTY"
 
+	ActionTypePlugin   = "PLUGIN"
 	ActionTypeProvider = "PIECE"
 	ActionTypeCode     = "CODE"
 	ActionTypeBranch   = "BRANCH"
@@ -89,24 +90,52 @@ const (
 	ActionTypeRouter   = "ROUTER"
 )
 
-// StepSettings is the flattened union of PieceTriggerSettings / PieceActionSettings
-// / CodeActionSettings — the fields the engine actually reads to dispatch a step:
-// which provider, which action/trigger, and the input map. (The builder-only settings
-// — propertySettings, sampleData, errorHandlingOptions — round-trip opaquely via
-// the raw version JSON in the store; they are not modeled here.)
+// StepSettings is the flattened union of plugin trigger/action settings and
+// code-step settings — the fields the engine reads to dispatch a step: which
+// plugin, which action/trigger, and the input map. Unmarshaling accepts both
+// canonical pluginName/pluginVersion and legacy pieceName/pieceVersion keys.
 type StepSettings struct {
-	ProviderName    string         `json:"pieceName,omitempty"`
-	ProviderVersion string         `json:"pieceVersion,omitempty"`
+	ProviderName    string         `json:"pluginName,omitempty"`
+	ProviderVersion string         `json:"pluginVersion,omitempty"`
 	ActionName      string         `json:"actionName,omitempty"`
 	TriggerName     string         `json:"triggerName,omitempty"`
 	Input           map[string]any `json:"input,omitempty"`
 }
 
+// UnmarshalJSON accepts canonical pluginName/pluginVersion as well as legacy
+// pieceName/pieceVersion without breaking existing callers or stored versions.
+func (s *StepSettings) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		PluginName    string         `json:"pluginName"`
+		PluginVersion string         `json:"pluginVersion"`
+		PieceName     string         `json:"pieceName"`
+		PieceVersion  string         `json:"pieceVersion"`
+		ActionName    string         `json:"actionName"`
+		TriggerName   string         `json:"triggerName"`
+		Input         map[string]any `json:"input"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	s.ProviderName = raw.PluginName
+	if s.ProviderName == "" {
+		s.ProviderName = raw.PieceName
+	}
+	s.ProviderVersion = raw.PluginVersion
+	if s.ProviderVersion == "" {
+		s.ProviderVersion = raw.PieceVersion
+	}
+	s.ActionName = raw.ActionName
+	s.TriggerName = raw.TriggerName
+	s.Input = raw.Input
+	return nil
+}
+
 // FlowTrigger is the root of the step tree (triggers/trigger.ts). Strategy drives
-// enable/disable (POLLING → CreateSchedule); NextAction chains into the action list.
+// enable/disable (schedule/webhook/manual); NextAction chains into the action list.
 type FlowTrigger struct {
 	Name        string                   `json:"name"`
-	Type        string                   `json:"type"` // PIECE_TRIGGER | EMPTY
+	Type        string                   `json:"type"` // PLUGIN_TRIGGER | EMPTY
 	DisplayName string                   `json:"displayName"`
 	Valid       bool                     `json:"valid"`
 	Strategy    provider.TriggerStrategy `json:"strategy,omitempty"`
@@ -119,7 +148,7 @@ type FlowTrigger struct {
 // fidelity but branch/loop execution is out of Phase-1 scope (see operations.go).
 type FlowAction struct {
 	Name        string       `json:"name"`
-	Type        string       `json:"type"` // PIECE | CODE | ROUTER | LOOP_ON_ITEMS
+	Type        string       `json:"type"` // PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS
 	DisplayName string       `json:"displayName"`
 	Valid       bool         `json:"valid"`
 	Skip        bool         `json:"skip,omitempty"`
@@ -183,16 +212,13 @@ type FlowRun struct {
 	Mode string `json:"-"`
 }
 
-// ── Connector catalog (catalog wire schema) ──────────────────
+// ── Plugin / connector catalog (catalog wire schema) ──────────
 //
-// "Connector" is the ONE Hanzo term for an external-service integration a flow
-// step invokes (Slack/GitHub/Stripe/…). The pre-rename name "provider" (ActivePieces
-// jargon) is retired on this surface; the /v1/auto/providers path survives only
-// as a back-compat alias (see auto.go). See HIP-0126.
+// Each entry represents an external integration plugin a flow step invokes.
+// See HIP-0126 and HIP-1505.
 
 // Catalog is the browse catalogue served at GET /v1/auto/provider: every
-// connector the registry holds — the generated piece catalog (piece/catalog)
-// and each connector with actions of its own.
+// plugin connector the registry holds and each connector with actions of its own.
 type Catalog struct {
 	ConnectorCount int `json:"connectorCount"`
 	// RunnableCount is how many of them this deployment can actually invoke. It is
@@ -341,7 +367,7 @@ type FlowRunInput struct {
 // FlowStep is one resolved, executable step in the flattened chain.
 type FlowStep struct {
 	Name         string         `json:"name"`
-	ProviderName string         `json:"pieceName"`
+	ProviderName string         `json:"pluginName"`
 	ActionName   string         `json:"actionName"`
 	Input        map[string]any `json:"input"`
 }
@@ -352,7 +378,7 @@ type StepInput struct {
 	Owner        string         `json:"owner"`
 	RunID        string         `json:"runId"`
 	Name         string         `json:"name"`
-	ProviderName string         `json:"pieceName"`
+	ProviderName string         `json:"pluginName"`
 	ActionName   string         `json:"actionName"`
 	Input        map[string]any `json:"input"`
 	PrevOutputs  map[string]any `json:"prevOutputs"`
@@ -400,13 +426,14 @@ func flattenSteps(v *FlowVersion) []FlowStep {
 	return out
 }
 
-// stepProviderAction resolves the (provider, action) an action node dispatches to. A
-// PIECE node names them explicitly; a CODE node is the built-in core.code transform.
+// stepProviderAction resolves the (plugin, action) an action node dispatches to. A
+// PLUGIN (or legacy PIECE) node names them explicitly; a CODE node is the built-in
+// core.code transform.
 func stepProviderAction(a *FlowAction) (provider, action string) {
 	switch a.Type {
 	case ActionTypeCode:
 		return coreProvider, "code"
-	case ActionTypeProvider:
+	case ActionTypePlugin, ActionTypeProvider:
 		return a.Settings.ProviderName, a.Settings.ActionName
 	default:
 		// ROUTER/LOOP are not linear-executable in Phase 1 — skip (provider=="").

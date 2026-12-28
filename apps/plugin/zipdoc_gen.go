@@ -9,6 +9,12 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/plugin DELETE /v1/plugins/:id", zip.Doc{
+		Description: "Deletes one org-scoped plugin and purges any KMS secret owned by\nthat registration so its tools immediately disappear from /v1/mcp.",
+		Fields: map[string]string{
+			"PluginDeleteIn.id": "ID is the plugin identifier from the URL path.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/plugin GET /v1/admin/plugins", zip.Doc{
 		Description: "Reports what each host is actually running: every loaded plugin with its\nversion, pid, uptime, reload and restart counts, and its measured CPU, RSS,\nthread and fd cost — read from the kernel, which is only answerable at all\nbecause a plugin is a process.\n\nReading this from deployment config would answer what was INTENDED. Only the\nprocess knows what is TRUE, and during a rolling upgrade the two disagree on\npurpose.",
 		Fields: map[string]string{
@@ -47,6 +53,70 @@ func init() {
 		},
 		Example:  json.RawMessage(`{"scope":"fleet"}`),
 		Response: json.RawMessage(`{"status":"ok","msg":"","data":[{"host":"cloud-0","self":true,"plugins":[{"name":"billing","prefix":"/v1/billing","source":"url","version":"9f2c…","running":true,"reloads":1,"restarts":0}]}],"drift":[{"name":"billing","versions":["9f2c…"],"running":1,"drifted":false}]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin GET /v1/plugins", zip.Doc{
+		Description: "Lists the caller org's registered plugins, optionally filtered by\ncanonical kind (native|oauth|key|channel|mcp). Passing refresh=true triggers\nsingleflight-coalesced on-demand MCP tool discovery for enabled kind=\"mcp\"\nplugins with zero background polling.",
+		Fields: map[string]string{
+			"ListPluginsIn.kind":        "Kind optionally filters the list to one canonical kind (native|oauth|key|channel|mcp).",
+			"ListPluginsIn.refresh":     "Refresh triggers on-demand, singleflight-coalesced MCP tools/list discovery for\nenabled kind=\"mcp\" plugins without any background polling loop.",
+			"ListPluginsOut.data":       "Data holds the org's registered plugins, ordered by id.",
+			"ListPluginsOut.total":      "Total is the number of plugins returned in Data.",
+			"MCPToolMeta.description":   "Description explains what the remote MCP tool does.",
+			"MCPToolMeta.inputSchema":   "InputSchema is the JSON Schema object describing the tool's arguments.",
+			"MCPToolMeta.name":          "Name is the remote tool name reported by the MCP server's tools/list response.",
+			"MCPToolMeta.qualifiedName": "QualifiedName is the collision-free name projected onto the host's agent MCP\nsurface: \"<pluginId>_<name>\".",
+			"PluginRecord.authHeader":   "AuthHeader is the HTTP header name that receives the KMS-resolved secret when\ndialing a remote kind=\"mcp\" endpoint (for example, \"Authorization\").",
+			"PluginRecord.authRef":      "AuthRef is the tenant-scoped KMS secret reference storing the plugin's\ncredential; raw secret material is never stored in SQLite or returned on wire.",
+			"PluginRecord.createdAt":    "CreatedAt is when the plugin was first registered, RFC 3339 in UTC.",
+			"PluginRecord.description":  "Description summarizes the capability or external service this plugin provides.",
+			"PluginRecord.enabled":      "Enabled controls whether this plugin is active and whether its MCP tools are\nprojected onto the host's agent MCP surface.",
+			"PluginRecord.endpoint":     "Endpoint is the remote JSON-RPC endpoint URL for kind=\"mcp\" plugins.",
+			"PluginRecord.hasSecret":    "HasSecret reports whether a KMS credential is configured for this plugin.",
+			"PluginRecord.id":           "ID is the stable plugin identifier within the org; for kind=\"mcp\" plugins it\nalso prefixes every projected tool name (\"<id>_<toolName>\").",
+			"PluginRecord.kind":         "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp.",
+			"PluginRecord.name":         "Name is the human-readable display name for this plugin.",
+			"PluginRecord.org":          "Org is the owning tenant org derived from the validated gateway principal.",
+			"PluginRecord.tools":        "Tools holds the discovered MCP tool metadata for kind=\"mcp\" plugins.",
+			"PluginRecord.updatedAt":    "UpdatedAt is when the plugin or its discovered tool metadata last changed, RFC 3339 in UTC.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin GET /v1/plugins/:id", zip.Doc{
+		Description: "Returns one registered plugin by id for the caller's org. Passing\nrefresh=true re-discovers remote tools for a kind=\"mcp\" plugin on demand.",
+		Fields: map[string]string{
+			"MCPToolMeta.description":   "Description explains what the remote MCP tool does.",
+			"MCPToolMeta.inputSchema":   "InputSchema is the JSON Schema object describing the tool's arguments.",
+			"MCPToolMeta.name":          "Name is the remote tool name reported by the MCP server's tools/list response.",
+			"MCPToolMeta.qualifiedName": "QualifiedName is the collision-free name projected onto the host's agent MCP\nsurface: \"<pluginId>_<name>\".",
+			"PluginRecord.authHeader":   "AuthHeader is the HTTP header name that receives the KMS-resolved secret when\ndialing a remote kind=\"mcp\" endpoint (for example, \"Authorization\").",
+			"PluginRecord.authRef":      "AuthRef is the tenant-scoped KMS secret reference storing the plugin's\ncredential; raw secret material is never stored in SQLite or returned on wire.",
+			"PluginRecord.createdAt":    "CreatedAt is when the plugin was first registered, RFC 3339 in UTC.",
+			"PluginRecord.description":  "Description summarizes the capability or external service this plugin provides.",
+			"PluginRecord.enabled":      "Enabled controls whether this plugin is active and whether its MCP tools are\nprojected onto the host's agent MCP surface.",
+			"PluginRecord.endpoint":     "Endpoint is the remote JSON-RPC endpoint URL for kind=\"mcp\" plugins.",
+			"PluginRecord.hasSecret":    "HasSecret reports whether a KMS credential is configured for this plugin.",
+			"PluginRecord.id":           "ID is the stable plugin identifier within the org; for kind=\"mcp\" plugins it\nalso prefixes every projected tool name (\"<id>_<toolName>\").",
+			"PluginRecord.kind":         "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp.",
+			"PluginRecord.name":         "Name is the human-readable display name for this plugin.",
+			"PluginRecord.org":          "Org is the owning tenant org derived from the validated gateway principal.",
+			"PluginRecord.tools":        "Tools holds the discovered MCP tool metadata for kind=\"mcp\" plugins.",
+			"PluginRecord.updatedAt":    "UpdatedAt is when the plugin or its discovered tool metadata last changed, RFC 3339 in UTC.",
+			"PluginRefIn.id":            "ID is the plugin identifier from the URL path.",
+			"PluginRefIn.refresh":       "Refresh optionally triggers an on-demand, singleflight-coalesced MCP tools/list\ndiscovery for a kind=\"mcp\" plugin before returning it.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin GET /v1/plugins/tools", zip.Doc{
+		Description: "Returns the projected MCP tools from every enabled\nkind=\"mcp\" plugin registered by the caller's org.",
+		Fields: map[string]string{
+			"ListPluginToolsIn.refresh": "Refresh optionally re-discovers tools from each enabled kind=\"mcp\" endpoint via\nsingleflight coalescing before projecting the tool list.",
+			"ListPluginToolsOut.tools":  "Tools holds every projected tool from enabled kind=\"mcp\" plugins in the org.",
+			"ListPluginToolsOut.total":  "Total is the number of projected tools returned.",
+			"ProjectedTool.description": "Description describes what this tool does.",
+			"ProjectedTool.endpoint":    "Endpoint is the remote MCP endpoint backing this tool.",
+			"ProjectedTool.inputSchema": "InputSchema is the JSON Schema for this tool's arguments.",
+			"ProjectedTool.name":        "Name is the qualified tool name (\"<pluginId>_<toolName>\") projected onto the\nhost's agent MCP surface.",
+			"ProjectedTool.pluginId":    "PluginID is the owning kind=\"mcp\" plugin identifier.",
+			"ProjectedTool.toolName":    "ToolName is the remote server's unqualified tool name.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/plugin POST /v1/admin/plugins/:name/disable", zip.Doc{
 		Description: "Stops the plugin. Its routes STAY REGISTERED and answer 503 — not 404.\n\nThat is zip's choice and this keeps it. Removing the routes would mutate the\nroute table, and re-adding them on enable would grow it without bound across\nrepeated cycles, which is the invariant that makes reloads flat in memory. It\nis also the better answer: 404 says \"no such API\" and a client may cache it\nand stop retrying, while 503 says \"this API exists and is down right now\",\nwhich is true and retryable. Which of the two 503s this is — deliberate stop\nor crash — is what the status's disabled flag reports.",
@@ -98,5 +168,73 @@ func init() {
 		},
 		Example:  json.RawMessage(`{"name":"billing","version":"v1.2.3"}`),
 		Response: json.RawMessage(`{"status":"ok","msg":"billing -> 9f2c…","data":[{"host":"cloud-0","ok":true,"version":"9f2c…"}]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin POST /v1/plugins", zip.Doc{
+		Description: "Registers or updates an org-scoped plugin under one of the five\ncanonical plugin kinds (native, oauth, key, channel, mcp). For kind=\"mcp\", it\nvalidates the remote endpoint, seals any supplied authSecret into KMS under the\norg's namespace, and optionally discovers remote MCP tools on demand.",
+		Fields: map[string]string{
+			"MCPToolMeta.description":      "Description explains what the remote MCP tool does.",
+			"MCPToolMeta.inputSchema":      "InputSchema is the JSON Schema object describing the tool's arguments.",
+			"MCPToolMeta.name":             "Name is the remote tool name reported by the MCP server's tools/list response.",
+			"MCPToolMeta.qualifiedName":    "QualifiedName is the collision-free name projected onto the host's agent MCP\nsurface: \"<pluginId>_<name>\".",
+			"PluginRecord.authHeader":      "AuthHeader is the HTTP header name that receives the KMS-resolved secret when\ndialing a remote kind=\"mcp\" endpoint (for example, \"Authorization\").",
+			"PluginRecord.authRef":         "AuthRef is the tenant-scoped KMS secret reference storing the plugin's\ncredential; raw secret material is never stored in SQLite or returned on wire.",
+			"PluginRecord.createdAt":       "CreatedAt is when the plugin was first registered, RFC 3339 in UTC.",
+			"PluginRecord.description":     "Description summarizes the capability or external service this plugin provides.",
+			"PluginRecord.enabled":         "Enabled controls whether this plugin is active and whether its MCP tools are\nprojected onto the host's agent MCP surface.",
+			"PluginRecord.endpoint":        "Endpoint is the remote JSON-RPC endpoint URL for kind=\"mcp\" plugins.",
+			"PluginRecord.hasSecret":       "HasSecret reports whether a KMS credential is configured for this plugin.",
+			"PluginRecord.id":              "ID is the stable plugin identifier within the org; for kind=\"mcp\" plugins it\nalso prefixes every projected tool name (\"<id>_<toolName>\").",
+			"PluginRecord.kind":            "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp.",
+			"PluginRecord.name":            "Name is the human-readable display name for this plugin.",
+			"PluginRecord.org":             "Org is the owning tenant org derived from the validated gateway principal.",
+			"PluginRecord.tools":           "Tools holds the discovered MCP tool metadata for kind=\"mcp\" plugins.",
+			"PluginRecord.updatedAt":       "UpdatedAt is when the plugin or its discovered tool metadata last changed, RFC 3339 in UTC.",
+			"RegisterPluginIn.authHeader":  "AuthHeader names the HTTP header injected with the KMS secret on outbound MCP\nrequests; defaults to \"Authorization\" when a credential is configured.",
+			"RegisterPluginIn.authRef":     "AuthRef optionally references an existing KMS secret under orgs/<org>/... to\navoid transmitting secret bytes during registration.",
+			"RegisterPluginIn.authSecret":  "AuthSecret optionally supplies a secret value to seal immediately into the\norg's KMS namespace; it is write-only and never returned.",
+			"RegisterPluginIn.description": "Description optionally describes what this plugin provides.",
+			"RegisterPluginIn.discover":    "Discover triggers an immediate, singleflight-coalesced MCP tools/list probe\nagainst endpoint during registration for kind=\"mcp\" plugins.",
+			"RegisterPluginIn.enabled":     "Enabled sets whether the plugin starts active; defaults to true when omitted.",
+			"RegisterPluginIn.endpoint":    "Endpoint is the remote MCP HTTP(S) endpoint URL (required when kind=\"mcp\").",
+			"RegisterPluginIn.id":          "ID optionally chooses a stable slug ([a-z0-9][a-z0-9_-]{0,63}); when omitted,\na unique plugin id is minted automatically.",
+			"RegisterPluginIn.kind":        "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp (required).",
+			"RegisterPluginIn.name":        "Name is the display name for this plugin (required).",
+			"RegisterPluginIn.tools":       "Tools optionally seeds tool discovery metadata when registering a kind=\"mcp\"\nplugin without performing an immediate live discovery call.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin POST /v1/plugins/:id/call", zip.Doc{
+		Description: "Invokes a tool on a registered remote kind=\"mcp\" plugin using\nits KMS-resolved credential and returns the remote JSON-RPC result.",
+		Fields: map[string]string{
+			"CallPluginToolIn.arguments": "Arguments is the JSON object passed to the remote MCP server's tools/call.",
+			"CallPluginToolIn.id":        "ID is the kind=\"mcp\" plugin identifier from the URL path.",
+			"CallPluginToolIn.tool":      "Tool is the remote MCP tool name (either unqualified or \"<id>_<toolName>\").",
+			"CallPluginToolOut.pluginId": "PluginID is the kind=\"mcp\" plugin that handled the tool call.",
+			"CallPluginToolOut.result":   "Result is the remote MCP server's JSON-RPC result payload.",
+			"CallPluginToolOut.tool":     "Tool is the remote tool name invoked.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/plugin POST /v1/plugins/:id/discover", zip.Doc{
+		Description: "Triggers an explicit on-demand, singleflight-coalesced MCP\ntools/list probe for a registered kind=\"mcp\" plugin and stores the discovered\ntool metadata.",
+		Fields: map[string]string{
+			"MCPToolMeta.description":   "Description explains what the remote MCP tool does.",
+			"MCPToolMeta.inputSchema":   "InputSchema is the JSON Schema object describing the tool's arguments.",
+			"MCPToolMeta.name":          "Name is the remote tool name reported by the MCP server's tools/list response.",
+			"MCPToolMeta.qualifiedName": "QualifiedName is the collision-free name projected onto the host's agent MCP\nsurface: \"<pluginId>_<name>\".",
+			"PluginRecord.authHeader":   "AuthHeader is the HTTP header name that receives the KMS-resolved secret when\ndialing a remote kind=\"mcp\" endpoint (for example, \"Authorization\").",
+			"PluginRecord.authRef":      "AuthRef is the tenant-scoped KMS secret reference storing the plugin's\ncredential; raw secret material is never stored in SQLite or returned on wire.",
+			"PluginRecord.createdAt":    "CreatedAt is when the plugin was first registered, RFC 3339 in UTC.",
+			"PluginRecord.description":  "Description summarizes the capability or external service this plugin provides.",
+			"PluginRecord.enabled":      "Enabled controls whether this plugin is active and whether its MCP tools are\nprojected onto the host's agent MCP surface.",
+			"PluginRecord.endpoint":     "Endpoint is the remote JSON-RPC endpoint URL for kind=\"mcp\" plugins.",
+			"PluginRecord.hasSecret":    "HasSecret reports whether a KMS credential is configured for this plugin.",
+			"PluginRecord.id":           "ID is the stable plugin identifier within the org; for kind=\"mcp\" plugins it\nalso prefixes every projected tool name (\"<id>_<toolName>\").",
+			"PluginRecord.kind":         "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp.",
+			"PluginRecord.name":         "Name is the human-readable display name for this plugin.",
+			"PluginRecord.org":          "Org is the owning tenant org derived from the validated gateway principal.",
+			"PluginRecord.tools":        "Tools holds the discovered MCP tool metadata for kind=\"mcp\" plugins.",
+			"PluginRecord.updatedAt":    "UpdatedAt is when the plugin or its discovered tool metadata last changed, RFC 3339 in UTC.",
+			"PluginRefIn.id":            "ID is the plugin identifier from the URL path.",
+			"PluginRefIn.refresh":       "Refresh optionally triggers an on-demand, singleflight-coalesced MCP tools/list\ndiscovery for a kind=\"mcp\" plugin before returning it.",
+		},
 	})
 }

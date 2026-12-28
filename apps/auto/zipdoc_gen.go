@@ -142,8 +142,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id", zip.Doc{
 		Description: "Returns one automation and its latest version. That is the flow record\nplus the step tree the builder edits; a flow of another org answers not-found.",
 		Fields: map[string]string{
-			"FlowAction.type":                  "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":                 "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":                  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type":                 "PLUGIN_TRIGGER | EMPTY",
 			"flowRef.id":                       "ID is the flow to act on, from the path.",
 			"populatedFlow.created":            "Created and Updated are unix milliseconds.",
 			"populatedFlow.externalId":         "ExternalID is the caller's own id for this flow, if it set one.",
@@ -160,8 +160,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id/compile", zip.Doc{
 		Description: "Compiles an existing flow into its canonical /v1/flows\n(hanzo.flow/v1) DAG graph and resolved provider step list.",
 		Fields: map[string]string{
-			"FlowAction.type":  "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type": "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type": "PLUGIN_TRIGGER | EMPTY",
 			"flowRef.id":       "ID is the flow to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
@@ -169,8 +169,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id/versions", zip.Doc{
 		Description: "Returns one flow's versions, newest first. The optional `limit`\nquery bounds the page.",
 		Fields: map[string]string{
-			"FlowAction.type":    "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":   "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":    "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type":   "PLUGIN_TRIGGER | EMPTY",
 			"versionPage.data":   "Data is the page of versions, newest first.",
 			"versionQuery.id":    "ID is the flow whose versions to list, from the path.",
 			"versionQuery.limit": "Limit bounds the page (default 200, maximum 1000).",
@@ -813,8 +813,8 @@ func init() {
 			"AutopilotTrigger.provider":  "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
 			"AutopilotTrigger.schedule":  "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
 			"AutopilotTrigger.tz":        "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"FlowAction.type":            "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":           "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":            "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type":           "PLUGIN_TRIGGER | EMPTY",
 			"Schedule.at":                "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
 			"Schedule.cron":              "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
 			"Schedule.day":               "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
@@ -842,8 +842,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows", zip.Doc{
 		Description: "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/auto/flows/{id}/enable does that.",
 		Fields: map[string]string{
-			"FlowAction.type":                  "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":                 "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":                  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type":                 "PLUGIN_TRIGGER | EMPTY",
 			"createFlowReq.displayName":        "DisplayName names the flow's initial draft version.",
 			"createFlowReq.externalId":         "ExternalID is the caller's own id for this flow. Optional.",
 			"createFlowReq.folderId":           "FolderID groups the flow in the builder's tree. Optional.",
@@ -858,7 +858,7 @@ func init() {
 			"populatedFlow.status":             "Status is ENABLED or DISABLED — whether the flow's trigger is armed.",
 			"populatedFlow.version":            "Version is the flow's latest version — its display name and step tree.",
 		},
-		Example: json.RawMessage(`{"displayName":"Nightly Sync","trigger":{"name":"trigger","type":"PIECE_TRIGGER","displayName":"Start","strategy":"MANUAL","settings":{"pieceName":"core","triggerName":"manual"}}}`),
+		Example: json.RawMessage(`{"displayName":"Nightly Sync","trigger":{"name":"trigger","type":"PLUGIN_TRIGGER","displayName":"Start","strategy":"MANUAL","settings":{"pluginName":"core","triggerName":"manual"}}}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/disable", zip.Doc{
 		Description: "Disarms a flow's trigger and marks it DISABLED. Its schedule and its\nevent subscriptions are dropped, so a disabled flow is never a live target; runs\nalready in flight are unaffected, and it can still be started on demand.",
@@ -891,8 +891,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/versions", zip.Doc{
 		Description: "Adds a new DRAFT version to a flow. The version is created invalid\nunless it carries a trigger, and it does not become the running version until it\nis published (PATCH the flow's publishedVersionId) or becomes the latest.",
 		Fields: map[string]string{
-			"FlowAction.type":             "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":            "PIECE_TRIGGER | EMPTY",
+			"FlowAction.type":             "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
+			"FlowTrigger.type":            "PLUGIN_TRIGGER | EMPTY",
 			"createVersionIn.displayName": "DisplayName names the new version.",
 			"createVersionIn.id":          "ID is the flow to add a version to, from the path.",
 			"createVersionIn.trigger":     "Trigger is the root of the version's step tree. Optional: a version with no\ntrigger is created invalid, and cannot run until one is set.",

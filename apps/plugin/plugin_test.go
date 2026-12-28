@@ -28,6 +28,11 @@ func TestRoutes_LandInTheTypedRegistry(t *testing.T) {
 		"/v1/admin/plugins/{name}/reload":  {"post", "adminReloadPlugin"},
 		"/v1/admin/plugins/{name}/enable":  {"post", "adminEnablePlugin"},
 		"/v1/admin/plugins/{name}/disable": {"post", "adminDisablePlugin"},
+		"/v1/plugins":                      {"get", "listPlugins"},
+		"/v1/plugins/tools":                {"get", "listPluginMCPTools"},
+		"/v1/plugins/{id}":                 {"get", "getPlugin"},
+		"/v1/plugins/{id}/discover":        {"post", "discoverPlugin"},
+		"/v1/plugins/{id}/call":            {"post", "callPluginMCPTool"},
 	}
 	for path, w := range want {
 		item, ok := paths[path]

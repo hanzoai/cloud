@@ -53,7 +53,8 @@ type endpointReq struct {
 // syncReq declares a sync between two endpoints.
 type syncReq struct {
 	// Kind is what is being synced: "git" (default), "collab" (issues, PRs/MRs,
-	// thread comments, and CI commit statuses), or "ci" (CI commit statuses only).
+	// thread comments, and CI commit statuses), "ci" (CI commit statuses only),
+	// or SaaS kinds "drive", "mail", "crm", "cms".
 	Kind string `json:"kind"`
 	// Source is the upstream end. Required.
 	Source endpointReq `json:"source"`
@@ -112,6 +113,38 @@ type syncQueued struct {
 	Queued bool `json:"queued"`
 	// ID is the sync the reconcile was queued for.
 	ID string `json:"id"`
+}
+
+// syncWebhookIn ingests one event-driven webhook notification for any sync kind
+// (git, collab, ci, drive, mail, crm, cms) under the 3-layer idempotent contract.
+type syncWebhookIn struct {
+	// Kind is the sync kind: git, collab, ci, drive, mail, crm, or cms.
+	Kind string `json:"kind"`
+	// Provider is the upstream platform emitting the webhook (e.g. google-drive, gmail, hubspot, notion).
+	Provider string `json:"provider"`
+	// Locator identifies the upstream resource (folder, mailbox, pipeline, space, or repo URL).
+	Locator string `json:"locator,omitempty"`
+	// Ref is the partition stream or full git ref (defaults to kind for SaaS webhooks).
+	Ref string `json:"ref,omitempty"`
+	// After is the monotonic cursor position or change token carried by the event.
+	After string `json:"after,omitempty"`
+	// Actor is the upstream actor who produced the change (checked against Sync.Actor loop guard).
+	Actor string `json:"actor,omitempty"`
+	// SourceEventID is the upstream delivery identifier used for durable Layer-2 deduplication.
+	SourceEventID string `json:"sourceEventId,omitempty"`
+	// IdempotencyKey is an explicit idempotency token deduplicated alongside SourceEventID.
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	// Payload carries optional normalized SaaS event data (item fields or records array).
+	Payload map[string]any `json:"payload,omitempty"`
+}
+
+// syncWebhookOut reports the idempotent outcome of ingesting one webhook event.
+type syncWebhookOut struct {
+	// Ran is how many matching syncs reconciled a new change.
+	Ran int `json:"ran"`
+	// Skipped is how many matching syncs were skipped by cursor, source_event_id,
+	// idempotency_key, loop guard, or direction=off.
+	Skipped int `json:"skipped"`
 }
 
 // orgOf is the validated org for a typed op — the one the gateway asserted and
@@ -247,8 +280,8 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 	if kind == "" {
 		kind = "git"
 	}
-	if kind != "git" && kind != kindCollab && kind != kindCI {
-		return nil, zip.ErrBadRequest("unsupported kind (must be git|collab|ci)")
+	if kind != "git" && !isCollabKind(kind) && !isSaaSKind(kind) {
+		return nil, zip.ErrBadRequest("unsupported kind (must be git|collab|ci|drive|mail|crm|cms)")
 	}
 	direction := strings.ToLower(strings.TrimSpace(body.Direction))
 	if direction == "" {
@@ -265,7 +298,8 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 		return nil, zip.ErrBadRequest("trigger must be webhook|manual")
 	}
 	var src, tgt Endpoint
-	if isCollabKind(kind) {
+	switch {
+	case isCollabKind(kind):
 		src, err = validateCollabEndpoint(body.Source, "source")
 		if err != nil {
 			return nil, err
@@ -274,7 +308,16 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 		if err != nil {
 			return nil, err
 		}
-	} else {
+	case isSaaSKind(kind):
+		src, err = validateSaaSEndpoint(kind, body.Source, "source")
+		if err != nil {
+			return nil, err
+		}
+		tgt, err = deriveSaaSTarget(kind, body.Target, src)
+		if err != nil {
+			return nil, err
+		}
+	default:
 		src, err = validateGitSource(body.Source)
 		if err != nil {
 			return nil, err
@@ -532,6 +575,44 @@ func (o syncOps) run(ctx context.Context, in *syncRef) (*syncQueued, error) {
 	}
 	spawnReconcile(store, sy)
 	return &syncQueued{Queued: true, ID: sy.ID}, nil
+}
+
+// Webhook ingests one event-driven webhook notification for any sync kind (git,
+// collab, ci, drive, mail, crm, cms) scoped to the validated org. Duplicate
+// deliveries sharing a cursor position, sourceEventId, idempotencyKey, or item
+// content hash are deduplicated durably with zero duplicate writes.
+func (o syncOps) webhook(ctx context.Context, in *syncWebhookIn) (*syncWebhookOut, error) {
+	org, err := orgOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if in == nil {
+		return nil, zip.ErrBadRequest("webhook body is required")
+	}
+	kind := strings.ToLower(strings.TrimSpace(in.Kind))
+	if kind == "" || (kind != "git" && !isCollabKind(kind) && !isSaaSKind(kind)) {
+		return nil, zip.ErrBadRequest("unsupported kind (must be git|collab|ci|drive|mail|crm|cms)")
+	}
+	prov := strings.ToLower(strings.TrimSpace(in.Provider))
+	if prov == "" {
+		return nil, zip.ErrBadRequest("provider is required")
+	}
+	res, err := reconcileEvent(ctx, cloud.SyncEvent{
+		Kind:           kind,
+		Provider:       prov,
+		Org:            org,
+		Locator:        strings.TrimSpace(in.Locator),
+		Ref:            strings.TrimSpace(in.Ref),
+		After:          strings.TrimSpace(in.After),
+		Actor:          strings.TrimSpace(in.Actor),
+		SourceEventID:  strings.TrimSpace(in.SourceEventID),
+		IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
+		Payload:        in.Payload,
+	})
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "sync webhook: %v", err)
+	}
+	return &syncWebhookOut{Ran: res.Ran, Skipped: res.Skipped}, nil
 }
 
 // ── validation + helpers ─────────────────────────────────────────────────────

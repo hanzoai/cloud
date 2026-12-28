@@ -191,7 +191,7 @@ func init() {
 			"nativeView.url":         "URL is the repository's page on the forge.",
 			"syncReq.actor":          "Actor is the identity the sync writes as, used as the loop guard so its own\nwrites do not re-trigger it. Defaults to the deployment's GIT_SYNC_ACTOR.",
 			"syncReq.direction":      "Direction is both (the default), pull, push or off.",
-			"syncReq.kind":           "Kind is what is being synced: \"git\" (default), \"collab\" (issues, PRs/MRs,\nthread comments, and CI commit statuses), or \"ci\" (CI commit statuses only).",
+			"syncReq.kind":           "Kind is what is being synced: \"git\" (default), \"collab\" (issues, PRs/MRs,\nthread comments, and CI commit statuses), \"ci\" (CI commit statuses only),\nor SaaS kinds \"drive\", \"mail\", \"crm\", \"cms\".",
 			"syncReq.run":            "Run reconciles once immediately after the upsert, in the background.",
 			"syncReq.source":         "Source is the upstream end. Required.",
 			"syncReq.target":         "Target is the downstream end. Optional for git: a native repository named\nafter the source is derived when it is omitted.",
@@ -219,5 +219,21 @@ func init() {
 			"syncRef.id":        "ID is the sync to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"sync_1"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/sync POST /v1/sync/webhook", zip.Doc{
+		Description: "Ingests one event-driven webhook notification for any sync kind (git,\ncollab, ci, drive, mail, crm, cms) scoped to the validated org. Duplicate\ndeliveries sharing a cursor position, sourceEventId, idempotencyKey, or item\ncontent hash are deduplicated durably with zero duplicate writes.",
+		Fields: map[string]string{
+			"syncWebhookIn.actor":          "Actor is the upstream actor who produced the change (checked against Sync.Actor loop guard).",
+			"syncWebhookIn.after":          "After is the monotonic cursor position or change token carried by the event.",
+			"syncWebhookIn.idempotencyKey": "IdempotencyKey is an explicit idempotency token deduplicated alongside SourceEventID.",
+			"syncWebhookIn.kind":           "Kind is the sync kind: git, collab, ci, drive, mail, crm, or cms.",
+			"syncWebhookIn.locator":        "Locator identifies the upstream resource (folder, mailbox, pipeline, space, or repo URL).",
+			"syncWebhookIn.payload":        "Payload carries optional normalized SaaS event data (item fields or records array).",
+			"syncWebhookIn.provider":       "Provider is the upstream platform emitting the webhook (e.g. google-drive, gmail, hubspot, notion).",
+			"syncWebhookIn.ref":            "Ref is the partition stream or full git ref (defaults to kind for SaaS webhooks).",
+			"syncWebhookIn.sourceEventId":  "SourceEventID is the upstream delivery identifier used for durable Layer-2 deduplication.",
+			"syncWebhookOut.ran":           "Ran is how many matching syncs reconciled a new change.",
+			"syncWebhookOut.skipped":       "Skipped is how many matching syncs were skipped by cursor, source_event_id,\nidempotency_key, loop guard, or direction=off.",
+		},
 	})
 }

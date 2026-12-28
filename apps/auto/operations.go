@@ -113,7 +113,7 @@ func applyVersionOperation(v *FlowVersion, op FlowOperation) (*FlowVersion, erro
 // execute, so ADD/UPDATE never plants a step that would silently never run.
 func requireLinear(actionType string) error {
 	switch actionType {
-	case ActionTypeProvider, ActionTypeCode, "":
+	case ActionTypePlugin, ActionTypeProvider, ActionTypeCode, "":
 		return nil
 	default: // ROUTER / LOOP_ON_ITEMS / BRANCH
 		return errUnsupportedOp

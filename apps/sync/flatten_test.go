@@ -63,6 +63,7 @@ func TestSyncRejectsSurviveCommerceFlatten(t *testing.T) {
 		for _, tc := range []struct{ method, path string }{
 			{http.MethodPost, "/v1/sync"},
 			{http.MethodGet, "/v1/sync"},
+			{http.MethodPost, "/v1/sync/webhook"},
 			{http.MethodGet, "/v1/sync/sync_x"},
 			{http.MethodPatch, "/v1/sync/sync_x"},
 			{http.MethodDelete, "/v1/sync/sync_x"},

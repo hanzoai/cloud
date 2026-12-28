@@ -81,6 +81,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	registerProvider(gitProvider{})
 	registerProvider(collabProvider{})
 	registerProvider(ciProvider{})
+	registerProvider(newDriveSyncPlugin())
+	registerProvider(newMailSyncPlugin())
+	registerProvider(newCRMSyncPlugin())
+	registerProvider(newCMSSyncPlugin())
 	cloud.RegisterSync(reconcileEvent)
 	// The git object clients, answered against the FORGE (importer.go). This app
 	// owns them now because it owns the one thing the forge cannot hold — the
@@ -107,7 +111,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		<-done
 	}
 
-	b.Log.Info("sync mounted", "brand", cloud.Brand(), "providers", "git,collab,ci")
+	b.Log.Info("sync mounted", "brand", cloud.Brand(), "providers", "git,collab,ci,drive,mail,crm,cms")
 	return nil
 }
 
@@ -175,6 +179,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) error {
 	o := syncOps{s: s}
 	g.Post("", o.create)
 	g.Get("", o.list)
+	// Event-driven webhook ingest for all sync kinds (git, collab, ci, drive, mail, crm, cms).
+	g.Post("/webhook", o.webhook)
 	g.Get("/:id", o.get)
 	g.Patch("/:id", o.patch)
 	g.Delete("/:id", o.delete)

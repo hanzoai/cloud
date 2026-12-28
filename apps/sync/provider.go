@@ -1,32 +1,35 @@
 package sync
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
-// provider.go defines the engine↔provider contract. The engine (engine.go) is
-// generic: it resolves Syncs, guards loops, dedupes by cursor, and propagates
-// chains — it knows NOTHING about git, storage, or db. A PROVIDER per kind supplies
-// the semantics through ONE method: Reconcile drives the two endpoints toward
-// agreement for an event. Reconcile is idempotent by construction (already in
-// agreement ⇒ no change), so there is no plan/apply split — you converge, and
-// report whether the target moved. Git is the first provider (git_provider.go);
-// adding "storage"/"db" later is a new Provider at its own kind, nothing in the
-// engine changes.
+// provider.go defines the engine↔SyncPlugin contract. The engine (engine.go) is
+// generic: it resolves Syncs, guards loops, dedupes by cursor + source_event_id +
+// idempotency_key, and propagates chains — it knows NOTHING about git, drive,
+// mail, crm, or cms semantics. A Provider / SyncPlugin per kind supplies the
+// semantics through Reconcile, which is idempotent by construction.
 
-// Event is the provider-agnostic trigger the engine hands a provider. Branch/After
-// are the generic cursor position (git: branch + tip SHA); other kinds map them to
-// their own partition + version token.
+// Event is the provider-agnostic trigger the engine hands a provider. Ref/After
+// are the generic cursor position (git: branch + tip SHA; SaaS: partition + change
+// token / historyId / revision). SourceEventID and IdempotencyKey drive durable
+// 3-layer webhook deduplication.
 type Event struct {
-	Provider string // endpoint the event came from: "github" | "gitlab" | "hanzo-git"
-	Org      string
-	Locator  string // source repo locator (clone URL or "<org>/<repo>")
-	Repo     string // short repo name (git)
-	Ref      string // FULL ref: refs/heads/<branch> or refs/tags/<tag>
-	Before   string
-	After    string // cursor position value (git: the tip SHA)
-	Actor    string // who made the upstream change (loop guard compares to Sync.Actor)
-	Token    string // OPTIONAL pre-minted credential (never logged)
-	Manual   bool   // manual /run or initial reconcile (no specific position)
-	Hop      int
+	Provider       string // endpoint the event came from: "github" | "gitlab" | "hanzo-git" | "google-drive" | "gmail" | "hubspot" | "notion" | ...
+	Org            string
+	Locator        string // source resource locator (clone URL, folder/mailbox/pipeline/space locator, or "<org>/<repo>")
+	Repo           string // short repo name (git)
+	Ref            string // partition / FULL ref: refs/heads/<branch>, refs/tags/<tag>, or SaaS partition stream
+	Before         string
+	After          string // cursor position value (git: tip SHA; SaaS: change token / historyId / revision)
+	Actor          string // who made the upstream change (loop guard compares to Sync.Actor)
+	Token          string // OPTIONAL pre-minted credential (never logged)
+	Manual         bool   // manual /run or on-demand ?refresh=true reconcile
+	Hop            int
+	SourceEventID  string         // upstream webhook/event delivery id for durable dedupe
+	IdempotencyKey string         // explicit or derived idempotency key
+	Payload        map[string]any // optional event-driven SaaS webhook payload
 }
 
 // Provider reconciles one Sync's endpoints toward agreement for a kind. ONE method
@@ -39,13 +42,41 @@ type Provider interface {
 	Reconcile(ctx context.Context, sy Sync, ev Event) (changed bool, err error)
 }
 
-// providers is the kind→Provider registry, written once at Mount (before serving),
-// read on the hot path — a plain map, like the git plane's registries.
-var providers = map[string]Provider{}
+// SyncPlugin is the canonical HIP-1505 event-driven adapter contract for SaaS
+// and native sync kinds (drive, mail, crm, cms). It embeds Provider and declares
+// its admitted providers and canonical native Hanzo target derivation.
+type SyncPlugin interface {
+	Provider
+	Providers() []string
+	DefaultTarget(src Endpoint) Endpoint
+}
 
-// registerProvider installs a provider for its kind. One provider per kind.
-func registerProvider(p Provider) { providers[p.Kind()] = p }
+// providers is the kind→Provider registry, guarded by providersMu so parallel
+// tests and Mount remain race-free under -race.
+var (
+	providersMu sync.RWMutex
+	providers   = map[string]Provider{}
+)
+
+// registerProvider installs a provider (or SyncPlugin) for its kind.
+func registerProvider(p Provider) {
+	providersMu.Lock()
+	providers[p.Kind()] = p
+	providersMu.Unlock()
+}
 
 // providerFor returns the provider for kind, or nil when none is registered (the
 // engine then skips the sync fail-closed rather than guess).
-func providerFor(kind string) Provider { return providers[kind] }
+func providerFor(kind string) Provider {
+	providersMu.RLock()
+	p := providers[kind]
+	providersMu.RUnlock()
+	return p
+}
+
+// syncPluginFor returns the registered SyncPlugin for kind, or nil when kind is
+// not a registered SyncPlugin.
+func syncPluginFor(kind string) SyncPlugin {
+	p, _ := providerFor(kind).(SyncPlugin)
+	return p
+}

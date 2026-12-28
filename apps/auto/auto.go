@@ -484,7 +484,7 @@ type createFlowReq struct {
 // new flow is DISABLED — creating it does not arm its trigger; POST
 // /v1/auto/flows/{id}/enable does that.
 //
-// Example: {"displayName": "Nightly Sync", "trigger": {"name": "trigger", "type": "PIECE_TRIGGER", "displayName": "Start", "strategy": "MANUAL", "settings": {"pieceName": "core", "triggerName": "manual"}}}
+// Example: {"displayName": "Nightly Sync", "trigger": {"name": "trigger", "type": "PLUGIN_TRIGGER", "displayName": "Start", "strategy": "MANUAL", "settings": {"pluginName": "core", "triggerName": "manual"}}}
 func (o ops) createFlow(ctx context.Context, in *createFlowReq) (*populatedFlow, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
