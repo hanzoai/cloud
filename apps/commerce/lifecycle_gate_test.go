@@ -20,10 +20,8 @@ package commerce
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
+	"crypto/mldsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -56,6 +54,7 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/commerce/billing/depositwatch"
 	"hanzo.ai/iam/pkg/model"
+	iamschema "hanzo.ai/iam/pkg/schema"
 	iamstore "hanzo.ai/iam/pkg/store"
 	iamserver "hanzo.ai/iam/server"
 	"hanzo.ai/orm"
@@ -74,9 +73,17 @@ func mountLifecycleIAM(t *testing.T) *zip.App {
 	}
 	ctx := context.Background()
 
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubPEM := pem.EncodeToMemory(&pem.Block{Type: "MLDSA65 PUBLIC KEY", Bytes: key.PublicKey().Bytes()})
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "MLDSA65 PRIVATE KEY", Bytes: key.Bytes()})
+
 	cert := orm.New[model.Cert](db)
 	cert.Owner, cert.Name = "admin", "cert-gate"
-	cert.Type, cert.CryptoAlgorithm, cert.BitSize = "x509", "RS256", 2048
+	cert.Type, cert.CryptoAlgorithm = "mldsa", iamschema.AlgMLDSA65
+	cert.Certificate = string(pubPEM)
 	cert.SetId("admin/cert-gate")
 	if err := cert.CreateCtx(ctx); err != nil {
 		t.Fatal(err)
@@ -107,11 +114,6 @@ func mountLifecycleIAM(t *testing.T) *zip.App {
 	_ = db.Close()
 
 	keyDir := t.TempDir()
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)})
 	if err := os.WriteFile(filepath.Join(keyDir, "cert-gate"), pemBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +124,7 @@ func mountLifecycleIAM(t *testing.T) *zip.App {
 	t.Setenv("initDataFile", filepath.Join(dir, "absent.json"))
 	t.Setenv("CLOUD_DATA_DIR", dir)
 
-	app := zip.New(zip.Config{Logger: luxlog.New("iam-gate"), DisableStartupMessage: true})
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.New("iam-gate"), DisableStartupMessage: true})
 	if err := iam.Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("iam.Use: %v", err)
 	}
