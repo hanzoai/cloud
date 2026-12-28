@@ -350,21 +350,16 @@ var meteredApps = []string{
 	// back and it is the app's now, so the entry gates exactly the tree it prices.
 	"agent",        // the per-run fee, and RUNTIME by the hour — an open session or a resident bot (apps/agents/meter.go).
 	"ai",           // LLM token costs (ai self-meters).
-	"ask",          // the answer engine's per-question fee.
 	"auto",         // per-run automation fee.
 	"cloudflare",   // Workers AI + provisioning.
 	"code",         // /ask synthesizes and /search embeds, both through the metered AI client.
 	"company",      // the $999 formation, gated and debited in providers.go; the genesis anchor rides inside it.
-	"compliance",   // one identity inquiry opened at the vendor, on the deployment's key.
 	"content",      // studio renders (GPU).
 	"crawl",        // the browser render a thin page escalates to; the static fetch is free.
 	"dataset",      // the scan that materialises a set, priced per source row read.
-	"domain",       // registrations, renewals and transfers, at the registrar's price.
 	"exec",         // one program run in a sandbox.
-	"flow",         // flow executions.
 	"function",     // serverless invoke.
 	"knowledge",    // a connector piece executed on the engine's pods; native-Go pulls are free.
-	"lsp",          // code intelligence: a cold checkout+index is billed, a warm query is not.
 	"meet",         // one seat on the media server; the lobby beside it is a free read.
 	"ml",           // predict + train (compute).
 	"platform",     // builds and runs (compute).
@@ -374,11 +369,8 @@ var meteredApps = []string{
 	"s3",           // object-storage data plane.
 	"sandbox",      // the lease, gated and debited around the pod (priced at zero), and the time it is HELD, at the agent-hour rate (apps/sandbox/meter.go).
 	"security",     // scan fee.
-	"share",        // one tunnel account provisioned on the fabric; reading it back is free.
 	"space",        // the drive and file plane over the same object store; one operation, one fee.
-	"seo",          // measurement resold at the vendor's own per-call price.
 	"studio",       // a run's estimate reserved up front, each finished step debited (apps/studio/money.go).
-	"tel",          // numbers, messages and calls, at the carrier's price.
 	"tool",         // per-tool dispatch.
 	"task",         // per-project/issue fee.
 	"tax",          // preparing and furnishing a 1099 (apps/tax charge), metered at zero until billing's catalog prices them.

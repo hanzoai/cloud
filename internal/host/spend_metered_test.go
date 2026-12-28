@@ -77,7 +77,9 @@ func TestMeteredSurfacesRequireStanding(t *testing.T) {
 		live[name] = true
 	}
 	for _, name := range meteredApps {
-		if !live[name] {
+		// A name with no row here belongs to a distribution that layers it on, and owns
+		// no path of this fleet.
+		if _, here := manifest.Named(name); here && !live[name] {
 			t.Errorf("meteredApps lists %q, but plugin/%s does not declare Price: cloud.Metered.\n"+
 				"Requiring standing for a surface nobody charges 402s a customer for free work.",
 				name, name)
@@ -187,15 +189,13 @@ func TestBillingFollowsTheOwnerNotTheTree(t *testing.T) {
 		}
 	}
 
-	// lsp is metered at its own root now (/v1/lsp, out from under free code's
-	// /v1/code — HIP-0139 §3). The live direction is the mirror: the metered
-	// owner is billed at its own address, and free code beside it is not.
+	// code answers /v1/lsp as well as /v1/code, and is billed at both.
 	for _, p := range []string{"/v1/lsp", "/v1/lsp/definition"} {
-		if got := manifest.OwnerOf(p); got != "lsp" {
-			t.Fatalf("OwnerOf(%s) = %q, want lsp — this test's subject moved", p, got)
+		if got := manifest.OwnerOf(p); got != "code" {
+			t.Fatalf("OwnerOf(%s) = %q, want code — this test's subject moved", p, got)
 		}
 		if !Billable("POST", p) {
-			t.Errorf("Billable(POST %s) = false; lsp owns this path and declares cloud.Metered", p)
+			t.Errorf("Billable(POST %s) = false; code owns this path and declares cloud.Metered", p)
 		}
 	}
 	// The other half of "billing follows the owner": /v1/code/symbols reads like an

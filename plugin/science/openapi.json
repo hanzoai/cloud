@@ -6828,10 +6828,6 @@
             "description": "ChallengeID uniquely identifies this single-use benchmark challenge.",
             "type": "string"
           },
-          "challenge_mac": {
-            "description": "ChallengeMAC is the server HMAC authenticating the challenge tuple.",
-            "type": "string"
-          },
           "expires_at": {
             "description": "ExpiresAt is when the challenge expires (unix seconds, 60s TTL).",
             "format": "int64",

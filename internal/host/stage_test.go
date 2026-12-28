@@ -10,8 +10,8 @@ package host_test
 // permission, every beta product is reachable by everybody. Neither shows up in a
 // unit test of the predicate.
 //
-// The rows are the fleet's own — `ads` is beta and `iam` is ga in
-// manifest/apps.go — so these also fail if the seeding is undone.
+// iam is the fleet's own ga row. Every row of this tree is ga, so the staged one is
+// layered on the way a distribution layers its own (manifest.Register).
 
 import (
 	"context"
@@ -58,6 +58,27 @@ func serveFlags(t *testing.T, held map[string][]string) {
 	waitFor(t, "flag")
 }
 
+// admission layers one staged row onto the fleet for the length of a test.
+func admission(t *testing.T) {
+	t.Helper()
+	layer(t, manifest.App{Name: "admission", Prefixes: []string{"/v1/admission"}, Stage: manifest.Alpha})
+}
+
+// layer registers rows for the length of a test.
+func layer(t *testing.T, rows ...manifest.App) {
+	t.Helper()
+	fleet := slices.Clone(manifest.Apps)
+	manifest.Register(rows...)
+	t.Cleanup(func() {
+		manifest.Apps = fleet
+		for _, r := range rows {
+			delete(manifest.SQLStores, "tasks-"+r.Name)
+			delete(manifest.SQLSystemGrants, r.Name)
+		}
+		manifest.Register()
+	})
+}
+
 // staged is one capability's surface behind its own refusal, plus an address
 // outside every staged prefix. 200 means the request reached the app.
 func staged(names ...string) *zip.App {
@@ -67,7 +88,7 @@ func staged(names ...string) *zip.App {
 	}
 	served := func(c *zip.Ctx) error { return c.JSON(200, map[string]string{"served": c.Path()}) }
 	app.Raw(http.MethodGet, "/v1/admission/runs", served) // admission is a staged (alpha) capability
-	app.Raw(http.MethodGet, "/v1/iam/keys", served)    // ga, serves without a flag
+	app.Raw(http.MethodGet, "/v1/iam/keys", served)       // ga, serves without a flag
 	app.Raw(http.MethodGet, "/v1/health", served)
 	app.Raw(http.MethodPost, "/v1/admission/runs", served)
 	app.Raw(http.MethodGet, "/v1/admission/totals", served)
@@ -100,6 +121,7 @@ func fetch(t *testing.T, app *zip.App, path string, hdr map[string]string) (int,
 // An org that has not been let in cannot tell the capability apart from a path
 // nobody registered — which is the whole point of answering 404 rather than 403.
 func TestBetaWithoutTheFlagIsNotThere(t *testing.T) {
+	admission(t)
 	serveFlags(t, map[string][]string{"acme": {"crm"}}) // acme holds a DIFFERENT flag
 	app := staged("admission")
 
@@ -121,6 +143,7 @@ func TestBetaWithoutTheFlagIsNotThere(t *testing.T) {
 // The org that holds the flag reaches the app. Without this the refusal is just
 // a way to turn a product off.
 func TestTheFlagLetsTheOrgIn(t *testing.T) {
+	admission(t)
 	serveFlags(t, map[string][]string{"acme": {"admission"}})
 	app := staged("admission")
 
@@ -139,6 +162,7 @@ func TestTheFlagLetsTheOrgIn(t *testing.T) {
 // opens every unfinished product to every customer at once, which is the one
 // failure this refusal exists to prevent.
 func TestFlagsUnreachableRefuses(t *testing.T) {
+	admission(t)
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t)) // nothing is listening in it
 	app := staged("admission")
 
@@ -150,6 +174,7 @@ func TestFlagsUnreachableRefuses(t *testing.T) {
 // No validated principal is 404, not 401: a stranger is owed no confirmation
 // that the address is real.
 func TestNoPrincipalIsNotThereEither(t *testing.T) {
+	admission(t)
 	serveFlags(t, map[string][]string{"acme": {"admission"}})
 	app := staged("admission")
 
@@ -163,6 +188,7 @@ func TestNoPrincipalIsNotThereEither(t *testing.T) {
 // A ga capability installs NOTHING. Not a middleware that always admits — a nil
 // component, so a ga request costs no predicate, no plane call and no socket.
 func TestGAInstallsNoRefusal(t *testing.T) {
+	admission(t)
 	if h := cloud.Stage("iam"); h != nil {
 		t.Error("a ga row produced a handler — every request to the ga fleet would ask flags about it")
 	}
@@ -188,6 +214,7 @@ func TestGAInstallsNoRefusal(t *testing.T) {
 // on every request the process serves, so a beta capability that answered for its
 // neighbours would take the fleet down one prefix at a time.
 func TestTheRefusalStaysOnItsOwnPrefixes(t *testing.T) {
+	admission(t)
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t)) // flags is unreachable: a refusal would be loud
 	app := staged("admission")
 
@@ -205,6 +232,7 @@ func TestTheRefusalStaysOnItsOwnPrefixes(t *testing.T) {
 // (worlds and admission both nest under nothing), so the rule is
 // asserted where it lives rather than through a fixture that cannot exist.
 func TestTheRefusalYieldsToTheDeeperOwner(t *testing.T) {
+	admission(t)
 	// admission owns /v1/admission and nothing shallower; admin owns /v1/admin,
 	// which no other capability may answer for. A byte-prefix compare would let
 	// a staged /v1/w* capability refuse /v1/admission AND /v1/world; OwnerOf does not.
@@ -221,6 +249,7 @@ func TestTheRefusalYieldsToTheDeeperOwner(t *testing.T) {
 // else stays as it was: a caller with an org is asked about its own, only a GET of
 // the open address is open, and ?org= opens nothing else under the prefix.
 func TestAnOpenReadAsksAboutTheOrgItNames(t *testing.T) {
+	admission(t)
 	stageOpen(t, "admission", "/v1/admission/runs")
 	serveFlags(t, map[string][]string{"acme": {"admission"}})
 	app := staged("admission")
@@ -262,6 +291,7 @@ func TestAnOpenReadAsksAboutTheOrgItNames(t *testing.T) {
 // does, and a refusal that compared the raw spelling let any org into a staged
 // capability by capitalizing one letter.
 func TestTheRefusalReadsThePathAsTheRouterDoes(t *testing.T) {
+	admission(t)
 	stageOpen(t, "admission", "/v1/admission/runs")
 	serveFlags(t, map[string][]string{"acme": {"admission"}})
 	app := staged("admission")
@@ -284,6 +314,7 @@ func TestTheRefusalReadsThePathAsTheRouterDoes(t *testing.T) {
 // answer carries CORS for that origin: the runs, and the 404 a browser has to be
 // able to read too. The edge sits in front of the refusal as it does in App.
 func TestAnOpenReadAnswersTheSiteWithCORS(t *testing.T) {
+	admission(t)
 	stageOpen(t, "admission", "/v1/admission/runs")
 	serveFlags(t, map[string][]string{"acme": {"admission"}})
 	pol, _ := edge.New("", "admin", edge.Policy{CORSOrigins: []string{"hanzo.ai"}}) // no dataDir: the static policy alone
@@ -372,6 +403,7 @@ func serveSwitch(t *testing.T, beta map[string]bool, held map[string][]string) {
 // entered, never a beta), not a forged org header, and not anyone while the
 // switch cannot be asked.
 func TestABetaCapabilityAnswersTheBetaSwitch(t *testing.T) {
+	admission(t)
 	restage(t, "admission", manifest.Beta)
 	serveSwitch(t, map[string]bool{"acme": true}, map[string][]string{"initech": {"admission"}})
 	app := staged("admission")

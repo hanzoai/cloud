@@ -107,22 +107,12 @@ func TestNoAppReadsAnotherAppsGlobal(t *testing.T) {
 // They are listed rather than fixed in one commit because each cure is a different
 // op with a different wire, and a wrong wire is worse than a named bug.
 var crossAppGlobals = map[string]string{
-	"agents.Ready":                "called by link — asks whether the agent plane is up; false where it is not mounted, so a live plane reads as absent.",
-	"agents.StopSessions":         "called by link — stops an org's runs; stops nothing and reports success.",
 	"author.AccrueForOrg":         "called by affiliate — accrues an author's royalty; accrues nothing — a payout silently not made.",
 	"content.Generate":            "called by auto — generates a document; refused.",
 	"content.Publish":             "called by auto — publishes one; refused.",
 	"content.Transition":          "called by auto — moves one through its workflow; refused.",
 	"destination.Connect":         "called by auto — connects a destination; refused.",
-	"flags.Assign":                "called by experiment — assigns an experiment variant; falls back to the definition's own rollout, so an operator's setting is unobservable.",
-	"flags.GetDef":                "called by experiment — reads a flag definition; yields none.",
-	"flags.PutDef":                "called by experiment — writes one; refused.",
-	"index.Ready":                 "called by catalog — whether that index is up; false, so the leg reads as unprovisioned.",
 	"provider.TokenFor":           "called by content, destination, projects — fetches a customer's connector credential; refused with 'integrations: not mounted' — every feature spending a customer's OAuth token from another app.",
-	"link.RoutedBreakdown":        "called by billing — routed usage for a bill; empty, so the bill omits it.",
-	"plan.Entitlements":           "called by usage, world — what a plan includes; 'plans not mounted', so both callers fall back.",
-	"projects.LiveSites":          "called by catalog — the deployed sites the catalog indexes; empty, so no site reaches it.",
-	"projects.Ready":              "called by catalog — whether that plane is up; false.",
 	"search.ForOrg":               "called by team — the fused query; degrades to whichever legs happen to be reachable rather than refusing.",
 	"settings.Privacy":            "called by ai — the org's zero-data-retention switch and data residency the model gate reads; answers false and \"\" where settings is not mounted in the same process. The same defect ZDREnabled was excused for: the call moved, the read did not (#801).",
 	"wallet.Live":                 "called by x402 — checks the wallet plane; false.",
