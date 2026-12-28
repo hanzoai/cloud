@@ -341,10 +341,11 @@ context of its own (`cleanupTimeout`).
   `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
 - **Stranded runners.** Each queue pass deletes a runner whose pod has waited unbound on its pinned
   node for 5 minutes — the node gone, not Ready, under pressure, cordoned, tainted, or without room —
-  or unbound and pinned to no node (a runner made without admission), or whose Job has had no pod, or whose pod waits in `CreateContainerConfigError` (its Secret gone),
-  for 5 minutes — counted from the later of the Job, the pod and the kubelet taking the pod
-  (`status.startTime`), since the error starts no sooner — so its job is placed again rather than holding the quota until the 3-hour
-  deadline. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
+  or unbound and pinned to no node (a runner made without admission), or whose Job has had no pod, or whose container configuration or image pull
+  failed. Explicit startup failures get 5 minutes from the latest of Job creation, pod creation and
+  kubelet start. A pending cold start in `ContainerCreating` or `PodInitializing` gets 15 minutes.
+  Recheck the same pod UID and waiting reason before cleanup. Keep running, finished, replaced or
+  ambiguous pods and leave the Job alone if the recheck fails. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
   read in every phase for this. Only the Job is deleted, with its UID as precondition; its Secret goes
   with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent forge runner
   (`reclaimSpentRunner`) is deleted the same way, by the UID read finished.

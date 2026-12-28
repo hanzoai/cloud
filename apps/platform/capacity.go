@@ -109,6 +109,9 @@ const (
 	// brief NotReady and a deploy runner's preemption, short of holding the quota
 	// for the Job's three-hour deadline.
 	strandGrace = 5 * time.Minute
+	// A cold image can still be unpacking without a pull error. Give it longer
+	// than an explicit failure, but never the whole three-hour build deadline.
+	startupGrace = 15 * time.Minute
 )
 
 // errNoNode is a job no node of this cluster can run: no node carries its
@@ -638,10 +641,10 @@ type runtimeClass struct {
 type runner struct {
 	name, provider, priority, org string
 	uid                           types.UID
-	arch                          string    // the architecture its job asked for; "" for either
-	node                          string    // the node it is pinned to
-	born, bound                   bool      // its pod exists or ran; its pod is or was on a node
-	unready                       bool      // its pod cannot read what a container needs (CreateContainerConfigError)
+	arch                          string // the architecture its job asked for; "" for either
+	node                          string // the node it is pinned to
+	born, bound                   bool   // its pod exists or ran; its pod is or was on a node
+	startup                       startupBlock
 	created                       time.Time // when its Job was made
 	started                       time.Time // when its pod was made, or the kubelet took it, whichever is later
 	waiting                       time.Time // when its unbound pod was made
@@ -726,7 +729,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		mem  int64
 	}
 	others := map[string]held{} // the memory every other pod requests, by namespace/name
-	born, bound, unready := map[types.UID]bool{}, map[types.UID]bool{}, map[types.UID]bool{}
+	born, bound := map[types.UID]bool{}, map[types.UID]bool{}
+	blocked := map[types.UID]startupBlock{}
 	waiting, started := map[types.UID]time.Time{}, map[types.UID]time.Time{}
 	for i := range pods.Items {
 		p := &pods.Items[i]
@@ -763,9 +767,14 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		if !isRunner || uid == "" {
 			continue
 		}
+		// A Job with multiple pods may already have a running replacement.
+		if born[uid] {
+			delete(blocked, uid)
+		} else {
+			blocked[uid] = runnerStartup(p)
+		}
 		born[uid] = true
 		bound[uid] = bound[uid] || on != "" || ran
-		unready[uid] = unready[uid] || !ran && configWaiting(p.Object)
 		start := p.GetCreationTimestamp().Time
 		if st, _, _ := unstructured.NestedString(p.Object, "status", "startTime"); st != "" {
 			if t, err := time.Parse(time.RFC3339, st); err == nil && t.After(start) {
@@ -790,7 +799,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			continue
 		}
 		r := readRunner(j)
-		r.born, r.bound, r.unready, r.waiting, r.started = born[r.uid], bound[r.uid], unready[r.uid], waiting[r.uid], started[r.uid]
+		r.born, r.bound, r.startup, r.waiting, r.started = born[r.uid], bound[r.uid], blocked[r.uid], waiting[r.uid], started[r.uid]
 		v.runners = append(v.runners, r)
 		// A runner pinned to a node holds its room there from the moment it is
 		// admitted, so two launches never count the same room twice; once its pod is
@@ -866,20 +875,48 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	return v, nil
 }
 
-// configWaiting reports whether a pod's container, or init container, waits in
-// CreateContainerConfigError: something it reads from the API, a Secret or a
-// ConfigMap, is not there.
-func configWaiting(pod map[string]any) bool {
-	for _, key := range []string{"initContainerStatuses", "containerStatuses"} {
-		statuses, _, _ := unstructured.NestedSlice(pod, "status", key)
+type startupBlock struct {
+	pod      types.UID
+	revision string
+	reason   string
+	grace    time.Duration
+}
+
+// runnerStartup distinguishes a slow cold pull from an explicit startup failure.
+// Only the broker may be running during startup. Never interrupt a runner that
+// has executed, even if another container is now waiting.
+func runnerStartup(p *unstructured.Unstructured) startupBlock {
+	phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
+	if phase != "Pending" || p.GetDeletionTimestamp() != nil {
+		return startupBlock{}
+	}
+	var block startupBlock
+	for _, key := range []string{"containerStatuses", "initContainerStatuses"} {
+		statuses, _, _ := unstructured.NestedSlice(p.Object, "status", key)
 		for _, st := range statuses {
 			m, _ := st.(map[string]any)
-			if reason, _, _ := unstructured.NestedString(m, "state", "waiting", "reason"); reason == "CreateContainerConfigError" {
-				return true
+			state, _ := m["state"].(map[string]any)
+			if key == "containerStatuses" {
+				restarts, _, _ := unstructured.NestedInt64(m, "restartCount")
+				_, ended, _ := unstructured.NestedFieldNoCopy(m, "lastState", "terminated")
+				if state["waiting"] == nil || state["running"] != nil || state["terminated"] != nil || restarts > 0 || ended {
+					return startupBlock{}
+				}
+			} else if state["running"] != nil && m["name"] != "broker" {
+				return startupBlock{}
+			}
+			reason, _, _ := unstructured.NestedString(state, "waiting", "reason")
+			switch reason {
+			case "CreateContainerConfigError", "ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull":
+				block = startupBlock{p.GetUID(), p.GetResourceVersion(), reason, strandGrace}
+			case "ContainerCreating", "PodInitializing":
+				if block.reason == "" {
+					block = startupBlock{p.GetUID(), p.GetResourceVersion(), reason, startupGrace}
+				}
 			}
 		}
 	}
-	return false
+	return block
 }
 
 // podLimit is what a pod may hold at once: per resource, its containers'
@@ -1780,13 +1817,9 @@ func (v view) room(p policy) (int, string) {
 	return 0, strings.Join(why, "; ")
 }
 
-// stranded is each runner that has waited strandGrace by now without starting,
-// with why: its Job has no pod (the Job controller could not make one), its pod
-// has not read what a container needs since it was made or the kubelet took it
-// (its registration Secret is gone), or its pod is unbound and was placed on no
-// node (a runner made without admission) or the node it is pinned to is gone,
-// takes no pod, or is Ready with no room for it. It would wait until the Job's
-// deadline, holding its place in the quota and its node's room all the while.
+// stranded returns runners that missed the deadline to get a pod, bind it or
+// start its containers. Until reaped, each holds a place in the quota and
+// room on its node for the entire build deadline.
 func (v view) stranded(now time.Time) map[string]string {
 	at := map[string]node{}
 	for _, n := range v.nodes {
@@ -1795,16 +1828,13 @@ func (v view) stranded(now time.Time) map[string]string {
 	out := map[string]string{}
 	for _, r := range v.runners {
 		switch {
-		case !r.born, r.unready:
+		case !r.born, r.startup.reason != "":
 			// A pod's error can start no sooner than its pod, or than the kubelet
 			// taking it, so a pod made or bound late has its own strandGrace.
-			if since := later(r.created, r.started); r.created.IsZero() || now.Sub(since) < strandGrace {
+			if since := later(r.created, r.started); r.created.IsZero() || now.Sub(since) < max(strandGrace, r.startup.grace) {
 				continue
 			}
-			out[r.name] = "no pod made"
-			if r.unready {
-				out[r.name] = "CreateContainerConfigError"
-			}
+			out[r.name] = cmp.Or(r.startup.reason, "no pod made")
 			continue
 		case r.bound || now.Sub(r.waiting) < strandGrace:
 			continue
@@ -1829,14 +1859,36 @@ func (v view) stranded(now time.Time) map[string]string {
 // Secret is the Job's dependent and goes with it; a Job that cannot be deleted
 // keeps it.
 func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v view) {
-	uid := map[string]types.UID{}
-	for _, r := range v.runners {
-		uid[r.name] = r.uid
-	}
 	stranded := v.stranded(time.Now())
+	if len(stranded) == 0 {
+		return
+	}
+	candidates := map[string]runner{}
+	for _, r := range v.runners {
+		if _, ok := stranded[r.name]; ok {
+			candidates[r.name] = r
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(stranded)) {
-		why := stranded[name]
-		if err := deleteJob(ctx, s.State.k8s, ns, name, uid[name]); err != nil {
+		why, r := stranded[name], candidates[name]
+		if r.startup.reason != "" {
+			// Only list is granted for pods. Recheck the same Job and pod
+			// immediately before deletion in case startup has progressed.
+			if r.uid == "" || r.startup.pod == "" {
+				continue
+			}
+			pods, err := s.State.k8s.dyn.Resource(k8s.Pods).Namespace(ns).List(ctx, metav1.ListOptions{
+				LabelSelector: "batch.kubernetes.io/controller-uid=" + string(r.uid),
+			})
+			if err != nil {
+				s.Log.Warn("runner queue: cannot recheck startup", "runner", name, "err", err)
+				continue
+			}
+			if len(pods.Items) != 1 || runnerStartup(&pods.Items[0]) != r.startup {
+				continue
+			}
+		}
+		if err := deleteJob(ctx, s.State.k8s, ns, name, r.uid); err != nil {
 			s.Log.Error("runner queue: stranded runner not deleted", "runner", name, "why", why, "err", err)
 			continue
 		}

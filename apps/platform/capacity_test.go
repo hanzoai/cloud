@@ -634,7 +634,7 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 		status["phase"] = phase
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "v1", "kind": "Pod",
-			"metadata": map[string]any{"name": name + "-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "forge", "batch.kubernetes.io/controller-uid": "uid-" + name}},
+			"metadata": map[string]any{"name": name + "-x", "namespace": ns, "uid": "pod-" + name, "labels": map[string]any{"hanzo.ai/runner": "forge", "batch.kubernetes.io/controller-uid": "uid-" + name}},
 			"spec":     map[string]any{"nodeName": "evo", "containers": []any{map[string]any{"name": "runner"}}},
 			"status":   status,
 		}}
@@ -647,13 +647,65 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 	late["startTime"] = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	objs := append(lanNodes(), kataClass(), job("stuck"), pod("stuck", "Pending", stuck), job("ended"), pod("ended", "Failed", oom),
 		job("running"), pod("running", "Running", map[string]any{}), job("late"), pod("late", "Pending", late))
-	k := fakeK8sRaw(objs...)
-	v, err := k.readCluster(context.Background(), ns)
+	blocked := func(key, reason string) map[string]any {
+		return map[string]any{key: []any{map[string]any{
+			"state": map[string]any{"waiting": map[string]any{"reason": reason}},
+		}}}
+	}
+	pull := blocked("initContainerStatuses", "ErrImagePull")
+	backoff := blocked("containerStatuses", "ImagePullBackOff")
+	cold := blocked("containerStatuses", "ContainerCreating")
+	restarted := blocked("containerStatuses", "ImagePullBackOff")
+	restarted["containerStatuses"].([]any)[0].(map[string]any)["restartCount"] = int64(1)
+	working := maps.Clone(pull)
+	working["containerStatuses"] = []any{map[string]any{"state": map[string]any{"running": map[string]any{}}}}
+	latePull := maps.Clone(backoff)
+	latePull["startTime"] = late["startTime"]
+	empty := map[string]any{}
+	for name, status := range map[string]map[string]any{
+		"broker": pull, "backoff": backoff, "cold": cold, "restarted": restarted,
+		"working": working, "fresh": latePull, "unknown": empty, "recovered": backoff, "replaced": backoff, "progress": backoff,
+	} {
+		objs = append(objs, job(name), pod(name, "Pending", status))
+	}
+	s := clusterService(t, nil, objs...)
+	k := s.State.k8s
+	ctx := context.Background()
+	v, err := k.readCluster(ctx, ns)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := v.stranded(time.Now()), map[string]string{"stuck": "CreateContainerConfigError"}; !maps.Equal(got, want) {
+	want := map[string]string{
+		"stuck": "CreateContainerConfigError", "broker": "ErrImagePull", "backoff": "ImagePullBackOff",
+		"recovered": "ImagePullBackOff", "replaced": "ImagePullBackOff", "progress": "ImagePullBackOff",
+	}
+	if got := v.stranded(time.Now()); !maps.Equal(got, want) {
 		t.Fatalf("stranded %v, want %v", got, want)
+	}
+	if got := v.stranded(old.Add(startupGrace)); got["cold"] != "ContainerCreating" {
+		t.Fatalf("cold pull still holds quota after startup deadline: %v", got)
+	}
+
+	// These changes happen after the capacity read. A replacement with the
+	// same name and reason must have its own chance to start.
+	pods := k.dyn.Resource(k8s.Pods).Namespace(ns)
+	recovered := pod("recovered", "Running", map[string]any{})
+	replaced := pod("replaced", "Pending", backoff)
+	replaced.SetUID("replacement")
+	progress := pod("progress", "Pending", backoff)
+	progress.SetResourceVersion("2")
+	for _, p := range []*unstructured.Unstructured{recovered, replaced, progress} {
+		if _, err := pods.Update(ctx, p, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reapStranded(s, ctx, ns, v)
+	for _, r := range v.runners {
+		_, err := k.dyn.Resource(jobsGVR).Namespace(ns).Get(ctx, r.name, metav1.GetOptions{})
+		remove := r.name == "broker" || r.name == "backoff" || r.name == "stuck"
+		if (remove && !apierrors.IsNotFound(err)) || (!remove && err != nil) {
+			t.Errorf("%s: want removed=%t, got %v", r.name, remove, err)
+		}
 	}
 }
 
