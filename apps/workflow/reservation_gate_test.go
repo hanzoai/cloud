@@ -219,7 +219,14 @@ func TestAReservationsHolderClaimsItsOwnWork(t *testing.T) {
 func TestAReservationOnOneDeviceDoesNotHoldAnotherOfTheSameName(t *testing.T) {
 	const lease = "res-1"
 	held, free := machineID("dgx"), "dev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	computePeer(t, holding(lease, held))
+	// u-bob holds the lease, so nothing u-acme sends may start on the held device.
+	leased := holding(lease, held)
+	computePeer(t, func(in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
+		if in.CallerUser != "u-bob" {
+			in.ReservationID = ""
+		}
+		return leased(in)
+	})
 	install(t, machine{org: "acme", host: "dgx", owner: "u-acme"}, machine{org: "acme", host: "dgx", owner: "u-acme", id: free})
 	srv := testEngine(t)
 	prev := engine
