@@ -596,11 +596,11 @@ func TestPoolWritesReachTheNounAddresses(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	app := mountAt(t, srv.URL)
-	do(t, app, http.MethodPost, "/v1/compute/clusters/c-1/pools", "acme",
+	reqK8s(t, app, http.MethodPost, "/v1/compute/clusters/c-1/pools", "acme", true,
 		map[string]any{"provider": "digitalocean", "name": "gpu", "size": "s-4vcpu-8gb", "count": 2})
-	do(t, app, http.MethodPost, "/v1/compute/clusters/c-1/pools/gpu/scale", "acme",
+	reqK8s(t, app, http.MethodPost, "/v1/compute/clusters/c-1/pools/gpu/scale", "acme", true,
 		map[string]any{"provider": "digitalocean", "count": 4})
-	do(t, app, http.MethodDelete, "/v1/compute/clusters/c-1/pools/gpu", "acme", nil)
+	reqK8s(t, app, http.MethodDelete, "/v1/compute/clusters/c-1/pools/gpu", "acme", true, nil)
 
 	want := []call{
 		// The collection is scoped by a query, because a collection is scoped.

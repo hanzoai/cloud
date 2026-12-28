@@ -872,6 +872,9 @@ func (o ops) createPool(ctx context.Context, in *poolCreate) (*nodePoolView, err
 	if err != nil {
 		return nil, err
 	}
+	if err := requireClusterAdmin(c); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(in.Provider) == "" {
 		return nil, zip.ErrBadRequest("provider is required")
 	}
@@ -908,6 +911,9 @@ func (o ops) scalePool(ctx context.Context, in *poolScale) (*nodePoolView, error
 	if err != nil {
 		return nil, err
 	}
+	if err := requireClusterAdmin(c); err != nil {
+		return nil, err
+	}
 	poolID := strings.TrimSpace(in.PoolID)
 	if poolID == "" {
 		return nil, zip.ErrBadRequest("poolId required")
@@ -938,6 +944,9 @@ type poolRef struct {
 func (o ops) deletePool(ctx context.Context, in *poolRef) (*cloud.Unit, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	poolID := strings.TrimSpace(in.PoolID)
