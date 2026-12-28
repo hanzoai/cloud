@@ -53,6 +53,8 @@ type pendingForgeEntry struct {
 type forgeQueue struct {
 	mu          sync.Mutex
 	items       map[string]pendingForgeJob
+	pools       map[string][]string // ordered job keys per workload
+	heads       []string            // oldest key of each pool, in FIFO order
 	loaded      bool
 	loadedRound uint64
 }
@@ -84,6 +86,10 @@ func cloneJobEvent(ev cloud.JobEvent) cloud.JobEvent {
 func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
 	if q.items == nil {
 		q.items = map[string]pendingForgeJob{}
+		q.pools = map[string][]string{}
+	}
+	if q.loaded && (s == nil || s.Coord == nil) {
+		return
 	}
 	vals := pendingForgeValues(s)
 	if vals == nil {
@@ -122,6 +128,11 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
 			}
 		}
 	}
+	q.pools = map[string][]string{}
+	q.heads = nil
+	for key := range q.items {
+		q.indexLocked(key, true)
+	}
 	q.loaded = true
 	q.loadedRound = round
 }
@@ -146,26 +157,57 @@ func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) {
 	}
 }
 
-// pruneLocked removes expired jobs and jobs marked in_progress/completed in
-// Coord's shared mark set. Returns true if anything was removed. Caller holds q.mu.
-func (q *forgeQueue) pruneLocked(s *cloud.Service[state], ctx context.Context, now time.Time) bool {
-	changed := false
-	var done map[string]time.Time
-	if s != nil && s.Coord != nil && len(q.items) > 0 {
-		done = s.Coord.Marked(ctx, cloud.ForgeJobDoneMarks, pendingForgeTTL)
+// ready includes persisted work on first use and after a leadership change.
+func (q *forgeQueue) ready(s *cloud.Service[state], ctx context.Context) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.loadLocked(s, ctx)
+	return len(q.heads) != 0
+}
+
+func forgePool(ev cloud.JobEvent) string {
+	return ev.Org + "/" + workload(ev.Provider, ev.Repo, ev.Labels)
+}
+
+func (q *forgeQueue) compare(a, b string) int {
+	if c := q.items[a].QueuedAt.Compare(q.items[b].QueuedAt); c != 0 {
+		return c
 	}
-	for k, e := range q.items {
-		if now.Sub(e.QueuedAt) >= pendingForgeTTL {
-			delete(q.items, k)
-			changed = true
-			continue
-		}
-		if _, isDone := done[forgeDoneKey(e.Event.Repo, e.Event.ID)]; isDone {
-			delete(q.items, k)
-			changed = true
-		}
+	return cmp.Compare(a, b)
+}
+
+// Keep only the first job of each pool eligible. A blocked pool therefore
+// costs one admission attempt regardless of its backlog.
+func (q *forgeQueue) indexLocked(key string, add bool) {
+	pool := forgePool(q.items[key].Event)
+	keys := q.pools[pool]
+	i, _ := slices.BinarySearchFunc(keys, key, q.compare)
+	if i == 0 && len(keys) != 0 {
+		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compare)
+		q.heads = slices.Delete(q.heads, j, j+1)
 	}
-	return changed
+	if add {
+		keys = slices.Insert(keys, i, key)
+	} else {
+		keys = slices.Delete(keys, i, i+1)
+		delete(q.items, key)
+	}
+	if len(keys) == 0 {
+		delete(q.pools, pool)
+		return
+	}
+	q.pools[pool] = keys
+	if i == 0 {
+		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compare)
+		q.heads = slices.Insert(q.heads, j, keys[0])
+	}
+}
+
+func doneForgeJobs(s *cloud.Service[state], ctx context.Context) map[string]time.Time {
+	if s == nil || s.Coord == nil {
+		return nil
+	}
+	return s.Coord.Marked(ctx, cloud.ForgeJobDoneMarks, pendingForgeTTL)
 }
 
 // enqueue records a deferred Factory job for retry on a later drain pass.
@@ -177,31 +219,28 @@ func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev 
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.loadLocked(s, ctx)
-	q.pruneLocked(s, ctx, now)
-	if s != nil && s.Coord != nil {
-		done := s.Coord.Marked(ctx, cloud.ForgeJobDoneMarks, pendingForgeTTL)
-		if _, isDone := done[forgeDoneKey(ev.Repo, ev.ID)]; isDone {
-			return
-		}
-	}
 	key := pendingForgeKey(ev)
-	queuedAt := now
-	if cur, exists := q.items[key]; exists {
-		queuedAt = cur.QueuedAt
+	// launchLocal also comes here on a failed retry. Keep the original
+	// position and deadline without rewriting KV or waking the same drain.
+	if _, ok := q.items[key]; ok {
+		return
 	}
-	q.items[key] = pendingForgeJob{Event: cloneJobEvent(ev), QueuedAt: queuedAt}
-	for len(q.items) > pendingForgeMax {
-		var oldestKey string
-		var oldestAt time.Time
-		first := true
-		for k, e := range q.items {
-			if first || e.QueuedAt.Before(oldestAt) || (e.QueuedAt.Equal(oldestAt) && k < oldestKey) {
-				oldestKey, oldestAt, first = k, e.QueuedAt, false
-			}
+	if _, done := doneForgeJobs(s, ctx)[forgeDoneKey(ev.Repo, ev.ID)]; done {
+		return
+	}
+	q.items[key] = pendingForgeJob{Event: cloneJobEvent(ev), QueuedAt: now}
+	q.indexLocked(key, true)
+	for len(q.heads) > 0 {
+		oldest := q.heads[0]
+		if len(q.items) <= pendingForgeMax && now.Sub(q.items[oldest].QueuedAt) < pendingForgeTTL {
+			break
 		}
-		delete(q.items, oldestKey)
+		q.indexLocked(oldest, false)
 	}
 	q.saveLocked(s, ctx)
+	if _, kept := q.items[key]; kept && s != nil {
+		coord.Wake(s.State.queueWake)
+	}
 }
 
 // remove drops one pending job by exact key.
@@ -209,11 +248,10 @@ func (q *forgeQueue) remove(s *cloud.Service[state], ctx context.Context, key st
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.loadLocked(s, ctx)
-	if _, ok := q.items[key]; !ok {
-		return
+	if _, ok := q.items[key]; ok {
+		q.indexLocked(key, false)
+		q.saveLocked(s, ctx)
 	}
-	delete(q.items, key)
-	q.saveLocked(s, ctx)
 }
 
 // evict drops every pending entry matching repo and job id.
@@ -224,7 +262,7 @@ func (q *forgeQueue) evict(s *cloud.Service[state], ctx context.Context, repo st
 	changed := false
 	for k, e := range q.items {
 		if e.Event.Repo == repo && e.Event.ID == id {
-			delete(q.items, k)
+			q.indexLocked(k, false)
 			changed = true
 		}
 	}
@@ -233,26 +271,33 @@ func (q *forgeQueue) evict(s *cloud.Service[state], ctx context.Context, repo st
 	}
 }
 
-// snapshot returns all live pending jobs oldest first after pruning expired and
-// done-marked entries.
-func (q *forgeQueue) snapshot(s *cloud.Service[state], ctx context.Context, now time.Time) []pendingForgeEntry {
+// next reads the live index between launches so that a cancellation received
+// while another pool is starting takes effect before the next admission.
+func (q *forgeQueue) next(s *cloud.Service[state], ctx context.Context, blocked map[string]bool, done map[string]time.Time) (pendingForgeEntry, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.loadLocked(s, ctx)
-	if q.pruneLocked(s, ctx, now) {
-		q.saveLocked(s, ctx)
-	}
-	out := make([]pendingForgeEntry, 0, len(q.items))
-	for k, e := range q.items {
-		out = append(out, pendingForgeEntry{key: k, job: e})
-	}
-	slices.SortFunc(out, func(a, b pendingForgeEntry) int {
-		if c := a.job.QueuedAt.Compare(b.job.QueuedAt); c != 0 {
-			return c
+	now := time.Now()
+	changed := false
+	defer func() {
+		if changed {
+			q.saveLocked(s, ctx)
 		}
-		return cmp.Compare(a.key, b.key)
-	})
-	return out
+	}()
+	for i := 0; i < len(q.heads); {
+		key := q.heads[i]
+		job := q.items[key]
+		_, retired := done[forgeDoneKey(job.Event.Repo, job.Event.ID)]
+		if retired || now.Sub(job.QueuedAt) >= pendingForgeTTL {
+			q.indexLocked(key, false)
+			changed = true
+			continue
+		}
+		if !blocked[forgePool(job.Event)] {
+			return pendingForgeEntry{key: key, job: job}, true
+		}
+		i++
+	}
+	return pendingForgeEntry{}, false
 }
 
 func (q *forgeQueue) len() int {
@@ -268,9 +313,11 @@ func evictPendingForgeJob(s *cloud.Service[state], ctx context.Context, ev cloud
 	if s == nil || ev.Repo == "" || ev.ID <= 0 {
 		return
 	}
-	retireJob(s, ctx, ev)
 	if s.Coord != nil {
 		s.Coord.Mark(ctx, cloud.ForgeJobDoneMarks, forgeDoneKey(ev.Repo, ev.ID), pendingForgeTTL)
+	}
+	retireJob(s, ctx, ev)
+	if s.Coord != nil {
 		if s.Coord.Lead(queueLease).Hold(ctx) != nil {
 			if body, err := json.Marshal(ev); err == nil {
 				_, _, _ = s.Coord.Call(ctx, runnerEvictSubject, body)
@@ -292,34 +339,35 @@ func retireJob(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) 
 // Jobs that launch or hit permanent/already-exists outcomes are removed; jobs
 // still waiting for cluster room stay queued for a later pass.
 func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) int {
-	if free <= 0 {
+	q := &s.State.pending
+	if free <= 0 || !q.ready(s, ctx) {
 		return 0
 	}
-	entries := s.State.pending.snapshot(s, ctx, time.Now())
-	if len(entries) == 0 {
-		return 0
-	}
+	done := doneForgeJobs(s, ctx)
+	blocked := make(map[string]bool)
 	launched := 0
-	for _, entry := range entries {
-		if launched >= free {
+	for launched < free && ctx.Err() == nil {
+		entry, ok := q.next(s, ctx, blocked, done)
+		if !ok {
 			break
 		}
 		name, err := launchLocal(s, ctx, entry.job.Event)
 		switch {
-		case err == nil:
-			s.State.pending.remove(s, ctx, entry.key)
+		case err == nil: // launchLocal removed the entry
 			launched++
 			s.Log.Info("runner queue: deferred forge job launched",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "runner", name)
 		case errors.Is(err, errElsewhere):
 			return launched
 		case errors.Is(err, cloud.ErrRunnerRefused), errors.Is(err, errNoNode), errors.Is(err, errOutgrown), apierrors.IsAlreadyExists(err):
-			s.State.pending.remove(s, ctx, entry.key)
+			q.remove(s, ctx, entry.key)
 			s.Log.Info("runner queue: deferred forge job dropped",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "err", err)
-		case errors.Is(err, errTooManyRunners):
-			// Still deferred for its lane or share; keep queued for a later pass.
 		default:
+			blocked[forgePool(entry.job.Event)] = true
+			if errors.Is(err, errTooManyRunners) {
+				continue
+			}
 			s.Log.Warn("runner queue: deferred forge job retry failed",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "err", err)
 		}

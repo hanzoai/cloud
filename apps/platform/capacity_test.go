@@ -747,9 +747,7 @@ func TestMissingGrants(t *testing.T) {
 	for _, g := range missing {
 		got = append(got, g.String())
 	}
-	// The pod metrics of every namespace are asked apart from the runner
-	// namespace's: placement counts each other pod at its own use.
-	if want := []string{"list limitranges.core in hanzo", "list nodes.metrics.k8s.io in every namespace", "list pods.metrics.k8s.io in every namespace"}; !slices.Equal(got, want) {
+	if want := []string{"list limitranges.core in hanzo", "list nodes.metrics.k8s.io in every namespace", "watch limitranges.core in hanzo", "list pods.metrics.k8s.io in every namespace"}; !slices.Equal(got, want) {
 		t.Fatalf("missing %v, want %v", got, want)
 	}
 	// Every call a runner's life takes is asked too: its Job and Secret made, the
@@ -807,84 +805,6 @@ func TestWorkload(t *testing.T) {
 	}
 }
 
-// The sampler records a run once, when its pod ends, with its mean CPU and its
-// peaks held to its limits, and follows no pod that carries no workload. A run
-// it saw only part of is recorded only when it was killed for memory, as is one
-// killed before its first reading.
-func TestFold(t *testing.T) {
-	seen := map[string]*trace{}
-	a := sampled{name: "a", org: "hanzo", workload: "w", arch: "amd64", running: true}
-	legacy := sampled{name: "old", running: true}
-	if got := fold(seen, []sampled{a, legacy}, map[string]amount{"a": {1000, 1 * gi, 0}, "old": {9000, 9 * gi, 0}}); len(got) != 0 {
-		t.Fatalf("pass 1 recorded %+v", got)
-	}
-	// A pass the metrics server has no reading for adds nothing and ends nothing.
-	if got := fold(seen, []sampled{a}, map[string]amount{}); len(got) != 0 {
-		t.Fatalf("pass 2 recorded %+v", got)
-	}
-	if got := fold(seen, []sampled{a}, map[string]amount{"a": {3000, 2 * gi, 0}}); len(got) != 0 {
-		t.Fatalf("pass 3 recorded %+v", got)
-	}
-	a.running = false
-	got := fold(seen, []sampled{a}, map[string]amount{"a": {9999, 9 * gi, 0}})
-	want := record{org: "hanzo", workload: "w", arch: "amd64", pod: "a", cpu: 2000, cpuPeak: 3000, mem: 2 * gi, samples: 2}
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("finished: %+v, want %+v", got, want)
-	}
-	// The pod is listed until its Job's TTL takes it.
-	if got := fold(seen, []sampled{a}, nil); len(got) != 0 {
-		t.Fatalf("recorded twice while listed: %+v", got)
-	}
-	if got := fold(seen, nil, nil); len(got) != 0 || len(seen) != 0 {
-		t.Fatalf("recorded twice: %+v, seen %v", got, seen)
-	}
-	// A pod killed for memory peaked at its limit, whatever the samples showed.
-	c := sampled{name: "c", org: "hanzo", workload: "w", arch: "amd64", running: true}
-	fold(seen, []sampled{c}, map[string]amount{"c": {1000, 2 * gi, 0}})
-	c.running, c.oom = false, 24*gi+32*mi
-	if got := fold(seen, []sampled{c}, nil); len(got) != 1 || got[0].mem != 24*gi+32*mi {
-		t.Fatalf("killed for memory: %+v, want its limit as its peak", got)
-	}
-	// A pod that is gone is recorded as finished.
-	b := sampled{name: "b", org: "hanzo", workload: "w", arch: "arm64", running: true}
-	fold(seen, []sampled{b}, map[string]amount{"b": {500, gi, 0}})
-	if got := fold(seen, nil, nil); len(got) != 1 || got[0].pod != "b" {
-		t.Fatalf("gone: %+v", got)
-	}
-	// Killed for memory before the metrics server read it once: a run at its
-	// limit, with the CPU it asked.
-	early := sampled{name: "e", org: "hanzo", workload: "w", arch: "amd64", oom: 24*gi + 32*mi, req: amount{1500, 1536 * mi, 0}}
-	want = record{org: "hanzo", workload: "w", arch: "amd64", pod: "e", cpu: 1500, cpuPeak: 1500, mem: 24*gi + 32*mi}
-	if got := fold(seen, []sampled{early}, nil); len(got) != 1 || got[0] != want {
-		t.Fatalf("killed before its first reading: %+v, want %+v", got, want)
-	}
-	if got := fold(seen, []sampled{early}, nil); len(got) != 0 {
-		t.Fatalf("an early kill recorded twice: %+v", got)
-	}
-	fold(seen, nil, nil)
-	// A reading past the pod's limits counts at them.
-	over := sampled{name: "o", org: "hanzo", workload: "w", arch: "amd64", running: true, lim: amount{4000, 8 * gi, 0}}
-	fold(seen, []sampled{over}, map[string]amount{"o": {9000, 12 * gi, 0}})
-	if got := fold(seen, nil, nil); len(got) != 1 || got[0].cpu != 4000 || got[0].cpuPeak != 4000 || got[0].mem != 8*gi {
-		t.Fatalf("over its limits: %+v, want them", got)
-	}
-	// A run that started before this replica sampled is not recorded: its early
-	// peak was never read. Killed for memory, it peaked at its limit all the same.
-	part := sampled{name: "p", org: "hanzo", workload: "w", arch: "amd64", running: true, partial: true}
-	fold(seen, []sampled{part}, map[string]amount{"p": {1000, gi, 0}})
-	part.running = false
-	if got := fold(seen, []sampled{part}, nil); len(got) != 0 {
-		t.Fatalf("a run seen in part: %+v", got)
-	}
-	fold(seen, nil, nil)
-	killed := sampled{name: "k", org: "hanzo", workload: "w", arch: "amd64", running: true, partial: true}
-	fold(seen, []sampled{killed}, map[string]amount{"k": {1000, gi, 0}})
-	killed.running, killed.oom = false, 24*gi+32*mi
-	if got := fold(seen, []sampled{killed}, nil); len(got) != 1 || got[0].mem != 24*gi+32*mi {
-		t.Fatalf("a run seen in part, killed for memory: %+v, want its limit", got)
-	}
-}
-
 // A container the kubelet terminated OOMKilled, now or before a restart, was
 // killed at its containers' memory limit, which a peak is read against: not
 // the runtime's overhead beside it. Exit 137 alone is any SIGKILL —
@@ -911,67 +831,9 @@ func TestKilledAt(t *testing.T) {
 		{"finished", pod("state", map[string]any{"reason": "Completed", "exitCode": int64(0)}), 0},
 		{"running", map[string]any{"status": map[string]any{}}, 0},
 	} {
-		if got := killedAt(c.pod); got != c.want {
-			t.Errorf("%s: killed at %d, want %d", c.name, got, c.want)
+		if got, _ := killedAt(c.pod); got.mem != c.want {
+			t.Errorf("%s: killed at %d, want %d", c.name, got.mem, c.want)
 		}
-	}
-}
-
-func TestRunnerUsageWithoutMetrics(t *testing.T) {
-	ctx := context.Background()
-	pod := func(name, phase, reason string) *unstructured.Unstructured {
-		p := &unstructured.Unstructured{Object: map[string]any{
-			"apiVersion": "v1", "kind": "Pod",
-			"spec": map[string]any{
-				"containers": []any{map[string]any{"resources": map[string]any{
-					"requests": map[string]any{"cpu": "1500m"},
-					"limits":   map[string]any{"memory": "16Gi"},
-				}}},
-				"overhead": map[string]any{"cpu": "100m", "memory": "256Mi"},
-			},
-			"status": map[string]any{
-				"phase": phase,
-				"containerStatuses": []any{map[string]any{"state": map[string]any{
-					"terminated": map[string]any{"reason": reason},
-				}}},
-			},
-		}}
-		p.SetName(name)
-		p.SetNamespace("hanzo")
-		p.SetLabels(map[string]string{"hanzo.ai/runner": "factory"})
-		p.SetAnnotations(map[string]string{orgAnnotation: "hanzo", workloadAnnotation: "w", archAnnotation: "amd64"})
-		return p
-	}
-	s := clusterService(t, nil, pod("oom", "Failed", "OOMKilled"), pod("new", "Running", ""), pod("old", "Running", ""))
-	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
-	dyn.PrependReactor("list", k8s.PodMetrics.Resource, func(a clienttesting.Action) (bool, runtime.Object, error) {
-		if a.GetResource() == k8s.PodMetrics {
-			return true, nil, errors.New("metrics unavailable")
-		}
-		return false, nil, nil
-	})
-	was := metricsAbsentLog.Load()
-	t.Cleanup(func() { metricsAbsentLog.Store(was) })
-	seen := map[string]*trace{
-		"old":  {org: "hanzo", workload: "w", arch: "amd64", samples: 1, mem: gi},
-		"gone": {org: "hanzo", workload: "w", arch: "amd64", samples: 1, mem: gi},
-	}
-	sample(s, ctx, seen, time.Time{})
-	sample(s, ctx, seen, time.Time{})
-	got, err := s.State.store.runs(ctx, "hanzo", "w", "amd64", 20, time.Time{})
-	if err != nil || len(got) != 1 || got[0] != (run{cpu: 1500, peak: 1500, mem: 16 * gi}) {
-		t.Fatalf("history during outage: %+v, %v, want just the killed runner without VM overhead", got, err)
-	}
-	// A low reading after recovery says nothing about a missed peak.
-	var live []sampled
-	usage := map[string]amount{}
-	for _, name := range []string{"new", "old", "healthy"} {
-		live = append(live, sampled{name: name, org: "hanzo", workload: "w", arch: "amd64", running: true})
-		usage[name] = amount{cpu: 200, mem: gi}
-	}
-	fold(seen, live, usage)
-	if recs := fold(seen, nil, nil); len(recs) != 1 || recs[0].pod != "healthy" {
-		t.Fatalf("after recovery: %+v, want only the complete run", recs)
 	}
 }
 

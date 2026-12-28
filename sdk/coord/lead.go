@@ -123,6 +123,7 @@ type Leader struct {
 	ready chan struct{} // closed when the first claim has been answered
 
 	mu        sync.Mutex
+	acquired  map[chan struct{}]struct{}
 	round     uint64    // the round this process holds; 0 when it holds none
 	confirmed time.Time // when the last write that confirmed the round began
 	notBefore time.Time // no effect before this: a round this process never saw confirmed
@@ -151,6 +152,29 @@ func (c *Coord) Lead(name string) *Leader {
 	c.mu.Unlock()
 	go l.keep()
 	return l
+}
+
+// OnAcquire wakes a subscriber at startup and when this process gains or
+// recovers the lease. Only Do authorizes work. Renewals do not trigger it.
+func (l *Leader) OnAcquire(ch chan struct{}) func() {
+	l.mu.Lock()
+	if l.acquired == nil {
+		l.acquired = make(map[chan struct{}]struct{})
+	}
+	l.acquired[ch] = struct{}{}
+	l.mu.Unlock()
+	Wake(ch)
+	return func() {
+		l.mu.Lock()
+		delete(l.acquired, ch)
+		l.mu.Unlock()
+	}
+}
+
+func (l *Leader) notifyAcquired() {
+	for ch := range l.acquired {
+		Wake(ch)
+	}
 }
 
 func (l *Leader) keep() {
@@ -225,7 +249,11 @@ func (l *Leader) claim(ctx context.Context) {
 		}
 		l.failSince = time.Time{}
 		if l.round == cur.round {
+			held := l.held(time.Now())
 			l.confirmed = start
+			if !held && l.held(time.Now()) {
+				l.notifyAcquired()
+			}
 		}
 		return
 	}
@@ -269,6 +297,7 @@ func (l *Leader) claim(ctx context.Context) {
 		return
 	}
 	l.round, l.confirmed, l.notBefore, l.failSince, l.other, l.absent = next.round, start, time.Time{}, time.Time{}, false, false
+	l.notifyAcquired()
 	l.c.log.log.Info("coord: this process runs the loop", "loop", l.name, "round", next.round, "from", cur.owner)
 }
 

@@ -1056,12 +1056,8 @@ func (sh shape) resources() map[string]any {
 // and to the node's room for a request, and it is its own floor: a quota short of
 // limits refuses the runner rather than boot it smaller. Its floor is the
 // largest peak with half the headroom, and above the peak at none, so a node
-// that cannot give it that refuses it (place). A peak is sampled every 15 s, and
-// a microVM's guest kernel kills at the limit with an exit 137 the kubelet does
-// not call OOMKilled, so such a run is recorded at its sampled peak, which may
-// sit just under the limit it died at: half the headroom above that peak is more
-// than that limit, and the next runner is sized past it or not at all. A runner
-// the kubelet reports OOMKilled is recorded at its limit (killedAt).
+// that cannot give it that refuses it (place). A confirmed memory kill
+// establishes a lower bound even if no other measurements exist.
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem, 0)
 }
@@ -1506,8 +1502,7 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 // A wait ages only while the cluster has room: a full cluster offers nothing,
 // so a wait is not refreshed while it is full and must not lapse for that. Its
 // age is the time since it was last seen less the time the cluster was full
-// since, each pass that found it full (stall) counting as full until the next
-// pass is due; a full pass stops a wait's age and never restarts it. A wait ends
+// since. A transition to full pauses the clock until room returns. A wait ends
 // when its org's runner is admitted (serves), on whichever process admits it, or
 // once it is demandWindow old, and a mark no later than its end is not heard
 // again.
@@ -1516,6 +1511,7 @@ type demand struct {
 	flight map[string]int       // launches of each org not yet decided
 	seen   map[waiter]time.Time // when each wait was last seen
 	ended  map[waiter]time.Time // each wait that ended: a mark no later than this is not heard
+	paused time.Time            // start of an open full period
 	full   []span               // when the cluster was full, in order and apart
 }
 
@@ -1526,10 +1522,8 @@ type waiter struct{ org, arch string }
 // span is the time from from until to.
 type span struct{ from, to time.Time }
 
-// demandWindow is how long an org refused a runner counts as waiting while the
-// cluster has room: two of the queue loop's reconciles of GitHub's queue, which
-// deliver a refused job again while it waits.
-const demandWindow = 2 * githubInterval
+// A wait expires after ten minutes of available capacity.
+const demandWindow = 10 * time.Minute
 
 // demandMarks is the KV set every process marks a wait in, "<arch>/<org>", and
 // servedMarks the one it marks a wait served in, the same way. A served mark
@@ -1601,28 +1595,30 @@ func (d *demand) end(w waiter, at time.Time, skew time.Duration) {
 	d.ended[w] = at
 }
 
-// stall records that the cluster had no room for a runner at now: it counts as
-// full until the next pass is due, and with the full time before it when that
-// ended less than a pass before now, as a late pass's does.
+// Stall and resume are capacity transitions, independent of event frequency.
 func (d *demand) stall(now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	full := append(slices.Clone(d.full), span{now, now.Add(queueInterval)})
-	slices.SortFunc(full, func(a, b span) int { return a.from.Compare(b.from) })
-	merged := full[:1:1]
-	for _, s := range full[1:] {
-		if last := &merged[len(merged)-1]; s.from.Before(last.to.Add(queueInterval)) {
-			last.to = later(last.to, s.to)
-		} else {
-			merged = append(merged, s)
-		}
+	if d.paused.IsZero() {
+		d.paused = now
 	}
-	d.full = merged
+}
+
+func (d *demand) resume(now time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.paused.IsZero() && !now.Before(d.paused) {
+		d.full = append(d.full, span{d.paused, now})
+		d.paused = time.Time{}
+	}
 }
 
 // age is how long the cluster had room from at until now. Caller holds d.mu.
 func (d *demand) age(at, now time.Time) time.Duration {
 	age := now.Sub(at)
+	if !d.paused.IsZero() && now.After(d.paused) {
+		age -= now.Sub(later(d.paused, at))
+	}
 	for _, s := range d.full {
 		if from, to := later(s.from, at), earlier(s.to, now); to.After(from) {
 			age -= to.Sub(from)
@@ -1959,8 +1955,7 @@ var admission sync.Mutex
 // so while the store fails no process admits. admit's context ends when that
 // right does; another process refuses with errElsewhere, marks its org waiting
 // (waits), and the job stays queued for the queue loop, which runs on the
-// holder. A GitHub delivery refused so waits for the holder's next reconcile of
-// GitHub's queue (githubInterval).
+// holder.
 func admitting(s *cloud.Service[state], ctx context.Context, admit func(context.Context) error) error {
 	admission.Lock()
 	defer admission.Unlock()
@@ -2027,7 +2022,7 @@ func runnerGrants(ns string) []grant {
 	const (
 		refused  = "every runner launch is refused"
 		degraded = "runners are placed by requests and sized by the baseline"
-		unsized  = "runners are sized by the baseline"
+		events   = "runner capacity changes are not delivered"
 		stuck    = "a stranded, spent or half-made runner stays until its deadline"
 	)
 	return []grant{
@@ -2043,7 +2038,12 @@ func runnerGrants(ns string) []grant {
 		{"batch", "jobs", "get", ns, stuck},
 		{"batch", "jobs", "delete", ns, stuck},
 		{k8s.NodeMetrics.Group, "nodes", "list", "", degraded},
-		{k8s.PodMetrics.Group, "pods", "list", ns, unsized},
+		{"", "pods", "watch", "", events},
+		{"", "nodes", "watch", "", events},
+		{"node.k8s.io", "runtimeclasses", "watch", "", events},
+		{"batch", "jobs", "watch", ns, events},
+		{"", "resourcequotas", "watch", ns, events},
+		{"", "limitranges", "watch", ns, events},
 		{k8s.PodMetrics.Group, "pods", "list", "", "placement counts a pod that is no microVM at its request, whatever it uses"},
 	}
 }

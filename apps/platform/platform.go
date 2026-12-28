@@ -217,11 +217,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	// A queued workflow job, delivered to integrations and verified there, becomes
 	// one runner Job here. Same inversion, same plane half.
 	cloud.RegisterRunner(func(ctx context.Context, ev cloud.JobEvent) (string, error) {
-		id, err := launch(mounted, ctx, ev)
-		if err == nil && mounted != nil {
-			coord.Wake(mounted.State.queueWake)
-		}
-		return id, err
+		return launch(mounted, ctx, ev)
 	})
 	cloud.RegisterRunnerDone(func(ctx context.Context, ev cloud.JobEvent) {
 		evictPendingForgeJob(mounted, ctx, ev)
@@ -243,15 +239,13 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 		s.State.cancel = cancel
 		go runBuildReconciler(s, ctx)
 		go runOrphanReaper(s, ctx)
-		// Start the runners queued jobs are missing (queue.go), and keep what each
-		// runner used, which sizes the next of its workload (usage.go).
+		// The queue leader watches capacity changes and records terminal runner events.
 		unsubLaunch := serveRunnerLaunch(s)
 		go func() {
 			<-ctx.Done()
 			unsubLaunch()
 		}()
 		go runQueue(s, ctx)
-		go runUsage(s, ctx)
 		// Say once, at start, which cluster reads a runner launch needs and this
 		// process is not granted, and whether a quota bounds runners (capacity.go).
 		go checkRunnerGrants(s, ctx)

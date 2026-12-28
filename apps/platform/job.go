@@ -13,7 +13,6 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/coord"
 	mintid "hanzo.ai/cloud/sdk/mint"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -342,9 +341,6 @@ func serveRunnerLaunch(s *cloud.Service[state]) func() {
 			return marshalLaunchReply("", fmt.Errorf("runner launch forward: decode event: %w", err)), true
 		}
 		name, err := launchLocal(s, ctx, ev)
-		if err == nil {
-			coord.Wake(s.State.queueWake)
-		}
 		return marshalLaunchReply(name, err), true
 	})
 	unsubEvict := s.Coord.Serve(runnerEvictSubject, func(ctx context.Context, _ string, body []byte) ([]byte, bool) {
@@ -493,9 +489,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	}
 	// One delivery becomes one runner, and a runner's memory is its node's, so a
 	// runner starts only where the namespace's quota and a node's room hold it
-	// (capacity.go), and one launch at a time decides that (admitting). A refused
-	// job stays queued, and starts once room frees: GitHub's by the queue loop, the
-	// Factory's by its delivery sent again.
+	// (capacity.go). Deferred Factory jobs resume when capacity changes.
 	nd := need{arch: arch, accel: runnerAccel(ev.Labels)}
 	priority := runnerPriority(ev.Org, ev.Labels)
 	work := workload(ev.Provider, ev.Repo, ev.Labels)
@@ -546,8 +540,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 				// (cloud's runs on 2026-10-30 lost their gate and unit jobs so, to
 				// TaintManagerEviction). A runner keeps its node until it ends.
 				//
-				// The workload, org and arch are what the usage sampler records the
-				// runner's peak under (usage.go).
+				// Workload, org and arch attribute terminal events (usage.go).
 				"metadata": map[string]any{
 					"labels":      map[string]any{"hanzo.ai/runner": ev.Provider, "hanzo.ai/org": ev.Org},
 					"annotations": annotations,

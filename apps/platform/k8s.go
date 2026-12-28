@@ -2517,24 +2517,6 @@ func (k *k8sClient) reclaimSpentRunner(ctx context.Context, ns, name string) (bo
 	return true, nil
 }
 
-// githubRunners is every runner Job in ns that platform made for GitHub, finished
-// or not, with when it was created — what a reconcile of GitHub's queue counts
-// against.
-func (k *k8sClient) githubRunners(ctx context.Context, ns string) ([]client.RunnerJob, error) {
-	jobs, err := k.dyn.Resource(jobsGVR).Namespace(ns).List(ctx, metav1.ListOptions{
-		LabelSelector: "hanzo.ai/managed-by=platform,hanzo.ai/runner=github",
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]client.RunnerJob, 0, len(jobs.Items))
-	for i := range jobs.Items {
-		j := &jobs.Items[i]
-		out = append(out, client.RunnerJob{Name: j.GetName(), Done: jobFinished(j), Created: j.GetCreationTimestamp().Unix()})
-	}
-	return out, nil
-}
-
 // jobOutcome classifies a fetched batch/v1 Job: done reports completion
 // (succeeded OR failed); succeeded distinguishes which. It is the ONE place that
 // reads Job terminal state, shared by jobFinished (the concurrent-build cap) and

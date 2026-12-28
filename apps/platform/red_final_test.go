@@ -29,8 +29,8 @@ func memLimit(t *testing.T, s *cloud.Service[state], name string) string {
 }
 
 // A microVM's guest kernel kills at the limit with exit 137 and no OOMKilled
-// reason (killedAt = 0), so the run is recorded at its sampled peak (a 15 s
-// PodMetrics reading), below the limit it died at. Sized from that peak with
+// reason. Existing measured history may have a peak just below the limit
+// the guest died at. Sized from that peak with
 // half its headroom, the next runner needs more than that limit: on van, which
 // gives a runner 28413Mi, it is refused (errOutgrown) rather than booted again at
 // 28413Mi to die the same way.
@@ -62,14 +62,11 @@ func TestAGuestKillAtTheLimitIsNotRetriedAtTheSameLimit(t *testing.T) {
 			"state": map[string]any{"terminated": map[string]any{"exitCode": int64(137), "reason": "Error"}}}}},
 	}
 	lim := 28413 * mi
-	seen := map[string]*trace{}
-	fold(seen, []sampled{{name: first, org: "hanzo", workload: work, arch: "amd64", running: true, lim: amount{mem: lim}}},
-		map[string]amount{first: {cpu: 2000, mem: lim - 300*mi}})
-	recs := fold(seen, []sampled{{name: first, org: "hanzo", workload: work, arch: "amd64", running: false, oom: killedAt(pod), lim: amount{mem: lim}}}, nil)
-	if len(recs) != 1 || recs[0].mem != lim-300*mi {
-		t.Fatalf("recorded %+v, want one run at its sampled peak %d", recs, lim-300*mi)
+	if got, _ := killedAt(pod); got.mem != 0 {
+		t.Fatalf("exit 137 alone was counted as OOM at %d", got.mem)
 	}
-	if err := s.State.store.recordRun(ctx, recs[0], time.Now()); err != nil {
+	measured := record{org: "hanzo", workload: work, arch: "amd64", pod: first, cpu: 2000, cpuPeak: 2000, mem: lim - 300*mi}
+	if err := s.State.store.recordRun(ctx, measured, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := deleteJob(ctx, s.State.k8s, "hanzo", first, ""); err != nil {

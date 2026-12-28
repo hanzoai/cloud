@@ -14,6 +14,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 // valuedMem wraps a coord.Backend with an in-memory coord.Valued KV so tests
@@ -102,7 +104,7 @@ func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
 	}
 
 	// While full, drain launches nothing and keeps ev2 pending.
-	drain(s, ctx, false)
+	drain(s, ctx)
 	if got := s.State.pending.len(); got != 1 {
 		t.Fatalf("pending len while full = %d, want 1", got)
 	}
@@ -118,7 +120,7 @@ func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
 	default:
 		t.Fatal("completion with pending work did not wake the queue")
 	}
-	drain(s, ctx, false)
+	drain(s, ctx)
 	if got := s.State.pending.len(); got != 0 {
 		t.Fatalf("pending len after drain = %d, want 0", got)
 	}
@@ -154,7 +156,7 @@ func TestForgePendingQueueEvictedOnInProgressAndCompleted(t *testing.T) {
 		if err := deleteJob(ctx, s.State.k8s, "hanzo", job1, ""); err != nil {
 			t.Fatal(err)
 		}
-		drain(s, ctx, false)
+		drain(s, ctx)
 		jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{})
 		if err != nil || len(jobs.Items) != 0 {
 			t.Fatalf("evicted job must not be launched on drain; jobs=%d err=%v", len(jobs.Items), err)
@@ -191,7 +193,7 @@ func TestForgePendingQueueEvictedOnInProgressAndCompleted(t *testing.T) {
 		if err := deleteJob(ctx, leader.State.k8s, "hanzo", job1, ""); err != nil {
 			t.Fatal(err)
 		}
-		drain(leader, ctx, false)
+		drain(leader, ctx)
 		jobs, err := leader.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{})
 		if err != nil || len(jobs.Items) != 0 {
 			t.Fatalf("cross-replica evicted job must not launch; jobs=%d err=%v", len(jobs.Items), err)
@@ -278,9 +280,8 @@ func TestForgePendingQueuePrunesExpiredEntries(t *testing.T) {
 	s.State.pending.enqueueAt(s, ctx, stale, now.Add(-pendingForgeTTL-time.Minute))
 	s.State.pending.enqueueAt(s, ctx, fresh, now.Add(-time.Minute))
 
-	entries := s.State.pending.snapshot(s, ctx, now)
-	if len(entries) != 1 || entries[0].job.Event.ID != 402 {
-		t.Fatalf("snapshot after expiry = %+v, want only job 402", entries)
+	if entry, ok := s.State.pending.next(s, ctx, nil, nil); !ok || entry.job.Event.ID != 402 {
+		t.Fatalf("head after expiry = %+v, want only job 402", entry)
 	}
 	if s.State.pending.len() != 1 {
 		t.Fatalf("pending len = %d, want 1", s.State.pending.len())
@@ -308,14 +309,16 @@ func TestForgePendingQueueBoundedCap(t *testing.T) {
 	if got := s.State.pending.len(); got != pendingForgeMax {
 		t.Fatalf("pending len = %d, want bounded cap %d", got, pendingForgeMax)
 	}
-	entries := s.State.pending.snapshot(s, ctx, time.Now())
-	if len(entries) != pendingForgeMax {
-		t.Fatalf("snapshot len = %d, want %d", len(entries), pendingForgeMax)
+	// The oldest 44 entries were evicted. Advance through the surviving FIFO.
+	for id := int64(45); id <= total; id++ {
+		entry, ok := s.State.pending.next(s, ctx, nil, nil)
+		if !ok || entry.job.Event.ID != id {
+			t.Fatalf("next = %+v, want job %d", entry, id)
+		}
+		s.State.pending.remove(s, ctx, entry.key)
 	}
-	// Oldest 44 entries were evicted; oldest surviving is ID 45.
-	if entries[0].job.Event.ID != 45 || entries[len(entries)-1].job.Event.ID != total {
-		t.Fatalf("surviving range = [%d..%d], want [45..%d]",
-			entries[0].job.Event.ID, entries[len(entries)-1].job.Event.ID, total)
+	if s.State.pending.ready(s, ctx) {
+		t.Fatal("index retained an empty pool")
 	}
 }
 
@@ -338,16 +341,19 @@ func TestForgePendingQueuePeerCannotOverwriteNewerJobs(t *testing.T) {
 	next.ID++
 	if err := leader.Coord.Lead(queueLease).Do(context.Background(), func(ctx context.Context) {
 		leader.State.pending.enqueue(leader, ctx, first)
-		if got := peer.State.pending.snapshot(peer, ctx, time.Now()); len(got) != 1 {
-			t.Fatalf("peer did not load the first job: %v", got)
+		if !peer.State.pending.ready(peer, ctx) || peer.State.pending.len() != 1 {
+			t.Fatal("peer did not load the first job")
 		}
 		leader.State.pending.enqueue(leader, ctx, next)
 		// Simulate the local eviction before the peer forwards the completion.
 		peer.State.pending.evict(peer, ctx, first.Repo, first.ID)
 		var recovered forgeQueue
-		got := recovered.snapshot(leader, ctx, time.Now())
-		if len(got) != 2 || got[1].job.Event.ID != next.ID {
-			t.Fatalf("peer changed the leader's snapshot: %v", got)
+		if !recovered.ready(leader, ctx) || recovered.len() != 2 {
+			t.Fatal("peer changed the leader's snapshot")
+		}
+		recovered.remove(leader, ctx, pendingForgeKey(first))
+		if got, ok := recovered.next(leader, ctx, nil, nil); !ok || got.job.Event.ID != next.ID {
+			t.Fatalf("lost newer admission: %v", got)
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -394,12 +400,69 @@ func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
 	if s2.State.pending.len() != 0 {
 		t.Fatalf("fresh replica started non-empty: %d", s2.State.pending.len())
 	}
-	drain(s2, ctx, false)
+	drain(s2, ctx)
 	wantName := cloud.RunnerName("forge", "cloud", 505, 0)
 	if _, err := s2.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
 		t.Fatalf("new replica did not recover and launch persisted forge job %s: %v", wantName, err)
 	}
 	if s2.State.pending.len() != 0 {
 		t.Fatalf("persisted job remained pending after launch: %d", s2.State.pending.len())
+	}
+}
+
+func TestForgePendingQueueDuplicatePreservesAgeAndWake(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+	s.State.queueWake = make(chan struct{}, 1)
+	q := &s.State.pending
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 601, Labels: []string{"linux-amd64"}}
+	first := time.Now().Add(-time.Minute)
+	q.enqueueAt(s, ctx, ev, first)
+	select {
+	case <-s.State.queueWake:
+	default:
+		t.Fatal("new job did not wake the queue")
+	}
+	q.enqueue(s, ctx, ev)
+	if len(s.State.queueWake) != 0 {
+		t.Fatal("duplicate woke the queue")
+	}
+	if entry, ok := q.next(s, ctx, nil, nil); !ok || !entry.job.QueuedAt.Equal(first) {
+		t.Fatalf("duplicate changed queue age: %+v", entry)
+	}
+}
+
+func TestForgePendingQueueSkipsBlockedPool(t *testing.T) {
+	s := jobService(t)
+	ctx := context.Background()
+	q := &s.State.pending
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", Labels: []string{"linux-amd64"}}
+	for id := int64(701); id <= 712; id++ {
+		ev.ID = id
+		ev.Repo = fmt.Sprintf("hanzoai/repo-%d", id)
+		q.enqueue(s, ctx, ev)
+	}
+	ev.Repo, ev.ID, ev.Labels = "hanzoai/node", 720, []string{"linux-arm64"}
+	q.enqueue(s, ctx, ev)
+	s.State.queueWake = make(chan struct{}, 1)
+
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+	attempts := 0
+	dyn.PrependReactor("create", "jobs", func(clienttesting.Action) (bool, runtime.Object, error) {
+		attempts++
+		if attempts == 1 {
+			return true, nil, errTooManyRunners
+		}
+		return false, nil, nil
+	})
+	if got := drainForgePending(s, ctx, 3); got != 1 || attempts != 2 || q.len() != 12 {
+		t.Fatalf("launched %d, attempted %d, pending %d, want 1, 2, 12", got, attempts, q.len())
+	}
+	if len(s.State.queueWake) != 0 {
+		t.Fatal("capacity retry woke itself")
+	}
+	name := cloud.RunnerName("forge", "node", ev.ID, 0)
+	if _, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{}); err != nil {
+		t.Fatalf("arm64 job never ran: %v", err)
 	}
 }

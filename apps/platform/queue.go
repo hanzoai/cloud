@@ -1,110 +1,163 @@
-// queue.go — a queued workflow job whose delivery started no runner.
-//
-// A delivery starts a runner (job.go), and a delivery can fail to: the cluster has
-// no room for it (capacity.go), or cloud is restarting when it lands. Neither the
-// forge nor GitHub delivers a job twice, so every queueInterval, while the cluster
-// has room, this loop starts what the deliveries did not:
-//
-//   - the forge: each job its queue still holds gets a runner through launch.
-//     The Job name is the job's own, so a job that has a runner collides and is
-//     passed over.
-//   - GitHub: each queued workflow_job delivery answered 429 or 5xx, and never
-//     answered 2xx since, is delivered again, and its receiver starts the runner.
-//   - GitHub, every five minutes: its queue is counted against the runners
-//     that will take it (reconcileGitHub), and a runner is started for each job
-//     beyond them.
-//
-// GitHub hands a queued job to any idle runner whose labels match, so a runner is
-// not bound to the job it was started for. What keeps the fleet whole is one
-// runner per queued job. A delivery cannot see that: a runner that died before
-// taking a job, a delivery answered 200 that started none, or a runner taken by
-// another job leave a job queued with no runner, and GitHub fails it at a day.
-// Only counting finds those.
-
 package platform
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"maps"
-	"net/http"
-	"slices"
-	"strconv"
-	"strings"
-	"sync"
+	"reflect"
 	"time"
 
-	"github.com/bradleyfalzon/ghinstallation/v2"
-	"hanzo.ai/cloud/client"
-	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
-	"hanzo.ai/cloud/sdk/env"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic/dynamicinformer"
+	"k8s.io/client-go/tools/cache"
 )
 
-const (
-	// queueInterval is how often the queues are read.
-	queueInterval = 30 * time.Second
-	// githubHorizon bounds how far back the delivery log is read. GitHub fails a
-	// job that has waited a day for a runner, so an older delivery starts nothing.
-	githubHorizon = 24 * time.Hour
-	// githubPages bounds one read of the delivery log, at 100 deliveries a page.
-	githubPages = 50
-	// githubTries is how many failed redeliveries leave a job alone.
-	githubTries = 5
-	// Use elapsed time even during a burst of queue events. Each installation
-	// spends 1 call listing its runners, 1 per hundred repositories it was
-	// granted, 60 on the queued and in-progress runs of the 30 most recently
-	// pushed, and 1 per such run on its jobs: 62 and one per active run for an
-	// installation of up to a hundred repositories, about 750 an hour of the
-	// 5,000 its token may spend. Every tick would be 7,440 an hour, past the
-	// limit. The App itself spends 1, listing its installations.
-	githubInterval = 5 * time.Minute
-	// githubReconcile bounds the wait for one reconcile. Provider bounds its own
-	// pass under it and runs one at a time, so a pass this gave up on cannot
-	// overlap the next.
-	githubReconcile = 2 * time.Minute
-)
-
-// queueLease is the lease of the queue loop, and of runner admission
-// (admitting): one replica starts runners. It is fenced: two processes admitting
-// at once would each place a runner on room the other already took.
 const queueLease = "platform:queue"
 
 func init() { coord.Fence(queueLease) }
 
-func runQueue(s *cloud.Service[state], ctx context.Context) {
-	next := time.Now().Add(githubInterval)
-	coord.RunAsLeader(ctx, s.Coord, queueLease, s.State.queueWake, queueInterval, func(ctx context.Context) {
-		if drain(s, ctx, !time.Now().Before(next)) {
-			next = time.Now().Add(githubInterval)
+// Keep one set of watches on the current lease holder. Losing the lease
+// cancels the streams. Acquisition restores pending work even on a quiet cluster.
+func whenLeader(ctx context.Context, s *cloud.Service[state], lease string, run func(context.Context)) {
+	acquired := make(chan struct{}, 1)
+	stop := s.Coord.Lead(lease).OnAcquire(acquired)
+	defer stop()
+	coord.RunAsLeader(ctx, s.Coord, lease, acquired, 0, run)
+}
+
+// observe follows the API server's resource version with zero resync. The
+// informer reconnects interrupted streams and handles expired versions.
+func observe(ctx context.Context, k *k8sClient, resource schema.GroupVersionResource, namespace string, change func(old, current *unstructured.Unstructured)) error {
+	inf := dynamicinformer.NewFilteredDynamicInformer(k.dyn, resource, namespace, 0, nil, nil).Informer()
+	if err := inf.SetTransform(func(obj any) (any, error) {
+		u, ok := obj.(*unstructured.Unstructured)
+		if !ok {
+			return obj, nil
 		}
+		u.SetManagedFields(nil)
+		// Do not retain image inventories or the environment of every pod.
+		if resource == k8s.Nodes {
+			unstructured.RemoveNestedField(u.Object, "status", "images")
+		}
+		if resource == k8s.Pods {
+			if u.GetLabels()["hanzo.ai/runner"] == "" {
+				delete(u.Object, "spec")
+				u.SetAnnotations(nil)
+				unstructured.RemoveNestedField(u.Object, "status", "containerStatuses")
+			} else {
+				spec, _, _ := unstructured.NestedMap(u.Object, "spec")
+				containers, _ := spec["containers"].([]any)
+				for i, raw := range containers {
+					c, _ := raw.(map[string]any)
+					containers[i] = map[string]any{"name": c["name"], "resources": c["resources"]}
+				}
+				u.Object["spec"] = map[string]any{"containers": containers}
+			}
+		}
+		return u, nil
+	}); err != nil {
+		return err
+	}
+	_, err := inf.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc: func(obj any) { change(nil, obj.(*unstructured.Unstructured)) },
+		UpdateFunc: func(a, b any) {
+			change(a.(*unstructured.Unstructured), b.(*unstructured.Unstructured))
+		},
+		DeleteFunc: func(obj any) {
+			if tomb, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+				obj = tomb.Obj
+			}
+			if u, ok := obj.(*unstructured.Unstructured); ok {
+				change(u, nil)
+			}
+		},
+	})
+	if err != nil {
+		return err
+	}
+	go inf.Run(ctx.Done())
+	return nil
+}
+
+func terminalPod(p *unstructured.Unstructured) bool {
+	if p == nil {
+		return false
+	}
+	phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
+	return phase == "Succeeded" || phase == "Failed"
+}
+
+// A status heartbeat, image pull or newly occupied slot cannot free room.
+func capacityChanged(resource schema.GroupVersionResource, old, cur *unstructured.Unstructured) bool {
+	switch resource {
+	case k8s.Pods:
+		return old != nil && !terminalPod(old) && (cur == nil || terminalPod(cur))
+	case jobsGVR:
+		return old != nil && !jobFinished(old) && (cur == nil || jobFinished(cur))
+	case k8s.Nodes:
+		return old == nil || cur == nil || !reflect.DeepEqual(readNode(old), readNode(cur))
+	case resourceQuotasGVR:
+		return old == nil || cur == nil || !reflect.DeepEqual(readQuota(old), readQuota(cur))
+	default:
+		return old == nil || cur == nil || old.GetResourceVersion() != cur.GetResourceVersion()
+	}
+}
+
+func runQueue(s *cloud.Service[state], ctx context.Context) {
+	whenLeader(ctx, s, queueLease, func(ctx context.Context) {
+		k := s.State.k8s
+		ns, err := runnerNamespace(ctx, s)
+		if err != nil || k.ready() != nil {
+			return
+		}
+		wake := s.State.queueWake
+		for _, resource := range []schema.GroupVersionResource{
+			k8s.Pods, k8s.Nodes, k8s.RuntimeClasses, jobsGVR, resourceQuotasGVR, limitRangesGVR,
+		} {
+			scope := ""
+			if resource == jobsGVR || resource == resourceQuotasGVR || resource == limitRangesGVR {
+				scope = ns
+			}
+			err := observe(ctx, k, resource, scope, func(old, cur *unstructured.Unstructured) {
+				if ctx.Err() != nil {
+					return
+				}
+				if resource == k8s.Pods && terminalPod(cur) && !terminalPod(old) && cur.GetNamespace() == ns {
+					if err := recordRunnerUsage(s, ctx, cur); err != nil {
+						s.Log.Warn("record runner usage", "pod", cur.GetName(), "err", err)
+					}
+				}
+				if capacityChanged(resource, old, cur) && s.State.pending.len() > 0 {
+					coord.Wake(wake)
+				}
+			})
+			if err != nil {
+				s.Log.Error("runner watch failed", "resource", resource.Resource, "err", err)
+			}
+		}
+		coord.Wake(wake)
+		coord.RunAsLeader(ctx, s.Coord, queueLease, wake, 0, func(ctx context.Context) {
+			if s.State.pending.ready(s, ctx) {
+				drain(s, ctx)
+			}
+		})
 	})
 }
 
-// drain fills the cluster's room for runners first from deferred Factory jobs
-// held in the pending queue (forge_queue.go), then from GitHub's failed
-// deliveries, and — when github is set — from GitHub's queue counted against
-// its runners, answering whether it reconciled GitHub's queue. A full cluster
-// reads none, says why — each node's reason and each quota's — and while it is
-// full no org's wait lapses (stall): nothing it waits for has been offered.
-// Every pass first hears the waits other processes marked (heard). free counts
-// runners of the least size (view.room); each launch is still admitted on its
-// own size. A runner stranded on a node that takes no pod (view.stranded) is
-// deleted first, so its job is placed again.
-func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
+// Only deferred Hanzo Factory jobs are dispatched. No remote delivery history
+// or repository listing is needed to process a capacity event.
+func drain(s *cloud.Service[state], ctx context.Context) {
 	k := s.State.k8s
 	ns, err := runnerNamespace(ctx, s)
 	if err != nil || k.ready() != nil {
-		return false
+		return
 	}
 	v, err := k.readCluster(ctx, ns)
 	if err != nil {
 		s.Log.Warn("runner queue: read cluster capacity", "err", err)
-		return false
+		return
 	}
 	reapStranded(s, ctx, ns, v)
 	heard(s, ctx)
@@ -116,280 +169,11 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 			l.renew(s, ctx)
 		}
 		s.Log.Info("runner queue: no room for a runner; queued jobs wait", "why", why)
-		return false
-	}
-	if launched := drainForgePending(s, ctx, free); launched > 0 {
-		free -= launched
-		if free <= 0 {
-			return false
-		}
-	}
-	hc, base, err := githubApp()
-	if err != nil {
-		s.Log.Warn("runner queue: github app", "err", err)
-		return false
-	}
-	if hc == nil {
-		return false
-	}
-	n, err := redeliver(ctx, hc, base, free)
-	if err != nil {
-		s.Log.Warn("runner queue: github deliveries", "redelivered", n, "err", err)
-	} else if n > 0 {
-		s.Log.Info("runner queue: github jobs delivered again", "count", n)
-	}
-	// A redelivery starts its runner when it lands, seconds from now, and a
-	// reconcile reading GitHub meanwhile would find that runner registered with
-	// no Job. Provider withdraws such a registration only when two reconciles in
-	// a row find it so; a pass that redelivered also leaves the reconcile to the
-	// next.
-	if !github || n > 0 {
-		return false
-	}
-	reconcileGitHub(s, ctx, ns, free)
-	return true
-}
-
-// reconcileGitHub has provider start a runner for each job GitHub holds queued
-// that no runner will take, at most free of them, and deletes the finished Jobs
-// holding the names those runners need, so the next reconcile can start them.
-//
-// Provider reads GitHub, because it holds the installations and which org
-// connected each — a job is served only where an org did, the rule a delivery is
-// held to — and it mints the registrations. Platform holds the Jobs, so it
-// states them: which exist, which finished, and when each was created.
-func reconcileGitHub(s *cloud.Service[state], ctx context.Context, ns string, free int) {
-	k := s.State.k8s
-	jobs, err := k.githubRunners(ctx, ns)
-	if err != nil {
-		s.Log.Warn("runner queue: list github runners", "err", err)
 		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, githubReconcile)
-	defer cancel()
-	out, err := providerpeer.IntegrationsGitHubRunners(cloud.For(ctx, ""), &client.GitHubRunnersIn{Free: free, Jobs: jobs})
-	if err != nil {
-		s.Log.Warn("runner queue: github reconcile", "err", err)
-		return
-	}
-	done := map[string]bool{}
-	for _, j := range jobs {
-		done[j.Name] = j.Done
-	}
-	for _, name := range out.Reclaim {
-		if !done[name] {
-			continue // only a Job this pass stated finished
-		}
-		gone, err := k.reclaimSpentRunner(ctx, ns, name)
-		if err != nil {
-			s.Log.Warn("runner queue: spent runner not reclaimed", "runner", name, "err", err)
-		} else if gone {
-			s.Log.Info("runner queue: spent runner reclaimed", "runner", name)
-		}
-	}
-}
-
-var githubAppCache struct {
-	mu     sync.Mutex
-	id     string
-	key    string
-	base   string
-	client *http.Client
-}
-
-// githubApp is a client signing each request as the GitHub App, from the App
-// credentials the deployment already carries, and the API it addresses. The
-// client is nil on a deployment with no App. The underlying AppsTransport is
-// cached across ticks so the RSA key is parsed once and its signed App JWT is
-// reused across 30s drain passes instead of re-parsed and re-signed every pass.
-func githubApp() (*http.Client, string, error) {
-	id, key := env.Or("GITHUB_APP_ID", ""), env.Or("GITHUB_APP_PRIVATE_KEY", "")
-	if id == "" || key == "" {
-		return nil, "", nil
-	}
-	base := strings.TrimRight(env.Or("GITHUB_API_URL", "https://api.github.com"), "/")
-
-	githubAppCache.mu.Lock()
-	if githubAppCache.client != nil && githubAppCache.id == id && githubAppCache.key == key && githubAppCache.base == base {
-		hc := githubAppCache.client
-		githubAppCache.mu.Unlock()
-		return hc, base, nil
-	}
-	githubAppCache.mu.Unlock()
-
-	n, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return nil, "", fmt.Errorf("GITHUB_APP_ID must be numeric: %w", err)
-	}
-	tr, err := ghinstallation.NewAppsTransport(http.DefaultTransport, n, []byte(key))
-	if err != nil {
-		return nil, "", fmt.Errorf("load github app key: %w", err)
-	}
-	tr.BaseURL = base
-	hc := &http.Client{Transport: tr, Timeout: 30 * time.Second}
-
-	githubAppCache.mu.Lock()
-	githubAppCache.id = id
-	githubAppCache.key = key
-	githubAppCache.base = base
-	githubAppCache.client = hc
-	githubAppCache.mu.Unlock()
-	return hc, base, nil
-}
-
-// hook is one attempt at delivering an App webhook, as GitHub records it.
-type hook struct {
-	ID          int64     `json:"id"`
-	GUID        string    `json:"guid"`
-	DeliveredAt time.Time `json:"delivered_at"`
-	Redelivery  bool      `json:"redelivery"`
-	StatusCode  int       `json:"status_code"`
-	Event       string    `json:"event"`
-	Action      string    `json:"action"`
-}
-
-// redeliver asks GitHub to deliver again each queued workflow_job whose attempts
-// were all answered 429 or 5xx, oldest first and at most free of them, and
-// answers how many it asked for.
-func redeliver(ctx context.Context, hc *http.Client, base string, free int) (int, error) {
-	type job struct {
-		id          int64     // the newest attempt
-		first, last time.Time // the first attempt and the newest
-		code        int       // the newest attempt's answer
-		tries       int       // redeliveries that failed
 	}
 	now := time.Now()
-	failed := map[string]*job{}
-	if _, err := hooks(ctx, hc, base, "failure", now.Add(-githubHorizon), func(d hook) bool {
-		if d.Event != "workflow_job" || d.Action != "queued" {
-			return true
-		}
-		j := failed[d.GUID]
-		if j == nil {
-			j = &job{id: d.ID, last: d.DeliveredAt, code: d.StatusCode}
-			failed[d.GUID] = j
-		}
-		j.first = d.DeliveredAt
-		if d.Redelivery {
-			j.tries++
-		}
-		return true
-	}); err != nil {
-		return 0, err
+	for _, l := range []ledger{orgs(s), rivals(s)} {
+		l.d.resume(now)
 	}
-	// Due: refused for capacity or a fault, under the cap, and past a wait that
-	// grows by a minute with each failed redelivery.
-	due := map[string]*job{}
-	oldest := now
-	for guid, j := range failed {
-		if (j.code == http.StatusTooManyRequests || j.code >= 500) && j.tries < githubTries &&
-			now.Sub(j.last) >= time.Duration(j.tries+1)*time.Minute {
-			due[guid] = j
-			if j.first.Before(oldest) {
-				oldest = j.first
-			}
-		}
-	}
-	if len(due) == 0 {
-		return 0, nil
-	}
-	// A job with any successful attempt has started its runner. Only a job whose
-	// whole history the success log covered is asked again.
-	reached, err := hooks(ctx, hc, base, "success", oldest, func(d hook) bool {
-		delete(due, d.GUID)
-		return len(due) > 0
-	})
-	if err != nil {
-		return 0, err
-	}
-	var refused []error
-	n := 0
-	for _, j := range slices.SortedFunc(maps.Values(due), func(a, b *job) int { return a.first.Compare(b.first) }) {
-		if n == free {
-			break
-		}
-		if j.first.Before(reached) {
-			continue
-		}
-		if err := attempt(ctx, hc, base, j.id); err != nil {
-			refused = append(refused, err)
-			continue
-		}
-		n++
-	}
-	return n, errors.Join(refused...)
-}
-
-// hooks reads the App's delivery log newest first for one status, success or
-// failure, handing each delivery to visit until visit declines one, the log
-// passes since, or githubPages have been read. It answers how far back the read
-// reached: since, unless it stopped at the page bound.
-func hooks(ctx context.Context, hc *http.Client, base, status string, since time.Time, visit func(hook) bool) (time.Time, error) {
-	next := base + "/app/hook/deliveries?per_page=100&status=" + status
-	for page := range githubPages {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, next, nil)
-		if err != nil {
-			return since, err
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		resp, err := hc.Do(req)
-		if err != nil {
-			return since, fmt.Errorf("github deliveries: %w", err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			body, rerr := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-			resp.Body.Close()
-			if rerr != nil {
-				return since, fmt.Errorf("github deliveries: %w", rerr)
-			}
-			return since, fmt.Errorf("github deliveries: %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
-		}
-		var list []hook
-		decErr := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&list)
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
-		if decErr != nil {
-			return since, fmt.Errorf("github deliveries: %w", decErr)
-		}
-		for _, d := range list {
-			if d.DeliveredAt.Before(since) || !visit(d) {
-				return since, nil
-			}
-		}
-		if next = nextPage(resp.Header.Get("Link")); next == "" || !strings.HasPrefix(next, base+"/") {
-			return since, nil
-		}
-		if len(list) > 0 && page == githubPages-1 {
-			return list[len(list)-1].DeliveredAt, nil
-		}
-	}
-	return since, nil
-}
-
-// nextPage is the rel="next" address of a Link header, or "" on the last page.
-func nextPage(link string) string {
-	for part := range strings.SplitSeq(link, ",") {
-		if u, rel, ok := strings.Cut(part, ";"); ok && strings.Contains(rel, `rel="next"`) {
-			return strings.Trim(strings.TrimSpace(u), "<>")
-		}
-	}
-	return ""
-}
-
-// attempt asks GitHub to deliver one recorded delivery again.
-func attempt(ctx context.Context, hc *http.Client, base string, id int64) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/app/hook/deliveries/"+strconv.FormatInt(id, 10)+"/attempts", nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("github redeliver %d: %w", id, err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		return fmt.Errorf("github redeliver %d: %d", id, resp.StatusCode)
-	}
-	return nil
+	drainForgePending(s, ctx, free)
 }

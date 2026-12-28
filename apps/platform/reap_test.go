@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -69,17 +68,16 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 	})
 	edit(unborn, made(strandGrace+time.Minute))
 
-	// The reconcile names the busy runner and the spent one, as a reconcile
-	// judging a runner by the job it is named for would.
-	serveRunners(t, func(context.Context, int, *client.GitHubRunnersIn) *client.GitHubRunnersOut {
-		return &client.GitHubRunnersOut{Reclaim: []string{busy, spent}}
-	})
 	v, err := s.State.k8s.readCluster(ctx, "hanzo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	reapStranded(s, ctx, "hanzo", v)
-	reconcileGitHub(s, ctx, "hanzo", 3)
+	for _, name := range []string{busy, spent} {
+		if gone, err := s.State.k8s.reclaimSpentRunner(ctx, "hanzo", name); err != nil || gone != (name == spent) {
+			t.Fatalf("reclaim %s: gone=%v error=%v", name, gone, err)
+		}
+	}
 
 	if _, err := jobs.Get(ctx, busy, metav1.GetOptions{}); err != nil {
 		t.Fatalf("the running runner was deleted: %v", err)

@@ -449,8 +449,7 @@ func (d *demand) orgs(now time.Time) map[string]bool {
 	return out
 }
 
-// A wait ages only while the cluster has room: each full pass stands for a
-// queueInterval in which it does not age, and none restarts it. A wait ends when
+// A wait ages only between capacity transitions. A wait ends when
 // its org is served, or once it is demandWindow old, and the mark it was heard
 // from is not heard again; a later mark is. A serve heard from another clock
 // ends marks up to skew past it, and the same serve heard again ends nothing
@@ -460,15 +459,16 @@ func TestAWaitAgesOnlyWhileTheClusterHasRoom(t *testing.T) {
 	t0 := time.Unix(1_000_000, 0)
 	d.wait("lux", "", t0)
 	d.stall(t0.Add(time.Minute))
-	d.stall(t0.Add(time.Minute + queueInterval)) // one full minute, two passes
+	d.stall(t0.Add(90 * time.Second)) // repeated full events do not reset the start
+	d.resume(t0.Add(2 * time.Minute))
 	if !d.waiting(t0.Add(demandWindow))[waiter{"lux", ""}] {
-		t.Fatalf("lux lapsed %v after it was seen, %v of it full", demandWindow, 2*queueInterval)
+		t.Fatalf("lux lapsed %v after it was seen, %v of it full", demandWindow, time.Minute)
 	}
-	if d.waiting(t0.Add(demandWindow + 2*queueInterval))[waiter{"lux", ""}] {
+	if d.waiting(t0.Add(demandWindow + time.Minute))[waiter{"lux", ""}] {
 		t.Fatalf("lux waits after %v of room", demandWindow)
 	}
 	d.hear("lux", "", t0)
-	if d.waiting(t0.Add(demandWindow + 2*queueInterval))[waiter{"lux", ""}] {
+	if d.waiting(t0.Add(demandWindow + time.Minute))[waiter{"lux", ""}] {
 		t.Fatal("the mark of a wait that lapsed was heard again")
 	}
 
@@ -644,9 +644,7 @@ func TestARivalOutlivesAFullClusterOnTheNextHolder(t *testing.T) {
 	now := time.Now()
 	seen := now.Add(-15 * time.Minute) // refused, then full since: its mark lapsed
 	one.State.rivals.wait("github", "amd64", seen)
-	for at := seen; at.Before(now); at = at.Add(queueInterval) {
-		one.State.rivals.stall(at)
-	}
+	one.State.rivals.stall(seen)
 	if !one.State.rivals.waiting(now)[waiter{"github", "amd64"}] {
 		t.Fatal("a wait the cluster was full for has aged out")
 	}
@@ -654,7 +652,7 @@ func TestARivalOutlivesAFullClusterOnTheNextHolder(t *testing.T) {
 	if len(two.State.rivals.waiting(now)) != 0 {
 		t.Fatal("the next holder heard a wait no full pass marked")
 	}
-	drain(one, ctx, false) // a full pass
+	drain(one, ctx) // a full pass
 	heard(two, ctx)
 	if !two.State.rivals.waiting(time.Now())[waiter{"github", "amd64"}] {
 		t.Fatalf("after a full pass the next holder has rivals %v, want GitHub waiting on amd64", two.State.rivals.waiting(time.Now()))
