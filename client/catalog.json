@@ -70,7 +70,6 @@
    "doc": "Replaces the user-owned fields of one of the caller org's\ncampaigns and answers the stored row. It is a full replace, not a patch: every\nfield is written from the request, so an omitted one is cleared. externalId is\nlaunch-owned and is never touched here, so editing a campaign cannot break its\nlink to a live provider execution."
   }
  ],
- "admission": [],
  "affiliate": [
   {
    "id": "get_affiliate",
@@ -1351,171 +1350,6 @@
    "doc": "Verifies webhook HMAC or principal provenance, enforces\nreplay protection and run_id:attempt:sha idempotency, durably records the\nci.run.completed event, and dispatches it immediately to Hanzo Auto."
   }
  ],
- "cloudflare": [
-  {
-   "id": "delete_cloudflare_ai-search_instances_by_instance",
-   "doc": "Deletes an AI Search instance from the org's own namespace,\nand its index with it. Requires org admin."
-  },
-  {
-   "id": "delete_cloudflare_d1_databases_by_database",
-   "doc": "Deletes a D1 database and everything stored in it. Requires\norg admin."
-  },
-  {
-   "id": "delete_cloudflare_kv_namespaces_by_namespace",
-   "doc": "Deletes a Workers KV namespace and every key in it. Requires\norg admin."
-  },
-  {
-   "id": "delete_cloudflare_kv_namespaces_by_namespace_values_by_key",
-   "doc": "Removes one key from a Workers KV namespace. Requires org admin."
-  },
-  {
-   "id": "delete_cloudflare_pages_projects_by_project",
-   "doc": "Deletes a Cloudflare Pages project, and with it every deployment it\nhas ever made. Requires org admin."
-  },
-  {
-   "id": "delete_cloudflare_pages_projects_by_project_domains_by_domain",
-   "doc": "Detaches a custom domain from a Cloudflare Pages project.\nRequires org admin."
-  },
-  {
-   "id": "delete_cloudflare_r2_buckets_by_bucket",
-   "doc": "Deletes an R2 bucket. Requires org admin. Cloudflare refuses a\nbucket that still holds objects, and that refusal is relayed."
-  },
-  {
-   "id": "delete_cloudflare_workers_scripts_by_script",
-   "doc": "Removes a Worker script from the org's Cloudflare account.\nRequires org admin. Routes bound to the script stop serving it."
-  },
-  {
-   "id": "delete_cloudflare_workers_zones_by_zone_routes_by_route",
-   "doc": "Unbinds a Worker route, so its pattern stops dispatching to a\nscript. Requires org admin."
-  },
-  {
-   "id": "get_cloudflare_ai-search_instances",
-   "doc": "Lists the AI Search instances in the org's own namespace on\nits Cloudflare account. Instances in any other namespace, `default` included, are\nnot this org's and are never listed. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_ai-search_instances_by_instance",
-   "doc": "Reads one AI Search instance from the org's own namespace.\nAn instance in any other namespace is not found. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_ai-search_namespace",
-   "doc": "Answers which Cloudflare AI Search namespace the caller's\norg owns. The name is derived from the org, so it is answered without\ncontacting Cloudflare and without a connected token; it is the same on every\ncall and differs for every other org. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_d1_databases",
-   "doc": "Lists the D1 databases on the org's Cloudflare account. Any org\nmember may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_kv_namespaces",
-   "doc": "Lists the Workers KV namespaces on the org's Cloudflare\naccount. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_pages_projects",
-   "doc": "Lists the org's Cloudflare Pages projects. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_pages_projects_by_project",
-   "doc": "Reads one Cloudflare Pages project — its build config, deployment\nconfigs and latest deployment. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_r2_buckets",
-   "doc": "Lists the R2 buckets on the org's Cloudflare account. Any org\nmember may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_spend-limits",
-   "doc": "Lists the spending limits on the org's Cloudflare account — the\nWorkers and Durable Objects ceilings Cloudflare stops work at — each with this\nbilling period's spend and where it stands against the warning threshold below\nthe cap (`warnPct`).\n\nA hard limit (one that stops the product) at or past the threshold is also\nraised on the platform's alert path when it is read, so a read is the warning\nBEFORE Cloudflare stops the layer, not after. Needs a token that can read the\naccount's billing; without it Cloudflare's own 403 is relayed. Any org member\nmay read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_workers_scripts",
-   "doc": "Lists the Worker scripts on the org's Cloudflare account. Any\norg member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_workers_subdomain",
-   "doc": "Reads the org account's workers.dev subdomain — the name\nunder which every subdomain-enabled script is served. Any org member may read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_workers_zones_by_zone_routes",
-   "doc": "Lists the Worker routes bound within one zone — the URL\npatterns that dispatch to a script. Any org member may read. Routes are\nzone-scoped, so no account is resolved.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_zones",
-   "doc": "Lists the Cloudflare zones the org's connected API token can see,\npaged and filtered by the query parameters Cloudflare itself accepts. Zones are\ntoken-scoped by Cloudflare, so no account is resolved. Any org member may read.\n\nZone and DNS-record MANAGEMENT is not here: it stays on the Hanzo DNS plane\n(/v1/dns). This only surfaces the Cloudflare zone objects the asset plane needs\n— a zone id is what addresses a Worker route or an analytics read.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_zones_by_zone",
-   "doc": "Reads one Cloudflare zone the org's token can see. Any org member may\nread. A zone id the token cannot see is Cloudflare's own not-found, relayed.",
-   "read": true
-  },
-  {
-   "id": "get_cloudflare_zones_by_zone_analytics",
-   "doc": "Reads a zone's Cloudflare traffic dashboard — requests, bandwidth,\nthreats and pageviews over the since/until window. Any org member may read.\n\nA zone whose Cloudflare plan does not serve this endpoint yields Cloudflare's\nOWN error, never a fabricated success.",
-   "read": true
-  },
-  {
-   "id": "post_cloudflare_ai-search_instances",
-   "doc": "Creates an AI Search instance in the org's own namespace on\nits Cloudflare account and relays Cloudflare's record of it. The namespace is\nderived from the org and is not a parameter: a body naming another namespace,\n`default` included, is refused with 400 before anything reaches Cloudflare. Every\nother field is forwarded as written. Create the namespace first (POST\n/v1/cloudflare/ai-search/namespace). Requires org admin."
-  },
-  {
-   "id": "post_cloudflare_ai-search_namespace",
-   "doc": "Creates the org's AI Search namespace on its Cloudflare\naccount. The name is derived from the org, never chosen; a `name` other than\nthat one is refused with 400. Create it once, before the first instance.\nRequires org admin."
-  },
-  {
-   "id": "post_cloudflare_d1_databases",
-   "doc": "Creates a D1 database on the org's Cloudflare account.\nRequires org admin."
-  },
-  {
-   "id": "post_cloudflare_d1_databases_by_database_query",
-   "doc": "Runs one SQL statement against a D1 database. It executes on the org's\nOWN Cloudflare account and relays D1's result set. The body is checked for a\nnon-empty `sql` and then forwarded VERBATIM, so every field D1 accepts reaches D1\neven though only two are named here.\n\nRequires ORG ADMIN — a statement may INSERT, UPDATE or DROP, so a query takes the\nwrite gate rather than the read one — and a caller who is only an org member is\nrefused 403. A missing `sql` is 400; 503 if the org has never connected a\nCloudflare token."
-  },
-  {
-   "id": "post_cloudflare_kv_namespaces",
-   "doc": "Creates a Workers KV namespace on the org's Cloudflare\naccount. Requires org admin. Cloudflare mints the namespace id the value routes\naddress."
-  },
-  {
-   "id": "post_cloudflare_pages_projects",
-   "doc": "Creates a Cloudflare Pages project on the org's account. Requires\norg admin. Only the modeled fields reach Cloudflare, so an unmodeled key in the\nrequest is dropped rather than forwarded."
-  },
-  {
-   "id": "post_cloudflare_pages_projects_by_project_domains",
-   "doc": "Attaches a custom domain to a Cloudflare Pages project. Requires\norg admin. Cloudflare owns validation and certificate issuance from here on."
-  },
-  {
-   "id": "post_cloudflare_r2_buckets",
-   "doc": "Creates an R2 bucket on the org's Cloudflare account. Requires\norg admin."
-  },
-  {
-   "id": "post_cloudflare_workers_scripts_by_script_subdomain",
-   "doc": "Publishes or withdraws one Worker script on the\naccount's workers.dev subdomain. Requires org admin."
-  },
-  {
-   "id": "post_cloudflare_workers_zones_by_zone_routes",
-   "doc": "Binds a URL pattern in a zone to a Worker script. Requires\norg admin — a route is what puts a script in front of live traffic."
-  },
-  {
-   "id": "post_cloudflare_zones_by_zone_purge",
-   "doc": "Drops a zone's Cloudflare edge cache — either the whole zone\n(purge_everything) or exactly the listed file URLs. Requires org admin.\n\nPurging is the one zone-scoped WRITE this plane owns. It is not DNS — no record\nchanges — so it does not belong on /v1/dns, and it is not a connection, so it does\nnot belong on the integrations plane. It is a cache operation on a zone, which is\nwhat this asset plane is for. It takes the admin gate because dropping a zone's\ncache sends every subsequent request to the origin: on a site fronting a small\norigin that is a self-inflicted load spike, so it is a change, not a look.\n\nExactly one selector is required. Cloudflare treats a body with neither as a\nno-op and answers 200, which reads as \"purged\" to a caller that never purged\nanything — the failure we refuse to pass through."
-  },
-  {
-   "id": "put_cloudflare_ai-search_instances_by_instance",
-   "doc": "Updates an AI Search instance in the org's own namespace\nand relays Cloudflare's record of it. Every field is forwarded as written except\nthe namespace: a `namespace` other than the org's own, or any `new_namespace`, is\nrefused with 400, because moving an instance discards its index. A namespace\nchange is a replacement — new instance, dual-write, backfill, cutover — never an\nupdate. Requires org admin."
-  },
-  {
-   "id": "put_cloudflare_workers_scripts_by_script",
-   "doc": "Uploads or replaces a module Worker script. It publishes to the\norg's OWN Cloudflare account under the name in the path, replacing whatever was\nthere, and relays Cloudflare's result. The compatibility date, compatibility\nflags and bindings are packed into the multipart upload Cloudflare expects,\nbeside the module source.\n\nRequires ORG ADMIN — a Worker is arbitrary code on the org's own account and\ndomains — so a caller who is only an org member is refused 403. An empty source\nis 400, as is a `mainModule` that is not a plain file name; 503 if the org has\nnever connected a Cloudflare token."
-  }
- ],
  "code": [
   {
    "id": "create_review_site",
@@ -2626,79 +2460,6 @@
    "doc": "Sets one secret on a codebase.\n\nThe value is sealed in KMS and exported to every later sandbox run on this\ncodebase under its name, a setup run included. It is blinded out of every\nstream the run publishes, and no route answers it back. Setting a name that is\nalready set replaces its value. Org admin only."
   }
  ],
- "esign": [
-  {
-   "id": "delete_esign_documents_by_id_fields_by_fieldid",
-   "doc": "Takes a field off a draft.\n\nIt removes one field from a document that has not been sent, so a layout can be\ncorrected without starting over, and answers the field's id with removed true. It\nis refused with 409 once the document is out for signature — the layout was fixed\nwhen it was sent, and signers are filling these fields — and with 404 for a field\nthe document does not have or a document the caller's org does not. The removal is\nrecorded on the audit trail.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "get_esign_documents",
-   "doc": "Returns your org's documents, newest first.\n\nEach carries its status, recipients and field layout. The listing is capped at\n200 and there is no paging, so treat it as the recent window rather than a\ncomplete export. It reads the caller's own tenant store, so no other org's\ndocuments can appear in it.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403.",
-   "read": true
-  },
-  {
-   "id": "get_esign_documents_by_id",
-   "doc": "Returns one document with its recipients and field layout.\n\nIt answers the document, its recipients with each one's read and signing status,\nand every field with its type, page and position — the view a sender's UI\nrenders, and where the field ids come from. While the document is PENDING each\nSIGNER and APPROVER also carries their signing link (signingPath, signingUrl, the\nsame two addresses send answers), so a page that reloads can show them again\nwithout re-sending, and so without mailing anyone twice. In every other status,\nand on the listing, there are none. A support session reads the document without\nthem. Reading records nothing on the audit trail. The id is resolved in the caller's\nOWN tenant store, so another org's document id is a 404 rather than a refusal\nthat would confirm it exists.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403.",
-   "read": true
-  },
-  {
-   "id": "get_esign_documents_by_id_audit",
-   "doc": "Returns the document's full audit trail, oldest first.\n\nIt answers every recorded event for the document in order — created, recipient\nadded, field created, sent, opened, each field inserted, each recipient\ncompleted or rejected, completion and the seal — with the actor, the timestamp\nand the address the request came from on each. This is the evidence record behind\na signature, so it is append-only and nothing in the surface edits it. The same\ntrail, up to completion, is printed on the sealed PDF's certificate page.\n\nThe id is resolved in the caller's OWN tenant store, so another org's document\nid is a 404.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403.",
-   "read": true
-  },
-  {
-   "id": "get_esign_documents_by_id_download",
-   "doc": "Returns the document — the sealed PDF once it is complete.\n\nIt answers the document's current PDF as base64 with a sealed flag and a\nfilename. Before completion that is the original upload; once every signer has\nfinished it is the SEALED artifact: the field values rendered onto the page, a\nfinal page — the certificate of completion — listing the document, the SHA-256 of\nthe original upload, the sender, every signer with when and from where they\nsigned, and the audit trail with UTC timestamps, and a real x509 PKCS#7 digital\nsignature over the whole file, that page included. There is one pdfBase64 field\neither way, so sealed is what tells you which you are holding.\n\nThe id is resolved in the caller's OWN tenant store, so another org's document\nid is a 404.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403.",
-   "read": true
-  },
-  {
-   "id": "get_esign_health",
-   "doc": "Reports whether the e-signature surface is mounted.\n\nIt answers ok whenever the subsystem is mounted, takes no tenant and needs no\nprincipal. It is deliberately shallow: it is registered before the document host\nis built, so it still answers on a deployment that came up WITHOUT object\nstorage and therefore serves nothing else. Read it as reachability, never as a\npromise that documents can be stored.",
-   "read": true
-  },
-  {
-   "id": "get_esign_o_by_org_sign_by_token",
-   "doc": "Opens a document you were asked to sign, using your signing link.\n\nIt answers the document, the recipient the link identifies, the fields THAT\nrecipient must fill, and the PDF to display. The first open also marks the\nrecipient as having opened it and records that on the audit trail, so this read\nhas a side effect by design.\n\nThis surface takes NO account: the signing token is the entire credential, and\nit names the recipient, so a signer sees only their own fields and never the\nother recipients' tokens. The token resolves to its owning tenant FIRST, before\nany per-tenant store is opened, and the org segment is only checked against\nthat answer. An unknown or wrong-org token is one and the same 404, never a\nhint that some other document exists.",
-   "read": true
-  },
-  {
-   "id": "get_esign_o_by_org_sign_by_token_download",
-   "doc": "Returns the sealed PDF to a signer, once the document is\ncomplete.\n\nIt answers the finished document — the field values rendered onto the page, the\ncertificate of completion as its final page, and the PKCS#7 signature over all of\nit — as base64 with sealed true and a filename, to anyone the document has a\nsigning link for. That is how a signer keeps their own signed copy without an\naccount.\n\nOnly a COMPLETED document is served: one still out for signature, or rejected, is\na 409, because what is stored is the original upload and a signer's token is not\na way to read that again; a voided document is a 410 as it is on every signer\nroute. The token is the whole credential and a token that does not resolve under\nthe org segment is a 404, the same one an unknown token gets.",
-   "read": true
-  },
-  {
-   "id": "post_esign_documents",
-   "doc": "Uploads a PDF and opens a draft ready for recipients and fields.\n\nIt answers 201 with the document in DRAFT — the state where recipients and\nfields may still be added, and the only state they may. The bytes go to object\nstorage rather than into the tenant database, and the original is kept under its\nown key so it survives sealing untouched: a completed document can always be\ncompared against what was uploaded. Creation is recorded on the audit trail.\n\nThis is the sender's surface: a validated principal is required, and the document\nlands in that principal's OWN org. Isolation is physical rather than a filter —\neach tenant has its own store — so another org's document id is simply not\nthere. A body over 32 MiB is refused with 413, and an upload that is not a\nreadable PDF with 400 — nothing is stored for either.\n\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "post_esign_documents_by_id_fields",
-   "doc": "Places a field on the page for one recipient to fill.\n\nIt adds a signature, date, name, email or text box at a page and position for\nONE named recipient, and answers 201 with its id. The recipient must belong to\nthis document; one from elsewhere is refused.\n\nFields are what make a recipient signable: a document cannot be sent while any\nsigning recipient has none. Only while DRAFT — adding a field to a sent document\nis a 409 — and an unknown document is a 404. The addition is recorded on the\naudit trail.\n\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "post_esign_documents_by_id_recipients",
-   "doc": "Adds someone to a draft and mints their signing token.\n\nIt answers 201 with the recipient's id and their signing TOKEN — the\ncrypto-random capability that is the only credential the signer's surface\naccepts — so this response is where the signing link is built from. A CC\nrecipient is recorded as already complete, because they are never asked to\nsign.\n\nOnly while DRAFT: adding a recipient to a document already sent is a 409,\nbecause the field layout and the turn order were fixed when it went out. An\nunknown document is a 404. The addition is recorded on the audit trail.\n\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "post_esign_documents_by_id_send",
-   "doc": "Sends the document out, mails each signer their link, and answers\nevery link.\n\nIt moves the document from DRAFT to PENDING, emails each signing recipient an\ninvitation to their signing page on the org's own mail provider, and answers the\nsigning tokens — one per signing recipient — with whether each mail was\ndelivered. Delivery is best effort: a mail that fails is reported on its\nrecipient (delivered false, error saying why) and never undoes the send or holds\nback a link, so the answer always carries every link to pass on yourself.\n\nIt refuses to send an unsignable document: no recipients at all is a 400, and so\nis any signing recipient with no fields to fill, named in the error. Re-sending\nan already-pending document is allowed and re-issues the same links, mailing\neach signer who has not yet signed again, rather than restarting anything; a\ncompleted document is a 409, and an unknown one a 404.\nThe send is recorded on the audit trail.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "post_esign_documents_by_id_void",
-   "doc": "Cancels a draft or pending document and invalidates signing links.\n\nIt moves a DRAFT or PENDING document to VOIDED, prevents any pending recipient\nsigning token from viewing, signing, completing, or rejecting the document\n(all signer routes fail closed with 410 Gone), records a DOCUMENT_VOIDED audit\nevent carrying the acting caller and optional reason, and answers the updated\ndocument.\n\nA document that is already COMPLETED, REJECTED, or VOIDED cannot be voided and\nis refused with 409. An unknown document (or one belonging to another org) is a\n404.\n\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403."
-  },
-  {
-   "id": "post_esign_o_by_org_sign_by_token_complete",
-   "doc": "Finishes your signing — and seals the document if you were the\nlast.\n\nIt marks this recipient as done and answers whether the DOCUMENT sealed with it.\nWhen every signing recipient has completed, sealing happens right here in the\nsame call: the collected values are rendered onto the PDF, a certificate of\ncompletion is appended as its final page, a real x509 PKCS#7 signature is applied\nover the whole file, the sealed bytes are stored beside the untouched original,\nand the document moves to COMPLETED. Until then the answer is the recipient's\nown completion with the document still pending.\n\nIt refuses to complete a half-filled signature: a recipient with any unfilled\nfield is a 400 naming how many remain. A document not out for signature is a\n409, as is a recipient who has already completed, and under SEQUENTIAL order a\nsigner out of turn is a 403. The token is the whole credential — no account, and\na token that does not resolve under the org segment is a 404. Sealing and\ncompletion are one transaction, so a failure anywhere leaves the document\nexactly as it was."
-  },
-  {
-   "id": "post_esign_o_by_org_sign_by_token_fields_by_fieldid",
-   "doc": "Fills in one of your fields.\n\nIt records a value for one field and marks it inserted. A signature field takes\na drawn image — base64 with isBase64 true, or a data: URL — or a typed name; a\ndate, name or email field falls back to today, the recipient's name or their\nemail when the value is omitted; any other type requires one.\n\nA drawn signature must be a PNG or JPEG the seal can set on the page, within 2\nMiB and 4096 pixels a side, and a typed one at most 200 characters; anything else\nis a 400 here, at the field. A filled field is never reopened, so an image\naccepted now that the seal could not set would leave the document unable to\ncomplete for anyone.\n\nNothing is sealed here — filling every field still leaves the document pending\nuntil the completion call. The token is the whole credential and it bounds what\ncan be written: a field belonging to another recipient is refused with 401 even\nunder a valid token, an unknown field is a 404, and a field already filled is a\n409. A document not out for signature is a 409, as is a recipient who has\nalready completed or rejected. Under SEQUENTIAL order a signer whose turn has\nnot come is refused 403 until every earlier signer has signed. Each insertion is\nrecorded on the audit trail."
-  },
-  {
-   "id": "post_esign_o_by_org_sign_by_token_reject",
-   "doc": "Declines to sign, with an optional reason.\n\nIt records this recipient's refusal and moves the WHOLE DOCUMENT to REJECTED —\none declining signer ends it for everyone, and there is no route back: the\ndocument cannot then be signed or completed. An optional reason is stored and\nwritten onto the audit trail with the rejection, which is what the sender sees.\n\nA document not out for signature is a 409, and so is a recipient who has already\nsigned or already rejected — a refusal cannot be taken back or repeated. The\ntoken is the whole credential; one that does not resolve under the org segment\nis a 404."
-  }
- ],
  "event": [
   {
    "id": "get_event_economic",
@@ -2766,164 +2527,6 @@
    "id": "get_explorer_oracles",
    "doc": "Reports the on-chain price/data oracles from the graph's O-Chain\nPriceFeed registry. A reachable graph with no feeds answers an honest empty list;\nan unreachable or erroring graph likewise degrades to an empty list at 200 rather\nthan a 502, so the console never error-toasts. No feed is ever fabricated.",
    "read": true
-  }
- ],
- "finance": [
-  {
-   "id": "get_finance_accounts",
-   "doc": "Returns the org's chart of accounts — the seeded fixed chart every\nposting key in the ledger refers to.",
-   "read": true
-  },
-  {
-   "id": "get_finance_bank_transactions",
-   "doc": "Returns the org's normalized bank transactions, newest first —\nevery row the import and connector paths have ingested, with its amount in exact cents,\nits direction, and whether it has been matched to a voucher yet.",
-   "read": true
-  },
-  {
-   "id": "get_finance_bank_unreconciled",
-   "doc": "Returns the org's unmatched bank inflows and their open clarifying\nquestions — the queue a human answers so an unexplained deposit is never guessed into\nrevenue.",
-   "read": true
-  },
-  {
-   "id": "get_finance_close",
-   "doc": "Computes the live Agentic Month-End Close Readiness Checklist for a\nYYYY-MM period: Trial Balance proof, Balance Sheet equation proof, 5900 Uncategorized\nbalance and count, unreconciled bank transactions, open inbox documents, ledger\nanomalies, due active schedules, and current period-lock status.",
-   "read": true
-  },
-  {
-   "id": "get_finance_consolidated",
-   "doc": "Executes full ASC 810 multi-entity holding-company consolidation for\nthe caller's org over an optional (from, to] window: reads standalone P\u0026L and Balance\nSheet for the parent and every \u003e= 51%-owned subsidiary (explicitly excluding \u003c 51%\nminority affiliates into excludedEntities), automatically eliminates matching\nintercompany receivables/payables and revenue/expense tagged with party prefix\n\"intercompany:\" or \"ic:\", attributes Noncontrolling Interest (NCI) for every \u003c 100%\ncontrolled subsidiary, proves Assets == Liabilities + Equity and TotalDebit == TotalCredit,\nand emits a deterministic SHA-256 packageHash.",
-   "read": true
-  },
-  {
-   "id": "get_finance_contribution",
-   "doc": "Returns what one reference earned and cost in the caller's own books:\nrevenue, refunds, cloud cost and any other cost actually posted under it, summed in\nwhole cents from the vouchers already in the ledger, each component naming the\nvouchers it came from. It posts nothing. Shipping, payment fees, supplier cost and ad\nspend are not in it because the commerce ledger carries none; attribution is\n\"unknown\" because no consented attribution input exists. An unknown reference is 404.\nIt gives NO figure (409) when the ledger holds commerce vouchers that carry no reference\n(posted before references were kept; `incomplete_references`) and when the reference\nnames more than one act, such as a usage row and a payment row (`ambiguous_ref`).",
-   "read": true
-  },
-  {
-   "id": "get_finance_diligence",
-   "doc": "Assembles a single atomic Republic Reg CF financial diligence bundle\nover the caller's own ledger: Trial Balance, accrual P\u0026L, Balance Sheet, deterministic\nSaaS metrics, Asset/Liability/Equity registers, Month-End Close status \u0026 certificate,\nfull GL audit-trail count and SHA-256 digest, a deterministic packageHash, and\nstructured cross-checks tying ledger balances to /v1/captable, /v1/dataroom, and /v1/esign.",
-   "read": true
-  },
-  {
-   "id": "get_finance_entities",
-   "doc": "Returns every legal entity registered in the caller's holding-company\nhierarchy, including ownership percentage in basis points, ASC 810 consolidation\neligibility (parent or \u003e= 51% ownership), and accounting source tags.",
-   "read": true
-  },
-  {
-   "id": "get_finance_export",
-   "doc": "Returns the complete financial package for the caller's org over\n(from, to]: the trial balance, the P\u0026L, the balance sheet, and the GL detail behind\nthem — the four statements a tax preparer or an investor asks for, assembled from the\none ledger in a single read so they cannot disagree with each other.",
-   "read": true
-  },
-  {
-   "id": "get_finance_gl",
-   "doc": "Returns the org's most recent GL Entry rows, newest first. This is the raw\ndouble-entry detail behind every statement: one row per leg, with its debit, credit,\nposting time and the source that booked it.",
-   "read": true
-  },
-  {
-   "id": "get_finance_inbox",
-   "doc": "Returns the org's open document queue — everything uploaded but not yet\nbooked, newest first, each with its extracted summary and the confidence the scanner\nresolved its category at. A booked document drops out of the queue.",
-   "read": true
-  },
-  {
-   "id": "get_finance_metrics",
-   "doc": "Returns the org's deterministic SaaS-metrics snapshot over an optional\n(from, to] window — MRR, ARR, revenue, COGS, burn, gross margin, net income, cash,\ndeferred revenue, monthly burn and runway — as raw int64-cent figures AND the same\nfigures already formatted. Every number is the ledger, aggregated the one way the books\ndefine it, never a guess; it is the grounded read the unified /v1/ask advisor replays.",
-   "read": true
-  },
-  {
-   "id": "get_finance_pnl",
-   "doc": "Returns the org's accrual-basis Profit \u0026 Loss over an optional (from, to]\nwindow of RFC3339 posting times: recognized revenue, matched cost, and the net.",
-   "read": true
-  },
-  {
-   "id": "get_finance_position",
-   "doc": "Returns the org's Balance Sheet as of `to` (empty = all time), with the\nAssets == Liabilities + Equity equation proof.",
-   "read": true
-  },
-  {
-   "id": "get_finance_questions",
-   "doc": "Returns the clarifying questions the caller's own recent GL raises — the\nunusual postings a founder should look at (outliers, reversals, round-offs, uncosted\nrevenue, an overdrawn wallet), sharpest first. An empty list means the books look clean;\nthe detector is deterministic over the ledger and invents nothing.",
-   "read": true
-  },
-  {
-   "id": "get_finance_rules",
-   "doc": "Returns the org's auto-categorization rules, highest priority first. A rule\nis a standing instruction — \"anything whose merchant contains X books to category Y\" —\nand it overrides a vendor's default category, so this is the list that decides how a\nfuture bill classifies itself.",
-   "read": true
-  },
-  {
-   "id": "get_finance_schedules",
-   "doc": "Returns all automated accrual, prepaid amortization, depreciation, and\ndeferred-revenue schedules persisted for the caller's org.",
-   "read": true
-  },
-  {
-   "id": "get_finance_transactions",
-   "doc": "Returns the org's booked ledger as a single-line register, newest\nfirst: one row per voucher, with its date, description, vendor, category, source and\namount in exact cents. It is the double-entry ledger projected to the register a human\nreads, filterable by posting-time window, category and vendor. Strictly read-only — it\nrestates the books, it never moves them.",
-   "read": true
-  },
-  {
-   "id": "get_finance_trial",
-   "doc": "Returns the org's trial balance over an optional [from, to] window of\nRFC3339 posting times, including the opening/closing columns and the\nTotalDebit == TotalCredit proof that the books balance.",
-   "read": true
-  },
-  {
-   "id": "get_finance_vendors",
-   "doc": "Returns the org's vendor book: each canonical vendor, the alias spellings a\nreceipt may print it under, and the expense account new bills from it default to. A\nvendor here is what makes a scanned bill self-classify instead of asking again.",
-   "read": true
-  },
-  {
-   "id": "post_finance_ask",
-   "doc": "Answers a plain-language question about the caller's own books — \"what is my\nMRR?\", \"how long is my runway?\" — with figures taken from their ledger, never a guessed\nnumber. A deterministic keyword router picks the intent and reads the real metrics, and\nthose figures, followups and report sources are computed BEFORE any model call and are\nnever altered by one: the optional narration client only rephrases the sentence, and it\ndegrades silently to the templated answer when no AI plane is wired. It is strictly\nread-only — it restates the books, it never posts to them."
-  },
-  {
-   "id": "post_finance_bank_sync",
-   "doc": "Pulls every connected bank (Plaid/Teller) for the caller's org, maps each\nfetched transaction to a posting and books it idempotently, then advances that\nconnector's cursor so the next sync resumes where this one stopped. One connector's\noutage is skipped rather than failing the whole sync. It reports the batch: how many\ntransactions were seen, how many vouchers posted, how many inflows reconciled against\nthe processor clearing account, how many raised a question, how many were own-account\ntransfers, and how many were already-processed no-ops. It is READ-ONLY against the\nbank — it ingests, it never sends money."
-  },
-  {
-   "id": "post_finance_close",
-   "doc": "Executes the Agentic Month-End Close for a YYYY-MM period: optionally runs\nall due active schedules (`runSchedules: true`), verifies the Trial Balance and\nBalance Sheet accounting equation (always failing closed 409 if unbalanced, or 409\n`close_blocked` when `strict: true` and open blockers remain), locks the period in\nclosed_period, ships the ledger, and returns the deterministic SHA-256 Close Certificate."
-  },
-  {
-   "id": "post_finance_entities",
-   "doc": "Registers or updates a legal entity (parent holding company, subsidiary,\nor minority affiliate) in the caller's org registry for ASC 810 consolidation. Validates\nownershipBps in 0..10000 and role in parent|subsidiary|affiliate, computes consolidation\neligibility (role == \"parent\" || ownershipBps \u003e= 5100), and ships the ledger durably."
-  },
-  {
-   "id": "post_finance_entries",
-   "doc": "Posts a strictly balanced manual or AI/MCP double-entry journal voucher to\nthe caller's own ledger. It enforces at least two legs, valid chart-of-accounts numbers,\nnon-negative integer cents, exact Σdebit == Σcredit \u003e 0 (zero round-off plug), and\nrefuses 409 (`period_closed`) when effectiveAt falls on or before a locked closed\nperiod. Idempotent on (\"manual\", sourceId) and ships the ledger durably on write."
-  },
-  {
-   "id": "post_finance_import_gdrive",
-   "doc": "Fetches QuickBooks CSV exports, Google Sheets (exported as CSV), and\nBank CSV/OFX statements from the caller's connected Google Drive via\n`/v1/provider/google/drive/files` and `/v1/provider/google/drive/files/:id?includeContent=true`\nand routes each file idempotently into the QuickBooks or Bank importer. Returns 403\n(`google_not_connected`) with a connect hint (`POST /v1/provider/google/user/connect`)\nwhen the caller has not connected Google Drive."
-  },
-  {
-   "id": "post_finance_import_quickbooks",
-   "doc": "Imports QuickBooks Online financial exports into the caller's own\ndouble-entry ledger. Supports both QuickBooks CSV exports (General Ledger, Trial\nBalance, or Journal CSV with Date, Account, Split/Name, Memo/Description, Debit,\nCredit, or Amount columns) and structured JSON journal entries. QuickBooks account\nnames are auto-mapped onto Hanzo's fixed GAAP chart of accounts (falling back to 5900\nUncategorizedExpense for unknown accounts and 1000 Bank for single-sided CSV offsets),\nbalanced multi-line entries are grouped by Date+Reference, period locks are enforced\n(409 `period_closed`), postings are idempotent on (\"qbo\", sourceId), and writes ship\ndurably."
-  },
-  {
-   "id": "post_finance_rules",
-   "doc": "Creates or updates one auto-categorization rule, keyed by its pattern —\nwriting a pattern that already exists REPLACES that row's category and priority. The\ncategory is normalized to a real COA expense account, and anything unrecognized becomes\n5900 Uncategorized rather than a guessed real account. It answers the row exactly as\nstored, so the caller sees the normalization. A rule overrides a vendor's default\ncategory, so this is the standing instruction that decides how a future bill classifies."
-  },
-  {
-   "id": "post_finance_scan_book",
-   "doc": "Posts a reviewed scanned bill to the ledger. It is the scanner's ONLY write:\nthe voucher goes through the same post() choke point every other source uses, so it is\nchecked to balance (Σdebit == Σcredit) and is idempotent by (scan, scanId) — re-booking\nthe same scan answers posted=false and writes nothing. A bill whose economic identity\n(vendor, total, issue date) already posted under a DIFFERENT scan is refused 409 unless\noverride is set, which is what stops the same receipt re-scanned into a new file hash\nfrom double-booking. An unbalanced voucher is refused 400."
-  },
-  {
-   "id": "post_finance_schedules",
-   "doc": "Creates a recurring monthly prepaid amortization, depreciation, accrual,\nor deferred-revenue recognition schedule in the caller's own ledger. Running schedules\nfor a month posts balanced double-entry vouchers idempotently under sourceKind \"schedule\"."
-  },
-  {
-   "id": "post_finance_schedules_run",
-   "doc": "Evaluates every active schedule covering the requested YYYY-MM month and\nposts balanced monthly journal entries idempotently under sourceKind \"schedule\" and\nsourceId \"\u003cscheduleId\u003e:\u003cmonth\u003e\". Refuses 409 (`period_closed`) if the target month falls\non or before a locked closed period."
-  },
-  {
-   "id": "post_finance_sync",
-   "doc": "Ingests the caller's OWN org from commerce into BOTH ledgers (live and sandbox)\nand reports how many new vouchers posted to each. It is idempotent — money that has\nalready been booked posts nothing on a repeat — and it is read-only against commerce:\nit never mints a deposit, a credit or a payout, only the accounting twin of money that\nalready moved."
-  },
-  {
-   "id": "post_finance_sync_quickbooks",
-   "doc": "Pulls live Chart of Accounts, Trial Balance reports, and recent Journal\nEntries from connected QuickBooks Online companies for the caller's org, resolves or\nregisters each company's ASC 810 Legal Entity, maps QuickBooks accounts onto Hanzo's\nfixed GAAP chart of accounts, posts idempotent balanced double-entry vouchers tagged\n`qbo:{realmId}:...`, and recomputes the full ASC 810 consolidated package. Repeated\ncalls are 100% idempotent and skip previously posted vouchers without double-posting."
-  },
-  {
-   "id": "post_finance_vendors",
-   "doc": "Creates or updates one vendor in the org's vendor book, keyed by its\ncanonical name — writing a canonical name that already exists REPLACES that row's\naliases and default category. A category given as a slug (\"software\") is normalized to\nits real COA expense account, and anything unrecognized becomes 5900 Uncategorized\nrather than a guessed real account. It answers the row exactly as stored, so the caller\nsees the normalization. Recording a vendor is what makes future bills from it\nself-classify instead of asking again."
   }
  ],
  "flag": [
@@ -6295,63 +5898,6 @@
    "doc": "Changes an issue's lifecycle — resolve, ignore, reopen or\nassign — and returns the updated issue. Fields left unset are left unchanged.\n\nCallers need the editor role; the runtime's own gate enforces it."
   }
  ],
- "patent": [
-  {
-   "id": "get_patent_approvals",
-   "doc": "Returns the decision trail — each person's current word on\neach disclosure. ?disclosure= narrows to one document.",
-   "read": true
-  },
-  {
-   "id": "get_patent_disclosures",
-   "doc": "Returns the canonical disclosures, each carrying its\ncurrent approvals.",
-   "read": true
-  },
-  {
-   "id": "get_patent_health",
-   "doc": "Reports what this deployment actually guarantees about the\nrecords it keeps, in honest states. Anchored and durable are the two that\nchange what a record is worth, and an unwired one reads as unwired rather than\nas a green light.",
-   "read": true
-  },
-  {
-   "id": "get_patent_ideas",
-   "doc": "Returns the caller org's canonical conception entries, oldest\nappended first, which is the order the log says they were thought. ?id= narrows\nto one, ?kind= to one kind, ?project= to one project.",
-   "read": true
-  },
-  {
-   "id": "get_patent_implementations",
-   "doc": "Returns the canonical implementation records with\ntheir citations. ?idea= is the query the record exists to answer: which\nartifacts rest on this one conception entry.",
-   "read": true
-  },
-  {
-   "id": "get_patent_proof",
-   "doc": "Folds the caller's record set and answers the ordering question\nover it.\n\n?disclosure= proves one document's set, ?idea= proves one entry and everything\nciting it, and neither proves the whole org. The answer is computed per request\nand writes nothing.",
-   "read": true
-  },
-  {
-   "id": "get_patent_timeline",
-   "doc": "Returns every retained version of one entry, in append\norder. ?id= names it and ?kind= says which log; a retraction is shown as the\nwithdrawal it is rather than hidden.",
-   "read": true
-  },
-  {
-   "id": "post_patent_approvals",
-   "doc": "Appends one person's decision about one disclosure. The\napprover is the validated principal and nothing else, so no caller records a\nsign-off on someone else's behalf — which is the only way this field would be\nworth reading."
-  },
-  {
-   "id": "post_patent_disclosures",
-   "doc": "Appends the assembled document and the record ids it\nrests on. The document is a rendering of what the log already holds, and its\ncitations are what let a reader check it instead of taking it."
-  },
-  {
-   "id": "post_patent_grants",
-   "doc": "Makes the decision a recording never implied: whether an\nidea, implementation or disclosure stays private to its author's project, opens\nto the org, or goes public. Publication of a conception entry is a\ndisclosure under 35 U.S.C. §102 in every jurisdiction that reads it that way,\nso it is always a separate call and never a side effect of writing one down."
-  },
-  {
-   "id": "post_patent_ideas",
-   "doc": "Appends conception entries. A write states the idea and\nnothing else: the project, the author, the clock, the append order and the\ncontent digest are all the server's, and a correction appends a version rather\nthan editing the entry — which is the property that makes any of it usable as\nevidence at all."
-  },
-  {
-   "id": "post_patent_implementations",
-   "doc": "Appends the machine's half of the record, and the\nidea citation is the load-bearing field: it is what lets a reader see that the\nconception came first. An entry citing no idea is refused rather than filed."
-  }
- ],
  "patrol": [
   {
    "id": "get_patrol_camera",
@@ -7938,6 +7484,14 @@
    "doc": "Removes the named dataset of the caller's org AND all of its\nexamples, in one transaction.\n\nThis is not a detach: the examples are gone with the set, so a dataset cannot\nbe resurrected by re-creating the name. A name this org does not have is 404 —\nnever a silent success — and a name belonging to another tenant is the same\n404, because the delete is predicated on the validated org. Requires a\nvalidated principal; 401 without one. Runs and scores already recorded against\nthe dataset are telemetry events and are NOT deleted with it."
   },
   {
+   "id": "delete_zoo_agents_by_agent_id",
+   "doc": "Cleanly deregisters an autonomous agent session and\nbroadcasts an internal-only agent_heartbeat completion frame."
+  },
+  {
+   "id": "delete_zoo_models_by_id_publish_by_claim_id",
+   "doc": "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated via /v1/zap and /v1/ws."
+  },
+  {
    "id": "get_benchmark_catalog",
    "doc": "Is the canonical benchmarks this arena reads — the id, title, axis, item\ncount, upstream source and direction of each, with native marking the ones the\nstandardized harness runs today. The first 14 are the public set every major\nprovider reports; the next 4 are the tests coding agents are judged on —\nDeepSWE, Terminal-Bench 4.0, SWE-Atlas QnA and SWE-Bench Pro v2 — published as\nclaims; the rest are the Decision Suite, scored by Kai's own harness and\npublished as claims citing the research run each number came from.\n\ndirection is \"higher\" or \"lower\": which way a score improves, and so which way\nthe leaderboard orders its rows. Every score is a percentage; a latency is a\nfact about serving and lives in the research plane's runs, not here.\n\nThese ids are the vocabulary the rest of the surface takes: a run and a claim\nname them, and the leaderboard and compare read them from ?benchmark=. The\ncatalog is deployment-wide and identical for every caller — there is no tenant\nin it.",
    "read": true
@@ -8218,6 +7772,11 @@
    "read": true
   },
   {
+   "id": "get_zoo_fleet",
+   "doc": "Returns the authenticated Autonomous Science Fleet summary, live\nagent attribution table, correlated active leases, and structured alerts.",
+   "read": true
+  },
+  {
    "id": "get_zoo_generations",
    "doc": "Returns all 8 core generations (zen1..zen8) and all 6\npermanent specialist families with aggregate gate, format, and release progress.",
    "read": true
@@ -8356,6 +7915,10 @@
    "doc": "Registers or updates a scientific study while strictly enforcing\nepistemic mode invariants: exploratory studies can NEVER silently become\nconfirmatory, replication, or qualification studies, and confirmatory-class\nstudies freeze a deterministic pre-registration hash."
   },
   {
+   "id": "post_zoo_agents_heartbeat",
+   "doc": "Upserts an autonomous agent heartbeat into OrgStore and\nbroadcasts an internal-only agent_heartbeat SSE event."
+  },
+  {
    "id": "post_zoo_families_by_family_generations_by_gen_audits",
    "doc": "Upserts a per-weight audit record strictly bound to\nweight_sha256, rejects 2-bit ternary pretenders (422), automatically flags\nstale/copied receipts when measured_sha256 != weight_sha256, and broadcasts\nan event-driven SSE audit_updated event."
   },
@@ -8377,15 +7940,19 @@
   },
   {
    "id": "post_zoo_families_by_family_generations_by_gen_updates",
-   "doc": "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event."
+   "doc": "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live status_update event via /v1/zap and /v1/ws."
   },
   {
    "id": "post_zoo_models_by_id_gates",
    "doc": "Upserts one or more one-gate (G1..G12) results for a model\nformat, recomputes GatesPassed and strict dual-format Certified status,\npersists the receipt, appends an update, and publishes a gate_updated SSE event."
   },
   {
+   "id": "post_zoo_models_by_id_publish",
+   "doc": "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated event via /v1/zap and /v1/ws."
+  },
+  {
    "id": "post_zoo_models_by_id_status",
-   "doc": "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream."
+   "doc": "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated event via /v1/zap and /v1/ws."
   },
   {
    "id": "post_zoo_updates",

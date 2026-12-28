@@ -21,11 +21,6 @@
       "url": "/.well-known/agent-skills/_ad/index.json"
     },
     {
-      "name": "admission",
-      "skill_count": 1,
-      "url": "/.well-known/agent-skills/_admission/index.json"
-    },
-    {
       "name": "affiliate",
       "skill_count": 3,
       "url": "/.well-known/agent-skills/_affiliate/index.json"
@@ -136,11 +131,6 @@
       "url": "/.well-known/agent-skills/_ci/index.json"
     },
     {
-      "name": "cloudflare",
-      "skill_count": 8,
-      "url": "/.well-known/agent-skills/_cloudflare/index.json"
-    },
-    {
       "name": "code",
       "skill_count": 4,
       "url": "/.well-known/agent-skills/_code/index.json"
@@ -241,11 +231,6 @@
       "url": "/.well-known/agent-skills/_environment/index.json"
     },
     {
-      "name": "esign",
-      "skill_count": 3,
-      "url": "/.well-known/agent-skills/_esign/index.json"
-    },
-    {
       "name": "eval",
       "skill_count": 7,
       "url": "/.well-known/agent-skills/_eval/index.json"
@@ -269,11 +254,6 @@
       "name": "explorer",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_explorer/index.json"
-    },
-    {
-      "name": "finance",
-      "skill_count": 19,
-      "url": "/.well-known/agent-skills/_finance/index.json"
     },
     {
       "name": "flag",
@@ -434,11 +414,6 @@
       "name": "o11y",
       "skill_count": 72,
       "url": "/.well-known/agent-skills/_o11y/index.json"
-    },
-    {
-      "name": "patent",
-      "skill_count": 7,
-      "url": "/.well-known/agent-skills/_patent/index.json"
     },
     {
       "name": "patrol",
@@ -686,7 +661,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 832,
+  "skill_count": 794,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -746,14 +721,6 @@
       "works": [
         "marketing"
       ]
-    },
-    {
-      "description": "Read admission waitlist: Reports whether ONE host is currently gated by the launch waitlist..",
-      "digest": "sha256:67e5d7898710305d3d0840e15748fea903d6530e3afc9b2a3951662a25f60d90",
-      "name": "admission_waitlist",
-      "service": "admission",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/admission_waitlist/SKILL.md"
     },
     {
       "description": "Read affiliate affiliate: Answers the caller org's OWN affiliate standing: status, referral code and share link, commission rate, how many orgs it has referred, and its lifetime accrued, still-pending and already-paid commission in integer cents, with its payout history..",
@@ -2081,70 +2048,6 @@
       ]
     },
     {
-      "description": "Read cloudflare ai search: Lists the AI Search instances in the org's own namespace on its Cloudflare account., Reads one AI Search instance from the org's own namespace., Answers which Cloudflare AI Search namespace the caller's org owns..",
-      "digest": "sha256:27fab6b5274d0530fa4279050a0bf1d2c144ab596662303afe9a446136dcc01a",
-      "name": "cloudflare_ai-search",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_ai-search/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare d1: Lists the D1 databases on the org's Cloudflare account..",
-      "digest": "sha256:498a50f0cfb1e3adee00d4cf6d924bfb08e425098c313620141cf77996ef265e",
-      "name": "cloudflare_d1",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_d1/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare kv: Lists the Workers KV namespaces on the org's Cloudflare account., Read a Workers KV value as its stored bytes.",
-      "digest": "sha256:1170503b2698a8708a2ca3371af93faf735cf5c1f6eaf375835473b8f7453e14",
-      "name": "cloudflare_kv",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_kv/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare pages: Lists the org's Cloudflare Pages projects., Reads one Cloudflare Pages project — its build config, deployment configs and latest deployment..",
-      "digest": "sha256:391d18e44bddbaa161d1dea027ba594e91a5b898f89af72b6330dfd1b6f59ba2",
-      "name": "cloudflare_pages",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_pages/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare r2: Lists the R2 buckets on the org's Cloudflare account..",
-      "digest": "sha256:3b5f824122c5bd7ad9c9d8f9096a3819d0db8c6363d68f73c51244190f7abffc",
-      "name": "cloudflare_r2",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_r2/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare spend limits: Lists the spending limits on the org's Cloudflare account — the Workers and Durable Objects ceilings Cloudflare stops work at — each with this billing period's spend and where it stands against the warning threshold below the cap (`warnPct`)..",
-      "digest": "sha256:d6f0c4c2b4860eeaa6adae605e0528003c03755d1bb4c5b65646dbf2d6390109",
-      "name": "cloudflare_spend-limits",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_spend-limits/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare workers: Lists the Worker scripts on the org's Cloudflare account., Reads the org account's workers.dev subdomain — the name under which every subdomain-enabled script is served., Lists the Worker routes bound within one zone — the URL patterns that dispatch to a ",
-      "digest": "sha256:9892ddb9dac3e2573164ac264f1e73594b79157d82320f3aa03fd7a5ff5676e1",
-      "name": "cloudflare_workers",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_workers/SKILL.md"
-    },
-    {
-      "description": "Read cloudflare zones: Lists the Cloudflare zones the org's connected API token can see, paged and filtered by the query parameters Cloudflare itself accepts., Reads one Cloudflare zone the org's token can see., Reads a zone's Cloudflare traffic dashboard — requests, bandwidth, t",
-      "digest": "sha256:9fbdf02951cc4453bd8786710c371ee58040d03207b42475a676436ec6539e5a",
-      "name": "cloudflare_zones",
-      "service": "cloudflare",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/cloudflare_zones/SKILL.md"
-    },
-    {
       "description": "Read code ask: Answers a question about the caller org's code with a CITED answer: retrieval packs grounding context, then the synthesizer writes the answer over exactly those spans, which come back alongside it..",
       "digest": "sha256:3ecbb45ae8070e8eea22e84e22a7b94ffd1a90cf7197dcd646c446a18dc058aa",
       "name": "code_ask",
@@ -3070,30 +2973,6 @@
       "url": "/.well-known/agent-skills/environment_environment/SKILL.md"
     },
     {
-      "description": "Read esign documents: Returns your org's documents, newest first., Returns one document with its recipients and field layout., Returns the document's full audit trail, oldest first..",
-      "digest": "sha256:b06ed4b9f29cd7dd9ec7080ad1a5786dc4b01c8e453c4443084163f39252b887",
-      "name": "esign_documents",
-      "service": "esign",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/esign_documents/SKILL.md"
-    },
-    {
-      "description": "Read esign health: Reports whether the e-signature surface is mounted..",
-      "digest": "sha256:4aa76402de1ac4a1e1fd4fd07b177413b9949415ba8cc429a22e106f1c9cfde5",
-      "name": "esign_health",
-      "service": "esign",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/esign_health/SKILL.md"
-    },
-    {
-      "description": "Read esign o: Opens a document you were asked to sign, using your signing link., Returns the sealed PDF to a signer, once the document is complete..",
-      "digest": "sha256:f68396ef70232b749aa1bb015f8d412baad444343b6a6f51a12adf8ce611429e",
-      "name": "esign_o",
-      "service": "esign",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/esign_o/SKILL.md"
-    },
-    {
       "description": "Read eval datasets: Is the datasets your org has, each with its name, description, metadata and timestamps., Returns one dataset of the caller's org by name, together with its live item count — the one read that answers how big the set actually is., Is the examples in one of your",
       "digest": "sha256:6b5799714a678e14df762611ed7cce6e05a7c8bcc88ebd835af38b1f64499c29",
       "name": "eval_datasets",
@@ -3286,170 +3165,6 @@
       "service": "explorer",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/explorer_oracles/SKILL.md"
-    },
-    {
-      "description": "Read finance accounts: Returns the org's chart of accounts — the seeded fixed chart every posting key in the ledger refers to..",
-      "digest": "sha256:a0222a7e631ea70414b525d79c6479fa65b3461ea065654d740b633b31d8c39e",
-      "name": "finance_accounts",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_accounts/SKILL.md"
-    },
-    {
-      "description": "Read finance bank: Returns the org's normalized bank transactions, newest first — every row the import and connector paths have ingested, with its amount in exact cents, its direction, and whether it has been matched to a voucher yet., Returns the org's unmatched bank inflows and",
-      "digest": "sha256:9fb497e3e55593f46dd5357a8cb3acdbf42434ad5f7ca35915e069d582145fac",
-      "name": "finance_bank",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_bank/SKILL.md"
-    },
-    {
-      "description": "Read finance close: Computes the live Agentic Month-End Close Readiness Checklist for a YYYY-MM period: Trial Balance proof, Balance Sheet equation proof, 5900 Uncategorized balance and count, unreconciled bank transactions, open inbox documents, ledger anomalies, due active sche",
-      "digest": "sha256:2eaf3dbe2d4f957341244d393fa1e88654c97a768df1fa5cf290a6cd7b893eb9",
-      "name": "finance_close",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_close/SKILL.md"
-    },
-    {
-      "description": "Read finance consolidated: Executes full ASC 810 multi-entity holding-company consolidation for the caller's org over an optional (from, to] window: reads standalone P&L and Balance Sheet for the parent and every >= 51%-owned subsidiary (explicitly excluding < 51% minority affili",
-      "digest": "sha256:7f87792895e6d3b46e6228da01c820c2df81a8de2bd472181daea7431511fc2f",
-      "name": "finance_consolidated",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_consolidated/SKILL.md"
-    },
-    {
-      "description": "Read finance contribution: Returns what one reference earned and cost in the caller's own books: revenue, refunds, cloud cost and any other cost actually posted under it, summed in whole cents from the vouchers already in the ledger, each component naming the vouchers it came fro",
-      "digest": "sha256:a5beee70f5795e468cf7ecb33a96cf6eb5f46a2aa847997bf50c970bdcc70def",
-      "name": "finance_contribution",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_contribution/SKILL.md"
-    },
-    {
-      "description": "Read finance diligence: Assembles a single atomic Republic Reg CF financial diligence bundle over the caller's own ledger: Trial Balance, accrual P&L, Balance Sheet, deterministic SaaS metrics, Asset/Liability/Equity registers, Month-End Close status & certificate, full GL audit-",
-      "digest": "sha256:a66b9f683791c5ab01b8c092f6e4271dd0d1e65dbe5f2642ea391d7c7c750d65",
-      "name": "finance_diligence",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_diligence/SKILL.md"
-    },
-    {
-      "description": "Read finance entities: Returns every legal entity registered in the caller's holding-company hierarchy, including ownership percentage in basis points, ASC 810 consolidation eligibility (parent or >= 51% ownership), and accounting source tags..",
-      "digest": "sha256:9ab0fe1f85fb2aa3759b515fcb36b9a7fc445d80ed4ec80ddea6eecd87a1f572",
-      "name": "finance_entities",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_entities/SKILL.md"
-    },
-    {
-      "description": "Read finance export: Returns the complete financial package for the caller's org over (from, to]: the trial balance, the P&L, the balance sheet, and the GL detail behind them — the four statements a tax preparer or an investor asks for, assembled from the one ledger in a single r",
-      "digest": "sha256:e6e1e2b28437e405e5295a0ff97ecf381203ec8b4103fbf5eb2e838a64a8257a",
-      "name": "finance_export",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_export/SKILL.md"
-    },
-    {
-      "description": "Read finance gl: Returns the org's most recent GL Entry rows, newest first..",
-      "digest": "sha256:020957f654c17a5adad240f0159b0b3b14ebc48a6fdd10608e0e8d19ad819b8c",
-      "name": "finance_gl",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_gl/SKILL.md"
-    },
-    {
-      "description": "Read finance inbox: Returns the org's open document queue — everything uploaded but not yet booked, newest first, each with its extracted summary and the confidence the scanner resolved its category at..",
-      "digest": "sha256:1541efb8f1ed4a5628254c004534fb3ba7b5f850a985939736c984dbc2b50860",
-      "name": "finance_inbox",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_inbox/SKILL.md",
-      "works": [
-        "operations"
-      ]
-    },
-    {
-      "description": "Read finance metrics: Returns the org's deterministic SaaS-metrics snapshot over an optional (from, to] window — MRR, ARR, revenue, COGS, burn, gross margin, net income, cash, deferred revenue, monthly burn and runway — as raw int64-cent figures AND the same figures already forma",
-      "digest": "sha256:c72f26c0ddc16bd427069120d4068e4b31041975a4af6bda709a7fdf5e6d17ad",
-      "name": "finance_metrics",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_metrics/SKILL.md",
-      "works": [
-        "director"
-      ]
-    },
-    {
-      "description": "Read finance pnl: Returns the org's accrual-basis Profit & Loss over an optional (from, to] window of RFC3339 posting times: recognized revenue, matched cost, and the net..",
-      "digest": "sha256:f646a2338a53f04b77f0a3b053fcbb29d70a874d910e9631dd8e7ba5f5d4d506",
-      "name": "finance_pnl",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_pnl/SKILL.md",
-      "works": [
-        "director"
-      ]
-    },
-    {
-      "description": "Read finance position: Returns the org's Balance Sheet as of `to` (empty = all time), with the Assets == Liabilities + Equity equation proof..",
-      "digest": "sha256:a0d239c66bf5c5aea1e648e5bcdda223ce51708349452d834b86173104bc4937",
-      "name": "finance_position",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_position/SKILL.md",
-      "works": [
-        "director"
-      ]
-    },
-    {
-      "description": "Read finance questions: Returns the clarifying questions the caller's own recent GL raises — the unusual postings a founder should look at (outliers, reversals, round-offs, uncosted revenue, an overdrawn wallet), sharpest first..",
-      "digest": "sha256:ce1e396b670d8382d8173f310621c38aed2cae0921f62c03ab9f1fe37e13cc09",
-      "name": "finance_questions",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_questions/SKILL.md"
-    },
-    {
-      "description": "Read finance rules: Returns the org's auto-categorization rules, highest priority first..",
-      "digest": "sha256:cb47c01a387f22cc1544fbedb799e5cb6b8171f2b810fbb3600bff3b6f9fad16",
-      "name": "finance_rules",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_rules/SKILL.md"
-    },
-    {
-      "description": "Read finance schedules: Returns all automated accrual, prepaid amortization, depreciation, and deferred-revenue schedules persisted for the caller's org..",
-      "digest": "sha256:e26486e0805f21f8155f36b3c255766922c614036b41dd7a08094d2fd8a42c15",
-      "name": "finance_schedules",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_schedules/SKILL.md"
-    },
-    {
-      "description": "Read finance transactions: Returns the org's booked ledger as a single-line register, newest first: one row per voucher, with its date, description, vendor, category, source and amount in exact cents..",
-      "digest": "sha256:f84ae3a08eb998167f3d0f2334605addf313fdc53b6dfb8494310290635a0b16",
-      "name": "finance_transactions",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_transactions/SKILL.md"
-    },
-    {
-      "description": "Read finance trial: Returns the org's trial balance over an optional [from, to] window of RFC3339 posting times, including the opening/closing columns and the TotalDebit == TotalCredit proof that the books balance..",
-      "digest": "sha256:ff9e3b0d14073c207d2266446a69ab3c1861f0435c905e6b96c97db7b3b60925",
-      "name": "finance_trial",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_trial/SKILL.md"
-    },
-    {
-      "description": "Read finance vendors: Returns the org's vendor book: each canonical vendor, the alias spellings a receipt may print it under, and the expense account new bills from it default to..",
-      "digest": "sha256:4bd25f6361f707a230085c8e5c7197881650ce097f7fac89f391cffde932bf75",
-      "name": "finance_vendors",
-      "service": "finance",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/finance_vendors/SKILL.md"
     },
     {
       "description": "Read flag activity: Returns the caller's flag change log newest-first: every create, update and delete, with the actor and the time..",
@@ -5426,62 +5141,6 @@
       "url": "/.well-known/agent-skills/o11y_zeus/SKILL.md"
     },
     {
-      "description": "Read patent approvals: Returns the decision trail — each person's current word on each disclosure..",
-      "digest": "sha256:1a7e0de9f2af87311ca087befc3fdbd7a70d8c274a9efd7e58d367fa7244ff2c",
-      "name": "patent_approvals",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_approvals/SKILL.md"
-    },
-    {
-      "description": "Read patent disclosures: Returns the canonical disclosures, each carrying its current approvals..",
-      "digest": "sha256:35b0387e44a35a71ae24bea16a2d915bd205d54ed53e086527b779954ca78ca0",
-      "name": "patent_disclosures",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_disclosures/SKILL.md"
-    },
-    {
-      "description": "Read patent health: Reports what this deployment actually guarantees about the records it keeps, in honest states..",
-      "digest": "sha256:c3d96f231c803a398f6324ce0723761c8e0d75519b427731553a4167e4f5b837",
-      "name": "patent_health",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_health/SKILL.md"
-    },
-    {
-      "description": "Read patent ideas: Returns the caller org's canonical conception entries, oldest appended first, which is the order the log says they were thought..",
-      "digest": "sha256:59490ad2bc503b7effdc155b997540bcfe5ebce5d43a85c9db924fe2bb0372bf",
-      "name": "patent_ideas",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_ideas/SKILL.md"
-    },
-    {
-      "description": "Read patent implementations: Returns the canonical implementation records with their citations..",
-      "digest": "sha256:4b57511165d7de33586b7a60ef37a657218cee8302b017cf605bffe187bfbb9f",
-      "name": "patent_implementations",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_implementations/SKILL.md"
-    },
-    {
-      "description": "Read patent proof: Folds the caller's record set and answers the ordering question over it..",
-      "digest": "sha256:5c1485f1455e93bf70a33c694253d3aae2a43c8078bc46e4bb064b21cf16e77c",
-      "name": "patent_proof",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_proof/SKILL.md"
-    },
-    {
-      "description": "Read patent timeline: Returns every retained version of one entry, in append order..",
-      "digest": "sha256:d2354f983df98bb4be7da2011ffedf1712c8e7f59a5c11d171a9b91ac9aac330",
-      "name": "patent_timeline",
-      "service": "patent",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/patent_timeline/SKILL.md"
-    },
-    {
       "description": "Read patrol camera: Lists the cameras a caller may OPEN., Mints a short-lived way in to one camera., Redeems a minted ticket for what opens the camera..",
       "digest": "sha256:b73f0b3437551b36d0314a5bafcd18be9746f5cedc75f9a2c4985dff212d0664",
       "name": "patrol_camera",
@@ -7454,6 +7113,14 @@
       "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
     },
     {
+      "description": "Read zoo fleet: Returns the authenticated Autonomous Science Fleet summary, live agent attribution table, correlated active leases, and structured alerts..",
+      "digest": "sha256:e1af3d9038a4016528bcaaacf063abfac93dd2438e430d096bf52fc0ec4ec025",
+      "name": "zoo_fleet",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_fleet/SKILL.md"
+    },
+    {
       "description": "Read zoo generations: Returns all 8 core generations (zen1..zen8) and all 6 permanent specialist families with aggregate gate, format, and release progress., Returns full generation or specialist family detail including every model, paired format 12/12 gate breakdown (G1..G12), b",
       "digest": "sha256:68357bc53bd24189d732a00f5a2fa1aa1f63f916f394b36ec42f059f6ae127f2",
       "name": "zoo_generations",
@@ -7487,7 +7154,7 @@
     },
     {
       "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
-      "digest": "sha256:e7868e73ad0b68a58d62fc3379bb09066918575003c5d3af95cc420d263b6f38",
+      "digest": "sha256:ee3efd6078f01e1a95970c3d75bed735db88cbdbb4523ef1c85925806c51ea3b",
       "name": "zoo_overview",
       "service": "zoo",
       "type": "skill-md",
@@ -7518,14 +7185,6 @@
       "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
     },
     {
-      "description": "Read zoo stream: Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events.",
-      "digest": "sha256:7eea23c9943987ada977c1a1eeb2b4c4cf58634afa81a361004a03a372da02d1",
-      "name": "zoo_stream",
-      "service": "zoo",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/zoo_stream/SKILL.md"
-    },
-    {
       "description": "Read zoo updates: Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads..",
       "digest": "sha256:5556fdd64432ced84f413a646487caaabdbaa2f5d5513f7d586f16d6d499a85a",
       "name": "zoo_updates",
@@ -7535,7 +7194,7 @@
     },
     {
       "description": "Read zoo zoo: Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes)..",
-      "digest": "sha256:35463e755c6c902d260edf81048f39e6123818a68d64b318cb07f90154e5b84a",
+      "digest": "sha256:e454dfb90ee7a6274eb5574405a3ce4bf8717c70d54a597c54bb4a85fcce2cfd",
       "name": "zoo_zoo",
       "service": "zoo",
       "type": "skill-md",

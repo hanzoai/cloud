@@ -427,7 +427,7 @@ func (o ops) publishLeaseEvent(eventName, org string, fam FamilyCatalogEntry, ge
 		vis = "private"
 	}
 	if data, err := json.Marshal(lease); err == nil {
-		o.s.State.hub.publish(streamEvent{
+		o.publishEvent(ZooEvent{
 			Event:      eventName,
 			Org:        org,
 			Family:     fam.ID,

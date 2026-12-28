@@ -1,7 +1,6 @@
 package zoo
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"hanzo.ai/cloud/sdk/bus"
 )
 
 func TestFleetStrictAuthAndPrivacyFirewall(t *testing.T) {
@@ -243,8 +244,16 @@ func TestFleetHeartbeatPersistenceStaleExpiredAndCollisionAlerts(t *testing.T) {
 	}
 }
 
-func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
-	app := mountSQLZooApp(t, t.TempDir(), nil)
+func TestFleetZAPInternalOnlyZeroPublicLeakage(t *testing.T) {
+	mux := newTestZooZapMux()
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		DataDir:    t.TempDir(),
+		ZapMux:     mux,
+	})
+	mux.Mount(app)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -252,7 +261,8 @@ func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
 	if err := app.Build(); err != nil {
 		t.Fatalf("app.Build: %v", err)
 	}
-	baseURL := "http://" + ln.Addr().String()
+	addr := ln.Addr().String()
+	baseURL := "http://" + addr
 	go func() { _ = app.Fiber().Listener(ln) }()
 	defer func() {
 		_ = Shutdown()
@@ -261,62 +271,13 @@ func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
 		_ = app.ShutdownWithContext(shutCtx)
 	}()
 
-	type sseFrame struct {
-		event string
-		data  string
-	}
-	openSSE := func(ctx context.Context, path string, headers map[string]string) (<-chan sseFrame, func()) {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := (&http.Client{}).Do(req)
-		if err != nil {
-			t.Fatalf("open SSE %s: %v", path, err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("SSE %s status = %d", path, resp.StatusCode)
-		}
-		ch := make(chan sseFrame, 32)
-		go func() {
-			defer close(ch)
-			defer resp.Body.Close()
-			sc := bufio.NewScanner(resp.Body)
-			sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
-			var ev, data string
-			for sc.Scan() {
-				line := sc.Text()
-				if line == "" {
-					if data != "" {
-						ch <- sseFrame{event: ev, data: data}
-					}
-					ev, data = "", ""
-					continue
-				}
-				if v, ok := strings.CutPrefix(line, "event:"); ok {
-					ev = strings.TrimSpace(v)
-				} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-					data = strings.TrimSpace(v)
-				}
-			}
-		}()
-		return ch, func() { _ = resp.Body.Close() }
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	pubCh, closePub := openSSE(ctx, "/v1/zoo/stream", nil)
+	pubCh, closePub := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPublic), "")
 	defer closePub()
-	privCh, closePriv := openSSE(ctx, "/v1/zoo/stream?include_private=true", superAdminHeaders())
+	privCh, closePriv := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPrivate), "super-tok")
 	defer closePriv()
-
-	// Drain initial snapshot frames.
-	pubSnap := <-pubCh
-	<-privCh
-	if strings.Contains(pubSnap.data, "agent_heartbeat") {
-		t.Fatalf("public snapshot unexpectedly contained agent_heartbeat: %s", pubSnap.data)
-	}
 
 	postJSON := func(path string, body any, headers map[string]string) {
 		b, _ := json.Marshal(body)
@@ -338,7 +299,7 @@ func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
 
 	// 1. Agent heartbeat MUST reach privCh and MUST NEVER reach pubCh!
 	postJSON("/v1/zoo/agents/heartbeat", map[string]any{
-		"agent_id":       "ag-sse-private",
+		"agent_id":       "ag-zap-private",
 		"session_name":   "private-lab-agent",
 		"agent_harness":  "antigravity",
 		"agent_llm":      "gemini-neon",
@@ -350,12 +311,12 @@ func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
 	}, superAdminHeaders())
 
 	select {
-	case f := <-privCh:
-		if f.event != "agent_heartbeat" || !strings.Contains(f.data, "ag-sse-private") || !strings.Contains(f.data, "isis-m4max.local") {
-			t.Fatalf("private SSE expected agent_heartbeat, got: %+v", f)
+	case ev := <-privCh:
+		if ev.Event != "agent_heartbeat" || !strings.Contains(string(ev.Data), "ag-zap-private") || !strings.Contains(string(ev.Data), "isis-m4max.local") {
+			t.Fatalf("private ZAP expected agent_heartbeat, got: %+v", ev)
 		}
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for private agent_heartbeat SSE event")
+		t.Fatal("timed out waiting for private agent_heartbeat ZAP event")
 	}
 
 	// 2. Follow with a public status update — pubCh's VERY NEXT frame must be the public update, proving zero leakage!
@@ -366,12 +327,12 @@ func TestFleetSSEInternalOnlyZeroPublicLeakage(t *testing.T) {
 	}, hanzoMemberHeaders())
 
 	select {
-	case f := <-pubCh:
-		if f.event == "agent_heartbeat" || strings.Contains(f.data, "ag-sse-private") || strings.Contains(f.data, "isis-m4max") {
-			t.Fatalf("SECURITY VIOLATION: public SSE leaked agent heartbeat: %+v", f)
+	case ev := <-pubCh:
+		if ev.Event == "agent_heartbeat" || strings.Contains(string(ev.Data), "ag-zap-private") || strings.Contains(string(ev.Data), "isis-m4max") {
+			t.Fatalf("SECURITY VIOLATION: public ZAP leaked agent heartbeat: %+v", ev)
 		}
-		if f.event != "status_update" {
-			t.Fatalf("expected public status_update after skipped agent_heartbeat, got: %+v", f)
+		if ev.Event != "status_update" {
+			t.Fatalf("expected public status_update after skipped agent_heartbeat, got: %+v", ev)
 		}
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for public status_update frame")

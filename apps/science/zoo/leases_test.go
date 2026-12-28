@@ -1,7 +1,6 @@
 package zoo
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 
 	"hanzo.ai/cek"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
 	"zap-proto.io/zip"
 )
 
@@ -556,13 +556,16 @@ func TestPerWeightReleaseAuditsHonestyConfirmationAndIndex(t *testing.T) {
 	}
 }
 
-func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
+func TestLeaseAndAuditZAPEventsAndZen8PrivateIsolation(t *testing.T) {
+	mux := newTestZooZapMux()
 	app := mountTestApp(t, Options{
 		Research:   stubResearch{data: fixtureResearch()},
 		Models:     stubModels{rows: fixtureCatalog()},
 		Chain:      stubChain{snap: fixtureChain()},
 		MemoryOnly: true,
+		ZapMux:     mux,
 	})
+	mux.Mount(app)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -571,7 +574,8 @@ func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
 	if err := app.Build(); err != nil {
 		t.Fatalf("app.Build: %v", err)
 	}
-	baseURL := "http://" + ln.Addr().String()
+	addr := ln.Addr().String()
+	baseURL := "http://" + addr
 	go func() { _ = app.Fiber().Listener(ln) }()
 	defer func() {
 		_ = Shutdown()
@@ -580,56 +584,13 @@ func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
 		_ = app.ShutdownWithContext(shutCtx)
 	}()
 
-	type sseFrame struct {
-		event string
-		data  string
-	}
-	openSSE := func(ctx context.Context, path string, headers map[string]string) (<-chan sseFrame, func()) {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := (&http.Client{}).Do(req)
-		if err != nil {
-			t.Fatalf("SSE %s: %v", path, err)
-		}
-		ch := make(chan sseFrame, 32)
-		go func() {
-			defer resp.Body.Close()
-			defer close(ch)
-			sc := bufio.NewScanner(resp.Body)
-			sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
-			var ev, data string
-			for sc.Scan() {
-				line := sc.Text()
-				if line == "" {
-					if data != "" {
-						ch <- sseFrame{event: ev, data: data}
-					}
-					ev, data = "", ""
-					continue
-				}
-				if v, ok := strings.CutPrefix(line, "event:"); ok {
-					ev = strings.TrimSpace(v)
-				} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-					data = strings.TrimSpace(v)
-				}
-			}
-		}()
-		return ch, func() { _ = resp.Body.Close() }
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	pubCh, closePub := openSSE(ctx, "/v1/zoo/stream", nil)
+	pubCh, closePub := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPublic), "")
 	defer closePub()
-	privCh, closePriv := openSSE(ctx, "/v1/zoo/stream?include_private=true", superAdminHeaders())
+	privCh, closePriv := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPrivate), "super-tok")
 	defer closePriv()
-
-	// Drain initial snapshot frames.
-	<-pubCh
-	<-privCh
 
 	postJSON := func(path string, body any, headers map[string]string) []byte {
 		b, _ := json.Marshal(body)
@@ -658,9 +619,9 @@ func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
 	}, superAdminHeaders())
 
 	select {
-	case f := <-privCh:
-		if f.event != "lease_claimed" || !strings.Contains(f.data, "zen8") {
-			t.Fatalf("private SSE expected zen8 lease_claimed, got: %+v", f)
+	case ev := <-privCh:
+		if ev.Event != "lease_claimed" || !strings.Contains(string(ev.Data), "zen8") {
+			t.Fatalf("private ZAP expected zen8 lease_claimed, got: %+v", ev)
 		}
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for private zen8 lease_claimed")
@@ -668,34 +629,34 @@ func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
 
 	// 2. Public Zen 6 claim -> renew -> release MUST reach pubCh in order (with node stripped!) and NEVER contain zen8!
 	postJSON("/v1/zoo/families/zen/generations/zen6/claim", map[string]any{
-		"holder": "agent:sse-worker@isis",
+		"holder": "agent:zap-worker@isis",
 		"node":   "isis.local",
 		"work":   "hanzo-gate-12/12",
-		"job_id": "gpu-job-sse-1",
+		"job_id": "gpu-job-zap-1",
 	}, hanzoMemberHeaders())
 
-	fClaim := <-pubCh
-	if fClaim.event != "lease_claimed" || strings.Contains(fClaim.data, "zen8") || strings.Contains(fClaim.data, "isis") {
-		t.Fatalf("unexpected public lease_claimed frame (or leaked zen8/node): %+v", fClaim)
+	evClaim := <-pubCh
+	if evClaim.Event != "lease_claimed" || strings.Contains(string(evClaim.Data), "zen8") || strings.Contains(string(evClaim.Data), "isis") {
+		t.Fatalf("unexpected public lease_claimed event (or leaked zen8/node): %+v", evClaim)
 	}
 
 	postJSON("/v1/zoo/families/zen/generations/zen6/renew", map[string]any{
-		"holder":        "agent:sse-worker@isis",
+		"holder":        "agent:zap-worker@isis",
 		"fencing_token": 1,
 		"ttl_seconds":   3600,
 	}, hanzoMemberHeaders())
-	fRenew := <-pubCh
-	if fRenew.event != "lease_renewed" {
-		t.Fatalf("expected lease_renewed, got %+v", fRenew)
+	evRenew := <-pubCh
+	if evRenew.Event != "lease_renewed" {
+		t.Fatalf("expected lease_renewed, got %+v", evRenew)
 	}
 
 	postJSON("/v1/zoo/families/zen/generations/zen6/release", map[string]any{
-		"holder":        "agent:sse-worker@isis",
+		"holder":        "agent:zap-worker@isis",
 		"fencing_token": 1,
 	}, hanzoMemberHeaders())
-	fRel := <-pubCh
-	if fRel.event != "lease_released" {
-		t.Fatalf("expected lease_released, got %+v", fRel)
+	evRel := <-pubCh
+	if evRel.Event != "lease_released" {
+		t.Fatalf("expected lease_released, got %+v", evRel)
 	}
 
 	// 3. Audit upsert & confirmation emit audit_updated and audit_confirmed!
@@ -707,19 +668,19 @@ func TestLeaseAndAuditSSEEventsAndZen8PrivateIsolation(t *testing.T) {
 		"weight_sha256":   sha,
 		"hf_sha256_match": true,
 	}, hanzoMemberHeaders())
-	fAud := <-pubCh
-	if fAud.event != "audit_updated" {
-		t.Fatalf("expected audit_updated, got %+v", fAud)
+	evAud := <-pubCh
+	if evAud.Event != "audit_updated" {
+		t.Fatalf("expected audit_updated, got %+v", evAud)
 	}
 
 	postJSON("/v1/zoo/families/zen/generations/zen6/confirm", map[string]any{
 		"artifact_key":  "mlx-4bit:zenlm/zen6-mlx-4bit",
 		"weight_sha256": sha,
 		"confirmed":     true,
-		"note":          "SSE sign-off verified",
+		"note":          "ZAP sign-off verified",
 	}, superAdminHeaders())
-	fConf := <-pubCh
-	if fConf.event != "audit_confirmed" {
-		t.Fatalf("expected audit_confirmed, got %+v", fConf)
+	evConf := <-pubCh
+	if evConf.Event != "audit_confirmed" {
+		t.Fatalf("expected audit_confirmed, got %+v", evConf)
 	}
 }

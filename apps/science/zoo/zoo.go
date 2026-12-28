@@ -17,6 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/zapmux"
 	"zap-proto.io/zip"
 )
 
@@ -29,6 +30,7 @@ type Options struct {
 	DataDir    string
 	MemoryOnly bool
 	Now        func() time.Time
+	ZapMux     *zapmux.Mux
 }
 
 type state struct {
@@ -37,7 +39,7 @@ type state struct {
 	chain    ChainSource
 	store    *zooStore
 	tracker  *zooTracker
-	hub      *eventHub
+	mux      *zapmux.Mux
 	// public is each org's public research, and catalog the model list: neither
 	// varies by who asks, and both cost a second or more to read.
 	public  coord.Cached[ResearchData]
@@ -66,13 +68,17 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 	if err != nil {
 		return err
 	}
+	mux := opt.ZapMux
+	if mux == nil {
+		mux = zapmux.Default()
+	}
 	st := &state{
 		research: opt.Research,
 		models:   opt.Models,
 		chain:    opt.Chain,
 		store:    zs,
 		tracker:  newZooTracker(b, opt),
-		hub:      newEventHub(),
+		mux:      mux,
 		public:   coord.Cached[ResearchData]{Name: "zoo.research", Fresh: 30 * time.Second, Keep: publicKeep},
 		catalog:  coord.Cached[[]CatalogModelEntry]{Name: "zoo.catalog", Fresh: time.Minute, Keep: time.Hour},
 	}
@@ -96,7 +102,7 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 }
 
 // Shutdown releases resources held by mounted zoo plugin instances (open SQL
-// stores and active SSE streams). Idempotent.
+// stores). Idempotent.
 func Shutdown() error {
 	mountedMu.Lock()
 	list := mountedStates
@@ -105,9 +111,6 @@ func Shutdown() error {
 
 	var firstErr error
 	for _, st := range list {
-		if st.hub != nil {
-			st.hub.close()
-		}
 		if st.store != nil {
 			if err := st.store.close(); err != nil && firstErr == nil {
 				firstErr = err
@@ -165,7 +168,6 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/fleet", o.getFleet)
 	g.Post("/agents/heartbeat", o.postAgentHeartbeat)
 	g.Delete("/agents/:agent_id", o.deleteAgentHeartbeat)
-	g.Raw(http.MethodGet, "/stream", o.stream)
 	g.Raw(http.MethodGet, "/dashboard", o.dashboard)
 }
 
@@ -364,6 +366,7 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 			MarketplaceURL:  zooNetworkURL,
 		},
 		Chain:             chainSummary,
+		Realtime:          realtimeInfo(org),
 		FamiliesEndpoint:  "/v1/zoo/families",
 		SpecimensEndpoint: "/v1/zoo/specimens/{id}",
 		Governance:        &gov,

@@ -179,6 +179,7 @@ type OverviewOut struct {
 	Federated             FederatedOverview  `json:"federated"`
 	MemoryBanks           MemoryBankOverview `json:"memory_banks"`
 	Chain                 ChainOverview      `json:"chain"`
+	Realtime              ZooRealtime        `json:"realtime"`
 	FamiliesEndpoint      string             `json:"families_endpoint,omitempty"`
 	SpecimensEndpoint     string             `json:"specimens_endpoint,omitempty"`
 	Governance            *GovernanceLinks   `json:"governance,omitempty"`

@@ -1,7 +1,6 @@
 package zoo
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -15,6 +14,7 @@ import (
 
 	"hanzo.ai/cek"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
 	"zap-proto.io/zip"
 )
 
@@ -403,15 +403,18 @@ func TestWriteAuthSQLPersistenceAndUpdatesFiltering(t *testing.T) {
 	}
 }
 
-func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
+func TestEventDrivenZAPStreamAndDashboard(t *testing.T) {
+	mux := newTestZooZapMux()
 	app := mountTestApp(t, Options{
 		Research:   stubResearch{data: fixtureResearch()},
 		Models:     stubModels{rows: fixtureCatalog()},
 		Chain:      stubChain{snap: fixtureChain()},
 		MemoryOnly: true,
+		ZapMux:     mux,
 	})
+	mux.Mount(app)
 
-	// 1. Dashboard returns HTTP 200 text/html with Global AI Zoo title and zero polling timers.
+	// 1. Dashboard returns HTTP 200 text/html with native binary ZAP WebSocket client (zero SSE/EventSource, zero polling).
 	st, hdr, htmlBody := doRequest(t, app, http.MethodGet, "/v1/zoo/dashboard", nil, nil)
 	if st != http.StatusOK {
 		t.Fatalf("GET /v1/zoo/dashboard status = %d", st)
@@ -420,22 +423,24 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 		t.Fatalf("dashboard Content-Type = %q, want text/html", ct)
 	}
 	html := string(htmlBody)
-	for _, want := range []string{"Hanzo × Zoo — Global AI Zoo Dashboard", "/v1/zoo/stream", "EventSource", "Zen 1 → Zen 8"} {
+	for _, want := range []string{"Hanzo × Zoo — Global AI Zoo Dashboard", "/v1/ws", "0x0010", "0x0013", "zoo.public", "Zen 1 → Zen 8"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("dashboard HTML missing %q", want)
 		}
 	}
-	if strings.Contains(html, "setInterval(") {
-		t.Errorf("dashboard HTML must not use polling setInterval")
+	for _, forbid := range []string{"setInterval(", "EventSource", "/v1/zoo/stream"} {
+		if strings.Contains(html, forbid) {
+			t.Errorf("dashboard HTML must not contain %q", forbid)
+		}
 	}
 
-	// 2. Anonymous ?include_private=true on SSE stream fails closed with 403.
+	// 2. Legacy /v1/zoo/stream SSE endpoint is removed (404).
 	st, _, _ = doRequest(t, app, http.MethodGet, "/v1/zoo/stream?include_private=true", nil, nil)
-	if st != http.StatusForbidden {
-		t.Fatalf("anonymous private stream status = %d, want 403", st)
+	if st != http.StatusNotFound {
+		t.Fatalf("legacy /v1/zoo/stream status = %d, want 404", st)
 	}
 
-	// 3. Real TCP SSE test: initial snapshot + live push on PUT and POST + private isolation!
+	// 3. Real TCP binary ZAP /v1/ws test: live push on PUT and POST + strict Zen 8 private isolation!
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -443,7 +448,8 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 	if err := app.Build(); err != nil {
 		t.Fatalf("app.Build: %v", err)
 	}
-	baseURL := "http://" + ln.Addr().String()
+	addr := ln.Addr().String()
+	baseURL := "http://" + addr
 	go func() { _ = app.Fiber().Listener(ln) }()
 	defer func() {
 		_ = Shutdown()
@@ -452,76 +458,13 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 		_ = app.ShutdownWithContext(shutCtx)
 	}()
 
-	type sseFrame struct {
-		event string
-		data  string
-	}
-	readStream := func(ctx context.Context, path string, headers map[string]string) (<-chan sseFrame, func()) {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := (&http.Client{}).Do(req)
-		if err != nil {
-			t.Fatalf("SSE connect %s: %v", path, err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("SSE %s status = %d", path, resp.StatusCode)
-		}
-		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
-			t.Fatalf("SSE %s Content-Type = %q", path, ct)
-		}
-		ch := make(chan sseFrame, 16)
-		go func() {
-			defer resp.Body.Close()
-			defer close(ch)
-			sc := bufio.NewScanner(resp.Body)
-			sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
-			var ev, data string
-			for sc.Scan() {
-				line := sc.Text()
-				if line == "" {
-					if data != "" {
-						ch <- sseFrame{event: ev, data: data}
-					}
-					ev, data = "", ""
-					continue
-				}
-				if v, ok := strings.CutPrefix(line, "event:"); ok {
-					ev = strings.TrimSpace(v)
-				} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-					data = strings.TrimSpace(v)
-				}
-			}
-		}()
-		return ch, func() { _ = resp.Body.Close() }
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	pubCh, closePub := readStream(ctx, "/v1/zoo/stream", nil)
+	pubCh, closePub := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPublic), "")
 	defer closePub()
-	privCh, closePriv := readStream(ctx, "/v1/zoo/stream?include_private=true", superAdminHeaders())
+	privCh, closePriv := openZooZAPSub(t, ctx, addr, bus.Phys("hanzo", ZooTopicPrivate), "super-tok")
 	defer closePriv()
-
-	// Both receive initial snapshot.
-	select {
-	case f := <-pubCh:
-		if f.event != "snapshot" || strings.Contains(f.data, `"id":"zen8"`) {
-			t.Fatalf("unexpected public snapshot: event=%q", f.event)
-		}
-	case <-ctx.Done():
-		t.Fatal("timed out waiting for public SSE snapshot")
-	}
-	select {
-	case f := <-privCh:
-		if f.event != "snapshot" || !strings.Contains(f.data, `"id":"zen8"`) {
-			t.Fatalf("unexpected private snapshot: event=%q (missing zen8)", f.event)
-		}
-	case <-ctx.Done():
-		t.Fatal("timed out waiting for private SSE snapshot")
-	}
 
 	// Trigger private Zen 8 update FIRST — MUST reach privCh and MUST NOT reach pubCh!
 	postHTTP := func(method, path string, body any, headers map[string]string) {
@@ -547,12 +490,12 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 	}, superAdminHeaders())
 
 	select {
-	case f := <-privCh:
-		if f.event != "status_update" || !strings.Contains(f.data, "Zen 8 private event") {
-			t.Fatalf("private SSE got unexpected frame: %+v", f)
+	case ev := <-privCh:
+		if ev.Event != "status_update" || !strings.Contains(string(ev.Data), "Zen 8 private event") {
+			t.Fatalf("private ZAP got unexpected event: %+v", ev)
 		}
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for private SSE zen8 event")
+		t.Fatal("timed out waiting for private ZAP zen8 event")
 	}
 
 	// Now trigger public PUT on zen7 -> pubCh's VERY NEXT frame MUST be generation_updated (proving Zen 8 private event was never sent to pubCh!).
@@ -561,12 +504,12 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 	}, hanzoMemberHeaders())
 
 	select {
-	case f := <-pubCh:
-		if f.event != "generation_updated" || !strings.Contains(f.data, "Final dual-format signoff") {
-			t.Fatalf("public SSE expected generation_updated (and no zen8 leak), got: %+v", f)
+	case ev := <-pubCh:
+		if ev.Event != "generation_updated" || !strings.Contains(string(ev.Data), "Final dual-format signoff") {
+			t.Fatalf("public ZAP expected generation_updated (and no zen8 leak), got: %+v", ev)
 		}
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for public SSE generation_updated")
+		t.Fatal("timed out waiting for public ZAP generation_updated")
 	}
 
 	// Trigger public POST status update on kai-1 -> pubCh receives status_update immediately.
@@ -575,11 +518,11 @@ func TestEventDrivenSSEStreamAndDashboard(t *testing.T) {
 	}, hanzoMemberHeaders())
 
 	select {
-	case f := <-pubCh:
-		if f.event != "status_update" || !strings.Contains(f.data, "Kai-1 7 SDKs live") {
-			t.Fatalf("public SSE expected status_update, got: %+v", f)
+	case ev := <-pubCh:
+		if ev.Event != "status_update" || !strings.Contains(string(ev.Data), "Kai-1 7 SDKs live") {
+			t.Fatalf("public ZAP expected status_update, got: %+v", ev)
 		}
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for public SSE status_update")
+		t.Fatal("timed out waiting for public ZAP status_update")
 	}
 }

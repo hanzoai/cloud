@@ -387,14 +387,14 @@ func detectDuplicateClaims(claimants map[string][]AgentHeartbeat) []FleetAlert {
 }
 
 func (o ops) publishFleetEvent(org string, hb AgentHeartbeat, deleted bool) {
-	if o.s == nil || o.s.State == nil || o.s.State.hub == nil {
+	if o.s == nil || o.s.State == nil {
 		return
 	}
 	raw, err := json.Marshal(map[string]any{"deleted": deleted, "agent": hb})
 	if err != nil {
 		return
 	}
-	o.s.State.hub.publish(streamEvent{
+	o.publishEvent(ZooEvent{
 		Event: "agent_heartbeat", Org: org, Family: inferModelFamily(hb.TargetModel),
 		Generation: hb.TargetModel, Visibility: "private", Data: raw,
 	})

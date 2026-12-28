@@ -103,12 +103,13 @@ type PushFunc func(promiseID, status uint32, body []byte) error
 // Session holds the validated identity and per-connection state shared across
 // every service multiplexed on one `/v1/zap` connection.
 type Session struct {
-	ID      uint64
-	Who     cloud.VerifiedIdentity
-	Org     string
-	Subject string
-	Bearer  string
-	Push    PushFunc
+	ID         uint64
+	Who        cloud.VerifiedIdentity
+	Org        string
+	Subject    string
+	Bearer     string
+	PublicOnly bool
+	Push       PushFunc
 
 	mu     sync.Mutex
 	values map[string]any
@@ -446,23 +447,27 @@ func (m *Mux) DeliverReplicaEvent(org, topic string, seq uint64, payload []byte)
 }
 
 func (m *Mux) subscribe(sess *Session, subID, promise uint32, topic string, cursorSeq uint64) (replayed []Event, latestSeq uint64) {
+	return m.subscribeOrg(sess, sess.Org, subID, promise, topic, cursorSeq)
+}
+
+func (m *Mux) subscribeOrg(sess *Session, org string, subID, promise uint32, topic string, cursorSeq uint64) (replayed []Event, latestSeq uint64) {
 	entry := &subEntry{
 		id:      subID,
 		promise: promise,
-		org:     sess.Org,
+		org:     org,
 		topic:   topic,
 		sess:    sess,
 	}
-	k := subKey(sess.Org, topic)
+	k := subKey(org, topic)
 	// Hydrate cold-pod replay ring from shared KV (KV_URL) before serving cursor replay.
 	if cursorSeq > 0 {
 		m.evMu.RLock()
 		kv := m.kv
-		ring := m.logs[sess.Org]
+		ring := m.logs[org]
 		needsHydrate := kv != nil && (len(ring) == 0 || ring[0].Seq > cursorSeq+1)
 		m.evMu.RUnlock()
 		if needsHydrate {
-			m.hydrateFromKV(kv, sess.Org)
+			m.hydrateFromKV(kv, org)
 		}
 	}
 
@@ -475,7 +480,7 @@ func (m *Mux) subscribe(sess *Session, subID, promise uint32, topic string, curs
 	}
 	set[entry] = true
 	if cursorSeq > 0 {
-		for _, ev := range m.logs[sess.Org] {
+		for _, ev := range m.logs[org] {
 			if ev.Seq > cursorSeq && (topic == "*" || ev.Topic == topic) {
 				replayed = append(replayed, ev)
 			}
@@ -484,7 +489,7 @@ func (m *Mux) subscribe(sess *Session, subID, promise uint32, topic string, curs
 	m.evMu.Unlock()
 
 	sess.OnClose(func() {
-		m.unsubscribe(sess.Org, topic, entry)
+		m.unsubscribe(org, topic, entry)
 	})
 	return replayed, latestSeq
 }
@@ -505,11 +510,7 @@ func (m *Mux) unsubscribeByID(sess *Session, subID uint32) bool {
 	m.evMu.Lock()
 	defer m.evMu.Unlock()
 	removed := false
-	prefix := sess.Org + "\x00"
 	for k, set := range m.subs {
-		if !strings.HasPrefix(k, prefix) {
-			continue
-		}
 		for e := range set {
 			if e.sess == sess && e.id == subID {
 				delete(set, e)
@@ -676,20 +677,41 @@ func (m *Mux) authenticate(capBytes []byte, pushFn PushFunc) (*Session, uint32, 
 
 func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushFn PushFunc) (resp []byte, closeAfter bool) {
 	if *sess == nil {
-		s, code, msg := m.authenticate(call.Cap, pushFn)
-		if code != http.StatusOK {
-			return rpc.BuildResponse(code, call.PromiseID, msg), true
+		if len(call.Cap) == 0 && call.Method == MethodSubscribe {
+			if _, _, topic, derr := DecodeSubscribeBin(call.Payload); derr == nil {
+				if pubOrg, _, isPub, ok := parseZooSubject(topic); ok && isPub {
+					if pubOrg == "" {
+						pubOrg = defaultZooPublicOrg()
+					}
+					*sess = &Session{
+						ID:         m.nextSess.Add(1),
+						Org:        pubOrg,
+						Subject:    "public",
+						PublicOnly: true,
+						Push:       pushFn,
+					}
+				}
+			}
 		}
-		*sess = s
-		if call.Method == MethodAuth {
-			return rpc.BuildResponse(http.StatusOK, call.PromiseID, EncodeAuthAckBin(s.ID, s.Org, s.Subject)), false
+		if *sess == nil {
+			s, code, msg := m.authenticate(call.Cap, pushFn)
+			if code != http.StatusOK {
+				return rpc.BuildResponse(code, call.PromiseID, msg), true
+			}
+			*sess = s
+			if call.Method == MethodAuth {
+				return rpc.BuildResponse(http.StatusOK, call.PromiseID, EncodeAuthAckBin(s.ID, s.Org, s.Subject)), false
+			}
+			// Allow single-roundtrip implicit auth on first service RPC (e.g. MethodNetAttach / MethodWfAttach).
 		}
-		// Allow single-roundtrip implicit auth on first service RPC (e.g. MethodNetAttach / MethodWfAttach).
 	}
 
 	s := *sess
 	switch call.Method {
 	case MethodAuth:
+		if s.PublicOnly {
+			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("public ZAP session is read-only")), false
+		}
 		return rpc.BuildResponse(http.StatusOK, call.PromiseID, EncodeAuthAckBin(s.ID, s.Org, s.Subject)), false
 
 	case MethodPing:
@@ -699,6 +721,9 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ack[:]), false
 
 	case MethodTicket:
+		if s.PublicOnly {
+			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("public ZAP session is read-only")), false
+		}
 		ticket, err := m.IssueTicket(s, DefaultTicketTTL)
 		if err != nil {
 			return rpc.BuildResponse(http.StatusInternalServerError, call.PromiseID, []byte("ticket issue failed")), false
@@ -710,7 +735,11 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 		if err != nil || topic == "" {
 			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte("invalid subscribe frame")), false
 		}
-		replayed, latestSeq := m.subscribe(s, subID, call.PromiseID, topic, cursorSeq)
+		targetOrg, targetTopic, code, msg := resolveSubscribeTarget(s, topic)
+		if code != http.StatusOK {
+			return rpc.BuildResponse(code, call.PromiseID, []byte(msg)), false
+		}
+		replayed, latestSeq := m.subscribeOrg(s, targetOrg, subID, call.PromiseID, targetTopic, cursorSeq)
 		ack := make([]byte, 13)
 		ack[0] = WireVersion
 		binary.LittleEndian.PutUint32(ack[1:5], subID)
@@ -740,6 +769,10 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte("invalid ack frame")), false
 		}
 		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ackOK), false
+	}
+
+	if s.PublicOnly {
+		return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("public ZAP session is read-only")), false
 	}
 
 	h := m.lookup(call.Method)

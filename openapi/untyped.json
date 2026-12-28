@@ -1,5 +1,5 @@
 {
-  "operations": 977,
+  "operations": 969,
   "products": {
     "account": 2,
     "ad": 1,
@@ -46,7 +46,7 @@
     "reward": 23,
     "s3": 2,
     "sandbox": 12,
-    "science": 4,
+    "science": 3,
     "search": 1,
     "security": 1,
     "settings": 1,

@@ -11,7 +11,7 @@ func init() {
 		Description: "Cleanly deregisters an autonomous agent session and\nbroadcasts an internal-only agent_heartbeat completion frame.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo DELETE /v1/zoo/models/:id/publish/:claim_id", zip.Doc{
-		Description: "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated on /v1/zoo/stream.",
+		Description: "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",
@@ -22,10 +22,16 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo", zip.Doc{
 		Description: "Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8\ngenerations zen1..zen8, specialist family counts, recent updates, and\nhardware classes). Browsers sending Accept: text/html receive the dashboard.",
 		Fields: map[string]string{
-			"ScopeIn.include_private":   "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
-			"ScopeIn.org":               "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
-			"ZooGenerationSummary.kind": "core | specialist",
-			"ZooUpdateEntry.kind":       "milestone | gate | status | blocker | release | note",
+			"ScopeIn.include_private":     "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+			"ScopeIn.org":                 "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+			"ZooGenerationSummary.kind":   "core | specialist",
+			"ZooRealtime.endpoint":        "Endpoint is the primary binary ZAP RPC/WebTransport endpoint (\"/v1/zap\").",
+			"ZooRealtime.protocol":        "Protocol is always \"zap\".",
+			"ZooRealtime.subjects":        "Subjects names the canonical public and private live event subjects.",
+			"ZooRealtime.ws_endpoint":     "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"ZooRealtimeSubjects.private": "Private is the org/SuperAdmin-authorized subject (bus.Phys(org, \"zoo.private\")).",
+			"ZooRealtimeSubjects.public":  "Public is the sanitized public-safe subject (bus.Phys(org, \"zoo.public\")).",
+			"ZooUpdateEntry.kind":         "milestone | gate | status | blocker | release | note",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/chain", zip.Doc{
@@ -125,8 +131,14 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/overview", zip.Doc{
 		Description: "Returns the aggregated Zoo summary across models, studies, runs,\ndatasets, verified discoveries, Satori milestones, federated DSO status,\nshared memory banks / social commons, and live chain state.",
 		Fields: map[string]string{
-			"ScopeIn.include_private": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
-			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+			"ScopeIn.include_private":     "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+			"ScopeIn.org":                 "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+			"ZooRealtime.endpoint":        "Endpoint is the primary binary ZAP RPC/WebTransport endpoint (\"/v1/zap\").",
+			"ZooRealtime.protocol":        "Protocol is always \"zap\".",
+			"ZooRealtime.subjects":        "Subjects names the canonical public and private live event subjects.",
+			"ZooRealtime.ws_endpoint":     "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"ZooRealtimeSubjects.private": "Private is the org/SuperAdmin-authorized subject (bus.Phys(org, \"zoo.private\")).",
+			"ZooRealtimeSubjects.public":  "Public is the sanitized public-safe subject (bus.Phys(org, \"zoo.public\")).",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/release-index", zip.Doc{
@@ -162,9 +174,6 @@ func init() {
 			"ZooDescendantsIn.org":             "Org optionally selects the target organization.",
 			"ZooDescendantsIn.relation":        "Relation optionally filters descendants by derivation relation: finetune, adapter, merge, or quantized.",
 		},
-	})
-	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/stream", zip.Doc{
-		Description: "Serves GET /v1/zoo/stream as a purely event-driven SSE feed.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/updates", zip.Doc{
 		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
@@ -214,7 +223,7 @@ func init() {
 		Description: "Atomically extends an active lease if and only if the\ncaller matches both holder and current fencing_token and the lease is live.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
-		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
+		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live status_update event via /v1/zap and /v1/ws.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/gates", zip.Doc{
 		Description: "Upserts one or more one-gate (G1..G12) results for a model\nformat, recomputes GatesPassed and strict dual-format Certified status,\npersists the receipt, appends an update, and publishes a gate_updated SSE event.",
@@ -227,7 +236,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/publish", zip.Doc{
-		Description: "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated SSE event on /v1/zoo/stream.",
+		Description: "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated event via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track":    "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status":    "pass | fail | running | pending | blocked",
@@ -237,7 +246,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/status", zip.Doc{
-		Description: "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream.",
+		Description: "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated event via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",

@@ -60,6 +60,14 @@
       "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
     },
     {
+      "description": "Read zoo fleet: Returns the authenticated Autonomous Science Fleet summary, live agent attribution table, correlated active leases, and structured alerts..",
+      "digest": "sha256:49cd125ffcacf2256e6d0de7ec96d63c6bcda122d4bde92b8a9809b2cb710220",
+      "name": "zoo_fleet",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_fleet/SKILL.md"
+    },
+    {
       "description": "Read zoo generations: Returns all 8 core generations (zen1..zen8) and all 6 permanent specialist families with aggregate gate, format, and release progress., Returns full generation or specialist family detail including every model, paired format 12/12 gate breakdown (G1..G12), b",
       "digest": "sha256:3777cc3e3626b91c9bfc90e0c2c5e51d16ad5d35a614a2b0d36489ee0c9c1fb5",
       "name": "zoo_generations",
@@ -93,7 +101,7 @@
     },
     {
       "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
-      "digest": "sha256:7f77f5ddd5b1733b895d98e5f6320e4ebf3a5b105e699e7a04c12a705bd32b6c",
+      "digest": "sha256:c2c3d025dbf4c5d1ddbadaac1819de787e56b9fdf7d032d8eccce6bc12117af8",
       "name": "zoo_overview",
       "service": "zoo",
       "type": "skill-md",
@@ -124,14 +132,6 @@
       "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
     },
     {
-      "description": "Read zoo stream: Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events.",
-      "digest": "sha256:a2c3e84a61f0d9dd6efa7aa0f6c5f22567cc84f440ef6b6118d74a08e3a59b26",
-      "name": "zoo_stream",
-      "service": "zoo",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/zoo_stream/SKILL.md"
-    },
-    {
       "description": "Read zoo updates: Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads..",
       "digest": "sha256:4e896b71a14eb72a1ce90152c7478336370b5838549a84e463fe0bc3fe0aeb25",
       "name": "zoo_updates",
@@ -141,7 +141,7 @@
     },
     {
       "description": "Read zoo zoo: Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes)..",
-      "digest": "sha256:33294b6403b75c6f6d858f0094b48cbbc8912152e9d034526804abcbbe1d5272",
+      "digest": "sha256:319b3173137559b46502186537d189ebdff3f2bec083fb404565aa285184b768",
       "name": "zoo_zoo",
       "service": "zoo",
       "type": "skill-md",

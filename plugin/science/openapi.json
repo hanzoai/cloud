@@ -3799,6 +3799,102 @@
         "x-tool": true
       }
     },
+    "/v1/zoo/agents/heartbeat": {
+      "post": {
+        "operationId": "post_zoo_agents_heartbeat",
+        "summary": "Upserts an autonomous agent heartbeat into OrgStore and broadcasts an internal-only agent_heartbeat SSE event.",
+        "description": "Upserts an autonomous agent heartbeat into OrgStore and\nbroadcasts an internal-only agent_heartbeat SSE event.",
+        "tags": [
+          "zoo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.AgentHeartbeatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.AgentHeartbeatOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/agents/{agent_id}": {
+      "delete": {
+        "operationId": "delete_zoo_agents_by_agent_id",
+        "summary": "Cleanly deregisters an autonomous agent session and broadcasts an internal-only agent_heartbeat completion frame.",
+        "description": "Cleanly deregisters an autonomous agent session and\nbroadcasts an internal-only agent_heartbeat completion frame.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.AgentDeleteOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/chain": {
       "get": {
         "operationId": "get_zoo_chain",
@@ -4648,8 +4744,8 @@
     "/v1/zoo/families/{family}/generations/{gen}/updates": {
       "post": {
         "operationId": "post_zoo_families_by_family_generations_by_gen_updates",
-        "summary": "Appends a timestamped status update to a generation, attributes the actor from the validated principal, persists to SQL, and immediately pushes a live SSE status_update event.",
-        "description": "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
+        "summary": "Appends a timestamped status update to a generation, attributes the actor from the validated principal, persists to SQL, and immediately pushes a live status_update event via /v1/zap and /v1/ws.",
+        "description": "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live status_update event via /v1/zap and /v1/ws.",
         "tags": [
           "zoo"
         ],
@@ -4758,6 +4854,82 @@
           }
         },
         "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/fleet": {
+      "get": {
+        "operationId": "get_zoo_fleet",
+        "summary": "Returns the authenticated Autonomous Science Fleet summary, live agent attribution table, correlated active leases, and structured alerts.",
+        "description": "Returns the authenticated Autonomous Science Fleet summary, live\nagent attribution table, correlated active leases, and structured alerts.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "machine_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phase",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.FleetOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
         "x-public": true,
         "x-tool": true
       }
@@ -5251,11 +5423,117 @@
         "x-tool": true
       }
     },
+    "/v1/zoo/models/{id}/publish": {
+      "post": {
+        "operationId": "post_zoo_models_by_id_publish",
+        "summary": "Upserts curated editorial claims, sets the public summary, or toggles publish_gate_receipts (strictly requiring dual-format 12/12 certification before gate receipts may be published).",
+        "description": "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated event via /v1/zap and /v1/ws.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ZooPublishUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ModelDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/models/{id}/publish/{claim_id}": {
+      "delete": {
+        "operationId": "delete_zoo_models_by_id_publish_by_claim_id",
+        "summary": "Immediately removes a published claim by ID from a model's editorial publication state, persists the retraction, and broadcasts publication_updated via /v1/zap and /v1/ws.",
+        "description": "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated via /v1/zap and /v1/ws.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ModelDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/models/{id}/status": {
       "post": {
         "operationId": "post_zoo_models_by_id_status",
-        "summary": "Updates a model's release status, owner, ETA, blockers, active GPU job ID, or notes, appends an audit entry, and publishes a live model_updated SSE event via /v1/zoo/stream.",
-        "description": "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream.",
+        "summary": "Updates a model's release status, owner, ETA, blockers, active GPU job ID, or notes, appends an audit entry, and publishes a live model_updated event via /v1/zap and /v1/ws.",
+        "description": "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated event via /v1/zap and /v1/ws.",
         "tags": [
           "zoo"
         ],
@@ -5769,31 +6047,6 @@
         "x-tool": true
       }
     },
-    "/v1/zoo/stream": {
-      "get": {
-        "operationId": "get_zoo_stream",
-        "summary": "Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events",
-        "description": "100% event-driven Server-Sent Events stream with zero polling loops. Emits an initial `event: snapshot` frame on connect, followed immediately by `event: generation_updated`, `event: status_update`, `event: lease_claimed`, `event: lease_renewed`, `event: lease_released`, `event: audit_updated`, and `event: audit_confirmed` frames whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.",
-        "tags": [
-          "zoo"
-        ],
-        "responses": {
-          "2XX": {
-            "description": "Success",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          }
-        },
-        "security": [],
-        "x-public": true
-      }
-    },
     "/v1/zoo/updates": {
       "get": {
         "operationId": "get_zoo_updates",
@@ -6145,6 +6398,178 @@
             "description": "ScientificCredit is confirmed_improvements + falsification_discoveries (equal 1:1 weight).",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.AgentDeleteOut": {
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.AgentHeartbeat": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_harness": {
+            "description": "antigravity | claude | codex | hanzo-agent | custom",
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "agent_llm": {
+            "type": "string"
+          },
+          "eta": {
+            "type": "string"
+          },
+          "gpu_backend": {
+            "description": "metal | cuda | rocm | vulkan | cpu",
+            "type": "string"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "last_heartbeat_at": {
+            "type": "string"
+          },
+          "last_metric": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "phase": {
+            "description": "train | distill | quantize | gate | bench | audit | eval | idle | blocked",
+            "type": "string"
+          },
+          "session_name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "active | stale | expired | completed | failed",
+            "type": "string"
+          },
+          "step_current": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "step_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "study_id": {
+            "type": "string"
+          },
+          "target_model": {
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.AgentHeartbeatIn": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_harness": {
+            "description": "antigravity | claude | codex | hanzo-agent | custom",
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "agent_llm": {
+            "type": "string"
+          },
+          "eta": {
+            "type": "string"
+          },
+          "gpu_backend": {
+            "description": "metal | cuda | rocm | vulkan | cpu",
+            "type": "string"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "last_heartbeat_at": {
+            "type": "string"
+          },
+          "last_metric": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "phase": {
+            "description": "train | distill | quantize | gate | bench | audit | eval | idle | blocked",
+            "type": "string"
+          },
+          "session_name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "active | stale | expired | completed | failed",
+            "type": "string"
+          },
+          "step_current": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "step_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "study_id": {
+            "type": "string"
+          },
+          "target_model": {
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.AgentHeartbeatOut": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/science.AgentHeartbeat"
+          },
+          "visibility": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -8120,6 +8545,97 @@
         },
         "type": "object"
       },
+      "science.FleetAlert": {
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "agent_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "stale_heartbeat | expired_lease | duplicate_model_claim",
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "description": "warning | critical",
+            "type": "string"
+          },
+          "target_model": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.FleetOut": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/science.AgentHeartbeat"
+            },
+            "type": "array"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/science.FleetAlert"
+            },
+            "type": "array"
+          },
+          "generated_at": {
+            "type": "string"
+          },
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/science.GenerationLease"
+            },
+            "type": "array"
+          },
+          "org": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/science.FleetSummary"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.FleetSummary": {
+        "properties": {
+          "active_agents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "active_models": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "alerts_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "idle_machines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale_agents": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "science.FormatVariant": {
         "properties": {
           "format": {
@@ -9471,6 +9987,9 @@
           "models": {
             "$ref": "#/components/schemas/science.ModelFamilySummary"
           },
+          "realtime": {
+            "$ref": "#/components/schemas/science.ZooRealtime"
+          },
           "runs_total": {
             "format": "int64",
             "type": "integer"
@@ -9864,6 +10383,56 @@
             "description": "MaxTensorsPerStep is the maximum number of tensors modified in a single surgical step (2).",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.PublicationState": {
+        "properties": {
+          "publish_gate_receipts": {
+            "type": "boolean"
+          },
+          "published_claims": {
+            "items": {
+              "$ref": "#/components/schemas/science.PublishedClaim"
+            },
+            "type": "array"
+          },
+          "published_summary": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.PublishedClaim": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "methodology": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string"
+          },
+          "published_by": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "track": {
+            "description": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12019,6 +12588,9 @@
           "kpis": {
             "$ref": "#/components/schemas/science.ZooKPIs"
           },
+          "realtime": {
+            "$ref": "#/components/schemas/science.ZooRealtime"
+          },
           "recent_updates": {
             "items": {
               "$ref": "#/components/schemas/science.ZooUpdateEntry"
@@ -12030,9 +12602,6 @@
               "$ref": "#/components/schemas/science.ZooGenerationSummary"
             },
             "type": "array"
-          },
-          "stream_url": {
-            "type": "string"
           },
           "visibility": {
             "type": "string"
@@ -12265,6 +12834,21 @@
           "pricing": {
             "$ref": "#/components/schemas/science.ModelPricing"
           },
+          "publication": {
+            "$ref": "#/components/schemas/science.PublicationState"
+          },
+          "publish_gate_receipts": {
+            "type": "boolean"
+          },
+          "published_claims": {
+            "items": {
+              "$ref": "#/components/schemas/science.PublishedClaim"
+            },
+            "type": "array"
+          },
+          "published_summary": {
+            "type": "string"
+          },
           "radar": {
             "$ref": "#/components/schemas/science.ModelRadar"
           },
@@ -12382,6 +12966,84 @@
           },
           "shared_weights": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooPublishClaimIn": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "methodology": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "track": {
+            "description": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooPublishUpdateIn": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "publish_gate_receipts": {
+            "type": "boolean"
+          },
+          "published_claims": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooPublishClaimIn"
+            },
+            "type": "array"
+          },
+          "published_summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooRealtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP RPC/WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subjects": {
+            "$ref": "#/components/schemas/science.ZooRealtimeSubjects",
+            "description": "Subjects names the canonical public and private live event subjects."
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooRealtimeSubjects": {
+        "properties": {
+          "private": {
+            "description": "Private is the org/SuperAdmin-authorized subject (bus.Phys(org, \"zoo.private\")).",
+            "type": "string"
+          },
+          "public": {
+            "description": "Public is the sanitized public-safe subject (bus.Phys(org, \"zoo.public\")).",
+            "type": "string"
           }
         },
         "type": "object"

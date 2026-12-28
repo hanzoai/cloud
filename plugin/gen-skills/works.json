@@ -1,8 +1,5 @@
 {
   "director": [
-    "finance_metrics",
-    "finance_pnl",
-    "finance_position",
     "captable_summary",
     "dataroom_documents",
     "guide_suggest",
@@ -82,7 +79,6 @@
   "operations": [
     "task_board",
     "team_members",
-    "finance_inbox",
     "tax_filings",
     "compliance_status",
     "billing_invoices",

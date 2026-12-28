@@ -25,7 +25,7 @@ Public — no credential required.
 
 ## Response
 
-- `/v1/zoo/overview` → `science.OverviewOut` object with fields: `chain`, `confirmed_improvements`, `datasets_total`, `falsifications`, `families_endpoint`, `federated`, `governance`, `memory_banks`, `models`, `runs_total`, `satori_milestones`, `scientific_credit`.
+- `/v1/zoo/overview` → `science.OverviewOut` object with fields: `chain`, `confirmed_improvements`, `datasets_total`, `falsifications`, `families_endpoint`, `federated`, `governance`, `memory_banks`, `models`, `realtime`, `runs_total`, `satori_milestones`.
 
 ## Example
 

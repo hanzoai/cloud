@@ -353,47 +353,6 @@
    "post_ci_events_run-completed"
   ]
  },
- "cloudflare": {
-  "ops": [
-   "delete_cloudflare_ai-search_instances_by_instance",
-   "delete_cloudflare_d1_databases_by_database",
-   "delete_cloudflare_kv_namespaces_by_namespace",
-   "delete_cloudflare_kv_namespaces_by_namespace_values_by_key",
-   "delete_cloudflare_pages_projects_by_project",
-   "delete_cloudflare_pages_projects_by_project_domains_by_domain",
-   "delete_cloudflare_r2_buckets_by_bucket",
-   "delete_cloudflare_workers_scripts_by_script",
-   "delete_cloudflare_workers_zones_by_zone_routes_by_route",
-   "get_cloudflare_ai-search_instances",
-   "get_cloudflare_ai-search_instances_by_instance",
-   "get_cloudflare_ai-search_namespace",
-   "get_cloudflare_d1_databases",
-   "get_cloudflare_kv_namespaces",
-   "get_cloudflare_pages_projects",
-   "get_cloudflare_pages_projects_by_project",
-   "get_cloudflare_r2_buckets",
-   "get_cloudflare_spend-limits",
-   "get_cloudflare_workers_scripts",
-   "get_cloudflare_workers_subdomain",
-   "get_cloudflare_workers_zones_by_zone_routes",
-   "get_cloudflare_zones",
-   "get_cloudflare_zones_by_zone",
-   "get_cloudflare_zones_by_zone_analytics",
-   "post_cloudflare_ai-search_instances",
-   "post_cloudflare_ai-search_namespace",
-   "post_cloudflare_d1_databases",
-   "post_cloudflare_d1_databases_by_database_query",
-   "post_cloudflare_kv_namespaces",
-   "post_cloudflare_pages_projects",
-   "post_cloudflare_pages_projects_by_project_domains",
-   "post_cloudflare_r2_buckets",
-   "post_cloudflare_workers_scripts_by_script_subdomain",
-   "post_cloudflare_workers_zones_by_zone_routes",
-   "post_cloudflare_zones_by_zone_purge",
-   "put_cloudflare_ai-search_instances_by_instance",
-   "put_cloudflare_workers_scripts_by_script"
-  ]
- },
  "code": {
   "ops": [
    "create_review_site",
@@ -689,21 +648,6 @@
    "put_environment_by_repo"
   ]
  },
- "esign": {
-  "ops": [
-   "delete_esign_documents_by_id_fields_by_fieldid",
-   "get_esign_documents",
-   "get_esign_documents_by_id",
-   "get_esign_documents_by_id_audit",
-   "get_esign_documents_by_id_download",
-   "get_esign_health",
-   "post_esign_documents",
-   "post_esign_documents_by_id_fields",
-   "post_esign_documents_by_id_recipients",
-   "post_esign_documents_by_id_send",
-   "post_esign_documents_by_id_void"
-  ]
- },
  "event": {
   "ops": [
    "get_event_economic",
@@ -727,44 +671,6 @@
   "ops": [
    "get_explorer_indexers",
    "get_explorer_oracles"
-  ]
- },
- "finance": {
-  "ops": [
-   "get_finance_accounts",
-   "get_finance_bank_transactions",
-   "get_finance_bank_unreconciled",
-   "get_finance_close",
-   "get_finance_consolidated",
-   "get_finance_contribution",
-   "get_finance_diligence",
-   "get_finance_entities",
-   "get_finance_export",
-   "get_finance_gl",
-   "get_finance_inbox",
-   "get_finance_metrics",
-   "get_finance_pnl",
-   "get_finance_position",
-   "get_finance_questions",
-   "get_finance_rules",
-   "get_finance_schedules",
-   "get_finance_transactions",
-   "get_finance_trial",
-   "get_finance_vendors",
-   "post_finance_ask",
-   "post_finance_bank_sync",
-   "post_finance_close",
-   "post_finance_entities",
-   "post_finance_entries",
-   "post_finance_import_gdrive",
-   "post_finance_import_quickbooks",
-   "post_finance_rules",
-   "post_finance_scan_book",
-   "post_finance_schedules",
-   "post_finance_schedules_run",
-   "post_finance_sync",
-   "post_finance_sync_quickbooks",
-   "post_finance_vendors"
   ]
  },
  "flag": {
@@ -1507,22 +1413,6 @@
    "put_o11y_sentinel_issues_by_id"
   ]
  },
- "patent": {
-  "ops": [
-   "get_patent_approvals",
-   "get_patent_disclosures",
-   "get_patent_health",
-   "get_patent_ideas",
-   "get_patent_implementations",
-   "get_patent_proof",
-   "get_patent_timeline",
-   "post_patent_approvals",
-   "post_patent_disclosures",
-   "post_patent_grants",
-   "post_patent_ideas",
-   "post_patent_implementations"
-  ]
- },
  "patrol": {
   "ops": [
    "get_patrol_camera",
@@ -1924,6 +1814,8 @@
  "science": {
   "ops": [
    "delete_eval_datasets_by_name",
+   "delete_zoo_agents_by_agent_id",
+   "delete_zoo_models_by_id_publish_by_claim_id",
    "get_benchmark_catalog",
    "get_benchmark_claims",
    "get_benchmark_compare",
@@ -1980,6 +1872,7 @@
    "get_zoo_families_by_family",
    "get_zoo_families_by_family_generations_by_gen",
    "get_zoo_federated",
+   "get_zoo_fleet",
    "get_zoo_generations",
    "get_zoo_generations_by_gen",
    "get_zoo_health",
@@ -2011,6 +1904,7 @@
    "post_science_operations",
    "post_science_programs",
    "post_science_studies",
+   "post_zoo_agents_heartbeat",
    "post_zoo_families_by_family_generations_by_gen_audits",
    "post_zoo_families_by_family_generations_by_gen_claim",
    "post_zoo_families_by_family_generations_by_gen_confirm",
@@ -2018,6 +1912,7 @@
    "post_zoo_families_by_family_generations_by_gen_renew",
    "post_zoo_families_by_family_generations_by_gen_updates",
    "post_zoo_models_by_id_gates",
+   "post_zoo_models_by_id_publish",
    "post_zoo_models_by_id_status",
    "post_zoo_updates",
    "put_leaderboard_allocation",

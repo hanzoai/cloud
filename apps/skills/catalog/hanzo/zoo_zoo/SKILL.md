@@ -25,7 +25,7 @@ Public — no credential required.
 
 ## Response
 
-- `/v1/zoo` → `science.ZooHomeOut` object with fields: `dashboard_url`, `gate_policy`, `gate_specs`, `generated_at`, `generations`, `gpu`, `kpis`, `recent_updates`, `specialists`, `stream_url`, `visibility`.
+- `/v1/zoo` → `science.ZooHomeOut` object with fields: `dashboard_url`, `gate_policy`, `gate_specs`, `generated_at`, `generations`, `gpu`, `kpis`, `realtime`, `recent_updates`, `specialists`, `visibility`.
 
 ## Example
 

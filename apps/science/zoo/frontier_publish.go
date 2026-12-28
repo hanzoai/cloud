@@ -145,7 +145,7 @@ func slugifyClaimID(label string) string {
 // publishModelClaims upserts curated editorial claims, sets the public summary,
 // or toggles publish_gate_receipts (strictly requiring dual-format 12/12
 // certification before gate receipts may be published). Persists durably and
-// broadcasts a live publication_updated SSE event on /v1/zoo/stream.
+// broadcasts a live publication_updated event via /v1/zap and /v1/ws.
 func (o ops) publishModelClaims(ctx context.Context, in *ZooPublishUpdateIn) (*ModelDetailOut, error) {
 	actor, org, err := requireFrontierWriter(ctx)
 	if err != nil {
@@ -263,7 +263,7 @@ func (o ops) publishModelClaims(ctx context.Context, in *ZooPublishUpdateIn) (*M
 
 // retractPublishedClaim immediately removes a published claim by ID from a
 // model's editorial publication state, persists the retraction, and broadcasts
-// publication_updated on /v1/zoo/stream.
+// publication_updated via /v1/zap and /v1/ws.
 func (o ops) retractPublishedClaim(ctx context.Context, in *ZooPublishDeleteIn) (*ModelDetailOut, error) {
 	actor, org, err := requireFrontierWriter(ctx)
 	if err != nil {

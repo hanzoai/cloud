@@ -1,6 +1,6 @@
 {
-  "paths": 2394,
-  "operations": 3289,
+  "paths": 2315,
+  "operations": 3186,
   "products": {
     "account": 11,
     "ad": 7,
@@ -79,7 +79,7 @@
     "reward": 33,
     "s3": 15,
     "sandbox": 37,
-    "science": 110,
+    "science": 114,
     "search": 18,
     "security": 75,
     "settings": 4,

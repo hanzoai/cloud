@@ -26,7 +26,6 @@ func init() {
 	for _, p := range []string{
 		"/v1/zoo",
 		"/v1/zoo/dashboard",
-		"/v1/zoo/stream",
 		"/v1/zoo/health",
 		"/v1/zoo/overview",
 		"/v1/zoo/families",
@@ -565,7 +564,7 @@ func (o ops) home(ctx context.Context, in *ScopeIn) (*ZooHomeOut, error) {
 		Visibility:    visibilityLabel(allowPrivate),
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
 		DashboardURL:  "/v1/zoo/dashboard",
-		StreamURL:     "/v1/zoo/stream",
+		Realtime:      realtimeInfo(org),
 		GatePolicy:    "one-gate 12/12 dual-format certification (BF16 master + quantized serving format)",
 		GateSpecs:     CanonicalOneGates,
 		KPIs:          kpis,
@@ -657,7 +656,7 @@ func (o ops) getFrontierGeneration(ctx context.Context, in *ZooGenerationDetailI
 
 // updateModelStatus updates a model's release status, owner, ETA, blockers,
 // active GPU job ID, or notes, appends an audit entry, and publishes a live
-// model_updated SSE event via /v1/zoo/stream.
+// model_updated event via /v1/zap and /v1/ws.
 func (o ops) updateModelStatus(ctx context.Context, in *ZooStatusUpdateIn) (*ModelDetailOut, error) {
 	actor, org, err := requireFrontierWriter(ctx)
 	if err != nil {
@@ -974,14 +973,11 @@ func (o ops) postZooUpdate(ctx context.Context, in *ZooUpdatePostIn) (*ZooUpdate
 }
 
 func (o ops) publishFrontierEvent(evName, org, family, gen, visibility string, data any) {
-	if o.s.State.hub == nil {
-		return
-	}
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
-	o.s.State.hub.publish(streamEvent{
+	o.publishEvent(ZooEvent{
 		Event:      evName,
 		Org:        org,
 		Family:     family,

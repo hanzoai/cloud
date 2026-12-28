@@ -729,7 +729,7 @@ func (o ops) publishAuditEvent(eventName, org string, fam FamilyCatalogEntry, ge
 		vis = "private"
 	}
 	if data, err := json.Marshal(audit); err == nil {
-		o.s.State.hub.publish(streamEvent{
+		o.publishEvent(ZooEvent{
 			Event:      eventName,
 			Org:        org,
 			Family:     fam.ID,

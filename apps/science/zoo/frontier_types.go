@@ -221,7 +221,7 @@ type ZooHomeOut struct {
 	Visibility    string                 `json:"visibility"`
 	GeneratedAt   string                 `json:"generated_at"`
 	DashboardURL  string                 `json:"dashboard_url"`
-	StreamURL     string                 `json:"stream_url"`
+	Realtime      ZooRealtime            `json:"realtime"`
 	GatePolicy    string                 `json:"gate_policy"`
 	GateSpecs     []ZooGateSpec          `json:"gate_specs"`
 	KPIs          ZooKPIs                `json:"kpis"`

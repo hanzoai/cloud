@@ -16,6 +16,27 @@ struct ActivityView {
     Note      text        @64
 }
 
+struct AgentDeleteIn {
+    AgentID text @0
+    Org     text @8
+}
+
+struct AgentDeleteOut {
+    Deleted bool @0
+    AgentID text @8
+    Status  text @16
+}
+
+struct AgentHeartbeatIn {
+    Org            text  @0
+    AgentHeartbeat bytes @8
+}
+
+struct AgentHeartbeatOut {
+    Visibility text  @0
+    Agent      bytes @8
+}
+
 struct Analysis {
     Trial               text        @0
     Metric              text        @8
@@ -309,6 +330,24 @@ struct FederatedOut {
     TotalRounds    i64         @32
     Aggregation    bytes       @40
     GovernanceURL  text        @48
+}
+
+struct FleetIn {
+    Org         text @0
+    Status      text @8
+    TargetModel text @16
+    MachineID   text @24
+    Phase       text @32
+}
+
+struct FleetOut {
+    GeneratedAt text        @0
+    Org         text        @8
+    Visibility  text        @16
+    Summary     bytes       @24
+    Agents      list<bytes> @32
+    Alerts      list<bytes> @40
+    Leases      list<bytes> @48
 }
 
 struct GalaxyView {
@@ -718,7 +757,7 @@ struct ZooHomeOut {
     Visibility    text        @0
     GeneratedAt   text        @8
     DashboardURL  text        @16
-    StreamURL     text        @24
+    Realtime      bytes       @24
     GatePolicy    text        @32
     GateSpecs     list<bytes> @40
     KPIs          bytes       @48
@@ -726,6 +765,18 @@ struct ZooHomeOut {
     Specialists   list<bytes> @64
     RecentUpdates list<bytes> @72
     GPU           bytes       @80
+}
+
+struct ZooPublishDeleteIn {
+    ID      text @0
+    ClaimID text @8
+}
+
+struct ZooPublishUpdateIn {
+    ID                  text        @0
+    PublishedSummary    list<text>  @8
+    PublishedClaims     list<bytes> @16
+    PublishGateReceipts list<bool>  @24
 }
 
 struct ZooSpecimenIDIn {
@@ -1252,6 +1303,9 @@ interface science {
     # validated principal; 401 without one. Runs and scores already recorded against
     # the dataset are telemetry events and are NOT deleted with it.
     delete_eval_datasets_by_name(req: datasetRef)
+    # Cleanly deregisters an autonomous agent session and
+    # broadcasts an internal-only agent_heartbeat completion frame.
+    delete_zoo_agents_by_agent_id(req: AgentDeleteIn) returns (rep: AgentDeleteOut)
     # Is the canonical benchmarks this arena reads — the id, title, axis, item
     # count, upstream source and direction of each, with native marking the ones the
     # standardized harness runs today. The first 14 are the public set every major
@@ -1554,6 +1608,9 @@ interface science {
     # Returns open network federated training & DSO status (ZIP-0410 /
     # ZIP-0423), honestly distinguishing spec_and_reference from live_rounds.
     get_zoo_federated(req: ScopeIn) returns (rep: FederatedOut)
+    # Returns the authenticated Autonomous Science Fleet summary, live
+    # agent attribution table, correlated active leases, and structured alerts.
+    get_zoo_fleet(req: FleetIn) returns (rep: FleetOut)
     # Returns all 8 core generations (zen1..zen8) and all 6
     # permanent specialist families with aggregate gate, format, and release progress.
     get_zoo_generations(req: ScopeIn) returns (rep: ZooGenerationsOut)
@@ -1813,6 +1870,9 @@ interface science {
     # confirmatory, replication, or qualification studies, and confirmatory-class
     # studies freeze a deterministic pre-registration hash.
     post_science_studies(req: studyIn) returns (rep: Study)
+    # Upserts an autonomous agent heartbeat into OrgStore and
+    # broadcasts an internal-only agent_heartbeat SSE event.
+    post_zoo_agents_heartbeat(req: AgentHeartbeatIn) returns (rep: AgentHeartbeatOut)
     # Upserts a per-weight audit record strictly bound to
     # weight_sha256, rejects 2-bit ternary pretenders (422), automatically flags
     # stale/copied receipts when measured_sha256 != weight_sha256, and broadcasts
@@ -1856,7 +1916,7 @@ interface science {
 }
 
 # ---------------------------------------------------------------------
-# 82 op(s) here. What follows is what this schema does not carry.
+# 85 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (5) — the value does not cross, and nothing fails:
 #   Preset.At  time.Time  (empty message)
@@ -1865,7 +1925,8 @@ interface science {
 #   scoreFilter.page  eval.page  (promoted, not carried)
 #   traceFilter.page  eval.page  (promoted, not carried)
 #
-# blocked (33) — the op is absent; the field has no wire form:
+# blocked (35) — the op is absent; the field has no wire form:
+#   delete_zoo_models_by_id_publish_by_claim_id  ModelDetailOut.Model  zoo.ZooModel  (reaches one)
 #   get_eval_datasets  datasetList.Data  []eval.datasetView  (no wire form)
 #   get_eval_datasets_by_name  datasetView.Metadata  map[string]interface {}  (map)
 #   get_eval_datasets_by_name_items  itemList.Data  []eval.itemView  (no wire form)
@@ -1882,7 +1943,7 @@ interface science {
 #   get_zoo_generations_by_gen  ZooGenerationDetailOut.Models  []zoo.ZooModel  (no wire form)
 #   get_zoo_models  ModelsOut.ByFamily  map[string]int  (map)
 #   get_zoo_models  ModelsOut.Data  []zoo.ZooModel  (no wire form)
-#   get_zoo_models_by_id  ModelDetailOut.Model  zoo.ZooModel  (reaches one)
+#   get_zoo_models_by_id  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   get_zoo_overview  OverviewOut.Models  zoo.ModelFamilySummary  (reaches one)
 #   get_zoo_specimens_by_id  ZooSpecimenOut.Benchmarks  map[string]zoo.BenchmarkScore  (map)
 #   get_zoo_updates  UpdatesOut.Data  []zoo.StatusUpdate  (no wire form)
@@ -1897,12 +1958,15 @@ interface science {
 #   post_zoo_families_by_family_generations_by_gen_updates  PostUpdateIn.Metrics  map[string]interface {}  (map)
 #   post_zoo_families_by_family_generations_by_gen_updates  PostUpdateOut.Update  zoo.StatusUpdate  (reaches one)
 #   post_zoo_models_by_id_gates  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
+#   post_zoo_models_by_id_publish  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   post_zoo_models_by_id_status  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   put_zoo_families_by_family_generations_by_gen  GenerationDetailOut  zoo.GenerationDetailOut  (reaches one)
 #
-# opaque (114) — crosses, arrives without its name:
+# opaque (122) — crosses, arrives without its name:
 #   ActivityView.Days  leaderboard.ActivityPoint (list element)
 #   ActivityView.Totals  leaderboard.ActivityTotals
+#   AgentHeartbeatIn.AgentHeartbeat  zoo.AgentHeartbeat
+#   AgentHeartbeatOut.Agent  zoo.AgentHeartbeat
 #   Analysis.Outcomes  experiment.Outcome (list element)
 #   BenchmarkBoardOut.Entries  leaderboard.BenchmarkEntry (list element)
 #   BenchmarkCardOut.Entry  leaderboard.BenchmarkEntry
@@ -1938,6 +2002,10 @@ interface science {
 #   FederatedOut.Aggregation  zoo.AggregationStatus
 #   FederatedOut.Rounds  zoo.FederatedRound (list element)
 #   FederatedOut.Specifications  zoo.ZIPSpec (list element)
+#   FleetOut.Agents  zoo.AgentHeartbeat (list element)
+#   FleetOut.Alerts  zoo.FleetAlert (list element)
+#   FleetOut.Leases  zoo.GenerationLease (list element)
+#   FleetOut.Summary  zoo.FleetSummary
 #   GalaxyView.Center  leaderboard.GalaxyCenter
 #   GalaxyView.Stars  leaderboard.GalaxyStars
 #   HealthOut.Upstreams  zoo.HealthUpstreams
@@ -1984,8 +2052,10 @@ interface science {
 #   ZooHomeOut.GateSpecs  zoo.ZooGateSpec (list element)
 #   ZooHomeOut.Generations  zoo.ZooGenerationSummary (list element)
 #   ZooHomeOut.KPIs  zoo.ZooKPIs
+#   ZooHomeOut.Realtime  zoo.ZooRealtime
 #   ZooHomeOut.RecentUpdates  zoo.ZooUpdateEntry (list element)
 #   ZooHomeOut.Specialists  zoo.ZooGenerationSummary (list element)
+#   ZooPublishUpdateIn.PublishedClaims  zoo.ZooPublishClaimIn (list element)
 #   benchmarkCatalog.Data  benchmark.Benchmark (list element)
 #   benchmarkSpecList.Data  science.CanonicalBenchmarkSpec (list element)
 #   claimsOut.Data  benchmark.ClaimRow (list element)

@@ -409,7 +409,7 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 		merged.Lease, merged.Leases = attachGenerationLeases(baseFam.ID, merged.ID, allLeases, false)
 	}
 	if data, err := json.Marshal(merged); err == nil {
-		o.s.State.hub.publish(streamEvent{
+		o.publishEvent(ZooEvent{
 			Event:      "generation_updated",
 			Org:        org,
 			Family:     baseFam.ID,
@@ -439,7 +439,7 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 
 // postGenerationUpdate appends a timestamped status update to a generation,
 // attributes the actor from the validated principal, persists to SQL, and
-// immediately pushes a live SSE status_update event.
+// immediately pushes a live status_update event via /v1/zap and /v1/ws.
 func (o ops) postGenerationUpdate(ctx context.Context, in *PostUpdateIn) (*PostUpdateOut, error) {
 	if in == nil || strings.TrimSpace(in.Family) == "" || strings.TrimSpace(in.Gen) == "" {
 		return nil, zip.ErrBadRequest("family and generation are required")
@@ -501,7 +501,7 @@ func (o ops) postGenerationUpdate(ctx context.Context, in *PostUpdateIn) (*PostU
 	}
 
 	if data, err := json.Marshal(saved); err == nil {
-		o.s.State.hub.publish(streamEvent{
+		o.publishEvent(ZooEvent{
 			Event:      "status_update",
 			Org:        org,
 			Family:     saved.Family,
