@@ -296,6 +296,7 @@ func TestScienceEpistemicModesAndConfirmatoryGuards(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("run lineage: %d %v", code, lin)
 		}
+		lin, _ = lin["lineage"].(map[string]any)
 		if lin["hasFailedOrPartial"] != true {
 			t.Fatalf("expected hasFailedOrPartial=true to preserve failure history: %v", lin)
 		}

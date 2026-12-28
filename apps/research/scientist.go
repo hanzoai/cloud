@@ -673,7 +673,7 @@ type ScientistHeartbeatIn struct {
 	Repo string `json:"repo,omitempty"`
 	// StudyID is the Hanzo Research study id this scientist is advancing.
 	StudyID string `json:"study_id,omitempty"`
-	// ActiveJobID is the active gpu-jobs or dispatch job id currently owned or
+	// ActiveJobID is the active gpu-jobs job id currently owned or
 	// awaited by this scientist.
 	ActiveJobID string `json:"active_job_id,omitempty"`
 	// TaskSummary is a concise human-readable summary of what the scientist is
@@ -706,7 +706,7 @@ type LiveScientist struct {
 	Repo string `json:"repo,omitempty"`
 	// StudyID is the Hanzo Research study id this scientist is advancing.
 	StudyID string `json:"study_id,omitempty"`
-	// ActiveJobID is the active gpu-jobs or dispatch job id linked to this scientist.
+	// ActiveJobID is the active gpu-jobs job id linked to this scientist.
 	ActiveJobID string `json:"active_job_id,omitempty"`
 	// TaskSummary is a concise summary of what this scientist is doing right now.
 	TaskSummary string `json:"task_summary,omitempty"`
@@ -772,13 +772,13 @@ type LiveFleetWorker struct {
 }
 
 // LiveQueueJob summarizes one active (queued or running) job from the org's
-// gpu-jobs workflow queue or managed science dispatch queue.
+// gpu-jobs workflow queue.
 type LiveQueueJob struct {
-	// ID is the job identifier (workflow activity id or dispatch id).
+	// ID is the job identifier (workflow activity id).
 	ID string `json:"id"`
-	// Source identifies which queue produced this job: "gpu-jobs" or "dispatch".
+	// Source identifies which queue produced this job: "gpu-jobs".
 	Source string `json:"source"`
-	// Type is the job handler or dispatch kind (e.g. "research.bench", "train", "bench").
+	// Type is the job handler or dispatch kind (e.g. "research.bench").
 	Type string `json:"type,omitempty"`
 	// Status is the active lifecycle state: "queued" or "running".
 	Status string `json:"status"`
@@ -854,7 +854,7 @@ type LiveScientistsOut struct {
 	FleetWorkers []LiveFleetWorker `json:"fleet_workers"`
 	// OnlineWorkers is the count of FleetWorkers currently online.
 	OnlineWorkers int `json:"online_workers"`
-	// ActiveJobs are currently queued or running gpu-jobs and managed dispatch jobs.
+	// ActiveJobs are currently queued or running gpu-jobs.
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 	// TotalActiveJobs is len(active_jobs).
 	TotalActiveJobs int `json:"total_active_jobs"`
@@ -1061,36 +1061,6 @@ func (o ops) getLiveScientists(ctx context.Context, in *liveScientistsIn) (*Live
 			continue
 		}
 		activeJobs = append(activeJobs, j)
-	}
-	if dispatches, err := loadAll[dispatchRecord](ctx, st, kindDispatch); err == nil {
-		for _, d := range dispatches {
-			if d.Status != "queued" && d.Status != "running" {
-				continue
-			}
-			if wantProject != "" && d.Project != wantProject {
-				continue
-			}
-			if wantStudy != "" && d.StudyID != wantStudy {
-				continue
-			}
-			started := ""
-			if d.CreatedAt > 0 {
-				started = time.Unix(d.CreatedAt, 0).UTC().Format(time.RFC3339)
-			}
-			activeJobs = append(activeJobs, LiveQueueJob{
-				ID:           d.ID,
-				Source:       "dispatch",
-				Type:         d.Kind,
-				Status:       d.Status,
-				Worker:       d.WorkerID,
-				StudyID:      d.StudyID,
-				ExperimentID: d.ExperimentID,
-				ZooFamily:    d.ZooFamily,
-				Species:      d.Species,
-				LineageID:    d.LineageID,
-				StartedAt:    started,
-			})
-		}
 	}
 	sort.Slice(activeJobs, func(i, j int) bool {
 		if activeJobs[i].Status != activeJobs[j].Status {

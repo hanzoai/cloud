@@ -6,7 +6,7 @@ package research
 // Structurally derives every candidate's model lineage (family, variant, format,
 // quant, parent_sha256, lineage_chain), 12-gate matrix (G1..G12 with strict
 // pass|fail|stale|missing classification), stale-receipt & missing-provenance
-// detection, joined live GPU jobs from /v1/workflow (gpu / gpu-jobs + dispatch),
+// detection, joined live GPU jobs from /v1/workflow (gpu / gpu-jobs),
 // and an ordered actionable path_to_qualified.
 //
 // ZERO STALE ILLUSIONS:
@@ -189,7 +189,7 @@ type CandidateSummary struct {
 	GateMatrix []CandidateGateSlot `json:"gate_matrix"`
 	// PathToQualified is the ordered list of remaining actionable steps to reach 12/12 qualified status.
 	PathToQualified []PathStep `json:"path_to_qualified"`
-	// ActiveJobs lists live queued or running GPU jobs (gpu-jobs / dispatch) matched to this candidate.
+	// ActiveJobs lists live queued or running GPU jobs (gpu-jobs) matched to this candidate.
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 }
 
@@ -260,7 +260,7 @@ type CandidateStatusOut struct {
 	ByFamily map[string]FamilyReleaseSummary `json:"by_family"`
 	// GateSpecs lists the 12 canonical gate definitions (G1..G12).
 	GateSpecs []CandidateGateSpec `json:"gate_specs"`
-	// ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs + dispatch).
+	// ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs).
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 	// Data holds the enriched per-candidate summaries with 12-gate matrices and path_to_qualified.
 	Data []CandidateSummary `json:"data"`
@@ -270,7 +270,7 @@ type CandidateStatusOut struct {
 
 // GetCandidatesStatus returns the structured 12-gate release matrix, lineage
 // provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
-// gpu-jobs and managed dispatch), and ordered path_to_qualified for every
+// gpu-jobs), and ordered path_to_qualified for every
 // canonical EvolutionCandidate in the caller's organization.
 func (o ops) getCandidatesStatus(ctx context.Context, in *candidateStatusIn) (*CandidateStatusOut, error) {
 	st, org, err := o.orgStore(ctx)
@@ -358,37 +358,10 @@ func (o ops) getCandidatesStatus(ctx context.Context, in *candidateStatusIn) (*C
 		}
 	}
 
-	// Load live GPU jobs (canonical "gpu" + legacy "gpu-jobs" + managed dispatches).
+	// Load live GPU jobs (canonical "gpu" + legacy "gpu-jobs").
 	_, wfJobs := liveFleetFetcher(ctx, org, nowTime)
 	activeJobs := make([]LiveQueueJob, 0, len(wfJobs))
 	activeJobs = append(activeJobs, wfJobs...)
-	if dispatches, err := loadAll[dispatchRecord](ctx, st, kindDispatch); err == nil {
-		for _, d := range dispatches {
-			if d.Status != "queued" && d.Status != "running" {
-				continue
-			}
-			if wantProj != "" && d.Project != wantProj {
-				continue
-			}
-			started := ""
-			if d.CreatedAt > 0 {
-				started = time.Unix(d.CreatedAt, 0).UTC().Format(time.RFC3339)
-			}
-			activeJobs = append(activeJobs, LiveQueueJob{
-				ID:           d.ID,
-				Source:       "dispatch",
-				Type:         d.Kind,
-				Status:       d.Status,
-				Worker:       d.WorkerID,
-				StudyID:      d.StudyID,
-				ExperimentID: d.ExperimentID,
-				ZooFamily:    d.ZooFamily,
-				Species:      d.Species,
-				LineageID:    d.LineageID,
-				StartedAt:    started,
-			})
-		}
-	}
 	sort.Slice(activeJobs, func(i, j int) bool {
 		if activeJobs[i].Status != activeJobs[j].Status {
 			return activeJobs[i].Status == "running"

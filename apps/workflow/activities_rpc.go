@@ -234,7 +234,7 @@ func planeActivity(ctx context.Context, in *client.ActivityIn) (*client.Activity
 	if eng == nil {
 		return nil, zip.ErrInternal("activity: no durable engine in the process that owns it")
 	}
-	a, ok, err := eng.View(tasks.Org(org)).DescribeActivity(in.Namespace, in.ID, in.ID)
+	a, ok, err := latest(eng, org, in.Namespace, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +243,26 @@ func planeActivity(ctx context.Context, in *client.ActivityIn) (*client.Activity
 	}
 	a.Input = nil
 	return row(a)
+}
+
+// latest is org's activity of that id: the one still open, else the one that
+// ended last. A job enqueued over HTTP has a run id the engine chose, so an id
+// alone does not spell its key.
+func latest(eng *tasks.Embedded, org, ns, id string) (*tasks.StandaloneActivity, bool, error) {
+	a, ok, err := eng.View(tasks.Org(org)).DescribeActivity(ns, id, id)
+	if ok || err != nil {
+		return a, ok, err
+	}
+	rows, err := eng.ActivitiesForOrg(org, ns)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, r := range rows {
+		if r.Execution.WorkflowId == id && (a == nil || r.CloseTime == "" || (a.CloseTime != "" && r.CloseTime > a.CloseTime)) {
+			a = &rows[i]
+		}
+	}
+	return a, a != nil, nil
 }
 
 // Cancels one render job on the org's GPU lane. A claimed one stops being the

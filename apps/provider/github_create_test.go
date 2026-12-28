@@ -289,7 +289,7 @@ func TestGitHubCreateRepoPersonalAndIdempotent(t *testing.T) {
 
 	// Re-creating the same repo triggers GitHub 422 → idempotent GET returns existing:true.
 	res = asPerson(t, app, http.MethodPost, "/v1/provider/github/repos", "acme", "alice", false,
-		map[string]any{"name": "starter", "linkRepo": "starter-camel"})
+		map[string]any{"name": "starter", "link_repo": "starter-second"})
 	if res.Code != http.StatusCreated {
 		t.Fatalf("idempotent create want 201, got %d (%s)", res.Code, res.Body)
 	}
@@ -300,8 +300,8 @@ func TestGitHubCreateRepoPersonalAndIdempotent(t *testing.T) {
 	if !again.Existing || again.FullName != "octo-alice/starter" || again.CloneURL != "https://github.com/octo-alice/starter.git" || !again.Linked {
 		t.Fatalf("idempotent output want existing=true, got %+v", again)
 	}
-	if len(mirrored) != 2 || mirrored[1].Repo != "starter-camel" {
-		t.Fatalf("camelCase linkRepo not honored: %+v", mirrored)
+	if len(mirrored) != 2 || mirrored[1].Repo != "starter-second" {
+		t.Fatalf("link_repo not honored on an existing repository: %+v", mirrored)
 	}
 }
 

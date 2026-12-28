@@ -48,8 +48,6 @@ type gitlabCreateProjectReq struct {
 	// when set, the GitLab project's HTTPS clone URL is registered as an
 	// outbound mirror target on that Hanzo Git repository.
 	LinkRepo string `json:"link_repo,omitempty"`
-	// LinkRepoCamel is an optional camelCase alias for link_repo.
-	LinkRepoCamel string `json:"linkRepo,omitempty"`
 	// SyncWebhook registers an idempotent GitLab tridirectional webhook (push,
 	// tag_push, issues, merge_requests, note, and pipeline events) pointing to
 	// https://api.hanzo.ai/v1/provider/gitlab/webhook when true. Also enabled
@@ -138,7 +136,7 @@ func (o ops) gitlabCreateProject(ctx context.Context, in *gitlabCreateProjectReq
 	if group != "" && !validGitLabGroup(group) {
 		return nil, zip.ErrBadRequest("group must be a valid GitLab group path")
 	}
-	rawLink := cmp.Or(strings.TrimSpace(in.LinkRepo), strings.TrimSpace(in.LinkRepoCamel))
+	rawLink := strings.TrimSpace(in.LinkRepo)
 	var linkRepo string
 	if rawLink != "" {
 		_, parsedRepo, ok := parseFactoryRepo(rawLink)

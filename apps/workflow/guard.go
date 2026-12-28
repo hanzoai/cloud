@@ -482,6 +482,16 @@ func (g guard) claim(w http.ResponseWriter, r *http.Request, next http.Handler, 
 			return
 		}
 		verdict, why, sent := mayRun(r.Context(), c, cmp.Or(got.TaskQueue, in.TaskQueue), got.Type.Name, inputOf(got.Input))
+		// A reserved machine hands back everyone else's job after a short wait that
+		// does not grow: the reservation ending is what frees it.
+		if h, held := r.Context().Value(holdKey{}).(*hold); held && verdict == allowed &&
+			!h.admits(r.Context(), c.org, got.TaskQueue, got.Type.Name, inputOf(got.Input)) {
+			if g.srv.View(tasks.Org(c.org)).ReleaseActivity(p.ns, got.Execution.WorkflowId, got.Execution.RunId, "the machine is reserved", got.Identity, deferFor) != nil {
+				refuse(w, refused(http.StatusServiceUnavailable, "a job this worker may not run could not be put back"))
+				return
+			}
+			continue
+		}
 		if verdict == allowed {
 			g.relay(w, cp, sent, c.org)
 			return

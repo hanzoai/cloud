@@ -339,8 +339,8 @@ func TestGitLabCreateProjectPersonalAndIdempotent(t *testing.T) {
 
 	// Re-creating the same project triggers GitLab 400 "has already been taken" → idempotent GET returns existing:true.
 	res = req(t, app, http.MethodPost, "/v1/provider/gitlab/projects", "acme", map[string]any{
-		"name":     "starter",
-		"linkRepo": "acme/starter-camel",
+		"name":      "starter",
+		"link_repo": "acme/starter-second",
 	})
 	if res.Code != http.StatusCreated {
 		t.Fatalf("idempotent create want 201, got %d (%s)", res.Code, res.Body)
@@ -352,8 +352,8 @@ func TestGitLabCreateProjectPersonalAndIdempotent(t *testing.T) {
 	if !again.Existing || again.ID != out.ID || again.FullName != "acme-dev/starter" || !again.Linked {
 		t.Fatalf("idempotent output want existing=true, got %+v", again)
 	}
-	if len(mirrored) != 2 || mirrored[1].Repo != "starter-camel" {
-		t.Fatalf("camelCase linkRepo not normalized/honored: %+v", mirrored)
+	if len(mirrored) != 2 || mirrored[1].Repo != "starter-second" {
+		t.Fatalf("link_repo not normalized on an existing project: %+v", mirrored)
 	}
 
 	// Org isolation: beta cannot use acme's GitLab token.

@@ -6,8 +6,9 @@ package workflow
 //
 // Asks compute over the internal ZAP plane (client/compute.ComputeReservationCheck),
 // which runs the single shared checkJobAdmission predicate used by /v1/fleet/jobs.
-// Thus pre-queued shared or lower-priority jobs can never start on a reserved
-// machine and contaminate an exclusive window.
+// A reserved machine takes only the jobs its reservation's holder sent, whether the
+// worker names the lease or not, so work queued by anyone else never starts in an
+// exclusive window.
 //
 // A reservation holds a device, by the id the registry issued it, and the id is read off
 // the queue the work is for: no registry is asked, so a registry that cannot answer
@@ -32,6 +33,7 @@ import (
 	computepeer "hanzo.ai/cloud/client/compute"
 	"hanzo.ai/cloud/sdk"
 	tasksauth "hanzo.ai/tasks/pkg/auth"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 )
 
 const (
@@ -41,7 +43,7 @@ const (
 	gpuJobsClaimPath      = "/v1/workflow/namespaces/gpu-jobs/activities/claim"
 )
 
-func reservationGate(next http.Handler) http.Handler {
+func reservationGate(srv *tasks.Embedded, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		isClaim, isEnqueue := reservable(r)
 		if !isClaim && !isEnqueue {
@@ -80,6 +82,15 @@ func reservationGate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The holder's own work is what the reservation is for. A claim goes on to
+		// the guard, held to it, when some of it waits on this queue.
+		if isClaim && len(out.BlockingIDs) > 0 {
+			h := &hold{check: *in, lease: out.BlockingIDs[0]}
+			if h.waits(r.Context(), srv, org, r.URL.Path, raw) {
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), holdKey{}, h)))
+				return
+			}
+		}
 
 		if out.RetryAfterSeconds > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(out.RetryAfterSeconds))
@@ -107,6 +118,46 @@ func reservationGate(next http.Handler) http.Handler {
 			"earliest_available_at":    out.EarliestAvailableAt,
 			"retry_after_seconds":      out.RetryAfterSeconds,
 		})
+	})
+}
+
+// hold is an active reservation on the machine a claim is for.
+type hold struct {
+	check client.FleetReservationCheckIn
+	lease string
+}
+
+type holdKey struct{}
+
+// admits reports whether the reservation's holder sent this job: the sender the
+// gate sealed into it, asked of compute as the lease's caller.
+func (h *hold) admits(ctx context.Context, org, queue, typ string, input json.RawMessage) bool {
+	sent, err := vouch(org, typ, queue, input)
+	if err != nil {
+		return false
+	}
+	in := h.check
+	in.ReservationID, in.CallerUser, in.IsSuper = h.lease, sent, false
+	out, err := computepeer.ComputeReservationCheck(cloud.For(ctx, org), &in)
+	return err == nil && out != nil && !out.Reserved
+}
+
+// waits reports whether a job of the holder's is queued where this claim looks.
+func (h *hold) waits(ctx context.Context, srv *tasks.Embedded, org, path string, raw []byte) bool {
+	p, ok := route(path)
+	var claim struct {
+		TaskQueue string `json:"taskQueue"`
+	}
+	if !ok || json.Unmarshal(raw, &claim) != nil {
+		return false
+	}
+	rows, err := srv.ActivitiesForOrg(org, p.ns)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(rows, func(a tasks.StandaloneActivity) bool {
+		return a.TaskQueue == claim.TaskQueue && a.Status == "ACTIVITY_TASK_STATE_SCHEDULED" &&
+			h.admits(ctx, org, a.TaskQueue, a.Type.Name, inputOf(a.Input))
 	})
 }
 

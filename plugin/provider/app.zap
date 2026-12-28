@@ -122,12 +122,11 @@ struct githubCreateRepoOut {
 }
 
 struct githubCreateRepoReq {
-    Name          text @0
-    Description   text @8
-    Private       bool @16
-    Org           text @24
-    LinkRepo      text @32
-    LinkRepoCamel text @40
+    Name        text @0
+    Description text @8
+    Private     bool @16
+    Org         text @24
+    LinkRepo    text @32
 }
 
 struct githubForkOut {
@@ -397,13 +396,12 @@ struct gitlabCreateProjectOut {
 }
 
 struct gitlabCreateProjectReq {
-    Name          text @0
-    Description   text @8
-    Private       bool @16
-    Group         text @24
-    LinkRepo      text @32
-    LinkRepoCamel text @40
-    SyncWebhook   bool @48
+    Name        text @0
+    Description text @8
+    Private     bool @16
+    Group       text @24
+    LinkRepo    text @32
+    SyncWebhook bool @40
 }
 
 struct gitlabProjectsOut {

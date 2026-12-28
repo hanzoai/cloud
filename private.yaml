@@ -68022,9 +68022,6 @@ components:
             when set, the new GitHub repository's clone URL is registered as an
             outbound mirror target on that Hanzo Git repository so commits sync immediately.
           type: string
-        linkRepo:
-          description: LinkRepoCamel is an optional camelCase alias for link_repo.
-          type: string
         name:
           description: Name is the repository name to create on GitHub. Required.
           type: string
@@ -68869,9 +68866,6 @@ components:
             LinkRepo is an optional Hanzo Git repository name in the caller's org;
             when set, the GitLab project's HTTPS clone URL is registered as an
             outbound mirror target on that Hanzo Git repository.
-          type: string
-        linkRepo:
-          description: LinkRepoCamel is an optional camelCase alias for link_repo.
           type: string
         name:
           description: Name is the project slug and name to create on GitLab. Required.

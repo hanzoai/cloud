@@ -178,13 +178,55 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	}
 }
 
+// A worker names no lease, and still takes the holder's own work on a reserved
+// machine, past an older job that is not the holder's.
+func TestAReservationsHolderClaimsItsOwnWork(t *testing.T) {
+	const lease = "res-1"
+	dgxID := machineID("dgx")
+	computePeer(t, func(in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
+		if in.ReservationID == lease && in.CallerUser == "u-acme" {
+			return &client.FleetReservationCheckOut{}, nil
+		}
+		return &client.FleetReservationCheckOut{Reserved: true, BlockingIDs: []string{lease}}, nil
+	})
+	srv := linked(t)
+	mux := httpMux(srv)
+	queue := "gpu:" + dgxID
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "other-1", "other-1",
+		tasks.TypeRef{Name: "echo"}, queue, json.RawMessage(`{}`),
+		&tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-bob", "other-1"); err != nil {
+		t.Fatalf("queue other-1: %v", err)
+	}
+	claim := map[string]any{"taskQueue": queue, "identity": dgxID}
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", claim); code != http.StatusNoContent {
+		t.Fatalf("claim with none of the holder's work = %d (%s), want 204", code, body)
+	}
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", map[string]any{
+		"activityId": "mine-1", "runId": "mine-1", "activityType": map[string]any{"name": "hanzod.run"},
+		"taskQueue": queue, "input": map[string]any{"command": "true"}, "reservation_id": lease,
+	}); code != http.StatusOK {
+		t.Fatalf("holder enqueue = %d (%s)", code, body)
+	}
+	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", claim)
+	if code != http.StatusOK || !strings.Contains(body, "mine-1") {
+		t.Fatalf("holder's work = %d (%s), want mine-1", code, body)
+	}
+}
+
 // A lease is on a device, not on what its owner calls it: another device of the org that
 // carries the name dgx is not held by a lease on this one, and a lane claim is held or let
 // through by the id it is made under, never by a name.
 func TestAReservationOnOneDeviceDoesNotHoldAnotherOfTheSameName(t *testing.T) {
 	const lease = "res-1"
 	held, free := machineID("dgx"), "dev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	computePeer(t, holding(lease, held))
+	// u-bob holds the lease, so nothing u-acme sends may start on the held device.
+	leased := holding(lease, held)
+	computePeer(t, func(in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
+		if in.CallerUser != "u-bob" {
+			in.ReservationID = ""
+		}
+		return leased(in)
+	})
 	install(t, machine{org: "acme", host: "dgx", owner: "u-acme"}, machine{org: "acme", host: "dgx", owner: "u-acme", id: free})
 	srv := testEngine(t)
 	prev := engine

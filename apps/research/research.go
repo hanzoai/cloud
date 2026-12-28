@@ -391,7 +391,6 @@ func runStatus(s string) string {
 type state struct {
 	stores *cloud.OrgStore[*store]
 	wh     *projector
-	disp   *dispatchManager
 }
 
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -405,7 +404,6 @@ func build(b cloud.Base) (state, error) {
 	return state{
 		stores: cloud.NewOrgStore(b, "research", openStore),
 		wh:     &projector{sink: &warehouse{}},
-		disp:   newDispatchManager(nil),
 	}, nil
 }
 
@@ -428,7 +426,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	shutdownStores = s.State.stores.CloseAll
 	mountedStores = s.State.stores // the in-process evidence client (compose.go)
 	mountedOps = ops{s: s}
-	mountedDisp = s.State.disp
 	// cloud.Bridge is not installed here: the composer owns it — the fused host
 	// installs it once at its root, and the plugin constructor does the same for a
 	// plugin program — and typed ops read the validated org and the project scope
@@ -472,7 +469,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	doRoutes(app, o)
 	promotionRoutes(app, o)
 	receiptRoutes(app, o)
-	dispatchRoutes(app, o)
 	scientistRoutes(app, o)
 	// UNTYPED, and it has to be: this route streams the artifact's raw BYTES with the
 	// artifact's own Content-Type (image/png for a snapshot, application/octet-stream
@@ -526,7 +522,6 @@ func init() {
 
 var (
 	shutdownStores = func() error { return nil }
-	mountedDisp    *dispatchManager
 )
 
 // orgStore resolves the caller's org-scoped store (the physical tenant boundary). Every
