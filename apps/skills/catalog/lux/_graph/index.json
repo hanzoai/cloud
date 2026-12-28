@@ -29,7 +29,7 @@
     },
     {
       "description": "Read graph ontology: Lists the entity classes, predicates, classifier features and kinship scorecard columns of the personal knowledge graph ontology..",
-      "digest": "sha256:9131de9bd03b6440b215a06159329f18250106456a246648b14b4d2c78b07529",
+      "digest": "sha256:5c2a3dd3ce6fa08bc8599cddf4334fa777f85ef1a7891fb2d2224251470d413e",
       "name": "graph_ontology",
       "service": "graph",
       "type": "skill-md",

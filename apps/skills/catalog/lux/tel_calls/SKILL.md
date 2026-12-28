@@ -16,9 +16,15 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 - `GET https://api.lux.network/v1/tel/calls` — Lists the calls this org has placed or received, newest first.
 
+## Parameters
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `ClientRef` | query | no | string | ClientRef lists only the records made under this clientRef. Absent lists all. |
+
 ## Response
 
-- `/v1/tel/calls` → `tel.callList` object with fields: `data`.
+- `/v1/tel/calls` → `notify.callList` object with fields: `data`.
 
 ## Example
 

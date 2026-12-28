@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 1,
+  "skill_count": 2,
   "skills": [
     {
       "description": "Read dev health: Dev service liveness.",
@@ -18,6 +18,14 @@
       "service": "dev",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/dev_health/SKILL.md"
+    },
+    {
+      "description": "Read dev zap: Upgrades GET /v1/dev/zap/:id to a binary WebSocket carrying ZAP RPC envelopes..",
+      "digest": "sha256:38f4bfdadd0f42aaf6a28c41d82846436ccbe20f84b2140c283acd597ed788d0",
+      "name": "dev_zap",
+      "service": "dev",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dev_zap/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

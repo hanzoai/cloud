@@ -48,7 +48,7 @@
     },
     {
       "description": "Read dataroom health: Reports that the data room subsystem is up..",
-      "digest": "sha256:9d35866b5f5244eae1652158b24c1bc60698c42e1c86badbb33d6fb7a702a03a",
+      "digest": "sha256:93442ec6596c5c4c2d14981d1ec8e152f1918cdb2f099231c63b39093366ff56",
       "name": "dataroom_health",
       "service": "dataroom",
       "type": "skill-md",

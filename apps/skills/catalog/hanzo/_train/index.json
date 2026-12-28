@@ -37,7 +37,7 @@
     },
     {
       "description": "Read train models: Answers each base the caller can train today, in one shape: the base, the methods it trains by (adaptations), where it runs (runs: Hanzo's devices or the org's machines) with what one device-second costs there in nano-USD, then the resources that run it (nouns)",
-      "digest": "sha256:ec6ae3a23ea97e6f35aba1935b3735137ef6113e4f6a3d0835c810c1a4c8d027",
+      "digest": "sha256:6f02d2580a5ed96b365d2732863aec19302a013ab2d40b8d7f127dd067a19420",
       "name": "train_models",
       "service": "train",
       "type": "skill-md",

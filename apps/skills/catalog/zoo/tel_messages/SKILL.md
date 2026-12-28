@@ -16,9 +16,15 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `GET https://api.zoo.ngo/v1/tel/messages` — Lists the messages this org has sent or received, newest first.
 
+## Parameters
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `ClientRef` | query | no | string | ClientRef lists only the records made under this clientRef. Absent lists all. |
+
 ## Response
 
-- `/v1/tel/messages` → `tel.messageList` object with fields: `data`.
+- `/v1/tel/messages` → `notify.messageList` object with fields: `data`.
 
 ## Example
 

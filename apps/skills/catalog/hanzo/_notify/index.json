@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read notify health: Reports that the notify send surface is mounted..",
-      "digest": "sha256:914019e3d87fb361d1b092d686f2c38f2765d617249111089f4896c94c31b635",
+      "digest": "sha256:963d5efa8c2e3c86c610ee71b0641f2ad67033715a62ab62db37ce4525fa52ab",
       "name": "notify_health",
       "service": "notify",
       "type": "skill-md",

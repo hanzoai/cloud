@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/ingress/status` → `ingress.ingressStatus` object with fields: `acmeCacheDir`, `acmeStaging`, `edgeEnabled`, `httpAddr`, `httpsAddr`, `liveHosts`, `proxy`, `role`, `tlsHosts`.
+- `/v1/ingress/status` → `edge.ingressStatus` object with fields: `acmeCacheDir`, `acmeStaging`, `edgeEnabled`, `httpAddr`, `httpsAddr`, `liveHosts`, `proxy`, `role`, `tlsHosts`.
 
 ## Example
 

@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read ingress middlewares: Returns every edge transform the caller's org has configured, ordered by id., Returns one of the caller org's edge transforms by id..",
-      "digest": "sha256:04d56962b23723d7ce0648304c991f9a2e3d5b161ca3aba1a51b981ce75adc63",
+      "digest": "sha256:0eb5c0d2e9e044f39b01389cc4141f3449bf7d8cd848f49aaaa9b3d3eff6b812",
       "name": "ingress_middlewares",
       "service": "ingress",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read ingress routes: Returns every routing rule the caller's org has configured, ordered by id., Returns one of the caller org's routing rules by id..",
-      "digest": "sha256:959dec19680fe1a318b12062a361e2e4e412f7c0ba21fe73aaf699fca69e191d",
+      "digest": "sha256:f1d0cf8a52a821603c07f4cd3ac6b29a5d54195e3d6347bc5230a7b367e15b6c",
       "name": "ingress_routes",
       "service": "ingress",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read ingress services: Returns every backend pool the caller's org has configured, ordered by id., Returns one of the caller org's backend pools by id..",
-      "digest": "sha256:70c9868054e4d5290b54ce393ae27c8a2891de4bd0b6889d74412b6822151cac",
+      "digest": "sha256:313cb932f1970fdee4e49fefde2abad4456817386a5eb1c95996563e5703a39d",
       "name": "ingress_services",
       "service": "ingress",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read ingress status: Reports the ingress edge's live posture: the role this instance runs in (app or edge), whether its listeners are bound and on which addresses, the ACME posture (staging flag and certificate cache directory), how many hosts the compiled route table currently s",
-      "digest": "sha256:9f8015427ac3ac34c63f3ca3a9dac74203467f89efbe8b2822cb3e77c2011cc0",
+      "digest": "sha256:adc527de8f6884ab92595881254a2465a50930c8779dbb9f7df5cb953f6764a4",
       "name": "ingress_status",
       "service": "ingress",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read ingress tls: Returns the caller org's ACME intent together with the edge-wide TLS facts it lands in: which role this instance runs in, whether its listeners are bound, every host the ACME HostPolicy will issue a certificate for (the union across ALL orgs of TLS-marked routes",
-      "digest": "sha256:58f9e5a540169f122e4c2aac618c531838146cf7e877f9bfdae35f861ae17766",
+      "digest": "sha256:41c85b8918ddeab7036a8aa39d9bf57c0ef5307ff742ca8e30866b87d36288ca",
       "name": "ingress_tls",
       "service": "ingress",
       "type": "skill-md",

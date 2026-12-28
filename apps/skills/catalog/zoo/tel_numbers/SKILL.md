@@ -28,8 +28,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/tel/numbers` → `tel.numberList` object with fields: `data`.
-- `/v1/tel/numbers/available` → `tel.numberList` object with fields: `data`.
+- `/v1/tel/numbers` → `notify.numberList` object with fields: `data`.
+- `/v1/tel/numbers/available` → `notify.numberList` object with fields: `data`.
 
 ## Example
 

@@ -25,8 +25,8 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/ingress/services` → `ingress.ingressServices` object with fields: `services`.
-- `/v1/ingress/services/{id}` → `ingress.Upstream` object with fields: `backends`, `id`, `passHostHeader`.
+- `/v1/ingress/services` → `edge.ingressServices` object with fields: `services`.
+- `/v1/ingress/services/{id}` → `edge.Upstream` object with fields: `backends`, `id`, `passHostHeader`.
 
 ## Example
 

@@ -69,7 +69,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Hanzo Cyber cloud subsystem..",
-      "digest": "sha256:62058f900195069a3ef91e4361ff2d8a950ba0759769b19ce53a94273a9c8b34",
+      "digest": "sha256:ca3cb8d35e2d6e075589cf872984cf0f877d7b8489f83758c0174ddcb519626c",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",

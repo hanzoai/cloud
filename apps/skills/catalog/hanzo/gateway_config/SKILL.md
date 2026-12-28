@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/gateway/config` → `gateway.Policy` object with fields: `cache_paths`, `cache_ttl_sec`, `cors_origins`, `methods`, `mode`, `org_cap`, `org_rpm`, `per_ip_rpm`, `updated_at`, `updated_by`, `window_sec`.
+- `/v1/gateway/config` → `edge.Policy` object with fields: `cache_paths`, `cache_ttl_sec`, `cors_origins`, `methods`, `mode`, `org_cap`, `org_rpm`, `per_ip_rpm`, `updated_at`, `updated_by`, `window_sec`.
 
 ## Example
 

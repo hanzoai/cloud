@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read catalog catalog: Searches AND browses the cross-org catalog: every project, app and site the fleet has built, whichever org built it..",
-      "digest": "sha256:c11a9f48d304f7554932f4b8a698205e0a01a1254d2792af5829581c3de92b97",
+      "digest": "sha256:798d86384b0d61c18395fc42098e4f44f9722e215093c7f83c5c9e549a0073e4",
       "name": "catalog_catalog",
       "service": "catalog",
       "type": "skill-md",

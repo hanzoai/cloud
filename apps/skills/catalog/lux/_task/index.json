@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read task board: Returns a board's issues — work items with their column, priority, assignee, labels and schedule..",
-      "digest": "sha256:808169a44ebcf2770ab79c4179b950d74a518ff5eac55e0adcd3c7cf53de0fd3",
+      "digest": "sha256:7f991ccbf709bdff0cf7828f006c9396a3817dc8ebaecfb1d925cea0dce6fc6f",
       "name": "task_board",
       "service": "task",
       "type": "skill-md",
@@ -44,7 +44,7 @@
     },
     {
       "description": "Read task projects: Returns the boards of your org — the places your work actually is., Returns one board of your org by its key — the repository name., Returns a board's issues — work items with their column, priority, assignee, labels and schedule..",
-      "digest": "sha256:0b4e04ac93ec38077a71883312cf5eaa87c475fd94ef782c9bb5b0be2d238002",
+      "digest": "sha256:44281d119d50e255f2f6b5b5d41b622a0b3e44d088c0e20250225b0571b72ae7",
       "name": "task_projects",
       "service": "task",
       "type": "skill-md",

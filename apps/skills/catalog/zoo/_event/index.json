@@ -29,15 +29,15 @@
     },
     {
       "description": "Read event health: Reports whether the event plane can take a write and the warehouse can answer a read..",
-      "digest": "sha256:c9791df98dac5b651790251d3294643ef62bb432d43696c729da618973698e10",
+      "digest": "sha256:d843bd0bb15e899f470440ce693220dfa262a094fd351d0ad3b5ec8560c49adf",
       "name": "event_health",
       "service": "event",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/event_health/SKILL.md"
     },
     {
-      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports that the unified insights surface is serving..",
-      "digest": "sha256:f666400d907e744686453a3fc92fe56523f28378ba9c6fff734a602509d9bb2b",
+      "description": "Read event insights: Returns the caller org's most recent product events, newest first., Reports storage readiness and data freshness for the unified insights surface (or pure liveness when mode=live)., Reports pure process liveness for the unified insights surface..",
+      "digest": "sha256:7d166706d39af05cc318297c06c09cb92b713e8bc69ce36c381d880b3e6e5241",
       "name": "event_insights",
       "service": "event",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read event tag js: The Zoo event tag — the one-line install for a surface with no bundler.",
-      "digest": "sha256:9ed9b637d4baa070bce8de428c8dfc081b802397d3d7f4a380a570ad38bdc75a",
+      "digest": "sha256:376f15e23c93455fe6cb08c14c4c8801693b71bfdb79325bdd452ee8e26ea534",
       "name": "event_tag-js",
       "service": "event",
       "type": "skill-md",

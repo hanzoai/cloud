@@ -29,7 +29,7 @@
     },
     {
       "description": "Read compliance health: Reports subsystem liveness and the wired verification provider..",
-      "digest": "sha256:445dac9939222ae9b8e18639b5e5c087f763ca087683eb3b7b8164a72e2846b4",
+      "digest": "sha256:b0b0d76882d04080ef005d9feb3c7017024f2afc8bb98b319c2d013f83291ff8",
       "name": "compliance_health",
       "service": "compliance",
       "type": "skill-md",

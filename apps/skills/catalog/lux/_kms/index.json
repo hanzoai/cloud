@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read kms config: Returns the runtime configuration for the KMS console..",
@@ -26,6 +26,14 @@
       "service": "kms",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/kms_health/SKILL.md"
+    },
+    {
+      "description": "Read kms keys: Returns the public key, algorithm, and version for a non-exportable signing key in your org..",
+      "digest": "sha256:e13d7751629c4dcea9bcd70f2cfb89a36f2937985d85b64c0b287c8a895e9615",
+      "name": "kms_keys",
+      "service": "kms",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/kms_keys/SKILL.md"
     },
     {
       "description": "Read kms secrets: Lists the secrets your org holds, without their values., Reads one secret's value from your org..",

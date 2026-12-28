@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read prompt catalog: Returns the read-only starter prompt library shipped with the binary — reference content every tenant sees the same, NOT the caller's own prompts and never mixed into them..",
-      "digest": "sha256:c8c3a75df4bd33b0d046143b2641bf8432ac83927d6d7e0cbea9776938a49d87",
+      "digest": "sha256:1ac7e4db7380c3d03978ad4fc78eebfbf252ef2163f731076adb2154fb26521e",
       "name": "prompt_catalog",
       "service": "prompt",
       "type": "skill-md",

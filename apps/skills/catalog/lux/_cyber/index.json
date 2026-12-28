@@ -69,7 +69,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Lux Cyber cloud subsystem..",
-      "digest": "sha256:779d47dc03b35a3b8f36ecbbf0b5ae0426f33e9c21b62db87a7c37ed92f701d1",
+      "digest": "sha256:b40d19700256841cbb3dd1d893114f2fc6f24bf61fd6659a64b1bc523f259507",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",

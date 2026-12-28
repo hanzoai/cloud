@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read knowledge connectors: Returns every supported knowledge connector with THIS org's connection state and the REAL number of documents each has ingested into the org's store., Returns the ONE catalog of everything a caller can connect: every first-party connector and every long",
@@ -42,6 +42,14 @@
         "data",
         "education"
       ]
+    },
+    {
+      "description": "Read knowledge memory: Returns the full per-memory hash-chained ML-DSA-65 audit trail alongside its cryptographic verification status., Returns the exact verified immutable snapshot of a memory at commit_hash, failing closed if the stored hash does not match its content., Compute",
+      "digest": "sha256:2823219e3ded89a649d0797c3c6dcef902724d81c2f0a8e24f43916866ac0b40",
+      "name": "knowledge_memory",
+      "service": "knowledge",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/knowledge_memory/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

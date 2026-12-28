@@ -44,8 +44,8 @@
       "url": "/.well-known/agent-skills/guide_guide/SKILL.md"
     },
     {
-      "description": "Read guide portfolio: Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture operated by the studio organization..",
-      "digest": "sha256:0d549baba50a9c4cc0edfe186fa9176ab0537572c85c4ecc1d18cc0a3b293880",
+      "description": "Read guide portfolio: Returns the studio's portfolio operations rollup: stage, status, checklist progress, decisions waiting on people, latest evidence, failed runs, and spend for every venture in the studio the caller holds a seat on..",
+      "digest": "sha256:ad54c0f29a5b81fd714f63781fa162edeb341af654c9837f7fccff33fcd68250",
       "name": "guide_portfolio",
       "service": "guide",
       "type": "skill-md",

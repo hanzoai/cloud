@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
-      "digest": "sha256:6a4b9769fab93db643af51f567590707848572d256cb93c960af8b61685e9a7b",
+      "digest": "sha256:9eb5ca85a4b5c4fbc21a1db46ebd443f6b7942acbcd462a431f5bec4e1902cf9",
       "name": "git_activity",
       "service": "git",
       "type": "skill-md",
@@ -36,8 +36,8 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Reads the keys the caller may see: their own, or every key of the org for an org admin..",
-      "digest": "sha256:af8bc8e13274df415f916cd67bde76b6898deade7aedabcef5ca07af4f1183eb",
+      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
+      "digest": "sha256:552aaa26c1bb17418f2c275734001762cece7464a7b501be5d6446ae7eaf7212",
       "name": "git_keys",
       "service": "git",
       "type": "skill-md",

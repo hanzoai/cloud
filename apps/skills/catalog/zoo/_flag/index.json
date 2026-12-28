@@ -32,7 +32,7 @@
     },
     {
       "description": "Read flag health: Reports that the flag engine is serving..",
-      "digest": "sha256:40e6ba2b474fa15503cd93f41c608bd615abe5ff1d4ab8b695f453542264cbf8",
+      "digest": "sha256:571dbdef4e012cac8d277e7b7328b3d535dbadf788b80b49dd4bc47fe5301941",
       "name": "flag_health",
       "service": "flag",
       "type": "skill-md",

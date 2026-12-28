@@ -32,7 +32,7 @@
     },
     {
       "description": "Read project edge: health reports whether a publish reaches readers, rather than whether it was accepted..",
-      "digest": "sha256:0b420b3bc6bd8bb0c98bcf2c3a457988a163951179d4e00249aae59295eb47a1",
+      "digest": "sha256:3dbeb57d358083a8692c14d8136a253ff5fdba772f3deb7a9a849226a67f4dc4",
       "name": "project_edge",
       "service": "project",
       "type": "skill-md",

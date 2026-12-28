@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/email/relay/status` → `email.SendGridStatusResult` object with fields: `active_provider`, `asm_group_id`, `configured`, `credits_remaining`, `credits_total`, `credits_used`, `dns_records`, `domain`, `from_email`, `from_name`, `ip_pool`, `org`.
+- `/v1/email/relay/status` → `notify.SendGridStatusResult` object with fields: `active_provider`, `asm_group_id`, `configured`, `credits_remaining`, `credits_total`, `credits_used`, `dns_records`, `domain`, `from_email`, `from_name`, `ip_pool`, `org`.
 
 ## Example
 

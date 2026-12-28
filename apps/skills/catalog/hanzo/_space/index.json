@@ -21,7 +21,7 @@
     },
     {
       "description": "Read space health: Reports whether this deployment can serve spaces, drives and files..",
-      "digest": "sha256:dac93bcbf505c2dfd01a82b402f10d719dc315ef8fe5ad7a8f1c2a8af7d670f4",
+      "digest": "sha256:56f814e904d2a16616d7b30bc028d68d8e0e6122c22f0d161898c0975bdb386b",
       "name": "space_health",
       "service": "space",
       "type": "skill-md",

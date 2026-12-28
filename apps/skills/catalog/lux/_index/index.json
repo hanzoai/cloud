@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read index health: Reports whether the search plane can serve..",
-      "digest": "sha256:636c5cf14cc39d6745ddc649483d90e987c996b8ab38c98397b72583fa5566ba",
+      "digest": "sha256:563dd1dac757950a4eec8c97965e9eec050b9607570d283b593e44cb282d5709",
       "name": "index_health",
       "service": "index",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read index version: Identifies the search implementation answering..",
-      "digest": "sha256:3626e2900b2e789a6628e39fbce8dc40cfb0c217cd73b7e0da8b3ee08ffec305",
+      "digest": "sha256:5a275dfbce15bfafa1815465bbd27104310f583721385a5514b6253a58b8b6f5",
       "name": "index_version",
       "service": "index",
       "type": "skill-md",

@@ -28,7 +28,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 ## Response
 
 - `/v1/sandbox` → `sandbox.sandboxList` object with fields: `sandboxes`.
-- `/v1/sandbox/{id}` → `sandbox.Sandbox` object with fields: `actor`, `class`, `cluster`, `connectedAt`, `createdAt`, `error`, `expiresAt`, `id`, `image`, `kind`, `lastUsedAt`, `org`.
+- `/v1/sandbox/{id}` → `sandbox.Sandbox` object with fields: `actor`, `class`, `cluster`, `connectedAt`, `createdAt`, `error`, `expiresAt`, `id`, `image`, `kind`, `lastUsedAt`, `network`.
 
 ## Example
 

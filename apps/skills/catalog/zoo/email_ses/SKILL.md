@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/email/ses/status` → `email.SESStatusResult` object with fields: `active_provider`, `configuration_set`, `configured`, `dns_records`, `domain`, `from_email`, `from_name`, `mail_from_domain`, `max_24_hour_send`, `max_send_rate`, `org`, `provider_sent_last_24_hours`.
+- `/v1/email/ses/status` → `notify.SESStatusResult` object with fields: `active_provider`, `configuration_set`, `configured`, `dns_records`, `domain`, `from_email`, `from_name`, `mail_from_domain`, `max_24_hour_send`, `max_send_rate`, `org`, `provider_sent_last_24_hours`.
 
 ## Example
 

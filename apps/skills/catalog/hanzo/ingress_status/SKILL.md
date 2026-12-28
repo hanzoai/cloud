@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/ingress/status` → `ingress.ingressStatus` object with fields: `acmeCacheDir`, `acmeStaging`, `edgeEnabled`, `httpAddr`, `httpsAddr`, `liveHosts`, `proxy`, `role`, `tlsHosts`.
+- `/v1/ingress/status` → `edge.ingressStatus` object with fields: `acmeCacheDir`, `acmeStaging`, `edgeEnabled`, `httpAddr`, `httpsAddr`, `liveHosts`, `proxy`, `role`, `tlsHosts`.
 
 ## Example
 

@@ -21,7 +21,7 @@
     },
     {
       "description": "Read security health: Reports that the scanning subsystem is serving and how many secret-detection rules the engine holds..",
-      "digest": "sha256:dc0983df364def0253a5e1192b3c5dc164021f3783b0f2076e3ae61576d73744",
+      "digest": "sha256:52eaadfd4d8285f9997d2ea6eb518558553452f600af3312bea1fdefcc4509ba",
       "name": "security_health",
       "service": "security",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read security rules: Is the secret-detection catalog the engine scans with..",
-      "digest": "sha256:d896494a78b0d273cd706f3e337260059234c2cf04197a7ec60d62863d19e999",
+      "digest": "sha256:2f74b8b7522ee361b51197d4a560a4d58182744bf8a00af9a25ec83869a87c89",
       "name": "security_rules",
       "service": "security",
       "type": "skill-md",

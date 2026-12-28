@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 35,
+  "skill_count": 36,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -212,6 +212,14 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
+      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
+      "digest": "sha256:d2951c174646f944d4fe40b5d48a9182a16ad71149d626ec2e23bf3ccff6888b",
+      "name": "iam_ssh",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_ssh/SKILL.md"
+    },
+    {
       "description": "Read iam stats: Public aggregate counts of Hanzo IAM users and organizations.",
       "digest": "sha256:5c55872b54760530dde911c792fdb9c5f455677177ee503a71d2c937d68bb4f5",
       "name": "iam_stats",
@@ -269,7 +277,7 @@
     },
     {
       "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
-      "digest": "sha256:55698e0c08598620dfc2b6a62a9bc3fe0d7106b34d43092641afc3c3999e425e",
+      "digest": "sha256:1082ca47d32d63cc0bb977f940248588a56041dad44aaf827ecc49ccd8be5608",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",

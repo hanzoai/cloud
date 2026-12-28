@@ -69,7 +69,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Zoo Cyber cloud subsystem..",
-      "digest": "sha256:0994a05502ed9dbaf8129db362630df5384d15d2f62a59decaca8d901187b24e",
+      "digest": "sha256:468bd3643e5479de13d373c3a0970b9cd9fe62b9b8427e0dae8595a5959fcb4e",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",

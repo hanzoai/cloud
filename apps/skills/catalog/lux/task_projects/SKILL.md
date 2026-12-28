@@ -28,17 +28,19 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 | `num` | path | yes | integer | Num is the issue's number on that board. |
 | `kind` | query | no | string | Kind keeps only work items of that shape: issue, pr or epic. An unknown value is refused with 400. |
 | `label` | query | no | string | Label keeps only issues carrying that label, compared case-insensitively. This is how a board narrows to something SMALLER than a repository — the one mechanism for it. An estate whose apps are directories inside one repository (hanzoai/cloud carries ~140 of them) has no repository per app to address, so the app is a label: `label=app/meet` is the meet board. Nothing is provisioned to make one exist; a board is the query. |
+| `opportunity_id` | query | no | string | OpportunityID optionally filters durable stage checkpoints to one exact opportunity id. |
 | `repo` | query | no | string | Repo keeps only issues bound to that git repository. |
 | `scheduled` | query | no | boolean | Scheduled keeps only issues that carry a date — a start, a due date or both. This is the timeline's slice of the board: pass scheduled=true to get exactly the rows a gantt has somewhere to draw, instead of fetching every issue and discarding the undated ones client-side. |
 | `source` | query | no | string | Source keeps only issues opened from that surface: team, git, crm, helpdesk, cms or agent. An unknown value is refused with 400. |
 | `status` | query | no | string | Status keeps only issues in that board column: backlog, todo, in_progress, done or canceled. An unknown value is refused with 400. |
+| `workflow_id` | query | no | string | WorkflowID optionally filters durable stage checkpoints to one exact workflow id. |
 
 ## Response
 
 - `/v1/task/projects` → JSON array of `task.boardView`.
 - `/v1/task/projects/{key}` → `task.boardView` object with fields: `createdAt`, `description`, `id`, `key`, `name`, `org`, `updatedAt`.
 - `/v1/task/projects/{key}/issues` → JSON array of `task.issueView`.
-- `/v1/task/projects/{key}/issues/{num}` → `task.issueView` object with fields: `assignee`, `createdAt`, `description`, `dueAt`, `extRef`, `id`, `identifier`, `kind`, `labels`, `number`, `priority`, `projectKey`.
+- `/v1/task/projects/{key}/issues/{num}` → `task.issueView` object with fields: `approval_id`, `approval_receipt_id`, `assignee`, `checkpoint_digest`, `comms_receipt_id`, `completed_at`, `contract_receipt_id`, `createdAt`, `description`, `dueAt`, `extRef`, `flow_run_id`.
 - `/v1/task/projects/{key}/issues/{num}/comments` → `task.commentList` object with fields: `data`, `home`.
 
 ## Example

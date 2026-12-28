@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read taxonomy taxonomy: Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Lux's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in their",
-      "digest": "sha256:a65471634fe4bca266c10101d805b891c444a4775b8a1252b236f0c631d7cfe6",
+      "digest": "sha256:85192c7a96a8c0a1999e6cbb007980203b4e65dc641e93249208350e58a8ade1",
       "name": "taxonomy_taxonomy",
       "service": "taxonomy",
       "type": "skill-md",

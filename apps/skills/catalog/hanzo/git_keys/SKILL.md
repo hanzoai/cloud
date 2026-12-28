@@ -1,7 +1,7 @@
 ---
 name: git_keys
 version: "8.0.0"
-description: "Read git keys: Reads the keys the caller may see: their own, or every key of the org for an org admin.."
+description: "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.."
 ---
 
 # Hanzo · GIT · keys
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/git/keys` — Reads the keys the caller may see: their own, or every key of the org for an org admin.
+- `GET https://api.hanzo.ai/v1/git/keys` — Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
 
 ## Parameters
 

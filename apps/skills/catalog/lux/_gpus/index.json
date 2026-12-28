@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read gpus gpus: Returns the caller org's physical GPUs across all devices (linked /v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU machines), each as an independently addressable GPU object., Returns detailed status for one physical GPU in the caller's or",
-      "digest": "sha256:233419ff0663741369148ec03994c6e2ecc37c811d594f3db5c3d89862c5dda0",
+      "digest": "sha256:403286a1ac03c3e0e0978fcd2cfb068158342036c7b6844b26541edabab14808",
       "name": "gpus_gpus",
       "service": "gpus",
       "type": "skill-md",

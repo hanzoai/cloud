@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/tel/summary` → `tel.summary` object with fields: `calls`, `messages`, `numbers`.
+- `/v1/tel/summary` → `notify.summary` object with fields: `calls`, `messages`, `numbers`.
 
 ## Example
 
