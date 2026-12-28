@@ -334,7 +334,7 @@ func mount(srv *tasks.Embedded, d doors) http.Handler {
 	mux.Handle("GET /v1/workflow/cluster/health", rebased(d.cluster))
 	mux.Handle(tasksMCP, gate(guarded(srv, rebased(d.mcp))))
 	mux.Handle("/v1/workflow/events", gate(guarded(srv, rebased(d.events))))
-	mux.Handle(subtree, gate(reservationGate(guarded(srv, rebasedForOrg(srv, d.api)))))
+	mux.Handle(subtree, gate(reservationGate(srv, guarded(srv, rebasedForOrg(srv, d.api)))))
 	return mux
 }
 

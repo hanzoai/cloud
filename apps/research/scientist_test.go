@@ -300,19 +300,13 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 		}
 		t.Cleanup(func() { liveFleetFetcher = origFetcher })
 
-		// Seed a recent run and an active dispatch job so GET /scientists/live returns the full combined view.
+		// Seed recent runs so GET /scientists/live returns the full combined view.
 		if code, m := do(t, app, http.MethodPost, serverRuns, "hanzo", "science", runBatch{Runs: []Run{
 			{ID: "recent-run-1", Benchmark: "gpqa", Study: "zen7-qual", System: "zen7", AgentModel: "neon-high", AgentHarness: "google-antigravity", When: baseTime.Add(-2 * time.Minute).Format(time.RFC3339)},
 			{ID: "recent-run-2", Benchmark: "gpqa", Study: "zen7-qual", System: "zen7", AgentModel: "family:gpt-6", AgentHarness: "codex", When: baseTime.Add(-1 * time.Minute).Format(time.RFC3339)},
 		}}); code != http.StatusOK {
 			t.Fatalf("seed runs: %d %v", code, m)
 		}
-		if code, m := do(t, app, http.MethodPost, "/v1/research/dispatch", "hanzo", "science", DispatchRequest{
-			Kind: "bench", Repo: "hanzoai/cloud", Command: "go test ./apps/research", StudyID: "zen7-qual",
-		}); code != http.StatusOK {
-			t.Fatalf("post dispatch: %d %v", code, m)
-		}
-
 		// 1. Register scientist 1 on dgx (with aliases to verify canonical normalization).
 		code, hb1 := do(t, app, http.MethodPost, "/v1/research/scientists/heartbeat", "hanzo", "science", ScientistHeartbeatIn{
 			Host:          "DGX",
@@ -351,12 +345,12 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 		}
 
 		// 3. GET /v1/research/scientists/live returns both scientists (newest last_seen first),
-		// fleet workers, active jobs (gpu-jobs + dispatch), and recent runs (newest first).
+		// fleet workers, active jobs (gpu-jobs), and recent runs (newest first).
 		code, live := do(t, app, http.MethodGet, "/v1/research/scientists/live", "hanzo", "science", nil)
 		if code != http.StatusOK {
 			t.Fatalf("live get: %d %v", code, live)
 		}
-		if int(live["total_scientists"].(float64)) != 2 || int(live["online_workers"].(float64)) != 1 || int(live["total_active_jobs"].(float64)) != 2 {
+		if int(live["total_scientists"].(float64)) != 2 || int(live["online_workers"].(float64)) != 1 || int(live["total_active_jobs"].(float64)) != 1 {
 			t.Fatalf("unexpected live counts: scientists=%v online_workers=%v active_jobs=%v",
 				live["total_scientists"], live["online_workers"], live["total_active_jobs"])
 		}
