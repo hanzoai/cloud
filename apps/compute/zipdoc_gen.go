@@ -10,10 +10,10 @@ import (
 
 func init() {
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/clusters/:clusterId/pools/:poolId", zip.Doc{
-		Description: "Removes a node pool from one of the caller org's clusters. The owner\nscopes the delete to the caller's tenant; provider+clusterId drive the\nprovider-side removal. Answers 204.",
+		Description: "Removes the specified pool from the caller's organization and returns 204.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"poolRef.clusterId": "ClusterID and PoolID address the pool, from the URL path.",
-			"poolRef.provider":  "Provider is the cloud the cluster lives on, from ?provider=. Required.",
+			"poolRef.provider":  "Provider optionally confirms the native pool binding via ?provider=.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/clusters/:id", zip.Doc{
@@ -42,21 +42,21 @@ func init() {
 		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","released_at":"2026-12-19T09:04:00Z","status":"released"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/k8s/clusters/:id", zip.Doc{
-		Description: "Destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like\ncreate. Visor scopes the delete to the org (refuses a foreign id), so this can\nonly ever remove the caller org's own cluster.",
+		Description: "Destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like\ncreate. Compute scopes the delete to the org (refuses a foreign id), so this can\nonly ever remove the caller org's own cluster.",
 		Fields: map[string]string{
-			"k8sClusterRef.id": "ID is the provider's DOKS cluster id. Visor scopes the lookup to the caller's\norg, so another tenant's id resolves to not-found rather than their cluster.",
+			"k8sClusterRef.id": "ID is the provider's DOKS cluster id. Compute scopes the lookup to the caller's\norg, so another tenant's id resolves to not-found rather than their cluster.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/machines/:id", zip.Doc{
-		Description: "Terminates one of the caller org's machines. Visor takes the\nmachine identity as owner+name, and the owner is the validated principal, so a\ncaller can only ever terminate its own tenant's machine. Answers 204.",
+		Description: "Terminates a machine in the authenticated organization and returns 204.",
 		Fields: map[string]string{
-			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
+			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Compute uses for a\nmachine by (owner/name), not the ephemeral provider id.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/machines/:id/agent", zip.Doc{
 		Description: "Detaches the agent runtime from one of the caller org's\nmachines. The machine stays — this halts the bot, it does not terminate the\ncompute. Answers 204.",
 		Fields: map[string]string{
-			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
+			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Compute uses for a\nmachine by (owner/name), not the ephemeral provider id.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/providers/:name", zip.Doc{
@@ -94,15 +94,15 @@ func init() {
 		Response: json.RawMessage(`{"canceled":"job-1","run":"job-1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/clusters", zip.Doc{
-		Description: "Returns the caller org's clusters from both sources: the managed\nclusters projected from Visor's node pools, and the BYO clusters attached to the\ncaller's project. A Visor outage costs the managed half only — the BYO half\nstill lists, because a page that 502s on an optional provider is worse than a\npage that shows what it can.",
+		Description: "Combines managed node pools with the project's attached clusters.\nCheck degraded for managed inventory errors.",
 		Fields: map[string]string{
-			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for Visor-provisioned, \"byo\"\nfor an attached kubeconfig.",
+			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for managed, \"byo\"\nfor an attached kubeconfig.",
 			"clusterList.degraded":      "Degraded names any source that did not answer, so an empty Clusters means\n\"you have none\" only when this is absent. Omitted when everything answered,\nso a healthy response is unchanged. See degraded.go.",
 			"clusterView.amdGpu":        "AmdGPU is the same count for `amd.com/gpu`: AMD accelerators across the BYO\ncluster's nodes, as of the attach.",
 			"clusterView.createdAt":     "CreatedAt is when the cluster started existing: the earliest creation time\namong its pools for a managed cluster, and for a BYO one the RFC 3339 moment\nit was attached. Empty when the source states none.",
 			"clusterView.doClusterId":   "DoClusterID carries the SAME id as DoksClusterID. Both names exist because\nthe console's Cluster type reads either one; neither is a second identifier.",
 			"clusterView.doksClusterId": "DoksClusterID is the provider's own id for the cluster, and the value the\n/v1/compute/k8s/clusters/:id routes take. Empty for a BYO cluster: an attached\nkubeconfig was never provisioned, so there is no provider id to state.",
-			"clusterView.kind":          "Kind says which of the two kinds of cluster this row is, and there are only\ntwo: \"managed\" — Visor provisioned it and Hanzo's account pays the provider —\nor \"byo\", an existing cluster the org attached by kubeconfig.",
+			"clusterView.kind":          "Kind describes lifecycle ownership. \"managed\" denotes provisioned\ninfrastructure and \"byo\" denotes a cluster attached by kubeconfig.",
 			"clusterView.name":          "Name is the cluster's name: the provider's for a managed cluster, and for a\nBYO one the lower-cased fleet name it was attached under — which is also how\nthe detach route addresses it.",
 			"clusterView.nodeCount":     "NodeCount is how many worker nodes the cluster has — the sum over its pools\nfor a managed cluster, and for a BYO one the node count read off the cluster\nwhen it was attached.",
 			"clusterView.nodePools":     "NodePools is the authoritative node inventory — every pool, each with its own\nsize and count. It is empty in two cases that are not \"no pools\": a row from\nthe /v1/compute/k8s/clusters LIST, which is deliberately lightweight and whose\n:id detail carries them, and a BYO cluster, whose pools were never read.",
@@ -317,38 +317,38 @@ func init() {
 		Response: json.RawMessage(`{"workers":[{"id":"spark","hostname":"spark","provider":"byo","location":"on-prem","status":"online","gpus":[{"name":"NVIDIA GB10","memoryTotal":"122880 MiB"}],"arch":"arm64","cpus":20}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/gpus", zip.Doc{
-		Description: "Returns one row per physical accelerator the caller's org has, derived\nfrom its real GPU machines (the size slug says how many cards a node holds) and\nfrom the accelerators BYO workers report through nvidia-smi.\n\nLive telemetry is absent on Visor rows because Visor's machine object carries\nnone — an honest omission the console renders as \"—\", never a fabricated 0.",
+		Description: "Returns one row per physical accelerator the caller's org has, derived\nfrom its real GPU machines (the size slug says how many cards a node holds) and\nfrom the accelerators BYO workers report through nvidia-smi.\n\nThe managed inventory omits unavailable telemetry.",
 		Fields: map[string]string{
-			"gpuList.gpus":     "GPUs is every accelerator the org has, from Visor GPU droplets and from BYO\nworkers alike.",
+			"gpuList.gpus":     "GPUs is every accelerator the org has, from managed GPU machines and from BYO\nworkers alike.",
 			"gpuView.id":       "ID is the card's address: its host machine's id, \"#\", and the card's ordinal\nwithin that machine (\"gpu-1#0\"). Stable for as long as the machine is, and\nthe only id a single accelerator has — providers do not name cards.",
 			"gpuView.location": "Location is where the card physically sits, which for every source today is\nthe same value Region carries — the console renders it in its own column.",
 			"gpuView.machine":  "Machine is the id of the machine holding this card, addressable as-is on\n/v1/compute/machines/:id.",
-			"gpuView.memory":   "Memory is the card's VRAM as its own tooling reported it (\"122880 MiB\") — a\ndisplay string in the reporter's units, not a byte count. BYO cards carry it\n(nvidia-smi); Visor's machine object states no VRAM, so a rented card leaves\nit empty and the console renders \"—\" rather than a fabricated 0.",
-			"gpuView.model":    "Model is the accelerator: the model token read out of the size slug for a\nVisor GPU droplet (\"H100\", \"MI300X\"), or the name nvidia-smi reported for a\nBYO card (\"NVIDIA GB10\").",
+			"gpuView.memory":   "Memory is the card's VRAM as its own tooling reported it (\"122880 MiB\") — a\ndisplay string in the reporter's units, not a byte count. BYO cards carry it\n(nvidia-smi); the managed machine record states no VRAM, so a rented card leaves\nit empty and the console renders \"—\" rather than a fabricated 0.",
+			"gpuView.model":    "Model is the accelerator: the model token read out of the size slug for a\nmanaged GPU machine (\"H100\", \"MI300X\"), or the name nvidia-smi reported for a\nBYO card (\"NVIDIA GB10\").",
 			"gpuView.name":     "Name is the HOST MACHINE's display name, not the card's — every card in a\ngpu-h100x8 node repeats it. Model is what says which accelerator this is.",
-			"gpuView.provider": "Provider distinguishes a BYO accelerator (\"byo\") from a Visor-provisioned one\n(the host machine's real provider). It is what tells a card the org owns from\na card the org rents.",
+			"gpuView.provider": "Provider distinguishes a BYO accelerator (\"byo\") from a managed one\n(the host machine's real provider). It is what tells a card the org owns from\na card the org rents.",
 			"gpuView.region":   "Region is the host machine's provider region slug; \"on-prem\" for a BYO card.",
 			"gpuView.status":   "Status is the HOST MACHINE's lifecycle state, because nothing upstream\nreports a card's own health. A card reads running because its machine does.",
 		},
 		Response: json.RawMessage(`{"gpus":[{"id":"gpu-1#0","name":"gpu-1","model":"H100","region":"nyc2","status":"running","machine":"gpu-1","provider":"digitalocean"}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/gpus/alerts", zip.Doc{
-		Description: "Is an HONEST empty surface: Visor exposes no GPU alert inventory, so\nthis returns [] rather than fabricating alerts. It stays a real, tenant-gated\nroute so the console's alerts fetch resolves (200 [], not a 404) — an honest\n\"no alerts\", the same discipline the rest of the surface follows.",
+		Description: "Returns an empty list. This endpoint has no connected alert source.",
 		Fields: map[string]string{
-			"gpuAlertList.alerts": "Alerts is always empty, and typed as a raw list because Visor exposes no\nalert inventory for this surface to shape: there is nothing to describe\nuntil there is something to return.",
+			"gpuAlertList.alerts": "Alerts is empty until a GPU alert source is connected.",
 		},
 		Response: json.RawMessage(`{"alerts":[]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/clusters", zip.Doc{
-		Description: "Lists the org's DOKS clusters (Visor, house account) folded with\nthe org's BYO clusters — ONE fleet cluster view under the unified k8s noun. A Visor\noutage is logged and skipped so a down optional provider never hides the BYO list.",
+		Description: "Lists managed DOKS clusters and clusters attached to this project.\nA managed inventory error is reported in degraded.",
 		Fields: map[string]string{
-			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for Visor-provisioned, \"byo\"\nfor an attached kubeconfig.",
+			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for managed, \"byo\"\nfor an attached kubeconfig.",
 			"clusterList.degraded":      "Degraded names any source that did not answer, so an empty Clusters means\n\"you have none\" only when this is absent. Omitted when everything answered,\nso a healthy response is unchanged. See degraded.go.",
 			"clusterView.amdGpu":        "AmdGPU is the same count for `amd.com/gpu`: AMD accelerators across the BYO\ncluster's nodes, as of the attach.",
 			"clusterView.createdAt":     "CreatedAt is when the cluster started existing: the earliest creation time\namong its pools for a managed cluster, and for a BYO one the RFC 3339 moment\nit was attached. Empty when the source states none.",
 			"clusterView.doClusterId":   "DoClusterID carries the SAME id as DoksClusterID. Both names exist because\nthe console's Cluster type reads either one; neither is a second identifier.",
 			"clusterView.doksClusterId": "DoksClusterID is the provider's own id for the cluster, and the value the\n/v1/compute/k8s/clusters/:id routes take. Empty for a BYO cluster: an attached\nkubeconfig was never provisioned, so there is no provider id to state.",
-			"clusterView.kind":          "Kind says which of the two kinds of cluster this row is, and there are only\ntwo: \"managed\" — Visor provisioned it and Hanzo's account pays the provider —\nor \"byo\", an existing cluster the org attached by kubeconfig.",
+			"clusterView.kind":          "Kind describes lifecycle ownership. \"managed\" denotes provisioned\ninfrastructure and \"byo\" denotes a cluster attached by kubeconfig.",
 			"clusterView.name":          "Name is the cluster's name: the provider's for a managed cluster, and for a\nBYO one the lower-cased fleet name it was attached under — which is also how\nthe detach route addresses it.",
 			"clusterView.nodeCount":     "NodeCount is how many worker nodes the cluster has — the sum over its pools\nfor a managed cluster, and for a BYO one the node count read off the cluster\nwhen it was attached.",
 			"clusterView.nodePools":     "NodePools is the authoritative node inventory — every pool, each with its own\nsize and count. It is empty in two cases that are not \"no pools\": a row from\nthe /v1/compute/k8s/clusters LIST, which is deliberately lightweight and whose\n:id detail carries them, and a BYO cluster, whose pools were never read.",
@@ -369,7 +369,7 @@ func init() {
 		Response: json.RawMessage(`{"clusters":[{"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"running","nodePools":[],"nodeCount":0,"kind":"managed"}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/clusters/:id", zip.Doc{
-		Description: "Returns one cluster's detail: node pools + worker nodes. Visor scopes\nthe lookup to the org (a foreign or missing id resolves to not-found), so a tenant\ncan never read another tenant's cluster by guessing an id.",
+		Description: "Returns one cluster's detail: node pools + worker nodes. Compute scopes\nthe lookup to the org (a foreign or missing id resolves to not-found), so a tenant\ncan never read another tenant's cluster by guessing an id.",
 		Fields: map[string]string{
 			"agentBinding.agentName":    "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
 			"agentBinding.botVersion":   "BotVersion pins the @hanzo/bot runtime version the machine runs. Empty means\nthe machine took the default in force when it was bound.",
@@ -388,7 +388,7 @@ func init() {
 			"clusterView.createdAt":     "CreatedAt is when the cluster started existing: the earliest creation time\namong its pools for a managed cluster, and for a BYO one the RFC 3339 moment\nit was attached. Empty when the source states none.",
 			"clusterView.doClusterId":   "DoClusterID carries the SAME id as DoksClusterID. Both names exist because\nthe console's Cluster type reads either one; neither is a second identifier.",
 			"clusterView.doksClusterId": "DoksClusterID is the provider's own id for the cluster, and the value the\n/v1/compute/k8s/clusters/:id routes take. Empty for a BYO cluster: an attached\nkubeconfig was never provisioned, so there is no provider id to state.",
-			"clusterView.kind":          "Kind says which of the two kinds of cluster this row is, and there are only\ntwo: \"managed\" — Visor provisioned it and Hanzo's account pays the provider —\nor \"byo\", an existing cluster the org attached by kubeconfig.",
+			"clusterView.kind":          "Kind describes lifecycle ownership. \"managed\" denotes provisioned\ninfrastructure and \"byo\" denotes a cluster attached by kubeconfig.",
 			"clusterView.name":          "Name is the cluster's name: the provider's for a managed cluster, and for a\nBYO one the lower-cased fleet name it was attached under — which is also how\nthe detach route addresses it.",
 			"clusterView.nodeCount":     "NodeCount is how many worker nodes the cluster has — the sum over its pools\nfor a managed cluster, and for a BYO one the node count read off the cluster\nwhen it was attached.",
 			"clusterView.nodePools":     "NodePools is the authoritative node inventory — every pool, each with its own\nsize and count. It is empty in two cases that are not \"no pools\": a row from\nthe /v1/compute/k8s/clusters LIST, which is deliberately lightweight and whose\n:id detail carries them, and a BYO cluster, whose pools were never read.",
@@ -396,16 +396,16 @@ func init() {
 			"clusterView.nvidiaGpu":     "NvidiaGPU is how many NVIDIA accelerators the cluster's nodes advertise, the\nsum of `nvidia.com/gpu` allocatable across them. BYO only, and counted ONCE\nwhen the cluster was attached — it is an inventory, not live capacity.",
 			"clusterView.region":        "Region is the provider region slug for a managed cluster. A BYO cluster has\nno region we can read, so it carries the free-form `provider` label the\nattach named it with (\"gke\", \"on-prem\") instead.",
 			"clusterView.status":        "Status is the cluster's state: the provider's own word for a managed cluster\n(\"running\", \"provisioning\"), \"unknown\" when the provider stated none, and\nalways \"attached\" for a BYO cluster — that one says the kubeconfig is on\nfile, not that the cluster is reachable this second.",
-			"k8sClusterRef.id":          "ID is the provider's DOKS cluster id. Visor scopes the lookup to the caller's\norg, so another tenant's id resolves to not-found rather than their cluster.",
+			"k8sClusterRef.id":          "ID is the provider's DOKS cluster id. Compute scopes the lookup to the caller's\norg, so another tenant's id resolves to not-found rather than their cluster.",
 			"machineView.agent":         "Agent is the cloud Agent this machine runs, lifted out of the binding so a\nlist reads without following one. Empty means nothing is bound — for a\nkind=bot machine that means it costs money and answers nothing.",
 			"machineView.binding":       "Binding is the record joining this machine to that agent, carrying vm's own\nreconciled status and its reason. Absent means no runtime is bound, which is\nalso what a stopped bot looks like: stopping unbinds and leaves the machine\nrunning.",
-			"machineView.createdTime":   "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a Visor machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
+			"machineView.createdTime":   "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a managed machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
 			"machineView.gpu":           "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
-			"machineView.id":            "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
+			"machineView.id":            "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped machine name, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":         "Image is the OS image the machine booted from, as the provider names it.",
 			"machineView.mem":           "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
-			"machineView.name":          "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
-			"machineView.os":            "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
+			"machineView.name":          "Name is the label to show a human — the displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
+			"machineView.os":            "Os is the operating system on the machine — the provider's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":     "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
 			"machineView.provider":      "Provider is the cloud that runs the machine (\"digitalocean\"), or \"byo\" for\none the operator dialed in with `hanzo link`.",
 			"machineView.publicIp":      "PublicIp is the internet-facing address the provider assigned. Empty while a\nmachine is still provisioning, and empty for a BYO machine — it dials out\nfrom behind NAT, so no address is ever learned for it.",
@@ -424,7 +424,7 @@ func init() {
 		Response: json.RawMessage(`{"doksClusterId":"cl-1","name":"prod","region":"nyc3","status":"running","nodePools":[{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":1}],"nodeSize":"gpu-h100x8-640gb","nodeCount":1,"kind":"managed","nodes":[{"id":"node-1","name":"node-1","status":"active"}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/nodes", zip.Doc{
-		Description: "Returns every DOKS worker node in the org's clusters as a machine —\nthe SAME set the fleet folds in (managedMachines), exposed directly under the k8s\nnoun. House account (hanzo-org cluster tag) + BYOC, deduped by Visor.",
+		Description: "Returns the organization's managed Kubernetes workers as machines.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
 			"agentBinding.botVersion":  "BotVersion pins the @hanzo/bot runtime version the machine runs. Empty means\nthe machine took the default in force when it was bound.",
@@ -440,13 +440,13 @@ func init() {
 			"agentBinding.updatedTime": "UpdatedTime is when vm last reconciled it — the age of Status.",
 			"machineView.agent":        "Agent is the cloud Agent this machine runs, lifted out of the binding so a\nlist reads without following one. Empty means nothing is bound — for a\nkind=bot machine that means it costs money and answers nothing.",
 			"machineView.binding":      "Binding is the record joining this machine to that agent, carrying vm's own\nreconciled status and its reason. Absent means no runtime is bound, which is\nalso what a stopped bot looks like: stopping unbinds and leaves the machine\nrunning.",
-			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a Visor machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
+			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a managed machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
-			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
+			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped machine name, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
 			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
-			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
-			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
+			"machineView.name":         "Name is the label to show a human — the displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
+			"machineView.os":           "Os is the operating system on the machine — the provider's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
 			"machineView.provider":     "Provider is the cloud that runs the machine (\"digitalocean\"), or \"byo\" for\none the operator dialed in with `hanzo link`.",
 			"machineView.publicIp":     "PublicIp is the internet-facing address the provider assigned. Empty while a\nmachine is still provisioning, and empty for a BYO machine — it dials out\nfrom behind NAT, so no address is ever learned for it.",
@@ -459,7 +459,7 @@ func init() {
 		Response: json.RawMessage(`{"nodes":[{"id":"node-1","name":"node-1","region":"nyc3","type":"s-4vcpu-8gb","status":"active","vcpu":4}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines", zip.Doc{
-		Description: "Returns every machine the caller's org has — Visor's registry, the\nlive DigitalOcean droplets and the DOKS worker nodes (deduped into one union),\nplus the BYO machines that dialed in via `hanzo link` (provider \"byo\").\n\nA source Visor cannot answer for is logged and skipped, never an error: one\nwedged upstream must not hide the machines the other sources can see.",
+		Description: "Returns managed machines, Kubernetes workers and linked machines.\nIf an inventory source fails, the response can omit machines from that source.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
 			"agentBinding.botVersion":  "BotVersion pins the @hanzo/bot runtime version the machine runs. Empty means\nthe machine took the default in force when it was bound.",
@@ -473,16 +473,16 @@ func init() {
 			"agentBinding.publicIp":    "PublicIp is the bound machine's public address as vm recorded it on the\nbinding. Empty while the machine has none yet.",
 			"agentBinding.status":      "Status is the binding's lifecycle in VM's OWN words — \"Pending\" while the\nmachine provisions and the runtime is unconfirmed, \"running\" once vm has\nconfirmed it. The vocabulary is vm's and passes through unmapped, which is\nwhy its capitalization does not match the machine states beside it, and it is\nvm's reconciled reading rather than anything asserted here.",
 			"agentBinding.updatedTime": "UpdatedTime is when vm last reconciled it — the age of Status.",
-			"machineList.machines":     "Machines is every machine the org has: Visor-provisioned and BYO together.",
+			"machineList.machines":     "Machines is every machine the org has: managed and BYO together.",
 			"machineView.agent":        "Agent is the cloud Agent this machine runs, lifted out of the binding so a\nlist reads without following one. Empty means nothing is bound — for a\nkind=bot machine that means it costs money and answers nothing.",
 			"machineView.binding":      "Binding is the record joining this machine to that agent, carrying vm's own\nreconciled status and its reason. Absent means no runtime is bound, which is\nalso what a stopped bot looks like: stopping unbinds and leaves the machine\nrunning.",
-			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a Visor machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
+			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a managed machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
-			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
+			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped machine name, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
 			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
-			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
-			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
+			"machineView.name":         "Name is the label to show a human — the displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
+			"machineView.os":           "Os is the operating system on the machine — the provider's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
 			"machineView.provider":     "Provider is the cloud that runs the machine (\"digitalocean\"), or \"byo\" for\none the operator dialed in with `hanzo link`.",
 			"machineView.publicIp":     "PublicIp is the internet-facing address the provider assigned. Empty while a\nmachine is still provisioning, and empty for a BYO machine — it dials out\nfrom behind NAT, so no address is ever learned for it.",
@@ -494,7 +494,7 @@ func init() {
 		Response: json.RawMessage(`{"machines":[{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","provider":"digitalocean","publicIp":"1.2.3.4","vcpu":2,"mem":"4 GB"}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines/:id", zip.Doc{
-		Description: "Returns one of the caller org's machines by its org-scoped name.\nVisor keys the lookup by owner/name, so an id belonging to another tenant\nresolves to not-found rather than another org's machine.",
+		Description: "Returns one of the caller org's machines by its org-scoped name.\nCompute scopes the lookup by owner/name, so an id belonging to another tenant\nresolves to not-found rather than another org's machine.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
 			"agentBinding.botVersion":  "BotVersion pins the @hanzo/bot runtime version the machine runs. Empty means\nthe machine took the default in force when it was bound.",
@@ -508,16 +508,16 @@ func init() {
 			"agentBinding.publicIp":    "PublicIp is the bound machine's public address as vm recorded it on the\nbinding. Empty while the machine has none yet.",
 			"agentBinding.status":      "Status is the binding's lifecycle in VM's OWN words — \"Pending\" while the\nmachine provisions and the runtime is unconfirmed, \"running\" once vm has\nconfirmed it. The vocabulary is vm's and passes through unmapped, which is\nwhy its capitalization does not match the machine states beside it, and it is\nvm's reconciled reading rather than anything asserted here.",
 			"agentBinding.updatedTime": "UpdatedTime is when vm last reconciled it — the age of Status.",
-			"machineRef.id":            "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
+			"machineRef.id":            "ID is the machine's org-scoped NAME — the stable key Compute uses for a\nmachine by (owner/name), not the ephemeral provider id.",
 			"machineView.agent":        "Agent is the cloud Agent this machine runs, lifted out of the binding so a\nlist reads without following one. Empty means nothing is bound — for a\nkind=bot machine that means it costs money and answers nothing.",
 			"machineView.binding":      "Binding is the record joining this machine to that agent, carrying vm's own\nreconciled status and its reason. Absent means no runtime is bound, which is\nalso what a stopped bot looks like: stopping unbinds and leaves the machine\nrunning.",
-			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a Visor machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
+			"machineView.createdTime":  "CreatedTime is when the machine came into being: the provider's own creation\ntimestamp for a managed machine, passed through in whatever form it states it,\nand for a BYO machine the RFC 3339 moment it first dialed in.",
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
-			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
+			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped machine name, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
 			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
-			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
-			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
+			"machineView.name":         "Name is the label to show a human — the displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
+			"machineView.os":           "Os is the operating system on the machine — the provider's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
 			"machineView.provider":     "Provider is the cloud that runs the machine (\"digitalocean\"), or \"byo\" for\none the operator dialed in with `hanzo link`.",
 			"machineView.publicIp":     "PublicIp is the internet-facing address the provider assigned. Empty while a\nmachine is still provisioning, and empty for a BYO machine — it dials out\nfrom behind NAT, so no address is ever learned for it.",
@@ -543,7 +543,7 @@ func init() {
 			"agentBinding.publicIp":    "PublicIp is the bound machine's public address as vm recorded it on the\nbinding. Empty while the machine has none yet.",
 			"agentBinding.status":      "Status is the binding's lifecycle in VM's OWN words — \"Pending\" while the\nmachine provisions and the runtime is unconfirmed, \"running\" once vm has\nconfirmed it. The vocabulary is vm's and passes through unmapped, which is\nwhy its capitalization does not match the machine states beside it, and it is\nvm's reconciled reading rather than anything asserted here.",
 			"agentBinding.updatedTime": "UpdatedTime is when vm last reconciled it — the age of Status.",
-			"machineRef.id":            "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
+			"machineRef.id":            "ID is the machine's org-scoped NAME — the stable key Compute uses for a\nmachine by (owner/name), not the ephemeral provider id.",
 		},
 		Response: json.RawMessage(`{"machineId":"drop-a","agentName":"bot-a","status":"running","botVersion":"1.4.0"}`),
 	})
@@ -576,10 +576,10 @@ func init() {
 			"providerView.createdTime":    "CreatedTime is the RFC 3339 timestamp when this provider was registered.",
 			"providerView.credentialsRef": "CredentialsRef is the KMS secret path that holds this provider's credentials; secret values are never returned.",
 			"providerView.displayName":    "DisplayName is the human-readable label for this provider account.",
-			"providerView.name":           "Name is the org-unique provider identifier used to reference this account on pool and cluster calls.",
+			"providerView.name":           "Name identifies an account within this organization. Registration alone does not enable provisioning.",
 			"providerView.region":         "Region is the default placement region configured on this provider account.",
 			"providerView.state":          "State reports the provider's operational status (\"active\" or \"disabled\").",
-			"providerView.type":           "Type names the cloud driver (for example \"DigitalOcean\", \"AWS\", \"Azure\", or \"GCP\").",
+			"providerView.type":           "Type identifies the cloud vendor independently of the account name.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/regions", zip.Doc{
@@ -771,7 +771,7 @@ func init() {
 			"clusterView.createdAt":     "CreatedAt is when the cluster started existing: the earliest creation time\namong its pools for a managed cluster, and for a BYO one the RFC 3339 moment\nit was attached. Empty when the source states none.",
 			"clusterView.doClusterId":   "DoClusterID carries the SAME id as DoksClusterID. Both names exist because\nthe console's Cluster type reads either one; neither is a second identifier.",
 			"clusterView.doksClusterId": "DoksClusterID is the provider's own id for the cluster, and the value the\n/v1/compute/k8s/clusters/:id routes take. Empty for a BYO cluster: an attached\nkubeconfig was never provisioned, so there is no provider id to state.",
-			"clusterView.kind":          "Kind says which of the two kinds of cluster this row is, and there are only\ntwo: \"managed\" — Visor provisioned it and Hanzo's account pays the provider —\nor \"byo\", an existing cluster the org attached by kubeconfig.",
+			"clusterView.kind":          "Kind describes lifecycle ownership. \"managed\" denotes provisioned\ninfrastructure and \"byo\" denotes a cluster attached by kubeconfig.",
 			"clusterView.name":          "Name is the cluster's name: the provider's for a managed cluster, and for a\nBYO one the lower-cased fleet name it was attached under — which is also how\nthe detach route addresses it.",
 			"clusterView.nodeCount":     "NodeCount is how many worker nodes the cluster has — the sum over its pools\nfor a managed cluster, and for a BYO one the node count read off the cluster\nwhen it was attached.",
 			"clusterView.nodePools":     "NodePools is the authoritative node inventory — every pool, each with its own\nsize and count. It is empty in two cases that are not \"no pools\": a row from\nthe /v1/compute/k8s/clusters LIST, which is deliberately lightweight and whose\n:id detail carries them, and a BYO cluster, whose pools were never read.",
@@ -791,7 +791,7 @@ func init() {
 		Response: json.RawMessage(`{"name":"lab","region":"on-prem","status":"attached","nodePools":[],"nodeCount":3,"kind":"byo","nvidiaGpu":2}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools", zip.Doc{
-		Description: "Adds a node pool to one of the caller org's clusters and answers 201\nwith the created pool. Only the CreateNodePoolSpec fields are forwarded;\nowner/provider/clusterId ride in the query exactly as Visor expects them.",
+		Description: "Adds a node pool to a managed cluster and returns the provider response.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
 			"nodePoolView.count":     "Count is how many nodes the pool has right now. Always present, so 0 means a\npool that is genuinely empty rather than a figure the provider withheld.",
@@ -806,14 +806,14 @@ func init() {
 			"poolCreate.maxNodes":    "MaxNodes is the ceiling the autoscaler may not grow the pool past, and so the\nbound on what this pool can spend. Ignored unless AutoScale is set.",
 			"poolCreate.minNodes":    "MinNodes is the floor the autoscaler may not shrink the pool below. Ignored\nunless AutoScale is set.",
 			"poolCreate.name":        "Name is the pool's name.",
-			"poolCreate.provider":    "Provider is the cloud the cluster lives on (e.g. \"digitalocean\"). Required —\nVisor routes the create by it. Accepted from the body or ?provider=.",
+			"poolCreate.provider":    "Provider selects a backend-supported cloud. Native provisioning currently\naccepts the platform DigitalOcean account using \"digitalocean\".",
 			"poolCreate.size":        "Size is the provider size slug for each node (e.g. \"s-4vcpu-8gb\").",
 		},
 		Example:  json.RawMessage(`{"provider":"digitalocean","name":"gpu","size":"gpu-h100x8-640gb","count":2,"autoScale":false}`),
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools/:poolId/scale", zip.Doc{
-		Description: "Resizes a node pool to an absolute node count and returns the pool as\nVisor reports it after the change.",
+		Description: "Sets the requested node count. Health and availability require a separate read.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
 			"nodePoolView.count":     "Count is how many nodes the pool has right now. Always present, so 0 means a\npool that is genuinely empty rather than a figure the provider withheld.",
@@ -825,7 +825,7 @@ func init() {
 			"poolScale.clusterId":    "ClusterID is the cluster holding the pool, from the URL path.",
 			"poolScale.count":        "Count is the node count to scale TO — an absolute target, not a delta, and\nnever negative.",
 			"poolScale.poolId":       "PoolID is the pool to resize, from the URL path — the `poolId` a cluster read\nreports for it. Required.",
-			"poolScale.provider":     "Provider is the cloud the cluster lives on. Required; body or ?provider=.",
+			"poolScale.provider":     "Provider optionally confirms the native pool binding.",
 		},
 		Example:  json.RawMessage(`{"provider":"digitalocean","count":4}`),
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":4}`),
@@ -904,13 +904,13 @@ func init() {
 		Response: json.RawMessage(`{"recorded":true}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/k8s/clusters", zip.Doc{
-		Description: "Provisions a DOKS cluster for the caller's org and answers 201.\nADMIN-GATED — a SuperAdmin, or an OrgAdmin of the caller's own org — because\nprovisioning spends real infrastructure on the house account. The request is\nvalidated at this boundary, then Visor owns provisioning and the hanzo-org\nownership tag.",
+		Description: "Provisions a managed DOKS cluster and returns 201.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"clusterView.amdGpu":        "AmdGPU is the same count for `amd.com/gpu`: AMD accelerators across the BYO\ncluster's nodes, as of the attach.",
 			"clusterView.createdAt":     "CreatedAt is when the cluster started existing: the earliest creation time\namong its pools for a managed cluster, and for a BYO one the RFC 3339 moment\nit was attached. Empty when the source states none.",
 			"clusterView.doClusterId":   "DoClusterID carries the SAME id as DoksClusterID. Both names exist because\nthe console's Cluster type reads either one; neither is a second identifier.",
 			"clusterView.doksClusterId": "DoksClusterID is the provider's own id for the cluster, and the value the\n/v1/compute/k8s/clusters/:id routes take. Empty for a BYO cluster: an attached\nkubeconfig was never provisioned, so there is no provider id to state.",
-			"clusterView.kind":          "Kind says which of the two kinds of cluster this row is, and there are only\ntwo: \"managed\" — Visor provisioned it and Hanzo's account pays the provider —\nor \"byo\", an existing cluster the org attached by kubeconfig.",
+			"clusterView.kind":          "Kind describes lifecycle ownership. \"managed\" denotes provisioned\ninfrastructure and \"byo\" denotes a cluster attached by kubeconfig.",
 			"clusterView.name":          "Name is the cluster's name: the provider's for a managed cluster, and for a\nBYO one the lower-cased fleet name it was attached under — which is also how\nthe detach route addresses it.",
 			"clusterView.nodeCount":     "NodeCount is how many worker nodes the cluster has — the sum over its pools\nfor a managed cluster, and for a BYO one the node count read off the cluster\nwhen it was attached.",
 			"clusterView.nodePools":     "NodePools is the authoritative node inventory — every pool, each with its own\nsize and count. It is empty in two cases that are not \"no pools\": a row from\nthe /v1/compute/k8s/clusters LIST, which is deliberately lightweight and whose\n:id detail carries them, and a BYO cluster, whose pools were never read.",
@@ -934,7 +934,7 @@ func init() {
 		Response: json.RawMessage(`{"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"provisioning","nodePools":[],"nodeCount":0,"kind":"managed"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/machines", zip.Doc{
-		Description: "Quotes (dryRun) or launches a metered, per-org machine. It fronts\nVisor's resell launch (POST /v1/machines), which owns the balance gate and\nper-hour metering — cloud never bills compute itself; it forwards the tenant.\nA dryRun returns Visor's price quote verbatim (spends nothing); a real launch\nreturns the launched machine as a clean machineView.",
+		Description: "Returns either a price quote or a newly provisioned machine.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/machines/:id/:action", zip.Doc{
 		Description: "Dispatches /v1/compute/machines/:id/:action. message routes to the\nAGENT path, computer to the MACHINE's local hanzod (through Visor — see\ncomputer.go), and stop/pause both halt the bot's agent runtime (one honest\ncapability — see the package doc). An unknown action is a clean 400, never a\nsilent no-op.",
@@ -957,10 +957,10 @@ func init() {
 			"providerView.createdTime":         "CreatedTime is the RFC 3339 timestamp when this provider was registered.",
 			"providerView.credentialsRef":      "CredentialsRef is the KMS secret path that holds this provider's credentials; secret values are never returned.",
 			"providerView.displayName":         "DisplayName is the human-readable label for this provider account.",
-			"providerView.name":                "Name is the org-unique provider identifier used to reference this account on pool and cluster calls.",
+			"providerView.name":                "Name identifies an account within this organization. Registration alone does not enable provisioning.",
 			"providerView.region":              "Region is the default placement region configured on this provider account.",
 			"providerView.state":               "State reports the provider's operational status (\"active\" or \"disabled\").",
-			"providerView.type":                "Type names the cloud driver (for example \"DigitalOcean\", \"AWS\", \"Azure\", or \"GCP\").",
+			"providerView.type":                "Type identifies the cloud vendor independently of the account name.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/reservations", zip.Doc{

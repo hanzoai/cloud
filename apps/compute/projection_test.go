@@ -108,7 +108,7 @@ func TestOpenAPICarriesTheSurface(t *testing.T) {
 	if len(get.Parameters) != 1 || get.Parameters[0].Name != "id" || get.Parameters[0].In != "path" {
 		t.Fatalf("path parameter not declared: %+v", get.Parameters)
 	}
-	if !strings.Contains(get.Parameters[0].Description, "stable key Visor addresses a") {
+	if !strings.Contains(get.Parameters[0].Description, "stable key Compute uses for a") {
 		t.Errorf("parameter help did not come from the In field's doc comment: %q", get.Parameters[0].Description)
 	}
 

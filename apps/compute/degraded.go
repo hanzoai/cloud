@@ -38,10 +38,8 @@ type sourceFailure struct {
 	Reason string `json:"reason"`
 }
 
-// visorDown records a Visor failure for the `degraded` list. It is the ONE place
-// a Visor error becomes a user-facing reason, so every surface reports an outage
-// with the same words.
-func visorDown(err error) []sourceFailure {
+// managedSourceFailure retains the v1 source label for existing clients.
+func managedSourceFailure(err error) []sourceFailure {
 	return []sourceFailure{{Source: "visor", Reason: terse(err)}}
 }
 

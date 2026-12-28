@@ -185,7 +185,7 @@ func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // ---- machines ----
 
-func (s *computeStore) listMachines(ctx context.Context, owner string) ([]visorMachine, error) {
+func (s *computeStore) listMachines(ctx context.Context, owner string) ([]machineRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT owner, name, id, provider, display_name, region, zone, type, size, state,
        image, os, public_ip, private_ip, cpu_size, mem_size, tag, created_time
@@ -194,9 +194,9 @@ FROM compute_machine WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []visorMachine
+	var out []machineRecord
 	for rows.Next() {
-		var m visorMachine
+		var m machineRecord
 		if err := rows.Scan(&m.Owner, &m.Name, &m.Id, &m.Provider, &m.DisplayName,
 			&m.Region, &m.Zone, &m.Type, &m.Size, &m.State, &m.Image, &m.Os,
 			&m.PublicIp, &m.PrivateIp, &m.CpuSize, &m.MemSize, &m.Tag, &m.CreatedTime); err != nil {
@@ -207,8 +207,8 @@ FROM compute_machine WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 	return out, rows.Err()
 }
 
-func (s *computeStore) getMachine(ctx context.Context, owner, name string) (visorMachine, bool, error) {
-	var m visorMachine
+func (s *computeStore) getMachine(ctx context.Context, owner, name string) (machineRecord, bool, error) {
+	var m machineRecord
 	err := s.db.QueryRowContext(ctx, `
 SELECT owner, name, id, provider, display_name, region, zone, type, size, state,
        image, os, public_ip, private_ip, cpu_size, mem_size, tag, created_time
@@ -217,15 +217,15 @@ FROM compute_machine WHERE owner=$1 AND (name=$2 OR id=$2) LIMIT 1`, owner, name
 			&m.Region, &m.Zone, &m.Type, &m.Size, &m.State, &m.Image, &m.Os,
 			&m.PublicIp, &m.PrivateIp, &m.CpuSize, &m.MemSize, &m.Tag, &m.CreatedTime)
 	if errors.Is(err, sql.ErrNoRows) {
-		return visorMachine{}, false, nil
+		return machineRecord{}, false, nil
 	}
 	if err != nil {
-		return visorMachine{}, false, err
+		return machineRecord{}, false, err
 	}
 	return m, true, nil
 }
 
-func (s *computeStore) upsertMachine(ctx context.Context, m visorMachine) error {
+func (s *computeStore) upsertMachine(ctx context.Context, m machineRecord) error {
 	if err := dialect.Text(m.Owner, m.Name, m.Id, m.Provider, m.DisplayName, m.Region, m.Zone, m.Type, m.Size, m.State, m.Image, m.Os, m.PublicIp, m.PrivateIp, m.CpuSize, m.MemSize, m.Tag, m.CreatedTime); err != nil {
 		return zip.ErrBadRequest(err.Error())
 	}
@@ -354,7 +354,7 @@ func (s *computeStore) deleteProvider(ctx context.Context, owner, name string) (
 type storedNodePool struct {
 	Owner    string
 	Provider string
-	visorNodePool
+	nodePoolRecord
 }
 
 func (s *computeStore) listNodePools(ctx context.Context, owner string) ([]storedNodePool, error) {
@@ -381,23 +381,34 @@ FROM compute_node_pool WHERE owner=$1 ORDER BY cluster_id ASC, name ASC`, owner)
 
 func (s *computeStore) getNodePool(ctx context.Context, owner, poolKey string) (storedNodePool, bool, error) {
 	var p storedNodePool
-	var auto int
+	var auto, matches int
 	err := s.db.QueryRowContext(ctx, `
-SELECT owner, name, provider, cluster_id, pool_id, size, count, min_nodes, max_nodes, auto_scale, state, created_time
+SELECT owner, name, provider, cluster_id, pool_id, size, count, min_nodes, max_nodes, auto_scale, state, created_time, COUNT(*) OVER ()
 FROM compute_node_pool WHERE owner=$1 AND (name=$2 OR pool_id=$2) LIMIT 1`, owner, poolKey).
 		Scan(&p.Owner, &p.Name, &p.Provider, &p.ClusterID, &p.PoolID,
-			&p.Size, &p.Count, &p.MinNodes, &p.MaxNodes, &auto, &p.State, &p.CreatedTime)
+			&p.Size, &p.Count, &p.MinNodes, &p.MaxNodes, &auto, &p.State, &p.CreatedTime, &matches)
 	if errors.Is(err, sql.ErrNoRows) {
 		return storedNodePool{}, false, nil
 	}
 	if err != nil {
 		return storedNodePool{}, false, err
 	}
+	if matches != 1 {
+		return storedNodePool{}, false, zip.Errorf(409, "compute: ambiguous pool identifier")
+	}
 	p.AutoScale = auto != 0
 	return p, true, nil
 }
 
 func (s *computeStore) upsertNodePool(ctx context.Context, p storedNodePool) error {
+	return s.writeNodePool(ctx, p, true)
+}
+
+func (s *computeStore) insertNodePool(ctx context.Context, p storedNodePool) error {
+	return s.writeNodePool(ctx, p, false)
+}
+
+func (s *computeStore) writeNodePool(ctx context.Context, p storedNodePool, allowReplace bool) error {
 	if err := dialect.Text(p.Owner, p.Name, p.Provider, p.ClusterID, p.PoolID, p.Size, p.State); err != nil {
 		return zip.ErrBadRequest(err.Error())
 	}
@@ -414,15 +425,19 @@ func (s *computeStore) upsertNodePool(ctx context.Context, p storedNodePool) err
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(ctx, `
+	query := `
 INSERT INTO compute_node_pool
   (owner, name, provider, cluster_id, pool_id, size, count, min_nodes, max_nodes, auto_scale, state, created_time, updated_time)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (owner, name) DO UPDATE SET
+`
+	if allowReplace { // Only the explicit importer may overwrite an existing row.
+		query += `ON CONFLICT (owner, name) DO UPDATE SET
   provider=excluded.provider, cluster_id=excluded.cluster_id, pool_id=excluded.pool_id,
   size=excluded.size, count=excluded.count, min_nodes=excluded.min_nodes,
   max_nodes=excluded.max_nodes, auto_scale=excluded.auto_scale, state=excluded.state,
-  updated_time=excluded.updated_time`,
+  updated_time=excluded.updated_time`
+	}
+	_, err = tx.ExecContext(ctx, query,
 		p.Owner, p.Name, p.Provider, p.ClusterID, p.PoolID, p.Size, p.Count,
 		p.MinNodes, p.MaxNodes, auto, p.State, p.CreatedTime, now)
 	if err != nil {
@@ -431,26 +446,56 @@ ON CONFLICT (owner, name) DO UPDATE SET
 	return tx.Commit()
 }
 
-func (s *computeStore) deleteNodePool(ctx context.Context, owner, poolKey string) (bool, error) {
+// Compare every stored identity field so late provider replies cannot modify
+// a replacement pool that happens to reuse a name.
+func (s *computeStore) updatePoolCapacity(ctx context.Context, p storedNodePool) error {
+	return s.mutatePool(ctx, `UPDATE compute_node_pool SET count=$1,state=$2,updated_time=$3
+ WHERE owner=$4 AND name=$5 AND provider=$6 AND cluster_id=$7 AND pool_id=$8`,
+		p.Count, p.State, nowRFC3339(), p.Owner, p.Name, p.Provider, p.ClusterID, p.PoolID)
+}
+
+func (s *computeStore) deleteNodePool(ctx context.Context, p storedNodePool) error {
+	return s.mutatePool(ctx, `DELETE FROM compute_node_pool WHERE owner=$1 AND name=$2 AND provider=$3 AND cluster_id=$4 AND pool_id=$5`,
+		p.Owner, p.Name, p.Provider, p.ClusterID, p.PoolID)
+}
+
+func (s *computeStore) mutatePool(ctx context.Context, q string, args ...any) error {
 	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `DELETE FROM compute_node_pool WHERE owner=$1 AND (name=$2 OR pool_id=$2)`, owner, poolKey)
+	res, err := tx.ExecContext(ctx, q, args...)
 	if err != nil {
-		return false, err
+		return err
 	}
-	n, _ := res.RowsAffected()
-	if err := tx.Commit(); err != nil {
-		return false, err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
 	}
-	return n > 0, nil
+	if n != 1 {
+		return zip.Errorf(409, "compute: pool binding changed, reconcile before retry")
+	}
+	return tx.Commit()
+}
+
+// A disabled registration still owns its binding. Never fall back to the
+// platform credentials for a cluster associated with a named account.
+func (s *computeStore) providerBindingConflict(ctx context.Context, owner, clusterID string, name providerAccountName) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(
+    SELECT 1 FROM compute_provider WHERE owner=$1 AND (lower(trim(name))=$2 OR trim(cluster_id)=$3)
+    UNION ALL
+    SELECT 1 FROM compute_cluster WHERE owner=$1 AND id=$3 AND lower(trim(provider))<>$2
+    UNION ALL
+    SELECT 1 FROM compute_node_pool WHERE owner=$1 AND cluster_id=$3 AND lower(trim(provider))<>$2
+)`, owner, string(name), clusterID).Scan(&found)
+	return found, err
 }
 
 // ---- managed clusters ----
 
-func (s *computeStore) listClusters(ctx context.Context, owner string) ([]visorKubernetesCluster, error) {
+func (s *computeStore) listClusters(ctx context.Context, owner string) ([]clusterRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT id, name, region_slug, status, tags_json
 FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner)
@@ -458,9 +503,9 @@ FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []visorKubernetesCluster
+	var out []clusterRecord
 	for rows.Next() {
-		var c visorKubernetesCluster
+		var c clusterRecord
 		var tagsJSON string
 		if err := rows.Scan(&c.ID, &c.Name, &c.RegionSlug, &c.Status, &tagsJSON); err != nil {
 			return nil, err
@@ -471,24 +516,24 @@ FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 	return out, rows.Err()
 }
 
-func (s *computeStore) getCluster(ctx context.Context, owner, id string) (visorKubernetesCluster, bool, error) {
-	var c visorKubernetesCluster
+func (s *computeStore) getCluster(ctx context.Context, owner, id string) (clusterRecord, bool, error) {
+	var c clusterRecord
 	var tagsJSON string
 	err := s.db.QueryRowContext(ctx, `
 SELECT id, name, region_slug, status, tags_json
 FROM compute_cluster WHERE owner=$1 AND (id=$2 OR name=$2) LIMIT 1`, owner, id).
 		Scan(&c.ID, &c.Name, &c.RegionSlug, &c.Status, &tagsJSON)
 	if errors.Is(err, sql.ErrNoRows) {
-		return visorKubernetesCluster{}, false, nil
+		return clusterRecord{}, false, nil
 	}
 	if err != nil {
-		return visorKubernetesCluster{}, false, err
+		return clusterRecord{}, false, err
 	}
 	_ = json.Unmarshal([]byte(tagsJSON), &c.Tags)
 	return c, true, nil
 }
 
-func (s *computeStore) upsertCluster(ctx context.Context, owner, provider, version string, c visorKubernetesCluster) error {
+func (s *computeStore) upsertCluster(ctx context.Context, owner, provider, version string, c clusterRecord) error {
 	if err := dialect.Text(owner, c.ID, c.Name, provider, c.RegionSlug, version, c.Status); err != nil {
 		return zip.ErrBadRequest(err.Error())
 	}
@@ -523,8 +568,10 @@ func (s *computeStore) deleteCluster(ctx context.Context, owner, id string) (boo
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, _ = tx.ExecContext(ctx, `DELETE FROM compute_node_pool WHERE owner=$1 AND cluster_id=$2`, owner, id)
-	res, err := tx.ExecContext(ctx, `DELETE FROM compute_cluster WHERE owner=$1 AND (id=$2 OR name=$2)`, owner, id)
+	if _, err = tx.ExecContext(ctx, `DELETE FROM compute_node_pool WHERE owner=$1 AND cluster_id=$2`, owner, id); err != nil {
+		return false, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM compute_cluster WHERE owner=$1 AND id=$2`, owner, id)
 	if err != nil {
 		return false, err
 	}

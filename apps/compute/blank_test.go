@@ -12,14 +12,14 @@ import "testing"
 // vcpu, a cluster named "\t", and a URL path with %20 where a machine id belongs.
 
 func TestABlankNameLosesToTheRealID(t *testing.T) {
-	got := toMachineView(visorMachine{Name: "   ", Id: "droplet-123"})
+	got := toMachineView(machineRecord{Name: "   ", Id: "droplet-123"})
 	if got.ID != "droplet-123" {
 		t.Errorf("ID = %q, want droplet-123 — a name of spaces is not a name", got.ID)
 	}
 }
 
 func TestABlankSizeLosesToTheRealType(t *testing.T) {
-	got := toMachineView(visorMachine{Id: "m1", Size: "   ", Type: "s-4vcpu-8gb"})
+	got := toMachineView(machineRecord{Id: "m1", Size: "   ", Type: "s-4vcpu-8gb"})
 	if got.Type != "s-4vcpu-8gb" {
 		t.Fatalf("Type = %q, want s-4vcpu-8gb", got.Type)
 	}
@@ -30,7 +30,7 @@ func TestABlankSizeLosesToTheRealType(t *testing.T) {
 }
 
 func TestABlankClusterIDLosesToTheName(t *testing.T) {
-	got := clustersFromPools([]visorNodePool{{ClusterID: "\t", Name: "gpu"}})
+	got := clustersFromPools([]nodePoolRecord{{ClusterID: "\t", Name: "gpu"}})
 	if len(got) != 1 {
 		t.Fatalf("got %d clusters, want 1", len(got))
 	}
@@ -42,7 +42,7 @@ func TestABlankClusterIDLosesToTheName(t *testing.T) {
 func TestAPoolWithNothingToNameItIsDropped(t *testing.T) {
 	// Both candidates blank: there is no pool to speak of, and the guard that drops
 	// it only fires if blank reads as blank.
-	if got := clustersFromPools([]visorNodePool{{ClusterID: " ", Name: "\t"}}); len(got) != 0 {
+	if got := clustersFromPools([]nodePoolRecord{{ClusterID: " ", Name: "\t"}}); len(got) != 0 {
 		t.Errorf("got %d clusters, want none", len(got))
 	}
 }

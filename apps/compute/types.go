@@ -1,15 +1,6 @@
-// types.go holds the Visor wire structs (what upstream returns) and the console
-// view structs (what this subsystem emits), plus the PURE mapping between them.
-// The view JSON keys mirror the console normalizers EXACTLY so the Machines,
-// GPUs and Clusters pages render with no front-end change:
-//
-//   - machineView  -> console src/lib/api/visor.ts    normalizeMachine
-//   - gpuView      -> console src/lib/api/compute.ts   normalizeGpu
-//   - clusterView  -> console src/lib/api/platform.ts  Cluster + NodePool
-//
-// Every field is a REAL Visor value or an honest omission. Telemetry Visor does
-// not carry (GPU utilization/temperature/power) is left off the gpuView so the
-// UI shows "—", never a fabricated 0.
+// Records describe managed resources shared by the store and both backends.
+// Views describe the public console contract. Preserve JSON field names when
+// changing the internal representation.
 
 package compute
 
@@ -22,12 +13,8 @@ import (
 	"strings"
 )
 
-// ---- Visor wire structs (object.Machine / object.NodePool, JSON subset) ----
-
-// visorMachine mirrors visor/object.Machine. Secret fields (RemotePassword) are
-// intentionally omitted — this client never decodes, holds, or re-emits a
-// machine credential (the verb endpoints already return masked machines).
-type visorMachine struct {
+// machineRecord contains the non-secret subset used for inventory.
+type machineRecord struct {
 	Owner       string `json:"owner"`
 	Name        string `json:"name"`
 	Id          string `json:"id"`
@@ -55,19 +42,8 @@ type visorMachine struct {
 	Tag string `json:"tag"`
 }
 
-// visorNodes mirrors visor's controllers.Nodes — the Out of its TYPED
-// GET /v1/k8s/nodes op, which answers {"nodes":[...]} with no envelope.
-//
-// Nodes is a slice rather than a pointer on purpose: nil means the field was NOT
-// in the answer, which is how a caller tells "this org has no worker nodes" from
-// "the Visor on the other end does not serve this op". Visor's op always writes
-// the key, empty list included, so nil is only ever the second thing.
-type visorNodes struct {
-	Nodes []visorMachine `json:"nodes"`
-}
-
-// visorNodePool mirrors visor/object.NodePool (JSON subset relevant to clusters).
-type visorNodePool struct {
+// nodePoolRecord describes a pool as returned by the node pool API.
+type nodePoolRecord struct {
 	Name        string `json:"name"`
 	CreatedTime string `json:"createdTime"`
 	ClusterID   string `json:"clusterId"`
@@ -82,7 +58,7 @@ type visorNodePool struct {
 
 // ---- console view structs ----
 
-// machineView is the shape console visor.ts normalizeMachine consumes. `id` is
+// machineView is the shape the machine inventory displays. `id` is
 // the org-scoped machine NAME (the stable key the :id routes address), not the
 // ephemeral provider id.
 type machineView struct {
@@ -97,10 +73,10 @@ type machineView struct {
 	Binding *agentBinding `json:"binding,omitempty"`
 
 	// ID addresses this machine on the /v1/compute/machines/:id routes: the
-	// org-scoped NAME Visor keys a machine by, falling back to the provider id for
+	// org-scoped machine name, falling back to the provider id for
 	// a machine that has no name. A BYO machine's is the id it dialed in under.
 	ID string `json:"id"`
-	// Name is the label to show a human — Visor's displayName, or the machine name
+	// Name is the label to show a human — the displayName, or the machine name
 	// when it carries none. A BYO machine's is its hostname. It is not an address:
 	// ID is what the routes take.
 	Name string `json:"name"`
@@ -128,7 +104,7 @@ type machineView struct {
 	// org's other machines in the same region. Empty on the same terms as PublicIp.
 	PrivateIp string `json:"privateIp,omitempty"`
 	// CreatedTime is when the machine came into being: the provider's own creation
-	// timestamp for a Visor machine, passed through in whatever form it states it,
+	// timestamp for a managed machine, passed through in whatever form it states it,
 	// and for a BYO machine the RFC 3339 moment it first dialed in.
 	CreatedTime string `json:"createdTime,omitempty"`
 	// Vcpu is logical cores — the provider's own cpuSize when that is a clean
@@ -148,14 +124,14 @@ type machineView struct {
 	GPU string `json:"gpu,omitempty"`
 	// Image is the OS image the machine booted from, as the provider names it.
 	Image string `json:"image,omitempty"`
-	// Os is the operating system on the machine — Visor's record for a provisioned
+	// Os is the operating system on the machine — the provider's record for a provisioned
 	// one, the host's own report (linux, darwin, windows) for a BYO one.
 	Os string `json:"os,omitempty"`
 }
 
 // gpuView is the shape console compute.ts normalizeGpu consumes — one row per
 // physical accelerator. Model/region/status are REAL (from the GPU machine and
-// its size slug); live telemetry is absent because Visor's machine object carries
+// its size slug); live telemetry is absent because the managed machine record carries
 // none, so the UI renders "—".
 type gpuView struct {
 	// ID is the card's address: its host machine's id, "#", and the card's ordinal
@@ -166,7 +142,7 @@ type gpuView struct {
 	// gpu-h100x8 node repeats it. Model is what says which accelerator this is.
 	Name string `json:"name,omitempty"`
 	// Model is the accelerator: the model token read out of the size slug for a
-	// Visor GPU droplet ("H100", "MI300X"), or the name nvidia-smi reported for a
+	// managed GPU machine ("H100", "MI300X"), or the name nvidia-smi reported for a
 	// BYO card ("NVIDIA GB10").
 	Model string `json:"model,omitempty"`
 	// Region is the host machine's provider region slug; "on-prem" for a BYO card.
@@ -180,13 +156,13 @@ type gpuView struct {
 	// Machine is the id of the machine holding this card, addressable as-is on
 	// /v1/compute/machines/:id.
 	Machine string `json:"machine,omitempty"`
-	// Provider distinguishes a BYO accelerator ("byo") from a Visor-provisioned one
+	// Provider distinguishes a BYO accelerator ("byo") from a managed one
 	// (the host machine's real provider). It is what tells a card the org owns from
 	// a card the org rents.
 	Provider string `json:"provider,omitempty"`
 	// Memory is the card's VRAM as its own tooling reported it ("122880 MiB") — a
 	// display string in the reporter's units, not a byte count. BYO cards carry it
-	// (nvidia-smi); Visor's machine object states no VRAM, so a rented card leaves
+	// (nvidia-smi); the managed machine record states no VRAM, so a rented card leaves
 	// it empty and the console renders "—" rather than a fabricated 0.
 	Memory string `json:"memory,omitempty"`
 }
@@ -258,9 +234,8 @@ type clusterView struct {
 	// among its pools for a managed cluster, and for a BYO one the RFC 3339 moment
 	// it was attached. Empty when the source states none.
 	CreatedAt string `json:"createdAt,omitempty"`
-	// Kind says which of the two kinds of cluster this row is, and there are only
-	// two: "managed" — Visor provisioned it and Hanzo's account pays the provider —
-	// or "byo", an existing cluster the org attached by kubeconfig.
+	// Kind describes lifecycle ownership. "managed" denotes provisioned
+	// infrastructure and "byo" denotes a cluster attached by kubeconfig.
 	Kind string `json:"kind,omitempty"`
 	// NvidiaGPU is how many NVIDIA accelerators the cluster's nodes advertise, the
 	// sum of `nvidia.com/gpu` allocatable across them. BYO only, and counted ONCE
@@ -273,13 +248,13 @@ type clusterView struct {
 
 // ---- mapping (PURE) ----
 
-// toMachineView maps a Visor machine to the console view. vcpu prefers a clean
+// toMachineView maps a managed machine to the console view. vcpu prefers a clean
 // integer CpuSize and otherwise recovers the count from a provider size slug
 // (s-4vcpu-8gb) — still no fabricated core count, just an honest read of the slug.
 // mem is the trustworthy MemSize, or a NON-GPU slug's gb figure, else empty — a
 // GPU slug's gb is VRAM, never system RAM, so it is never surfaced as mem. gpu is
 // filled only when the size slug parses as a GPU accelerator.
-func toMachineView(m visorMachine) machineView {
+func toMachineView(m machineRecord) machineView {
 	v := machineView{
 		ID:          cmp.Or(strings.TrimSpace(m.Name), m.Id),
 		Name:        cmp.Or(m.DisplayName, m.Name),
@@ -315,7 +290,7 @@ func toMachineView(m visorMachine) machineView {
 // gpusFromMachine expands a GPU machine into one gpuView per physical
 // accelerator (perNode from the size slug — a gpu-h100x8 node genuinely holds 8
 // H100s). A non-GPU machine yields nothing. No telemetry is invented.
-func gpusFromMachine(m visorMachine) []gpuView {
+func gpusFromMachine(m machineRecord) []gpuView {
 	spec, ok := gpuSpecOf(cmp.Or(strings.TrimSpace(m.Size), m.Type))
 	if !ok {
 		return nil
@@ -338,7 +313,7 @@ func gpusFromMachine(m visorMachine) []gpuView {
 	return out
 }
 
-func toNodePoolView(p visorNodePool) nodePoolView {
+func toNodePoolView(p nodePoolRecord) nodePoolView {
 	return nodePoolView{
 		PoolID:    cmp.Or(strings.TrimSpace(p.PoolID), strings.TrimSpace(p.Name)),
 		Name:      p.Name,
@@ -355,7 +330,7 @@ func toNodePoolView(p visorNodePool) nodePoolView {
 // nodeCount is the real sum of pool counts; nodeSize/status/createdAt are taken
 // from the pools deterministically. Ordering is stable (sorted keys) so the list
 // does not jitter between reads.
-func clustersFromPools(pools []visorNodePool) []clusterView {
+func clustersFromPools(pools []nodePoolRecord) []clusterView {
 	byID := map[string]*clusterView{}
 	for _, p := range pools {
 		key := cmp.Or(strings.TrimSpace(p.ClusterID), strings.TrimSpace(p.Name))

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -19,10 +18,8 @@ import (
 	"zap-proto.io/zip"
 )
 
-// state is visor's own data; the shared deps (logger, brand) live in the embedded
-// cloud.Base (reached as s.Log / s.Brand). bill is KEPT here on purpose: it is the
-// "compute"-provider meter (the commerce attribution + spend-cap scope key), which
-// is deliberately distinct from the subsystem's own Base.Bill, so it is NOT lifted.
+// state groups the compute backend and org-scoped stores. Keep the compute
+// billing scope separate from the historical subsystem meter in Base.
 type state struct {
 	backend computeBackend
 	store   *cloud.OrgStore[*computeStore]
@@ -47,17 +44,8 @@ type state struct {
 // with nothing to read.
 type ops struct{ *cloud.Service[state] }
 
-// scope is the two facts every op here opens with: the REQUEST behind the typed
-// context and the VALIDATED tenant org.
-//
-// The request is needed, not merely convenient — this subsystem is a tenant-scoped
-// PROXY, and client.go forwards the caller's own identity headers (and, with no
-// service credential configured, their bearer) upstream to Visor, so the op that
-// drops the request drops the caller's identity on the far side of the hop.
-//
-// Off the HTTP path (an MCP or CLI invoke with no request) there is no principal
-// to validate, so it refuses with the same 403 a raw handler answers. Fail-closed
-// with one gate, not two.
+// scope requires a validated request and tenant. The rollback HTTP adapter
+// also needs the request to forward the caller's identity.
 func scope(ctx context.Context) (*zip.Ctx, string, error) {
 	c, ok := cloud.Request(ctx)
 	if !ok {
@@ -72,19 +60,13 @@ func scope(ctx context.Context) (*zip.Ctx, string, error) {
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
-// Mount wires the compute surface onto app per HIP-0106. visor is a "complex" mount
-// (it keeps a "compute"-provider meter and a fleet-scoped sub-logger that both need
-// deps at construction), so it builds the Service value directly.
-//
-// Routes are TYPED ops (zip.Get/Post/Delete[In, Out]) wherever the route has a
-// request/response shape: a typed op is the entry in the ONE registry that REST,
-// OpenAPI, MCP and the CLI all project from, so a route registered any other way
-// is invisible to three of the four. The handful that stay raw are the ones with
-// no shape to state — see the note at each.
+// Use mounts Compute. Typed operations feed the REST, CLI, MCP and OpenAPI
+// surfaces. Polymorphic and streaming responses retain their raw handlers.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if app == nil {
 		return errors.New("compute: nil app")
 	}
+	// This key also selects the historical Base.Bill scope. Preserve it until meter migration.
 	b := cloud.NewBase(deps, "visor")
 	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
 	s := &cloud.Service[state]{
@@ -104,7 +86,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// registration-order match never lets a machine/cluster id capture a literal.
 	g.Get("/machines", o.listMachines,
 		zip.WithOperationID("listMachines"), zip.WithTags("compute"))
-	// RAW: launch is polymorphic on the wire — a dryRun answers 200 with Visor's
+	// RAW: launch is polymorphic on the wire — a dryRun answers 200 with a
 	// price quote verbatim, a real launch answers 201 with a machineView. One typed
 	// Out cannot state both, and re-shaping either is a wire break.
 	g.Raw(http.MethodPost, "/machines", cloud.Handle(s, launchMachine))
@@ -121,7 +103,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// BYO fleet: the org's bring-your-own machines that dialed in via
 	// `hanzo link`. Raw list here; the same workers are folded into
 	// /v1/compute/machines and /v1/compute/gpus above (provider="byo") so the
-	// console's existing pages show them alongside Visor-provisioned compute.
+	// console's existing pages show them alongside managed compute.
 	g.Get("/fleet/workers", o.listFleetWorkers,
 		zip.WithOperationID("listFleetWorkers"), zip.WithTags("fleet"))
 	// The org's gpu-jobs fleet queue: list, submit (research.bench / studio.render / fn.run),
@@ -168,7 +150,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Get("/clusters", o.listClusters,
 		zip.WithOperationID("listClusters"), zip.WithTags("compute"))
 	// BYO: attach an existing cluster (kubeconfig) or detach one. Managed
-	// clusters (Visor-provisioned DOKS/AWS/…) + BYO ones surface together on
+	// clusters (managed DOKS) + BYO ones surface together on
 	// GET /v1/compute/clusters.
 	g.Post("/clusters", o.attachCluster,
 		zip.WithOperationID("attachCluster"), zip.WithTags("compute"))
@@ -183,7 +165,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	// Unified /v1/compute/k8s — the ONE Kubernetes noun (k8s.go): DOKS cluster lifecycle
 	// (list / detail+nodes / create / delete) plus the fleet-wide worker NODES,
-	// proxied to Visor. Reads are org-scoped; create/delete are admin-gated (real
+	// through the selected backend. Reads are org-scoped; create/delete are admin-gated (real
 	// house-account infra spend). Static /clusters registers before its :id sibling
 	// so a cluster id never captures the literal.
 	g.Get("/k8s/clusters", o.listK8sClusters,
@@ -197,21 +179,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Get("/k8s/nodes", o.listK8sNodes,
 		zip.WithOperationID("listKubernetesNodes"), zip.WithTags("kubernetes"))
 
-	// Compute catalog: the global region + size lists that back the Machines/GPUs
-	// launch drawer. Namespaced under /v1/compute — "sizes"/"regions" are
-	// catalog dimensions shared by machines AND gpus, not owned nouns, so they
-	// nest under compute rather than sitting beside them. Org-gated but not
-	// org-scoped — the catalog is identical for every tenant.
-	//
-	// RAW: both pass Visor's catalog payload through VERBATIM, so the shape is
-	// Visor's and this package does not know it. A typed Out would have to invent
-	// one — the opposite of what the passthrough is for.
-	// The compute CATALOG. Typed, and its Out is a json.RawMessage on purpose: the
-	// shape is Visor's and not this package's, so the honest schema is "any JSON"
-	// (zip asks whether a type marshals ITSELF before asking what it is made of, so
-	// a RawMessage publishes {} rather than a shape we would have to keep in step
-	// with an upstream we do not own). The bytes are the same bytes — the same value
-	// re-marshalled — which is what apps/plan proved for the same relay shape.
+	// Both catalog endpoints preserve provider-specific fields through catalogList.
 	g.Get("/regions", o.regions)
 	g.Get("/sizes", o.sizes)
 
@@ -275,49 +243,21 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// tenant resolves the org — the tenant-isolation KEY, taken verbatim from the
-// validated IAM owner claim (principal.Org). It is what this client sends to
-// Visor as ?owner, so a caller can never read or mutate another tenant's compute.
+// tenant returns the organization from the validated principal.
 func tenant(c *zip.Ctx) (string, bool) { return principal.Org(c) }
 
 // project resolves the org SUB-SCOPE (principal.Project) that shards the BYO fleet
 // registry within an org. The default project keeps the legacy org-only shard, so
-// single-project callers are unchanged. Managed clusters (Visor node pools) stay
+// single-project callers are unchanged. Managed clusters (managed node pools) stay
 // org-scoped; only the BYO fleet registry is project-sharded.
 func project(c *zip.Ctx) string { return principal.Project(c) }
 
 // ---- machines ----
 
-// managedMachines is the org's Visor-provisioned machines: the deduped UNION of
-// Visor's THREE machine sources, so every real machine appears exactly once.
-//
-//   - REGISTRY (GET /v1/machines, source=registry): Visor's DB-backed, masked
-//     machine records — they carry whatever Visor has synced/enriched.
-//   - LIVE provider list (GET /v1/machines, source=live →
-//     service.ListOrgMachines): every droplet currently tagged to the org in
-//     Hanzo's house DO account, straight from the live DO API.
-//   - DOKS worker NODES (GET /v1/k8s/nodes → ListComputeKubernetesNodes):
-//     each managed-Kubernetes node as a Machine (Id=droplet id), unioned across the
-//     house account (hanzo-org cluster tag) and BYOC providers (Provider.ClusterID)
-//     so the fleet shows cluster NODES, not just standalone droplets.
-//
-// A droplet that was provisioned but is NOT (yet) in the registry lives ONLY in
-// the live list; sourcing the registry alone made it invisible on the world admin
-// fleet (the bug this fixes). A DOKS node's droplet carries a k8s tag (not a
-// hanzo-org droplet tag), so it is absent from BOTH registry and live and would be
-// invisible without the third source. Dedup is by provider id OR name; the REGISTRY
-// entry WINS a collision so any enrichment/masking it carries is preserved, and a
-// DOKS node whose droplet also appears live is deduped by droplet id (never twice).
-// Each source is independently resilient — an outage of any is logged and skipped,
-// never hiding the others (or the caller's BYO fold). Nothing is fabricated: only
-// machines Visor actually returns are surfaced.
-func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []visorMachine {
-	// ONE call. Visor's /v1/machines answers from the organization's own provider
-	// credentials AND from the house account, keyed (owner, name), with Source
-	// saying which — so the join that used to live here lives where the data is.
-	// Asking twice and merging was how a caller who asked once got a partial
-	// answer without being told.
-	var registry, live, nodes []visorMachine
+// managedMachines adds Kubernetes workers missing from backend inventory.
+// Preserve inventory order and deduplicate worker references by ID or name.
+func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []machineRecord {
+	var registry, nodes []machineRecord
 	var err error
 	if registry, err = s.State.backend.ListMachines(c.Context(), c, org); err != nil {
 		// A backend blip must not hide the org's OTHER machine source (its BYO fold).
@@ -332,9 +272,9 @@ func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []visorMac
 		nodes = list
 	}
 
-	out := make([]visorMachine, 0, len(registry)+len(live)+len(nodes))
-	seen := make(map[string]struct{}, 2*(len(registry)+len(live)+len(nodes)))
-	claim := func(m visorMachine) {
+	out := make([]machineRecord, 0, len(registry)+len(nodes))
+	seen := make(map[string]struct{}, 2*(len(registry)+len(nodes)))
+	claim := func(m machineRecord) {
 		if m.Id != "" {
 			seen["id:"+m.Id] = struct{}{}
 		}
@@ -342,7 +282,7 @@ func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []visorMac
 			seen["name:"+m.Name] = struct{}{}
 		}
 	}
-	claimed := func(m visorMachine) bool {
+	claimed := func(m machineRecord) bool {
 		if m.Id != "" {
 			if _, ok := seen["id:"+m.Id]; ok {
 				return true
@@ -355,22 +295,10 @@ func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []visorMac
 		}
 		return false
 	}
-	// Registry first so it WINS every id/name collision; the live list then
-	// contributes only the droplets the registry has not already surfaced (and is
-	// deduped against itself).
 	for _, m := range registry {
 		out = append(out, m)
 		claim(m)
 	}
-	for _, m := range live {
-		if claimed(m) {
-			continue
-		}
-		out = append(out, m)
-		claim(m)
-	}
-	// DOKS nodes last: a node whose droplet already surfaced (registry or live)
-	// dedupes by droplet id/name; only cluster nodes not otherwise listed are added.
 	for _, m := range nodes {
 		if claimed(m) {
 			continue
@@ -385,14 +313,14 @@ func managedMachines(s *cloud.Service[state], c *zip.Ctx, org string) []visorMac
 // segment onto the TOP-LEVEL field whose json name matches, so an id nested in
 // an embedded struct would silently never bind.
 type machineRef struct {
-	// ID is the machine's org-scoped NAME — the stable key Visor addresses a
+	// ID is the machine's org-scoped NAME — the stable key Compute uses for a
 	// machine by (owner/name), not the ephemeral provider id.
 	ID string `json:"id"`
 }
 
 // machineList is the org's compute inventory, one row per machine.
 type machineList struct {
-	// Machines is every machine the org has: Visor-provisioned and BYO together.
+	// Machines is every machine the org has: managed and BYO together.
 	Machines []machineView `json:"machines"`
 }
 
@@ -407,12 +335,8 @@ type machineQuery struct {
 	Kind string `json:"-" url:"kind"`
 }
 
-// listMachines returns every machine the caller's org has — Visor's registry, the
-// live DigitalOcean droplets and the DOKS worker nodes (deduped into one union),
-// plus the BYO machines that dialed in via `hanzo link` (provider "byo").
-//
-// A source Visor cannot answer for is logged and skipped, never an error: one
-// wedged upstream must not hide the machines the other sources can see.
+// listMachines returns managed machines, Kubernetes workers and linked machines.
+// If an inventory source fails, the response can omit machines from that source.
 //
 // Response: {"machines":[{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","provider":"digitalocean","publicIp":"1.2.3.4","vcpu":2,"mem":"4 GB"}]}
 func (o ops) listMachines(ctx context.Context, in *machineQuery) (*machineList, error) {
@@ -446,7 +370,7 @@ func (o ops) listMachines(ctx context.Context, in *machineQuery) (*machineList, 
 		return &machineList{Machines: out}, nil
 	}
 	// Fold in the org's BYO machines (provider="byo") so the console's Machines
-	// page shows dialed-in GPUs next to Visor-provisioned ones.
+	// page shows dialed-in GPUs next to managed ones.
 	for _, w := range byoWorkers(ctx, org) {
 		out = append(out, byoMachineView(w))
 	}
@@ -454,7 +378,7 @@ func (o ops) listMachines(ctx context.Context, in *machineQuery) (*machineList, 
 }
 
 // getMachine returns one of the caller org's machines by its org-scoped name.
-// Visor keys the lookup by owner/name, so an id belonging to another tenant
+// Compute scopes the lookup by owner/name, so an id belonging to another tenant
 // resolves to not-found rather than another org's machine.
 //
 // Response: {"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","publicIp":"1.2.3.4","vcpu":2}
@@ -519,14 +443,7 @@ func (o ops) sizes(ctx context.Context, _ *cloud.Unit) (*catalogList, error) {
 	return &data, nil
 }
 
-// catalogList is a global Visor catalog, carried VERBATIM.
-//
-// It is a json.RawMessage rather than a modelled shape because the shape is
-// upstream's: writing it out here would be a second copy of somebody else's
-// contract, free to drift on their next release and silently dropping any field
-// this struct did not name. As a RawMessage it publishes `{}` — "any JSON", which
-// is the true thing to say — and the bytes reaching the caller are the bytes Visor
-// sent, re-marshalled through the same encoder the untyped relay used.
+// catalogList preserves the provider-specific region or size payload.
 type catalogList json.RawMessage
 
 // MarshalJSON carries the upstream payload through unchanged. This is what makes
@@ -563,21 +480,7 @@ type launchReq struct {
 	Instructions string `json:"instructions"`
 }
 
-// The prose for the three operations here that cannot be typed ops. Every other
-// route in visor is typed and zipdoc lifts its doc comment into zipdoc_gen.go;
-// these three stay raw handlers for the reasons Mount states beside each — two
-// launches whose response shape depends on `dryRun`, and one verb dispatch that
-// streams an agent's answer back verbatim. So there is no comment for anything to
-// lift and the published document would carry an operationId and nothing else.
-//
-// It said FIVE until the two catalog passthroughs became typed ops. Their reason —
-// "the shape is Visor's and not this package's" — is a true fact that was doing the
-// wrong work: it argues against MODELLING upstream's shape, not against publishing
-// the address. A json.RawMessage Out says "any JSON", which is the honest schema for
-// a contract we do not own, and carries the same bytes through. Two of the five SPEND REAL MONEY, so a
-// caller reading only the document has to be told where the quote is. Declared
-// through the same registry Register uses, so a description renders only while the
-// router actually serves the route.
+// Raw launches and streaming actions supply their help directly to the registry.
 func init() {
 	spec.Describe("/v1/compute/machines", http.MethodPost,
 		"Launch a metered machine for your org, or price one first with dryRun",
@@ -619,11 +522,7 @@ func init() {
 			"silent no-op, and messaging a bot with no bound agent is a 400.")
 }
 
-// launchMachine quotes (dryRun) or launches a metered, per-org machine. It fronts
-// Visor's resell launch (POST /v1/machines), which owns the balance gate and
-// per-hour metering — cloud never bills compute itself; it forwards the tenant.
-// A dryRun returns Visor's price quote verbatim (spends nothing); a real launch
-// returns the launched machine as a clean machineView.
+// launchMachine returns either a price quote or a newly provisioned machine.
 func launchMachine(s *cloud.Service[state], c *zip.Ctx) error {
 	org, ok := tenant(c)
 	if !ok {
@@ -634,7 +533,7 @@ func launchMachine(s *cloud.Service[state], c *zip.Ctx) error {
 		return err
 	}
 	// Blank is blank. zip's Bind does not trim, and these four are free text that
-	// Visor echoes back into the machine we render — a name of "   " came back and
+	// The backend echoes back into the machine we render — a name of "   " came back and
 	// won the choice against the real id.
 	body.Name = strings.TrimSpace(body.Name)
 	body.Size = strings.TrimSpace(body.Size)
@@ -672,25 +571,7 @@ func launchMachine(s *cloud.Service[state], c *zip.Ctx) error {
 // that one into the published spec, and how the Go type spells "no content" is
 // not something an API reader needs to know.)
 
-// machine addresses ONE machine on Visor. The tenant is in the ADDRESS, so a
-// call cannot be scoped to one org and aimed at another — which is what an
-// ?owner= query beside a bare id allowed. Collections still take ?owner=,
-// because a collection is scoped and an item is named.
-func machine(org, name string) string {
-	return "/v1/machines/" + url.PathEscape(org) + "/" + url.PathEscape(name)
-}
-
-// pool addresses ONE node pool on Visor, by the (owner, name) its row is keyed
-// by. A cluster read reports the provider's id for a pool alongside its name;
-// the delete below has always sent that string as the name, so it is the name
-// this addresses with.
-func pool(org, name string) string {
-	return "/v1/pools/" + url.PathEscape(org) + "/" + url.PathEscape(name)
-}
-
-// deleteMachine terminates one of the caller org's machines. Visor takes the
-// machine identity as owner+name, and the owner is the validated principal, so a
-// caller can only ever terminate its own tenant's machine. Answers 204.
+// deleteMachine terminates a machine in the authenticated organization and returns 204.
 func (o ops) deleteMachine(ctx context.Context, in *machineRef) (*cloud.Unit, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
@@ -715,16 +596,14 @@ func (o ops) deleteMachine(ctx context.Context, in *machineRef) (*cloud.Unit, er
 // gpuList is the per-accelerator inventory: one row per physical card, not per
 // machine — a gpu-h100x8 node contributes eight rows.
 type gpuList struct {
-	// GPUs is every accelerator the org has, from Visor GPU droplets and from BYO
+	// GPUs is every accelerator the org has, from managed GPU machines and from BYO
 	// workers alike.
 	GPUs []gpuView `json:"gpus"`
 }
 
 // gpuAlertList is the GPU alert inventory.
 type gpuAlertList struct {
-	// Alerts is always empty, and typed as a raw list because Visor exposes no
-	// alert inventory for this surface to shape: there is nothing to describe
-	// until there is something to return.
+	// Alerts is empty until a GPU alert source is connected.
 	Alerts []any `json:"alerts"`
 }
 
@@ -732,8 +611,7 @@ type gpuAlertList struct {
 // from its real GPU machines (the size slug says how many cards a node holds) and
 // from the accelerators BYO workers report through nvidia-smi.
 //
-// Live telemetry is absent on Visor rows because Visor's machine object carries
-// none — an honest omission the console renders as "—", never a fabricated 0.
+// The managed inventory omits unavailable telemetry.
 //
 // Response: {"gpus":[{"id":"gpu-1#0","name":"gpu-1","model":"H100","region":"nyc2","status":"running","machine":"gpu-1","provider":"digitalocean"}]}
 func (o ops) listGPUs(ctx context.Context, _ *cloud.Unit) (*gpuList, error) {
@@ -755,10 +633,7 @@ func (o ops) listGPUs(ctx context.Context, _ *cloud.Unit) (*gpuList, error) {
 	return &gpuList{GPUs: out}, nil
 }
 
-// gpuAlerts is an HONEST empty surface: Visor exposes no GPU alert inventory, so
-// this returns [] rather than fabricating alerts. It stays a real, tenant-gated
-// route so the console's alerts fetch resolves (200 [], not a 404) — an honest
-// "no alerts", the same discipline the rest of the surface follows.
+// gpuAlerts returns an empty list. This endpoint has no connected alert source.
 //
 // Response: {"alerts":[]}
 func (o ops) gpuAlerts(ctx context.Context, _ *cloud.Unit) (*gpuAlertList, error) {
@@ -768,12 +643,12 @@ func (o ops) gpuAlerts(ctx context.Context, _ *cloud.Unit) (*gpuAlertList, error
 	return &gpuAlertList{Alerts: []any{}}, nil
 }
 
-// ---- clusters (DOKS clusters, projected from Visor node pools) ----
+// ---- clusters (DOKS clusters, projected from managed node pools) ----
 
-// clusterList is the org's ONE fleet of clusters: Visor-managed node pools and
+// clusterList is the org's ONE fleet of clusters: managed node pools and
 // attached BYO clusters in a single list, each row saying which it is (`kind`).
 type clusterList struct {
-	// Clusters is the merged fleet — kind "managed" for Visor-provisioned, "byo"
+	// Clusters is the merged fleet — kind "managed" for managed, "byo"
 	// for an attached kubeconfig.
 	Clusters []clusterView `json:"clusters"`
 	// Degraded names any source that did not answer, so an empty Clusters means
@@ -782,11 +657,8 @@ type clusterList struct {
 	Degraded []sourceFailure `json:"degraded,omitempty"`
 }
 
-// listClusters returns the caller org's clusters from both sources: the managed
-// clusters projected from Visor's node pools, and the BYO clusters attached to the
-// caller's project. A Visor outage costs the managed half only — the BYO half
-// still lists, because a page that 502s on an optional provider is worse than a
-// page that shows what it can.
+// listClusters combines managed node pools with the project's attached clusters.
+// Check degraded for managed inventory errors.
 //
 // Response: {"clusters":[{"doksClusterId":"cl-1","name":"prod","status":"running","nodePools":[{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}],"nodeSize":"gpu-h100x8-640gb","nodeCount":2,"kind":"managed"}]}
 func (o ops) listClusters(ctx context.Context, _ *cloud.Unit) (*clusterList, error) {
@@ -797,25 +669,23 @@ func (o ops) listClusters(ctx context.Context, _ *cloud.Unit) (*clusterList, err
 	pools, err := o.State.backend.ListNodePools(ctx, c, org)
 	var down []sourceFailure
 	if err != nil {
-		down = visorDown(err)
+		down = managedSourceFailure(err)
 		o.Log.Warn("compute pools failed; returning BYO-only cluster list", "org", org, "err", err)
 		pools = nil
 	}
-	// ONE fleet surface: managed clusters (Visor node pools) + the org's BYO ones,
+	// ONE fleet surface: managed clusters (managed node pools) + the org's BYO ones,
 	// the latter sharded by the caller's project sub-scope.
 	clusters := clustersFromPools(pools)
 	clusters = append(clusters, byoClusters(ctx, o.Service, org, project(c))...)
 	return &clusterList{Clusters: clusters, Degraded: down}, nil
 }
 
-// poolCreate is the add-a-node-pool request. clusterId comes from the URL and
-// provider may come from either the body or ?provider=, which is why both are
-// ordinary fields: the URL simply binds over the body when it carries them.
+// poolCreate takes the cluster ID from the path and a provider selector from the request.
 type poolCreate struct {
 	// ClusterID is the cluster to add the pool to, from the URL path.
 	ClusterID string `json:"clusterId"`
-	// Provider is the cloud the cluster lives on (e.g. "digitalocean"). Required —
-	// Visor routes the create by it. Accepted from the body or ?provider=.
+	// Provider selects a backend-supported cloud. Native provisioning currently
+	// accepts the platform DigitalOcean account using "digitalocean".
 	Provider string `json:"provider"`
 	// Name is the pool's name.
 	Name string `json:"name"`
@@ -833,15 +703,17 @@ type poolCreate struct {
 	AutoScale bool `json:"autoScale"`
 }
 
-// createPool adds a node pool to one of the caller org's clusters and answers 201
-// with the created pool. Only the CreateNodePoolSpec fields are forwarded;
-// owner/provider/clusterId ride in the query exactly as Visor expects them.
+// createPool adds a node pool to a managed cluster and returns the provider response.
+// Requires an organization administrator or platform super administrator.
 //
 // Example: {"provider":"digitalocean","name":"gpu","size":"gpu-h100x8-640gb","count":2,"autoScale":false}
 // Response: {"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}
 func (o ops) createPool(ctx context.Context, in *poolCreate) (*nodePoolView, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Provider) == "" {
@@ -863,21 +735,24 @@ type poolScale struct {
 	// PoolID is the pool to resize, from the URL path — the `poolId` a cluster read
 	// reports for it. Required.
 	PoolID string `json:"poolId"`
-	// Provider is the cloud the cluster lives on. Required; body or ?provider=.
+	// Provider optionally confirms the native pool binding.
 	Provider string `json:"provider"`
 	// Count is the node count to scale TO — an absolute target, not a delta, and
 	// never negative.
 	Count int `json:"count"`
 }
 
-// scalePool resizes a node pool to an absolute node count and returns the pool as
-// Visor reports it after the change.
+// scalePool sets the requested node count. Health and availability require a separate read.
+// Requires an organization administrator or platform super administrator.
 //
 // Example: {"provider":"digitalocean","count":4}
 // Response: {"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":4}
 func (o ops) scalePool(ctx context.Context, in *poolScale) (*nodePoolView, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	poolID := strings.TrimSpace(in.PoolID)
@@ -900,16 +775,18 @@ type poolRef struct {
 	// ClusterID and PoolID address the pool, from the URL path.
 	ClusterID string `json:"clusterId"`
 	PoolID    string `json:"poolId"`
-	// Provider is the cloud the cluster lives on, from ?provider=. Required.
+	// Provider optionally confirms the native pool binding via ?provider=.
 	Provider string `json:"provider"`
 }
 
-// deletePool removes a node pool from one of the caller org's clusters. The owner
-// scopes the delete to the caller's tenant; provider+clusterId drive the
-// provider-side removal. Answers 204.
+// deletePool removes the specified pool from the caller's organization and returns 204.
+// Requires an organization administrator or platform super administrator.
 func (o ops) deletePool(ctx context.Context, in *poolRef) (*cloud.Unit, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	poolID := strings.TrimSpace(in.PoolID)

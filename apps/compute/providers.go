@@ -21,13 +21,13 @@ import (
 
 // providerView is one org-scoped BYOC cloud provider record with secrets omitted.
 type providerView struct {
-	// Name is the org-unique provider identifier used to reference this account on pool and cluster calls.
+	// Name identifies an account within this organization. Registration alone does not enable provisioning.
 	Name string `json:"name"`
 	// DisplayName is the human-readable label for this provider account.
 	DisplayName string `json:"displayName,omitempty"`
 	// Category classifies the provider role (for example "Public Cloud" or "Private Cloud").
 	Category string `json:"category,omitempty"`
-	// Type names the cloud driver (for example "DigitalOcean", "AWS", "Azure", or "GCP").
+	// Type identifies the cloud vendor independently of the account name.
 	Type string `json:"type"`
 	// Region is the default placement region configured on this provider account.
 	Region string `json:"region,omitempty"`

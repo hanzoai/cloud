@@ -25,25 +25,25 @@ type stubCloudDriver struct {
 	mu       sync.Mutex
 	regions  []CatalogRegion
 	sizes    []CatalogSize
-	machines map[string][]visorMachine
-	clusters map[string][]visorKubernetesCluster
-	nodes    map[string][]visorMachine
+	machines map[string][]machineRecord
+	clusters map[string][]clusterRecord
+	nodes    map[string][]machineRecord
 	deletedM []string
 	deletedC []string
 }
 
 func (d *stubCloudDriver) Configured() bool { return true }
 
-func (d *stubCloudDriver) ListOrgMachines(_ context.Context, org string) ([]visorMachine, error) {
+func (d *stubCloudDriver) ListOrgMachines(_ context.Context, org string) ([]machineRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]visorMachine(nil), d.machines[org]...), nil
+	return append([]machineRecord(nil), d.machines[org]...), nil
 }
 
-func (d *stubCloudDriver) LaunchMachine(_ context.Context, org string, req launchReq) (visorMachine, error) {
+func (d *stubCloudDriver) LaunchMachine(_ context.Context, org string, req launchReq) (machineRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	m := visorMachine{
+	m := machineRecord{
 		Owner:       org,
 		Name:        req.Name,
 		Id:          "do-" + req.Name,
@@ -87,31 +87,31 @@ func (d *stubCloudDriver) ListSizes(_ context.Context) ([]CatalogSize, error) {
 	return d.sizes, nil
 }
 
-func (d *stubCloudDriver) ListClusters(_ context.Context, org string) ([]visorKubernetesCluster, error) {
+func (d *stubCloudDriver) ListClusters(_ context.Context, org string) ([]clusterRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]visorKubernetesCluster(nil), d.clusters[org]...), nil
+	return append([]clusterRecord(nil), d.clusters[org]...), nil
 }
 
-func (d *stubCloudDriver) GetClusterDetail(_ context.Context, org, id string) (visorKubernetesClusterDetail, bool, error) {
+func (d *stubCloudDriver) GetClusterDetail(_ context.Context, org, id string) (clusterDetail, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, kc := range d.clusters[org] {
 		if kc.ID == id || kc.Name == id {
-			return visorKubernetesClusterDetail{
-				visorKubernetesCluster: kc,
-				NodePools:              []visorK8sNodePool{{ID: "pool-1", Name: "workers", Size: "s-4vcpu-8gb", Count: 2}},
-				Nodes:                  append([]visorMachine(nil), d.nodes[org]...),
+			return clusterDetail{
+				clusterRecord: kc,
+				NodePools:     []clusterPool{{ID: "pool-1", Name: "workers", Size: "s-4vcpu-8gb", Count: 2}},
+				Nodes:         append([]machineRecord(nil), d.nodes[org]...),
 			}, true, nil
 		}
 	}
-	return visorKubernetesClusterDetail{}, false, nil
+	return clusterDetail{}, false, nil
 }
 
-func (d *stubCloudDriver) CreateCluster(_ context.Context, org string, req createClusterReq) (visorKubernetesCluster, error) {
+func (d *stubCloudDriver) CreateCluster(_ context.Context, org string, req createClusterReq) (clusterRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	kc := visorKubernetesCluster{
+	kc := clusterRecord{
 		ID:         "doks-" + req.Name,
 		Name:       req.Name,
 		RegionSlug: req.Region,
@@ -129,14 +129,14 @@ func (d *stubCloudDriver) DeleteCluster(_ context.Context, org, id string) error
 	return nil
 }
 
-func (d *stubCloudDriver) ListClusterNodes(_ context.Context, org string) ([]visorMachine, error) {
+func (d *stubCloudDriver) ListClusterNodes(_ context.Context, org string) ([]machineRecord, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]visorMachine(nil), d.nodes[org]...), nil
+	return append([]machineRecord(nil), d.nodes[org]...), nil
 }
 
-func (d *stubCloudDriver) CreateNodePool(_ context.Context, _, clusterID string, in *poolCreate) (visorNodePool, error) {
-	return visorNodePool{
+func (d *stubCloudDriver) CreateNodePool(_ context.Context, _, clusterID string, in *poolCreate) (nodePoolRecord, error) {
+	return nodePoolRecord{
 		Name:      in.Name,
 		ClusterID: clusterID,
 		PoolID:    "dp-" + in.Name,
@@ -149,8 +149,8 @@ func (d *stubCloudDriver) CreateNodePool(_ context.Context, _, clusterID string,
 	}, nil
 }
 
-func (d *stubCloudDriver) ScaleNodePool(_ context.Context, _, clusterID, poolID string, count int) (visorNodePool, error) {
-	return visorNodePool{
+func (d *stubCloudDriver) ScaleNodePool(_ context.Context, _, clusterID, poolID string, count int) (nodePoolRecord, error) {
+	return nodePoolRecord{
 		Name:      poolID,
 		ClusterID: clusterID,
 		PoolID:    poolID,
@@ -266,9 +266,9 @@ func TestNativeComputeLifecycleAndTenantIsolation(t *testing.T) {
 			Slug: "s-4vcpu-8gb", Vcpus: 4, MemoryMB: 8192, DiskGB: 160, Available: true,
 			Currency: "USD", PriceHourly: hanzoResalePrice(0.06), PriceMonthly: hanzoResalePrice(40),
 		}},
-		machines: map[string][]visorMachine{},
-		clusters: map[string][]visorKubernetesCluster{},
-		nodes: map[string][]visorMachine{
+		machines: map[string][]machineRecord{},
+		clusters: map[string][]clusterRecord{},
+		nodes: map[string][]machineRecord{
 			"acme": {{Owner: "acme", Name: "k8s-node-1", Id: "n-1", Provider: "digitalocean", Size: "s-4vcpu-8gb", Region: "nyc3", State: "running"}},
 		},
 	}
