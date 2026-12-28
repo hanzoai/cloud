@@ -312,6 +312,34 @@ func safeBranch(b string) string {
 	return b
 }
 
+const githubGetMaxAttempts = 3
+
+func doGitHubGET(ctx context.Context, cl *http.Client, makeReq func() (*http.Request, error)) (*http.Response, error) {
+	var lastErr error
+	for attempt := 0; attempt < githubGetMaxAttempts; attempt++ {
+		req, err := makeReq()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := cl.Do(req)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		if attempt+1 >= githubGetMaxAttempts || ctx.Err() != nil {
+			break
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 150 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil, lastErr
+}
+
 // installationOf is the installation of this App that holds owner/repo, as the
 // App itself sees it.
 func (g *ghAppState) installationOf(ctx context.Context, owner, repo string) (int64, error) {
@@ -319,13 +347,15 @@ func (g *ghAppState) installationOf(ctx context.Context, owner, repo string) (in
 	if err != nil {
 		return 0, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		strings.TrimRight(githubAPIBase, "/")+"/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(repo)+"/installation", nil)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := (&http.Client{Transport: tr, Timeout: 20 * time.Second}).Do(req)
+	endpoint := strings.TrimRight(githubAPIBase, "/") + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/installation"
+	resp, err := doGitHubGET(ctx, &http.Client{Transport: tr, Timeout: 20 * time.Second}, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		return req, nil
+	})
 	if err != nil {
 		return 0, fmt.Errorf("installation of %s/%s: %w", owner, repo, err)
 	}

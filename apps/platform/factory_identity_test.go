@@ -188,24 +188,44 @@ func ownPod(imageID string, names ...string) *unstructured.Unstructured {
 	}}
 }
 
+func ownPodWithSpec(imageID, specImage string, names ...string) *unstructured.Unstructured {
+	pod := ownPod(imageID, names...)
+	if len(names) == 0 {
+		names = []string{"cloud"}
+	}
+	var specs []any
+	for _, n := range names {
+		specs = append(specs, map[string]any{"name": n, "image": specImage})
+	}
+	_ = unstructured.SetNestedSlice(pod.Object, specs, "spec", "containers")
+	return pod
+}
+
 // THE MINT IS THIS PROCESS'S OWN IMAGE, as the digest the kubelet pulled, so the
 // init container that runs `cloud secret token` is the same commit as the server
 // that rendered its flags. A tag, a short digest, a pod with no cloud container,
 // or no pod at all names no mint, and the build is refused.
 func TestTheMintIsThisProcessesOwnImage(t *testing.T) {
 	const pulled = "ghcr.io/hanzo-inc/cloud@sha256:592c96c5e21b2c0ae43630b52e1bfa28111f41c0e466562674f8511f60bca5fb"
+	const cfgDigest = "sha256:07bb0536d7493f7e6e9507e0447ca3226ccffc8f4666ce08689e6779a18a6293"
+	const specTaggedDigest = "oci.hanzo.ai/hanzo-inc/cloud:sha-0241d5a361@sha256:2bcecc2269bfef5abaef5b38749e09b9b87bbf4c3c3ce1d1bed3fa7d99f46a03"
+	const specCanonical = "oci.hanzo.ai/hanzo-inc/cloud@sha256:2bcecc2269bfef5abaef5b38749e09b9b87bbf4c3c3ce1d1bed3fa7d99f46a03"
 	for name, c := range map[string]struct {
 		pod  *unstructured.Unstructured
 		self self
 		want string
 	}{
-		"its own container":           {pod: ownPod("docker-pullable://" + pulled), self: self{"cloud-evo-x", "hanzo"}, want: pulled},
-		"its only container":          {pod: ownPod(pulled, "app"), self: self{"cloud-evo-x", "hanzo"}, want: pulled},
-		"a tag":                       {pod: ownPod("ghcr.io/hanzo-inc/cloud:sha-97c14d723"), self: self{"cloud-evo-x", "hanzo"}},
-		"a short digest":              {pod: ownPod("ghcr.io/hanzo-inc/cloud@sha256:592c"), self: self{"cloud-evo-x", "hanzo"}},
-		"two containers, none cloud":  {pod: ownPod(pulled, "a", "b"), self: self{"cloud-evo-x", "hanzo"}},
-		"not a pod":                   {pod: ownPod(pulled), self: self{}},
-		"a pod that is somebody else": {pod: ownPod(pulled), self: self{"cloud-evo-y", "hanzo"}},
+		"its own container":                          {pod: ownPod("docker-pullable://" + pulled), self: self{"cloud-evo-x", "hanzo"}, want: pulled},
+		"its only container":                         {pod: ownPod(pulled, "app"), self: self{"cloud-evo-x", "hanzo"}, want: pulled},
+		"bare containerd digest with spec digest":    {pod: ownPodWithSpec(cfgDigest, specTaggedDigest), self: self{"cloud-evo-x", "hanzo"}, want: specCanonical},
+		"bare containerd digest with host port spec": {pod: ownPodWithSpec(cfgDigest, "localhost:5000/cloud:v1@sha256:2bcecc2269bfef5abaef5b38749e09b9b87bbf4c3c3ce1d1bed3fa7d99f46a03"), self: self{"cloud-evo-x", "hanzo"}, want: "localhost:5000/cloud@sha256:2bcecc2269bfef5abaef5b38749e09b9b87bbf4c3c3ce1d1bed3fa7d99f46a03"},
+		"bare containerd digest with unpinned spec":  {pod: ownPodWithSpec(cfgDigest, "oci.hanzo.ai/hanzo-inc/cloud:latest"), self: self{"cloud-evo-x", "hanzo"}},
+		"bare containerd digest without spec":        {pod: ownPod(cfgDigest), self: self{"cloud-evo-x", "hanzo"}},
+		"a tag":                                      {pod: ownPod("ghcr.io/hanzo-inc/cloud:sha-97c14d723"), self: self{"cloud-evo-x", "hanzo"}},
+		"a short digest":                             {pod: ownPod("ghcr.io/hanzo-inc/cloud@sha256:592c"), self: self{"cloud-evo-x", "hanzo"}},
+		"two containers, none cloud":                 {pod: ownPod(pulled, "a", "b"), self: self{"cloud-evo-x", "hanzo"}},
+		"not a pod":                                  {pod: ownPod(pulled), self: self{}},
+		"a pod that is somebody else":                {pod: ownPod(pulled), self: self{"cloud-evo-y", "hanzo"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			keepDoor(t)

@@ -554,13 +554,16 @@ func githubUserRevoke(ctx context.Context, creds OAuthConfig, token string) erro
 // GitHub no longer honouring the credential. The token rides the header and
 // nothing else, so no error built here can carry it.
 func githubGet(ctx context.Context, token, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(githubAPIBase, "/")+path, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := githubHTTP.Do(req)
+	endpoint := strings.TrimRight(githubAPIBase, "/") + path
+	resp, err := doGitHubGET(ctx, githubHTTP, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		return req, nil
+	})
 	if err != nil {
 		return fmt.Errorf("github call: %w", err)
 	}

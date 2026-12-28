@@ -191,26 +191,87 @@ func (k *k8sClient) ownImage(ctx context.Context) (string, error) {
 // podImage is the pulled image of the pod's `cloud` container, or of its only
 // container, as repository@sha256:digest.
 func podImage(pod *unstructured.Unstructured) (string, error) {
+	name, id, total, ok := pulledContainerID(pod)
+	if !ok {
+		return "", fmt.Errorf("pod %s runs %d containers and none is named cloud", pod.GetName(), total)
+	}
+	if _, _, pinned := parseSHA256Ref(id); pinned {
+		return id, nil
+	}
+	// Containerd v2+ and hanzo-vm report only the config digest ("sha256:<hex>")
+	// in containerStatuses[].imageID rather than "repo@sha256:<hex>". When the
+	// runtime confirms a pulled 64-hex imageID, resolve the immutable digest
+	// pinned on the pod's matching spec container.
+	if hex, hasPrefix := strings.CutPrefix(id, "sha256:"); hasPrefix && isHex64(hex) {
+		if specImg, found := specContainerImage(pod, name); found {
+			if canonical, valid := canonicalDigestRef(specImg); valid {
+				return canonical, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("pod %s reports image %q, not a repository@sha256 digest", pod.GetName(), id)
+}
+
+func pulledContainerID(pod *unstructured.Unstructured) (name, id string, total int, ok bool) {
 	raw, _, _ := unstructured.NestedSlice(pod.Object, "status", "containerStatuses")
-	var ids []string
+	total = len(raw)
+	var soleName, soleID string
 	for _, c := range raw {
 		m, _ := c.(map[string]any)
-		id, _ := m["imageID"].(string)
-		id = strings.TrimPrefix(id, "docker-pullable://")
-		if m["name"] == "cloud" {
-			ids = []string{id}
-			break
+		cid, _ := m["imageID"].(string)
+		cid = strings.TrimPrefix(cid, "docker-pullable://")
+		cname, _ := m["name"].(string)
+		if cname == "cloud" {
+			return cname, cid, total, true
 		}
-		ids = append(ids, id)
+		soleName, soleID = cname, cid
 	}
-	if len(ids) != 1 {
-		return "", fmt.Errorf("pod %s runs %d containers and none is named cloud", pod.GetName(), len(ids))
+	if total == 1 {
+		return soleName, soleID, 1, true
 	}
-	repo, digest, ok := strings.Cut(ids[0], "@sha256:")
-	if !ok || repo == "" || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
-		return "", fmt.Errorf("pod %s reports image %q, not a repository@sha256 digest", pod.GetName(), ids[0])
+	return "", "", total, false
+}
+
+func specContainerImage(pod *unstructured.Unstructured, targetName string) (string, bool) {
+	raw, _, _ := unstructured.NestedSlice(pod.Object, "spec", "containers")
+	var soleImg string
+	for _, c := range raw {
+		m, _ := c.(map[string]any)
+		img, _ := m["image"].(string)
+		cname, _ := m["name"].(string)
+		if targetName != "" && cname == targetName {
+			return img, img != ""
+		}
+		soleImg = img
 	}
-	return ids[0], nil
+	if len(raw) == 1 && targetName == "" && soleImg != "" {
+		return soleImg, true
+	}
+	return "", false
+}
+
+func parseSHA256Ref(s string) (prefix, digest string, ok bool) {
+	prefix, digest, ok = strings.Cut(s, "@sha256:")
+	return prefix, digest, ok && prefix != "" && isHex64(digest)
+}
+
+func canonicalDigestRef(s string) (string, bool) {
+	prefix, digest, ok := parseSHA256Ref(s)
+	if !ok {
+		return "", false
+	}
+	slash := strings.LastIndex(prefix, "/")
+	if colon := strings.LastIndex(prefix[slash+1:], ":"); colon >= 0 {
+		prefix = prefix[:slash+1+colon]
+	}
+	if prefix == "" {
+		return "", false
+	}
+	return prefix + "@sha256:" + digest, true
+}
+
+func isHex64(s string) bool {
+	return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == ""
 }
 
 // carriesIdentity reports whether a build handed secrets carries the build

@@ -9,6 +9,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -206,5 +207,36 @@ func TestGitHubRef_RefusesMalformedCalls(t *testing.T) {
 			&client.GitHubRefIn{Owner: "luxfi", Repo: "node", Ref: ref}); err == nil {
 			t.Errorf("ref %q must be refused", ref)
 		}
+	}
+}
+
+type flakyRoundTripper struct {
+	failuresRemaining int
+	next              http.RoundTripper
+}
+
+func (f *flakyRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	if f.failuresRemaining > 0 {
+		f.failuresRemaining--
+		return nil, errors.New("remote error: tls: handshake failure")
+	}
+	return f.next.RoundTrip(r)
+}
+
+func TestGitHubRef_RetriesTransientTransportError(t *testing.T) {
+	g := &refRepo{}
+	g.serve(t)
+	prev := githubHTTP
+	flaky := &flakyRoundTripper{failuresRemaining: 1, next: http.DefaultTransport}
+	githubHTTP = &http.Client{Transport: flaky, Timeout: 5 * time.Second}
+	t.Cleanup(func() { githubHTTP = prev })
+
+	got, err := planeGitHubRef(cloud.For(context.Background(), "lux"),
+		&client.GitHubRefIn{Owner: "luxfi", Repo: "node", Ref: "main"})
+	if err != nil || got == nil || !got.Trusted || got.Commit != onMain {
+		t.Fatalf("expected transient transport retry to succeed, got %+v, err=%v", got, err)
+	}
+	if flaky.failuresRemaining != 0 {
+		t.Fatalf("expected flaky transport to be invoked")
 	}
 }
