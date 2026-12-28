@@ -22,7 +22,7 @@ type planeRaceOut struct {
 	Echo string `json:"echo"`
 }
 
-func TestPlaneConcurrentUseAllAndPostFreezeRecovery(t *testing.T) {
+func TestPlaneAfterFreeze(t *testing.T) {
 	ResetPlane()
 	t.Cleanup(ResetPlane)
 
