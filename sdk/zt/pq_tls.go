@@ -7,13 +7,20 @@ package zt
 
 import (
 	"crypto/x509"
+	"os"
+	"strconv"
+	"strings"
 
 	"hanzo.ai/fabric"
+	"zap-proto.io/go/transport"
 )
 
 const (
 	DefaultPQTLSPath       = fabric.DefaultPQTLSPath
 	DefaultPQTLSServerName = fabric.DefaultPQTLSServerName
+
+	// RequirePQEnv is the process-wide fail-closed post-quantum enforcement switch.
+	RequirePQEnv = "HANZO_ZAP_REQUIRE_PQ"
 
 	envHanzoZAPTLSCert       = "HANZO_ZAP_TLS_CERT"
 	envHanzoZAPTLSKey        = "HANZO_ZAP_TLS_KEY"
@@ -21,6 +28,20 @@ const (
 	envHanzoZAPTLSServerName = "HANZO_ZAP_TLS_SERVER_NAME"
 	envHanzoPQTLSDir         = "HANZO_PQ_TLS_DIR"
 )
+
+// ErrPQRequired is returned fail-closed when post-quantum transport is required
+// (HANZO_ZAP_REQUIRE_PQ=true) but a caller attempts a plaintext or classical hop.
+var ErrPQRequired = transport.ErrPQRequired
+
+// RequirePQ reports whether HANZO_ZAP_REQUIRE_PQ is enabled.
+func RequirePQ() bool {
+	v := strings.TrimSpace(os.Getenv(RequirePQEnv))
+	if v == "" {
+		return false
+	}
+	b, err := strconv.ParseBool(v)
+	return err == nil && b
+}
 
 // PQTLSFiles describes resolved Pure-PQ mTLS 1.3 bundle file paths.
 type PQTLSFiles = fabric.PQTLSFiles

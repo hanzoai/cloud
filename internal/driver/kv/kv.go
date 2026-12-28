@@ -43,12 +43,14 @@ type kv struct {
 }
 
 // A process that links this package answers across pods when KV_URL names a KV.
-// zap:// / zap+pq:// / zap+purepq:// URLs unconditionally speak Pure-PQ mTLS 1.3
-// ZAP (:9653); redis:// / rediss:// / kv:// / kvs:// keep the RESP driver.
+// zap:// / zap+pq:// / zap+purepq:// URLs, KV_ZAP_URL overrides, and canonical
+// internal Hanzo KV endpoints (kv.zt, zt://kv, kv.hanzo.svc*) unconditionally
+// speak Pure-PQ mTLS 1.3 ZAP (:9653); loopback/external redis:// / kv:// keep
+// the RESP driver (and fail closed when HANZO_ZAP_REQUIRE_PQ=true without TLS).
 func init() {
 	coord.Register(coord.Driver{Backend: func(url string, p coord.Periods) (coord.Backend, error) {
-		if IsZAPURL(url) {
-			return newZAPCoordBackend(url, p.OpenFor())
+		if zapURL, ok := ResolveEndpoint(url); ok {
+			return newZAPCoordBackend(zapURL, p.OpenFor())
 		}
 		return newKV(url, p.OpenFor())
 	}})

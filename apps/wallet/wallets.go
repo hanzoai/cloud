@@ -24,7 +24,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -207,16 +209,48 @@ func buildCustody(deps cloud.Deps, log luxlog.Logger) map[Kind]Custody {
 	return m
 }
 
-// resolveMPCNodes returns the configured MPC endpoints, defaulting to zt://mpc
-// when running in cluster/ZT mode with no explicit CLOUD_WALLETS_MPC_* override.
+// resolveMPCNodes returns the configured MPC endpoints, promoting internal
+// cluster MPC HTTP URLs (mpc.zt, *.hanzo-mpc.svc*) to Pure-PQ ZAP (:9801) and
+// defaulting to zt://mpc when running in cluster/ZT mode with no explicit
+// CLOUD_WALLETS_MPC_* override.
 func resolveMPCNodes() []string {
-	nodes := append(splitNodes(env.Or(envMPCZAPAddr, "")), splitNodes(env.Or(envMPCAddr, ""))...)
+	zapNodes := splitNodes(env.Or(envMPCZAPAddr, ""))
+	rawNodes := splitNodes(env.Or(envMPCAddr, ""))
+	nodes := make([]string, 0, len(zapNodes)+len(rawNodes))
+	nodes = append(nodes, zapNodes...)
+	for _, n := range rawNodes {
+		nodes = append(nodes, promoteInternalMPCNode(n))
+	}
 	if len(nodes) == 0 {
 		if def := cloudzt.ResolveServiceEndpoint("", "mpc"); def != "" {
 			return []string{def}
 		}
 	}
 	return nodes
+}
+
+func promoteInternalMPCNode(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return s
+	}
+	lower := strings.ToLower(s)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" {
+		return s
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	switch {
+	case h == "mpc.zt":
+		return "zt://mpc"
+	case strings.HasSuffix(h, ".hanzo-mpc.svc"),
+		strings.HasSuffix(h, ".hanzo-mpc.svc.cluster.local"):
+		return "zap+pq://" + net.JoinHostPort(h, defaultMPCZAPPort)
+	}
+	return s
 }
 
 // resolveSafeAPIAddr returns the configured Safe ring API base, defaulting to

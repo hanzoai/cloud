@@ -56,13 +56,16 @@ type HanzoKV struct {
 }
 
 // NewHanzoKV connects to Hanzo KV at rawURL; an empty or invalid URL returns nil
-// (cold-cache mode: all reads fall straight through to Datastore).
+// (cold-cache mode: all reads fall straight through to Datastore). Internal
+// Hanzo KV endpoints (kv.zt, kv.hanzo.svc*, :9653) and zap*:// URLs speak
+// Pure-PQ mTLS 1.3 ZAP by default; plaintext loopback RESP fails closed when
+// HANZO_ZAP_REQUIRE_PQ=true.
 func NewHanzoKV(rawURL string) *HanzoKV {
 	if rawURL == "" {
 		return nil
 	}
-	if kvdriver.IsZAPURL(rawURL) {
-		zc, err := kvdriver.OpenZAP(rawURL)
+	if zapURL, ok := kvdriver.ResolveEndpoint(rawURL); ok {
+		zc, err := kvdriver.OpenZAP(zapURL)
 		if err != nil {
 			return nil
 		}
@@ -71,6 +74,9 @@ func NewHanzoKV(rawURL string) *HanzoKV {
 	normURL, _, isZT := cloudzt.NormalizeURL(rawURL, "kv", "6381")
 	opt, err := kv.ParseURL(normURL)
 	if err != nil {
+		return nil
+	}
+	if opt.TLSConfig == nil && cloudzt.RequirePQ() {
 		return nil
 	}
 	if isZT {

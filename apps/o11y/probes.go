@@ -202,14 +202,22 @@ const (
 
 func datastoreZAPDSN() string {
 	for _, k := range []string{
+		"O11Y_DATASTORE_ZAP_DSN",
+		"DATASTORE_ZAP_ADDR",
+		"DATASTORE_ZAP_URL",
 		"O11Y_DATASTORE_DSN",
 		"O11Y_TELEMETRYSTORE_DATASTORE_DSN",
 		"DATASTORE_URL",
 		"DATASTORE_ADDR",
 	} {
-		if v := strings.TrimSpace(env.Or(k, "")); dsdriver.IsZAPURL(v) {
-			return v
+		if v := strings.TrimSpace(env.Or(k, "")); v != "" {
+			if zapDSN, ok := dsdriver.InternalZAPEndpoint(v); ok {
+				return zapDSN
+			}
 		}
+	}
+	if cloudzt.RequirePQ() {
+		return "zap+pq://datastore.zt:9996"
 	}
 	return ""
 }

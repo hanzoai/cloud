@@ -11,6 +11,7 @@ import (
 	"hanzo.ai/backoff"
 
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
+	"hanzo.ai/cloud/internal/driver/pq"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	ormds "hanzo.ai/orm/datastore"
 )
@@ -38,26 +39,41 @@ var (
 // call. Every exported function funnels through it, so "the connection" has one
 // definition and one construction site.
 //
-// When DATASTORE_ADDR (or DATASTORE_URL) uses zap:// or zap+pq://, the
-// warehouse speaks Pure-PQ mTLS 1.3 ZAP (:9996) unconditionally; otherwise it
-// keeps hanzo.ai/orm/datastore (:9000 / HTTP :8123) for zero-downtime rollout.
+// When DATASTORE_ZAP_ADDR / DATASTORE_ZAP_URL is set, or DATASTORE_ADDR /
+// DATASTORE_URL targets an internal Hanzo Datastore endpoint (datastore.zt,
+// datastore.hanzo.svc*, :9996) or zap*:// scheme, the warehouse speaks Pure-PQ
+// mTLS 1.3 ZAP (:9996) by default. Loopback/dev endpoints stay on
+// hanzo.ai/orm/datastore unless HANZO_ZAP_REQUIRE_PQ=true (which fails closed).
 func open() warehouseClient {
 	once.Do(func() {
 		cfg := ormds.Env()
-		if cfg.Addr == "" {
+		if z := dsdriver.ExplicitZAPAddr(); z != "" {
+			cfg.Addr = z
+		} else if cfg.Addr == "" {
 			cfg.Addr = strings.TrimSpace(os.Getenv("DATASTORE_URL"))
 		}
-		if dsdriver.IsZAPURL(cfg.Addr) {
-			conn = openZAPWarehouse(cfg)
-			return
-		}
-		if dsdriver.NeedsTLS(cfg.Addr, dsdriver.TLSOptions{Role: "cloud"}) {
-			conn = openMTLSWarehouse(cfg)
-			return
-		}
-		conn = ormds.Open(cfg)
+		conn = openForConfig(cfg)
 	})
 	return conn
+}
+
+func openForConfig(cfg ormds.Config) warehouseClient {
+	if zapAddr, ok := dsdriver.InternalZAPEndpoint(cfg.Addr); ok {
+		cfg.Addr = zapAddr
+		return openZAPWarehouse(cfg)
+	}
+	if dsdriver.NeedsTLS(cfg.Addr, dsdriver.TLSOptions{Role: "cloud"}) {
+		return openMTLSWarehouse(cfg)
+	}
+	if strings.TrimSpace(cfg.Addr) != "" && pq.RequirePQ() {
+		log := cfg.Log
+		if log == nil {
+			log = slog.Default()
+		}
+		log.Error("datastore plaintext refused (fail-closed)", "addr", cfg.Addr, "err", pq.ErrPQRequired)
+		return &zapWarehouse{log: log, disabled: true, ready: make(chan struct{}), stop: make(chan struct{})}
+	}
+	return ormds.Open(cfg)
 }
 
 // Connect starts the connection now rather than at the first call that needs

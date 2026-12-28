@@ -62,13 +62,15 @@ func auditEnvOr(suffix, def string) string {
 //
 // Config (all from env / KMS-injected secrets, never hard-coded):
 //
-//	CLOUD_AUDIT_DATASTORE_ADDR      host:9000 of the datastore native port
+//	CLOUD_AUDIT_DATASTORE_ZAP_ADDR  optional Pure-PQ ZAP override (zap+pq://...:9996)
+//	CLOUD_AUDIT_DATASTORE_ADDR      datastore endpoint (internal Hanzo datastore hosts
+//	                                promote automatically to Pure-PQ ZAP :9996)
 //	CLOUD_AUDIT_DATASTORE_DB        database (default "hanzo")
 //	CLOUD_AUDIT_DATASTORE_TABLE     table (default "audit_log")
 //	CLOUD_AUDIT_DATASTORE_USER      user
 //	CLOUD_AUDIT_DATASTORE_PASSWORD  password (KMS-backed secret)
 func New(log luxlog.Logger) (audit.Mirror, error) {
-	addr := strings.TrimSpace(auditEnv("ADDR"))
+	addr, useZAP := ResolveAuditEndpoint(auditEnv("ADDR"))
 	if addr == "" {
 		return nil, nil // no datastore configured — local chain only.
 	}
@@ -76,7 +78,7 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 	table := auditEnvOr("TABLE", "audit_log")
 
 	m := &mirror{table: db + "." + table}
-	if IsZAPURL(addr) {
+	if useZAP {
 		opts, parseErr := ParseZAPURL(addr)
 		if parseErr != nil {
 			return nil, fmt.Errorf("audit mirror: %w", parseErr)
@@ -108,7 +110,7 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 		m.conn = conn
 	}
 	if log != nil {
-		log.Info("audit OLAP mirror configured", "addr", addr, "table", m.table, "zap", IsZAPURL(addr))
+		log.Info("audit OLAP mirror configured", "addr", addr, "table", m.table, "zap", m.zap != nil)
 	}
 	return m, nil
 }

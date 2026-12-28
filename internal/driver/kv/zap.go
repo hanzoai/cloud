@@ -39,6 +39,8 @@ type (
 var ErrNotFound = zapclient.ErrNotFound
 
 func IsZAPURL(raw string) bool                              { return zapclient.IsZAPURL(raw) }
+func InternalZAPEndpoint(raw string) (string, bool)         { return zapclient.InternalZAPEndpoint(raw) }
+func ResolveEndpoint(raw string) (string, bool)             { return zapclient.ResolveEndpoint(raw) }
 func ParseZAPURL(rawURL string) (ZAPOptions, error)         { return zapclient.ParseZAPURL(rawURL) }
 func OpenZAP(rawURL string) (*ZAPClient, error)             { return zapclient.OpenZAP(rawURL) }
 func NewZAPClient(opts ZAPOptions) (*ZAPClient, error)      { return zapclient.NewZAPClient(opts) }

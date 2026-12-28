@@ -190,7 +190,39 @@ func parseEgressBaseURL(raw string) (*url.URL, error) {
 	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1/relay")
 	u.RawQuery = ""
 	u.Fragment = ""
+	promoteInternalEgressURL(u)
 	return u, nil
+}
+
+const defaultEgressZAPPort = "9653"
+
+// promoteInternalEgressURL upgrades internal Hanzo Egress endpoints (egress.zt,
+// hanzo-egress.zt, egress.hanzo.svc*, hanzo-egress.hanzo.svc*, or port :9653)
+// from http(s):// to native Pure-PQ ZAP (zap+pq://...:9653).
+func promoteInternalEgressURL(u *url.URL) {
+	if u == nil || isZAPScheme(u.Scheme) {
+		return
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	port := u.Port()
+	switch h {
+	case "egress.zt", "hanzo-egress.zt":
+		u.Scheme = "zap+pq"
+		u.Host = net.JoinHostPort("egress.zt", defaultEgressZAPPort)
+	case "egress.hanzo.svc",
+		"egress.hanzo.svc.cluster.local",
+		"hanzo-egress.hanzo.svc",
+		"hanzo-egress.hanzo.svc.cluster.local":
+		u.Scheme = "zap+pq"
+		if port == "" || port == "80" || port == "443" || port == "8080" {
+			port = defaultEgressZAPPort
+		}
+		u.Host = net.JoinHostPort(h, port)
+	default:
+		if port == defaultEgressZAPPort {
+			u.Scheme = "zap+pq"
+		}
+	}
 }
 
 func isZAPScheme(scheme string) bool {
@@ -258,6 +290,9 @@ func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		if e.pq != nil {
 			return e.pq.RoundTrip(req)
 		}
+	}
+	if req != nil && req.URL != nil && strings.EqualFold(req.URL.Scheme, "http") && cloudzt.RequirePQ() {
+		return nil, fmt.Errorf("%w: cloudflare egress refuses plaintext http:// when %s=true", cloudzt.ErrPQRequired, cloudzt.RequirePQEnv)
 	}
 	return e.base.RoundTrip(req)
 }

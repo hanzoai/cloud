@@ -2,8 +2,11 @@ package dns
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -67,12 +70,20 @@ func newHanzoPlane() *hanzoPlane {
 		}
 	}
 
-	// 2. Explicit HANZO_DNS_URL: supports zap:// / zap+pq:// OR clean HTTP fallback.
+	// 2. Explicit HANZO_DNS_URL: supports zap:// / zap+pq://, auto-promotes
+	// internal Hanzo DNS hosts to Pure-PQ ZAP (:9654), and preserves clean
+	// HTTP fallback for local/external test endpoints.
 	// A degenerate value (e.g. "/") trims to "" and fails closed with 503.
 	if urlEnv != "" {
 		if isZAPSchemeURL(urlEnv) {
 			return &hanzoPlane{
 				zap:  newZAPPlaneClient(parseZAPAddrs(urlEnv)),
+				http: httpClient,
+			}
+		}
+		if zapAddr, ok := internalDNSZAPAddr(urlEnv); ok {
+			return &hanzoPlane{
+				zap:  newZAPPlaneClient([]string{zapAddr}),
 				http: httpClient,
 			}
 		}
@@ -110,7 +121,35 @@ func (h *hanzoPlane) send(ctx context.Context, c Call) (Answer, error) {
 	return h.sendHTTP(ctx, c)
 }
 
+func internalDNSZAPAddr(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return "", false
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	port := u.Port()
+	switch h {
+	case "dns.zt", "hanzo-dns.zt", "hanzo-dns-zap.zt":
+		return net.JoinHostPort("dns.zt", defaultZAPPort), true
+	case "hanzo-dns.kube-system.svc",
+		"hanzo-dns.kube-system.svc.cluster.local",
+		"hanzo-dns-zap.kube-system.svc",
+		"hanzo-dns-zap.kube-system.svc.cluster.local",
+		"dns.hanzo.svc",
+		"dns.hanzo.svc.cluster.local":
+		return net.JoinHostPort("hanzo-dns-zap.kube-system.svc", defaultZAPPort), true
+	default:
+		if port == defaultZAPPort {
+			return net.JoinHostPort(h, defaultZAPPort), true
+		}
+		return "", false
+	}
+}
+
 func (h *hanzoPlane) sendHTTP(ctx context.Context, c Call) (Answer, error) {
+	if strings.HasPrefix(strings.ToLower(h.base), "http://") && cloudzt.RequirePQ() {
+		return Answer{}, fmt.Errorf("%w: dns refuses plaintext http:// when %s=true", cloudzt.ErrPQRequired, cloudzt.RequirePQEnv)
+	}
 	target := h.base + c.Path
 	if c.Query != "" {
 		target += "?" + c.Query

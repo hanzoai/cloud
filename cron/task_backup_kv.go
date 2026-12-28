@@ -113,7 +113,8 @@ func dumpKVToFile(ctx context.Context, cfg kvBackupParams, stamp, dstPath string
 	if cfg.KVURL == "" {
 		return 0, fmt.Errorf("kv-backup: KV_URL not configured")
 	}
-	if kvdriver.IsZAPURL(cfg.KVURL) {
+	if zapURL, ok := kvdriver.ResolveEndpoint(cfg.KVURL); ok {
+		cfg.KVURL = zapURL
 		return dumpKVToFileZAP(ctx, cfg, stamp, dstPath)
 	}
 	opt, err := parseBackupKVURL(cfg.KVURL)

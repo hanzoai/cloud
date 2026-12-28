@@ -548,14 +548,21 @@ func (m *mpcClient) doOp(ctx context.Context, zapOpcode uint16, method, path str
 		}
 	}
 	var lastErr error
+	requirePQ := cloudzt.RequirePQ()
 	for _, node := range m.nodes {
 		if isZAPEndpoint(node) {
 			if zapOpcode == 0 {
 				continue
 			}
-			if !isPQZAPEndpoint(node) && len(m.resolveKey(ctx)) == 0 {
-				lastErr = ErrMPCNotConfigured
-				continue
+			if !isPQZAPEndpoint(node) {
+				if requirePQ {
+					lastErr = fmt.Errorf("%w: mpc refuses plaintext zap:// when %s=true", cloudzt.ErrPQRequired, cloudzt.RequirePQEnv)
+					continue
+				}
+				if len(m.resolveKey(ctx)) == 0 {
+					lastErr = ErrMPCNotConfigured
+					continue
+				}
 			}
 			err := m.callZAP(ctx, node, zapOpcode, payload, out)
 			if err != nil {
@@ -563,6 +570,10 @@ func (m *mpcClient) doOp(ctx context.Context, zapOpcode uint16, method, path str
 				continue
 			}
 			return nil
+		}
+		if requirePQ && strings.HasPrefix(strings.ToLower(strings.TrimSpace(node)), "http://") {
+			lastErr = fmt.Errorf("%w: mpc refuses plaintext http:// when %s=true", cloudzt.ErrPQRequired, cloudzt.RequirePQEnv)
+			continue
 		}
 		if len(m.resolveKey(ctx)) == 0 {
 			lastErr = ErrMPCNotConfigured
