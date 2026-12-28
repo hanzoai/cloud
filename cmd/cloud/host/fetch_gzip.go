@@ -13,6 +13,7 @@ import (
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -38,10 +39,16 @@ var installGzipFetchOnce sync.Once
 func installGzipFetchTransport() {
 	installGzipFetchOnce.Do(func() {
 		base := http.DefaultTransport
+		var internal http.RoundTripper
 		if tr, ok := base.(*http.Transport); ok {
-			base = s3driver.WrapHTTPTransport(tr)
+			// Preserve an untouched standard *http.Transport for public internet
+			// hosts (e.g. api.github.com) so EnforcePQTLS-restricted curves do not
+			// reject classical TLS 1.3 peers, while routing internal .zt / S3-ZAP /
+			// cluster hosts through s3driver.WrapHTTPTransport.
+			base = tr.Clone()
+			internal = s3driver.WrapHTTPTransport(tr.Clone())
 		}
-		http.DefaultTransport = newGzipFetchTransport(base)
+		http.DefaultTransport = newGzipFetchTransportWithInternal(base, internal)
 	})
 }
 
@@ -60,6 +67,7 @@ func defaultHTTPTransport() *http.Transport {
 
 type gzipFetchTransport struct {
 	base            http.RoundTripper
+	internal        http.RoundTripper
 	fetchRT         http.RoundTripper
 	tempDir         string
 	maxAttempts     int
@@ -114,6 +122,10 @@ func (b *gzipFileBody) Close() error {
 }
 
 func newGzipFetchTransport(base http.RoundTripper) *gzipFetchTransport {
+	return newGzipFetchTransportWithInternal(base, nil)
+}
+
+func newGzipFetchTransportWithInternal(base, internal http.RoundTripper) *gzipFetchTransport {
 	if base == nil {
 		base = http.DefaultTransport
 	}
@@ -146,6 +158,7 @@ func newGzipFetchTransport(base http.RoundTripper) *gzipFetchTransport {
 	}
 	return &gzipFetchTransport{
 		base:            base,
+		internal:        internal,
 		fetchRT:         fetchRT,
 		maxAttempts:     defaultGzipFetchAttempts,
 		retryBaseDelay:  defaultGzipRetryBase,
@@ -153,8 +166,30 @@ func newGzipFetchTransport(base http.RoundTripper) *gzipFetchTransport {
 	}
 }
 
+func isInternalHTTPTarget(req *http.Request) bool {
+	if req == nil || req.URL == nil {
+		return false
+	}
+	if strings.EqualFold(req.URL.Scheme, "zt") {
+		return true
+	}
+	if _, ok := s3driver.InternalZAPEndpoint(req.URL.Host); ok {
+		return true
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(req.URL.Hostname()), "."))
+	if cloudzt.IsHost(host) {
+		return true
+	}
+	return strings.HasSuffix(host, ".svc") ||
+		strings.HasSuffix(host, ".svc.cluster.local") ||
+		strings.HasSuffix(host, ".internal")
+}
+
 func (t *gzipFetchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.Method != http.MethodGet || req.URL == nil || !strings.HasSuffix(req.URL.Path, ".gz") {
+		if t.internal != nil && isInternalHTTPTarget(req) {
+			return t.internal.RoundTrip(req)
+		}
 		return t.base.RoundTrip(req)
 	}
 

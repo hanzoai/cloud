@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"time"
 )
 
@@ -396,5 +399,65 @@ func TestGzipFetchTransport_ForcesHTTP11ALPNOverH2Server(t *testing.T) {
 	}
 	if gotProto != "HTTP/1.1" {
 		t.Fatalf("negotiated proto = %q, want HTTP/1.1", gotProto)
+	}
+}
+
+type rtFunc func(*http.Request) (*http.Response, error)
+
+func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestGzipFetchTransport_RoutesExternalVsInternalHosts(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		MinVersion:       tls.VersionTLS13,
+		MaxVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.X25519},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	plain := srv.Client().Transport.(*http.Transport).Clone()
+	pqWrapped := s3driver.WrapHTTPTransport(plain.Clone())
+
+	// Confirm the wrapped PQ transport itself rejects a classical-only TLS peer.
+	if resp, err := (&http.Client{Transport: pqWrapped}).Get(srv.URL + "/repos/hanzoai/runner/installation"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("expected PQ-only wrapped transport to fail TLS handshake against classical X25519 peer")
+	}
+
+	rt := newGzipFetchTransportWithInternal(plain, pqWrapped)
+	resp, err := (&http.Client{Transport: rt}).Get(srv.URL + "/repos/hanzoai/runner/installation")
+	if err != nil {
+		t.Fatalf("external GET through gzipFetchTransport failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	var sawPlain, sawInternal atomic.Int32
+	mockRT := newGzipFetchTransportWithInternal(
+		rtFunc(func(*http.Request) (*http.Response, error) {
+			sawPlain.Add(1)
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}),
+		rtFunc(func(*http.Request) (*http.Response, error) {
+			sawInternal.Add(1)
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}),
+	)
+	for _, rawURL := range []string{"https://pubsub.zt/v1", "http://s3.zt/b/k", "https://api.hanzo.svc.cluster.local/v1", "zt://s3/b"} {
+		r, _ := mockRT.RoundTrip(httptest.NewRequest(http.MethodGet, rawURL, nil))
+		_ = r.Body.Close()
+	}
+	if got := sawInternal.Load(); got != 4 || sawPlain.Load() != 0 {
+		t.Fatalf("internal=%d plain=%d, want 4 internal and 0 plain", got, sawPlain.Load())
+	}
+	r, _ := mockRT.RoundTrip(httptest.NewRequest(http.MethodGet, "https://api.github.com/repos/hanzoai/runner/installation", nil))
+	_ = r.Body.Close()
+	if sawPlain.Load() != 1 || sawInternal.Load() != 4 {
+		t.Fatalf("after external call internal=%d plain=%d, want 4 internal and 1 plain", sawInternal.Load(), sawPlain.Load())
 	}
 }
