@@ -373,7 +373,15 @@ func onBuilder(cmd []any, builder, ns string) []any {
 func asClient(job *unstructured.Unstructured, builder string) {
 	job.Object["metadata"].(map[string]any)["labels"].(map[string]any)[builderLabel] = builder
 	tpl := job.Object["spec"].(map[string]any)["template"].(map[string]any)
-	tpl["metadata"] = map[string]any{"labels": map[string]any{builderLabel: builder}}
+	labels := map[string]any{builderLabel: builder}
+	if meta, _ := tpl["metadata"].(map[string]any); meta != nil {
+		if existing, _ := meta["labels"].(map[string]any); existing != nil {
+			if org, ok := existing["hanzo.ai/org"]; ok {
+				labels["hanzo.ai/org"] = org
+			}
+		}
+	}
+	tpl["metadata"] = map[string]any{"labels": labels}
 	pod := podSpec(job.Object)
 	pod["securityContext"] = hardenedPodSecurityContext(buildkitUID, buildkitGID, true)
 	pod["volumes"] = append(slices.DeleteFunc(pod["volumes"].([]any), named("buildkitd")), map[string]any{

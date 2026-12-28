@@ -190,6 +190,9 @@ func customerShape(t *testing.T, what string, j *unstructured.Unstructured) {
 		if _, ok := l.(map[string]any)["hanzo.ai/publish"]; ok {
 			t.Errorf("%s: the pod is labelled for a path to the object store it holds no credential for", what)
 		}
+		if got, _ := l.(map[string]any)["hanzo.ai/org"].(string); got == "" {
+			t.Errorf("%s: the pod carries no hanzo.ai/org label for admission", what)
+		}
 	}
 }
 

@@ -1810,7 +1810,7 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 					// A customer pod carries none (podLabels): it holds no object-store
 					// credential, so its build has no use for the object store and its pod
 					// keeps no path to it.
-					"labels": podLabels(l),
+					"labels": podLabels(l, org),
 				},
 				"spec": map[string]any{
 					"restartPolicy": "Never",
@@ -1997,13 +1997,18 @@ func registryMount() map[string]any {
 }
 
 // podLabels are the build pod's own labels, which hanzo-build's Cilium policy
-// selects on (buildJobSpec). An estate pod may reach the object store for its
-// layer cache; a customer pod holds no credential for it and is given no path.
-func podLabels(l lane) map[string]any {
-	if l != estate {
-		return map[string]any{}
+// and ValidatingAdmissionPolicy select on (buildJobSpec). Every build pod
+// carries hanzo.ai/org so cluster admission enforces tenant isolation, while
+// only an estate pod carries hanzo.ai/publish=artifact for object-store cache.
+func podLabels(l lane, org string) map[string]any {
+	labels := map[string]any{}
+	if org != "" {
+		labels["hanzo.ai/org"] = org
 	}
-	return map[string]any{"hanzo.ai/publish": "artifact"}
+	if l == estate {
+		labels["hanzo.ai/publish"] = "artifact"
+	}
+	return labels
 }
 
 // customerJob is a customer build's Job: BUILD and PUSH in two containers that
