@@ -49,7 +49,7 @@ type Arbiter struct {
 // repository is how a sequence comes to be numbered by two histories, and the
 // remedy is not to make them agree — it is for there to be one.
 var Cloud = Arbiter{
-	Remote: "https://git.hanzo.ai/hanzo-inc/cloud",
+	Remote: "https://factory.hanzo.ai/hanzo-inc/cloud",
 	Branch: "main",
 	Image:  "ghcr.io/hanzo-inc/cloud",
 }

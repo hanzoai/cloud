@@ -242,7 +242,7 @@ func TestARefusalCarriesNoCredential(t *testing.T) {
 // hanzoai/cloud and a repository named hanzoai/cloud is exactly what a release lane
 // mistook for an identity.
 func TestCloudNamesOneArbiter(t *testing.T) {
-	if Cloud.Remote != "https://git.hanzo.ai/hanzo-inc/cloud" {
+	if Cloud.Remote != "https://factory.hanzo.ai/hanzo-inc/cloud" {
 		t.Errorf("the cloud sequence is numbered by one repository, got %q", Cloud.Remote)
 	}
 	if Cloud.Branch != "main" {
@@ -286,7 +286,7 @@ func TestAPIAddressesTheRepositoryItVerifies(t *testing.T) {
 // redirect refusal holds always. Asserting both only where a token is set would let
 // the second quietly become conditional on the first.
 func TestEnvKeepsTheCredentialOutOfArgvAndOffRedirects(t *testing.T) {
-	remote := "https://git.hanzo.ai/hanzo-inc/cloud"
+	remote := "https://factory.hanzo.ai/hanzo-inc/cloud"
 
 	// Whether a credential is set decides nothing about redirects. An arbiter that
 	// grants anonymous reads is read anonymously, and a former name still has to fail
