@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	envZAPTLSCert   = "HANZO_ZAP_TLS_CERT"
-	envZAPTLSKey    = "HANZO_ZAP_TLS_KEY"
-	envZAPTLSCA     = "HANZO_ZAP_TLS_CA"
-	envPQTLSDIR     = "HANZO_PQ_TLS_DIR"
-	envZAPRequirePQ = "HANZO_ZAP_REQUIRE_PQ"
+	envZAPTLSCert          = "HANZO_ZAP_TLS_CERT"
+	envZAPTLSKey           = "HANZO_ZAP_TLS_KEY"
+	envZAPTLSCA            = "HANZO_ZAP_TLS_CA"
+	envPQTLSDIR            = "HANZO_PQ_TLS_DIR"
+	envZAPRequirePQ        = "HANZO_ZAP_REQUIRE_PQ"
+	envPubSubTLSServerName = "CLOUD_PUBSUB_TLS_SERVER_NAME"
 )
 
 // pqCurves enforces 100% pure post-quantum TLS 1.3 key exchange (FIPS 203
@@ -59,8 +60,10 @@ func URLRequiresTLS(rawURL string) bool {
 // It loads CA and optional client mTLS certs from HANZO_ZAP_TLS_CA,
 // HANZO_ZAP_TLS_CERT, and HANZO_ZAP_TLS_KEY (falling back to
 // HANZO_PQ_TLS_DIR and canonical /etc/hanzo/pq-zap-tls/{ca.crt,tls.crt,tls.key}).
-// Partial cert/key configuration fails closed. Plaintext nats:// URLs return
-// (nil, nil) when HANZO_ZAP_REQUIRE_PQ is not true.
+// When CLOUD_PUBSUB_TLS_SERVER_NAME is non-empty, it sets tls.Config.ServerName
+// to override URL hostname verification while keeping full certificate
+// verification. Partial cert/key configuration fails closed. Plaintext nats://
+// URLs return (nil, nil) when HANZO_ZAP_REQUIRE_PQ is not true.
 func TLSConfig(rawURL string) (*tls.Config, error) {
 	requirePQ := env.Bool(envZAPRequirePQ, false)
 	if !URLRequiresTLS(rawURL) && !requirePQ {
@@ -77,6 +80,7 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 		MaxVersion:             tls.VersionTLS13,
 		SessionTicketsDisabled: true,
 		CurvePreferences:       append([]tls.CurveID(nil), pqCurves...),
+		ServerName:             env.Or(envPubSubTLSServerName, ""),
 	}
 
 	if caFile != "" {

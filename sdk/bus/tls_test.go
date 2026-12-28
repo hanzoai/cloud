@@ -90,6 +90,7 @@ func TestTLSConfigPlaintextReturnsNil(t *testing.T) {
 	t.Setenv(envZAPTLSKey, "")
 	t.Setenv(envZAPTLSCA, "")
 	t.Setenv(envPQTLSDIR, "")
+	t.Setenv(envPubSubTLSServerName, "")
 
 	cfg, err := TLSConfig("nats://127.0.0.1:4222")
 	if err != nil {
@@ -105,6 +106,7 @@ func TestTLSConfigPartialCertFailsClosed(t *testing.T) {
 	t.Setenv(envZAPTLSKey, "")
 	t.Setenv(envZAPTLSCA, "")
 	t.Setenv(envPQTLSDIR, "")
+	t.Setenv(envPubSubTLSServerName, "")
 
 	if _, err := TLSConfig("tls://pubsub.hanzo.svc:4222"); err == nil {
 		t.Fatal("expected partial TLS config to fail closed")
@@ -117,6 +119,7 @@ func TestTLSConfigPurePQMLKEMHandshakeAndRejectClassical(t *testing.T) {
 	t.Setenv(envZAPTLSKey, "")
 	t.Setenv(envZAPTLSCA, "")
 	t.Setenv(envPQTLSDIR, dir)
+	t.Setenv(envPubSubTLSServerName, "")
 
 	cliCfg, err := TLSConfig("tls://cloud:secret@pubsub.hanzo.svc:4222")
 	if err != nil {
@@ -236,6 +239,7 @@ func TestTLSConfig_DefaultPQTLSPathFallback(t *testing.T) {
 	t.Setenv(envZAPTLSKey, "")
 	t.Setenv(envZAPTLSCA, "")
 	t.Setenv(envPQTLSDIR, "")
+	t.Setenv(envPubSubTLSServerName, "")
 
 	cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
 	if err != nil {
@@ -305,4 +309,185 @@ func TestTLSConfig_DefaultPQTLSPathFallback(t *testing.T) {
 	if _, err := TLSConfig("tls://pubsub.hanzo.svc:4222"); err == nil {
 		t.Fatal("expected partial keypair in DefaultPQTLSPath to fail closed")
 	}
+}
+
+func generateMLDSA65BundleNoIP(t *testing.T, dnsNames []string) (dir, certPath, keyPath, caPath string) {
+	t.Helper()
+	dir = t.TempDir()
+
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("generate ML-DSA-65 CA key: %v", err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Test PQ ML-DSA-65 CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatalf("create CA cert: %v", err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatalf("parse CA cert: %v", err)
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+
+	leafKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("generate ML-DSA-65 leaf key: %v", err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "hanzo-pq-zap.internal"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		DNSNames:     dnsNames,
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, leafKey.Public(), caKey)
+	if err != nil {
+		t.Fatalf("create leaf cert: %v", err)
+	}
+	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER})
+	keyDER, err := x509.MarshalPKCS8PrivateKey(leafKey)
+	if err != nil {
+		t.Fatalf("marshal leaf key: %v", err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+
+	caPath = filepath.Join(dir, "ca.crt")
+	certPath = filepath.Join(dir, "tls.crt")
+	keyPath = filepath.Join(dir, "tls.key")
+	if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, leafPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir, certPath, keyPath, caPath
+}
+
+func TestTLSConfig_PubSubTLSServerName(t *testing.T) {
+	// Server certificate ONLY has SAN hanzo-pq-zap.internal (no 127.0.0.1, no pubsub.hanzo.svc).
+	dir, certPath, keyPath, caPath := generateMLDSA65BundleNoIP(t, []string{"hanzo-pq-zap.internal"})
+	t.Setenv(envZAPRequirePQ, "")
+	t.Setenv(envZAPTLSCert, "")
+	t.Setenv(envZAPTLSKey, "")
+	t.Setenv(envZAPTLSCA, "")
+	t.Setenv(envPQTLSDIR, dir)
+	t.Setenv(envPubSubTLSServerName, "")
+
+	srvCert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AppendCertsFromPEM(caPEM)
+
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates:     []tls.Certificate{srvCert},
+		ClientCAs:        caPool,
+		ClientAuth:       tls.RequireAndVerifyClientCert,
+		MinVersion:       tls.VersionTLS13,
+		MaxVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_ = conn.(*tls.Conn).Handshake()
+			}(c)
+		}
+	}()
+
+	t.Run("succeeds_when_server_name_matches_cert_san", func(t *testing.T) {
+		t.Setenv(envPubSubTLSServerName, "hanzo-pq-zap.internal")
+		cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
+		if err != nil {
+			t.Fatalf("TLSConfig: %v", err)
+		}
+		if cliCfg.ServerName != "hanzo-pq-zap.internal" {
+			t.Fatalf("ServerName = %q, want hanzo-pq-zap.internal", cliCfg.ServerName)
+		}
+		if cliCfg.InsecureSkipVerify {
+			t.Fatal("InsecureSkipVerify must remain false")
+		}
+		conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg)
+		if err != nil {
+			t.Fatalf("tls.Dial with CLOUD_PUBSUB_TLS_SERVER_NAME failed: %v", err)
+		}
+		st := conn.ConnectionState()
+		conn.Close()
+		if st.Version != tls.VersionTLS13 || !IsPQCurve(st.CurveID) {
+			t.Fatalf("expected TLS 1.3 + MLKEM1024, got version=%x curve=%v", st.Version, st.CurveID)
+		}
+	})
+
+	t.Run("fails_closed_when_unset", func(t *testing.T) {
+		t.Setenv(envPubSubTLSServerName, "")
+		cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
+		if err != nil {
+			t.Fatalf("TLSConfig: %v", err)
+		}
+		if cliCfg.ServerName != "" {
+			t.Fatalf("ServerName = %q, want empty", cliCfg.ServerName)
+		}
+		if cliCfg.InsecureSkipVerify {
+			t.Fatal("InsecureSkipVerify must remain false")
+		}
+		// Dialing 127.0.0.1 without ServerName override must fail closed.
+		if conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg); err == nil {
+			conn.Close()
+			t.Fatal("expected dial to 127.0.0.1 without matching SAN to fail closed")
+		}
+		// Simulating NATS URL-host fallback (pubsub.hanzo.svc) must also fail closed.
+		fallbackCfg := cliCfg.Clone()
+		fallbackCfg.ServerName = "pubsub.hanzo.svc"
+		if conn, err := tls.Dial("tcp", ln.Addr().String(), fallbackCfg); err == nil {
+			conn.Close()
+			t.Fatal("expected dial with pubsub.hanzo.svc ServerName to fail closed")
+		}
+	})
+
+	t.Run("fails_closed_when_mismatched", func(t *testing.T) {
+		t.Setenv(envPubSubTLSServerName, "pubsub.hanzo.svc")
+		cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
+		if err != nil {
+			t.Fatalf("TLSConfig: %v", err)
+		}
+		if cliCfg.ServerName != "pubsub.hanzo.svc" {
+			t.Fatalf("ServerName = %q, want pubsub.hanzo.svc", cliCfg.ServerName)
+		}
+		if cliCfg.InsecureSkipVerify {
+			t.Fatal("InsecureSkipVerify must remain false")
+		}
+		if conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg); err == nil {
+			conn.Close()
+			t.Fatal("expected dial with mismatched CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+		}
+	})
 }

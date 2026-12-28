@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -121,6 +122,7 @@ func TestConnectOverZTZeroCoreDNS(t *testing.T) {
 	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
 	t.Setenv("HANZO_PQ_TLS_DIR", certDir)
+	t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "")
 
 	cases := []struct {
 		name string
@@ -174,4 +176,79 @@ func TestConnectOverZTZeroCoreDNS(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConnect_PubSubTLSServerName(t *testing.T) {
+	// startPQMeshPubSub binds 127.0.0.1:<port> with an ML-DSA-65 leaf cert whose
+	// ONLY SAN is hanzo-pq-zap.internal (no 127.0.0.1, no pubsub.hanzo.svc).
+	addr, certDir := startPQMeshPubSub(t)
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", certDir)
+
+	rawURL := "tls://user:pass@" + addr
+
+	t.Run("succeeds_with_matching_server_name", func(t *testing.T) {
+		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", cloudzt.MeshInternalSNI)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		cl, err := Connect(ctx, &Config{
+			URL:             rawURL,
+			Name:            "tls-sni-match",
+			EnableJetStream: true,
+		})
+		if err != nil {
+			t.Fatalf("Connect with CLOUD_PUBSUB_TLS_SERVER_NAME=%q: %v", cloudzt.MeshInternalSNI, err)
+		}
+		defer func() { _ = cl.Close() }()
+
+		if err := cl.EnsureStream(ctx, &StreamConfig{
+			Name:     "TLS_SNI_TEST",
+			Subjects: []string{"tls.sni.>"},
+			Storage:  StorageMemory,
+		}); err != nil {
+			t.Fatalf("EnsureStream: %v", err)
+		}
+		if _, err := cl.PublishToStream(ctx, "tls.sni.ping", []byte("ok")); err != nil {
+			t.Fatalf("PublishToStream: %v", err)
+		}
+	})
+
+	t.Run("fails_closed_when_unset", func(t *testing.T) {
+		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		cl, err := Connect(ctx, &Config{
+			URL:  rawURL,
+			Name: "tls-sni-unset",
+		})
+		if err == nil {
+			_ = cl.Close()
+			t.Fatal("expected Connect without CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+		}
+		if !strings.Contains(err.Error(), "x509:") {
+			t.Fatalf("expected x509 certificate verification error, got: %v", err)
+		}
+	})
+
+	t.Run("fails_closed_when_mismatched", func(t *testing.T) {
+		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "pubsub.hanzo.svc")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		cl, err := Connect(ctx, &Config{
+			URL:  rawURL,
+			Name: "tls-sni-mismatch",
+		})
+		if err == nil {
+			_ = cl.Close()
+			t.Fatal("expected Connect with mismatched CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+		}
+		if !strings.Contains(err.Error(), "x509:") {
+			t.Fatalf("expected x509 certificate verification error, got: %v", err)
+		}
+	})
 }
