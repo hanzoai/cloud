@@ -15,7 +15,7 @@ import (
 
 // runnerCredentialDir is where the broker finds the credential of the runner's owner, the one
 // place in the pod it exists.
-const runnerCredentialDir = "/var/run/secrets/hanzo/iam"
+const runnerCredentialDir = "/run/secrets/hanzo/iam"
 
 // brokerAddr is where the runner of a pod finds its broker: the pod's own loopback.
 const brokerAddr = "http://127.0.0.1:8099"

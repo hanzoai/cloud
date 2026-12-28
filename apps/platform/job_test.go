@@ -441,7 +441,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 	var mounted bool
 	for _, m := range broker["volumeMounts"].([]any) {
 		m := m.(map[string]any)
-		mounted = m["name"] == "iam-credential" && m["mountPath"] == runnerCredentialDir && m["readOnly"] == true
+		mounted = m["name"] == "iam-credential" && m["mountPath"] == "/run/secrets/hanzo/iam" && m["readOnly"] == true
 	}
 	if !mounted {
 		t.Fatalf("the broker does not mount the credential read only: %v", broker["volumeMounts"])
