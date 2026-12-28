@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package cyber mounts Hanzo Cyber's native cloud control plane at /v1/cyber/*.
 //

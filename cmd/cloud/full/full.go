@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package full composes every in-process plugin the OSS catalog marks
 // Embedded: the Core set (package core) and the rest, each descriptor stated

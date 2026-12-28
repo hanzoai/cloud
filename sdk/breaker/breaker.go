@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package breaker provides the single canonical, zero-dependency circuit
 // breaker (closed -> open -> half-open -> closed) shared across peer dialing,

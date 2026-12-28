@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. Apache-2.0 OR MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 package main
 

@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package zap implements Hanzo's single shared binary ZAP engine exposed
 // through three explicit production transport adapters:

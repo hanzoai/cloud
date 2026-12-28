@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Command gen parses sdk/zap/schema/zap.zap and emits zero-JSON binary
 // TypeScript DataView codecs (sdk/zap/ts/codecs.ts) matching Go & Rust

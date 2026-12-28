@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 // Cross-language binary wire parity + HanzoZapClient unit test (`node --test`).
 
 import test from "node:test";

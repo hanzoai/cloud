@@ -646,7 +646,7 @@ require (
 	hanzo.ai/plugin v0.1.3-0.20261227042216-3955a93921c5 // indirect
 	hanzo.ai/pubsub-go v1.53.1 // indirect
 	hanzo.ai/sqlcipher v0.1.2 // indirect
-	hanzo.ai/wasm v0.1.1 // indirect
+	hanzo.ai/wasm v0.1.2 // indirect
 	k8s.io/apiextensions-apiserver v0.36.2 // indirect
 	k8s.io/apiserver v0.36.2 // indirect
 	k8s.io/cli-runtime v0.36.2 // indirect

@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package analytics implements the canonical /v1/analytics/* API, metric catalog,
 // automatic query planner, IAM tenant isolation, Hanzo KV acceleration layer, and

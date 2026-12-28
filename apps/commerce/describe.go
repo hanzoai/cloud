@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // describe.go is commerce's PROSE. Nearly every operation this subsystem serves is
 // registered by the embedded hanzoai/commerce module — its own route tables, its

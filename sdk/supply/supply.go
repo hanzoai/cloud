@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package supply names the one failure a provider's budget causes: the account we
 // (or an org) buy from refused the work because a spend cap, a free allocation or

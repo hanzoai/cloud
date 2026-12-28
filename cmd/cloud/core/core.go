@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // Package core composes the Core profile's in-process plugins: iam, base, o11y,
 // s3, project, task, event, settings and ai. kms, the Core profile's custody

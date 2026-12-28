@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // activeplan.go answers the subscription paywall's ONE question: does org X hold a
 // LIVE PAID plan? It is the commerce "active-subscription check" — the tier sibling of

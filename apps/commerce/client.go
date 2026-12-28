@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT License.
+// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
 
 // client.go is the in-process inter-subsystem commerce client — the REAL
 // implementation of client.CommerceClient, absorbed here from the retired
