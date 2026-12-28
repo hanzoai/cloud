@@ -309,6 +309,33 @@ func init() {
 		},
 		Example: json.RawMessage(`{"count":5,"note":"launch week","expires_days":14}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/admin/network/registry/reconcile", zip.Doc{
+		Description: "Idempotently reconciles declarative Zero Trust platform\nservices and identity dial roles against the ZT controller.\n\nSuperAdmin only: enforced both by the /v1/admin/network route group and\ninside the handler via principal.SuperFrom (fail-closed 403). Fail-closed 503\nwhen the ZT controller client is unconfigured. Accepts inline services and\nidentities, inline registry_yaml, or an empty body {} to read ZT_REGISTRY_FILE.",
+		Fields: map[string]string{
+			"RegistryIdentitySpec.auth_policy_id":        "AuthPolicyID is the optional auth policy identifier declared in registry manifests.",
+			"RegistryIdentitySpec.is_admin":              "IsAdmin records whether the manifest marks the identity as an admin.",
+			"RegistryIdentitySpec.name":                  "Name is the ZT identity name to look up on the controller.",
+			"RegistryIdentitySpec.roles":                 "Roles lists the ZT roleAttributes to union onto the identity.",
+			"RegistryReconcileOut.reconciled_identities": "ReconciledIdentities is the number of declared identities found and reconciled.",
+			"RegistryReconcileOut.reconciled_services":   "ReconciledServices is the number of declared services reconciled on the fabric.",
+			"RegistryReconcileOut.results":               "Results lists per-resource reconciliation outcomes in declaration order.",
+			"RegistryReconcileResult.detail":             "Detail provides optional context such as the intercept address or added role count.",
+			"RegistryReconcileResult.id":                 "ID is the controller resource identifier when present on the fabric.",
+			"RegistryReconcileResult.kind":               "Kind is \"service\" or \"identity\".",
+			"RegistryReconcileResult.name":               "Name is the reconciled service or identity name.",
+			"RegistryReconcileResult.status":             "Status is one of \"created\", \"updated\", \"unchanged\", or \"not_found\".",
+			"RegistryServiceSpec.bind_roles":             "BindRoles overrides the bind policy identityRoles; defaults to [\"#edge-router\"].",
+			"RegistryServiceSpec.forward_port":           "ForwardPort enables host.v1 port forwarding with allowedPortRanges.",
+			"RegistryServiceSpec.host":                   "Host is the backend address the hosting edge-router forwards TCP traffic to.",
+			"RegistryServiceSpec.intercept":              "Intercept is the ZT DNS address intercepted for clients; defaults to \"<name>.zt\".",
+			"RegistryServiceSpec.name":                   "Name is the service DNS label (lowercase letters, digits, inner hyphens).",
+			"RegistryServiceSpec.port":                   "Port is the single TCP port (1-65535) when port_range is not specified.",
+			"RegistryServiceSpec.port_range":             "PortRange is an optional inclusive TCP port range formatted as \"low-high\".",
+			"RegistrySpec.identities":                    "Identities lists existing ZT identities whose roleAttributes are unioned with declared roles.",
+			"RegistrySpec.registry_yaml":                 "RegistryYAML is an optional inline YAML manifest decoded before reconciling.",
+			"RegistrySpec.services":                      "Services lists the platform ZT services to upsert (host.v1, intercept.v1, service, bind and dial policies).",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/admin/network/settlements/ack", zip.Doc{
 		Description: "Records an on-chain transaction hash and verified\nfinality proof for a pending settlement record.\n\nSuperAdmin only: gated both by the /v1/admin/network route group and inside\nthe op via principal.SuperFrom. Fail-closed on empty or malformed tx_hash\n(requires 0x + 64 hex chars). Transitioning to \"settled\" requires verified\nfinality (`finalized_block > 0` and valid 0x + 64 hex `finality_proof`); bare\nunconfirmed tx hashes remain \"pending\". Idempotent on matching finality and\nreturns 409 Conflict if already acknowledged with conflicting tx/finality data.",
 		Fields: map[string]string{

@@ -89,8 +89,10 @@ func build(b cloud.Base) (state, error) {
 	st.now = time.Now
 	st.community = newCommunityHolder(b.DataDir, b.Log, func() time.Time { return st.now().UTC() })
 	st.hub = newCommunityZapHub()
+	stopRegistrySync := startRegistrySync(cl)
 	meshCloseMu.Lock()
 	meshCloseFn = func() error {
+		stopRegistrySync()
 		return errors.Join(st.mesh.CloseAll(), st.community.Close())
 	}
 	meshCloseMu.Unlock()
@@ -165,6 +167,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	a.Get("/invites", o.listInvites)
 	a.Delete("/invites/:id", o.revokeInvite)
 	a.Post("/settlements/ack", o.ackNetworkSettlement)
+	a.Post("/registry/reconcile", o.reconcileRegistry)
 }
 
 // ops binds the service to the typed networking ops. A TypedHandler takes no

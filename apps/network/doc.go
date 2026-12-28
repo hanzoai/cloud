@@ -58,9 +58,10 @@
 //
 //	POST   /v1/network/invite/verify       is an invite code live?  ANONYMOUS     -> {valid}
 //	POST   /v1/network/waitlist            join the waitlist (202)  ANONYMOUS     -> {status}
-//	POST   /v1/admin/network/invites       issue invite codes, shown once  SuperAdmin -> {invites}
-//	GET    /v1/admin/network/invites       list invites, never a code      SuperAdmin -> {data}
-//	DELETE /v1/admin/network/invites/:id   revoke an invite                SuperAdmin
+//	POST   /v1/admin/network/invites             issue invite codes, shown once  SuperAdmin -> {invites}
+//	GET    /v1/admin/network/invites             list invites, never a code      SuperAdmin -> {data}
+//	DELETE /v1/admin/network/invites/:id         revoke an invite                SuperAdmin
+//	POST   /v1/admin/network/registry/reconcile  reconcile platform ZT registry  SuperAdmin -> RegistryReconcileOut
 //
 // THE WRITE HALF (identity.go, publish.go) is how a BYO device joins the org's
 // overlay: ensure the IAM subject it logs in as is an identity, publish the
