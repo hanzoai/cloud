@@ -27,7 +27,7 @@ func TestQuasarLeaseCanonicalKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("QuasarDeviceLeaseKey: %v", err)
 	}
-	if devKey != "/hanzo/compute/leases/dev_0123456789abcdef0123456789abcdef" {
+	if devKey != "/hanzo/ha/compute/leases/dev_0123456789abcdef0123456789abcdef" {
 		t.Fatalf("devKey = %q", devKey)
 	}
 
@@ -35,7 +35,7 @@ func TestQuasarLeaseCanonicalKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("QuasarReservationLeaseKey: %v", err)
 	}
-	if resKey != "/hanzo/compute/reservations/res-abc123" {
+	if resKey != "/hanzo/ha/compute/reservations/res-abc123" {
 		t.Fatalf("resKey = %q", resKey)
 	}
 

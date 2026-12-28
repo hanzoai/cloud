@@ -7,8 +7,8 @@
 // monotonic fencing token authority for apps/compute.
 //
 // Canonical key scheme:
-//   - /hanzo/compute/leases/<device_id>
-//   - /hanzo/compute/reservations/<reservation_id>
+//   - /hanzo/ha/compute/leases/<device_id>
+//   - /hanzo/ha/compute/reservations/<reservation_id>
 //
 // In production, QuasarLeaseAuthority is backed by hanzo.ai/ha/hanzodlease.NewStore
 // over native Pure-PQ ZAP (zap+pq://). In local dev and unit tests (when no Quasar
@@ -39,10 +39,10 @@ import (
 const (
 	// QuasarDeviceLeasePrefix is the canonical Quasar key prefix for exclusive
 	// per-device compute leases.
-	QuasarDeviceLeasePrefix = "/hanzo/compute/leases/"
+	QuasarDeviceLeasePrefix = "/hanzo/ha/compute/leases/"
 	// QuasarReservationLeasePrefix is the canonical Quasar key prefix for
 	// reservation-scoped coordination records.
-	QuasarReservationLeasePrefix = "/hanzo/compute/reservations/"
+	QuasarReservationLeasePrefix = "/hanzo/ha/compute/reservations/"
 
 	maxQuasarCASRetries = 8
 )
@@ -102,7 +102,7 @@ func (e *LeaseConflictError) ToReservationConflict(now time.Time) *ReservationCo
 }
 
 // QuasarDeviceLeaseKey returns the canonical Quasar lease key
-// `/hanzo/compute/leases/<device_id>` for a compute device.
+// `/hanzo/ha/compute/leases/<device_id>` for a compute device.
 func QuasarDeviceLeaseKey(deviceID string) (string, error) {
 	id := strings.ToLower(strings.TrimSpace(deviceID))
 	if id == "" || strings.ContainsAny(id, "/\\ \t\r\n") || strings.Contains(id, "..") {
@@ -112,7 +112,7 @@ func QuasarDeviceLeaseKey(deviceID string) (string, error) {
 }
 
 // QuasarReservationLeaseKey returns the canonical Quasar lease key
-// `/hanzo/compute/reservations/<reservation_id>` for a reservation.
+// `/hanzo/ha/compute/reservations/<reservation_id>` for a reservation.
 func QuasarReservationLeaseKey(reservationID string) (string, error) {
 	id := strings.TrimSpace(reservationID)
 	if id == "" || strings.ContainsAny(id, "/\\ \t\r\n") || strings.Contains(id, "..") {
@@ -378,7 +378,7 @@ func isLeaseActive(rec lease.Record, meta quasarLeasePayload, now time.Time) boo
 }
 
 // AcquireDeviceLease atomically acquires a monotonically fenced lease on
-// `/hanzo/compute/leases/<device_id>`. Any active conflicting exclusive lease is
+// `/hanzo/ha/compute/leases/<device_id>`. Any active conflicting exclusive lease is
 // deterministically rejected with *LeaseConflictError; quorum loss fails closed
 // with ErrLeaseQuorumLost.
 func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req DeviceLeaseRequest) (FencedLease, error) {
@@ -522,7 +522,7 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 
 // AcquireReservation atomically acquires exclusive Quasar leases across all
 // requested devices in canonical sorted order and records the parent reservation
-// key `/hanzo/compute/reservations/<reservation_id>`. Any conflict or quorum
+// key `/hanzo/ha/compute/reservations/<reservation_id>`. Any conflict or quorum
 // failure rolls back previously acquired device leases in this call (zero partial
 // holds, zero oversell).
 func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req ReservationLeaseRequest) (ReservationGrant, error) {

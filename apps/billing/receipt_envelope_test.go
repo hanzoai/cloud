@@ -28,7 +28,7 @@ func makeSignedReceipt(t *testing.T, sk *mldsa.PrivateKey, kind ReceiptServiceKi
 		JobID:              jobID,
 		AttemptID:          "attempt-1",
 		LeaseID:            "res-100",
-		LeaseKey:           "/hanzo/compute/leases/dev_0123456789abcdef0123456789abcdef",
+		LeaseKey:           "/hanzo/ha/compute/leases/dev_0123456789abcdef0123456789abcdef",
 		FencingToken:       fence,
 		InputCommitment:    SHA3Commitment([]byte("input:" + jobID)),
 		OutputCommitment:   SHA3Commitment([]byte("output:" + jobID)),
