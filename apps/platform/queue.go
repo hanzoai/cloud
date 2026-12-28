@@ -129,7 +129,9 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 						s.Log.Warn("record runner usage", "pod", cur.GetName(), "err", err)
 					}
 				}
-				if capacityChanged(resource, old, cur) && s.State.pending.len() > 0 {
+				// An unread KV snapshot looks empty locally. Let ready retry
+				// the load on capacity changes before deciding there is no work.
+				if capacityChanged(resource, old, cur) {
 					coord.Wake(wake)
 				}
 			})

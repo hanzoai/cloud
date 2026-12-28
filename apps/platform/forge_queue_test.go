@@ -22,21 +22,28 @@ import (
 // can exercise persisted forgeQueue snapshots across leader handovers/restarts.
 type valuedMem struct {
 	coord.Backend
-	mu     sync.Mutex
-	vals   map[string][]byte
-	getErr error
-	setErr error
+	mu          sync.Mutex
+	vals        map[string][]byte
+	getErr      error
+	setErr      error
+	readFailed  chan struct{}
+	membersRead chan struct{}
 }
 
 func newValuedMem() *valuedMem {
-	b, _ := coord.NewMemory().Pod("seed").Backing()
-	return &valuedMem{Backend: b, vals: map[string][]byte{}}
+	return &valuedMem{Backend: coord.NewMemory().Backend(), vals: map[string][]byte{}}
+}
+
+func (m *valuedMem) Members(ctx context.Context, set string, ttl time.Duration) ([]coord.Record, error) {
+	coord.Wake(m.membersRead)
+	return m.Backend.Members(ctx, set, ttl)
 }
 
 func (m *valuedMem) Get(_ context.Context, key string) ([]byte, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.getErr != nil {
+		coord.Wake(m.readFailed)
 		return nil, false, m.getErr
 	}
 	v, ok := m.vals[key]
@@ -456,7 +463,9 @@ func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
 
 	ctx := context.Background()
 	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 505, Labels: []string{"linux-amd64"}}
-	s1.State.pending.enqueue(s1, ctx, ev)
+	if err := s1.State.pending.enqueue(s1, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
 
 	// Fresh replica s2 (empty in-memory queue) must recover ev from Coord KV and launch it.
 	if s2.State.pending.len() != 0 {
@@ -472,22 +481,53 @@ func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
 	}
 }
 
+func TestForgePendingQueueRejectsMissingSharedKV(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+	s.Coord = coord.NewMemory().Pod("cloud-0") // shared marks but no Values
+	t.Cleanup(func() { s.Coord.Close(ctx) })
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 510, Labels: []string{"linux-amd64"}}
+	if _, err := launchLocal(s, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	ev.ID++
+	_, err := launchLocal(s, ctx, ev)
+	if !errors.Is(err, coord.ErrNoValues) || errors.Is(err, cloud.ErrRunnerCapacity) || s.State.pending.len() != 0 {
+		t.Fatalf("shared deployment without durable storage acknowledged a job: %v", err)
+	}
+}
+
 func TestForgePendingQueueDuplicatePreservesAgeAndWake(t *testing.T) {
 	s := oneSlotCluster(t)
 	ctx := context.Background()
+	kv := newValuedMem()
+	kv.membersRead = make(chan struct{}, 1)
+	s.Coord = queueReplicas(t, kv, 1)("cloud-0")
+	if err := s.Coord.Lead(queueLease).Do(ctx, func(context.Context) {}); err != nil {
+		t.Fatal(err)
+	}
 	s.State.queueWake = make(chan struct{}, 1)
 	q := &s.State.pending
 	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 601, Labels: []string{"linux-amd64"}}
 	first := time.Now().Add(-time.Minute)
-	q.enqueueAt(s, ctx, ev, first)
+	if err := q.enqueueAt(s, ctx, ev, first); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-kv.membersRead:
+	default:
+		t.Fatal("new job did not check shared completions")
+	}
 	select {
 	case <-s.State.queueWake:
 	default:
 		t.Fatal("new job did not wake the queue")
 	}
-	q.enqueue(s, ctx, ev)
-	if len(s.State.queueWake) != 0 {
-		t.Fatal("duplicate woke the queue")
+	if err := q.enqueue(s, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	if len(kv.membersRead) != 0 || len(s.State.queueWake) != 0 {
+		t.Fatal("duplicate read shared completions or woke the queue")
 	}
 	if entry, ok := q.next(s, ctx, nil, nil); !ok || !entry.job.QueuedAt.Equal(first) {
 		t.Fatalf("duplicate changed queue age: %+v", entry)

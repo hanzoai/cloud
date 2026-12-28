@@ -10,6 +10,7 @@ import (
 
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -72,7 +73,8 @@ func TestCapacityEvents(t *testing.T) {
 // A queued job resumes on the actual release, even without a second webhook.
 func TestQueueResumesOnDeletion(t *testing.T) {
 	s := oneSlotCluster(t)
-	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
+	kv := newValuedMem()
+	s.Coord = queueReplicas(t, kv, 1)("cloud-0")
 	s.State.queueWake = make(chan struct{}, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
@@ -85,6 +87,10 @@ func TestQueueResumesOnDeletion(t *testing.T) {
 	if err := s.State.pending.enqueue(s, ctx, ev); err != nil {
 		t.Fatal(err)
 	}
+	// Simulate a restart while the accepted job is durable but unreadable.
+	s.State.pending = forgeQueue{}
+	kv.readFailed = make(chan struct{}, 1)
+	kv.getErr = coord.ErrUnavailable
 	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
 	attached := make(chan struct{})
 	var once sync.Once
@@ -112,6 +118,14 @@ func TestQueueResumesOnDeletion(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no job watch")
 	}
+	select {
+	case <-kv.readFailed:
+	case <-ctx.Done():
+		t.Fatal("startup never tried to recover the accepted job")
+	}
+	kv.mu.Lock()
+	kv.getErr = nil
+	kv.mu.Unlock()
 	if err := deleteJob(ctx, s.State.k8s, "hanzo", first, ""); err != nil {
 		t.Fatal(err)
 	}

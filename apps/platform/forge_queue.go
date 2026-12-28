@@ -232,16 +232,17 @@ func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev 
 	if err := q.loadLocked(s, ctx); err != nil {
 		return err
 	}
+	// A failed retry of an indexed job must not fetch the entire shared set
+	// of completions again. Drain checks that set once for all pools.
+	key := pendingForgeKey(ev)
+	if job, ok := q.items[key]; ok && now.Sub(job.QueuedAt) < pendingForgeTTL {
+		return nil
+	}
 	if _, done := doneForgeJobs(s, ctx)[forgeDoneKey(ev.Repo, ev.ID)]; done {
 		return errors.New("Factory job already claimed or completed")
 	}
 	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
 		q.indexLocked(q.heads[0], false)
-	}
-	key := pendingForgeKey(ev)
-	// A retry retains its original position and deadline, even at the cap.
-	if _, ok := q.items[key]; ok {
-		return nil
 	}
 	if len(q.items) >= pendingForgeMax {
 		return errors.New("Factory runner queue full")
