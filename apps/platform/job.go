@@ -62,11 +62,8 @@ const (
 	// dead, and the pod goes with it. cloud's gate, the longest job, runs 1h40m
 	// on a node of its own.
 	runnerDeadline = int64(3 * 60 * 60)
-	// How a forge runner polls the forge. The forge's own limit on a request is Cloudflare's
-	// 100 s; 30 s covers a forge answering slowly under load, which the runner's default 5 s did not.
-	runnerFetchTimeout     = "30s"
-	runnerFetchInterval    = "6s"
-	runnerFetchIntervalMax = "15s"
+	// Allow a single job claim to finish under load before the VM exits.
+	runnerFetchTimeout = "30s"
 	// runnerTTL keeps a finished Job for its log, then lets it go.
 	runnerTTL = int64(600)
 	// cleanupTimeout bounds the delete of a Job a launch made and could not
@@ -463,12 +460,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			map[string]any{"name": "GIT_RUNNER_LABELS", "value": strings.Join(labels, ",")},
 			map[string]any{"name": "GIT_RUNNER_OWNER", "value": owner},
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
-			// A forge that answers a poll after the runner stopped waiting has already assigned
-			// the task the runner then never hears of. These stop the runner giving up early
-			// and polling a loaded forge every 2 s (git-runner config.go).
 			map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
-			map[string]any{"name": "RUNNER_FETCH_INTERVAL", "value": runnerFetchInterval},
-			map[string]any{"name": "RUNNER_FETCH_INTERVAL_MAX", "value": runnerFetchIntervalMax},
 		}
 	case "github":
 		env = []any{

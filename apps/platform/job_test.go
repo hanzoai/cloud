@@ -362,8 +362,13 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if strings.Contains(string(raw), "hanzo-runner-credential") {
 		t.Fatal("the Job object carries the credential in the clear")
 	}
-	if env["RUNNER_FETCH_TIMEOUT"] != runnerFetchTimeout || env["RUNNER_FETCH_INTERVAL"] != runnerFetchInterval || env["RUNNER_FETCH_INTERVAL_MAX"] != runnerFetchIntervalMax {
-		t.Fatalf("a forge runner polls with %q/%q/%q, want %s/%s/%s", env["RUNNER_FETCH_TIMEOUT"], env["RUNNER_FETCH_INTERVAL"], env["RUNNER_FETCH_INTERVAL_MAX"], runnerFetchTimeout, runnerFetchInterval, runnerFetchIntervalMax)
+	if env["RUNNER_FETCH_TIMEOUT"] != runnerFetchTimeout {
+		t.Fatalf("claim timeout = %q, want %s", env["RUNNER_FETCH_TIMEOUT"], runnerFetchTimeout)
+	}
+	for name := range env {
+		if strings.HasPrefix(name, "RUNNER_FETCH_INTERVAL") {
+			t.Fatalf("one-job runner received a polling interval %s", name)
+		}
 	}
 	if env["RUNNER_JITCONFIG"] != "" {
 		t.Fatalf("a forge runner carries no JIT configuration")
