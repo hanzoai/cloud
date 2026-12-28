@@ -10,8 +10,8 @@ package platform
 // recorded as having peaked at its containers' limit, which a reading every
 // usageInterval would not show, so its next runner's limit grows past it — also
 // when it was killed before its first reading. One replica samples at a time,
-// and records only the runs it saw from their start. A cluster that serves no
-// metrics API records nothing, and every runner asks the baseline.
+// and records only complete runs or confirmed memory kills. During a metrics
+// outage the kubelet's OOMKilled status still supplies a memory lower bound.
 //
 // A microVM's guest has the pod's memory limit and the runtime's overhead, and
 // its own kernel may kill the job's process for memory before the pod's cgroup
@@ -93,14 +93,19 @@ func sample(s *cloud.Service[state], ctx context.Context, seen map[string]*trace
 		s.Log.Warn("runner usage: list runner pods", "err", err)
 		return
 	}
-	metrics, err := k.dyn.Resource(k8s.PodMetrics).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/runner"})
-	if err != nil {
+	metrics, metricsErr := k.dyn.Resource(k8s.PodMetrics).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/runner"})
+	if metricsErr != nil {
 		if metricsAbsentLog.CompareAndSwap(false, true) {
-			s.Log.Info("runner usage: metrics.k8s.io unreadable; runners are sized by the baseline until it answers", "err", err)
+			s.Log.Info("runner metrics unavailable, recording only confirmed memory kills", "err", metricsErr)
 		}
-		return
+		// Even a pod that disappeared since the last sample can have missed a peak.
+		for _, o := range seen {
+			o.partial = true
+		}
+		metrics = &unstructured.UnstructuredList{}
+	} else {
+		metricsAbsentLog.Store(false)
 	}
-	metricsAbsentLog.Store(false)
 	usage := map[string]amount{}
 	for i := range metrics.Items {
 		var u amount
@@ -120,10 +125,12 @@ func sample(s *cloud.Service[state], ctx context.Context, seen map[string]*trace
 		started, _, _ := unstructured.NestedString(p.Object, "status", "startTime")
 		at, err := time.Parse(time.RFC3339, started)
 		spec, _, _ := unstructured.NestedMap(p.Object, "spec")
+		fixed, _, _ := unstructured.NestedMap(spec, "overhead")
 		live = append(live, sampled{
 			name: p.GetName(), org: a[orgAnnotation], workload: a[workloadAnnotation], arch: a[archAnnotation],
 			running: phase != "Succeeded" && phase != "Failed", oom: killedAt(p.Object),
-			partial: err == nil && at.Before(since), lim: podLimit(spec), req: podRequest(spec),
+			partial: metricsErr != nil || err == nil && at.Before(since),
+			lim:     podLimit(spec), req: podRequest(spec).sub(read(fixed, 0)),
 		})
 	}
 	now := time.Now()
@@ -167,13 +174,13 @@ func killedAt(pod map[string]any) int64 {
 }
 
 // trace is what one runner pod's samples have shown so far: CPU summed over
-// samples and at its peak, and memory at its peak. A partial trace began after
-// its pod did; a done one was recorded, and is kept until its pod is gone.
+// samples and at its peak, and memory at its peak. A partial trace missed the
+// start or a metrics pass. A done trace stays until its pod is gone.
 type trace struct {
 	org, workload, arch string
 	cpu, cpuPeak, mem   int64
-	samples             int64
-	partial, done       bool
+	samples, reqCPU     int64
+	partial, done, oom  bool
 }
 
 // record is one finished runner's usage, as the table keeps it: mean and peak
@@ -193,13 +200,17 @@ func fold(seen map[string]*trace, pods []sampled, usage map[string]amount) []rec
 	listed := map[string]bool{}
 	var out []record
 	end := func(name string, o *trace) {
-		if o.done || o.partial {
+		if o.done || (o.partial && !o.oom) {
 			return
 		}
 		o.done = true
 		r := record{org: o.org, workload: o.workload, arch: o.arch, pod: name, cpu: o.cpu, cpuPeak: o.cpuPeak, mem: o.mem, samples: o.samples}
 		if o.samples > 0 {
 			r.cpu = o.cpu / o.samples
+		}
+		if o.partial || o.samples == 0 {
+			// A memory kill establishes a peak even when CPU use is incomplete.
+			r.cpu, r.cpuPeak = max(r.cpu, o.reqCPU), max(r.cpuPeak, o.reqCPU)
 		}
 		out = append(out, r)
 	}
@@ -212,20 +223,16 @@ func fold(seen map[string]*trace, pods []sampled, usage map[string]amount) []rec
 		u, read := usage[p.name]
 		read = read && p.running
 		if o == nil {
-			switch {
-			case read:
-				o = &trace{org: p.org, workload: p.workload, arch: p.arch, partial: p.partial}
-			case p.oom > 0:
-				// Killed before its first reading: what it asked is all that is
-				// known of its CPU.
-				o = &trace{org: p.org, workload: p.workload, arch: p.arch, cpu: p.req.cpu, cpuPeak: p.req.cpu}
-			default:
+			// Remember runners first seen during an outage even if their first
+			// reading arrives after recovery.
+			if !read && p.oom == 0 && !(p.partial && p.running) {
 				continue
 			}
+			o = &trace{org: p.org, workload: p.workload, arch: p.arch, partial: p.partial}
 			seen[p.name] = o
 		}
 		if p.oom > 0 {
-			o.mem, o.partial = max(o.mem, p.oom), false
+			o.mem, o.oom, o.reqCPU = max(o.mem, p.oom), true, p.req.cpu
 		}
 		if !p.running {
 			end(p.name, o)

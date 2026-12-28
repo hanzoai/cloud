@@ -918,6 +918,64 @@ func TestKilledAt(t *testing.T) {
 	}
 }
 
+func TestRunnerUsageWithoutMetrics(t *testing.T) {
+	ctx := context.Background()
+	pod := func(name, phase, reason string) *unstructured.Unstructured {
+		p := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Pod",
+			"spec": map[string]any{
+				"containers": []any{map[string]any{"resources": map[string]any{
+					"requests": map[string]any{"cpu": "1500m"},
+					"limits":   map[string]any{"memory": "16Gi"},
+				}}},
+				"overhead": map[string]any{"cpu": "100m", "memory": "256Mi"},
+			},
+			"status": map[string]any{
+				"phase": phase,
+				"containerStatuses": []any{map[string]any{"state": map[string]any{
+					"terminated": map[string]any{"reason": reason},
+				}}},
+			},
+		}}
+		p.SetName(name)
+		p.SetNamespace("hanzo")
+		p.SetLabels(map[string]string{"hanzo.ai/runner": "factory"})
+		p.SetAnnotations(map[string]string{orgAnnotation: "hanzo", workloadAnnotation: "w", archAnnotation: "amd64"})
+		return p
+	}
+	s := clusterService(t, nil, pod("oom", "Failed", "OOMKilled"), pod("new", "Running", ""), pod("old", "Running", ""))
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+	dyn.PrependReactor("list", k8s.PodMetrics.Resource, func(a clienttesting.Action) (bool, runtime.Object, error) {
+		if a.GetResource() == k8s.PodMetrics {
+			return true, nil, errors.New("metrics unavailable")
+		}
+		return false, nil, nil
+	})
+	was := metricsAbsentLog.Load()
+	t.Cleanup(func() { metricsAbsentLog.Store(was) })
+	seen := map[string]*trace{
+		"old":  {org: "hanzo", workload: "w", arch: "amd64", samples: 1, mem: gi},
+		"gone": {org: "hanzo", workload: "w", arch: "amd64", samples: 1, mem: gi},
+	}
+	sample(s, ctx, seen, time.Time{})
+	sample(s, ctx, seen, time.Time{})
+	got, err := s.State.store.runs(ctx, "hanzo", "w", "amd64", 20, time.Time{})
+	if err != nil || len(got) != 1 || got[0] != (run{cpu: 1500, peak: 1500, mem: 16 * gi}) {
+		t.Fatalf("history during outage: %+v, %v, want just the killed runner without VM overhead", got, err)
+	}
+	// A low reading after recovery says nothing about a missed peak.
+	var live []sampled
+	usage := map[string]amount{}
+	for _, name := range []string{"new", "old", "healthy"} {
+		live = append(live, sampled{name: name, org: "hanzo", workload: "w", arch: "amd64", running: true})
+		usage[name] = amount{cpu: 200, mem: gi}
+	}
+	fold(seen, live, usage)
+	if recs := fold(seen, nil, nil); len(recs) != 1 || recs[0].pod != "healthy" {
+		t.Fatalf("after recovery: %+v, want only the complete run", recs)
+	}
+}
+
 // The table keeps one row per pod, answers a workload's newest runs on one
 // architecture first, none that ended before the time asked, and keeps only the
 // newest usageKept of them.
