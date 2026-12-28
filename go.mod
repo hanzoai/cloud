@@ -78,7 +78,7 @@ require (
 	hanzo.ai/backoff v0.1.0
 	hanzo.ai/base v1.5.115-0.20261227080230-59c95c5d8c58
 	hanzo.ai/cek v0.2.13-0.20261220063739-d68ae1ff9ba9
-	hanzo.ai/ci v1.0.135-0.20261224004500-f12035abe97a
+	hanzo.ai/ci v1.0.135-0.20261228230046-443c157b0d5f
 	hanzo.ai/commerce v1.50.302-0.20261228192547-2ab59d5ac7dc
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3

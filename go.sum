@@ -2708,6 +2708,8 @@ hanzo.ai/cek v0.2.13-0.20261220063739-d68ae1ff9ba9 h1:eogWYoLCYRh/Sfx9L/j+Q6/tuY
 hanzo.ai/cek v0.2.13-0.20261220063739-d68ae1ff9ba9/go.mod h1:yyEHz8nwRZHn+/kGXn9rXtg23SjovYBXODnJ3eJ3mhM=
 hanzo.ai/ci v1.0.135-0.20261224004500-f12035abe97a h1:kJlyMOFfqYLT/6jekF8Hk/TaY43T3FX9Cr08VMrM3gU=
 hanzo.ai/ci v1.0.135-0.20261224004500-f12035abe97a/go.mod h1:5dmBmdf8BKH5x0zHInQpp1X6s5RyS4e3pOTEHT89uOA=
+hanzo.ai/ci v1.0.135-0.20261228230046-443c157b0d5f h1:nLLwePABu/Jzo188idIriRZeSyTPu2QuckiqnFJDb5o=
+hanzo.ai/ci v1.0.135-0.20261228230046-443c157b0d5f/go.mod h1:5dmBmdf8BKH5x0zHInQpp1X6s5RyS4e3pOTEHT89uOA=
 hanzo.ai/commerce v1.50.302-0.20261228192547-2ab59d5ac7dc h1:vB+vd3hXZRr5pSWeC5XZkdx655FXcjLAlsMt62KBU9s=
 hanzo.ai/commerce v1.50.302-0.20261228192547-2ab59d5ac7dc/go.mod h1:gL+FH4PTEp/u6RfQX5PZ2LIb8bZeMERae5GlyF+BIac=
 hanzo.ai/csqlite v0.1.4 h1:ER196WW41jGKnvZHQa70B5dZnIknPGbThzuHHCVjpFA=
