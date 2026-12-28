@@ -58,7 +58,6 @@ var plugins = []cloud.Plugin{
 		Price:      cloud.Free,
 		Use:        dns.Use,
 		Shutdown:   cloud.CtxShutdown(dns.Shutdown),
-		Shutdown:   cloud.CtxShutdown(dns.Shutdown),
 		OwnsHealth: true,
 	},
 	// Skills serves the read-only embedded agent-skills discovery catalog
