@@ -39,18 +39,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// cluster unless CLOUD_PUBSUB_EMBED=true / CLOUD_PUBSUB_CONFIG explicitly runs
 	// the clustered broker natively inside each cloud pod.
 	if !shouldEmbed() {
-		if err := startWireAdapters(deps, log); err != nil {
-			stopAMQP()
-			stopKafka()
-			return err
-		}
 		if err := mq.Use(app, deps); err != nil {
-			stopAMQP()
-			stopKafka()
 			return err
 		}
 		routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
 		log.Info("pubsub rides the shared cluster; no embedded server", "url", bus.Display(), "door", "/v1/pubsub")
+		startAdapters(deps, log)
 		return nil
 	}
 
@@ -115,17 +109,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// import that put a NATS server in 27 binaries.
 	pubsub.Serving(s.NATS())
 
-	if err := startWireAdapters(deps, log); err != nil {
-		stopAMQP()
-		stopKafka()
-		pubsub.Serving(nil)
-		srv = nil
-		s.Shutdown()
-		return err
-	}
 	if err := mq.Use(app, deps); err != nil {
-		stopAMQP()
-		stopKafka()
 		pubsub.Serving(nil)
 		srv = nil
 		s.Shutdown()
@@ -138,6 +122,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	log.Info("pubsub embedded server serving", "client_url", s.ClientURL(), "store_dir", dataDir, "port", port, "door", "/v1/pubsub",
 		"store_limit", held, "store_declared", store)
+	// Last: the adapters are clients of the bus that is now serving.
+	startAdapters(deps, log)
 	return nil
 }
 
@@ -155,37 +141,22 @@ func claimable(host string, port int) error {
 	return ln.Close()
 }
 
-// startWireAdapters starts the folded Kafka (:9092) and AMQP (:5672) wire
-// adapters when explicitly enabled or when their port env is set.
-func startWireAdapters(deps cloud.Deps, log luxlog.Logger) error {
-	if wireEnabled("CLOUD_KAFKA_ENABLED", "CLOUD_KAFKA_PORT") {
-		if err := startKafka(log); err != nil {
-			return err
-		}
-	}
-	if wireEnabled("CLOUD_AMQP_ENABLED", "CLOUD_AMQP_PORT") {
-		if err := startAMQP(deps, log); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Shutdown stops the wire adapters, folded MQ admin surface, cached client
 // connection, and embedded server on graceful cloud shutdown. Idempotent.
 func Shutdown(ctx context.Context) error {
+	// First the adapters: they are clients of everything below.
+	err := stopAdapters(ctx)
 	_ = mq.Shutdown(ctx)
-	stopAMQP()
-	stopKafka()
 	bus.Disconnect()
 	if srv != nil {
 		// Withdraw the in-process route BEFORE stopping the server, or a dial
 		// racing this shutdown reaches a server that is going away.
 		pubsub.Serving(nil)
+		srv.leave(ctx, luxlog.Default().New("subsystem", "pubsub"))
 		srv.Shutdown()
 		srv = nil
 	}
-	return nil
+	return err
 }
 
 // ----- riding the plane -----------------------------------------------------

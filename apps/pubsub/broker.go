@@ -41,6 +41,8 @@ type embeddedBroker struct {
 	embedSrv *psembed.Server
 	natsSrv  *server.Server
 	stopHA   func()
+	// login is how a clustered broker gives up its seat (seat.go).
+	login *server.User
 }
 
 func (b *embeddedBroker) NATS() *server.Server {
@@ -271,6 +273,14 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		}
 	}
 
+	var login *server.User
+	if clustered {
+		var err error
+		if login, err = seatLogin(opts); err != nil {
+			log.Warn("pubsub will keep its seat in the meta group when it stops", "err", err)
+		}
+	}
+
 	ns, err := server.NewServer(opts)
 	if err != nil {
 		return nil, fmt.Errorf("new pubsub server (fail-closed): %w", err)
@@ -302,7 +312,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		"quasar_ha", haEnabled,
 		"store_dir", opts.StoreDir)
 
-	return &embeddedBroker{natsSrv: ns, stopHA: stopHA}, nil
+	return &embeddedBroker{natsSrv: ns, stopHA: stopHA, login: login}, nil
 }
 
 func resolveBrokerTLSFiles() quasarha.TLSFiles {
