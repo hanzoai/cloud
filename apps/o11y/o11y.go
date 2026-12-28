@@ -3,6 +3,8 @@ package o11y
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -13,6 +15,8 @@ import (
 	"sync/atomic"
 
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 
 	luxlog "lux.network/log"
 
@@ -146,11 +150,29 @@ func upstream() string {
 // their exact public path (/v1/o11y/<version>/<path>) — no /api/, no rewrite.
 // One and one way: the route IS the path, on both sides of this proxy.
 func newHandler(rawURL string) (http.Handler, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil, errors.New("o11y upstream URL is required")
+	}
 	target, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, err
 	}
+	scheme := strings.ToLower(target.Scheme)
+	switch scheme {
+	case "http", "https", "zt":
+	default:
+		return nil, fmt.Errorf("o11y upstream %q: unsupported scheme %q", rawURL, target.Scheme)
+	}
+	if strings.TrimSpace(target.Host) == "" {
+		return nil, fmt.Errorf("o11y upstream %q: host is required", rawURL)
+	}
+	// Fail closed when Pure-PQ is required and upstream asks for plaintext non-ZT HTTP.
+	if cloudzt.RequirePQ() && scheme == "http" && !cloudzt.IsHost(target.Hostname()) {
+		return nil, fmt.Errorf("o11y upstream %q rejected: %w", rawURL, cloudzt.ErrPQRequired)
+	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = cloudzt.HTTPTransport(nil)
 	base := proxy.Director
 	proxy.Director = func(r *http.Request) {
 		base(r)              // sets scheme/host to target; path unchanged
@@ -493,9 +515,20 @@ func mountRuntime(deps cloud.Deps) error {
 			h, err := buildEmbeddedHandlerCtx(ctx, deps)
 			if err != nil {
 				log.Error("embedded o11y init failed; falling back to reverse proxy — telemetry and issue filing depend on that upstream still existing", "err", err)
-				if fb, ferr := newHandler(upstream()); ferr == nil {
-					live.Store(&fb)
+				markNativeMetricsStoreUnavailable(err)
+				fb, ferr := newHandler(upstream())
+				if ferr != nil {
+					log.Error("o11y fallback proxy rejected; failing closed", "upstream", upstream(), "err", ferr)
+					readiness.Degraded("o11y", ferr)
+					var unavailable http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						w.Header().Set("Content-Type", "application/problem+json")
+						w.WriteHeader(http.StatusServiceUnavailable)
+						_, _ = w.Write([]byte(`{"detail":"the o11y runtime is unavailable","status":503,"title":"Service Unavailable","type":"about:blank"}`))
+					})
+					live.Store(&unavailable)
+					return
 				}
+				live.Store(&fb)
 				return
 			}
 			if h == nil || ctx.Err() != nil {
@@ -503,7 +536,9 @@ func mountRuntime(deps cloud.Deps) error {
 			}
 			live.Store(&h)
 			if embeddedRuntime != nil {
-				startNativeMetricsIngest(embeddedRuntime.TelemetryStore, log)
+				if err := startNativeMetricsIngest(embeddedRuntime.TelemetryStore, log); err != nil {
+					log.Error("native metrics ingest failed to attach telemetry store", "err", err)
+				}
 				startNativeMetricsPush(embeddedRuntime.TelemetryStore, log)
 				installErrorSink(log)
 			}
@@ -648,6 +683,16 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// event.span / event.log (planesink.go).
 	if err := mountPlaneIngest(deps); err != nil {
 		return err
+	}
+	// Native datastore metrics ingest (:4319) binds synchronously at boot rather than
+	// deferring behind async embedded store migrations, surfaces faults on /readyz via
+	// the o11y-metrics vital probe, and fails closed when O11Y_METRICS_ZAP_REQUIRED or PQ requires it.
+	metricsLog := luxlog.Default().New("subsystem", "o11y-metrics")
+	if err := startNativeMetricsIngest(currentEmbeddedTelemetryStore(), metricsLog); err != nil {
+		if nativeMetricsIngestRequired(env.Or("O11Y_METRICS_ZAP_LISTEN", "")) {
+			return err
+		}
+		metricsLog.Error("native metrics ingest failed at boot; readiness marked unfit until recovered", "err", err)
 	}
 	if err := mountProbes(deps, a.Metrics()); err != nil { // fleet health probes -> hanzo_service_up
 		return err

@@ -28,7 +28,7 @@ import (
 const (
 	reconcileRegistryAction = "network.registry.reconcile"
 	platformZTRole          = "platform-zt"
-	defaultBindRole         = "#all"
+	defaultBindRole         = "#platform-host"
 	startupSyncTimeout      = 2 * time.Minute
 )
 
@@ -72,7 +72,7 @@ type RegistryServiceSpec struct {
 	ForwardPort bool `json:"forward_port,omitempty" yaml:"forward_port,omitempty"`
 	// Intercept is the ZT DNS address intercepted for clients; defaults to "<name>.zt".
 	Intercept string `json:"intercept,omitempty" yaml:"intercept,omitempty"`
-	// BindRoles overrides the bind policy identityRoles; defaults to ["#edge-router"].
+	// BindRoles overrides the bind policy identityRoles; defaults to ["#platform-host"].
 	BindRoles []string `json:"bind_roles,omitempty" yaml:"bind_roles,omitempty"`
 }
 

@@ -6,11 +6,21 @@
 package o11y
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	datastore "github.com/hanzo-ds/go"
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 
 	"hanzo.ai/o11y/pkg/datastoremetrics"
 	"hanzo.ai/o11y/pkg/telemetrystore"
@@ -18,27 +28,115 @@ import (
 	luxlog "lux.network/log"
 )
 
+const nativeMetricsProbeName = "o11y-metrics"
+
 // metricsIngest is the native metrics receiver, and metricsBuffer coalesces the
 // batches it delivers. Both are held for the process life because a shutdown has
 // to reach them: the listener stops, and what the buffer still holds is written
 // rather than dropped.
 var (
-	metricsIngest *zapmetricreceiver.Receiver
-	metricsBuffer *metricBuffer
+	metricsMu      sync.Mutex
+	metricsIngest  *zapmetricreceiver.Receiver
+	metricsBuffer  *metricBuffer
+	metricsWriter  atomic.Pointer[datastoremetrics.Writer]
+	metricsErr     error
+	metricsWatched bool
 )
+
+func currentEmbeddedTelemetryStore() telemetrystore.TelemetryStore {
+	if embeddedRuntime == nil {
+		return nil
+	}
+	return embeddedRuntime.TelemetryStore
+}
+
+func planeSinkConn() datastore.Conn {
+	if embeddedPlaneSink == nil || embeddedPlaneSink.sink == nil {
+		return nil
+	}
+	return embeddedPlaneSink.sink.conn
+}
+
+func resolveMetricsDatastoreConn(store telemetrystore.TelemetryStore) datastore.Conn {
+	if store != nil {
+		if conn := store.Datastore(); conn != nil {
+			return conn
+		}
+	}
+	return planeSinkConn()
+}
+
+func nativeMetricsIngestRequired(listen string) bool {
+	if req, err := strconv.ParseBool(strings.TrimSpace(env.Or("O11Y_METRICS_ZAP_REQUIRED", ""))); err == nil && req {
+		return true
+	}
+	return strings.TrimSpace(listen) != "" && cloudzt.RequirePQ()
+}
+
+func checkNativeMetricsIngest(context.Context) error {
+	metricsMu.Lock()
+	defer metricsMu.Unlock()
+	if metricsErr != nil {
+		return metricsErr
+	}
+	if metricsIngest == nil {
+		return errors.New("native metrics ZAP receiver is not listening")
+	}
+	return nil
+}
+
+func registerNativeMetricsProbeLocked() {
+	if metricsWatched {
+		return
+	}
+	metricsWatched = true
+	readiness.RegisterVitalProbe(nativeMetricsProbeName, readiness.DefaultVitalProbeTTL, checkNativeMetricsIngest)
+}
+
+func recordNativeMetricsFailureLocked(err error) error {
+	metricsErr = err
+	readiness.Degraded(nativeMetricsProbeName, err)
+	return err
+}
+
+func markNativeMetricsStoreUnavailable(reason error) {
+	metricsMu.Lock()
+	defer metricsMu.Unlock()
+	if metricsIngest == nil || metricsWriter.Load() != nil || planeSinkConn() != nil {
+		return
+	}
+	err := errors.New("native metrics ingest: embedded telemetry store unavailable")
+	if reason != nil {
+		err = fmt.Errorf("native metrics ingest: embedded telemetry store unavailable: %w", reason)
+	}
+	_ = recordNativeMetricsFailureLocked(err)
+}
 
 // stopNativeMetricsIngest stops the listener and then flushes what the buffer
 // holds, in that order — closing first would flush and then be handed batches the
 // receiver was still delivering. Both references are cleared with them, so a
 // second shutdown is a no-op like every other step in ShutdownO11y.
 func stopNativeMetricsIngest() {
-	if metricsIngest != nil {
-		metricsIngest.Stop()
-		metricsIngest = nil
+	metricsMu.Lock()
+	rcv := metricsIngest
+	buf := metricsBuffer
+	metricsIngest = nil
+	metricsBuffer = nil
+	metricsWriter.Store(nil)
+	metricsErr = nil
+	watched := metricsWatched
+	metricsWatched = false
+	metricsMu.Unlock()
+
+	if watched {
+		readiness.UnregisterVitalProbe(nativeMetricsProbeName)
 	}
-	if metricsBuffer != nil {
-		metricsBuffer.Close()
-		metricsBuffer = nil
+	readiness.Clear(nativeMetricsProbeName)
+	if rcv != nil {
+		rcv.Stop()
+	}
+	if buf != nil {
+		buf.Close()
 	}
 }
 
@@ -47,52 +145,80 @@ func stopNativeMetricsIngest() {
 // datastore over UPSTREAM ch-go via o11y's pkg/datastoremetrics driver — with NO
 // histogram-fork dependency (classic bucket/quantile decomposition, never a
 // DDSketch/exp_hist). It reuses the embedded runtime's ONE datastore connection
-// (store.Datastore), so the query plane (read) and metrics (write) ride the
-// same conn — no second pool, no separate DSN.
-//
-// This is the provider that lets metrics finally live in-process alongside the
-// merged traces/logs embed: the metrics exporter that blocked it needed the
-// forked ch-go; this native path does not, so it composes with the upstream
-// ch-go the query plane pins.
-//
-// OPT-IN + fail-soft by design. It is gated on O11Y_METRICS_ZAP_LISTEN and is a
-// no-op until an operator sets it, so activating the embed never forces the
-// metrics WRITE path on before it has been verified against the live datastore.
-// Once verified, the standalone metrics collector (and its agents) can repoint
-// here and be retired (verify-then-cutover). Any startup error is logged and
-// swallowed — metrics ingest must never take the query plane down.
-func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Logger) {
-	listen := env.Or("O11Y_METRICS_ZAP_LISTEN", "")
+// (store.Datastore) or the synchronous plane sink connection, registers a vital
+// readiness probe, and returns any startup/bind error so callers fail closed
+// when required.
+func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Logger) error {
+	listen := strings.TrimSpace(env.Or("O11Y_METRICS_ZAP_LISTEN", ""))
 	if listen == "" {
-		return // disabled — the standalone collector keeps the metrics path
-	}
-	if store == nil {
-		log.Warn("native metrics ingest: no telemetry store; skipping", "listen", listen)
-		return
-	}
-	conn := store.Datastore()
-	if conn == nil {
-		log.Warn("native metrics ingest: datastore connection unavailable; skipping", "listen", listen)
-		return
+		if nativeMetricsIngestRequired("") {
+			metricsMu.Lock()
+			registerNativeMetricsProbeLocked()
+			err := recordNativeMetricsFailureLocked(errors.New("native metrics ingest: O11Y_METRICS_ZAP_LISTEN is required when O11Y_METRICS_ZAP_REQUIRED=true"))
+			metricsMu.Unlock()
+			return err
+		}
+		return nil // disabled — the standalone collector keeps the metrics path
 	}
 
-	writer := datastoremetrics.NewWriter(conn)
+	metricsMu.Lock()
+	defer metricsMu.Unlock()
+
+	registerNativeMetricsProbeLocked()
+
+	if conn := resolveMetricsDatastoreConn(store); conn != nil {
+		metricsWriter.Store(datastoremetrics.NewWriter(conn))
+	}
+
+	if metricsIngest != nil {
+		if metricsWriter.Load() != nil {
+			metricsErr = nil
+			readiness.Clear(nativeMetricsProbeName)
+		}
+		return nil
+	}
+
+	if metricsWriter.Load() == nil && embeddedDSN() == "" {
+		err := errors.New("native metrics ingest: datastore connection unavailable")
+		log.Error("native metrics ingest unavailable: no telemetry store or plane datastore connection", "listen", listen)
+		return recordNativeMetricsFailureLocked(err)
+	}
+
 	// Batches are coalesced before they reach the datastore — see
 	// metricsbuffer.go for the arithmetic. 5s bounds staleness against a store
 	// whose finest rollup is five minutes wide; 2048 bounds memory if the
 	// datastore stops accepting writes.
-	metricsBuffer = newMetricBufferWithBreaker(writer.WriteMetricsMany, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
+	buf := newMetricBufferWithBreaker(func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
+		w := metricsWriter.Load()
+		if w == nil {
+			if c := resolveMetricsDatastoreConn(currentEmbeddedTelemetryStore()); c != nil {
+				w = datastoremetrics.NewWriter(c)
+				metricsWriter.Store(w)
+			}
+		}
+		if w == nil {
+			return errors.New("native metrics ingest: datastore writer not ready")
+		}
+		return w.WriteMetricsMany(ctx, batches)
+	}, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
+
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
 		Listen:  listen,
 		NodeID:  "cloud-o11y-metrics",
-		OnBatch: metricsBuffer.add,
+		OnBatch: buf.add,
 		Logger:  slog.Default(),
 	})
 	if err != nil {
-		log.Warn("native metrics ingest failed to start; metrics stay on the collector path",
-			"listen", listen, "err", err)
-		return
+		buf.Close()
+		wrapped := fmt.Errorf("native metrics ingest failed to bind %q: %w", listen, err)
+		log.Error("native metrics ingest failed to start", "listen", listen, "err", err)
+		return recordNativeMetricsFailureLocked(wrapped)
 	}
+
+	metricsBuffer = buf
 	metricsIngest = rcv
+	metricsErr = nil
+	readiness.Clear(nativeMetricsProbeName)
 	log.Info("native datastore metrics ingest listening (upstream ch-go, no fork)", "listen", listen)
+	return nil
 }

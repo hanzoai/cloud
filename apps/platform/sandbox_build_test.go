@@ -4,15 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	sdkzt "github.com/hanzozt/sdk-golang/zt"
+	"github.com/hanzozt/sdk-golang/zt/edge"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
+	"hanzo.ai/fabric"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -463,5 +469,209 @@ func TestK8sClient_RoutesCustomerBuildsToL1KVMSandbox(t *testing.T) {
 	done, ok, err = k.sandbox.Result(context.Background(), "sb-remote-running")
 	if err != nil || done || ok {
 		t.Fatalf("remote running probe = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+	}
+}
+
+func TestDefaultSandboxTokenIAMM2MAndWorkloadFallback(t *testing.T) {
+	// Ensure empty env + absent token fails cleanly.
+	t.Setenv("HANZO_SANDBOX_TOKEN_FILE", "")
+	t.Setenv("HANZO_SANDBOX_TOKEN", "")
+	t.Setenv("HANZO_SA_TOKEN", filepath.Join(t.TempDir(), "missing-sa-token"))
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("IAM_SIGNING_KEYS", "")
+	t.Setenv("HANZO_IAM_URL", "")
+	t.Setenv("IAM_URL", "")
+	t.Setenv("IAM_ISSUER", "")
+	t.Setenv("HANZO_SANDBOX_IAM_AUDIENCE", "")
+
+	// Skip unconfigured assertion check only if /etc/hanzo/sandbox/token exists on host.
+	if _, statErr := os.Stat(defaultSandboxTokenFile); statErr != nil {
+		if _, err := defaultSandboxToken(context.Background()); err == nil {
+			t.Fatal("defaultSandboxToken without any credential succeeded, want error")
+		}
+	}
+
+	// 1. Workload assertion fallback (HANZO_SA_TOKEN -> RFC 7523 jwt-bearer with resource=hanzo-cloud).
+	var workloadHits atomic.Int32
+	iamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/iam/oauth/token", "/oauth/token", "/api/login/oauth/access_token":
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Form.Get("grant_type") {
+		case "urn:ietf:params:oauth:grant-type:jwt-bearer":
+			workloadHits.Add(1)
+			if r.Form.Get("assertion") != "sa-assertion-jwt" {
+				http.Error(w, "unexpected assertion", http.StatusBadRequest)
+				return
+			}
+			if r.Form.Get("scope") != "openid" || r.Form.Get("resource") != "hanzo-cloud" {
+				http.Error(w, "unexpected scope/resource", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"workload-m2m-jwt","expires_in":300,"scope":"openid"}`))
+		case "client_credentials":
+			if r.Form.Get("resource") != "hanzo-cloud" {
+				http.Error(w, "unexpected resource", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"iam-client-cred-jwt","token_type":"Bearer","expires_in":300,"scope":"openid"}`))
+		default:
+			http.Error(w, "unexpected grant_type "+r.Form.Get("grant_type"), http.StatusBadRequest)
+		}
+	}))
+	defer iamSrv.Close()
+
+	saToken := filepath.Join(t.TempDir(), "sa.jwt")
+	if err := os.WriteFile(saToken, []byte("sa-assertion-jwt\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HANZO_SA_TOKEN", saToken)
+	t.Setenv("HANZO_IAM_URL", iamSrv.URL)
+	t.Setenv("IAM_URL", iamSrv.URL)
+
+	if _, statErr := os.Stat(defaultSandboxTokenFile); statErr != nil {
+		tok, err := defaultSandboxToken(context.Background())
+		if err != nil || tok != "workload-m2m-jwt" {
+			t.Fatalf("workload fallback = (%q, %v), want (workload-m2m-jwt, nil)", tok, err)
+		}
+		tok2, err := defaultSandboxToken(context.Background())
+		if err != nil || tok2 != "workload-m2m-jwt" {
+			t.Fatalf("cached workload fallback = (%q, %v), want (workload-m2m-jwt, nil)", tok2, err)
+		}
+		if workloadHits.Load() != 1 {
+			t.Fatalf("workload endpoint hits = %d, want 1 (cached in memory)", workloadHits.Load())
+		}
+	}
+
+	// 2. IAM client_credentials M2M fallback when no projected workload token is mounted.
+	t.Setenv("HANZO_SA_TOKEN", filepath.Join(t.TempDir(), "absent.jwt"))
+	t.Setenv("IAM_CLIENT_ID", "hanzo-cloud")
+	t.Setenv("IAM_CLIENT_SECRET", "m2m-secret")
+	if _, statErr := os.Stat(defaultSandboxTokenFile); statErr != nil {
+		tok, err := defaultSandboxToken(context.Background())
+		if err != nil || tok != "iam-client-cred-jwt" {
+			t.Fatalf("IAM M2M fallback = (%q, %v), want (iam-client-cred-jwt, nil)", tok, err)
+		}
+	}
+}
+
+type ztSandboxEdgeConn struct {
+	edge.Conn
+	nc net.Conn
+}
+
+func (c ztSandboxEdgeConn) Read(b []byte) (int, error)         { return c.nc.Read(b) }
+func (c ztSandboxEdgeConn) Write(b []byte) (int, error)        { return c.nc.Write(b) }
+func (c ztSandboxEdgeConn) Close() error                       { return c.nc.Close() }
+func (c ztSandboxEdgeConn) LocalAddr() net.Addr                { return c.nc.LocalAddr() }
+func (c ztSandboxEdgeConn) RemoteAddr() net.Addr               { return c.nc.RemoteAddr() }
+func (c ztSandboxEdgeConn) SetDeadline(t time.Time) error      { return c.nc.SetDeadline(t) }
+func (c ztSandboxEdgeConn) SetReadDeadline(t time.Time) error  { return c.nc.SetReadDeadline(t) }
+func (c ztSandboxEdgeConn) SetWriteDeadline(t time.Time) error { return c.nc.SetWriteDeadline(t) }
+
+type singleSandboxPipeListener struct {
+	ch     chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *singleSandboxPipeListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *singleSandboxPipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *singleSandboxPipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 3690}
+}
+
+type fakeHanzodZTX struct {
+	sdkzt.Context
+	ln        *singleSandboxPipeListener
+	dialNames []string
+	mu        sync.Mutex
+}
+
+func (f *fakeHanzodZTX) Authenticate() error { return nil }
+func (f *fakeHanzodZTX) Close()              {}
+func (f *fakeHanzodZTX) DialWithOptions(serviceName string, _ *sdkzt.DialOptions) (edge.Conn, error) {
+	return f.Dial(serviceName)
+}
+func (f *fakeHanzodZTX) Dial(serviceName string) (edge.Conn, error) {
+	f.mu.Lock()
+	f.dialNames = append(f.dialNames, serviceName)
+	f.mu.Unlock()
+	c1, c2 := net.Pipe()
+	f.ln.ch <- c2
+	return ztSandboxEdgeConn{nc: c1}, nil
+}
+
+func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
+	ln := &singleSandboxPipeListener{
+		ch:     make(chan net.Conn, 4),
+		closed: make(chan struct{}),
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer m2m-zt-token" {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"sandbox":{"state":"running"}}`))
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		_ = srv.Close()
+	})
+
+	ztx := &fakeHanzodZTX{ln: ln}
+	t.Cleanup(fabric.SetOpenerForTest(func() (sdkzt.Context, error) { return ztx, nil }))
+	t.Cleanup(fabric.Reset)
+
+	def := newSandboxBuilder()
+	if def.client == nil || def.client.Transport == nil {
+		t.Fatal("newSandboxBuilder() must install cloudzt HTTPTransport")
+	}
+
+	t.Setenv(cloudzt.RequirePQEnv, "true")
+
+	// Plaintext non-ZT endpoint must fail closed under RequirePQ.
+	nonZT := newSandboxBuilderWith("http://127.0.0.1:3690", nil, func(context.Context) (string, error) {
+		return "m2m-zt-token", nil
+	})
+	if _, _, err := nonZT.Result(context.Background(), "sb-plain"); !errors.Is(err, cloudzt.ErrPQRequired) {
+		t.Fatalf("non-ZT plaintext hanzod under RequirePQ err = %v, want cloudzt.ErrPQRequired", err)
+	}
+
+	// ZT endpoint routes over sdk/zt fabric transport even under RequirePQ.
+	ztBuilder := newSandboxBuilderWith(defaultClusterHanzodURL, nil, func(context.Context) (string, error) {
+		return "m2m-zt-token", nil
+	})
+	done, ok, err := ztBuilder.Result(context.Background(), "sb-remote")
+	if err != nil || done || ok {
+		t.Fatalf("ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+	}
+	ztx.mu.Lock()
+	defer ztx.mu.Unlock()
+	if len(ztx.dialNames) != 1 || ztx.dialNames[0] != "hanzod" {
+		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", ztx.dialNames)
 	}
 }

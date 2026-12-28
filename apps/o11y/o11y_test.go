@@ -1,11 +1,21 @@
 package o11y
 
 import (
+	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	sdkzt "github.com/hanzozt/sdk-golang/zt"
+	"github.com/hanzozt/sdk-golang/zt/edge"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
+	"hanzo.ai/fabric"
 )
 
 // newHandler must forward the request path verbatim to the upstream and return
@@ -103,4 +113,129 @@ func TestNewHandlerNamesAnUnreachableUpstream(t *testing.T) {
 		t.Errorf("the answer names the internal upstream %q — that is topology, not a fact "+
 			"the caller can act on", host)
 	}
+}
+
+type ztProxyEdgeConn struct {
+	edge.Conn
+	nc net.Conn
+}
+
+func (c ztProxyEdgeConn) Read(b []byte) (int, error)         { return c.nc.Read(b) }
+func (c ztProxyEdgeConn) Write(b []byte) (int, error)        { return c.nc.Write(b) }
+func (c ztProxyEdgeConn) Close() error                       { return c.nc.Close() }
+func (c ztProxyEdgeConn) LocalAddr() net.Addr                { return c.nc.LocalAddr() }
+func (c ztProxyEdgeConn) RemoteAddr() net.Addr               { return c.nc.RemoteAddr() }
+func (c ztProxyEdgeConn) SetDeadline(t time.Time) error      { return c.nc.SetDeadline(t) }
+func (c ztProxyEdgeConn) SetReadDeadline(t time.Time) error  { return c.nc.SetReadDeadline(t) }
+func (c ztProxyEdgeConn) SetWriteDeadline(t time.Time) error { return c.nc.SetWriteDeadline(t) }
+
+type singlePipeListener struct {
+	ch     chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newSinglePipeListener() *singlePipeListener {
+	return &singlePipeListener{
+		ch:     make(chan net.Conn, 4),
+		closed: make(chan struct{}),
+	}
+}
+
+func (l *singlePipeListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *singlePipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *singlePipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}
+}
+
+type fakeO11yProxyZTX struct {
+	sdkzt.Context
+	ln        *singlePipeListener
+	dialNames []string
+	mu        sync.Mutex
+}
+
+func (f *fakeO11yProxyZTX) Authenticate() error { return nil }
+func (f *fakeO11yProxyZTX) Close()              {}
+func (f *fakeO11yProxyZTX) DialWithOptions(serviceName string, _ *sdkzt.DialOptions) (edge.Conn, error) {
+	return f.Dial(serviceName)
+}
+func (f *fakeO11yProxyZTX) Dial(serviceName string) (edge.Conn, error) {
+	f.mu.Lock()
+	f.dialNames = append(f.dialNames, serviceName)
+	f.mu.Unlock()
+	c1, c2 := net.Pipe()
+	f.ln.ch <- c2
+	return ztProxyEdgeConn{nc: c1}, nil
+}
+
+func TestNewHandlerRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
+	ln := newSinglePipeListener()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true,"host":"`+r.Host+`","path":"`+r.URL.Path+`"}`)
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		_ = srv.Close()
+	})
+
+	ztx := &fakeO11yProxyZTX{ln: ln}
+	t.Cleanup(fabric.SetOpenerForTest(func() (sdkzt.Context, error) { return ztx, nil }))
+	t.Cleanup(fabric.Reset)
+
+	t.Setenv(cloudzt.RequirePQEnv, "true")
+
+	// Plaintext non-ZT upstreams must fail closed when Pure-PQ is required.
+	for _, bad := range []string{
+		"http://o11y.hanzo.svc:80",
+		"http://127.0.0.1:8080",
+		"://bad",
+		"ftp://o11y.zt",
+		"http://",
+		"",
+	} {
+		if _, err := newHandler(bad); err == nil {
+			t.Fatalf("newHandler(%q) under RequirePQ succeeded, want error", bad)
+		}
+	}
+	if _, err := newHandler("http://o11y.hanzo.svc:80"); !errors.Is(err, cloudzt.ErrPQRequired) {
+		t.Fatalf("non-ZT plaintext err = %v, want cloudzt.ErrPQRequired", err)
+	}
+
+	// Both http://o11y.zt:80 and zt://o11y must route through sdk/zt fabric transport.
+	for _, target := range []string{"http://o11y.zt:80", "zt://o11y"} {
+		h, err := newHandler(target)
+		if err != nil {
+			t.Fatalf("newHandler(%q) under RequirePQ = %v, want nil", target, err)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://api.hanzo.ai/v1/o11y/readyz", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET via %q status = %d, want 200 (%s)", target, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"path":"/v1/o11y/readyz"`) {
+			t.Fatalf("GET via %q body = %s, want path preserved", target, rec.Body.String())
+		}
+	}
+
+	ztx.mu.Lock()
+	defer ztx.mu.Unlock()
+	if len(ztx.dialNames) != 2 || ztx.dialNames[0] != "o11y" || ztx.dialNames[1] != "o11y" {
+		t.Fatalf("ZT dial service names = %v, want [o11y o11y]", ztx.dialNames)
+	}
+	_ = context.Background()
 }

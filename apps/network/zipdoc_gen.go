@@ -324,7 +324,7 @@ func init() {
 			"RegistryReconcileResult.kind":               "Kind is \"service\" or \"identity\".",
 			"RegistryReconcileResult.name":               "Name is the reconciled service or identity name.",
 			"RegistryReconcileResult.status":             "Status is one of \"created\", \"updated\", \"unchanged\", or \"not_found\".",
-			"RegistryServiceSpec.bind_roles":             "BindRoles overrides the bind policy identityRoles; defaults to [\"#edge-router\"].",
+			"RegistryServiceSpec.bind_roles":             "BindRoles overrides the bind policy identityRoles; defaults to [\"#platform-host\"].",
 			"RegistryServiceSpec.forward_port":           "ForwardPort enables host.v1 port forwarding with allowedPortRanges.",
 			"RegistryServiceSpec.host":                   "Host is the backend address the hosting edge-router forwards TCP traffic to.",
 			"RegistryServiceSpec.intercept":              "Intercept is the ZT DNS address intercepted for clients; defaults to \"<name>.zt\".",

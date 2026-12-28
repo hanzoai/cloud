@@ -259,6 +259,9 @@ func TestRegistryReconcileIdempotentServicesAndIdentities(t *testing.T) {
 	if mock.configs[2]["data"].(map[string]any)["forwardPort"] != true {
 		t.Fatalf("dds host.v1 want forwardPort=true, got %+v", mock.configs[2]["data"])
 	}
+	if len(mock.policies[0]["identityRoles"].([]any)) != 1 || mock.policies[0]["identityRoles"].([]any)[0] != "#platform-host" {
+		t.Fatalf("cloud default bind policy identityRoles = %v, want [#platform-host]", mock.policies[0]["identityRoles"])
+	}
 	if mock.policies[2]["identityRoles"].([]any)[0] != "#dds-router" {
 		t.Fatalf("dds bind policy identityRoles mismatch: %+v", mock.policies[2])
 	}
@@ -328,5 +331,33 @@ identities:
 	}
 	if code, _ := postReconcile(t, app, true, false, `{"services":[{"name":"ok","host":"h","port_range":"9000-8000"}]}`); code != http.StatusBadRequest {
 		t.Fatalf("inverted port range want 400, got %d", code)
+	}
+}
+
+func TestRegistryReconcileDefaultAndExplicitBindRoles(t *testing.T) {
+	mock := newRegistryMockZT()
+	app := mountRegistryApp(t, mock, true)
+	body := `{
+		"services": [
+			{"name": "default-svc", "host": "default.hanzo.svc", "port": 8000},
+			{"name": "explicit-all", "host": "all.hanzo.svc", "port": 8001, "bindRoles": ["all"]},
+			{"name": "custom-svc", "host": "custom.hanzo.svc", "port": 8002, "bindRoles": ["#custom-host", "edge-b"]}
+		]
+	}`
+	code, raw := postReconcile(t, app, true, false, body)
+	if code != http.StatusOK {
+		t.Fatalf("reconcile want 200, got %d (%s)", code, raw)
+	}
+	if len(mock.policies) != 6 {
+		t.Fatalf("policies = %d, want 6", len(mock.policies))
+	}
+	if got := fmt.Sprint(mock.policies[0]["identityRoles"]); got != "[#platform-host]" {
+		t.Fatalf("default-svc bind identityRoles = %s, want [#platform-host]", got)
+	}
+	if got := fmt.Sprint(mock.policies[2]["identityRoles"]); got != "[#all]" {
+		t.Fatalf("explicit-all bind identityRoles = %s, want [#all]", got)
+	}
+	if got := fmt.Sprint(mock.policies[4]["identityRoles"]); got != "[#custom-host #edge-b]" {
+		t.Fatalf("custom-svc bind identityRoles = %s, want [#custom-host #edge-b]", got)
 	}
 }

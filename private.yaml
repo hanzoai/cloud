@@ -51177,7 +51177,7 @@ components:
       properties:
         bind_roles:
           description: BindRoles overrides the bind policy identityRoles; defaults
-            to ["#edge-router"].
+            to ["#platform-host"].
           items:
             type: string
           type: array

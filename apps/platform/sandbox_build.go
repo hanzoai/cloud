@@ -8,10 +8,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/oauth2"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/iam"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
+	"hanzo.ai/cloud/secret"
 )
 
 // hanzod /v1/sandbox L1 KVM microVM customer build dispatcher.
@@ -32,9 +39,12 @@ const (
 	sandboxBuildPrefix = "sb-"
 
 	// Default zero-config hanzod endpoints (ZT dark-network in cluster, loopback locally).
-	defaultClusterHanzodURL = "http://hanzod.zt:3690"
-	defaultLocalHanzodURL   = "http://127.0.0.1:3690"
-	defaultSandboxTokenFile = "/etc/hanzo/sandbox/token"
+	defaultClusterHanzodURL     = "http://hanzod.zt:3690"
+	defaultLocalHanzodURL       = "http://127.0.0.1:3690"
+	defaultSandboxTokenFile     = "/etc/hanzo/sandbox/token"
+	defaultSandboxTokenAudience = "hanzo-cloud"
+	defaultSandboxTokenTimeout  = 10 * time.Second
+	sandboxTokenSkew            = 30 * time.Second
 
 	// Hard ceilings mirroring hanzoai/node daemon/src/sandbox_vm.rs.
 	sandboxHardMaxCPUs        uint32 = 16
@@ -149,10 +159,14 @@ type sandboxBuilder struct {
 // newSandboxBuilder constructs the default zero-config hanzod /v1/sandbox builder.
 // Endpoint auto-discovers hanzod over ZT in cluster or loopback locally; auth
 // reads the mounted service bearer token without requiring extra env vars.
+func sandboxHTTPClient() *http.Client {
+	return cloudzt.HTTPClient(time.Duration(sandboxMaxExecTimeoutSecs+30) * time.Second)
+}
+
 func newSandboxBuilder() *sandboxBuilder {
 	return &sandboxBuilder{
 		endpoint: discoverHanzodEndpoint(),
-		client:   &http.Client{Timeout: time.Duration(sandboxMaxExecTimeoutSecs+30) * time.Second},
+		client:   sandboxHTTPClient(),
 		tokenFn:  defaultSandboxToken,
 		byJob:    make(map[string]*sandboxBuildRecord),
 		byBuild:  make(map[string]*sandboxBuildRecord),
@@ -163,7 +177,7 @@ func newSandboxBuilder() *sandboxBuilder {
 // HTTP client, and bearer token provider (used by tests and custom wiring).
 func newSandboxBuilderWith(endpoint string, client *http.Client, tokenFn func(context.Context) (string, error)) *sandboxBuilder {
 	if client == nil {
-		client = &http.Client{Timeout: time.Duration(sandboxMaxExecTimeoutSecs+30) * time.Second}
+		client = sandboxHTTPClient()
 	}
 	if tokenFn == nil {
 		tokenFn = defaultSandboxToken
@@ -187,7 +201,103 @@ func discoverHanzodEndpoint() string {
 	return defaultLocalHanzodURL
 }
 
-func defaultSandboxToken(_ context.Context) (string, error) {
+func validateSandboxEndpoint(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return errors.New("hanzod endpoint is required")
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return fmt.Errorf("invalid hanzod endpoint %q: %w", raw, err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	switch scheme {
+	case "http", "https", "zt":
+	default:
+		return fmt.Errorf("hanzod endpoint %q: unsupported scheme %q", raw, u.Scheme)
+	}
+	if strings.TrimSpace(u.Host) == "" {
+		return fmt.Errorf("hanzod endpoint %q: host is required", raw)
+	}
+	if cloudzt.RequirePQ() && scheme == "http" && !cloudzt.IsHost(u.Hostname()) {
+		return fmt.Errorf("hanzod endpoint %q rejected: %w", raw, cloudzt.ErrPQRequired)
+	}
+	return nil
+}
+
+var sandboxTokenCache struct {
+	mu          sync.Mutex
+	workloadKey string
+	workloadTok *oauth2.Token
+	machineKey  string
+	machineSrc  oauth2.TokenSource
+}
+
+func sandboxTokenAudience() string {
+	return strings.TrimSpace(env.Or("HANZO_SANDBOX_IAM_AUDIENCE", defaultSandboxTokenAudience))
+}
+
+func cachedSandboxWorkloadToken(ctx context.Context, audience string) (string, error) {
+	key := strings.Join([]string{
+		env.Or("HANZO_SA_TOKEN", ""),
+		env.Or("HANZO_IAM_URL", ""),
+		env.Or("IAM_URL", ""),
+		audience,
+	}, "\x00")
+
+	sandboxTokenCache.mu.Lock()
+	held := sandboxTokenCache.workloadTok
+	if sandboxTokenCache.workloadKey == key && held != nil && strings.TrimSpace(held.AccessToken) != "" &&
+		(held.Expiry.IsZero() || time.Until(held.Expiry) > sandboxTokenSkew) {
+		tok := strings.TrimSpace(held.AccessToken)
+		sandboxTokenCache.mu.Unlock()
+		return tok, nil
+	}
+	sandboxTokenCache.mu.Unlock()
+
+	tokCtx, cancel := context.WithTimeout(ctx, defaultSandboxTokenTimeout)
+	defer cancel()
+	tok, err := secret.WorkloadToken(tokCtx, iam.MachineScope, audience)
+	if err != nil {
+		return "", err
+	}
+	if tok == nil || strings.TrimSpace(tok.AccessToken) == "" {
+		return "", errors.New("workload token response is empty")
+	}
+
+	sandboxTokenCache.mu.Lock()
+	sandboxTokenCache.workloadKey = key
+	sandboxTokenCache.workloadTok = tok
+	sandboxTokenCache.mu.Unlock()
+	return strings.TrimSpace(tok.AccessToken), nil
+}
+
+func cachedSandboxMachineSource(audience string) oauth2.TokenSource {
+	id, secretVal, endpoint, ok := iam.MachineClient()
+	signingKeys := env.Or("IAM_SIGNING_KEYS", "")
+	if !ok {
+		id = env.Or("IAM_CLIENT_ID", "")
+		if id == "" || signingKeys == "" {
+			return nil
+		}
+	}
+	key := strings.Join([]string{id, secretVal, endpoint, env.Or("IAM_URL", ""), env.Or("IAM_ISSUER", ""), signingKeys, audience}, "\x00")
+
+	sandboxTokenCache.mu.Lock()
+	defer sandboxTokenCache.mu.Unlock()
+	if sandboxTokenCache.machineKey == key && sandboxTokenCache.machineSrc != nil {
+		return sandboxTokenCache.machineSrc
+	}
+	src := iam.MachineFor(audience)
+	if src == nil {
+		return nil
+	}
+	sandboxTokenCache.machineKey = key
+	sandboxTokenCache.machineSrc = src
+	return src
+}
+
+func defaultSandboxToken(ctx context.Context) (string, error) {
 	if path := strings.TrimSpace(os.Getenv("HANZO_SANDBOX_TOKEN_FILE")); path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -206,6 +316,37 @@ func defaultSandboxToken(_ context.Context) (string, error) {
 		if tok := strings.TrimSpace(string(b)); tok != "" {
 			return tok, nil
 		}
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	audience := sandboxTokenAudience()
+
+	var workloadErr error
+	if secret.Projected() == nil {
+		tok, err := cachedSandboxWorkloadToken(ctx, audience)
+		if err == nil {
+			return tok, nil
+		}
+		workloadErr = err
+	}
+
+	if src := cachedSandboxMachineSource(audience); src != nil {
+		tokCtx, cancel := context.WithTimeout(ctx, defaultSandboxTokenTimeout)
+		defer cancel()
+		tok, err := iam.TokenWithin(tokCtx, src)
+		if err == nil && tok != nil && strings.TrimSpace(tok.AccessToken) != "" {
+			return strings.TrimSpace(tok.AccessToken), nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("hanzod sandbox machine token: %w", err)
+		}
+		return "", errors.New("hanzod sandbox machine token: empty access token")
+	}
+
+	if workloadErr != nil {
+		return "", fmt.Errorf("hanzod sandbox workload token: %w", workloadErr)
 	}
 	return "", errors.New("hanzod sandbox credential not configured")
 }
@@ -532,6 +673,9 @@ func combineSandboxLogs(stdout, stderr string) string {
 }
 
 func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string, body any) ([]byte, error) {
+	if err := validateSandboxEndpoint(sb.endpoint); err != nil {
+		return nil, err
+	}
 	var bodyReader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

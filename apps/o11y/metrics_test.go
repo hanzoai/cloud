@@ -1,0 +1,152 @@
+package o11y
+
+import (
+	"context"
+	"net"
+	"strings"
+	"testing"
+
+	datastore "github.com/hanzo-ds/go"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/readiness"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
+	"hanzo.ai/o11y/pkg/telemetrystore"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
+)
+
+type stubMetricsConn struct {
+	datastore.Conn
+}
+
+func (stubMetricsConn) Close() error { return nil }
+
+type stubMetricsTelemetryStore struct {
+	telemetrystore.TelemetryStore
+	conn datastore.Conn
+}
+
+func (s *stubMetricsTelemetryStore) Datastore() datastore.Conn { return s.conn }
+
+func freeLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen 127.0.0.1:0: %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	return addr
+}
+
+func clearMetricsEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", "")
+	t.Setenv("O11Y_METRICS_ZAP_REQUIRED", "")
+	t.Setenv(cloudzt.RequirePQEnv, "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", "")
+}
+
+func TestStartNativeMetricsIngestSyncBindAndVitalProbe(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	t.Cleanup(stopNativeMetricsIngest)
+
+	addr := freeLoopbackAddr(t)
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", addr)
+
+	store := &stubMetricsTelemetryStore{conn: stubMetricsConn{}}
+	if err := startNativeMetricsIngest(store, luxlog.New("test")); err != nil {
+		t.Fatalf("startNativeMetricsIngest(%q): %v", addr, err)
+	}
+
+	// Deterministic synchronous bind: the port is already occupied before return.
+	if ln, err := net.Listen("tcp", addr); err == nil {
+		_ = ln.Close()
+		t.Fatalf("port %s was still unbound after startNativeMetricsIngest returned", addr)
+	}
+
+	if reason := readiness.CheckVitalProbe(context.Background(), nativeMetricsProbeName); reason != "" {
+		t.Fatalf("vital probe reason = %q, want healthy", reason)
+	}
+	if unhealthy := readiness.CheckVitalProbes(context.Background()); len(unhealthy) != 0 {
+		t.Fatalf("CheckVitalProbes = %v, want empty", unhealthy)
+	}
+
+	stopNativeMetricsIngest()
+	if unhealthy := readiness.CheckVitalProbes(context.Background()); unhealthy[nativeMetricsProbeName] != "" {
+		t.Fatalf("probe still registered after stop: %v", unhealthy)
+	}
+}
+
+func TestStartNativeMetricsIngestFailureSurfacesOnVitalProbeAndFailsClosed(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	t.Cleanup(stopNativeMetricsIngest)
+
+	// 1. Busy port must fail synchronously, close buffer, degrade readiness, and fail vital probe.
+	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("occupy port: %v", err)
+	}
+	t.Cleanup(func() { _ = occupied.Close() })
+
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", occupied.Addr().String())
+	store := &stubMetricsTelemetryStore{conn: stubMetricsConn{}}
+	err = startNativeMetricsIngest(store, luxlog.New("test"))
+	if err == nil {
+		t.Fatal("startNativeMetricsIngest on busy port succeeded, want bind error")
+	}
+	if reason := readiness.CheckVitalProbe(context.Background(), nativeMetricsProbeName); !strings.Contains(reason, "bind") {
+		t.Fatalf("vital probe reason = %q, want bind failure", reason)
+	}
+	if deg := readiness.Degradations()[nativeMetricsProbeName]; !strings.Contains(deg, "bind") {
+		t.Fatalf("readiness.Degradations[%q] = %q, want bind failure", nativeMetricsProbeName, deg)
+	}
+
+	// 2. O11Y_METRICS_ZAP_REQUIRED=true rejects empty O11Y_METRICS_ZAP_LISTEN synchronously.
+	stopNativeMetricsIngest()
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", "")
+	t.Setenv("O11Y_METRICS_ZAP_REQUIRED", "true")
+	if err := startNativeMetricsIngest(store, luxlog.New("test")); err == nil || !strings.Contains(err.Error(), "O11Y_METRICS_ZAP_LISTEN") {
+		t.Fatalf("required empty listen err = %v, want missing O11Y_METRICS_ZAP_LISTEN", err)
+	}
+	if reason := readiness.CheckVitalProbe(context.Background(), nativeMetricsProbeName); reason == "" {
+		t.Fatal("required missing listen left vital probe healthy")
+	}
+
+	// 3. RequirePQ with configured TCP listen fails closed synchronously without PQ mTLS certs.
+	stopNativeMetricsIngest()
+	t.Setenv("O11Y_METRICS_ZAP_REQUIRED", "")
+	t.Setenv(cloudzt.RequirePQEnv, "true")
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", freeLoopbackAddr(t))
+	if !nativeMetricsIngestRequired(occupied.Addr().String()) {
+		t.Fatal("nativeMetricsIngestRequired under RequirePQ = false, want true")
+	}
+	if err := startNativeMetricsIngest(store, luxlog.New("test")); err == nil || !strings.Contains(err.Error(), "pq-mtls") {
+		t.Fatalf("RequirePQ without certs err = %v, want pq-mtls config failure", err)
+	}
+}
+
+func TestO11yUseFailsClosedWhenRequiredMetricsIngestCannotBind(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	t.Cleanup(func() { _ = ShutdownO11y(context.Background()) })
+
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	t.Setenv("O11Y_UPSTREAM", "http://127.0.0.1:1")
+	t.Setenv("O11Y_DATASTORE_DSN", "")
+	t.Setenv("O11Y_PROBES", "false")
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", "")
+	t.Setenv("O11Y_METRICS_ZAP_REQUIRED", "true")
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app.Use(cloud.Bridge())
+	err := Use(app, cloud.Deps{})
+	if err == nil || !strings.Contains(err.Error(), "O11Y_METRICS_ZAP_LISTEN") {
+		t.Fatalf("Use with O11Y_METRICS_ZAP_REQUIRED=true err = %v, want fail-closed error", err)
+	}
+}

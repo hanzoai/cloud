@@ -3394,7 +3394,7 @@
       "network.RegistryServiceSpec": {
         "properties": {
           "bind_roles": {
-            "description": "BindRoles overrides the bind policy identityRoles; defaults to [\"#edge-router\"].",
+            "description": "BindRoles overrides the bind policy identityRoles; defaults to [\"#platform-host\"].",
             "items": {
               "type": "string"
             },

@@ -519,3 +519,40 @@ func TestProbeChildHealthReflectsOutOfProcessIAM(t *testing.T) {
 		t.Fatalf("recovered child probe = %v, want nil", err)
 	}
 }
+
+func TestO11yMetricsVitalProbeMakesReadyzUnfit(t *testing.T) {
+	t.Cleanup(func() { readiness.UnregisterVitalProbe("o11y-metrics") })
+	var broken atomic.Bool
+	readiness.RegisterVitalProbe("o11y-metrics", 15*time.Millisecond, func(context.Context) error {
+		if broken.Load() {
+			return errors.New("native metrics ingest failed to bind :4319")
+		}
+		return nil
+	})
+
+	app := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true})
+	if err := mount(app, good(t, "o11y", "/v1/o11y", `{}`), false); err != nil {
+		t.Fatal(err)
+	}
+	health(app)
+
+	code, _, _ := do(t, app, "/readyz")
+	if code != http.StatusOK {
+		t.Fatalf("healthy o11y-metrics /readyz status = %d, want 200", code)
+	}
+
+	broken.Store(true)
+	time.Sleep(20 * time.Millisecond)
+
+	code, _, body := do(t, app, "/readyz")
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("unhealthy o11y-metrics /readyz status = %d, want 503 (%s)", code, body)
+	}
+	var out probeOut
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatalf("decode /readyz: %v (%s)", err, body)
+	}
+	if out.Status != "unfit" || !strings.Contains(out.Unhealthy["o11y-metrics"], ":4319") {
+		t.Fatalf("/readyz unhealthy = %+v, want unfit naming o11y-metrics :4319", out)
+	}
+}
