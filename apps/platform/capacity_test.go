@@ -494,8 +494,7 @@ func TestViewRoom(t *testing.T) {
 		runtime: runtimeClass{selector: sel},
 		bounds:  open,
 	}
-	// a: 8 cores of room, five runners by their CPU requests, six 8Gi microVMs in
-	// its 51.2Gi; b: 16 cores, ten runners, twelve microVMs; c is under pressure.
+	// a and b are CPU bound at five and ten runners. c is under pressure.
 	if got, why := v.room(policy{reserve: 20}); got != 15 || why != "" {
 		t.Fatalf("room %d (%q), want 15", got, why)
 	}
@@ -504,14 +503,14 @@ func TestViewRoom(t *testing.T) {
 	if got, _ := v.room(policy{reserve: 20}); got != 5 {
 		t.Fatalf("room under a quota of 8 pods with 3 used: %d, want 5", got)
 	}
-	// Every runner is at least floorMem, limit and request: 36Gi of limits holds four.
-	v.quotas[0].hard.lim = amount{unbounded, 36 * gi, unbounded}
+	// Learned standard jobs can use 1 GiB. Four fit this limit.
+	v.quotas[0].hard.lim = amount{unbounded, 4 * gi, unbounded}
 	if got, _ := v.room(policy{reserve: 20}); got != 4 {
-		t.Fatalf("room under 36Gi of memory limits: %d, want 4", got)
+		t.Fatalf("room under 4Gi of memory limits: %d, want 4", got)
 	}
 	// None: each node and each quota says why.
-	v.nodes[0].limits, v.nodes[1].held.mem, v.quotas[0].used.pods = 48*gi, 100*gi, 8
-	want := "a: no room for memory limits: 8Gi asked, 3276Mi free; b: no room for memory: 8Gi asked, 2457Mi free; c: DiskPressure; quota q pods: 1 asked, 0 free"
+	v.nodes[0].limits, v.nodes[1].held.mem, v.quotas[0].used.pods = 51*gi, 102*gi, 8
+	want := "a: no room for memory limits: 1Gi asked, 204Mi free; b: no room for memory: 1Gi asked, 409Mi free; c: DiskPressure; quota q pods: 1 asked, 0 free"
 	if got, why := v.room(policy{reserve: 20}); got != 0 || why != want {
 		t.Fatalf("room %d, why %q; want 0, %q", got, why, want)
 	}

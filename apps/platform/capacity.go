@@ -62,13 +62,16 @@ const (
 	// baselineCPULimit is what a workload with no history may burst to, and the
 	// least any runner may: six cores, all of which cloud's gate uses.
 	baselineCPULimit = 6000
-	// baselineMem is the memory of a workload with no history, request and limit:
+	// Standard Factory Linux jobs peaked at 2.3 GiB in the container. Allow
+	// 25% headroom on a cold start. Charge RuntimeClass overhead separately.
+	standardMem = 3 * gi
+	standardMin = gi
+	// baselineMem is the memory of a specialized pool without history:
 	// the heaviest runner measured, cloud's gate, whose container held 12144Mi
 	// after 2h20m, with the 25% headroom history adds (15180Mi), rounded up. A
-	// workload nothing is known of is sized as the heaviest one is, so its first
-	// run is not killed for memory.
+	// heavy or custom label can cover more than one repository.
 	baselineMem = 16 << 30
-	// floorMem is the least memory a workload with history takes, however light
+	// floorMem is the least memory a specialized pool takes, however light
 	// its runs: every other runner measured held at most 5.5Gi of host memory
 	// for its whole sandbox (guest, hypervisor and file cache; 2.3Gi in its
 	// container), 6.9Gi with headroom, rounded up. A workload's history is keyed
@@ -1101,6 +1104,7 @@ func p90(vs []int64) int64 {
 // placement is everything a runner's placement reads besides the nodes.
 type placement struct {
 	need     need
+	standard bool              // the shared Factory Linux labels, without a specialized class
 	selector map[string]string // labels a node must carry: the microVM label and the runtime class's selector
 	tolerate []toleration      // the runner's tolerations and the runtime class's
 	overhead amount            // the runtime class's overhead, which the scheduler and the quota add to the pod
@@ -1112,9 +1116,34 @@ type placement struct {
 
 func (pl placement) baseCPU() int64 { return baselineCPU }
 
-func (pl placement) baseMem() int64 { return baselineMem }
+// A runner can claim another repository's job in the same pool. Only use
+// the small budget for the standard labels. Keep heavy, xl, deploy, GPU
+// and unknown labels on their existing budget.
+func standardPool(ev cloud.JobEvent) bool {
+	if !forgeProvider(ev.Provider) || len(ev.Labels) == 0 {
+		return false
+	}
+	for _, l := range ev.Labels {
+		switch strings.ToLower(l) {
+		case "linux-amd64", "linux-arm64", "ubuntu-24.04", "ubuntu-latest":
+		default:
+			return false
+		}
+	}
+	return true
+}
 
-func (pl placement) minMem() int64 { return floorMem }
+// Grow on the first peak. Require three finished runs on this architecture
+// before shrinking a pool below its cold budget.
+func (pl placement) memory(n node) (base, least int64) {
+	if !pl.standard {
+		return baselineMem, floorMem
+	}
+	if len(pl.runs[n.labels["kubernetes.io/arch"]]) < 3 {
+		return standardMem, standardMem
+	}
+	return standardMem, standardMin
+}
 
 // choice is where a runner goes and what it asks for there.
 type choice struct {
@@ -1199,7 +1228,8 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
-	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem(), 0)
+	base, least := pl.memory(n)
+	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
 	clamped := ""
 	for _, q := range pl.quotas {
 		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)
@@ -1232,7 +1262,8 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	if left := pl.limitRoom(n) - n.limits; vm > left {
 		return "no room for memory limits: " + gap("memory", amount{mem: vm}, amount{mem: left}), false
 	}
-	if !(amount{floorCPU, pl.minMem(), 0}).max(pl.bounds.min).within(sh.req) {
+	_, least := pl.memory(n)
+	if !(amount{floorCPU, least, 0}).max(pl.bounds.min).within(sh.req) {
 		return "too small for a runner", false
 	}
 	if r := floor.over(sh.lim); r != "" {
@@ -1498,7 +1529,7 @@ type span struct{ from, to time.Time }
 // demandWindow is how long an org refused a runner counts as waiting while the
 // cluster has room: two of the queue loop's reconciles of GitHub's queue, which
 // deliver a refused job again while it waits.
-const demandWindow = 2 * githubEvery * queueInterval
+const demandWindow = 2 * githubInterval
 
 // demandMarks is the KV set every process marks a wait in, "<arch>/<org>", and
 // servedMarks the one it marks a wait served in, the same way. A served mark
@@ -1766,12 +1797,15 @@ func (v view) vmRoom(p policy) int64 {
 	return room
 }
 
-// room estimates a queue batch at baseline CPU and floorMem. Admission still
+// room estimates a queue batch at baseline CPU and the smallest learned
+// budget. A cold estimate would strand learned jobs with 1–3 GiB free. Admission still
 // sizes each job individually. If no runner fits the estimate, check whether
 // placement can start one with a smaller request before stalling the queue.
 func (v view) room(p policy) (int, string) {
 	pl := v.placement(need{}, runnerPriorityClass, p, nil)
-	sh := shape{req: amount{pl.baseCPU(), pl.minMem(), runnerDisk}, lim: amount{baselineCPULimit, pl.minMem(), runnerDiskLimit}.min(v.bounds.max)}
+	pl.standard = true
+	mem := max(standardMin, v.bounds.min.mem)
+	sh := shape{req: amount{pl.baseCPU(), mem, runnerDisk}, lim: amount{baselineCPULimit, mem, runnerDiskLimit}.min(v.bounds.max)}
 	pod, lim := sh.req.add(v.runtime.overhead), sh.lim.add(v.runtime.overhead)
 	count := func(free, each amount) int64 {
 		return max(0, min(free.cpu/max(each.cpu, 1), free.mem/max(each.mem, 1), free.disk/max(each.disk, 1)))
@@ -1926,7 +1960,7 @@ var admission sync.Mutex
 // right does; another process refuses with errElsewhere, marks its org waiting
 // (waits), and the job stays queued for the queue loop, which runs on the
 // holder. A GitHub delivery refused so waits for the holder's next reconcile of
-// GitHub's queue (githubEvery).
+// GitHub's queue (githubInterval).
 func admitting(s *cloud.Service[state], ctx context.Context, admit func(context.Context) error) error {
 	admission.Lock()
 	defer admission.Unlock()
@@ -1967,7 +2001,9 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 			runs[arch] = nil
 		}
 	}
-	c, err := v.placement(nd, priority, p, runs).place(v.nodes)
+	pl := v.placement(nd, priority, p, runs)
+	pl.standard = standardPool(ev)
+	c, err := pl.place(v.nodes)
 	if err != nil {
 		return c, v, err
 	}

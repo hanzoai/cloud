@@ -67,8 +67,7 @@ func (m *valuedMem) Release(_ context.Context, key string, _ []byte) error {
 func (m *valuedMem) Ping(context.Context) error { return nil }
 
 // oneSlotCluster builds a cluster whose single amd64 node has room for exactly
-// one baseline runner (16Gi + 6Gi overhead = 22Gi on a 32Gi node with 20%
-// reserve -> 25.6Gi room).
+// one standard job. A one-pod quota makes this independent of VM size.
 func oneSlotCluster(t *testing.T) *cloud.Service[state] {
 	t.Helper()
 	t.Setenv(runnerRuntimeEnv, "")
@@ -79,7 +78,7 @@ func oneSlotCluster(t *testing.T) *cloud.Service[state] {
 		"handler":  runtimeHandlerFor(microVMRuntime),
 		"overhead": map[string]any{"podFixed": map[string]any{"cpu": "100m", "memory": "6Gi"}},
 	}}
-	return clusterService(t, nil, n, rc)
+	return clusterService(t, nil, n, rc, runnerQuota(map[string]any{"pods": "1"}))
 }
 
 // 1. A Factory job deferred for cluster capacity is recorded in the pending
@@ -111,6 +110,13 @@ func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
 	// Free the slot by deleting job1, then run drain(): ev2 must launch.
 	if err := deleteJob(ctx, s.State.k8s, "hanzo", job1, ""); err != nil {
 		t.Fatalf("delete job1: %v", err)
+	}
+	s.State.queueWake = make(chan struct{}, 1)
+	evictPendingForgeJob(s, ctx, ev1)
+	select {
+	case <-s.State.queueWake:
+	default:
+		t.Fatal("completion with pending work did not wake the queue")
 	}
 	drain(s, ctx, false)
 	if got := s.State.pending.len(); got != 0 {

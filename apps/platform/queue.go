@@ -10,7 +10,7 @@
 //     passed over.
 //   - GitHub: each queued workflow_job delivery answered 429 or 5xx, and never
 //     answered 2xx since, is delivered again, and its receiver starts the runner.
-//   - GitHub, every githubEvery ticks: its queue is counted against the runners
+//   - GitHub, every five minutes: its queue is counted against the runners
 //     that will take it (reconcileGitHub), and a runner is started for each job
 //     beyond them.
 //
@@ -55,15 +55,14 @@ const (
 	githubPages = 50
 	// githubTries is how many failed redeliveries leave a job alone.
 	githubTries = 5
-	// githubEvery is how many ticks pass between reconciles of GitHub's queue —
-	// ten, five minutes — because a reconcile is not cheap. Each installation
+	// Use elapsed time even during a burst of queue events. Each installation
 	// spends 1 call listing its runners, 1 per hundred repositories it was
 	// granted, 60 on the queued and in-progress runs of the 30 most recently
 	// pushed, and 1 per such run on its jobs: 62 and one per active run for an
 	// installation of up to a hundred repositories, about 750 an hour of the
 	// 5,000 its token may spend. Every tick would be 7,440 an hour, past the
 	// limit. The App itself spends 1, listing its installations.
-	githubEvery = 10
+	githubInterval = 5 * time.Minute
 	// githubReconcile bounds the wait for one reconcile. Provider bounds its own
 	// pass under it and runs one at a time, so a pass this gave up on cannot
 	// overlap the next.
@@ -78,13 +77,10 @@ const queueLease = "platform:queue"
 func init() { coord.Fence(queueLease) }
 
 func runQueue(s *cloud.Service[state], ctx context.Context) {
-	due := false // a GitHub reconcile is owed, and waits for a pass that can run it
-	tick := 0
+	next := time.Now().Add(githubInterval)
 	coord.RunAsLeader(ctx, s.Coord, queueLease, s.State.queueWake, queueInterval, func(ctx context.Context) {
-		tick++
-		due = due || tick%githubEvery == 0
-		if drain(s, ctx, due) {
-			due = false
+		if drain(s, ctx, !time.Now().Before(next)) {
+			next = time.Now().Add(githubInterval)
 		}
 	})
 }

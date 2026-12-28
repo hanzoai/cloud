@@ -268,7 +268,7 @@ func evictPendingForgeJob(s *cloud.Service[state], ctx context.Context, ev cloud
 	if s == nil || ev.Repo == "" || ev.ID <= 0 {
 		return
 	}
-	s.State.pending.evict(s, ctx, ev.Repo, ev.ID)
+	retireJob(s, ctx, ev)
 	if s.Coord != nil {
 		s.Coord.Mark(ctx, cloud.ForgeJobDoneMarks, forgeDoneKey(ev.Repo, ev.ID), pendingForgeTTL)
 		if s.Coord.Lead(queueLease).Hold(ctx) != nil {
@@ -276,6 +276,15 @@ func evictPendingForgeJob(s *cloud.Service[state], ctx context.Context, ev cloud
 				_, _, _ = s.Coord.Call(ctx, runnerEvictSubject, body)
 			}
 		}
+	}
+}
+
+// Claims and completions can release capacity. Coalesce bursts and let
+// admission check the actual node and quota before starting another job.
+func retireJob(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) {
+	s.State.pending.evict(s, ctx, ev.Repo, ev.ID)
+	if s.State.pending.len() > 0 {
+		coord.Wake(s.State.queueWake)
 	}
 }
 

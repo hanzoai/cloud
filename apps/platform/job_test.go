@@ -758,9 +758,13 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		// The suite's CPU is what most runs use; its memory its largest peak with
 		// headroom, not what the newest run used.
 		{test, suite, "1", "38400Mi", "6", "38400Mi"},
-		// Nothing recorded: the baseline.
-		{[]string{"linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
-		{[]string{"linux-arm64"}, nil, "1500m", "16Gi", "6", "16Gi"},
+		{[]string{"linux-amd64"}, nil, "1500m", "3Gi", "6", "3Gi"},
+		{[]string{"linux-arm64"}, nil, "1500m", "3Gi", "6", "3Gi"},
+		{[]string{"heavy-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
+		{[]string{"xl-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
+		{[]string{"ubuntu-latest"}, []run{{800, 1000, 300 * mi}}, "1", "3Gi", "6", "3Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "1", "1Gi", "6", "1Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "1", "5Gi", "6", "5Gi"},
 	} {
 		t.Setenv(runnerRuntimeEnv, "")
 		s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), liveLimits())...)
@@ -787,6 +791,20 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
 		if req["cpu"] != c.cpu || req["memory"] != c.mem || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
 			t.Errorf("%v: %v up to %v, want cpu %s memory %s up to %s / %s", c.labels, req, lim, c.cpu, c.mem, c.cpuLimit, c.memLimit)
+		}
+		workers := "2"
+		if c.mem == "1Gi" {
+			workers = "1"
+		}
+		env := map[string]any{}
+		for _, raw := range containers[0].(map[string]any)["env"].([]any) {
+			v := raw.(map[string]any)
+			env[v["name"].(string)] = v["value"]
+		}
+		for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
+			if env[key] != workers {
+				t.Errorf("%v %s = %v, want %s", c.labels, key, env[key], workers)
+			}
 		}
 		if req["ephemeral-storage"] != "10Gi" || lim["ephemeral-storage"] != "80Gi" {
 			t.Errorf("%v: disk %v up to %v, want 10Gi up to 80Gi", c.labels, req["ephemeral-storage"], lim["ephemeral-storage"])

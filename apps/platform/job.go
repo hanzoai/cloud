@@ -353,7 +353,7 @@ func serveRunnerLaunch(s *cloud.Service[state]) func() {
 		}
 		var ev cloud.JobEvent
 		if err := json.Unmarshal(body, &ev); err == nil && ev.Repo != "" && ev.ID > 0 {
-			s.State.pending.evict(s, ctx, ev.Repo, ev.ID)
+			retireJob(s, ctx, ev)
 		}
 		return []byte("ok"), true
 	})
@@ -601,6 +601,12 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		// namespace and the node allow; the memory request is the limit, the
 		// microVM's whole size (capacity.go size).
 		container["resources"] = pick.shape.resources()
+		// The guest sees the host's cores. Bound default compiler fan-out by
+		// the admitted VM, including when its memory shrank after light runs.
+		workers := strconv.FormatInt(max(1, min(2, pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
+		for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
+			container["env"] = append(container["env"].([]any), envVar(key, workers))
+		}
 		if broker != nil {
 			broker["resources"] = brokerShape(v.bounds).resources()
 		}

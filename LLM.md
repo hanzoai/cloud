@@ -13,6 +13,12 @@ with its address and a sentence on what it is for (`MountSpec.Description`).
 
 ## Build, Run & Test
 
+Hanzo Factory sizes standard Linux runners by owner, labels and architecture.
+Cold jobs ask for 3 GiB. Three complete runs can lower that to 1 GiB. A larger
+peak raises the next budget immediately. Use the existing heavy or xl class
+for memory-intensive builds. They start at 16 GiB. The scheduler adds the
+VM overhead reported by the cluster once per pod.
+
 The stack is Go 1.27.1 and `github.com/zap-proto/zip` v1.37.45 (the version the private build runs). A route is a typed op (`app.Get[In, Out](path, fn)`) or, where a handler owns its whole response, a raw one (`app.Raw(method, path, handler)`).
 
 ```bash
