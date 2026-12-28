@@ -16,12 +16,15 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 - `GET https://api.hanzo.ai/v1/research/candidates` — Returns the org's canonical EvolutionCandidates, newest sequence number first.
 - `GET https://api.hanzo.ai/v1/research/candidates/frontier` — Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robustness while minimizing cost_per_success_usd and latency_p50_ms.
+- `GET https://api.hanzo.ai/v1/research/candidates/status` — Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.
 
 ## Parameters
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `family` | query | no | string | Family narrows to one normalized model family (e.g. "zen6", "zen7", "zen8"). |
 | `id` | query | no | string | ID narrows to one candidate by its sha256:... candidate_id. |
+| `max_receipt_age_hours` | query | no | integer | MaxReceiptAgeHours overrides the receipt freshness window in hours (default 72). |
 | `mutation_surface` | query | no | string | MutationSurface narrows to one permitted surface (for example engine.strategy). |
 | `project` | query | no | string | Project narrows to one project; empty reads across every project in the org. |
 | `status` | query | no | string | Status narrows to proposed, qualified, promoted, retired, or retracted. |
@@ -30,6 +33,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 - `/v1/research/candidates` → `research.candidatesOut` object with fields: `data`, `total`.
 - `/v1/research/candidates/frontier` → `research.candidatesOut` object with fields: `data`, `total`.
+- `/v1/research/candidates/status` → `research.CandidateStatusOut` object with fields: `active_jobs`, `as_of`, `by_family`, `data`, `gate_specs`, `max_receipt_age_hours`, `stale_cutoff`, `summary`, `total`.
 
 ## Example
 

@@ -45,7 +45,7 @@
     },
     {
       "description": "Read ci releases: Returns deployment and rollback state linked to CI builds by delegating to apps/deploy over the canonical ZAP peer plane..",
-      "digest": "sha256:44abdd822475cc1353437484cd02acd52a207699e3d56402ca59dbd862983410",
+      "digest": "sha256:804ad402a13c00881feae5170d103004be15f3a1118d0895aee64618a29ab85d",
       "name": "ci_releases",
       "service": "ci",
       "type": "skill-md",

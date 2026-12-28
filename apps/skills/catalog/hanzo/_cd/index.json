@@ -21,7 +21,7 @@
     },
     {
       "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
-      "digest": "sha256:4c01406681e7f86a9d964d87f57b1cf50976a4c5e28b9c9b9418c84d7ba0758c",
+      "digest": "sha256:972a414d3ea21717cd01a4d894f565a8711ca3925bf20bf0c38d7f62bfaf372d",
       "name": "cd_applications",
       "service": "cd",
       "type": "skill-md",
@@ -47,8 +47,8 @@
       "url": "/.well-known/agent-skills/cd_health/SKILL.md"
     },
     {
-      "description": "Read cd live: Answers, for each service, what it is running and whether that is what universe says it should run..",
-      "digest": "sha256:2c2af3cf574f05ccfc0b3488fa3382f542b5fa4c435bb49cd17646fbe5046546",
+      "description": "Read cd live: Answers, for each app the caller may see, what it is running and whether that is what its current release says: the images its pods run (tag, digest, and the source commit and repository each was built from where the registry answers it), the release it is held at, ",
+      "digest": "sha256:1e2a9c7aca194c703a3c60ed33bc6c04c3a934b37f6aab42e83cddb20033bf43",
       "name": "cd_live",
       "service": "cd",
       "type": "skill-md",
@@ -71,8 +71,8 @@
       "url": "/.well-known/agent-skills/cd_projects/SKILL.md"
     },
     {
-      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether univ",
-      "digest": "sha256:70545ac3c588a74deaeeda49ac79a1f801455f7110ae1d6f10ea518d4d5c98eb",
+      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's",
+      "digest": "sha256:3e24f4f1f433b753dce52835ae10a1afff61ae75405a83d3eacaef6e85247743",
       "name": "cd_release",
       "service": "cd",
       "type": "skill-md",
@@ -87,8 +87,8 @@
       "url": "/.well-known/agent-skills/cd_session/SKILL.md"
     },
     {
-      "description": "Read cd stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events.",
-      "digest": "sha256:87028e2c1f960931b430286df886eac70ddbf2b3a7ece541e02a2d8ebd05d858",
+      "description": "Read cd stream: Returns the current tenant-scoped fleet applications snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live application updates., Returns one application's reconciled ApplicationTree snapshot plus the canonical binary Z",
+      "digest": "sha256:68f84de741aaa05a6d9d986658612bc46c7044e488475d6adb06704a714cd70b",
       "name": "cd_stream",
       "service": "cd",
       "type": "skill-md",

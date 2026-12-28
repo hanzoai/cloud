@@ -27,7 +27,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Response
 
 - `/v1/agent/targets` → `agent.targetList` object with fields: `targets`.
-- `/v1/agent/targets/{id}` → `agent.targetView` object with fields: `capacity`, `createdAt`, `folders`, `host`, `id`, `kind`, `label`, `metrics`, `metricsAt`, `running`, `serving`, `sessions`.
+- `/v1/agent/targets/{id}` → `agent.targetView` object with fields: `capacity`, `createdAt`, `deviceId`, `folders`, `host`, `id`, `instructionsHash`, `kind`, `label`, `metrics`, `metricsAt`, `running`.
 - `/v1/agent/targets/{id}/folders` → `agent.folderList` object with fields: `folders`.
 
 ## Example

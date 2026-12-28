@@ -179,6 +179,11 @@
    "read": true
   },
   {
+   "id": "get_agent_by_ref_runs_by_id",
+   "doc": "Returns one recorded run of a specific agent, scoped to the caller's\nown runs (the same visibility rule ListAgentRuns uses). Poll this after starting\nan async run with POST /v1/agent/{ref}/run {\"async\": true}.",
+   "read": true
+  },
+  {
    "id": "get_agent_by_ref_spend",
    "doc": "Answers what one of your org's agents has spent, in integer micro-USD.\n\nIt answers the agent's budget — `cap_micro_usd` per `period`,\n`max_task_micro_usd` per run — with what the current period has consumed,\nwhat remains, and `by_component`: the spend attributed to `model` (every\ncompletion the agent bought), `computer` (the runtime it was resident for)\nand `tool`. A component with no spend is absent, not zero. Every amount is an\ninteger number of micro-USD (1,000,000 = $1); 11902000 is $11.902. Pass\n`by=component` to ask for the breakdown by name — it is the one grouping, and\nthe default.",
    "read": true
@@ -234,6 +239,11 @@
    "read": true
   },
   {
+   "id": "get_agent_runs_by_id",
+   "doc": "Returns one recorded agent run by id in the caller's org, scoped to\nthe caller's own runs. Poll this after starting an async run with\nPOST /v1/agent/{ref}/run {\"async\": true}.",
+   "read": true
+  },
+  {
    "id": "get_agent_sessions",
    "doc": "Returns the caller org's live sessions, newest first — each with\nits event count, its direct-child count and a one-line preview of its latest\nevent. With no filter it returns ROOT sessions only, so a dashboard shows one\nrow per flow rather than one per subagent; ?root= or ?parent= descends.",
    "read": true
@@ -261,6 +271,11 @@
   {
    "id": "get_agent_sessions_by_id_tree",
    "doc": "Returns the subagent-flow graph rooted at this session: the session,\nits children, their children, each node carrying its own event count. One\nindexed read pulls the whole flow (every node of a flow shares a root id), so\nthe shape is assembled in memory rather than by walking the store per node. It\nholds the sessions the caller may see — a member's own, every one for an admin\nof the org — and a session they may not see is absent with all beneath it.",
+   "read": true
+  },
+  {
+   "id": "get_agent_sessions_stream",
+   "doc": "Returns visibility-filtered session event replay (when ?after or\nLast-Event-ID is provided) plus the canonical binary ZAP realtime subscription\nmetadata (/v1/zap + /v1/ws) for live session and event updates in the caller's\nvalidated org. Fail-closed: 401 without a principal, 403 without an org, 400\nfor an invalid cursor.",
    "read": true
   },
   {
@@ -383,6 +398,10 @@
    "doc": "Ends a running session. `message` is recorded as the cancellation\nreason, which is what a later reader of the transcript sees.\n\nSTOPPING IS NOT DELETING: the session, its transcript and anything it produced\nstay readable. A session that has already finished is 409 rather than a second\nstop."
   },
   {
+   "id": "post_agent_sessions_by_id_wait",
+   "doc": "Waits for a session to reach a terminal status (done, error, or\nstopped) or until timeoutSeconds elapses (default 50s, max 55s), then returns\nthe session's status, final summary, latest assistant message, and any error.\nUse this after create_agent_coding instead of tight polling loops."
+  },
+  {
    "id": "post_agent_targets",
    "doc": "Registers a machine as an agent target, or re-links one that is\nalready registered. Re-linking is idempotent and keyed on org+host+owner, so a\nmachine that reconnects refreshes its own row rather than piling up duplicates;\nit answers 200, while a first registration answers 201."
   },
@@ -501,6 +520,11 @@
   {
    "id": "analyticsQuery",
    "doc": "Plans and executes a structured analytical query against Hanzo Datastore's\npre-aggregated analytics.* tables with IAM tenant isolation, cardinality/cost budgets,\npositional SQL parameters, and Hanzo KV caching with stale-on-outage fallback."
+  },
+  {
+   "id": "analyticsStream",
+   "doc": "Returns the current analytics KPI snapshot and canonical ZAP realtime\nsubscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.\nLive updates are delivered over the unified ZAP event bus rather than a\nper-service SSE hub.",
+   "read": true
   }
  ],
  "audit": [
@@ -1367,6 +1391,11 @@
    "read": true
   },
   {
+   "id": "get_cd_applications_by_name_releases",
+   "doc": "Lists an app's releases, newest first: what each ran, who made it,\nand how it ended.\n\nScoped as the application is: a SuperAdmin reads any app, an org member only an app in\nits own org's namespaces, and any other name is a 404.",
+   "read": true
+  },
+  {
    "id": "get_cd_applications_by_name_resource-tree",
    "doc": "Returns one application's argocd ApplicationTree: the\nobjects the operator reconciled from its App CR, reached by ownerRef — the\nDeployment and, under it, the ReplicaSet and Pods, plus the Service, Ingress,\nHorizontalPodAutoscaler, PodDisruptionBudget and ConfigMaps it owns — each node\ncarrying its parent edges and its health.\n\nSecrets are DELIBERATELY not walked, so no materialized environment can ever\nappear in the tree. Tenant-scoped exactly like the application read: another\norg's name is not found, a malformed name is a 400.",
    "read": true
@@ -1393,7 +1422,7 @@
   },
   {
    "id": "get_cd_live",
-   "doc": "Answers, for each service, what it is running and whether that is what\nuniverse says it should run.\n\nFor every Hanzo CD Application the caller may see: the images its live pods run\n(tag, digest, and the source commit and repository each was built from where\nthe registry answers it), the universe commit CD last applied, CD's sync and\nhealth verdicts, when it last synced, the image its values files pin at that\ncommit, whether the two agree and which of them does not, and the image CD\ndeployed before this one.\n\n`service` lists one service. `commit` — at least seven hex characters of a sha\n— adds a top-level `live`: whether any listed service runs an image built from\nthat commit. Together they answer \"is commit X live for service Y\", and a\nservice's `previous` is where to roll back to.\n\nIt reads CD's own state and derives nothing CD already says. The declared image\nis read from the universe files the Application names, at the commits CD\nnames. A value the registry or the repository has not yet answered is left out\nof this answer and read again on the next. Read-only, and scoped exactly as\n/v1/cd is: a SuperAdmin sees every Application, a validated org\nmember only its own org's, anyone else 403s.\n\ninstalled is false — with a reason and an empty list — when the CD CRD is not\nserved in this cluster.",
+   "doc": "Answers, for each app the caller may see, what it is running and whether that is\nwhat its current release says: the images its pods run (tag, digest, and the source\ncommit and repository each was built from where the registry answers it), the release\nit is held at, CD's sync and health verdicts, the image that release declares, what\ndisagrees, and the image to go back to.\n\n`service` lists one app. `commit` — at least seven hex characters of a sha — adds a\ntop-level `live`: whether any listed app runs an image built from that commit. A value\nthe registry has not yet answered is left out of this answer and read again on the\nnext. Read-only, and scoped as /v1/cd is.",
    "read": true
   },
   {
@@ -1403,12 +1432,22 @@
   },
   {
    "id": "get_cd_release",
-   "doc": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether universe pins it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
+   "doc": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
    "read": true
   },
   {
    "id": "get_cd_session_userinfo",
    "doc": "Answers \"is this browser signed in, and if not where does it\nsign in?\" — the dashboard SPA's bootstrap question, and the only route on this\nplane that answers for an anonymous caller.\n\nThe anonymous answer carries loggedIn:false and a URL and NOTHING else: no\nusername, no org, no groups, no issuer, no hint about who the caller might be or\nwhat exists in the cluster. Answering it costs nothing (the caller already knows\nwhether it holds a cookie) and withholding it costs the whole sign-in journey.\n\nThe predicate is the platform SuperAdmin fact — the SAME one every other route\nhere gates on, minted from a validated principal whose org is the reserved admin\norg — so a validated-but-not-SuperAdmin caller is reported as NOT signed in,\nwhich is the truth as this console defines it: they cannot use it.",
+   "read": true
+  },
+  {
+   "id": "get_cd_stream_applications",
+   "doc": "Returns the current tenant-scoped fleet applications\nsnapshot plus the canonical binary ZAP realtime subscription descriptor\n(/v1/zap + /v1/ws) for live application updates. Fail-closed: 503 when no\ncluster client is configured, 403 without a validated scope.",
+   "read": true
+  },
+  {
+   "id": "get_cd_stream_applications_by_name_resource-tree",
+   "doc": "Returns one application's reconciled ApplicationTree\nsnapshot plus the canonical binary ZAP realtime subscription descriptor\n(/v1/zap + /v1/ws) for live resource-tree updates. Fail-closed: 403 without a\nvalidated scope, 503 when no cluster client is configured, 404 for another\ntenant's or unknown application name.",
    "read": true
   },
   {
@@ -7304,6 +7343,11 @@
    "read": true
   },
   {
+   "id": "get_research_candidates_status",
+   "doc": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs and managed dispatch), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+   "read": true
+  },
+  {
    "id": "get_research_claims",
    "doc": "Returns the org's canonical ResearchClaims newest-first.",
    "read": true
@@ -8941,6 +8985,11 @@
    "read": true
   },
   {
+   "id": "get_studio_runs_by_id_events",
+   "doc": "Returns the replayable event history for one readable run plus the\ncanonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live\nupdates. Pass ?after=\u003cseq\u003e to fetch only events strictly after seq.",
+   "read": true
+  },
+  {
    "id": "get_studio_runs_by_id_versions",
    "doc": "Lists every version of a creation you may read — the runs in this run's\nlineage — oldest (version 1) first.",
    "read": true
@@ -9284,6 +9333,11 @@
   {
    "id": "get_team_docs_by_id_comments",
    "doc": "Returns the comments on a document, oldest first — the same\nmessage shape a channel's conversation answers.",
+   "read": true
+  },
+  {
+   "id": "get_team_events",
+   "doc": "Authorizes the signed-in team member for their spaces (or the\noptional named ?space=) and returns the canonical binary ZAP realtime\nsubscription metadata (/v1/zap + /v1/ws) for live team updates. Fail-closed:\n401 without a verified team credential, 404 for a named space the caller is\nnot a member of, 503 when degraded.",
    "read": true
   },
   {
@@ -9862,8 +9916,27 @@
  ],
  "workflow": [
   {
+   "id": "cancelFlowRun",
+   "doc": "Cancels a queued or running execution in the caller's org by id.\nAlready-completed runs return 409 Conflict; another tenant's run returns 404."
+  },
+  {
    "id": "delete_flows_by_flow",
    "doc": "Deletes one of the caller's flows, disarms any durable schedule,\nand removes its run records. Ownership is verified first; a foreign id\nanswers 404 and deletes nothing."
+  },
+  {
+   "id": "getFlowEvents",
+   "doc": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for durable flow and run events in the caller's validated org.\nFails closed with 403 when the caller lacks a validated org identity.",
+   "read": true
+  },
+  {
+   "id": "getFlowRun",
+   "doc": "Inspects one durable run in the caller's org by id, including its closed\nlifecycle status, target device, claiming worker, failure cause, and completed\nJSON result (redacted for sealed eval.* runs).",
+   "read": true
+  },
+  {
+   "id": "getFlowRunEvents",
+   "doc": "Returns the canonical ZAP realtime subscription descriptor for\ndurable flow run events (canonical alias of GET /v1/flows/events).",
+   "read": true
   },
   {
    "id": "get_flows",
@@ -9877,7 +9950,7 @@
   },
   {
    "id": "get_flows_runs",
-   "doc": "Reads one flow's recorded runs: the durable stage, scheduled, and\nidempotent runs from the org's store, then the recent traces held in memory.\nOwnership is verified first — run records never cross the org boundary.",
+   "doc": "Lists recorded executions on /v1/flow/runs (and /v1/flows/runs):\n  - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.\n  - Omit `flow` to list all durable async runs in the caller's org (optionally narrowed\n    by closed `status`, `target` device id or `\"any\"`, `type`, and `limit`).",
    "read": true
   },
   {
@@ -9907,7 +9980,7 @@
   },
   {
    "id": "post_flows_runs",
-   "doc": "Executes one of the caller's flows synchronously: the graph runs here,\nin Go, and the response carries the run's session, every step's status and\nthe outputs. A step that fails reports its own error. Runs are bounded by a\nfive-minute ceiling."
+   "doc": "Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface:\n  - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph\n    synchronously in Go and returns its trace.\n  - When `flow` is omitted and `type` (or async target/options) is present,\n    enqueues a durable async run onto the shared engine for any eligible org\n    device or a pinned `target` (`dev_...` from `GET /v1/devices`)."
   }
  ],
  "world": [
@@ -9929,6 +10002,11 @@
   {
    "id": "get_world_pipeline",
    "doc": "Returns the caller project's news pipeline: which feeds it reads and how\nthe merged result is filtered. A project that has never written one is answered\nwith the built-in world feeds and `default: true`, so a fresh project sees the\nsame feed /v1/world/news would actually serve rather than an empty configuration.",
+   "read": true
+  },
+  {
+   "id": "get_world_stream",
+   "doc": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for live news refreshes scoped to the caller's validated (org, project).\nRequires a validated principal; 401 without one, 400 on mismatched ?project.",
    "read": true
   },
   {

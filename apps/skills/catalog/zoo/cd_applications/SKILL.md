@@ -16,6 +16,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `GET https://api.zoo.ngo/v1/cd/applications` — Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declared == running ⇒ Synced, both known and different ⇒ OutOfSync, either unknown ⇒ Unknown).
 - `GET https://api.zoo.ngo/v1/cd/applications/{name}` — Returns ONE projected argocd Application by name, with status.resources filled in from its reconciled resource tree — which is what makes it the detail view rather than a row of the list.
+- `GET https://api.zoo.ngo/v1/cd/applications/{name}/releases` — Lists an app's releases, newest first: what each ran, who made it, and how it ended.
 - `GET https://api.zoo.ngo/v1/cd/applications/{name}/resource-tree` — Returns one application's argocd ApplicationTree: the objects the operator reconciled from its App CR, reached by ownerRef — the Deployment and, under it, the ReplicaSet and Pods, plus the Service, Ingress, HorizontalPodAutoscaler, PodDisruptionBudget and ConfigMaps it owns — each node carrying its parent edges and its health.
 - `GET https://api.zoo.ngo/v1/cd/applications/{name}/revisions/{revision}/metadata` — Returns the argocd RevisionMetadata for one revision of one application — what the detail view shows beside a revision.
 - `GET https://api.zoo.ngo/v1/cd/applications/{name}/syncwindows` — Returns one application's argocd ApplicationSyncWindowState — the answer to "is anything blocking a sync of this application right now?".
@@ -31,6 +32,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `/v1/cd/applications` → `cd.argoAppList` object with fields: `apiVersion`, `items`, `kind`, `metadata`.
 - `/v1/cd/applications/{name}` → `cd.argoApp` object with fields: `apiVersion`, `kind`, `metadata`, `spec`, `status`.
+- `/v1/cd/applications/{name}/releases` → `cd.AppReleases` object with fields: `name`, `releases`.
 - `/v1/cd/applications/{name}/resource-tree` → `cd.argoTree` object with fields: `hosts`, `nodes`, `orphanedNodes`.
 - `/v1/cd/applications/{name}/revisions/{revision}/metadata` → `cd.argoRevisionMetadata` object with fields: `author`, `date`, `message`, `signatureInfo`, `tags`.
 - `/v1/cd/applications/{name}/syncwindows` → `cd.argoSyncWindows` object with fields: `activeWindows`, `assignedWindows`, `canSync`.

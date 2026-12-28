@@ -4,17 +4,32 @@
 
 package cd
 
-struct GitOpsPlane {
-    Installed    bool        @0
-    Reason       text        @8
-    Applications list<bytes> @16
+struct AppRelease {
+    Number     i64         @0
+    State      text        @8
+    Current    bool        @16
+    Reason     text        @24
+    Author     text        @32
+    Note       text        @40
+    Commit     text        @48
+    Images     list<bytes> @56
+    CreatedAt  text        @64
+    StartedAt  text        @72
+    FinishedAt text        @80
+}
+
+struct AppReleases {
+    Name     text        @0
+    Releases list<bytes> @8
+}
+
+struct CDPlane {
+    Applications list<bytes> @0
 }
 
 struct Live {
-    Installed bool        @0
-    Reason    text        @8
-    Services  list<bytes> @16
-    Live      list<bool>  @24
+    Services list<bytes> @0
+    Live     list<bool>  @8
 }
 
 struct Release {
@@ -28,6 +43,13 @@ struct Release {
     Drift    list<text>  @56
     Head     bytes       @64
     Versions list<bytes> @72
+}
+
+struct adoptIn {
+    Name      text        @0
+    Namespace text        @8
+    Objects   list<bytes> @16
+    Probe     list<text>  @24
 }
 
 struct appRef {
@@ -57,10 +79,6 @@ struct deployHealth {
 struct liveQuery {
     Service text @0
     Commit  text @8
-}
-
-struct reconcileRequest {
-    Source text @0
 }
 
 struct releaseQuery {
@@ -102,24 +120,19 @@ struct versionMessage {
 }
 
 interface cd {
-    # Lists every Hanzo CD Application in the cluster: the git source
-    # each one polls, the commit it last APPLIED, how its last sync operation ended,
-    # and its recent deploy history — newest deploy first, ordered by namespace then
-    # name.
-    # This is the layer ABOVE the application board, and the two disagree in exactly
-    # the case an operator most needs to see: main carries a new image pin, CD has
-    # not applied that commit yet, so every App CR still declares the old tag and the
-    # application board is legitimately "Synced" while the deploy has not landed.
-    # Only the applied revision here can show that.
-    # installed is false — with a reason and an empty list — when the CD CRD is not
-    # served in this cluster. That is a FACT about the cluster rather than a failure
-    # of the request, so the caller can say "no CD plane here" instead of rendering
-    # an error it cannot act on; a genuine transport or RBAC failure still errors.
-    # Read-only, and platform SuperAdmin only: the CD plane is fleet infrastructure
-    # with no tenant dimension. This view observes CD and never drives it — the sync
-    # policy is automated with self-heal, and the actionable verb an operator has is
-    # the per-application reconcile at POST /v1/cd/applications/{name}/sync.
-    get_cd() returns (rep: GitOpsPlane)
+    # Lists the apps CD keeps: the release each one is held at, whether the
+    # cluster matches it, how healthy it is, and its newest releases with how each ended.
+    # An app is put here by POST /v1/cd/applications/{name}/adopt and changed by
+    # POST /v1/cd/applications/{name}/releases. This reads the store and nothing else, so it
+    # answers while the cluster does not.
+    # A platform SuperAdmin sees every app; an org member sees the apps in its own org's
+    # namespaces.
+    get_cd() returns (rep: CDPlane)
+    # Lists an app's releases, newest first: what each ran, who made it,
+    # and how it ended.
+    # Scoped as the application is: a SuperAdmin reads any app, an org member only an app in
+    # its own org's namespaces, and any other name is a 404.
+    get_cd_applications_by_name_releases(req: appRef) returns (rep: AppReleases)
     # Returns the argocd RevisionMetadata for one revision
     # of one application — what the detail view shows beside a revision.
     # An App CR is IMAGE-pinned rather than commit-pinned: the deploy names an image
@@ -150,31 +163,20 @@ interface cd {
     # must be probe-able without a token — and a raw client error can disclose the
     # apiserver address or an RBAC detail. That detail is logged server-side instead.
     get_cd_health() returns (rep: deployHealth)
-    # Answers, for each service, what it is running and whether that is what
-    # universe says it should run.
-    # For every Hanzo CD Application the caller may see: the images its live pods run
-    # (tag, digest, and the source commit and repository each was built from where
-    # the registry answers it), the universe commit CD last applied, CD's sync and
-    # health verdicts, when it last synced, the image its values files pin at that
-    # commit, whether the two agree and which of them does not, and the image CD
-    # deployed before this one.
-    # `service` lists one service. `commit` — at least seven hex characters of a sha
-    # — adds a top-level `live`: whether any listed service runs an image built from
-    # that commit. Together they answer "is commit X live for service Y", and a
-    # service's `previous` is where to roll back to.
-    # It reads CD's own state and derives nothing CD already says. The declared image
-    # is read from the universe files the Application names, at the commits CD
-    # names. A value the registry or the repository has not yet answered is left out
-    # of this answer and read again on the next. Read-only, and scoped exactly as
-    # /v1/cd is: a SuperAdmin sees every Application, a validated org
-    # member only its own org's, anyone else 403s.
-    # installed is false — with a reason and an empty list — when the CD CRD is not
-    # served in this cluster.
+    # Answers, for each app the caller may see, what it is running and whether that is
+    # what its current release says: the images its pods run (tag, digest, and the source
+    # commit and repository each was built from where the registry answers it), the release
+    # it is held at, CD's sync and health verdicts, the image that release declares, what
+    # disagrees, and the image to go back to.
+    # `service` lists one app. `commit` — at least seven hex characters of a sha — adds a
+    # top-level `live`: whether any listed app runs an image built from that commit. A value
+    # the registry has not yet answered is left out of this answer and read again on the
+    # next. Read-only, and scoped as /v1/cd is.
     get_cd_live(req: liveQuery) returns (rep: Live)
     # Answers why a service is, or is not, live: for the newest versions
     # claimed in its source repository, the commit each names, whether the
     # pipeline's runs on it passed and which jobs failed with the lines that say
-    # why, whether an image of it was smoked, whether universe pins it, and whether
+    # why, whether an image of it was smoked, whether CD's current release is it, and whether
     # it is what the pods run — and stuck, one sentence saying where the newest
     # version stopped.
     # The service is scoped exactly as live is; its source repository is read off
@@ -200,6 +202,18 @@ interface cd {
     # generated, and Compiler/Platform/GoVersion are the constants the SPA tolerates
     # rather than facts about this process. Platform SuperAdmin only.
     get_cd_version() returns (rep: versionMessage)
+    # Hands CD an app that already runs. It reads the named live
+    # objects and records them, exactly as they run, as the app's current release. The
+    # cluster is not changed.
+    # From then on CD keeps those objects at the current release: a change made around it is
+    # undone within five minutes, unless the workload is annotated hanzo.ai/hold. Adopting an
+    # app again records what runs now as a new release, which is how a change made by hand is
+    # kept, or an object is added.
+    # Every object must live in the app's namespace. A Secret is refused, since KMS holds
+    # those, and so is an object another controller owns or another app declares. A replica
+    # count something else scales is left to it. 404 names an object that does not run; 409
+    # is an app with a release still rolling out. Platform SuperAdmin only.
+    post_cd_applications_by_name_adopt(req: adoptIn) returns (rep: AppRelease)
     # Ends the console session on this host.
     # It clears this console's session cookie and answers the signed-out state with
     # the sign-in URL to start again. IAM's own session is untouched — this ends the
@@ -213,9 +227,9 @@ interface cd {
 }
 
 # ---------------------------------------------------------------------
-# 9 op(s) here. What follows is what this schema does not carry.
+# 11 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (11) — the op is absent; the field has no wire form:
+# blocked (12) — the op is absent; the field has no wire form:
 #   get_cd_applications  argoAppList.Items  []deploy.argoApp  (no wire form)
 #   get_cd_applications_by_name  argoApp.Metadata  deploy.argoMeta  (reaches one)
 #   get_cd_applications_by_name_resource-tree  argoTree.Hosts  []interface {}  (no wire form)
@@ -225,15 +239,19 @@ interface cd {
 #   get_cd_settings  consoleSettings.Help  struct { BinaryUrls map[string]string "json:\"binaryUrls\""; ChatText string "json:\"chatText\""; ChatUrl string "json:\"chatUrl\"" }  (reaches one)
 #   get_cd_stream_applications  deployApplicationsStream.Applications  []deploy.argoApp  (no wire form)
 #   get_cd_stream_applications_by_name_resource-tree  deployResourceTreeStream.Tree  deploy.argoTree  (reaches one)
+#   post_cd_applications_by_name_releases  releaseIn.Images  map[string]string  (map)
+#   post_cd_applications_by_name_releases  releaseIn.Objects  []map[string]interface {}  (no wire form)
 #   post_cd_applications_by_name_sync  argoApp  deploy.argoApp  (reaches one)
-#   post_cd_reconcile  reconcileReport.Sources  []deploy.reconcileReport  (no wire form)
 #
-# opaque (8) — crosses, arrives without its name:
-#   GitOpsPlane.Applications  deploy.GitOpsApp (list element)
+# opaque (11) — crosses, arrives without its name:
+#   AppRelease.Images  deploy.ReleaseImage (list element)
+#   AppReleases.Releases  deploy.AppRelease (list element)
+#   CDPlane.Applications  deploy.CDApp (list element)
 #   Live.Services  deploy.Running (list element)
 #   Release.Head  deploy.Built
 #   Release.Live  deploy.Image
 #   Release.Pinned  deploy.Image
 #   Release.Versions  deploy.Version (list element)
+#   adoptIn.Objects  deploy.objectRef (list element)
 #   argoClusterList.Items  deploy.argoCluster (list element)
 #   argoClusterList.Metadata  deploy.argoListMeta

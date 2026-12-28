@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read mq health: Reports whether the message plane behind this surface answers..",
-      "digest": "sha256:67ec3b503dcf671b2cc5bf8c4abc73e3c07514af65bcc2f0be7e0a315699abcb",
+      "digest": "sha256:d0b16a9bd9863547f13eecdfaa1636ebe7c510deb44f1788b3869c372816c3c2",
       "name": "mq_health",
       "service": "mq",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read mq info: Returns the broker's identity and the org's stream count..",
-      "digest": "sha256:a701c7fd60517176d7f3d25266a116a748d8a40ab44ce551d6e692966ce6e1e0",
+      "digest": "sha256:356b3c77fc22b2bc783ca0fc986fb565f2c230d9f52ccb93f0652e619386ce30",
       "name": "mq_info",
       "service": "mq",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read mq stream: Returns the org's streams, name-ordered, with their live state., Returns one stream's configuration and live state., Reads stored messages without a consumer: by sequence, by newest on a subject, or walking a subject forward from a sequence..",
-      "digest": "sha256:da3f508c8435381370192adf586e379f49e54e398ebd3389a60b27ca595b8172",
+      "digest": "sha256:c7fadb66f512ded182bf60c60d039725ef4544863885e5f0ca05338340d2fdd3",
       "name": "mq_stream",
       "service": "mq",
       "type": "skill-md",

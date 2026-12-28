@@ -267,7 +267,7 @@
     },
     {
       "name": "flows",
-      "skill_count": 3,
+      "skill_count": 5,
       "url": "/.well-known/agent-skills/_flows/index.json"
     },
     {
@@ -681,7 +681,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 809,
+  "skill_count": 811,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -847,16 +847,16 @@
       "url": "/.well-known/agent-skills/agent_roster/SKILL.md"
     },
     {
-      "description": "Read agent runs: Returns the caller's own agent runs across EVERY agent of the org, newest first — what ran, on which model, how long it took, and why it failed., Returns the caller's own runs of one agent, newest first — each run's input, its output or its error, and how long it",
-      "digest": "sha256:43e29c7d1bf8059b382cd664c95cc87268b770e57806b64db223bad130fa8330",
+      "description": "Read agent runs: Returns the caller's own agent runs across EVERY agent of the org, newest first — what ran, on which model, how long it took, and why it failed., Returns one recorded agent run by id in the caller's org, scoped to the caller's own runs., Returns the caller's own ",
+      "digest": "sha256:defb9fccd3d5882d149008cc3ecf1850e59954e8f3b97c18a27c97b0efafe632",
       "name": "agent_runs",
       "service": "agent",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/agent_runs/SKILL.md"
     },
     {
-      "description": "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Live session and event updates for the caller's org, as Server-Sent Events., Returns one session with its dir",
-      "digest": "sha256:d9af7aaf0483fb09bf5c6ce90a73771c5573f1c4ba1272c65b5b892984a4cbb4",
+      "description": "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Returns visibility-filtered session event replay (when ?after or Last-Event-ID is provided) plus the canonica",
+      "digest": "sha256:945e9f55e78a48700727479cec6f8d02233b2b55cec35b0235ae7beb5b9d0bb1",
       "name": "agent_sessions",
       "service": "agent",
       "type": "skill-md",
@@ -872,7 +872,7 @@
     },
     {
       "description": "Read agent targets: Returns every machine registered to the caller's org, newest first, each with its live session load., Returns one registered machine, with its live session load., Returns the folders of this machine the web may start runs in: the picker's choices..",
-      "digest": "sha256:d7cdb986c4a10ac3b9c1cdb0f372c68a753bd4190870511d7b669ccc528feb66",
+      "digest": "sha256:96ae10ee1e018ec3d89aafcc76536bf9f908c3f0cc8cb0d49ae180b1ee398a50",
       "name": "agent_targets",
       "service": "agent",
       "type": "skill-md",
@@ -1255,8 +1255,8 @@
       "url": "/.well-known/agent-skills/analytics_overview/SKILL.md"
     },
     {
-      "description": "Read analytics stream: Stream coalesced real-time analytics updates as Server-Sent Events.",
-      "digest": "sha256:6d423732c33695182e49280b63dc183f6e5a990b86ee07b6894ae752d47eac4f",
+      "description": "Read analytics stream: Returns the current analytics KPI snapshot and canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope..",
+      "digest": "sha256:b32aa4fbea55d0a3b747d1ce471c052a361f4d14e67495d4615d62445a02606e",
       "name": "analytics_stream",
       "service": "analytics",
       "type": "skill-md",
@@ -1919,7 +1919,7 @@
     },
     {
       "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
-      "digest": "sha256:6710a20615a17f125f282748fd5e2f9ac12ae211bbe546e90d97b5e8afdb3301",
+      "digest": "sha256:5076f528e83fe18bd5bfa80ba0fbfc7360dc9c1babaa0e88090604d8de5c429a",
       "name": "cd_applications",
       "service": "cd",
       "type": "skill-md",
@@ -1945,8 +1945,8 @@
       "url": "/.well-known/agent-skills/cd_health/SKILL.md"
     },
     {
-      "description": "Read cd live: Answers, for each service, what it is running and whether that is what universe says it should run..",
-      "digest": "sha256:4eb10c2706395b8f9f27a17fc1b3e0588530d3f76114d7797265b9303c74356e",
+      "description": "Read cd live: Answers, for each app the caller may see, what it is running and whether that is what its current release says: the images its pods run (tag, digest, and the source commit and repository each was built from where the registry answers it), the release it is held at, ",
+      "digest": "sha256:1070edb050f17fc0069e6fa4dd4ce8712b9eab22c94f5e6066833d86d3e34ec5",
       "name": "cd_live",
       "service": "cd",
       "type": "skill-md",
@@ -1969,8 +1969,8 @@
       "url": "/.well-known/agent-skills/cd_projects/SKILL.md"
     },
     {
-      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether univ",
-      "digest": "sha256:9035ca7c4de7ea23288a7ebe937872de3c02f8f39aadc9dab9398d0ae06b4d6e",
+      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's",
+      "digest": "sha256:0a162150f2147d2456777380a1ce37a87bf804a00083cc900ca2990da7ef44e1",
       "name": "cd_release",
       "service": "cd",
       "type": "skill-md",
@@ -1985,8 +1985,8 @@
       "url": "/.well-known/agent-skills/cd_session/SKILL.md"
     },
     {
-      "description": "Read cd stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events.",
-      "digest": "sha256:ff57b33594b1ad9c9d0e6170ff71a07ad138688f5f129cd0afe914948273038f",
+      "description": "Read cd stream: Returns the current tenant-scoped fleet applications snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live application updates., Returns one application's reconciled ApplicationTree snapshot plus the canonical binary Z",
+      "digest": "sha256:9b878576a94b2613254ee6192c0aa4a0c6fb50e6d207fcdadf32948a91a7f9b1",
       "name": "cd_stream",
       "service": "cd",
       "type": "skill-md",
@@ -2058,7 +2058,7 @@
     },
     {
       "description": "Read ci releases: Returns deployment and rollback state linked to CI builds by delegating to apps/deploy over the canonical ZAP peer plane..",
-      "digest": "sha256:44abdd822475cc1353437484cd02acd52a207699e3d56402ca59dbd862983410",
+      "digest": "sha256:804ad402a13c00881feae5170d103004be15f3a1118d0895aee64618a29ab85d",
       "name": "ci_releases",
       "service": "ci",
       "type": "skill-md",
@@ -3270,16 +3270,32 @@
       "url": "/.well-known/agent-skills/flag_platform/SKILL.md"
     },
     {
+      "description": "Read flows events: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for durable flow and run events in the caller's validated org..",
+      "digest": "sha256:f06d0e79e38c85bfa74dd20e68978f0385f9bd6b4506a813464a14a3b444c959",
+      "name": "flows_events",
+      "service": "flows",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/flows_events/SKILL.md"
+    },
+    {
       "description": "Read flows flows: Lists the caller's flows, newest first, paged., Reads one of the caller's flows — the full record, graph included..",
-      "digest": "sha256:f85c156bed187309a8d096ff5304305ab62582caf2b75107846f813bb3b461a2",
+      "digest": "sha256:dcfc73c678f518b15353c371544e6465610df67803446a57f7fb7aa9b89cf316",
       "name": "flows_flows",
       "service": "flows",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/flows_flows/SKILL.md"
     },
     {
-      "description": "Read flows runs: Reads one flow's recorded runs: the durable stage, scheduled, and idempotent runs from the org's store, then the recent traces held in memory..",
-      "digest": "sha256:c85511bdebcbaab5fd23ebb3d9c90f49b42335de43079457fd2c13ceb0866115",
+      "description": "Read flows namespaces: Read durable flow namespace state.",
+      "digest": "sha256:5945cd4141c3ec2d2fb4d294eab304b782fe2e96b7a61d82ccb100b985db8eb4",
+      "name": "flows_namespaces",
+      "service": "flows",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/flows_namespaces/SKILL.md"
+    },
+    {
+      "description": "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET ",
+      "digest": "sha256:ad3dbc6ba3aea7d282dccb8386fbe571abc39d6dc76a0d757d1f5b2fc6715725",
       "name": "flows_runs",
       "service": "flows",
       "type": "skill-md",
@@ -3287,7 +3303,7 @@
     },
     {
       "description": "Read flows status: Names the engine and reports whether the caller's org store and shared durable scheduler are open..",
-      "digest": "sha256:31c2c16c6f2d4f6f250b11616ea0c6e948266e4f0152298d7952aed449dfd602",
+      "digest": "sha256:bc3a78962a4c83f680e5b723f1277114e790e58090e76d0398cdb9f6f347e62a",
       "name": "flows_status",
       "service": "flows",
       "type": "skill-md",
@@ -4546,7 +4562,7 @@
     },
     {
       "description": "Read mq health: Reports whether the message plane behind this surface answers..",
-      "digest": "sha256:1deb3030fd454adc5dc8b0f0f5a7da3cacdada34dbb6a04958edede9a44a7f6f",
+      "digest": "sha256:0fca33357b17c65f989d5c430385d8fff6fd0c06eb5356633b95e04015eefd03",
       "name": "mq_health",
       "service": "mq",
       "type": "skill-md",
@@ -4554,7 +4570,7 @@
     },
     {
       "description": "Read mq info: Returns the broker's identity and the org's stream count..",
-      "digest": "sha256:47bb40fc70b08210881fe30d735d36a3443bc61439672624367f63dd3d51168b",
+      "digest": "sha256:8ff754dd0496b0d53d99a8fc121e57ccc6d4ad4bae625525a0a777b220b366e2",
       "name": "mq_info",
       "service": "mq",
       "type": "skill-md",
@@ -4562,7 +4578,7 @@
     },
     {
       "description": "Read mq stream: Returns the org's streams, name-ordered, with their live state., Returns one stream's configuration and live state., Reads stored messages without a consumer: by sequence, by newest on a subject, or walking a subject forward from a sequence..",
-      "digest": "sha256:bc73e7927895c353908457c6e560195d8cbb073f63a786106df526a58ba268a6",
+      "digest": "sha256:66abc7050b9fa5e3523e44d13eafd74e81ea2db5c7642edc8833c2be82044323",
       "name": "mq_stream",
       "service": "mq",
       "type": "skill-md",
@@ -5394,7 +5410,7 @@
     },
     {
       "description": "Read platform health: Reports whether this control plane can actually deploy anything..",
-      "digest": "sha256:7c97936eea80127cd3a6f8b57ff6bc22caaf5c8ee51d08c21c9552945b656259",
+      "digest": "sha256:a3eb72f7890f5fe19dd23283d564dd025476a0121155a4f987e17ff1e0ea196f",
       "name": "platform_health",
       "service": "platform",
       "type": "skill-md",
@@ -5840,7 +5856,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:8b2cf09e4198125f98a3ac53eb044a3acf3473fc831693b55cecfe952073b5be",
+      "digest": "sha256:85a3dbbe6441d52e1564ef09161ba01b490ebb96708f91f4c620d995570e2577",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -6468,8 +6484,8 @@
       "url": "/.well-known/agent-skills/studio_gpus/SKILL.md"
     },
     {
-      "description": "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Stream a run's progress as Server-Sent Events.",
-      "digest": "sha256:cd70b016e7a82e45c953119ac31c25920b1bda002d8afa75ed9c1d1ee6c8dbd6",
+      "description": "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Returns the replayable event history for one readable run plus the canonical ZAP real",
+      "digest": "sha256:01ac92c3aecf8d66110858af865d72811ca98d0b0c2c8db78ba33207c9420100",
       "name": "studio_runs",
       "service": "studio",
       "type": "skill-md",
@@ -6648,8 +6664,8 @@
       ]
     },
     {
-      "description": "Read team events: Stream live changes to what the caller may see, as Server-Sent Events.",
-      "digest": "sha256:f49fe7eb3d9c6d9f8a21e3f8a9a69dd458e07a82fae78f4969714cb7da46b821",
+      "description": "Read team events: Authorizes the signed-in team member for their spaces (or the optional named ?space=) and returns the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live team updates..",
+      "digest": "sha256:23862f17e67e2cf89d87f6e5839e49d33416c1ca2eee9d5dd459b691b816b2a9",
       "name": "team_events",
       "service": "team",
       "type": "skill-md",
@@ -7150,7 +7166,7 @@
     },
     {
       "description": "Read world limits: Echoes a World plan's rate limits, alert quota and model-API grant, read straight from the live @hanzo/plans catalog, so agents and dashboards configure themselves against the catalog instead of hardcoding tier numbers..",
-      "digest": "sha256:03305e4ea65210c1f8bd4c2ce0e7258d3082144971fb5efa616d910cd7e6f0f6",
+      "digest": "sha256:f135b2d5fb7b484026c94776de4db54a718742b4794a233c2bdfd1936398a97f",
       "name": "world_limits",
       "service": "world",
       "type": "skill-md",
@@ -7158,7 +7174,7 @@
     },
     {
       "description": "Read world news: Returns the caller's merged world-news feed: every source their project's pipeline names — GDELT once per keyword, plus each allowlisted RSS or Atom feed — fetched concurrently, narrowed by the pipeline's keyword/region/source filters, deduplicated by link and so",
-      "digest": "sha256:ace371147a6e9c012ce66883363bace9d1ef99c8f30e6999793556687a817c8b",
+      "digest": "sha256:9312d149f7c3cfa91bfa64fdf2092c047b5065566fc7265667f23a6f15d0808d",
       "name": "world_news",
       "service": "world",
       "type": "skill-md",
@@ -7173,8 +7189,8 @@
       "url": "/.well-known/agent-skills/world_pipeline/SKILL.md"
     },
     {
-      "description": "Read world stream: Live news refreshes for the caller's org and project, as Server-Sent Events..",
-      "digest": "sha256:64b2e2575c7cf4b48dcb138282ba2fa0299408d505757eb9bb31d08765bb9ae7",
+      "description": "Read world stream: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live news refreshes scoped to the caller's validated (org, project)..",
+      "digest": "sha256:af6e735fd5f7109440f1a184a99519cdc140d05cc33055b25f81945817d83c2e",
       "name": "world_stream",
       "service": "world",
       "type": "skill-md",
@@ -7182,7 +7198,7 @@
     },
     {
       "description": "Read world world: Answers GET /v1/world — the product's public endpoint, naming every wire this surface answers on..",
-      "digest": "sha256:4ea563c2db35da397e216e2a37c000f96a27ad77d883765cee3d2aba8122d138",
+      "digest": "sha256:f64ee22849e83e18e8b862d2e824da3d8637cc6a921fefe46982cd127d939794",
       "name": "world_world",
       "service": "world",
       "type": "skill-md",

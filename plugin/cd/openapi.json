@@ -24,8 +24,8 @@
     "/v1/cd": {
       "get": {
         "operationId": "get_cd",
-        "summary": "Lists every Hanzo CD Application in the cluster: the git source each one polls, the commit it last APPLIED, how its last sync operation ended, and its recent deploy history — newest deploy first, ordered by namespace then name.",
-        "description": "Lists every Hanzo CD Application in the cluster: the git source\neach one polls, the commit it last APPLIED, how its last sync operation ended,\nand its recent deploy history — newest deploy first, ordered by namespace then\nname.\n\nThis is the layer ABOVE the application board, and the two disagree in exactly\nthe case an operator most needs to see: main carries a new image pin, CD has\nnot applied that commit yet, so every App CR still declares the old tag and the\napplication board is legitimately \"Synced\" while the deploy has not landed.\nOnly the applied revision here can show that.\n\ninstalled is false — with a reason and an empty list — when the CD CRD is not\nserved in this cluster. That is a FACT about the cluster rather than a failure\nof the request, so the caller can say \"no CD plane here\" instead of rendering\nan error it cannot act on; a genuine transport or RBAC failure still errors.\n\nRead-only, and platform SuperAdmin only: the CD plane is fleet infrastructure\nwith no tenant dimension. This view observes CD and never drives it — the sync\npolicy is automated with self-heal, and the actionable verb an operator has is\nthe per-application reconcile at POST /v1/cd/applications/{name}/sync.",
+        "summary": "Lists the apps CD keeps: the release each one is held at, whether the cluster matches it, how healthy it is, and its newest releases with how each ended.",
+        "description": "Lists the apps CD keeps: the release each one is held at, whether the\ncluster matches it, how healthy it is, and its newest releases with how each ended.\n\nAn app is put here by POST /v1/cd/applications/{name}/adopt and changed by\nPOST /v1/cd/applications/{name}/releases. This reads the store and nothing else, so it\nanswers while the cluster does not.\n\nA platform SuperAdmin sees every app; an org member sees the apps in its own org's\nnamespaces.",
         "tags": [
           "cd"
         ],
@@ -34,7 +34,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/cd.GitOpsPlane"
+                  "$ref": "#/components/schemas/cd.CDPlane"
                 }
               }
             },
@@ -134,6 +134,167 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/cd.argoApp"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/cd/applications/{name}/adopt": {
+      "post": {
+        "operationId": "post_cd_applications_by_name_adopt",
+        "summary": "Hands CD an app that already runs.",
+        "description": "Hands CD an app that already runs. It reads the named live\nobjects and records them, exactly as they run, as the app's current release. The\ncluster is not changed.\n\nFrom then on CD keeps those objects at the current release: a change made around it is\nundone within five minutes, unless the workload is annotated hanzo.ai/hold. Adopting an\napp again records what runs now as a new release, which is how a change made by hand is\nkept, or an object is added.\n\nEvery object must live in the app's namespace. A Secret is refused, since KMS holds\nthose, and so is an object another controller owns or another app declares. A replica\ncount something else scales is left to it. 404 names an object that does not run; 409\nis an app with a release still rolling out. Platform SuperAdmin only.",
+        "tags": [
+          "cd"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the app, from the path: a DNS-1123 label.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/cd.adoptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.AppRelease"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/cd/applications/{name}/releases": {
+      "get": {
+        "operationId": "get_cd_applications_by_name_releases",
+        "summary": "Lists an app's releases, newest first: what each ran, who made it, and how it ended.",
+        "description": "Lists an app's releases, newest first: what each ran, who made it,\nand how it ended.\n\nScoped as the application is: a SuperAdmin reads any app, an org member only an app in\nits own org's namespaces, and any other name is a 404.",
+        "tags": [
+          "cd"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the application to read, from the path. It must be a DNS-1123 label\n(lowercase alphanumerics and hyphens, starting and ending alphanumeric) —\nevery operator App CR's metadata.name satisfies that, and anything else is a\n400 rather than a lookup.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.AppReleases"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_cd_applications_by_name_releases",
+        "summary": "Releases a change to an app: images by container name, whole objects, or both.",
+        "description": "Releases a change to an app: images by container name, whole\nobjects, or both. It answers at once with the release, pending; read the app's\nreleases for how it ends.\n\nThe leader rolls it out one workload at a time and waits for every pod to be ready. The\napp's probes must go on answering throughout and for thirty seconds after. If a pod\ndoes not come up, a probe stops, or fifteen minutes pass, the release that was live is\nwritten back and this one is failed with the reason. A release the cluster would refuse\nfails before anything is written. A newer release supersedes one still pending, and\nkeeps its changes.\n\nAn image must be pinned by digest. An object must live in the app's namespace and be no\nSecret. Nothing is ever deleted. 404 is an app nobody adopted. Platform SuperAdmin only.",
+        "tags": [
+          "cd"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the app, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "cloud"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commit": "44cefd58b9",
+                "images": {
+                  "cloud": "ghcr.io/hanzoai/cloud@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+                },
+                "name": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/cd.releaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.AppRelease"
                 }
               }
             },
@@ -257,7 +418,7 @@
       "post": {
         "operationId": "post_cd_applications_by_name_sync",
         "summary": "Syncs ONE application to what its source declares now or, given a revision from its own history, back to that revision: the rollback.",
-        "description": "Syncs ONE application to what its source declares now\nor, given a revision from its own history, back to that revision: the rollback.\n\nA Hanzo CD Application (what the estate runs) gets the sync operation\ncd.hanzo.ai's Sync button requests: CD applies a commit to that one\napplication, with its own sync options and no pruning. With no revision that is\nthe commit CD last compared with git. A revision must be one CD deployed the\napplication at before (status.history), not the one it runs, and the\napplication must not sync itself, or CD would put git's head back on its next\npoll. A tenant's operator App CR gets a sync-requested timestamp the operator\nreconciles on its own clock; it keeps no history, so it has no revision to go\nback to. A site (site-\u003cslug\u003e) is synced only to a revision: one of the releases\nits live deployments were kept as (its status.history), which it then serves\nagain — the projects app moves its serving pointer and purges the edge. Its next\ndeployment serves that deployment, as always.\n\nWHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a\nrollback of a site of the caller's own org, by a validated member, because the\nprojects app already lets that member publish the site and activate its\nreleases. A credential whose limit names the deploy kind must also name the\nwrite: deploy:rollback for a revision, deploy:sync for none (sdk/grant.go). A key\nlimited to product:deploy and deploy:rollback therefore reads this console and\nrolls back its org's sites, and reaches nothing else. The gate is INSIDE the op\nrather than in middleware around the route: this op is also reached by POST\n/mcp and by the by-name call plane, neither of which runs route middleware.\n\nIt answers the application re-projected; a CD operation is QUEUED, so poll the\napplication for how it ends. An unknown name is a 404 (never a 403, which would\nconfirm the application exists), a name that is not a DNS-1123 label is a 400,\na sync or rollback refused for the application's state (one already queued or\nrunning, a revision not in its history or the one it runs, an application that\nsyncs itself) is a 409, a site release retention has reclaimed is a 410, and no\ncluster client is a 503.",
+        "description": "Syncs ONE application to what its source declares now\nor, given a revision from its own history, back to that revision: the rollback.\n\nAn app CD keeps is looked at now rather than on the next pass. A revision is the number\nof an earlier release that was live: what it declared is released again, and rolls out\nas any release does (CreateDeployRelease). A tenant's operator App CR gets a\nsync-requested timestamp the operator reconciles on its own clock; it keeps no\nhistory, so it has no revision to go back to. A site (site-\u003cslug\u003e) is synced only to a\nrevision: one of the releases its live deployments were kept as (its status.history),\nwhich it then serves again — the projects app moves its serving pointer and purges the\nedge. Its next deployment serves that deployment, as always.\n\nWHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a\nrollback of a site of the caller's own org, by a validated member, because the\nprojects app already lets that member publish the site and activate its\nreleases. A credential whose limit names the deploy kind must also name the\nwrite: deploy:rollback for a revision, deploy:sync for none (sdk/grant.go). A key\nlimited to product:deploy and deploy:rollback therefore reads this console and\nrolls back its org's sites, and reaches nothing else. The gate is INSIDE the op\nrather than in middleware around the route: this op is also reached by POST\n/mcp and by the by-name call plane, neither of which runs route middleware.\n\nIt answers the application re-projected; a release is QUEUED, so poll the\napplication for how it ends. An unknown name is a 404 (never a 403, which would\nconfirm the application exists), a name that is not a DNS-1123 label is a 400,\na rollback refused for the application's state (a revision not in its history, one that\nwas never live, the one it runs) is a 409, a site release retention has reclaimed is a 410, and no\ncluster client is a 503.",
         "tags": [
           "cd"
         ],
@@ -445,8 +606,8 @@
     "/v1/cd/live": {
       "get": {
         "operationId": "get_cd_live",
-        "summary": "Answers, for each service, what it is running and whether that is what universe says it should run.",
-        "description": "Answers, for each service, what it is running and whether that is what\nuniverse says it should run.\n\nFor every Hanzo CD Application the caller may see: the images its live pods run\n(tag, digest, and the source commit and repository each was built from where\nthe registry answers it), the universe commit CD last applied, CD's sync and\nhealth verdicts, when it last synced, the image its values files pin at that\ncommit, whether the two agree and which of them does not, and the image CD\ndeployed before this one.\n\n`service` lists one service. `commit` — at least seven hex characters of a sha\n— adds a top-level `live`: whether any listed service runs an image built from\nthat commit. Together they answer \"is commit X live for service Y\", and a\nservice's `previous` is where to roll back to.\n\nIt reads CD's own state and derives nothing CD already says. The declared image\nis read from the universe files the Application names, at the commits CD\nnames. A value the registry or the repository has not yet answered is left out\nof this answer and read again on the next. Read-only, and scoped exactly as\n/v1/cd is: a SuperAdmin sees every Application, a validated org\nmember only its own org's, anyone else 403s.\n\ninstalled is false — with a reason and an empty list — when the CD CRD is not\nserved in this cluster.",
+        "summary": "Answers, for each app the caller may see, what it is running and whether that is what its current release says: the images its pods run (tag, digest, and the source commit and repository each was built from where the registry answers it), the release it is held at, CD's sync and health verdicts, the image that release declares, what disagrees, and the image to go back to.",
+        "description": "Answers, for each app the caller may see, what it is running and whether that is\nwhat its current release says: the images its pods run (tag, digest, and the source\ncommit and repository each was built from where the registry answers it), the release\nit is held at, CD's sync and health verdicts, the image that release declares, what\ndisagrees, and the image to go back to.\n\n`service` lists one app. `commit` — at least seven hex characters of a sha — adds a\ntop-level `live`: whether any listed app runs an image built from that commit. A value\nthe registry has not yet answered is left out of this answer and read again on the\nnext. Read-only, and scoped as /v1/cd is.",
         "tags": [
           "cd"
         ],
@@ -583,55 +744,11 @@
         "x-tool": true
       }
     },
-    "/v1/cd/reconcile": {
-      "post": {
-        "operationId": "post_cd_reconcile",
-        "summary": "Renders the declared Application CR sources (or the single fallback source when no Application CRs exist) and applies them to the cluster.",
-        "description": "Renders the declared Application CR sources (or the single\nfallback source when no Application CRs exist) and applies them to the cluster.\n\nIt discovers each universe's own apps.hanzo.ai/v1alpha1 Application CRs from\nthe cluster, renders each git source at its target revision, enforces its\nAppProject namespace fence, PruneFuse, and self-update protection guard\n(Deployment/hanzo-cloud and kube-system are never pruned), and runs three-way\nserver-side apply. Passing `source` reconciles that single Application CR;\nomitting it reconciles all discovered local Application CRs and returns both\nthe aggregated totals and per-source reports.\n\nSuperAdmin-only and fail-closed, with the gate INSIDE the op because a typed op\nis also reached by POST /mcp and by the by-name call plane, where no route\nmiddleware runs. A deployment with the engine switched off, or with no usable\ncluster config, answers 503; an unknown `source` is 404; a failure to start,\nrender or sync is a 502.",
-        "tags": [
-          "cd"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/cd.reconcileRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/cd.reconcileReport"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/cd/release": {
       "get": {
         "operationId": "get_cd_release",
-        "summary": "Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether universe pins it, and whether it is what the pods run — and stuck, one sentence saying where the newest version stopped.",
-        "description": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether universe pins it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
+        "summary": "Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether CD's current release is it, and whether it is what the pods run — and stuck, one sentence saying where the newest version stopped.",
+        "description": "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether CD's current release is it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
         "tags": [
           "cd"
         ],
@@ -876,6 +993,75 @@
   },
   "components": {
     "schemas": {
+      "cd.AppRelease": {
+        "properties": {
+          "author": {
+            "description": "Author is who made it.",
+            "type": "string"
+          },
+          "commit": {
+            "description": "Commit is the source commit it was built from, where it was given.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is when it was made, RFC 3339.",
+            "type": "string"
+          },
+          "current": {
+            "description": "Current is whether this is the release the cluster is kept at.",
+            "type": "boolean"
+          },
+          "finishedAt": {
+            "description": "FinishedAt is when it became live or failed. Absent until then.",
+            "type": "string"
+          },
+          "images": {
+            "description": "Images are the images it runs, the app's own first.",
+            "items": {
+              "$ref": "#/components/schemas/cd.ReleaseImage"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "Note is what they said of it.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number orders the app's releases. A sync names it to roll back to it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Reason says why a failed release failed, and whether it was put back.",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "StartedAt is when the leader began to roll it out. Absent until then.",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is pending, rolling, live, failed or superseded. Live is one that reached\nthe cluster whole, whether or not a newer one has replaced it since.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.AppReleases": {
+        "properties": {
+          "name": {
+            "description": "Name is the app.",
+            "type": "string"
+          },
+          "releases": {
+            "description": "Releases are its newest fifty, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/cd.AppRelease"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "cd.Built": {
         "properties": {
           "commit": {
@@ -910,6 +1096,66 @@
         },
         "type": "object"
       },
+      "cd.CDApp": {
+        "properties": {
+          "checkedAt": {
+            "description": "CheckedAt is when a pass last looked, RFC 3339. Absent before the first.",
+            "type": "string"
+          },
+          "health": {
+            "description": "Health is the least healthy workload's state: Healthy, Progressing, Degraded,\nSuspended, Missing or Unknown.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the app.",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Namespace is where its objects run.",
+            "type": "string"
+          },
+          "probe": {
+            "description": "Probe are the addresses a release must not break.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason says why the app is not Synced and Healthy.",
+            "type": "string"
+          },
+          "release": {
+            "description": "Release is the number of the release the cluster is kept at.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "releases": {
+            "description": "Releases are the app's newest ten, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/cd.AppRelease"
+            },
+            "type": "array"
+          },
+          "sync": {
+            "description": "Sync is Synced when the last pass left the cluster at Release, OutOfSync when a\nwrite was refused, and Unknown before the first pass or while the app is on hold.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.CDPlane": {
+        "properties": {
+          "applications": {
+            "description": "Applications are the apps, by namespace then name. Empty, never null.",
+            "items": {
+              "$ref": "#/components/schemas/cd.CDApp"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "cd.FailedJob": {
         "properties": {
           "failing": {
@@ -936,146 +1182,6 @@
             "description": "Run is the forge id of the run the job is in, as `hanzo git runs logs` takes it.",
             "format": "int64",
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "cd.GitOpsApp": {
-        "properties": {
-          "automated": {
-            "description": "Automated is whether CD applies new commits without being asked. It reads the\nPRESENCE of spec.syncPolicy.automated, which is a block rather than a\nboolean; false means drift is reported and nothing moves.",
-            "type": "boolean"
-          },
-          "health": {
-            "description": "Health is CD's verdict on the objects it manages, verbatim: Healthy,\nProgressing, Degraded, Suspended, Missing or Unknown.",
-            "type": "string"
-          },
-          "history": {
-            "description": "History is the recent deploy log, NEWEST FIRST and capped at ten. CD appends\noldest-first and bounds the list itself; the reversal happens here so a\ncaller never has to know the storage order to show what shipped last. Empty\n(never null) for an Application that has deployed nothing.",
-            "items": {
-              "$ref": "#/components/schemas/cd.GitOpsDeploy"
-            },
-            "type": "array"
-          },
-          "name": {
-            "description": "Name is what CD calls this tracked source, not the workload it deploys —\nthe Application CR's own metadata.name. The fleet ApplicationSet mints these\nas \u003cnamespace\u003e-\u003capp\u003e.",
-            "type": "string"
-          },
-          "namespace": {
-            "description": "Namespace is where the Application OBJECT lives: CD's own controller\nnamespace, which is the same one for every row here. It is NOT the\ndestination the workloads land in — this endpoint lists cluster-wide and\nnever reads spec.destination.",
-            "type": "string"
-          },
-          "operation": {
-            "$ref": "#/components/schemas/cd.GitOpsOperation",
-            "description": "Operation is the last sync attempt and how it ended. Absent when CD has run\nnone, which is the honest gap between \"never tried\" and \"tried and failed\"."
-          },
-          "path": {
-            "description": "Path is the directory inside that repository CD renders, relative to its root.",
-            "type": "string"
-          },
-          "project": {
-            "description": "Project is the AppProject fence the sync is admitted under: which repos this\nApplication may pull from and which destinations it may write to. Empty when\nthe CR declares none.",
-            "type": "string"
-          },
-          "reconciledAt": {
-            "description": "ReconciledAt is when CD last COMPARED this Application against git, RFC 3339.\nIt moves on every comparison, including ones that applied nothing.",
-            "type": "string"
-          },
-          "repoURL": {
-            "description": "RepoURL is the git repository CD polls for this Application's desired state.",
-            "type": "string"
-          },
-          "resources": {
-            "description": "Resources is how MANY objects CD manages for this Application\n(len(status.resources)) — a count, not the objects. Zero for an Application\nCD has not reconciled.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "revision": {
-            "description": "Revision is the commit CD last APPLIED (status.sync.revision). Empty means it\nhas applied none — never read that as the head of TargetRevision.",
-            "type": "string"
-          },
-          "selfHeal": {
-            "description": "SelfHeal is whether CD also reverts changes made directly in the cluster\n(syncPolicy.automated.selfHeal). Meaningless unless Automated.",
-            "type": "boolean"
-          },
-          "sync": {
-            "description": "Sync is CD's verdict on git versus cluster, verbatim: Synced, OutOfSync or\nUnknown. It is about the applied REVISION, so an Application can be Synced to\na commit that is several behind the branch it tracks.",
-            "type": "string"
-          },
-          "targetRevision": {
-            "description": "TargetRevision is the git ref CD TRACKS — usually a branch such as \"main\".\nIt is what CD aims at; Revision is what it has reached.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "cd.GitOpsDeploy": {
-        "properties": {
-          "automated": {
-            "description": "Automated is whether CD started this deploy itself, from its own polling of\nthe tracked git ref (initiatedBy.automated), rather than someone asking for it.",
-            "type": "boolean"
-          },
-          "deployedAt": {
-            "description": "DeployedAt is when the apply finished, RFC 3339. Absent when CD recorded none.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is CD's own sequence number for this deploy (status.history[].id). It\nincreases with every applied revision, so the largest id in `history` is the\nmost recent deploy — which is the first entry, since the list is reversed.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "revision": {
-            "description": "Revision is the git commit this deploy applied, as CD recorded it.",
-            "type": "string"
-          },
-          "startedAt": {
-            "description": "StartedAt is when CD began applying the revision (deployStartedAt), RFC 3339.\nAbsent when CD recorded none.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "cd.GitOpsOperation": {
-        "properties": {
-          "finishedAt": {
-            "description": "FinishedAt is when it ended, RFC 3339. Absent while the phase is Running.",
-            "type": "string"
-          },
-          "message": {
-            "description": "Message is CD's account of the phase — \"successfully synced (all tasks run)\"\nfor a Succeeded operation, the reason it stopped for a Failed one.",
-            "type": "string"
-          },
-          "phase": {
-            "description": "Phase is how the last sync operation ended, in CD's own vocabulary: Running,\nSucceeded or Failed. It is never empty — an Application whose phase is empty\nhas no operation at all and omits this whole object.",
-            "type": "string"
-          },
-          "revision": {
-            "description": "Revision is the commit this operation ATTEMPTED (operationState.syncResult).\nIt differs from the Application's own revision exactly when the attempt did\nnot land: revision is the last commit CD got applied, this is the last one it\ntried.",
-            "type": "string"
-          },
-          "startedAt": {
-            "description": "StartedAt is when the operation began, RFC 3339.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "cd.GitOpsPlane": {
-        "properties": {
-          "applications": {
-            "description": "Applications is every CD Application in the cluster, ordered by namespace\nthen name. Empty (never null) when the plane is not installed, and equally\nempty when it is installed and tracks nothing — Installed is what separates\nthose two.",
-            "items": {
-              "$ref": "#/components/schemas/cd.GitOpsApp"
-            },
-            "type": "array"
-          },
-          "installed": {
-            "description": "Installed is whether this cluster serves the CD Application CRD at all. False\nis a fact about the cluster, not a failure of the request: the caller says\n\"no CD plane here\" rather than rendering an error it cannot act on.",
-            "type": "boolean"
-          },
-          "reason": {
-            "description": "Reason says why the plane is absent, in words a caller can show. Empty when\nInstalled.",
-            "type": "string"
           }
         },
         "type": "object"
@@ -1111,20 +1217,12 @@
       },
       "cd.Live": {
         "properties": {
-          "installed": {
-            "description": "Installed is whether this cluster serves the CD Application CRD at all.\nFalse is a fact about the cluster, not a failure of the request.",
-            "type": "boolean"
-          },
           "live": {
             "description": "Live answers the commit query: whether any listed service runs an image\nbuilt from that commit. Absent when no commit was asked, and when it cannot\nbe told: an image whose build commit the registry did not answer, such as a\nprivate one this deployment holds no credential for, could be the one.",
             "type": "boolean"
           },
-          "reason": {
-            "description": "Reason says why the plane is absent. Empty when Installed.",
-            "type": "string"
-          },
           "services": {
-            "description": "Services is every visible Application the query keeps, ordered by namespace\nthen name. Empty, never null.",
+            "description": "Services is every visible app the query keeps, ordered by namespace\nthen name. Empty, never null.",
             "items": {
               "$ref": "#/components/schemas/cd.Running"
             },
@@ -1177,7 +1275,7 @@
           },
           "pinned": {
             "$ref": "#/components/schemas/cd.Image",
-            "description": "Pinned is the image universe pins the service to."
+            "description": "Pinned is the image the service's current release declares."
           },
           "repo": {
             "description": "Repo is the forge repository it is built from, owner/name.",
@@ -1192,7 +1290,7 @@
             "type": "string"
           },
           "sync": {
-            "description": "Sync is CD's verdict on git against the cluster: Synced, OutOfSync or Unknown.",
+            "description": "Sync is CD's verdict on the release against the cluster: Synced, OutOfSync or Unknown.",
             "type": "string"
           },
           "versions": {
@@ -1205,6 +1303,23 @@
         },
         "type": "object"
       },
+      "cd.ReleaseImage": {
+        "properties": {
+          "container": {
+            "description": "Container is the container's name.",
+            "type": "string"
+          },
+          "image": {
+            "description": "Image is the reference the release declares for it.",
+            "type": "string"
+          },
+          "workload": {
+            "description": "Workload is the kind and name of the workload, as Deployment/cloud.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "cd.Running": {
         "properties": {
           "converged": {
@@ -1213,52 +1328,48 @@
           },
           "declared": {
             "$ref": "#/components/schemas/cd.Image",
-            "description": "Declared is the image the service's values files pin at Revision: what\nuniverse says it should run. Absent for a service CD renders from plain\nmanifests, one that pins no image, and one whose files could not be read\n(Drift says unread)."
+            "description": "Declared is the app's own image in that release: its first workload's first\ncontainer."
           },
           "drift": {
-            "description": "Drift names what disagrees, from: image, the pods do not run the declared\ntag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not\nHealthy; unread, the declaration could not be read so agreement is unproven.\nEmpty, never null, when converged.",
+            "description": "Drift names what disagrees, from: image, no pod runs an image the release\ndeclares; sync, the verdict is not Synced; health, the verdict is not Healthy.\nEmpty, never null, when converged.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "health": {
-            "description": "Health is CD's verdict on the objects it manages: Healthy, Progressing,\nDegraded, Suspended, Missing or Unknown.",
+            "description": "Health is the least healthy workload's state: Healthy, Progressing, Degraded,\nSuspended, Missing or Unknown.",
             "type": "string"
           },
           "images": {
-            "description": "Images are the images the service's pods are running now, as CD collected\nthem from the live pods. Two of one repository is a rollout in progress.",
+            "description": "Images are the images the app's pods are running now. Two of one repository is a\nrollout in progress.",
             "items": {
               "$ref": "#/components/schemas/cd.Image"
             },
             "type": "array"
           },
           "name": {
-            "description": "Name is the CD Application's name, which the fleet mints as\n\u003cnamespace\u003e-\u003capp\u003e.",
+            "description": "Name is the app's name in CD.",
             "type": "string"
           },
           "namespace": {
-            "description": "Namespace is where the service's workloads run (spec.destination.namespace).",
+            "description": "Namespace is where the app's workloads run.",
             "type": "string"
           },
           "previous": {
             "$ref": "#/components/schemas/cd.Image",
-            "description": "Previous is the image CD deployed before the one it deployed last: the\nnewest earlier deploy in CD's history whose pin differs, which is what a\nrollback returns to. Deploys that changed something else are passed over.\nAbsent when CD's history, which it bounds itself, holds no earlier image."
-          },
-          "repoURL": {
-            "description": "RepoURL is the git repository CD applies this service from, usually universe.",
-            "type": "string"
+            "description": "Previous is the image that container ran in the newest earlier live release where\nit differs: what a rollback returns to. Absent when there is none."
           },
           "revision": {
-            "description": "Revision is the commit of that repository CD last applied. Empty means it\nhas applied none.",
+            "description": "Revision is the number of the release the app is held at.",
             "type": "string"
           },
           "sync": {
-            "description": "Sync is CD's verdict on git against the cluster: Synced, OutOfSync or Unknown.",
+            "description": "Sync is whether the cluster is at that release: Synced, OutOfSync or Unknown.",
             "type": "string"
           },
           "syncedAt": {
-            "description": "SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when\nit never has.",
+            "description": "SyncedAt is when that release became live, RFC 3339.",
             "type": "string"
           }
         },
@@ -1287,7 +1398,7 @@
             "type": "integer"
           },
           "pinned": {
-            "description": "Pinned is whether universe pins the service to it.",
+            "description": "Pinned is whether the service's current release declares it.",
             "type": "boolean"
           },
           "run": {
@@ -1317,19 +1428,29 @@
         },
         "type": "object"
       },
-      "cd.appliedResource": {
+      "cd.adoptIn": {
         "properties": {
-          "message": {
-            "description": "Message is the engine's own sentence about this object — the apiserver's\nrefusal on a failure, and typically empty on success. It is for a human\nreading a failed run, not a value to branch on.",
+          "name": {
+            "description": "Name is the app, from the path: a DNS-1123 label.",
             "type": "string"
           },
-          "resource": {
-            "description": "Resource identifies the object as group/version/kind/namespace/name, the\nengine's own key. It is stable across runs, so two reports can be diffed on\nit.",
+          "namespace": {
+            "description": "Namespace is where every object of the app lives.",
             "type": "string"
           },
-          "status": {
-            "description": "Status is what happened to this object, from the engine's closed\nvocabulary: `Synced` (applied), `Pruned` (deleted because the source no\nlonger declares it), `SyncFailed` (refused — read Message) and\n`PruneSkipped` (deletion was declined). It is the per-object detail behind\nthe report's counts.",
-            "type": "string"
+          "objects": {
+            "description": "Objects are the live objects the app is made of, its main workload first.",
+            "items": {
+              "$ref": "#/components/schemas/cd.objectRef"
+            },
+            "type": "array"
+          },
+          "probe": {
+            "description": "Probe are the addresses that must go on answering below 500 while a release of\nthe app rolls out. A release that breaks one is put back.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -2093,87 +2214,51 @@
         },
         "type": "object"
       },
-      "cd.reconcileReport": {
+      "cd.objectRef": {
         "properties": {
-          "declared": {
-            "description": "Declared is how many objects the rendered source declares — the denominator\nthe three outcome counts below are read against. Zero means the render\nproduced nothing, which trips the prune fuse rather than sweeping the fleet.",
-            "format": "int64",
-            "type": "integer"
+          "apiVersion": {
+            "description": "APIVersion is the object's group and version, such as apps/v1.",
+            "type": "string"
           },
-          "failed": {
-            "description": "Failed is how many objects the apply could not reconcile. Non-zero is a\nPARTIAL run reported at 200: the engine applied what it could and each\nfailure names itself in Results, so a caller reads this number rather than\nthe status code to learn whether the fleet matches the source.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "instance": {
-            "description": "Instance is the tracking id this run stamps on everything it manages, so a\nlater run can tell the objects it owns from objects another instance\ndeclares (`hanzo-cd:\u003cname\u003e` for discovered Application CRs).",
+          "kind": {
+            "description": "Kind is the object's kind, such as Deployment.",
             "type": "string"
           },
           "name": {
-            "description": "Name is the Application CR name when this report is an entry in a\nmulti-source reconcile summary. Omitted for single-source answers.",
-            "type": "string"
-          },
-          "prune": {
-            "description": "Prune reports whether DELETION was enabled for this run. False means an\nobject the source no longer declares was left alone rather than removed, so\na zero Pruned below means \"nothing to delete\" only when this is true.",
-            "type": "boolean"
-          },
-          "pruned": {
-            "description": "Pruned is how many live objects this run DELETED because the source no\nlonger declares them. Always 0 when Prune is false.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "results": {
-            "description": "Results is one entry per object the run acted on, in the order the engine\napplied them. Empty (never null) when the run reconciled nothing.",
-            "items": {
-              "$ref": "#/components/schemas/cd.appliedResource"
-            },
-            "type": "array"
-          },
-          "revision": {
-            "description": "Revision is the source commit this run applied, as the source resolved it —\na git commit SHA, not an image tag. It is what an operator cites when asking\nwhat the cluster was last made to match.",
-            "type": "string"
-          },
-          "source": {
-            "$ref": "#/components/schemas/cd.reconcileSource",
-            "description": "Source is the git coordinate the run rendered. It is this deployment's own\nconfiguration echoed back, never a request parameter, and it is reported so\na reader of the answer knows WHICH tree the revision names."
-          },
-          "sources": {
-            "description": "Sources holds per-Application reports when a reconcile run covers multiple\ndiscovered Application CRs. Omitted for single-source runs.",
-            "items": {
-              "$ref": "#/components/schemas/cd.reconcileReport"
-            },
-            "type": "array"
-          },
-          "synced": {
-            "description": "Synced is how many objects the run applied successfully.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "cd.reconcileRequest": {
-        "properties": {
-          "source": {
-            "description": "Source names a single discovered Application CR to reconcile (query `?source=`\nor JSON field). Empty reconciles every local Application CR discovered from\nthe cluster, or the single-source fallback when none are declared.",
+            "description": "Name is the object's name in the app's namespace.",
             "type": "string"
           }
         },
         "type": "object"
       },
-      "cd.reconcileSource": {
+      "cd.releaseIn": {
         "properties": {
-          "path": {
-            "description": "Path is the directory WITHIN the repository that is rendered — everything\noutside it is not this plane's desired state and is never applied.",
+          "commit": {
+            "description": "Commit is the source commit the images were built from.",
             "type": "string"
           },
-          "ref": {
-            "description": "Ref is the branch or tag the revision was resolved from.",
+          "images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Images are the containers to change, by container name, each to an image pinned\nby digest (name@sha256:...).",
+            "type": "object"
+          },
+          "name": {
+            "description": "Name is the app, from the path.",
             "type": "string"
           },
-          "repo": {
-            "description": "Repo is the clone URL of the repository holding the desired state.",
+          "note": {
+            "description": "Note says why, for whoever reads the history.",
             "type": "string"
+          },
+          "objects": {
+            "description": "Objects are whole Kubernetes objects. Each replaces the app's object of the same\nkind and name, or joins the app. Objects not named stay as they are.",
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -2230,7 +2315,7 @@
             "type": "string"
           },
           "revision": {
-            "description": "Revision is what to sync it to. Empty is what its source declares now: the\ncommit CD last compared with git, or what an App CR declares. Any other\nvalue is a ROLLBACK and must be an earlier revision from the application's\nown status.history: a commit CD deployed it at, or a release a site was\nkept as.",
+            "description": "Revision is what to sync it to. Empty is what it should run now: the current\nrelease, or what an App CR declares. Any other value is a ROLLBACK and must be\nan earlier revision from the application's own status.history: the number of a\nCD release, or a release a site was kept as.",
             "type": "string"
           }
         },

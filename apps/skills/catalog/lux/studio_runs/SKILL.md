@@ -1,7 +1,7 @@
 ---
 name: studio_runs
 version: "8.0.0"
-description: "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Stream a run's progress as Server-Sent Events."
+description: "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Returns the replayable event history for one readable run plus the canonical ZAP real"
 ---
 
 # Lux · STUDIO · runs
@@ -16,7 +16,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 - `GET https://api.lux.network/v1/studio/runs` — Lists the runs you may read — your own and those your org shares — newest first.
 - `GET https://api.lux.network/v1/studio/runs/{id}` — Reads one run: its graph, its input, every step's state, the assets it made and what it cost.
-- `GET https://api.lux.network/v1/studio/runs/{id}/events` — Stream a run's progress as Server-Sent Events
+- `GET https://api.lux.network/v1/studio/runs/{id}/events` — Returns the replayable event history for one readable run plus the canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live updates.
 - `GET https://api.lux.network/v1/studio/runs/{id}/versions` — Lists every version of a creation you may read — the runs in this run's lineage — oldest (version 1) first.
 
 ## Parameters
@@ -24,6 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the resource's id, from the path. |
+| `after` | query | no | string | After optionally returns only events with seq greater than this sequence number. |
 | `cursor` | query | no | string |  |
 | `kind` | query | no | string |  |
 | `limit` | query | no | integer |  |
@@ -33,7 +34,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 - `/v1/studio/runs` → `studio.RunPage` object with fields: `data`, `next`.
 - `/v1/studio/runs/{id}` → `studio.Run` object with fields: `brand`, `charged_cents`, `created`, `creator`, `error`, `estimate_cents`, `finished`, `flow`, `graph`, `id`, `input`, `kind`.
-- `/v1/studio/runs/{id}/events` → JSON object.
+- `/v1/studio/runs/{id}/events` → `studio.RunEventsOut` object with fields: `events`, `realtime`, `run`.
 - `/v1/studio/runs/{id}/versions` → `studio.RunPage` object with fields: `data`, `next`.
 
 ## Example

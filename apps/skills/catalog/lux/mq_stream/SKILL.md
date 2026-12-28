@@ -34,11 +34,11 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/mq/stream` → `mq.Streams` object with fields: `streams`, `total`.
-- `/v1/mq/stream/{name}` → `mq.Stream` object with fields: `config`, `created`, `name`, `state`.
-- `/v1/mq/stream/{name}/message` → `mq.readOut` object with fields: `messages`.
-- `/v1/mq/stream/{stream}/consumer` → `mq.pickOut` object with fields: `consumers`, `total`.
-- `/v1/mq/stream/{stream}/consumer/{name}` → `mq.Consumer` object with fields: `ack_floor`, `config`, `created`, `delivered`, `name`, `num_ack_pending`, `num_pending`, `num_redelivered`, `num_waiting`, `stream_name`.
+- `/v1/mq/stream` → `pubsub.Streams` object with fields: `streams`, `total`.
+- `/v1/mq/stream/{name}` → `pubsub.Stream` object with fields: `config`, `created`, `name`, `state`.
+- `/v1/mq/stream/{name}/message` → `pubsub.readOut` object with fields: `messages`.
+- `/v1/mq/stream/{stream}/consumer` → `pubsub.pickOut` object with fields: `consumers`, `total`.
+- `/v1/mq/stream/{stream}/consumer/{name}` → `pubsub.Consumer` object with fields: `ack_floor`, `config`, `created`, `delivered`, `name`, `num_ack_pending`, `num_pending`, `num_redelivered`, `num_waiting`, `stream_name`.
 
 ## Example
 

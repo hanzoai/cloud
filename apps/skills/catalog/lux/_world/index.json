@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read world limits: Echoes a World plan's rate limits, alert quota and model-API grant, read straight from the live @hanzo/plans catalog, so agents and dashboards configure themselves against the catalog instead of hardcoding tier numbers..",
-      "digest": "sha256:17a02ac17fa2ca3be3e5a3506bf2fa8b62e2a5330dcb1ae5427733c2660f4c7d",
+      "digest": "sha256:8b832f89e68b33de81848ec2bde898b99ff8080fe2dbdfcbcd2597c6044fc6ba",
       "name": "world_limits",
       "service": "world",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read world news: Returns the caller's merged world-news feed: every source their project's pipeline names — GDELT once per keyword, plus each allowlisted RSS or Atom feed — fetched concurrently, narrowed by the pipeline's keyword/region/source filters, deduplicated by link and so",
-      "digest": "sha256:c3c95f9de45719fb9d4b5a7d69b1ae91bd229c6b6ad4b574b5f6ddd0d5b93445",
+      "digest": "sha256:e0009d06d28f804f195e2a24a753da45c5f335d0dbb9ca3de47fb0a20796f475",
       "name": "world_news",
       "service": "world",
       "type": "skill-md",
@@ -36,8 +36,8 @@
       "url": "/.well-known/agent-skills/world_pipeline/SKILL.md"
     },
     {
-      "description": "Read world stream: Live news refreshes for the caller's org and project, as Server-Sent Events..",
-      "digest": "sha256:9439312ba86ad04448d7a68b1a9c3eb797e00ee634aeb00687c13d8e34c0fd61",
+      "description": "Read world stream: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live news refreshes scoped to the caller's validated (org, project)..",
+      "digest": "sha256:bd2ba57651ddc0fd3e8347942fe484dc3875fb5e35a4af3b94e3aec886eb89a1",
       "name": "world_stream",
       "service": "world",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read world world: Answers GET /v1/world — the product's public endpoint, naming every wire this surface answers on..",
-      "digest": "sha256:790cc7befcabfa9ef0cfe3bab94a257abdc628ba58d021b0c0deb46de9d2c95a",
+      "digest": "sha256:023a57b038782e1b3e58539f89533b3982a7785939007f03020229ccef1789ab",
       "name": "world_world",
       "service": "world",
       "type": "skill-md",

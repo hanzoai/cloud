@@ -1,7 +1,7 @@
 ---
 name: analytics_stream
 version: "8.0.0"
-description: "Read analytics stream: Stream coalesced real-time analytics updates as Server-Sent Events."
+description: "Read analytics stream: Returns the current analytics KPI snapshot and canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.."
 ---
 
 # Hanzo · ANALYTICS · stream
@@ -14,11 +14,19 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/analytics/stream` — Stream coalesced real-time analytics updates as Server-Sent Events
+- `GET https://api.hanzo.ai/v1/analytics/stream` — Returns the current analytics KPI snapshot and canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.
+
+## Parameters
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `org` | query | no | string | Org optionally targets one organization slug (SuperAdmin or caller's own org). |
+| `scope` | query | no | string | Scope optionally requests "global" (SuperAdmin only) or "org". |
+| `since_version` | query | no | string | SinceVersion optionally names the caller's last-seen revision to check whether it is up to date. |
 
 ## Response
 
-- `/v1/analytics/stream` → JSON object.
+- `/v1/analytics/stream` → `analytics.StreamOut` object with fields: `data`, `msg`, `status`.
 
 ## Example
 

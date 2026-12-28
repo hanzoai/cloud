@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/mq/info` → `mq.infoOut` object with fields: `jetstream`, `max_payload`, `server_id`, `server_name`, `streams`, `version`.
+- `/v1/mq/info` → `pubsub.infoOut` object with fields: `jetstream`, `max_payload`, `server_id`, `server_name`, `streams`, `version`.
 
 ## Example
 

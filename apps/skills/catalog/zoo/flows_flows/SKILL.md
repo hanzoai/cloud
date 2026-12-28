@@ -27,8 +27,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/flows` → `flow.flowWorkflowPage` object with fields: `items`, `page`, `pages`, `size`, `total`.
-- `/v1/flows/{flow}` → `flow.flowWorkflow` object with fields: `created_at`, `data`, `description`, `enabled`, `id`, `locked`, `name`, `schedule`, `updated_at`.
+- `/v1/flows` → `workflow.flowWorkflowPage` object with fields: `items`, `page`, `pages`, `size`, `total`.
+- `/v1/flows/{flow}` → `workflow.flowWorkflow` object with fields: `blocked`, `created_at`, `data`, `description`, `enabled`, `id`, `locked`, `name`, `run_as`, `schedule`, `updated_at`.
 
 ## Example
 

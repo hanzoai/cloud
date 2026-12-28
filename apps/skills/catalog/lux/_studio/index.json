@@ -53,8 +53,8 @@
       "url": "/.well-known/agent-skills/studio_gpus/SKILL.md"
     },
     {
-      "description": "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Stream a run's progress as Server-Sent Events.",
-      "digest": "sha256:bfca29d38f357e8ab76505f388e00b4ed8d302b1f6d5fd52200f3dba7c7989cb",
+      "description": "Read studio runs: Lists the runs you may read — your own and those your org shares — newest first., Reads one run: its graph, its input, every step's state, the assets it made and what it cost., Returns the replayable event history for one readable run plus the canonical ZAP real",
+      "digest": "sha256:daab0105b8efb9a7d34e393b4b6c7a844a60c4cf3fa1fb48e68226d83714e39f",
       "name": "studio_runs",
       "service": "studio",
       "type": "skill-md",

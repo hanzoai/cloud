@@ -1,7 +1,7 @@
 ---
 name: world_stream
 version: "8.0.0"
-description: "Read world stream: Live news refreshes for the caller's org and project, as Server-Sent Events.."
+description: "Read world stream: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live news refreshes scoped to the caller's validated (org, project).."
 ---
 
 # Zoo · WORLD · stream
@@ -14,11 +14,11 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/world/stream` — Live news refreshes for the caller's org and project, as Server-Sent Events.
+- `GET https://api.zoo.ngo/v1/world/stream` — Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live news refreshes scoped to the caller's validated (org, project).
 
 ## Response
 
-- `/v1/world/stream` → JSON object.
+- `/v1/world/stream` → `world.worldStreamOut` object with fields: `org`, `project`, `realtime`.
 
 ## Example
 

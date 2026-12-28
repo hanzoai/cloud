@@ -100,10 +100,8 @@ struct ReleasesQuery {
 }
 
 struct ReleasesResponse {
-    Installed bool        @0
-    Reason    text        @8
-    Live      list<bool>  @16
-    Releases  list<bytes> @24
+    Live     list<bool>  @0
+    Releases list<bytes> @8
 }
 
 struct RunArtifacts {
@@ -116,18 +114,19 @@ struct RunArtifacts {
 }
 
 struct RunCompletedEventIn {
-    RunID      i64  @0
-    Attempt    i64  @8
-    Org        text @16
-    Repo       text @24
-    Ref        text @32
-    SHA        text @40
-    Workflow   text @48
-    Status     text @56
-    Conclusion text @64
-    Actor      text @72
-    URL        text @80
-    DurationMs i64  @88
+    RunID        i64  @0
+    Attempt      i64  @8
+    Org          text @16
+    Repo         text @24
+    Ref          text @32
+    SHA          text @40
+    Workflow     text @48
+    Status       text @56
+    Conclusion   text @64
+    SupersededBy i64  @72
+    Actor        text @80
+    URL          text @88
+    DurationMs   i64  @96
 }
 
 struct RunCompletedReceipt {

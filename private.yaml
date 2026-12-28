@@ -20474,6 +20474,63 @@ components:
           description: Success is true when the update was applied.
           type: boolean
       type: object
+    cd.AppRelease:
+      properties:
+        author:
+          description: Author is who made it.
+          type: string
+        commit:
+          description: Commit is the source commit it was built from, where it was
+            given.
+          type: string
+        createdAt:
+          description: CreatedAt is when it was made, RFC 3339.
+          type: string
+        current:
+          description: Current is whether this is the release the cluster is kept
+            at.
+          type: boolean
+        finishedAt:
+          description: FinishedAt is when it became live or failed. Absent until then.
+          type: string
+        images:
+          description: Images are the images it runs, the app's own first.
+          items:
+            $ref: '#/components/schemas/cd.ReleaseImage'
+          type: array
+        note:
+          description: Note is what they said of it.
+          type: string
+        number:
+          description: Number orders the app's releases. A sync names it to roll back
+            to it.
+          format: int64
+          type: integer
+        reason:
+          description: Reason says why a failed release failed, and whether it was
+            put back.
+          type: string
+        startedAt:
+          description: StartedAt is when the leader began to roll it out. Absent until
+            then.
+          type: string
+        state:
+          description: |-
+            State is pending, rolling, live, failed or superseded. Live is one that reached
+            the cluster whole, whether or not a newer one has replaced it since.
+          type: string
+      type: object
+    cd.AppReleases:
+      properties:
+        name:
+          description: Name is the app.
+          type: string
+        releases:
+          description: Releases are its newest fifty, newest first.
+          items:
+            $ref: '#/components/schemas/cd.AppRelease'
+          type: array
+      type: object
     cd.Built:
       properties:
         commit:
@@ -20508,6 +20565,55 @@ components:
           description: URL is that run's page on the forge.
           type: string
       type: object
+    cd.CDApp:
+      properties:
+        checkedAt:
+          description: CheckedAt is when a pass last looked, RFC 3339. Absent before
+            the first.
+          type: string
+        health:
+          description: |-
+            Health is the least healthy workload's state: Healthy, Progressing, Degraded,
+            Suspended, Missing or Unknown.
+          type: string
+        name:
+          description: Name is the app.
+          type: string
+        namespace:
+          description: Namespace is where its objects run.
+          type: string
+        probe:
+          description: Probe are the addresses a release must not break.
+          items:
+            type: string
+          type: array
+        reason:
+          description: Reason says why the app is not Synced and Healthy.
+          type: string
+        release:
+          description: Release is the number of the release the cluster is kept at.
+          format: int64
+          type: integer
+        releases:
+          description: Releases are the app's newest ten, newest first.
+          items:
+            $ref: '#/components/schemas/cd.AppRelease'
+          type: array
+        sync:
+          description: |-
+            Sync is Synced when the last pass left the cluster at Release, OutOfSync when a
+            write was refused, and Unknown before the first pass or while the app is on hold.
+          type: string
+      type: object
+    cd.CDPlane:
+      properties:
+        applications:
+          description: Applications are the apps, by namespace then name. Empty, never
+            null.
+          items:
+            $ref: '#/components/schemas/cd.CDApp'
+          type: array
+      type: object
     cd.FailedJob:
       properties:
         failing:
@@ -20536,173 +20642,6 @@ components:
             runs logs` takes it.
           format: int64
           type: integer
-      type: object
-    cd.GitOpsApp:
-      properties:
-        automated:
-          description: |-
-            Automated is whether CD applies new commits without being asked. It reads the
-            PRESENCE of spec.syncPolicy.automated, which is a block rather than a
-            boolean; false means drift is reported and nothing moves.
-          type: boolean
-        health:
-          description: |-
-            Health is CD's verdict on the objects it manages, verbatim: Healthy,
-            Progressing, Degraded, Suspended, Missing or Unknown.
-          type: string
-        history:
-          description: |-
-            History is the recent deploy log, NEWEST FIRST and capped at ten. CD appends
-            oldest-first and bounds the list itself; the reversal happens here so a
-            caller never has to know the storage order to show what shipped last. Empty
-            (never null) for an Application that has deployed nothing.
-          items:
-            $ref: '#/components/schemas/cd.GitOpsDeploy'
-          type: array
-        name:
-          description: |-
-            Name is what CD calls this tracked source, not the workload it deploys —
-            the Application CR's own metadata.name. The fleet ApplicationSet mints these
-            as <namespace>-<app>.
-          type: string
-        namespace:
-          description: |-
-            Namespace is where the Application OBJECT lives: CD's own controller
-            namespace, which is the same one for every row here. It is NOT the
-            destination the workloads land in — this endpoint lists cluster-wide and
-            never reads spec.destination.
-          type: string
-        operation:
-          $ref: '#/components/schemas/cd.GitOpsOperation'
-          description: |-
-            Operation is the last sync attempt and how it ended. Absent when CD has run
-            none, which is the honest gap between "never tried" and "tried and failed".
-        path:
-          description: Path is the directory inside that repository CD renders, relative
-            to its root.
-          type: string
-        project:
-          description: |-
-            Project is the AppProject fence the sync is admitted under: which repos this
-            Application may pull from and which destinations it may write to. Empty when
-            the CR declares none.
-          type: string
-        reconciledAt:
-          description: |-
-            ReconciledAt is when CD last COMPARED this Application against git, RFC 3339.
-            It moves on every comparison, including ones that applied nothing.
-          type: string
-        repoURL:
-          description: RepoURL is the git repository CD polls for this Application's
-            desired state.
-          type: string
-        resources:
-          description: |-
-            Resources is how MANY objects CD manages for this Application
-            (len(status.resources)) — a count, not the objects. Zero for an Application
-            CD has not reconciled.
-          format: int64
-          type: integer
-        revision:
-          description: |-
-            Revision is the commit CD last APPLIED (status.sync.revision). Empty means it
-            has applied none — never read that as the head of TargetRevision.
-          type: string
-        selfHeal:
-          description: |-
-            SelfHeal is whether CD also reverts changes made directly in the cluster
-            (syncPolicy.automated.selfHeal). Meaningless unless Automated.
-          type: boolean
-        sync:
-          description: |-
-            Sync is CD's verdict on git versus cluster, verbatim: Synced, OutOfSync or
-            Unknown. It is about the applied REVISION, so an Application can be Synced to
-            a commit that is several behind the branch it tracks.
-          type: string
-        targetRevision:
-          description: |-
-            TargetRevision is the git ref CD TRACKS — usually a branch such as "main".
-            It is what CD aims at; Revision is what it has reached.
-          type: string
-      type: object
-    cd.GitOpsDeploy:
-      properties:
-        automated:
-          description: |-
-            Automated is whether CD started this deploy itself, from its own polling of
-            the tracked git ref (initiatedBy.automated), rather than someone asking for it.
-          type: boolean
-        deployedAt:
-          description: DeployedAt is when the apply finished, RFC 3339. Absent when
-            CD recorded none.
-          type: string
-        id:
-          description: |-
-            ID is CD's own sequence number for this deploy (status.history[].id). It
-            increases with every applied revision, so the largest id in `history` is the
-            most recent deploy — which is the first entry, since the list is reversed.
-          format: int64
-          type: integer
-        revision:
-          description: Revision is the git commit this deploy applied, as CD recorded
-            it.
-          type: string
-        startedAt:
-          description: |-
-            StartedAt is when CD began applying the revision (deployStartedAt), RFC 3339.
-            Absent when CD recorded none.
-          type: string
-      type: object
-    cd.GitOpsOperation:
-      properties:
-        finishedAt:
-          description: FinishedAt is when it ended, RFC 3339. Absent while the phase
-            is Running.
-          type: string
-        message:
-          description: |-
-            Message is CD's account of the phase — "successfully synced (all tasks run)"
-            for a Succeeded operation, the reason it stopped for a Failed one.
-          type: string
-        phase:
-          description: |-
-            Phase is how the last sync operation ended, in CD's own vocabulary: Running,
-            Succeeded or Failed. It is never empty — an Application whose phase is empty
-            has no operation at all and omits this whole object.
-          type: string
-        revision:
-          description: |-
-            Revision is the commit this operation ATTEMPTED (operationState.syncResult).
-            It differs from the Application's own revision exactly when the attempt did
-            not land: revision is the last commit CD got applied, this is the last one it
-            tried.
-          type: string
-        startedAt:
-          description: StartedAt is when the operation began, RFC 3339.
-          type: string
-      type: object
-    cd.GitOpsPlane:
-      properties:
-        applications:
-          description: |-
-            Applications is every CD Application in the cluster, ordered by namespace
-            then name. Empty (never null) when the plane is not installed, and equally
-            empty when it is installed and tracks nothing — Installed is what separates
-            those two.
-          items:
-            $ref: '#/components/schemas/cd.GitOpsApp'
-          type: array
-        installed:
-          description: |-
-            Installed is whether this cluster serves the CD Application CRD at all. False
-            is a fact about the cluster, not a failure of the request: the caller says
-            "no CD plane here" rather than rendering an error it cannot act on.
-          type: boolean
-        reason:
-          description: |-
-            Reason says why the plane is absent, in words a caller can show. Empty when
-            Installed.
-          type: string
       type: object
     cd.Image:
       properties:
@@ -20735,11 +20674,6 @@ components:
       type: object
     cd.Live:
       properties:
-        installed:
-          description: |-
-            Installed is whether this cluster serves the CD Application CRD at all.
-            False is a fact about the cluster, not a failure of the request.
-          type: boolean
         live:
           description: |-
             Live answers the commit query: whether any listed service runs an image
@@ -20747,12 +20681,9 @@ components:
             be told: an image whose build commit the registry did not answer, such as a
             private one this deployment holds no credential for, could be the one.
           type: boolean
-        reason:
-          description: Reason says why the plane is absent. Empty when Installed.
-          type: string
         services:
           description: |-
-            Services is every visible Application the query keeps, ordered by namespace
+            Services is every visible app the query keeps, ordered by namespace
             then name. Empty, never null.
           items:
             $ref: '#/components/schemas/cd.Running'
@@ -20798,7 +20729,7 @@ components:
             was built from where the registry answers it.
         pinned:
           $ref: '#/components/schemas/cd.Image'
-          description: Pinned is the image universe pins the service to.
+          description: Pinned is the image the service's current release declares.
         repo:
           description: Repo is the forge repository it is built from, owner/name.
           type: string
@@ -20812,8 +20743,8 @@ components:
             version is the one live.
           type: string
         sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
+          description: 'Sync is CD''s verdict on the release against the cluster:
+            Synced, OutOfSync or Unknown.'
           type: string
         versions:
           description: |-
@@ -20823,6 +20754,18 @@ components:
             $ref: '#/components/schemas/cd.Version'
           type: array
       type: object
+    cd.ReleaseImage:
+      properties:
+        container:
+          description: Container is the container's name.
+          type: string
+        image:
+          description: Image is the reference the release declares for it.
+          type: string
+        workload:
+          description: Workload is the kind and name of the workload, as Deployment/cloud.
+          type: string
+      type: object
     cd.Running:
       properties:
         converged:
@@ -20831,63 +20774,48 @@ components:
         declared:
           $ref: '#/components/schemas/cd.Image'
           description: |-
-            Declared is the image the service's values files pin at Revision: what
-            universe says it should run. Absent for a service CD renders from plain
-            manifests, one that pins no image, and one whose files could not be read
-            (Drift says unread).
+            Declared is the app's own image in that release: its first workload's first
+            container.
         drift:
           description: |-
-            Drift names what disagrees, from: image, the pods do not run the declared
-            tag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not
-            Healthy; unread, the declaration could not be read so agreement is unproven.
+            Drift names what disagrees, from: image, no pod runs an image the release
+            declares; sync, the verdict is not Synced; health, the verdict is not Healthy.
             Empty, never null, when converged.
           items:
             type: string
           type: array
         health:
           description: |-
-            Health is CD's verdict on the objects it manages: Healthy, Progressing,
-            Degraded, Suspended, Missing or Unknown.
+            Health is the least healthy workload's state: Healthy, Progressing, Degraded,
+            Suspended, Missing or Unknown.
           type: string
         images:
           description: |-
-            Images are the images the service's pods are running now, as CD collected
-            them from the live pods. Two of one repository is a rollout in progress.
+            Images are the images the app's pods are running now. Two of one repository is a
+            rollout in progress.
           items:
             $ref: '#/components/schemas/cd.Image'
           type: array
         name:
-          description: |-
-            Name is the CD Application's name, which the fleet mints as
-            <namespace>-<app>.
+          description: Name is the app's name in CD.
           type: string
         namespace:
-          description: Namespace is where the service's workloads run (spec.destination.namespace).
+          description: Namespace is where the app's workloads run.
           type: string
         previous:
           $ref: '#/components/schemas/cd.Image'
           description: |-
-            Previous is the image CD deployed before the one it deployed last: the
-            newest earlier deploy in CD's history whose pin differs, which is what a
-            rollback returns to. Deploys that changed something else are passed over.
-            Absent when CD's history, which it bounds itself, holds no earlier image.
-        repoURL:
-          description: RepoURL is the git repository CD applies this service from,
-            usually universe.
-          type: string
+            Previous is the image that container ran in the newest earlier live release where
+            it differs: what a rollback returns to. Absent when there is none.
         revision:
-          description: |-
-            Revision is the commit of that repository CD last applied. Empty means it
-            has applied none.
+          description: Revision is the number of the release the app is held at.
           type: string
         sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
+          description: 'Sync is whether the cluster is at that release: Synced, OutOfSync
+            or Unknown.'
           type: string
         syncedAt:
-          description: |-
-            SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when
-            it never has.
+          description: SyncedAt is when that release became live, RFC 3339.
           type: string
       type: object
     cd.Version:
@@ -20911,7 +20839,7 @@ components:
           format: int64
           type: integer
         pinned:
-          description: Pinned is whether universe pins the service to it.
+          description: Pinned is whether the service's current release declares it.
           type: boolean
         run:
           description: |-
@@ -20941,28 +20869,27 @@ components:
           description: URL is that run's page on the forge.
           type: string
       type: object
-    cd.appliedResource:
+    cd.adoptIn:
       properties:
-        message:
-          description: |-
-            Message is the engine's own sentence about this object — the apiserver's
-            refusal on a failure, and typically empty on success. It is for a human
-            reading a failed run, not a value to branch on.
+        name:
+          description: 'Name is the app, from the path: a DNS-1123 label.'
           type: string
-        resource:
-          description: |-
-            Resource identifies the object as group/version/kind/namespace/name, the
-            engine's own key. It is stable across runs, so two reports can be diffed on
-            it.
+        namespace:
+          description: Namespace is where every object of the app lives.
           type: string
-        status:
+        objects:
+          description: Objects are the live objects the app is made of, its main workload
+            first.
+          items:
+            $ref: '#/components/schemas/cd.objectRef'
+          type: array
+        probe:
           description: |-
-            Status is what happened to this object, from the engine's closed
-            vocabulary: `Synced` (applied), `Pruned` (deleted because the source no
-            longer declares it), `SyncFailed` (refused — read Message) and
-            `PruneSkipped` (deletion was declined). It is the per-object detail behind
-            the report's counts.
-          type: string
+            Probe are the addresses that must go on answering below 500 while a release of
+            the app rolls out. A release that breaks one is put back.
+          items:
+            type: string
+          type: array
       type: object
     cd.argoApp:
       properties:
@@ -21769,100 +21696,44 @@ components:
           $ref: '#/components/schemas/cd.argoTree'
           description: Tree holds the application's reconciled resource tree.
       type: object
-    cd.reconcileReport:
+    cd.objectRef:
       properties:
-        declared:
-          description: |-
-            Declared is how many objects the rendered source declares — the denominator
-            the three outcome counts below are read against. Zero means the render
-            produced nothing, which trips the prune fuse rather than sweeping the fleet.
-          format: int64
-          type: integer
-        failed:
-          description: |-
-            Failed is how many objects the apply could not reconcile. Non-zero is a
-            PARTIAL run reported at 200: the engine applied what it could and each
-            failure names itself in Results, so a caller reads this number rather than
-            the status code to learn whether the fleet matches the source.
-          format: int64
-          type: integer
-        instance:
-          description: |-
-            Instance is the tracking id this run stamps on everything it manages, so a
-            later run can tell the objects it owns from objects another instance
-            declares (`hanzo-cd:<name>` for discovered Application CRs).
+        apiVersion:
+          description: APIVersion is the object's group and version, such as apps/v1.
+          type: string
+        kind:
+          description: Kind is the object's kind, such as Deployment.
           type: string
         name:
-          description: |-
-            Name is the Application CR name when this report is an entry in a
-            multi-source reconcile summary. Omitted for single-source answers.
-          type: string
-        prune:
-          description: |-
-            Prune reports whether DELETION was enabled for this run. False means an
-            object the source no longer declares was left alone rather than removed, so
-            a zero Pruned below means "nothing to delete" only when this is true.
-          type: boolean
-        pruned:
-          description: |-
-            Pruned is how many live objects this run DELETED because the source no
-            longer declares them. Always 0 when Prune is false.
-          format: int64
-          type: integer
-        results:
-          description: |-
-            Results is one entry per object the run acted on, in the order the engine
-            applied them. Empty (never null) when the run reconciled nothing.
-          items:
-            $ref: '#/components/schemas/cd.appliedResource'
-          type: array
-        revision:
-          description: |-
-            Revision is the source commit this run applied, as the source resolved it —
-            a git commit SHA, not an image tag. It is what an operator cites when asking
-            what the cluster was last made to match.
-          type: string
-        source:
-          $ref: '#/components/schemas/cd.reconcileSource'
-          description: |-
-            Source is the git coordinate the run rendered. It is this deployment's own
-            configuration echoed back, never a request parameter, and it is reported so
-            a reader of the answer knows WHICH tree the revision names.
-        sources:
-          description: |-
-            Sources holds per-Application reports when a reconcile run covers multiple
-            discovered Application CRs. Omitted for single-source runs.
-          items:
-            $ref: '#/components/schemas/cd.reconcileReport'
-          type: array
-        synced:
-          description: Synced is how many objects the run applied successfully.
-          format: int64
-          type: integer
-      type: object
-    cd.reconcileRequest:
-      properties:
-        source:
-          description: |-
-            Source names a single discovered Application CR to reconcile (query `?source=`
-            or JSON field). Empty reconciles every local Application CR discovered from
-            the cluster, or the single-source fallback when none are declared.
+          description: Name is the object's name in the app's namespace.
           type: string
       type: object
-    cd.reconcileSource:
+    cd.releaseIn:
       properties:
-        path:
+        commit:
+          description: Commit is the source commit the images were built from.
+          type: string
+        images:
+          additionalProperties:
+            type: string
           description: |-
-            Path is the directory WITHIN the repository that is rendered — everything
-            outside it is not this plane's desired state and is never applied.
+            Images are the containers to change, by container name, each to an image pinned
+            by digest (name@sha256:...).
+          type: object
+        name:
+          description: Name is the app, from the path.
           type: string
-        ref:
-          description: Ref is the branch or tag the revision was resolved from.
+        note:
+          description: Note says why, for whoever reads the history.
           type: string
-        repo:
-          description: Repo is the clone URL of the repository holding the desired
-            state.
-          type: string
+        objects:
+          description: |-
+            Objects are whole Kubernetes objects. Each replaces the app's object of the same
+            kind and name, or joins the app. Objects not named stay as they are.
+          items:
+            additionalProperties: {}
+            type: object
+          type: array
       type: object
     cd.sessionEnded:
       properties:
@@ -21921,11 +21792,10 @@ components:
           type: string
         revision:
           description: |-
-            Revision is what to sync it to. Empty is what its source declares now: the
-            commit CD last compared with git, or what an App CR declares. Any other
-            value is a ROLLBACK and must be an earlier revision from the application's
-            own status.history: a commit CD deployed it at, or a release a site was
-            kept as.
+            Revision is what to sync it to. Empty is what it should run now: the current
+            release, or what an App CR declares. Any other value is a ROLLBACK and must be
+            an earlier revision from the application's own status.history: the number of a
+            CD release, or a release a site was kept as.
           type: string
       type: object
     cd.versionMessage:
@@ -22165,22 +22035,20 @@ components:
           type: string
         pinned:
           $ref: '#/components/schemas/ci.DeployImage'
-          description: Pinned is the declared image pinned in GitOps values.
+          description: Pinned is the image that release declares.
         previous:
           $ref: '#/components/schemas/ci.DeployImage'
           description: Previous is the prior deployed image that a rollback returns
             to.
-        repoURL:
-          description: RepoURL is the GitOps declaration repository URL.
-          type: string
         revision:
-          description: Revision is the last applied GitOps revision.
+          description: Revision is the number of the CD release the service is held
+            at.
           type: string
         service:
-          description: Service is the CD Application name.
+          description: Service is the CD app's name.
           type: string
         sync:
-          description: Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).
+          description: Sync is CD's sync verdict (Synced, OutOfSync, Unknown).
           type: string
         syncedAt:
           description: SyncedAt is when the last sync completed, RFC 3339.
@@ -22429,18 +22297,10 @@ components:
       type: object
     ci.ReleasesResponse:
       properties:
-        installed:
-          description: Installed reports whether the CD Application CRD is served
-            in the cluster.
-          type: boolean
         live:
           description: Live answers whether any returned service runs an image built
             from Commit.
           type: boolean
-        reason:
-          description: Reason explains why the deploy plane is absent when Installed
-            is false.
-          type: string
         releases:
           description: Releases lists deployment and rollback state for each visible
             service.
@@ -22513,6 +22373,13 @@ components:
         status:
           description: Status is the run lifecycle status (must be "completed").
           type: string
+        supersededBy:
+          description: |-
+            SupersededBy is the Forge run that superseded this one by cancelling its
+            queued jobs, and 0 when none did. A superseded run's conclusion reads
+            cancelled like any other cancel; this tells them apart.
+          format: int64
+          type: integer
         url:
           description: URL is the run's web URL on the Forge.
           type: string
@@ -22704,6 +22571,11 @@ components:
         sha:
           description: SHA is the git commit SHA.
           type: string
+        supersededBy:
+          description: SupersededBy is the Forge run that superseded this one, or
+            0.
+          format: int64
+          type: integer
         workflow:
           description: Workflow is the workflow filename.
           type: string
@@ -72231,6 +72103,310 @@ components:
             evaluation.
           type: string
       type: object
+    research.CandidateGateSlot:
+      properties:
+        detail:
+          description: Detail explains the pass summary, failure cause, staleness
+            cause, or missing evidence.
+          type: string
+        gate:
+          description: Gate is the slot identifier ("G1".."G12").
+          type: string
+        measured_at:
+          description: MeasuredAt is the UTC RFC3339 timestamp of the backing evidence,
+            when present.
+          type: string
+        measured_sha256:
+          description: MeasuredSHA256 is the checkpoint digest recorded on the backing
+            run/receipt, when present.
+          type: string
+        name:
+          description: Name is the gate dimension name (e.g. "identity", "neutrality",
+            "packaging").
+          type: string
+        receipt_ref:
+          description: ReceiptRef identifies the backing run id or sha256:... receipt
+            artifact.
+          type: string
+        score:
+          description: Score is the latest observed numeric metric value for this
+            gate, when reported.
+          format: double
+          type: number
+        stale_reason:
+          description: StaleReason states why a previously recorded check was downgraded
+            to "stale".
+          type: string
+        status:
+          description: Status is strictly one of "pass", "fail", "stale", or "missing".
+          type: string
+      type: object
+    research.CandidateGateSpec:
+      properties:
+        description:
+          description: Description states the qualification invariant enforced by
+            this gate.
+          type: string
+        gate:
+          description: Gate is the canonical gate slot identifier ("G1" through "G12").
+          type: string
+        name:
+          description: Name is the machine-readable gate dimension (e.g. "identity",
+            "privacy", "quant_parity").
+          type: string
+      type: object
+    research.CandidateStatusCounts:
+      properties:
+        active_gpu_jobs:
+          description: ActiveGPUJobs counts live queued/running GPU jobs across the
+            org.
+          format: int64
+          type: integer
+        blocked:
+          description: Blocked counts candidates stopped by failed gates, stale receipts,
+            or missing provenance.
+          format: int64
+          type: integer
+        in_gate:
+          description: InGate counts candidates actively progressing through 12-gate
+            checks with no fail/stale blockers.
+          format: int64
+          type: integer
+        missing_provenance_candidates:
+          description: MissingProvenanceCandidates counts candidates missing family
+            or parent_sha256 provenance.
+          format: int64
+          type: integer
+        promoted:
+          description: Promoted counts candidates already promoted to production.
+          format: int64
+          type: integer
+        qualified:
+          description: Qualified counts candidates in readiness "qualified" or "promoted".
+          format: int64
+          type: integer
+        retracted:
+          description: Retracted counts retracted candidates.
+          format: int64
+          type: integer
+        stale_candidates:
+          description: StaleCandidates counts candidates carrying at least one stale
+            gate receipt.
+          format: int64
+          type: integer
+        total:
+          description: Total is the number of candidates matched by the query.
+          format: int64
+          type: integer
+      type: object
+    research.CandidateStatusOut:
+      properties:
+        active_jobs:
+          description: ActiveJobs lists all live queued or running GPU jobs across
+            the org (gpu-jobs + dispatch).
+          items:
+            $ref: '#/components/schemas/research.LiveQueueJob'
+          type: array
+        as_of:
+          description: AsOf is the server UTC RFC3339 timestamp when this matrix was
+            derived.
+          type: string
+        by_family:
+          additionalProperties:
+            $ref: '#/components/schemas/research.FamilyReleaseSummary'
+          description: ByFamily aggregates release progress per normalized model family
+            (zen6, zen7, zen8, ...).
+          type: object
+        data:
+          description: Data holds the enriched per-candidate summaries with 12-gate
+            matrices and path_to_qualified.
+          items:
+            $ref: '#/components/schemas/research.CandidateSummary'
+          type: array
+        gate_specs:
+          description: GateSpecs lists the 12 canonical gate definitions (G1..G12).
+          items:
+            $ref: '#/components/schemas/research.CandidateGateSpec'
+          type: array
+        max_receipt_age_hours:
+          description: MaxReceiptAgeHours is the active receipt freshness ceiling
+            in hours.
+          format: int64
+          type: integer
+        stale_cutoff:
+          description: StaleCutoff is the hard UTC RFC3339 floor below which legacy
+            receipts are always flagged stale.
+          type: string
+        summary:
+          $ref: '#/components/schemas/research.CandidateStatusCounts'
+          description: Summary holds aggregate release counters across matched candidates
+            and active GPU jobs.
+        total:
+          description: Total is len(data).
+          format: int64
+          type: integer
+      type: object
+    research.CandidateSummary:
+      properties:
+        active_jobs:
+          description: ActiveJobs lists live queued or running GPU jobs (gpu-jobs
+            / dispatch) matched to this candidate.
+          items:
+            $ref: '#/components/schemas/research.LiveQueueJob'
+          type: array
+        artifact_digest:
+          description: ArtifactDigest is the content-addressed sha256:<hex> digest
+            of this candidate's artifact.
+          type: string
+        blocking_gates:
+          description: BlockingGates lists gate IDs and provenance/integrity blockers
+            stopping qualification.
+          items:
+            type: string
+          type: array
+        blocking_reasons:
+          description: BlockingReasons lists concise human-readable explanations for
+            every active blocker.
+          items:
+            type: string
+          type: array
+        candidate_id:
+          description: CandidateID is the sha256:<hex> identity of the EvolutionCandidate.
+          type: string
+        created_at:
+          description: CreatedAt is when the candidate was proposed, RFC3339 UTC.
+          type: string
+        diff_ref:
+          description: DiffRef is the diff or patch reference against parent_ids[0].
+          type: string
+        expected_runs_total:
+          description: ExpectedRunsTotal counts pre-registered expected runs for this
+            candidate.
+          format: int64
+          type: integer
+        expected_runs_unresolved:
+          description: ExpectedRunsUnresolved counts pre-registered expected runs
+            that are missing, partial, or mismatched.
+          format: int64
+          type: integer
+        family:
+          description: Family is the derived canonical model family (e.g. "zen6",
+            "zen7", "zen8", or "unknown").
+          type: string
+        format:
+          description: Format is the derived serving or master weight format (e.g.
+            "bf16", "nvfp4", "mlx-4bit", "gguf-ptq1_0").
+          type: string
+        gate_matrix:
+          description: GateMatrix holds all 12 canonical gate slots (G1..G12) in fixed
+            order.
+          items:
+            $ref: '#/components/schemas/research.CandidateGateSlot'
+          type: array
+        gate_ref:
+          description: GateRef is the evaluation benchmark or gate suite version.
+          type: string
+        gates_failed:
+          description: GatesFailed counts gate slots currently in status "fail".
+          format: int64
+          type: integer
+        gates_missing:
+          description: GatesMissing counts gate slots with no recorded evidence ("missing").
+          format: int64
+          type: integer
+        gates_passed:
+          description: GatesPassed counts gate slots currently in status "pass".
+          format: int64
+          type: integer
+        gates_stale:
+          description: GatesStale counts gate slots downgraded to status "stale".
+          format: int64
+          type: integer
+        gates_total:
+          description: GatesTotal is always 12 (G1..G12).
+          format: int64
+          type: integer
+        holdout_blind:
+          description: HoldoutBlind is the server-derived holdout blindness flag.
+          type: boolean
+        lineage_chain:
+          description: LineageChain is the human-scannable ancestor chain (e.g. ["BF16
+            Master", "Coder", "Cyber (+Align)", "NVFP4"]).
+          items:
+            type: string
+          type: array
+        missing_provenance:
+          description: MissingProvenance is true when family or parent_sha256 provenance
+            is missing or unresolved.
+          type: boolean
+        mutation_surface:
+          description: MutationSurface is the HIP-1401 architectural mutation surface.
+          type: string
+        parent_ids:
+          description: ParentIDs lists the candidate's declared DAG parents.
+          items:
+            type: string
+          type: array
+        parent_sha256:
+          description: |-
+            ParentSHA256 is the resolved parent checkpoint/artifact sha256:<hex> (or "root" for genesis masters).
+            Empty signals missing or unresolved parent provenance.
+          type: string
+        path_to_qualified:
+          description: PathToQualified is the ordered list of remaining actionable
+            steps to reach 12/12 qualified status.
+          items:
+            $ref: '#/components/schemas/research.PathStep'
+          type: array
+        project:
+          description: Project is the project sub-scope inside the org.
+          type: string
+        proposer:
+          description: Proposer is the principal that proposed this candidate.
+          type: string
+        provenance_clean:
+          description: ProvenanceClean is the server-derived decontamination provenance
+            flag.
+          type: boolean
+        provenance_warnings:
+          description: ProvenanceWarnings lists every missing or broken provenance
+            condition detected.
+          items:
+            type: string
+          type: array
+        qualified_at:
+          description: QualifiedAt is when this candidate was qualified, RFC3339 UTC.
+          type: string
+        qualified_by:
+          description: QualifiedBy is the independent principal that qualified this
+            candidate, when set.
+          type: string
+        quant:
+          description: Quant is the derived quantization scheme (e.g. "bf16", "nvfp4",
+            "4bit", "ptq1_0").
+          type: string
+        readiness:
+          description: 'Readiness is the derived release-tracker state: qualified,
+            in_gate, blocked, promoted, or retracted.'
+          type: string
+        stale_receipt_count:
+          description: StaleReceiptCount is the count of gate slots or receipts flagged
+            stale due to age or SHA mismatch.
+          format: int64
+          type: integer
+        status:
+          description: Status is the candidate's ledger lifecycle status (proposed,
+            qualified, promoted, retired, retracted).
+          type: string
+        variant:
+          description: Variant is the derived SKU or variant (e.g. "flagship", "coder",
+            "cyber", "mini", "nano-9b", "adaptive-moe").
+          type: string
+        was_replicated:
+          description: WasReplicated is the server-derived independent replication
+            flag.
+          type: boolean
+      type: object
     research.Census:
       properties:
         complete:
@@ -73311,6 +73487,32 @@ components:
           format: double
           type: number
       type: object
+    research.FamilyReleaseSummary:
+      properties:
+        active_gpu_jobs:
+          description: ActiveGPUJobs counts active GPU jobs linked to this family.
+          format: int64
+          type: integer
+        blocked:
+          description: Blocked counts blocked candidates in this family.
+          format: int64
+          type: integer
+        family:
+          description: Family is the normalized family key (e.g. "zen6", "zen7", "zen8").
+          type: string
+        in_gate:
+          description: InGate counts candidates in gate in this family.
+          format: int64
+          type: integer
+        qualified:
+          description: Qualified counts qualified or promoted candidates in this family.
+          format: int64
+          type: integer
+        total:
+          description: Total counts candidates in this family.
+          format: int64
+          type: integer
+      type: object
     research.Gap:
       properties:
         field:
@@ -73595,6 +73797,10 @@ components:
       type: object
     research.LiveQueueJob:
       properties:
+        candidate_id:
+          description: CandidateID is the EvolutionCandidate sha256:<hex> id associated
+            with this job, when set.
+          type: string
         experiment_id:
           description: ExperimentID is the linked experiment id, when set.
           type: string
@@ -73602,9 +73808,36 @@ components:
           description: ID is the job identifier (workflow activity id or dispatch
             id).
           type: string
+        label:
+          description: Label is a short human-readable label for the job, when set.
+          type: string
+        lineage_id:
+          description: LineageID is the Zoo model lineage or specimen ancestry id
+            associated with this job.
+          type: string
+        message:
+          description: Message is a short status note from the worker's latest heartbeat.
+          type: string
+        model:
+          description: Model is the target model slug or variant associated with this
+            job, when set.
+          type: string
+        phase:
+          description: Phase is the worker's latest reported execution phase (e.g.
+            "gate", "train", "qat", "eval").
+          type: string
+        progress_pct:
+          description: ProgressPct is the worker's latest reported completion percentage
+            in [0, 100].
+          format: double
+          type: number
         source:
           description: 'Source identifies which queue produced this job: "gpu-jobs"
             or "dispatch".'
+          type: string
+        species:
+          description: Species is the canonical Zoo top-level AI species associated
+            with this job (e.g. "zen").
           type: string
         started_at:
           description: StartedAt is the UTC RFC3339 timestamp when the job was queued
@@ -73623,6 +73856,10 @@ components:
         worker:
           description: Worker is the hostname or worker id currently claiming this
             job, if assigned.
+          type: string
+        zoo_family:
+          description: ZooFamily is the canonical Zoo model family associated with
+            this job (e.g. "zen6", "zen7", "zen8").
           type: string
       type: object
     research.LiveScientist:
@@ -73942,6 +74179,31 @@ components:
           description: |-
             When is when the paper was recorded, RFC3339. Empty means the record does
             not say.
+          type: string
+      type: object
+    research.PathStep:
+      properties:
+        action:
+          description: Action is the concrete next step required to clear this blocker.
+          type: string
+        blocking:
+          description: Blocking is true when this step must complete before qualification
+            can succeed.
+          type: boolean
+        code:
+          description: Code is a stable machine-readable action code (e.g. "fix_provenance",
+            "rerun_stale_gates").
+          type: string
+        gate:
+          description: Gate optionally identifies a specific gate slot ("G1".."G12")
+            or comma-joined gate list.
+          type: string
+        order:
+          description: Order is the 1-based execution order of this step.
+          format: int64
+          type: integer
+        title:
+          description: Title is a short scannable headline for operators and dashboards.
           type: string
       type: object
     research.ProductFitness:
@@ -126897,33 +127159,22 @@ paths:
   /v1/cd:
     get:
       description: |-
-        Lists every Hanzo CD Application in the cluster: the git source
-        each one polls, the commit it last APPLIED, how its last sync operation ended,
-        and its recent deploy history — newest deploy first, ordered by namespace then
-        name.
+        Lists the apps CD keeps: the release each one is held at, whether the
+        cluster matches it, how healthy it is, and its newest releases with how each ended.
 
-        This is the layer ABOVE the application board, and the two disagree in exactly
-        the case an operator most needs to see: main carries a new image pin, CD has
-        not applied that commit yet, so every App CR still declares the old tag and the
-        application board is legitimately "Synced" while the deploy has not landed.
-        Only the applied revision here can show that.
+        An app is put here by POST /v1/cd/applications/{name}/adopt and changed by
+        POST /v1/cd/applications/{name}/releases. This reads the store and nothing else, so it
+        answers while the cluster does not.
 
-        installed is false — with a reason and an empty list — when the CD CRD is not
-        served in this cluster. That is a FACT about the cluster rather than a failure
-        of the request, so the caller can say "no CD plane here" instead of rendering
-        an error it cannot act on; a genuine transport or RBAC failure still errors.
-
-        Read-only, and platform SuperAdmin only: the CD plane is fleet infrastructure
-        with no tenant dimension. This view observes CD and never drives it — the sync
-        policy is automated with self-heal, and the actionable verb an operator has is
-        the per-application reconcile at POST /v1/cd/applications/{name}/sync.
+        A platform SuperAdmin sees every app; an org member sees the apps in its own org's
+        namespaces.
       operationId: get_cd
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/cd.GitOpsPlane'
+                $ref: '#/components/schemas/cd.CDPlane'
           description: ok
         default:
           content:
@@ -126931,10 +127182,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Lists every Hanzo CD Application in the cluster: the git source each
-        one polls, the commit it last APPLIED, how its last sync operation ended,
-        and its recent deploy history — newest deploy first, ordered by namespace
-        then name.'
+      summary: 'Lists the apps CD keeps: the release each one is held at, whether
+        the cluster matches it, how healthy it is, and its newest releases with how
+        each ended.'
       tags:
       - cd
       x-app: cd
@@ -127045,6 +127295,150 @@ paths:
       x-app: cd
       x-public: true
       x-tool: true
+  /v1/cd/applications/{name}/adopt:
+    post:
+      description: |-
+        Hands CD an app that already runs. It reads the named live
+        objects and records them, exactly as they run, as the app's current release. The
+        cluster is not changed.
+
+        From then on CD keeps those objects at the current release: a change made around it is
+        undone within five minutes, unless the workload is annotated hanzo.ai/hold. Adopting an
+        app again records what runs now as a new release, which is how a change made by hand is
+        kept, or an object is added.
+
+        Every object must live in the app's namespace. A Secret is refused, since KMS holds
+        those, and so is an object another controller owns or another app declares. A replica
+        count something else scales is left to it. 404 names an object that does not run; 409
+        is an app with a release still rolling out. Platform SuperAdmin only.
+      operationId: post_cd_applications_by_name_adopt
+      parameters:
+      - description: 'Name is the app, from the path: a DNS-1123 label.'
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cd.adoptIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.AppRelease'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Hands CD an app that already runs.
+      tags:
+      - cd
+      x-app: cd
+      x-operator: true
+      x-tool: true
+  /v1/cd/applications/{name}/releases:
+    get:
+      description: |-
+        Lists an app's releases, newest first: what each ran, who made it,
+        and how it ended.
+
+        Scoped as the application is: a SuperAdmin reads any app, an org member only an app in
+        its own org's namespaces, and any other name is a 404.
+      operationId: get_cd_applications_by_name_releases
+      parameters:
+      - description: |-
+          Name is the application to read, from the path. It must be a DNS-1123 label
+          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
+          every operator App CR's metadata.name satisfies that, and anything else is a
+          400 rather than a lookup.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.AppReleases'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Lists an app''s releases, newest first: what each ran, who made it,
+        and how it ended.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Releases a change to an app: images by container name, whole
+        objects, or both. It answers at once with the release, pending; read the app's
+        releases for how it ends.
+
+        The leader rolls it out one workload at a time and waits for every pod to be ready. The
+        app's probes must go on answering throughout and for thirty seconds after. If a pod
+        does not come up, a probe stops, or fifteen minutes pass, the release that was live is
+        written back and this one is failed with the reason. A release the cluster would refuse
+        fails before anything is written. A newer release supersedes one still pending, and
+        keeps its changes.
+
+        An image must be pinned by digest. An object must live in the app's namespace and be no
+        Secret. Nothing is ever deleted. 404 is an app nobody adopted. Platform SuperAdmin only.
+      operationId: post_cd_applications_by_name_releases
+      parameters:
+      - description: Name is the app, from the path.
+        example: cloud
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              commit: 44cefd58b9
+              images:
+                cloud: ghcr.io/hanzoai/cloud@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+              name: cloud
+            schema:
+              $ref: '#/components/schemas/cd.releaseIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.AppRelease'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Releases a change to an app: images by container name, whole objects,
+        or both.'
+      tags:
+      - cd
+      x-app: cd
+      x-operator: true
+      x-tool: true
   /v1/cd/applications/{name}/resource-tree:
     get:
       description: |-
@@ -127152,18 +127546,14 @@ paths:
         Syncs ONE application to what its source declares now
         or, given a revision from its own history, back to that revision: the rollback.
 
-        A Hanzo CD Application (what the estate runs) gets the sync operation
-        cd.hanzo.ai's Sync button requests: CD applies a commit to that one
-        application, with its own sync options and no pruning. With no revision that is
-        the commit CD last compared with git. A revision must be one CD deployed the
-        application at before (status.history), not the one it runs, and the
-        application must not sync itself, or CD would put git's head back on its next
-        poll. A tenant's operator App CR gets a sync-requested timestamp the operator
-        reconciles on its own clock; it keeps no history, so it has no revision to go
-        back to. A site (site-<slug>) is synced only to a revision: one of the releases
-        its live deployments were kept as (its status.history), which it then serves
-        again — the projects app moves its serving pointer and purges the edge. Its next
-        deployment serves that deployment, as always.
+        An app CD keeps is looked at now rather than on the next pass. A revision is the number
+        of an earlier release that was live: what it declared is released again, and rolls out
+        as any release does (CreateDeployRelease). A tenant's operator App CR gets a
+        sync-requested timestamp the operator reconciles on its own clock; it keeps no
+        history, so it has no revision to go back to. A site (site-<slug>) is synced only to a
+        revision: one of the releases its live deployments were kept as (its status.history),
+        which it then serves again — the projects app moves its serving pointer and purges the
+        edge. Its next deployment serves that deployment, as always.
 
         WHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a
         rollback of a site of the caller's own org, by a validated member, because the
@@ -127175,12 +127565,11 @@ paths:
         rather than in middleware around the route: this op is also reached by POST
         /mcp and by the by-name call plane, neither of which runs route middleware.
 
-        It answers the application re-projected; a CD operation is QUEUED, so poll the
+        It answers the application re-projected; a release is QUEUED, so poll the
         application for how it ends. An unknown name is a 404 (never a 403, which would
         confirm the application exists), a name that is not a DNS-1123 label is a 400,
-        a sync or rollback refused for the application's state (one already queued or
-        running, a revision not in its history or the one it runs, an application that
-        syncs itself) is a 409, a site release retention has reclaimed is a 410, and no
+        a rollback refused for the application's state (a revision not in its history, one that
+        was never live, the one it runs) is a 409, a site release retention has reclaimed is a 410, and no
         cluster client is a 503.
       operationId: post_cd_applications_by_name_sync
       parameters:
@@ -127347,30 +127736,16 @@ paths:
   /v1/cd/live:
     get:
       description: |-
-        Answers, for each service, what it is running and whether that is what
-        universe says it should run.
+        Answers, for each app the caller may see, what it is running and whether that is
+        what its current release says: the images its pods run (tag, digest, and the source
+        commit and repository each was built from where the registry answers it), the release
+        it is held at, CD's sync and health verdicts, the image that release declares, what
+        disagrees, and the image to go back to.
 
-        For every Hanzo CD Application the caller may see: the images its live pods run
-        (tag, digest, and the source commit and repository each was built from where
-        the registry answers it), the universe commit CD last applied, CD's sync and
-        health verdicts, when it last synced, the image its values files pin at that
-        commit, whether the two agree and which of them does not, and the image CD
-        deployed before this one.
-
-        `service` lists one service. `commit` — at least seven hex characters of a sha
-        — adds a top-level `live`: whether any listed service runs an image built from
-        that commit. Together they answer "is commit X live for service Y", and a
-        service's `previous` is where to roll back to.
-
-        It reads CD's own state and derives nothing CD already says. The declared image
-        is read from the universe files the Application names, at the commits CD
-        names. A value the registry or the repository has not yet answered is left out
-        of this answer and read again on the next. Read-only, and scoped exactly as
-        /v1/cd is: a SuperAdmin sees every Application, a validated org
-        member only its own org's, anyone else 403s.
-
-        installed is false — with a reason and an empty list — when the CD CRD is not
-        served in this cluster.
+        `service` lists one app. `commit` — at least seven hex characters of a sha — adds a
+        top-level `live`: whether any listed app runs an image built from that commit. A value
+        the registry has not yet answered is left out of this answer and read again on the
+        next. Read-only, and scoped as /v1/cd is.
       operationId: get_cd_live
       parameters:
       - description: Service lists one service, by the name it is listed under. Empty
@@ -127401,8 +127776,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Answers, for each service, what it is running and whether that is what
-        universe says it should run.
+      summary: 'Answers, for each app the caller may see, what it is running and whether
+        that is what its current release says: the images its pods run (tag, digest,
+        and the source commit and repository each was built from where the registry
+        answers it), the release it is held at, CD''s sync and health verdicts, the
+        image that release declares, what disagrees, and the image to go back to.'
       tags:
       - cd
       x-app: cd
@@ -127494,59 +127872,13 @@ paths:
       x-app: cd
       x-public: true
       x-tool: true
-  /v1/cd/reconcile:
-    post:
-      description: |-
-        Renders the declared Application CR sources (or the single
-        fallback source when no Application CRs exist) and applies them to the cluster.
-
-        It discovers each universe's own apps.hanzo.ai/v1alpha1 Application CRs from
-        the cluster, renders each git source at its target revision, enforces its
-        AppProject namespace fence, PruneFuse, and self-update protection guard
-        (Deployment/hanzo-cloud and kube-system are never pruned), and runs three-way
-        server-side apply. Passing `source` reconciles that single Application CR;
-        omitting it reconciles all discovered local Application CRs and returns both
-        the aggregated totals and per-source reports.
-
-        SuperAdmin-only and fail-closed, with the gate INSIDE the op because a typed op
-        is also reached by POST /mcp and by the by-name call plane, where no route
-        middleware runs. A deployment with the engine switched off, or with no usable
-        cluster config, answers 503; an unknown `source` is 404; a failure to start,
-        render or sync is a 502.
-      operationId: post_cd_reconcile
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cd.reconcileRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cd.reconcileReport'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Renders the declared Application CR sources (or the single fallback
-        source when no Application CRs exist) and applies them to the cluster.
-      tags:
-      - cd
-      x-app: cd
-      x-operator: true
-      x-tool: true
   /v1/cd/release:
     get:
       description: |-
         Answers why a service is, or is not, live: for the newest versions
         claimed in its source repository, the commit each names, whether the
         pipeline's runs on it passed and which jobs failed with the lines that say
-        why, whether an image of it was smoked, whether universe pins it, and whether
+        why, whether an image of it was smoked, whether CD's current release is it, and whether
         it is what the pods run — and stuck, one sentence saying where the newest
         version stopped.
 
@@ -127596,8 +127928,9 @@ paths:
       summary: 'Answers why a service is, or is not, live: for the newest versions
         claimed in its source repository, the commit each names, whether the pipeline''s
         runs on it passed and which jobs failed with the lines that say why, whether
-        an image of it was smoked, whether universe pins it, and whether it is what
-        the pods run — and stuck, one sentence saying where the newest version stopped.'
+        an image of it was smoked, whether CD''s current release is it, and whether
+        it is what the pods run — and stuck, one sentence saying where the newest
+        version stopped.'
       tags:
       - cd
       x-app: cd
@@ -202899,6 +203232,72 @@ paths:
         EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing
         verified_success and robustness while minimizing cost_per_success_usd and
         latency_p50_ms.
+      tags:
+      - research
+      x-app: research
+      x-public: true
+      x-tool: true
+  /v1/research/candidates/status:
+    get:
+      description: |-
+        Returns the structured 12-gate release matrix, lineage
+        provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
+        gpu-jobs and managed dispatch), and ordered path_to_qualified for every
+        canonical EvolutionCandidate in the caller's organization.
+      operationId: get_research_candidates_status
+      parameters:
+      - description: Project narrows to one project within the caller org. Empty reads
+          all projects.
+        in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      - description: Family narrows to one normalized model family (e.g. "zen6", "zen7",
+          "zen8").
+        in: query
+        name: family
+        required: false
+        schema:
+          type: string
+      - description: Status narrows to a candidate lifecycle status or derived readiness
+          ("qualified", "in_gate", "blocked", "promoted").
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: ID narrows to one candidate by candidate_id.
+        in: query
+        name: id
+        required: false
+        schema:
+          type: string
+      - description: MaxReceiptAgeHours overrides the receipt freshness window in
+          hours (default 72).
+        in: query
+        name: max_receipt_age_hours
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/research.CandidateStatusOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the structured 12-gate release matrix, lineage provenance,
+        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs
+        and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate
+        in the caller's organization.
       tags:
       - research
       x-app: research

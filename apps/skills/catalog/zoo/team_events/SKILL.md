@@ -1,7 +1,7 @@
 ---
 name: team_events
 version: "8.0.0"
-description: "Read team events: Stream live changes to what the caller may see, as Server-Sent Events."
+description: "Read team events: Authorizes the signed-in team member for their spaces (or the optional named ?space=) and returns the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live team updates.."
 ---
 
 # Zoo · TEAM · events
@@ -14,11 +14,17 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/team/events` — Stream live changes to what the caller may see, as Server-Sent Events
+- `GET https://api.zoo.ngo/v1/team/events` — Authorizes the signed-in team member for their spaces (or the optional named ?space=) and returns the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live team updates.
+
+## Parameters
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `space` | query | no | string | Space optionally narrows the subscription descriptor to one space uuid the caller belongs to. Omit to cover every space the caller is a member of. |
 
 ## Response
 
-- `/v1/team/events` → JSON object.
+- `/v1/team/events` → `team.teamEventsOut` object with fields: `org`, `realtime`, `spaces`.
 
 ## Example
 

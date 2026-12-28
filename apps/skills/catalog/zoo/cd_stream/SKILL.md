@@ -1,7 +1,7 @@
 ---
 name: cd_stream
 version: "8.0.0"
-description: "Read cd stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events."
+description: "Read cd stream: Returns the current tenant-scoped fleet applications snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live application updates., Returns one application's reconciled ApplicationTree snapshot plus the canonical binary Z"
 ---
 
 # Zoo · CD · stream
@@ -14,19 +14,19 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/cd/stream/applications` — Live application fleet updates as Server-Sent Events
-- `GET https://api.zoo.ngo/v1/cd/stream/applications/{name}/resource-tree` — Live resource tree for one application, as Server-Sent Events
+- `GET https://api.zoo.ngo/v1/cd/stream/applications` — Returns the current tenant-scoped fleet applications snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live application updates.
+- `GET https://api.zoo.ngo/v1/cd/stream/applications/{name}/resource-tree` — Returns one application's reconciled ApplicationTree snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live resource-tree updates.
 
 ## Parameters
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `name` | path | yes | string |  |
+| `name` | path | yes | string | Name is the application to read, from the path. It must be a DNS-1123 label (lowercase alphanumerics and hyphens, starting and ending alphanumeric) — every operator App CR's metadata.name satisfies that, and anything else is a 400 rather than a lookup. |
 
 ## Response
 
-- `/v1/cd/stream/applications` → JSON object.
-- `/v1/cd/stream/applications/{name}/resource-tree` → JSON object.
+- `/v1/cd/stream/applications` → `cd.deployApplicationsStream` object with fields: `applications`, `realtime`.
+- `/v1/cd/stream/applications/{name}/resource-tree` → `cd.deployResourceTreeStream` object with fields: `application`, `realtime`, `tree`.
 
 ## Example
 

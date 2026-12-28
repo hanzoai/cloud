@@ -166,7 +166,7 @@ func storeError(err error) error {
 	return zip.Errorf(http.StatusServiceUnavailable, "deploy: the store did not answer: %v", err)
 }
 
-// AdoptDeployApplication puts an app that already runs under CD. It reads the named live
+// AdoptDeployApplication hands CD an app that already runs. It reads the named live
 // objects and records them, exactly as they run, as the app's current release. The
 // cluster is not changed.
 //

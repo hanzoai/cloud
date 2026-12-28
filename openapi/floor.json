@@ -1,6 +1,6 @@
 {
-  "paths": 2376,
-  "operations": 3264,
+  "paths": 2378,
+  "operations": 3267,
   "products": {
     "account": 11,
     "ad": 7,
@@ -19,7 +19,7 @@
     "bot": 9,
     "campaign": 11,
     "captable": 32,
-    "cd": 22,
+    "cd": 24,
     "ci": 14,
     "code": 22,
     "commerce": 316,
@@ -75,7 +75,7 @@
     "reference": 6,
     "referral": 5,
     "registry": 6,
-    "research": 63,
+    "research": 64,
     "reward": 33,
     "s3": 15,
     "sandbox": 37,

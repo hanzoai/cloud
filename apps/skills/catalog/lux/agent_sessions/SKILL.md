@@ -1,7 +1,7 @@
 ---
 name: agent_sessions
 version: "8.0.0"
-description: "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Live session and event updates for the caller's org, as Server-Sent Events., Returns one session with its dir"
+description: "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Returns visibility-filtered session event replay (when ?after or Last-Event-ID is provided) plus the canonica"
 ---
 
 # Lux · AGENT · sessions
@@ -15,7 +15,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Endpoints
 
 - `GET https://api.lux.network/v1/agent/sessions` — Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event.
-- `GET https://api.lux.network/v1/agent/sessions/stream` — Live session and event updates for the caller's org, as Server-Sent Events.
+- `GET https://api.lux.network/v1/agent/sessions/stream` — Returns visibility-filtered session event replay (when ?after or Last-Event-ID is provided) plus the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live session and event updates in the caller's validated org.
 - `GET https://api.lux.network/v1/agent/sessions/{id}` — Returns one session with its direct child sessions and a page of its events, oldest of those first (50 from the tail by default, up to `limit` up to 1000, or forward from `after` with a `next` cursor).
 - `GET https://api.lux.network/v1/agent/sessions/{id}/control` — Returns the steering commands (pause/resume/stop/message) recorded against the caller's own session that are newer than the cursor, oldest first, with the cursor to poll from next.
 - `GET https://api.lux.network/v1/agent/sessions/{id}/events` — Reads a session's log in order, a page at a time: everything after the seq a reader last saw, so a poll resumes exactly where it stopped.
@@ -39,7 +39,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Response
 
 - `/v1/agent/sessions` → `agent.sessionList` object with fields: `next`, `sessions`.
-- `/v1/agent/sessions/stream` → JSON object.
+- `/v1/agent/sessions/stream` → `agent.sessionsStreamOut` object with fields: `events`, `org`, `realtime`, `root`.
 - `/v1/agent/sessions/{id}` → `agent.sessionDetail` object with fields: `account`, `actor`, `agent`, `base`, `branch`, `channel`, `childSessions`, `children`, `createdAt`, `cwd`, `endedAt`, `environment`.
 - `/v1/agent/sessions/{id}/control` → `agent.controlDrain` object with fields: `commands`, `cursor`.
 - `/v1/agent/sessions/{id}/events` → `agent.eventList` object with fields: `events`, `next`.

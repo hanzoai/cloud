@@ -48,6 +48,7 @@
    "get_agent_builds_by_org_by_project",
    "get_agent_by_ref",
    "get_agent_by_ref_runs",
+   "get_agent_by_ref_runs_by_id",
    "get_agent_by_ref_spend",
    "get_agent_coding_by_session_artifacts",
    "get_agent_coding_by_session_blob",
@@ -59,12 +60,14 @@
    "get_agent_proposals",
    "get_agent_roster_templates",
    "get_agent_runs",
+   "get_agent_runs_by_id",
    "get_agent_sessions",
    "get_agent_sessions_by_id",
    "get_agent_sessions_by_id_control",
    "get_agent_sessions_by_id_events",
    "get_agent_sessions_by_id_progress",
    "get_agent_sessions_by_id_tree",
+   "get_agent_sessions_stream",
    "get_agent_targets",
    "get_agent_targets_by_id",
    "get_agent_targets_by_id_folders",
@@ -94,6 +97,7 @@
    "post_agent_sessions_by_id_pause",
    "post_agent_sessions_by_id_resume",
    "post_agent_sessions_by_id_stop",
+   "post_agent_sessions_by_id_wait",
    "post_agent_targets",
    "post_agent_targets_by_id_claim",
    "post_agent_targets_by_id_folders",
@@ -128,7 +132,8 @@
    "analyticsHealth",
    "analyticsMetrics",
    "analyticsOverview",
-   "analyticsQuery"
+   "analyticsQuery",
+   "analyticsStream"
   ]
  },
  "audit": {
@@ -354,6 +359,7 @@
   "ops": [
    "get_cd_applications",
    "get_cd_applications_by_name",
+   "get_cd_applications_by_name_releases",
    "get_cd_applications_by_name_resource-tree",
    "get_cd_applications_by_name_revisions_by_revision_metadata",
    "get_cd_applications_by_name_syncwindows",
@@ -363,6 +369,8 @@
    "get_cd_projects",
    "get_cd_release",
    "get_cd_session_userinfo",
+   "get_cd_stream_applications",
+   "get_cd_stream_applications_by_name_resource-tree",
    "post_cd_logout"
   ]
  },
@@ -1762,6 +1770,7 @@
    "get_research_benchmarks",
    "get_research_candidates",
    "get_research_candidates_frontier",
+   "get_research_candidates_status",
    "get_research_claims",
    "get_research_commitments",
    "get_research_compare",
@@ -2156,6 +2165,7 @@
    "get_studio_gpus",
    "get_studio_runs",
    "get_studio_runs_by_id",
+   "get_studio_runs_by_id_events",
    "get_studio_runs_by_id_versions",
    "get_studio_templates",
    "get_studio_templates_by_id",
@@ -2247,6 +2257,7 @@
    "get_team_docs",
    "get_team_docs_by_id",
    "get_team_docs_by_id_comments",
+   "get_team_events",
    "get_team_inbox",
    "get_team_members",
    "get_team_messages_by_id_replies",
@@ -2414,7 +2425,11 @@
  },
  "workflow": {
   "ops": [
+   "cancelFlowRun",
    "delete_flows_by_flow",
+   "getFlowEvents",
+   "getFlowRun",
+   "getFlowRunEvents",
    "get_flows",
    "get_flows_by_flow",
    "get_flows_runs",
@@ -2433,6 +2448,7 @@
    "get_world_limits",
    "get_world_news",
    "get_world_pipeline",
+   "get_world_stream",
    "put_world_pipeline"
   ]
  },

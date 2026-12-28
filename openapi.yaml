@@ -19278,6 +19278,63 @@ components:
           description: Success is true when the update was applied.
           type: boolean
       type: object
+    cd.AppRelease:
+      properties:
+        author:
+          description: Author is who made it.
+          type: string
+        commit:
+          description: Commit is the source commit it was built from, where it was
+            given.
+          type: string
+        createdAt:
+          description: CreatedAt is when it was made, RFC 3339.
+          type: string
+        current:
+          description: Current is whether this is the release the cluster is kept
+            at.
+          type: boolean
+        finishedAt:
+          description: FinishedAt is when it became live or failed. Absent until then.
+          type: string
+        images:
+          description: Images are the images it runs, the app's own first.
+          items:
+            $ref: '#/components/schemas/cd.ReleaseImage'
+          type: array
+        note:
+          description: Note is what they said of it.
+          type: string
+        number:
+          description: Number orders the app's releases. A sync names it to roll back
+            to it.
+          format: int64
+          type: integer
+        reason:
+          description: Reason says why a failed release failed, and whether it was
+            put back.
+          type: string
+        startedAt:
+          description: StartedAt is when the leader began to roll it out. Absent until
+            then.
+          type: string
+        state:
+          description: |-
+            State is pending, rolling, live, failed or superseded. Live is one that reached
+            the cluster whole, whether or not a newer one has replaced it since.
+          type: string
+      type: object
+    cd.AppReleases:
+      properties:
+        name:
+          description: Name is the app.
+          type: string
+        releases:
+          description: Releases are its newest fifty, newest first.
+          items:
+            $ref: '#/components/schemas/cd.AppRelease'
+          type: array
+      type: object
     cd.Built:
       properties:
         commit:
@@ -19372,11 +19429,6 @@ components:
       type: object
     cd.Live:
       properties:
-        installed:
-          description: |-
-            Installed is whether this cluster serves the CD Application CRD at all.
-            False is a fact about the cluster, not a failure of the request.
-          type: boolean
         live:
           description: |-
             Live answers the commit query: whether any listed service runs an image
@@ -19384,12 +19436,9 @@ components:
             be told: an image whose build commit the registry did not answer, such as a
             private one this deployment holds no credential for, could be the one.
           type: boolean
-        reason:
-          description: Reason says why the plane is absent. Empty when Installed.
-          type: string
         services:
           description: |-
-            Services is every visible Application the query keeps, ordered by namespace
+            Services is every visible app the query keeps, ordered by namespace
             then name. Empty, never null.
           items:
             $ref: '#/components/schemas/cd.Running'
@@ -19435,7 +19484,7 @@ components:
             was built from where the registry answers it.
         pinned:
           $ref: '#/components/schemas/cd.Image'
-          description: Pinned is the image universe pins the service to.
+          description: Pinned is the image the service's current release declares.
         repo:
           description: Repo is the forge repository it is built from, owner/name.
           type: string
@@ -19449,8 +19498,8 @@ components:
             version is the one live.
           type: string
         sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
+          description: 'Sync is CD''s verdict on the release against the cluster:
+            Synced, OutOfSync or Unknown.'
           type: string
         versions:
           description: |-
@@ -19460,6 +19509,18 @@ components:
             $ref: '#/components/schemas/cd.Version'
           type: array
       type: object
+    cd.ReleaseImage:
+      properties:
+        container:
+          description: Container is the container's name.
+          type: string
+        image:
+          description: Image is the reference the release declares for it.
+          type: string
+        workload:
+          description: Workload is the kind and name of the workload, as Deployment/cloud.
+          type: string
+      type: object
     cd.Running:
       properties:
         converged:
@@ -19468,63 +19529,48 @@ components:
         declared:
           $ref: '#/components/schemas/cd.Image'
           description: |-
-            Declared is the image the service's values files pin at Revision: what
-            universe says it should run. Absent for a service CD renders from plain
-            manifests, one that pins no image, and one whose files could not be read
-            (Drift says unread).
+            Declared is the app's own image in that release: its first workload's first
+            container.
         drift:
           description: |-
-            Drift names what disagrees, from: image, the pods do not run the declared
-            tag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not
-            Healthy; unread, the declaration could not be read so agreement is unproven.
+            Drift names what disagrees, from: image, no pod runs an image the release
+            declares; sync, the verdict is not Synced; health, the verdict is not Healthy.
             Empty, never null, when converged.
           items:
             type: string
           type: array
         health:
           description: |-
-            Health is CD's verdict on the objects it manages: Healthy, Progressing,
-            Degraded, Suspended, Missing or Unknown.
+            Health is the least healthy workload's state: Healthy, Progressing, Degraded,
+            Suspended, Missing or Unknown.
           type: string
         images:
           description: |-
-            Images are the images the service's pods are running now, as CD collected
-            them from the live pods. Two of one repository is a rollout in progress.
+            Images are the images the app's pods are running now. Two of one repository is a
+            rollout in progress.
           items:
             $ref: '#/components/schemas/cd.Image'
           type: array
         name:
-          description: |-
-            Name is the CD Application's name, which the fleet mints as
-            <namespace>-<app>.
+          description: Name is the app's name in CD.
           type: string
         namespace:
-          description: Namespace is where the service's workloads run (spec.destination.namespace).
+          description: Namespace is where the app's workloads run.
           type: string
         previous:
           $ref: '#/components/schemas/cd.Image'
           description: |-
-            Previous is the image CD deployed before the one it deployed last: the
-            newest earlier deploy in CD's history whose pin differs, which is what a
-            rollback returns to. Deploys that changed something else are passed over.
-            Absent when CD's history, which it bounds itself, holds no earlier image.
-        repoURL:
-          description: RepoURL is the git repository CD applies this service from,
-            usually universe.
-          type: string
+            Previous is the image that container ran in the newest earlier live release where
+            it differs: what a rollback returns to. Absent when there is none.
         revision:
-          description: |-
-            Revision is the commit of that repository CD last applied. Empty means it
-            has applied none.
+          description: Revision is the number of the release the app is held at.
           type: string
         sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
+          description: 'Sync is whether the cluster is at that release: Synced, OutOfSync
+            or Unknown.'
           type: string
         syncedAt:
-          description: |-
-            SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when
-            it never has.
+          description: SyncedAt is when that release became live, RFC 3339.
           type: string
       type: object
     cd.Version:
@@ -19548,7 +19594,7 @@ components:
           format: int64
           type: integer
         pinned:
-          description: Pinned is whether universe pins the service to it.
+          description: Pinned is whether the service's current release declares it.
           type: boolean
         run:
           description: |-
@@ -20551,22 +20597,20 @@ components:
           type: string
         pinned:
           $ref: '#/components/schemas/ci.DeployImage'
-          description: Pinned is the declared image pinned in GitOps values.
+          description: Pinned is the image that release declares.
         previous:
           $ref: '#/components/schemas/ci.DeployImage'
           description: Previous is the prior deployed image that a rollback returns
             to.
-        repoURL:
-          description: RepoURL is the GitOps declaration repository URL.
-          type: string
         revision:
-          description: Revision is the last applied GitOps revision.
+          description: Revision is the number of the CD release the service is held
+            at.
           type: string
         service:
-          description: Service is the CD Application name.
+          description: Service is the CD app's name.
           type: string
         sync:
-          description: Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).
+          description: Sync is CD's sync verdict (Synced, OutOfSync, Unknown).
           type: string
         syncedAt:
           description: SyncedAt is when the last sync completed, RFC 3339.
@@ -20815,18 +20859,10 @@ components:
       type: object
     ci.ReleasesResponse:
       properties:
-        installed:
-          description: Installed reports whether the CD Application CRD is served
-            in the cluster.
-          type: boolean
         live:
           description: Live answers whether any returned service runs an image built
             from Commit.
           type: boolean
-        reason:
-          description: Reason explains why the deploy plane is absent when Installed
-            is false.
-          type: string
         releases:
           description: Releases lists deployment and rollback state for each visible
             service.
@@ -20899,6 +20935,13 @@ components:
         status:
           description: Status is the run lifecycle status (must be "completed").
           type: string
+        supersededBy:
+          description: |-
+            SupersededBy is the Forge run that superseded this one by cancelling its
+            queued jobs, and 0 when none did. A superseded run's conclusion reads
+            cancelled like any other cancel; this tells them apart.
+          format: int64
+          type: integer
         url:
           description: URL is the run's web URL on the Forge.
           type: string
@@ -21090,6 +21133,11 @@ components:
         sha:
           description: SHA is the git commit SHA.
           type: string
+        supersededBy:
+          description: SupersededBy is the Forge run that superseded this one, or
+            0.
+          format: int64
+          type: integer
         workflow:
           description: Workflow is the workflow filename.
           type: string
@@ -68917,6 +68965,310 @@ components:
             evaluation.
           type: string
       type: object
+    research.CandidateGateSlot:
+      properties:
+        detail:
+          description: Detail explains the pass summary, failure cause, staleness
+            cause, or missing evidence.
+          type: string
+        gate:
+          description: Gate is the slot identifier ("G1".."G12").
+          type: string
+        measured_at:
+          description: MeasuredAt is the UTC RFC3339 timestamp of the backing evidence,
+            when present.
+          type: string
+        measured_sha256:
+          description: MeasuredSHA256 is the checkpoint digest recorded on the backing
+            run/receipt, when present.
+          type: string
+        name:
+          description: Name is the gate dimension name (e.g. "identity", "neutrality",
+            "packaging").
+          type: string
+        receipt_ref:
+          description: ReceiptRef identifies the backing run id or sha256:... receipt
+            artifact.
+          type: string
+        score:
+          description: Score is the latest observed numeric metric value for this
+            gate, when reported.
+          format: double
+          type: number
+        stale_reason:
+          description: StaleReason states why a previously recorded check was downgraded
+            to "stale".
+          type: string
+        status:
+          description: Status is strictly one of "pass", "fail", "stale", or "missing".
+          type: string
+      type: object
+    research.CandidateGateSpec:
+      properties:
+        description:
+          description: Description states the qualification invariant enforced by
+            this gate.
+          type: string
+        gate:
+          description: Gate is the canonical gate slot identifier ("G1" through "G12").
+          type: string
+        name:
+          description: Name is the machine-readable gate dimension (e.g. "identity",
+            "privacy", "quant_parity").
+          type: string
+      type: object
+    research.CandidateStatusCounts:
+      properties:
+        active_gpu_jobs:
+          description: ActiveGPUJobs counts live queued/running GPU jobs across the
+            org.
+          format: int64
+          type: integer
+        blocked:
+          description: Blocked counts candidates stopped by failed gates, stale receipts,
+            or missing provenance.
+          format: int64
+          type: integer
+        in_gate:
+          description: InGate counts candidates actively progressing through 12-gate
+            checks with no fail/stale blockers.
+          format: int64
+          type: integer
+        missing_provenance_candidates:
+          description: MissingProvenanceCandidates counts candidates missing family
+            or parent_sha256 provenance.
+          format: int64
+          type: integer
+        promoted:
+          description: Promoted counts candidates already promoted to production.
+          format: int64
+          type: integer
+        qualified:
+          description: Qualified counts candidates in readiness "qualified" or "promoted".
+          format: int64
+          type: integer
+        retracted:
+          description: Retracted counts retracted candidates.
+          format: int64
+          type: integer
+        stale_candidates:
+          description: StaleCandidates counts candidates carrying at least one stale
+            gate receipt.
+          format: int64
+          type: integer
+        total:
+          description: Total is the number of candidates matched by the query.
+          format: int64
+          type: integer
+      type: object
+    research.CandidateStatusOut:
+      properties:
+        active_jobs:
+          description: ActiveJobs lists all live queued or running GPU jobs across
+            the org (gpu-jobs + dispatch).
+          items:
+            $ref: '#/components/schemas/research.LiveQueueJob'
+          type: array
+        as_of:
+          description: AsOf is the server UTC RFC3339 timestamp when this matrix was
+            derived.
+          type: string
+        by_family:
+          additionalProperties:
+            $ref: '#/components/schemas/research.FamilyReleaseSummary'
+          description: ByFamily aggregates release progress per normalized model family
+            (zen6, zen7, zen8, ...).
+          type: object
+        data:
+          description: Data holds the enriched per-candidate summaries with 12-gate
+            matrices and path_to_qualified.
+          items:
+            $ref: '#/components/schemas/research.CandidateSummary'
+          type: array
+        gate_specs:
+          description: GateSpecs lists the 12 canonical gate definitions (G1..G12).
+          items:
+            $ref: '#/components/schemas/research.CandidateGateSpec'
+          type: array
+        max_receipt_age_hours:
+          description: MaxReceiptAgeHours is the active receipt freshness ceiling
+            in hours.
+          format: int64
+          type: integer
+        stale_cutoff:
+          description: StaleCutoff is the hard UTC RFC3339 floor below which legacy
+            receipts are always flagged stale.
+          type: string
+        summary:
+          $ref: '#/components/schemas/research.CandidateStatusCounts'
+          description: Summary holds aggregate release counters across matched candidates
+            and active GPU jobs.
+        total:
+          description: Total is len(data).
+          format: int64
+          type: integer
+      type: object
+    research.CandidateSummary:
+      properties:
+        active_jobs:
+          description: ActiveJobs lists live queued or running GPU jobs (gpu-jobs
+            / dispatch) matched to this candidate.
+          items:
+            $ref: '#/components/schemas/research.LiveQueueJob'
+          type: array
+        artifact_digest:
+          description: ArtifactDigest is the content-addressed sha256:<hex> digest
+            of this candidate's artifact.
+          type: string
+        blocking_gates:
+          description: BlockingGates lists gate IDs and provenance/integrity blockers
+            stopping qualification.
+          items:
+            type: string
+          type: array
+        blocking_reasons:
+          description: BlockingReasons lists concise human-readable explanations for
+            every active blocker.
+          items:
+            type: string
+          type: array
+        candidate_id:
+          description: CandidateID is the sha256:<hex> identity of the EvolutionCandidate.
+          type: string
+        created_at:
+          description: CreatedAt is when the candidate was proposed, RFC3339 UTC.
+          type: string
+        diff_ref:
+          description: DiffRef is the diff or patch reference against parent_ids[0].
+          type: string
+        expected_runs_total:
+          description: ExpectedRunsTotal counts pre-registered expected runs for this
+            candidate.
+          format: int64
+          type: integer
+        expected_runs_unresolved:
+          description: ExpectedRunsUnresolved counts pre-registered expected runs
+            that are missing, partial, or mismatched.
+          format: int64
+          type: integer
+        family:
+          description: Family is the derived canonical model family (e.g. "zen6",
+            "zen7", "zen8", or "unknown").
+          type: string
+        format:
+          description: Format is the derived serving or master weight format (e.g.
+            "bf16", "nvfp4", "mlx-4bit", "gguf-ptq1_0").
+          type: string
+        gate_matrix:
+          description: GateMatrix holds all 12 canonical gate slots (G1..G12) in fixed
+            order.
+          items:
+            $ref: '#/components/schemas/research.CandidateGateSlot'
+          type: array
+        gate_ref:
+          description: GateRef is the evaluation benchmark or gate suite version.
+          type: string
+        gates_failed:
+          description: GatesFailed counts gate slots currently in status "fail".
+          format: int64
+          type: integer
+        gates_missing:
+          description: GatesMissing counts gate slots with no recorded evidence ("missing").
+          format: int64
+          type: integer
+        gates_passed:
+          description: GatesPassed counts gate slots currently in status "pass".
+          format: int64
+          type: integer
+        gates_stale:
+          description: GatesStale counts gate slots downgraded to status "stale".
+          format: int64
+          type: integer
+        gates_total:
+          description: GatesTotal is always 12 (G1..G12).
+          format: int64
+          type: integer
+        holdout_blind:
+          description: HoldoutBlind is the server-derived holdout blindness flag.
+          type: boolean
+        lineage_chain:
+          description: LineageChain is the human-scannable ancestor chain (e.g. ["BF16
+            Master", "Coder", "Cyber (+Align)", "NVFP4"]).
+          items:
+            type: string
+          type: array
+        missing_provenance:
+          description: MissingProvenance is true when family or parent_sha256 provenance
+            is missing or unresolved.
+          type: boolean
+        mutation_surface:
+          description: MutationSurface is the HIP-1401 architectural mutation surface.
+          type: string
+        parent_ids:
+          description: ParentIDs lists the candidate's declared DAG parents.
+          items:
+            type: string
+          type: array
+        parent_sha256:
+          description: |-
+            ParentSHA256 is the resolved parent checkpoint/artifact sha256:<hex> (or "root" for genesis masters).
+            Empty signals missing or unresolved parent provenance.
+          type: string
+        path_to_qualified:
+          description: PathToQualified is the ordered list of remaining actionable
+            steps to reach 12/12 qualified status.
+          items:
+            $ref: '#/components/schemas/research.PathStep'
+          type: array
+        project:
+          description: Project is the project sub-scope inside the org.
+          type: string
+        proposer:
+          description: Proposer is the principal that proposed this candidate.
+          type: string
+        provenance_clean:
+          description: ProvenanceClean is the server-derived decontamination provenance
+            flag.
+          type: boolean
+        provenance_warnings:
+          description: ProvenanceWarnings lists every missing or broken provenance
+            condition detected.
+          items:
+            type: string
+          type: array
+        qualified_at:
+          description: QualifiedAt is when this candidate was qualified, RFC3339 UTC.
+          type: string
+        qualified_by:
+          description: QualifiedBy is the independent principal that qualified this
+            candidate, when set.
+          type: string
+        quant:
+          description: Quant is the derived quantization scheme (e.g. "bf16", "nvfp4",
+            "4bit", "ptq1_0").
+          type: string
+        readiness:
+          description: 'Readiness is the derived release-tracker state: qualified,
+            in_gate, blocked, promoted, or retracted.'
+          type: string
+        stale_receipt_count:
+          description: StaleReceiptCount is the count of gate slots or receipts flagged
+            stale due to age or SHA mismatch.
+          format: int64
+          type: integer
+        status:
+          description: Status is the candidate's ledger lifecycle status (proposed,
+            qualified, promoted, retired, retracted).
+          type: string
+        variant:
+          description: Variant is the derived SKU or variant (e.g. "flagship", "coder",
+            "cyber", "mini", "nano-9b", "adaptive-moe").
+          type: string
+        was_replicated:
+          description: WasReplicated is the server-derived independent replication
+            flag.
+          type: boolean
+      type: object
     research.Census:
       properties:
         complete:
@@ -69997,6 +70349,32 @@ components:
           format: double
           type: number
       type: object
+    research.FamilyReleaseSummary:
+      properties:
+        active_gpu_jobs:
+          description: ActiveGPUJobs counts active GPU jobs linked to this family.
+          format: int64
+          type: integer
+        blocked:
+          description: Blocked counts blocked candidates in this family.
+          format: int64
+          type: integer
+        family:
+          description: Family is the normalized family key (e.g. "zen6", "zen7", "zen8").
+          type: string
+        in_gate:
+          description: InGate counts candidates in gate in this family.
+          format: int64
+          type: integer
+        qualified:
+          description: Qualified counts qualified or promoted candidates in this family.
+          format: int64
+          type: integer
+        total:
+          description: Total counts candidates in this family.
+          format: int64
+          type: integer
+      type: object
     research.Gap:
       properties:
         field:
@@ -70281,6 +70659,10 @@ components:
       type: object
     research.LiveQueueJob:
       properties:
+        candidate_id:
+          description: CandidateID is the EvolutionCandidate sha256:<hex> id associated
+            with this job, when set.
+          type: string
         experiment_id:
           description: ExperimentID is the linked experiment id, when set.
           type: string
@@ -70288,9 +70670,36 @@ components:
           description: ID is the job identifier (workflow activity id or dispatch
             id).
           type: string
+        label:
+          description: Label is a short human-readable label for the job, when set.
+          type: string
+        lineage_id:
+          description: LineageID is the Zoo model lineage or specimen ancestry id
+            associated with this job.
+          type: string
+        message:
+          description: Message is a short status note from the worker's latest heartbeat.
+          type: string
+        model:
+          description: Model is the target model slug or variant associated with this
+            job, when set.
+          type: string
+        phase:
+          description: Phase is the worker's latest reported execution phase (e.g.
+            "gate", "train", "qat", "eval").
+          type: string
+        progress_pct:
+          description: ProgressPct is the worker's latest reported completion percentage
+            in [0, 100].
+          format: double
+          type: number
         source:
           description: 'Source identifies which queue produced this job: "gpu-jobs"
             or "dispatch".'
+          type: string
+        species:
+          description: Species is the canonical Zoo top-level AI species associated
+            with this job (e.g. "zen").
           type: string
         started_at:
           description: StartedAt is the UTC RFC3339 timestamp when the job was queued
@@ -70309,6 +70718,10 @@ components:
         worker:
           description: Worker is the hostname or worker id currently claiming this
             job, if assigned.
+          type: string
+        zoo_family:
+          description: ZooFamily is the canonical Zoo model family associated with
+            this job (e.g. "zen6", "zen7", "zen8").
           type: string
       type: object
     research.LiveScientist:
@@ -70628,6 +71041,31 @@ components:
           description: |-
             When is when the paper was recorded, RFC3339. Empty means the record does
             not say.
+          type: string
+      type: object
+    research.PathStep:
+      properties:
+        action:
+          description: Action is the concrete next step required to clear this blocker.
+          type: string
+        blocking:
+          description: Blocking is true when this step must complete before qualification
+            can succeed.
+          type: boolean
+        code:
+          description: Code is a stable machine-readable action code (e.g. "fix_provenance",
+            "rerun_stale_gates").
+          type: string
+        gate:
+          description: Gate optionally identifies a specific gate slot ("G1".."G12")
+            or comma-joined gate list.
+          type: string
+        order:
+          description: Order is the 1-based execution order of this step.
+          format: int64
+          type: integer
+        title:
+          description: Title is a short scannable headline for operators and dashboards.
           type: string
       type: object
     research.ProductFitness:
@@ -118325,6 +118763,46 @@ paths:
       x-app: cd
       x-public: true
       x-tool: true
+  /v1/cd/applications/{name}/releases:
+    get:
+      description: |-
+        Lists an app's releases, newest first: what each ran, who made it,
+        and how it ended.
+
+        Scoped as the application is: a SuperAdmin reads any app, an org member only an app in
+        its own org's namespaces, and any other name is a 404.
+      operationId: get_cd_applications_by_name_releases
+      parameters:
+      - description: |-
+          Name is the application to read, from the path. It must be a DNS-1123 label
+          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
+          every operator App CR's metadata.name satisfies that, and anything else is a
+          400 rather than a lookup.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.AppReleases'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Lists an app''s releases, newest first: what each ran, who made it,
+        and how it ended.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
   /v1/cd/applications/{name}/resource-tree:
     get:
       description: |-
@@ -118544,30 +119022,16 @@ paths:
   /v1/cd/live:
     get:
       description: |-
-        Answers, for each service, what it is running and whether that is what
-        universe says it should run.
+        Answers, for each app the caller may see, what it is running and whether that is
+        what its current release says: the images its pods run (tag, digest, and the source
+        commit and repository each was built from where the registry answers it), the release
+        it is held at, CD's sync and health verdicts, the image that release declares, what
+        disagrees, and the image to go back to.
 
-        For every Hanzo CD Application the caller may see: the images its live pods run
-        (tag, digest, and the source commit and repository each was built from where
-        the registry answers it), the universe commit CD last applied, CD's sync and
-        health verdicts, when it last synced, the image its values files pin at that
-        commit, whether the two agree and which of them does not, and the image CD
-        deployed before this one.
-
-        `service` lists one service. `commit` — at least seven hex characters of a sha
-        — adds a top-level `live`: whether any listed service runs an image built from
-        that commit. Together they answer "is commit X live for service Y", and a
-        service's `previous` is where to roll back to.
-
-        It reads CD's own state and derives nothing CD already says. The declared image
-        is read from the universe files the Application names, at the commits CD
-        names. A value the registry or the repository has not yet answered is left out
-        of this answer and read again on the next. Read-only, and scoped exactly as
-        /v1/cd is: a SuperAdmin sees every Application, a validated org
-        member only its own org's, anyone else 403s.
-
-        installed is false — with a reason and an empty list — when the CD CRD is not
-        served in this cluster.
+        `service` lists one app. `commit` — at least seven hex characters of a sha — adds a
+        top-level `live`: whether any listed app runs an image built from that commit. A value
+        the registry has not yet answered is left out of this answer and read again on the
+        next. Read-only, and scoped as /v1/cd is.
       operationId: get_cd_live
       parameters:
       - description: Service lists one service, by the name it is listed under. Empty
@@ -118598,8 +119062,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Answers, for each service, what it is running and whether that is what
-        universe says it should run.
+      summary: 'Answers, for each app the caller may see, what it is running and whether
+        that is what its current release says: the images its pods run (tag, digest,
+        and the source commit and repository each was built from where the registry
+        answers it), the release it is held at, CD''s sync and health verdicts, the
+        image that release declares, what disagrees, and the image to go back to.'
       tags:
       - cd
       x-app: cd
@@ -118697,7 +119164,7 @@ paths:
         Answers why a service is, or is not, live: for the newest versions
         claimed in its source repository, the commit each names, whether the
         pipeline's runs on it passed and which jobs failed with the lines that say
-        why, whether an image of it was smoked, whether universe pins it, and whether
+        why, whether an image of it was smoked, whether CD's current release is it, and whether
         it is what the pods run — and stuck, one sentence saying where the newest
         version stopped.
 
@@ -118747,8 +119214,9 @@ paths:
       summary: 'Answers why a service is, or is not, live: for the newest versions
         claimed in its source repository, the commit each names, whether the pipeline''s
         runs on it passed and which jobs failed with the lines that say why, whether
-        an image of it was smoked, whether universe pins it, and whether it is what
-        the pods run — and stuck, one sentence saying where the newest version stopped.'
+        an image of it was smoked, whether CD''s current release is it, and whether
+        it is what the pods run — and stuck, one sentence saying where the newest
+        version stopped.'
       tags:
       - cd
       x-app: cd
@@ -192617,6 +193085,72 @@ paths:
         EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing
         verified_success and robustness while minimizing cost_per_success_usd and
         latency_p50_ms.
+      tags:
+      - research
+      x-app: research
+      x-public: true
+      x-tool: true
+  /v1/research/candidates/status:
+    get:
+      description: |-
+        Returns the structured 12-gate release matrix, lineage
+        provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
+        gpu-jobs and managed dispatch), and ordered path_to_qualified for every
+        canonical EvolutionCandidate in the caller's organization.
+      operationId: get_research_candidates_status
+      parameters:
+      - description: Project narrows to one project within the caller org. Empty reads
+          all projects.
+        in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      - description: Family narrows to one normalized model family (e.g. "zen6", "zen7",
+          "zen8").
+        in: query
+        name: family
+        required: false
+        schema:
+          type: string
+      - description: Status narrows to a candidate lifecycle status or derived readiness
+          ("qualified", "in_gate", "blocked", "promoted").
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: ID narrows to one candidate by candidate_id.
+        in: query
+        name: id
+        required: false
+        schema:
+          type: string
+      - description: MaxReceiptAgeHours overrides the receipt freshness window in
+          hours (default 72).
+        in: query
+        name: max_receipt_age_hours
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/research.CandidateStatusOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the structured 12-gate release matrix, lineage provenance,
+        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs
+        and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate
+        in the caller's organization.
       tags:
       - research
       x-app: research

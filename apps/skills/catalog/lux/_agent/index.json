@@ -92,16 +92,16 @@
       "url": "/.well-known/agent-skills/agent_roster/SKILL.md"
     },
     {
-      "description": "Read agent runs: Returns the caller's own agent runs across EVERY agent of the org, newest first — what ran, on which model, how long it took, and why it failed., Returns the caller's own runs of one agent, newest first — each run's input, its output or its error, and how long it",
-      "digest": "sha256:b2b42755094dbedd05c2dcf99141439c4c4af528392be752359118ccb086a663",
+      "description": "Read agent runs: Returns the caller's own agent runs across EVERY agent of the org, newest first — what ran, on which model, how long it took, and why it failed., Returns one recorded agent run by id in the caller's org, scoped to the caller's own runs., Returns the caller's own ",
+      "digest": "sha256:8284c0001902fc9efd02a02401b84677c5d93422e7456d41c1e51255608eef38",
       "name": "agent_runs",
       "service": "agent",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/agent_runs/SKILL.md"
     },
     {
-      "description": "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Live session and event updates for the caller's org, as Server-Sent Events., Returns one session with its dir",
-      "digest": "sha256:bd3155304cc819e21415bae78415ae2b05715248e9a60513c1e21debeb248350",
+      "description": "Read agent sessions: Returns the caller org's live sessions, newest first — each with its event count, its direct-child count and a one-line preview of its latest event., Returns visibility-filtered session event replay (when ?after or Last-Event-ID is provided) plus the canonica",
+      "digest": "sha256:a051b3d4ce467ba66baa54d69f6ebab1cd3a802674e265848e9ebe117e525a97",
       "name": "agent_sessions",
       "service": "agent",
       "type": "skill-md",
@@ -117,7 +117,7 @@
     },
     {
       "description": "Read agent targets: Returns every machine registered to the caller's org, newest first, each with its live session load., Returns one registered machine, with its live session load., Returns the folders of this machine the web may start runs in: the picker's choices..",
-      "digest": "sha256:b822e1a3dfc699e015fb3043c422e95319baecc518a7feddf226939a193ed123",
+      "digest": "sha256:00a80444a5198ce6c628c210fbd50baa281f127a24b6c0a28eabdfefdf73bc61",
       "name": "agent_targets",
       "service": "agent",
       "type": "skill-md",

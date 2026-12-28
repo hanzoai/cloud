@@ -1,7 +1,7 @@
 ---
 name: flows_runs
 version: "8.0.0"
-description: "Read flows runs: Reads one flow's recorded runs: the durable stage, scheduled, and idempotent runs from the org's store, then the recent traces held in memory.."
+description: "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET "
 ---
 
 # Lux · FLOWS · runs
@@ -14,21 +14,30 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/flows/runs` — Reads one flow's recorded runs: the durable stage, scheduled, and idempotent runs from the org's store, then the recent traces held in memory.
+- `GET https://api.lux.network/v1/flows/runs` — Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.
+- `GET https://api.lux.network/v1/flows/runs/events` — Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events).
+- `GET https://api.lux.network/v1/flows/runs/{id}` — Inspects one durable run in the caller's org by id, including its closed lifecycle status, target device, claiming worker, failure cause, and completed JSON result (redacted for sealed eval.* runs).
 
 ## Parameters
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `flow` | query | no | string | Flow is the id of the flow whose run records to read. It rides the query string. |
-| `idempotency_key` | query | no | string | IdempotencyKey optionally filters durable runs to one exact idempotency key. |
-| `opportunity_id` | query | no | string | OpportunityID optionally filters durable runs to one opportunity (exact match). |
-| `stage` | query | no | string | Stage optionally filters durable runs to one exact stage name. |
+| `id` | path | yes | string | ID is the run identifier, bound from the URL path. |
+| `flow` | query | no | string | Flow is the id of a saved flow (wf_...) whose run records to read. Omit to list org-wide async runs. |
+| `idempotency_key` | query | no | string | IdempotencyKey optionally filters durable saved-flow runs to one exact idempotency key. |
+| `limit` | query | no | integer | Limit caps how many org-wide async runs to return (default 100, max 500). |
+| `opportunity_id` | query | no | string | OpportunityID optionally filters durable saved-flow runs to one opportunity (exact match). |
+| `stage` | query | no | string | Stage optionally filters durable saved-flow runs to one exact stage name. |
+| `status` | query | no | string | Status narrows org-wide async runs to one closed lifecycle state: queued, running, stalled, completed, failed, or canceled. |
+| `target` | query | no | string | Target narrows org-wide async runs to one linked device id (dev_...), or "any" for untargeted shared-lane runs. |
+| `type` | query | no | string | Type narrows org-wide async runs to one handler type (e.g. "hanzod.run", "research.bench"). |
 | `workflow` | query | no | string | Workflow is an alias for Flow on the query string. |
 
 ## Response
 
 - `/v1/flows/runs` → JSON object.
+- `/v1/flows/runs/events` → `workflow.flowRealtimeOut` object with fields: `org`, `realtime`.
+- `/v1/flows/runs/{id}` → `workflow.flowRunView` object with fields: `attempt`, `completed_at`, `created_at`, `failure_cause`, `id`, `priority`, `result`, `run_id`, `status`, `target`, `type`, `worker`.
 
 ## Example
 

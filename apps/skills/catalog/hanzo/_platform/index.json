@@ -61,7 +61,7 @@
     },
     {
       "description": "Read platform health: Reports whether this control plane can actually deploy anything..",
-      "digest": "sha256:02d83150e630c94491270bf78658be9b9d9424614e66ab1b8a3b6c31cc2b8d13",
+      "digest": "sha256:c91fabb1c9f580702e3a09a16153bd3fd3d64f4db2742b7120abf9644522080e",
       "name": "platform_health",
       "service": "platform",
       "type": "skill-md",

@@ -56,8 +56,8 @@
       ]
     },
     {
-      "description": "Read team events: Stream live changes to what the caller may see, as Server-Sent Events.",
-      "digest": "sha256:c719020a88adc9a8b2ed8cfcdf11d77db977c1d1afcca5028c61a618c6c585d9",
+      "description": "Read team events: Authorizes the signed-in team member for their spaces (or the optional named ?space=) and returns the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live team updates..",
+      "digest": "sha256:e7de759d88e431c9bbf61fc7e994eebfe13453f27fe7fcb6bceef3dfcb7a02d6",
       "name": "team_events",
       "service": "team",
       "type": "skill-md",

@@ -25,7 +25,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/ci/releases` → `ci.ReleasesResponse` object with fields: `installed`, `live`, `reason`, `releases`.
+- `/v1/ci/releases` → `ci.ReleasesResponse` object with fields: `live`, `releases`.
 
 ## Example
 

@@ -37,7 +37,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:a0b375dbfa9039d21ce32b84f2524b4df611b725e11978e5dba2dfc7747b83ae",
+      "digest": "sha256:caadfec7c168237a018d16e65501bd4d46726227ebc50bdd16b8424b905bfc58",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",

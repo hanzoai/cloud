@@ -44,8 +44,8 @@
       "url": "/.well-known/agent-skills/analytics_overview/SKILL.md"
     },
     {
-      "description": "Read analytics stream: Stream coalesced real-time analytics updates as Server-Sent Events.",
-      "digest": "sha256:4048bb3b71e7c1f4f8f927bd1e02e9dfd6525f00742d49d276d6fe6da18d663a",
+      "description": "Read analytics stream: Returns the current analytics KPI snapshot and canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope..",
+      "digest": "sha256:a58e1d86f237fa4c38099735a1b61268301ad09a7a2ac704f61b8b853af4ed9d",
       "name": "analytics_stream",
       "service": "analytics",
       "type": "skill-md",

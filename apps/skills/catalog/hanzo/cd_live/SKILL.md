@@ -1,7 +1,7 @@
 ---
 name: cd_live
 version: "8.0.0"
-description: "Read cd live: Answers, for each service, what it is running and whether that is what universe says it should run.."
+description: "Read cd live: Answers, for each app the caller may see, what it is running and whether that is what its current release says: the images its pods run (tag, digest, and the source commit and repository each was built from where the registry answers it), the release it is held at, "
 ---
 
 # Hanzo · CD · live
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/cd/live` — Answers, for each service, what it is running and whether that is what universe says it should run.
+- `GET https://api.hanzo.ai/v1/cd/live` — Answers, for each app the caller may see, what it is running and whether that is what its current release says: the images its pods run (tag, digest, and the source commit and repository each was built from where the registry answers it), the release it is held at, CD's sync and health verdicts, the image that release declares, what disagrees, and the image to go back to.
 
 ## Parameters
 
@@ -25,7 +25,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/cd/live` → `cd.Live` object with fields: `installed`, `live`, `reason`, `services`.
+- `/v1/cd/live` → `cd.Live` object with fields: `live`, `services`.
 
 ## Example
 

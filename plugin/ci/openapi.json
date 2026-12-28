@@ -1083,26 +1083,22 @@
           },
           "pinned": {
             "$ref": "#/components/schemas/ci.DeployImage",
-            "description": "Pinned is the declared image pinned in GitOps values."
+            "description": "Pinned is the image that release declares."
           },
           "previous": {
             "$ref": "#/components/schemas/ci.DeployImage",
             "description": "Previous is the prior deployed image that a rollback returns to."
           },
-          "repoURL": {
-            "description": "RepoURL is the GitOps declaration repository URL.",
-            "type": "string"
-          },
           "revision": {
-            "description": "Revision is the last applied GitOps revision.",
+            "description": "Revision is the number of the CD release the service is held at.",
             "type": "string"
           },
           "service": {
-            "description": "Service is the CD Application name.",
+            "description": "Service is the CD app's name.",
             "type": "string"
           },
           "sync": {
-            "description": "Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).",
+            "description": "Sync is CD's sync verdict (Synced, OutOfSync, Unknown).",
             "type": "string"
           },
           "syncedAt": {
@@ -1427,17 +1423,9 @@
       },
       "ci.ReleasesResponse": {
         "properties": {
-          "installed": {
-            "description": "Installed reports whether the CD Application CRD is served in the cluster.",
-            "type": "boolean"
-          },
           "live": {
             "description": "Live answers whether any returned service runs an image built from Commit.",
             "type": "boolean"
-          },
-          "reason": {
-            "description": "Reason explains why the deploy plane is absent when Installed is false.",
-            "type": "string"
           },
           "releases": {
             "description": "Releases lists deployment and rollback state for each visible service.",
@@ -1527,6 +1515,11 @@
           "status": {
             "description": "Status is the run lifecycle status (must be \"completed\").",
             "type": "string"
+          },
+          "supersededBy": {
+            "description": "SupersededBy is the Forge run that superseded this one by cancelling its\nqueued jobs, and 0 when none did. A superseded run's conclusion reads\ncancelled like any other cancel; this tells them apart.",
+            "format": "int64",
+            "type": "integer"
           },
           "url": {
             "description": "URL is the run's web URL on the Forge.",
@@ -1765,6 +1758,11 @@
           "sha": {
             "description": "SHA is the git commit SHA.",
             "type": "string"
+          },
+          "supersededBy": {
+            "description": "SupersededBy is the Forge run that superseded this one, or 0.",
+            "format": "int64",
+            "type": "integer"
           },
           "workflow": {
             "description": "Workflow is the workflow filename.",
