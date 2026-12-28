@@ -1207,3 +1207,83 @@ func TestGPUJobHeartbeatProgressExtraction(t *testing.T) {
 		t.Fatalf("non-progress heartbeat must omit Progress, got %+v", byID["probe-busy-only"].Progress)
 	}
 }
+
+func TestGPUBusyFromSnakeCaseHeartbeatTelemetryAndUtil(t *testing.T) {
+	nowHB := time.Now().UTC().Format(time.RFC3339)
+
+	// Worker has when_idle_only=false (busy=false), but heartbeat details report
+	// snake_case `gpu_busy=true`, `gpu_util=88.5`, `active_research_runs=1`.
+	rawDetails, _ := json.Marshal(map[string]any{
+		"busy":                 false,
+		"busy_reason":          nil,
+		"gpu_busy":             true,
+		"gpu_busy_reason":      "active_research_run",
+		"gpu_util":             88.5,
+		"active_research_runs": 1,
+	})
+	startWorkflowPages(t, func(in *client.ActivitiesIn) (*client.Activities, error) {
+		if in.Namespace != fleetNamespace {
+			return &client.Activities{Rows: []byte("[]")}, nil
+		}
+		row := fleetActivityRow{
+			StandaloneActivity: tasks.StandaloneActivity{
+				Execution:         tasks.ExecutionRef{WorkflowId: "isis"},
+				Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+				LastHeartbeatTime: nowHB,
+				Input: fleetRegistration{
+					Hostname: "isis",
+					Os:       "darwin",
+					GPUs:     []byoGPU{{Name: "Apple M4 Max", MemoryTotal: "131072 MiB"}},
+				},
+			},
+			LastHeartbeatDetails: rawDetails,
+		}
+		b, _ := json.Marshal([]fleetActivityRow{row})
+		return &client.Activities{Rows: b}, nil
+	})
+	stubOrgDevices(t, map[string][]client.HostDevice{
+		"acme": {
+			{
+				ID:               multiGPUDevID,
+				Name:             "isis",
+				State:            "online",
+				ExecutionClasses: []string{"metal"},
+				GPUs:             []client.HostGPU{{Index: 0, Name: "Apple M4 Max", Backend: "metal", MemoryGB: 128}},
+			},
+		},
+	})
+	app := mountApp(t, &fakeVisor{})
+
+	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet/workers", "acme", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/compute/fleet/workers = %d: %s", code, body)
+	}
+	var wl workerList
+	if err := json.Unmarshal(body, &wl); err != nil {
+		t.Fatalf("decode workers: %v", err)
+	}
+	if len(wl.Workers) != 1 || wl.Workers[0].Busy || !wl.Workers[0].GPUBusy || wl.Workers[0].ActiveResearchRuns != 1 || wl.Workers[0].GPUUtil == nil || *wl.Workers[0].GPUUtil != 88.5 {
+		t.Fatalf("unexpected worker telemetry: %+v", wl.Workers)
+	}
+
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus = %d: %s", code, body)
+	}
+	var gl orgGPUList
+	if err := json.Unmarshal(body, &gl); err != nil {
+		t.Fatalf("decode gpus: %v", err)
+	}
+	if len(gl.GPUs) != 1 || gl.GPUs[0].Status != "busy" || gl.GPUs[0].UtilizationPct == nil || *gl.GPUs[0].UtilizationPct != 88.5 {
+		t.Fatalf("expected busy GPU with 88.5%% util, got %+v", gl.GPUs)
+	}
+
+	code, body = do(t, app, http.MethodGet, "/v1/compute/gpus", "acme", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/compute/gpus = %d: %s", code, body)
+	}
+	var cgp gpuList
+	if err := json.Unmarshal(body, &cgp); err != nil || len(cgp.GPUs) != 1 || cgp.GPUs[0].Status != "busy" {
+		t.Fatalf("expected /v1/compute/gpus status=busy, got %d %s", code, body)
+	}
+}

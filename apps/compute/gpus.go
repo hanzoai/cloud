@@ -354,17 +354,23 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 		if matchedWorkers[w.ID] {
 			continue
 		}
+		var util *float64
+		if w.GPUUtil != nil {
+			u := *w.GPUUtil
+			util = &u
+		}
 		for i, g := range w.GPUs {
 			out = append(out, GPU{
-				ID:       w.ID + ":" + strconv.Itoa(i),
-				DeviceID: w.ID,
-				Index:    i,
-				Name:     g.Name,
-				Backend:  inferGPUBackend("", g.Name, nil, w.Cuda, w.Rocm, w.Hip),
-				MemoryGB: parseMemoryGB(g.MemoryTotal),
-				Status:   workerGPUStatus(w),
-				Source:   "byo",
-				Hostname: w.Hostname,
+				ID:             w.ID + ":" + strconv.Itoa(i),
+				DeviceID:       w.ID,
+				Index:          i,
+				Name:           g.Name,
+				Backend:        inferGPUBackend("", g.Name, nil, w.Cuda, w.Rocm, w.Hip),
+				MemoryGB:       parseMemoryGB(g.MemoryTotal),
+				UtilizationPct: util,
+				Status:         workerGPUStatus(w),
+				Source:         "byo",
+				Hostname:       w.Hostname,
 			})
 		}
 	}
@@ -437,14 +443,29 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 	return out, meta
 }
 
+const defaultBusyGPUUtilPct = 15.0
+
+func utilIsBusy(u *float64) bool {
+	return u != nil && *u >= defaultBusyGPUUtilPct
+}
+
+func workerIsBusy(w byoWorker) bool {
+	return w.Busy || w.GPUBusy || w.ActiveResearchRuns > 0 || w.ActiveDevSessions > 0 || utilIsBusy(w.GPUUtil)
+}
+
 func gpusFromDevice(d client.HostDevice, w *byoWorker) []GPU {
 	baseStatus := deviceGPUStatus(d.State)
+	var workerUtil *float64
 	if w != nil {
 		if baseStatus == "offline" && w.Status == "online" {
 			baseStatus = "idle"
 		}
-		if baseStatus == "idle" && w.Busy {
+		if baseStatus == "idle" && workerIsBusy(*w) {
 			baseStatus = "busy"
+		}
+		if w.GPUUtil != nil {
+			u := *w.GPUUtil
+			workerUtil = &u
 		}
 	}
 	var cuda, rocm, hip string
@@ -466,6 +487,13 @@ func gpusFromDevice(d client.HostDevice, w *byoWorker) []GPU {
 			if g.UtilizationPct != nil {
 				u := *g.UtilizationPct
 				util = &u
+			} else if workerUtil != nil {
+				u := *workerUtil
+				util = &u
+			}
+			status := baseStatus
+			if status == "idle" && utilIsBusy(util) {
+				status = "busy"
 			}
 			out = append(out, GPU{
 				ID:             d.ID + ":" + strconv.Itoa(idx),
@@ -475,7 +503,7 @@ func gpusFromDevice(d client.HostDevice, w *byoWorker) []GPU {
 				Backend:        inferGPUBackend(g.Backend, g.Name, d.ExecutionClasses, cuda, rocm, hip),
 				MemoryGB:       mem,
 				UtilizationPct: util,
-				Status:         baseStatus,
+				Status:         status,
 				Source:         "device",
 				Hostname:       d.Name,
 			})
@@ -492,15 +520,16 @@ func gpusFromDevice(d client.HostDevice, w *byoWorker) []GPU {
 				mem = d.MemoryGB
 			}
 			out = append(out, GPU{
-				ID:       d.ID + ":" + strconv.Itoa(i),
-				DeviceID: d.ID,
-				Index:    i,
-				Name:     cmp.Or(g.Name, d.Accelerator),
-				Backend:  inferGPUBackend("", g.Name, d.ExecutionClasses, cuda, rocm, hip),
-				MemoryGB: mem,
-				Status:   baseStatus,
-				Source:   "device",
-				Hostname: d.Name,
+				ID:             d.ID + ":" + strconv.Itoa(i),
+				DeviceID:       d.ID,
+				Index:          i,
+				Name:           cmp.Or(g.Name, d.Accelerator),
+				Backend:        inferGPUBackend("", g.Name, d.ExecutionClasses, cuda, rocm, hip),
+				MemoryGB:       mem,
+				UtilizationPct: workerUtil,
+				Status:         baseStatus,
+				Source:         "device",
+				Hostname:       d.Name,
 			})
 		}
 		return out
@@ -512,15 +541,16 @@ func gpusFromDevice(d client.HostDevice, w *byoWorker) []GPU {
 	}
 	name := cmp.Or(strings.TrimSpace(d.Accelerator), inferGPUNameFromClasses(d.ExecutionClasses))
 	return []GPU{{
-		ID:       d.ID + ":0",
-		DeviceID: d.ID,
-		Index:    0,
-		Name:     name,
-		Backend:  inferGPUBackend("", name, d.ExecutionClasses, cuda, rocm, hip),
-		MemoryGB: d.MemoryGB,
-		Status:   baseStatus,
-		Source:   "device",
-		Hostname: d.Name,
+		ID:             d.ID + ":0",
+		DeviceID:       d.ID,
+		Index:          0,
+		Name:           name,
+		Backend:        inferGPUBackend("", name, d.ExecutionClasses, cuda, rocm, hip),
+		MemoryGB:       d.MemoryGB,
+		UtilizationPct: workerUtil,
+		Status:         baseStatus,
+		Source:         "device",
+		Hostname:       d.Name,
 	}}
 }
 
@@ -599,7 +629,7 @@ func workerGPUStatus(w byoWorker) string {
 	if !strings.EqualFold(w.Status, "online") {
 		return "offline"
 	}
-	if w.Busy {
+	if workerIsBusy(w) {
 		return "busy"
 	}
 	return "idle"

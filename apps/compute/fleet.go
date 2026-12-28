@@ -180,6 +180,17 @@ type byoWorker struct {
 	// WorkloadClasses lists supported workload classes advertised by this worker
 	// (e.g. confidential_inference, tee_training, tier0_edge).
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// GPUBusy reports whether local GPU activity (training/eval/lock/utilization)
+	// is currently occupying the accelerator even when the worker accepts claims.
+	GPUBusy bool `json:"gpuBusy,omitempty"`
+	// GPUBusyReason names why GPUBusy is true.
+	GPUBusyReason string `json:"gpuBusyReason,omitempty"`
+	// GPUUtil is the latest sampled GPU utilization percentage (0..100).
+	GPUUtil *float64 `json:"gpuUtil,omitempty"`
+	// ActiveDevSessions reports active local dev sessions on the worker.
+	ActiveDevSessions int `json:"activeDevSessions,omitempty"`
+	// ActiveResearchRuns reports active local research runs on the worker.
+	ActiveResearchRuns int `json:"activeResearchRuns,omitempty"`
 }
 
 // laneModel is one weight set a node holds: its id, the lane it serves first, and
@@ -221,11 +232,33 @@ type fleetRegistration struct {
 	WorkloadClasses          []string             `json:"workload_classes,omitempty"`
 }
 
-// heartbeatBusyState decodes optional busy telemetry attached to a worker's
-// fleet presence heartbeat details (`{"busy":true,"busyReason":"..."}`).
+// heartbeatBusyState decodes optional busy & GPU utilization telemetry attached to
+// a worker's fleet presence heartbeat details (accepting both camelCase and snake_case).
 type heartbeatBusyState struct {
-	Busy       *bool  `json:"busy,omitempty"`
-	BusyReason string `json:"busyReason,omitempty"`
+	Details                 json.RawMessage `json:"details,omitempty"`
+	Busy                    *bool           `json:"busy,omitempty"`
+	BusyReason              string          `json:"busyReason,omitempty"`
+	BusyReasonSnake         string          `json:"busy_reason,omitempty"`
+	GPUBusy                 *bool           `json:"gpuBusy,omitempty"`
+	GPUBusySnake            *bool           `json:"gpu_busy,omitempty"`
+	GPUBusyReason           string          `json:"gpuBusyReason,omitempty"`
+	GPUBusyReasonSnake      string          `json:"gpu_busy_reason,omitempty"`
+	GPUUtil                 *float64        `json:"gpuUtil,omitempty"`
+	GPUUtilSnake            *float64        `json:"gpu_util,omitempty"`
+	ActiveDevSessions       *int            `json:"activeDevSessions,omitempty"`
+	ActiveDevSessionsSnake  *int            `json:"active_dev_sessions,omitempty"`
+	ActiveResearchRuns      *int            `json:"activeResearchRuns,omitempty"`
+	ActiveResearchRunsSnake *int            `json:"active_research_runs,omitempty"`
+}
+
+type workerTelemetry struct {
+	busy               bool
+	busyReason         string
+	gpuBusy            bool
+	gpuBusyReason      string
+	gpuUtil            *float64
+	activeDevSessions  int
+	activeResearchRuns int
 }
 
 // fleetActivityRow extends tasks.StandaloneActivity with optional heartbeat
@@ -238,28 +271,86 @@ type fleetActivityRow struct {
 	Details              json.RawMessage `json:"details,omitempty"`
 }
 
-func resolveWorkerBusy(reg fleetRegistration, row fleetActivityRow) (bool, string) {
-	busy := reg.Busy
-	reason := strings.TrimSpace(reg.BusyReason)
+func decodeHeartbeatState(raw json.RawMessage) (heartbeatBusyState, bool) {
+	var hb heartbeatBusyState
+	if json.Unmarshal(raw, &hb) != nil {
+		return hb, false
+	}
+	if len(hb.Details) > 0 && hb.Busy == nil && hb.GPUBusy == nil && hb.GPUBusySnake == nil && hb.GPUUtil == nil && hb.GPUUtilSnake == nil {
+		var nested heartbeatBusyState
+		if json.Unmarshal(hb.Details, &nested) == nil {
+			hb = nested
+		}
+	}
+	hasSignal := hb.Busy != nil || hb.GPUBusy != nil || hb.GPUBusySnake != nil ||
+		hb.GPUUtil != nil || hb.GPUUtilSnake != nil ||
+		hb.ActiveDevSessions != nil || hb.ActiveDevSessionsSnake != nil ||
+		hb.ActiveResearchRuns != nil || hb.ActiveResearchRunsSnake != nil
+	return hb, hasSignal
+}
+
+func resolveWorkerTelemetry(reg fleetRegistration, row fleetActivityRow) workerTelemetry {
+	out := workerTelemetry{
+		busy:       reg.Busy,
+		busyReason: strings.TrimSpace(reg.BusyReason),
+	}
 	for _, raw := range []json.RawMessage{row.LastHeartbeatDetails, row.HeartbeatDetails, row.Details} {
 		if len(raw) == 0 {
 			continue
 		}
-		var hb heartbeatBusyState
-		if json.Unmarshal(raw, &hb) == nil && hb.Busy != nil {
-			busy = *hb.Busy
-			if busy {
-				reason = cmp.Or(strings.TrimSpace(hb.BusyReason), reason)
-			} else {
-				reason = ""
-			}
-			break
+		hb, ok := decodeHeartbeatState(raw)
+		if !ok {
+			continue
 		}
+		if hb.Busy != nil {
+			out.busy = *hb.Busy
+			if out.busy {
+				out.busyReason = cmp.Or(strings.TrimSpace(hb.BusyReason), strings.TrimSpace(hb.BusyReasonSnake), out.busyReason)
+			} else {
+				out.busyReason = ""
+			}
+		}
+		if hb.GPUBusy != nil {
+			out.gpuBusy = *hb.GPUBusy
+		} else if hb.GPUBusySnake != nil {
+			out.gpuBusy = *hb.GPUBusySnake
+		}
+		out.gpuBusyReason = cmp.Or(strings.TrimSpace(hb.GPUBusyReason), strings.TrimSpace(hb.GPUBusyReasonSnake))
+		if hb.GPUUtil != nil {
+			v := *hb.GPUUtil
+			out.gpuUtil = &v
+		} else if hb.GPUUtilSnake != nil {
+			v := *hb.GPUUtilSnake
+			out.gpuUtil = &v
+		}
+		if hb.ActiveDevSessions != nil {
+			out.activeDevSessions = *hb.ActiveDevSessions
+		} else if hb.ActiveDevSessionsSnake != nil {
+			out.activeDevSessions = *hb.ActiveDevSessionsSnake
+		}
+		if hb.ActiveResearchRuns != nil {
+			out.activeResearchRuns = *hb.ActiveResearchRuns
+		} else if hb.ActiveResearchRunsSnake != nil {
+			out.activeResearchRuns = *hb.ActiveResearchRunsSnake
+		}
+		break
 	}
-	if !busy {
-		reason = ""
+	if !out.busy {
+		out.busyReason = ""
 	}
-	return busy, reason
+	if out.busy && !out.gpuBusy {
+		out.gpuBusy = true
+		out.gpuBusyReason = cmp.Or(out.gpuBusyReason, out.busyReason)
+	}
+	if !out.gpuBusy {
+		out.gpuBusyReason = ""
+	}
+	return out
+}
+
+func resolveWorkerBusy(reg fleetRegistration, row fleetActivityRow) (bool, string) {
+	tel := resolveWorkerTelemetry(reg, row)
+	return tel.busy, tel.busyReason
 }
 
 // byoWorkers reads the org's BYO fleet from the in-process tasks engine and
@@ -283,34 +374,39 @@ func byoWorkers(ctx context.Context, org string) []byoWorker {
 		if b, err := json.Marshal(a.Input); err == nil {
 			_ = json.Unmarshal(b, &reg)
 		}
-		busy, busyReason := resolveWorkerBusy(reg, a)
+		tel := resolveWorkerTelemetry(reg, a)
 		host := cmp.Or(strings.TrimSpace(reg.Hostname), a.Execution.WorkflowId)
 		out = append(out, byoWorker{
-			ID:            a.Execution.WorkflowId,
-			Hostname:      host,
-			Provider:      "byo",
-			Location:      "on-prem",
-			Status:        byoStatus(a.LastHeartbeatTime, now),
-			Rocm:          reg.Rocm,
-			Hip:           reg.Hip,
-			Cuda:          reg.Cuda,
-			Driver:        reg.Driver,
-			GPUs:          reg.GPUs,
-			LastHeartbeat: a.LastHeartbeatTime,
-			FirstSeen:     a.StartTime,
-			Os:            reg.Os,
-			Arch:          reg.Arch,
-			CPUs:          reg.CPUs,
-			CPUModel:      reg.CPUModel,
-			Memory:        reg.Memory,
-			Version:       reg.Version,
-			JobQueue:      reg.JobQueue,
-			Capabilities:  reg.Capabilities,
-			Engine:        reg.Engine,
-			Lanes:         reg.Lanes,
-			Models:        reg.Models,
-			Busy:                     busy,
-			BusyReason:               busyReason,
+			ID:                       a.Execution.WorkflowId,
+			Hostname:                 host,
+			Provider:                 "byo",
+			Location:                 "on-prem",
+			Status:                   byoStatus(a.LastHeartbeatTime, now),
+			Rocm:                     reg.Rocm,
+			Hip:                      reg.Hip,
+			Cuda:                     reg.Cuda,
+			Driver:                   reg.Driver,
+			GPUs:                     reg.GPUs,
+			LastHeartbeat:            a.LastHeartbeatTime,
+			FirstSeen:                a.StartTime,
+			Os:                       reg.Os,
+			Arch:                     reg.Arch,
+			CPUs:                     reg.CPUs,
+			CPUModel:                 reg.CPUModel,
+			Memory:                   reg.Memory,
+			Version:                  reg.Version,
+			JobQueue:                 reg.JobQueue,
+			Capabilities:             reg.Capabilities,
+			Engine:                   reg.Engine,
+			Lanes:                    reg.Lanes,
+			Models:                   reg.Models,
+			Busy:                     tel.busy,
+			BusyReason:               tel.busyReason,
+			GPUBusy:                  tel.gpuBusy,
+			GPUBusyReason:            tel.gpuBusyReason,
+			GPUUtil:                  tel.gpuUtil,
+			ActiveDevSessions:        tel.activeDevSessions,
+			ActiveResearchRuns:       tel.activeResearchRuns,
 			TeeTier:                  strings.ToLower(strings.TrimSpace(reg.TeeTier)),
 			AttestationReady:         reg.AttestationReady,
 			CompositeAttestationRoot: strings.ToLower(strings.TrimSpace(reg.CompositeAttestationRoot)),
@@ -381,6 +477,10 @@ func byoMachineView(w byoWorker) machineView {
 // byoGPUViews expands a BYO worker into one gpuView per accelerator for the GPUs
 // page, carrying the real model name + VRAM nvidia-smi reported.
 func byoGPUViews(w byoWorker) []gpuView {
+	status := w.Status
+	if strings.EqualFold(w.Status, "online") && workerIsBusy(w) {
+		status = "busy"
+	}
 	out := make([]gpuView, 0, len(w.GPUs))
 	for i, g := range w.GPUs {
 		out = append(out, gpuView{
@@ -388,7 +488,7 @@ func byoGPUViews(w byoWorker) []gpuView {
 			Name:     w.Hostname,
 			Model:    g.Name,
 			Region:   w.Location,
-			Status:   w.Status,
+			Status:   status,
 			Location: w.Location,
 			Machine:  w.ID,
 			Provider: "byo",
