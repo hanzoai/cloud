@@ -525,6 +525,7 @@ func TestKVBackupOverPurePQZAP(t *testing.T) {
 		buf := make([]byte, total)
 		copy(buf[0:4], "ZAP\x00")
 		binary.LittleEndian.PutUint16(buf[4:6], 1)
+		binary.LittleEndian.PutUint16(buf[6:8], 302)
 		binary.LittleEndian.PutUint32(buf[8:12], hdrSz)
 		binary.LittleEndian.PutUint32(buf[12:16], uint32(total))
 		binary.LittleEndian.PutUint32(buf[hdrSz:], status)
@@ -552,27 +553,50 @@ func TestKVBackupOverPurePQZAP(t *testing.T) {
 						return
 					}
 					root := binary.LittleEndian.Uint32(frame[8:12])
-					bodyPos := root + 12
-					rel := int32(binary.LittleEndian.Uint32(frame[bodyPos : bodyPos+4]))
-					blen := binary.LittleEndian.Uint32(frame[bodyPos+4 : bodyPos+8])
-					abs := int64(bodyPos) + int64(rel)
-					var req struct {
-						Cmd  string   `json:"cmd"`
-						Args []string `json:"args"`
+					readField := func(off uint32) []byte {
+						pos := root + off
+						rel := int32(binary.LittleEndian.Uint32(frame[pos : pos+4]))
+						flen := binary.LittleEndian.Uint32(frame[pos+4 : pos+8])
+						abs := int64(pos) + int64(rel)
+						return frame[abs : abs+int64(flen)]
 					}
-					_ = json.Unmarshal(frame[abs:abs+int64(blen)], &req)
+					cmd := strings.ToUpper(string(readField(4)))
+					rawArgs := readField(12)
+					var args []string
+					if len(rawArgs) >= 4 {
+						argc := binary.LittleEndian.Uint32(rawArgs[:4])
+						off := 4
+						for i := uint32(0); i < argc && off+4 <= len(rawArgs); i++ {
+							alen := int(binary.LittleEndian.Uint32(rawArgs[off : off+4]))
+							off += 4
+							if off+alen > len(rawArgs) {
+								break
+							}
+							args = append(args, string(rawArgs[off:off+alen]))
+							off += alen
+						}
+					}
 					var resp []byte
-					switch strings.ToUpper(req.Cmd) {
+					switch cmd {
 					case "DBSIZE":
-						resp = []byte(`{"result":2}`)
+						resp = kvdriver.EncodeZAPKVValue(kvdriver.ZAPValue{Kind: kvdriver.ZAPValInt64, Int: 2})
 					case "SCAN":
-						resp = []byte(`{"result":["0",["k1","k2"]]}`)
+						resp = kvdriver.EncodeZAPKVValue(kvdriver.ZAPValue{
+							Kind: kvdriver.ZAPValArray,
+							Array: []kvdriver.ZAPValue{
+								{Kind: kvdriver.ZAPValString, Bytes: []byte("0")},
+								{Kind: kvdriver.ZAPValArray, Array: []kvdriver.ZAPValue{
+									{Kind: kvdriver.ZAPValString, Bytes: []byte("k1")},
+									{Kind: kvdriver.ZAPValString, Bytes: []byte("k2")},
+								}},
+							},
+						})
 					case "DUMP":
-						resp = []byte(fmt.Sprintf(`{"result":"dump-%s"}`, req.Args[0]))
+						resp = kvdriver.EncodeZAPKVValue(kvdriver.ZAPValue{Kind: kvdriver.ZAPValString, Bytes: []byte("dump-" + args[0])})
 					case "PTTL":
-						resp = []byte(`{"result":30000}`)
+						resp = kvdriver.EncodeZAPKVValue(kvdriver.ZAPValue{Kind: kvdriver.ZAPValInt64, Int: 30000})
 					default:
-						resp = []byte(`{"error":"unexpected cmd"}`)
+						resp = kvdriver.EncodeZAPKVValue(kvdriver.ZAPValue{Kind: kvdriver.ZAPValError, Bytes: []byte("unexpected cmd " + cmd)})
 					}
 					if _, err := tc.Write(buildResp(200, resp)); err != nil {
 						return

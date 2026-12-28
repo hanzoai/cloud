@@ -265,7 +265,7 @@ func dumpKVToFileZAP(ctx context.Context, cfg kvBackupParams, stamp, dstPath str
 			_ = gz.Close()
 			return 0, fmt.Errorf("KV ZAP SCAN: %w", err)
 		}
-		next, keys, err := decodeZAPScanReply(rep.Raw)
+		next, keys, err := decodeZAPScanReply(rep)
 		if err != nil {
 			_ = gz.Close()
 			return 0, fmt.Errorf("KV ZAP SCAN decode: %w", err)
@@ -280,7 +280,7 @@ func dumpKVToFileZAP(ctx context.Context, cfg kvBackupParams, stamp, dstPath str
 				_ = gz.Close()
 				return 0, fmt.Errorf("KV ZAP DUMP %q: %w", k, derr)
 			}
-			if string(dumpRep.Raw) == "null" {
+			if dumpRep.IsNull() {
 				continue // key expired between SCAN and DUMP
 			}
 			val, serr := dumpRep.String()
@@ -315,26 +315,38 @@ func dumpKVToFileZAP(ctx context.Context, cfg kvBackupParams, stamp, dstPath str
 	return count, out.Sync()
 }
 
-func decodeZAPScanReply(raw json.RawMessage) (uint64, []string, error) {
-	var parts []json.RawMessage
-	if err := json.Unmarshal(raw, &parts); err != nil || len(parts) != 2 {
-		return 0, nil, fmt.Errorf("unexpected SCAN reply %s", string(raw))
+func decodeZAPScanReply(rep kvdriver.ZAPCmdReply) (uint64, []string, error) {
+	if rep.Value.Kind != kvdriver.ZAPValArray || len(rep.Value.Array) != 2 {
+		return 0, nil, fmt.Errorf("unexpected SCAN reply kind=0x%02x len=%d", rep.Value.Kind, len(rep.Value.Array))
 	}
 	var cursor uint64
-	var curStr string
-	if err := json.Unmarshal(parts[0], &curStr); err == nil {
-		v, err := strconv.ParseUint(curStr, 10, 64)
+	curVal := rep.Value.Array[0]
+	switch curVal.Kind {
+	case kvdriver.ZAPValInt64:
+		if curVal.Int < 0 {
+			return 0, nil, fmt.Errorf("negative SCAN cursor %d", curVal.Int)
+		}
+		cursor = uint64(curVal.Int)
+	case kvdriver.ZAPValString:
+		v, err := strconv.ParseUint(string(curVal.Bytes), 10, 64)
 		if err != nil {
-			return 0, nil, fmt.Errorf("invalid SCAN cursor %q: %w", curStr, err)
+			return 0, nil, fmt.Errorf("invalid SCAN cursor %q: %w", string(curVal.Bytes), err)
 		}
 		cursor = v
-	} else if err := json.Unmarshal(parts[0], &cursor); err != nil {
-		return 0, nil, fmt.Errorf("invalid SCAN cursor %s: %w", string(parts[0]), err)
+	default:
+		return 0, nil, fmt.Errorf("invalid SCAN cursor kind=0x%02x", curVal.Kind)
 	}
-	var keys []string
-	if string(parts[1]) != "null" {
-		if err := json.Unmarshal(parts[1], &keys); err != nil {
-			return 0, nil, fmt.Errorf("invalid SCAN keys: %w", err)
+	keysVal := rep.Value.Array[1]
+	if keysVal.Kind == kvdriver.ZAPValNull {
+		return cursor, nil, nil
+	}
+	if keysVal.Kind != kvdriver.ZAPValArray {
+		return 0, nil, fmt.Errorf("invalid SCAN keys kind=0x%02x", keysVal.Kind)
+	}
+	keys := make([]string, 0, len(keysVal.Array))
+	for _, kv := range keysVal.Array {
+		if kv.Kind == kvdriver.ZAPValString {
+			keys = append(keys, string(kv.Bytes))
 		}
 	}
 	return cursor, keys, nil
