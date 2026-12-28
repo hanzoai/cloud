@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"encoding/binary"
@@ -8,7 +8,7 @@ import (
 	"hanzo.ai/cloud/sdk/coord"
 )
 
-const coordEventSubject = "zapmux/events"
+const coordEventSubject = "zap/events"
 
 // EncodeReplicaEventBin encodes one cross-replica event frame in zero-JSON binary:
 // [u8 ver=1][u64 LE seq][u16 LE org_len][org][u16 LE topic_len][topic][u32 LE payload_len][payload].
@@ -83,9 +83,9 @@ func (m *Mux) AttachCoord(co *coord.Coord) func() {
 		return func() {}
 	}
 	// Share one deployment-wide AES-256-GCM session ticket key across all replicas.
-	_ = m.SetTicketKey(co.DeriveKey("hanzo zapmux ticket v1"))
+	_ = m.SetTicketKey(co.DeriveKey("hanzo zap ticket v1"))
 	// Back cold-pod replay hydration with production KV_URL when shared KV is configured.
-	if vs := co.Values("zapmux"); vs != nil {
+	if vs := co.Values("zap"); vs != nil {
 		m.SetValueStore(vs)
 	}
 	bc := &coordBroadcaster{co: co}

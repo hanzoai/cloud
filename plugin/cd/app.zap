@@ -215,7 +215,7 @@ interface cd {
 # ---------------------------------------------------------------------
 # 9 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (9) — the op is absent; the field has no wire form:
+# blocked (11) — the op is absent; the field has no wire form:
 #   get_cd_applications  argoAppList.Items  []deploy.argoApp  (no wire form)
 #   get_cd_applications_by_name  argoApp.Metadata  deploy.argoMeta  (reaches one)
 #   get_cd_applications_by_name_resource-tree  argoTree.Hosts  []interface {}  (no wire form)
@@ -223,6 +223,8 @@ interface cd {
 #   get_cd_applications_by_name_syncwindows  argoSyncWindows.AssignedWindows  []interface {}  (no wire form)
 #   get_cd_projects  argoProjectList.Items  []deploy.argoProject  (no wire form)
 #   get_cd_settings  consoleSettings.Help  struct { BinaryUrls map[string]string "json:\"binaryUrls\""; ChatText string "json:\"chatText\""; ChatUrl string "json:\"chatUrl\"" }  (reaches one)
+#   get_cd_stream_applications  deployApplicationsStream.Applications  []deploy.argoApp  (no wire form)
+#   get_cd_stream_applications_by_name_resource-tree  deployResourceTreeStream.Tree  deploy.argoTree  (reaches one)
 #   post_cd_applications_by_name_sync  argoApp  deploy.argoApp  (reaches one)
 #   post_cd_reconcile  reconcileReport.Sources  []deploy.reconcileReport  (no wire form)
 #

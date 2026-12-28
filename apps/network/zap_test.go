@@ -19,7 +19,7 @@ import (
 
 	"hanzo.ai/cloud/apps/entitlement"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	iam "hanzo.ai/iam/pkg/model"
 )
 
@@ -57,7 +57,7 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 
 	svc := &cloud.Service[state]{Base: cloud.Base{Log: luxlog.New("test")}, State: st}
 	o := ops{s: svc}
-	mux := zapmux.New()
+	mux := zap.New()
 	mux.SetVerifier(stubNetVerifier{
 		tokens: map[string]cloud.VerifiedIdentity{
 			"alice-tok": {Subject: "usr-alice", User: "usr-alice", Owner: "hanzo", Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}}},
@@ -80,7 +80,7 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	wsURL := "ws://" + ln.Addr().String() + zapmux.WSPath
+	wsURL := "ws://" + ln.Addr().String() + zap.WSPath
 	conn, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
 		t.Fatalf("dial %s: %v", wsURL, err)

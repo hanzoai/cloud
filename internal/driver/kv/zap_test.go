@@ -980,34 +980,34 @@ func TestKVZAPCoordValuedAndZTParsing(t *testing.T) {
 	if err := b.Ping(ctx); err != nil {
 		t.Fatalf("Ping: %v", err)
 	}
-	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || found {
+	if _, found, err := b.Get(ctx, "val:zap:org1"); err != nil || found {
 		t.Fatalf("Get missing = (%v, %v), want (false, nil)", found, err)
 	}
-	if err := b.Set(ctx, "val:zapmux:org1", []byte("cursor-42"), time.Minute); err != nil {
+	if err := b.Set(ctx, "val:zap:org1", []byte("cursor-42"), time.Minute); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
-	got, found, err := b.Get(ctx, "val:zapmux:org1")
+	got, found, err := b.Get(ctx, "val:zap:org1")
 	if err != nil || !found || string(got) != "cursor-42" {
 		t.Fatalf("Get = (%q, %v, %v), want (cursor-42, true, nil)", got, found, err)
 	}
 	// Renew succeeds for current holder and refuses another holder.
-	if ok, err := b.Renew(ctx, "val:zapmux:org1", []byte("cursor-42"), time.Minute); err != nil || !ok {
+	if ok, err := b.Renew(ctx, "val:zap:org1", []byte("cursor-42"), time.Minute); err != nil || !ok {
 		t.Fatalf("Renew same holder = (%v, %v), want (true, nil)", ok, err)
 	}
-	if ok, err := b.Renew(ctx, "val:zapmux:org1", []byte("other-pod"), time.Minute); err != nil || ok {
+	if ok, err := b.Renew(ctx, "val:zap:org1", []byte("other-pod"), time.Minute); err != nil || ok {
 		t.Fatalf("Renew foreign holder = (%v, %v), want (false, nil)", ok, err)
 	}
 	// Release ignores foreign holder and deletes for current holder.
-	if err := b.Release(ctx, "val:zapmux:org1", []byte("other-pod")); err != nil {
+	if err := b.Release(ctx, "val:zap:org1", []byte("other-pod")); err != nil {
 		t.Fatalf("Release foreign holder: %v", err)
 	}
-	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || !found {
+	if _, found, err := b.Get(ctx, "val:zap:org1"); err != nil || !found {
 		t.Fatalf("foreign Release deleted key: (%v, %v)", found, err)
 	}
-	if err := b.Release(ctx, "val:zapmux:org1", []byte("cursor-42")); err != nil {
+	if err := b.Release(ctx, "val:zap:org1", []byte("cursor-42")); err != nil {
 		t.Fatalf("Release owner: %v", err)
 	}
-	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || found {
+	if _, found, err := b.Get(ctx, "val:zap:org1"); err != nil || found {
 		t.Fatalf("Get after owner Release = (%v, %v), want (false, nil)", found, err)
 	}
 }

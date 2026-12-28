@@ -1,11 +1,10 @@
 {
-  "operations": 968,
+  "operations": 964,
   "products": {
     "account": 2,
     "ad": 1,
-    "agent": 22,
+    "agent": 21,
     "ai": 330,
-    "analytics": 1,
     "authz": 3,
     "auto": 4,
     "base": 2,
@@ -14,7 +13,7 @@
     "bot": 5,
     "campaign": 2,
     "captable": 1,
-    "cd": 5,
+    "cd": 3,
     "commerce": 280,
     "company": 1,
     "compute": 7,
@@ -51,14 +50,13 @@
     "security": 1,
     "settings": 1,
     "skills": 3,
-    "studio": 3,
+    "studio": 2,
     "task": 3,
     "tax": 2,
-    "team": 11,
+    "team": 10,
     "translate": 1,
     "transport": 1,
     "websearch": 6,
-    "workflow": 10,
-    "world": 1
+    "workflow": 13
   }
 }

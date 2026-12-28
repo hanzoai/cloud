@@ -4,7 +4,7 @@ package network
 
 // zap.go — ZERO-JSON pure binary bidirectional ZAP handlers for the
 // Zen 8 Open Network community compute plane, mounted strictly on the
-// singular Cloud ZAP engine (`sdk/zapmux`: `/v1/zap` + `/v1/ws`).
+// singular Cloud ZAP engine (`sdk/zap`: `/v1/zap` + `/v1/ws`).
 //
 // ZERO encoding/json on the wire, ZERO per-service WebSocket routes: every
 // attach, state transition, task push, signed receipt submission, and settlement
@@ -31,7 +31,7 @@ import (
 	"zap-proto.io/go/rpc"
 
 	"hanzo.ai/cloud/apps/entitlement"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 const (
@@ -904,11 +904,11 @@ func (h *communityZapHub) PushSettlement(deviceID string, s NetworkSettlementVie
 
 // registerOnZapMux mounts the network community ZAP method range (0x0200..0x0204)
 // on the singular `/v1/zap` + `/v1/ws` multiplexed engine.
-func (o ops) registerOnZapMux(m *zapmux.Mux) {
+func (o ops) registerOnZapMux(m *zap.Mux) {
 	if m == nil {
 		return
 	}
-	m.HandleRange(MethodNetAttach, MethodNetSettlePush, func(ctx context.Context, sess *zapmux.Session, call rpc.Call) ([]byte, uint32, error) {
+	m.HandleRange(MethodNetAttach, MethodNetSettlePush, func(ctx context.Context, sess *zap.Session, call rpc.Call) ([]byte, uint32, error) {
 		var peer *netZapPeer
 		if v, ok := sess.Get("network.peer"); ok {
 			peer, _ = v.(*netZapPeer)
@@ -1021,7 +1021,7 @@ func (o ops) handleNetZapAttachedCall(
 	ctx context.Context,
 	p *netZapPeer,
 	call rpc.Call,
-	pushFn zapmux.PushFunc,
+	pushFn zap.PushFunc,
 ) ([]byte, uint32, error) {
 	deviceID := p.deviceID
 	st, err := o.openCommunity()

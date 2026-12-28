@@ -59,8 +59,6 @@ var untypedByDesign = map[string]string{
 	"GET /v1/agent/chat/shared/{share}":                                        "registered by github.com/hanzoai/agent; typing it is that repo's change, not this one.",
 	"GET /v1/agent/chat/shares":                                                "registered by github.com/hanzoai/agent; typing it is that repo's change, not this one.",
 	"DELETE /v1/agent/chat/shares/{share}":                                     "registered by github.com/hanzoai/agent; typing it is that repo's change, not this one.",
-	"GET /v1/agent/sessions/stream": "an open SSE response written by a loop that outlives the handler " +
-		"(c.SendStreamWriter); a typed op returns one marshalled value and there is no In/Out for a feed.",
 	"POST /v1/agent/{ref}/run": "two bodies on two failures: a 502 answers with the RECORDED RUN, and a balance " +
 		"denial answers cloud.DenyResource's NESTED {\"error\":{code,message}} — which cannot ride " +
 		"HTTPError.Detail, because the envelope is written last and would overwrite the domain `error` key.",

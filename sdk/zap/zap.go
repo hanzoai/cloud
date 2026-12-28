@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-// Package zapmux implements Hanzo's single shared binary ZAP engine exposed
+// Package zap implements Hanzo's single shared binary ZAP engine exposed
 // through three explicit production transport adapters:
 //
 //   - /v1/zap  : Primary native binary ZAP — HTTP/2 (`POST`, `application/x-zap`)
@@ -25,7 +25,7 @@
 //
 // ZERO encoding/json on the wire: all payloads are compact little-endian binary
 // structs (`WireVersion = 1`).
-package zapmux
+package zap
 
 import (
 	"context"
@@ -158,7 +158,7 @@ func (s *Session) closeHooks() {
 }
 
 // Handler serves one ZAP RPC method on a validated Session.
-// Returning (respBody, status, err): if status != 0, zapmux writes the response
+// Returning (respBody, status, err): if status != 0, zap writes the response
 // envelope with call.PromiseID; if status == 0, the handler already pushed its reply.
 type Handler func(ctx context.Context, sess *Session, call rpc.Call) (body []byte, status uint32, err error)
 
@@ -527,7 +527,7 @@ func (m *Mux) unsubscribeByID(sess *Session, subID uint32) bool {
 // ---- Zero-JSON Binary Wire Codecs for Core Bus (v1, Little-Endian) ----
 
 var (
-	errBadFrame = errors.New("zapmux: malformed binary frame")
+	errBadFrame = errors.New("zap: malformed binary frame")
 	ackOK       = []byte{WireVersion, 1}
 	ackFalse    = []byte{WireVersion, 0}
 )

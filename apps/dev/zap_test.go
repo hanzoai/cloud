@@ -29,7 +29,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/meter"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	iam "hanzo.ai/iam/pkg/model"
 )
 
@@ -288,13 +288,13 @@ func TestAVerifiedBearerIsStatedWithWhoPays(t *testing.T) {
 // The single ML-KEM-1024 QUIC WebTransport listener serves BOTH `/v1/zap`
 // (canonical multiplexed binary ZAP gateway) and `/v1/dev/zap/<id>` on one UDP port.
 func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
-	zapmux.Default().SetVerifier(accepts{"wt-good": {
+	zap.Default().SetVerifier(accepts{"wt-good": {
 		Owner:   "hanzo",
 		Subject: "sub-wt",
 		User:    "z",
 		Orgs:    []iam.OrgRef{{Org: "hanzo", Role: "member"}},
 	}})
-	t.Cleanup(func() { zapmux.Default().SetVerifier(nil) })
+	t.Cleanup(func() { zap.Default().SetVerifier(nil) })
 
 	srv, err := serve("127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{selfSigned(t)}}, accepts{})
 	if err != nil {
@@ -304,7 +304,7 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	st, done, err := quic.DialWebTransport(ctx, "https://"+srv.Addr().String()+zapmux.Path,
+	st, done, err := quic.DialWebTransport(ctx, "https://"+srv.Addr().String()+zap.Path,
 		&tls.Config{InsecureSkipVerify: true}, http.Header{"Origin": []string{"https://hanzo.app"}})
 	if err != nil {
 		t.Fatalf("dial /v1/zap over WebTransport: %v", err)
@@ -313,7 +313,7 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 
 	// 1. Authenticate once with MethodAuth
 	if err := quic.WriteEnvelope(st, rpc.BuildRequest(rpc.Call{
-		Method: zapmux.MethodAuth, PromiseID: 1, Cap: []byte("wt-good"),
+		Method: zap.MethodAuth, PromiseID: 1, Cap: []byte("wt-good"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -327,9 +327,9 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 
 	// 2. Subscribe to "fleet.device.updated"
 	if err := quic.WriteEnvelope(st, rpc.BuildRequest(rpc.Call{
-		Method:  zapmux.MethodSubscribe,
+		Method:  zap.MethodSubscribe,
 		PromiseID: 2,
-		Payload: zapmux.EncodeSubscribeBin(7, 0, "fleet.device.updated"),
+		Payload: zap.EncodeSubscribeBin(7, 0, "fleet.device.updated"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 	}
 
 	// 3. Publish a binary event and receive instant push over QUIC WebTransport
-	seq := zapmux.Default().Publish("hanzo", "fleet.device.updated", []byte("dgx-online"))
+	seq := zap.Default().Publish("hanzo", "fleet.device.updated", []byte("dgx-online"))
 	evEnv, err := quic.ReadEnvelope(st)
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
 	if err != nil || evResp.Status != rpc.StatusOK || len(evResp.Body) < 4 {
 		t.Fatalf("event push = %+v, err=%v", evResp, err)
 	}
-	gotSeq, subID, topic, payload, err := zapmux.DecodeEventPushBin(evResp.Body[4:])
+	gotSeq, subID, topic, payload, err := zap.DecodeEventPushBin(evResp.Body[4:])
 	if err != nil || gotSeq != seq || subID != 7 || topic != "fleet.device.updated" || string(payload) != "dgx-online" {
 		t.Fatalf("decoded push = seq=%d(want %d) sub=%d topic=%q payload=%q err=%v", gotSeq, seq, subID, topic, payload, err)
 	}

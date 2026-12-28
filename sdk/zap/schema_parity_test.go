@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bytes"
@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// TestSchemaCodegenAndTSByteParity verifies that sdk/zapmux/ts/codecs.ts is
-// up-to-date with sdk/zapmux/schema/zap.zap and produces identical wire bytes
+// TestSchemaCodegenAndTSByteParity verifies that sdk/zap/ts/codecs.ts is
+// up-to-date with sdk/zap/schema/zap.zap and produces identical wire bytes
 // to Go's zero-JSON binary encoders.
 func TestSchemaCodegenAndTSByteParity(t *testing.T) {
 	// Verify Go's Subscribe and EventPush binary layout matches the canonical schema byte offsets.

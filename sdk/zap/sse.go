@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bufio"
@@ -101,7 +101,12 @@ func (m *Mux) handleSSE(c *zip.Ctx) error {
 		return c.Fiber().Status(int(code)).Send(msg)
 	}
 
-	replayed, latestSeq := m.subscribe(sess, 1, 1, topic, cursorSeq)
+	targetOrg, targetTopic, targetCode, targetMsg := resolveSubscribeTarget(sess, topic)
+	if targetCode != http.StatusOK {
+		return c.Fiber().Status(int(targetCode)).SendString(targetMsg)
+	}
+
+	replayed, latestSeq := m.subscribeOrg(sess, targetOrg, 1, 1, targetTopic, cursorSeq)
 
 	hdr := &c.Fiber().Response().Header
 	hdr.Set("Content-Type", "text/event-stream; charset=utf-8")

@@ -44,7 +44,7 @@ import (
 	"hanzo.ai/cloud/openapi"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -82,7 +82,7 @@ func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error),
 				if kind != "query" {
 					return nil, zip.ErrBadRequest(`"zap" is a query field`)
 				}
-				return zapmux.Default().Describe(), nil
+				return zap.Default().Describe(), nil
 			}
 			if sel.Name == "base" {
 				return delegate(ctx, at, kind, sel)
@@ -148,7 +148,7 @@ func Resolve(d *spec.Document, at At) zip.Resolver {
 		}
 		// Direct ZAP fast path: if a ZAP-registered handler owns this operation,
 		// dispatch natively in-process without fasthttp or JSON serialization.
-		if res, ok, derr := zapmux.Default().DispatchDirect(ctx, kind, sel.Name, sel.Args, relayed(ctx)); ok {
+		if res, ok, derr := zap.Default().DispatchDirect(ctx, kind, sel.Name, sel.Args, relayed(ctx)); ok {
 			return res, derr
 		}
 		path, err := address(f, sel.Args)

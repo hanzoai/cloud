@@ -765,7 +765,26 @@ func init() {
 		Example: json.RawMessage(`{"id":"sess_1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/stream", zip.Doc{
-		Description: "Is GET /v1/agent/sessions/stream — a Server-Sent Events feed of\nlive session + event updates for the caller's org. Optional ?root=<id> scopes\nthe feed to one subagent tree. Org-scoped (fail-closed): a subscriber only ever\nreceives its own tenant's updates because the bus filters on org. And within\nthe org it receives what it may see, by the rule GET /v1/agent/sessions/{id}\nanswers by: a member the sessions they opened, an org admin or a SuperAdmin the\norg's — so another member's transcript does not arrive here frame by frame when\nit would be a 404 read whole.\n\nThis handler streams over BOTH the plain HTTP listener and the ZAP machine\ntransport with no transport-specific code (zip SendStreamWriter is transport-\nagnostic). Everything the stream loop needs is captured BEFORE SendStreamWriter\nso the loop never touches the request Ctx after the handler returns (fasthttp\nrecycles it) — client-gone is detected by a flush error, bounded by a 25s\nheartbeat.",
+		Description: "Returns visibility-filtered session event replay (when ?after or\nLast-Event-ID is provided) plus the canonical binary ZAP realtime subscription\nmetadata (/v1/zap + /v1/ws) for live session and event updates in the caller's\nvalidated org. Fail-closed: 401 without a principal, 403 without an org, 400\nfor an invalid cursor.",
+		Fields: map[string]string{
+			"Realtime.endpoint":          "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":          "Protocol is always \"zap\".",
+			"Realtime.subject":           "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":       "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"eventView.actor":            "Actor is who produced the turn. A write that names nobody takes the calling\nprincipal, so this is rarely empty in practice.",
+			"eventView.createdAt":        "CreatedAt is when the turn was recorded, RFC 3339 in UTC to the second. Seconds\nare coarse enough that two turns can share one, which is why Seq and not this\nis the order.",
+			"eventView.id":               "ID is the event's own handle, minted as \"evt_\" + 32 hex characters. It\nidentifies the turn; Seq is what ORDERS it.",
+			"eventView.kind":             "Kind is what the turn IS, from a closed six: message (a model turn),\ntool-call, spawn (a subagent started), log, status, control (a steering\ncommand the running surface consumes). Anything else is refused at the write.",
+			"eventView.payload":          "Payload is the turn's body, embedded as JSON rather than as a string —\nwhatever the writer sent, up to 64 KiB, checked for well-formedness and\nscanned for credentials before it was stored. Its SHAPE is the writer's\nbusiness and varies by Kind; this surface does not interpret it, except\nthat every string in it is kept as plain text: terminal escape sequences\nand control characters other than the line break and the tab are removed.",
+			"eventView.seq":              "Seq is the turn's position in this session's log: monotonic from 1, assigned\nby the store inside the insert, and unique PER SESSION rather than globally.\nIt is the cursor a reader resumes from after a reconnect — ask for everything\nafter your last-seen seq.",
+			"eventView.sessionId":        "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
+			"sessionsStreamIn.after":     "After optionally replays only stored events with seq strictly greater than this integer.",
+			"sessionsStreamIn.root":      "Root optionally scopes replayed events to one subagent tree root session ID.",
+			"sessionsStreamOut.events":   "Events holds visible stored events strictly after the requested cursor (when ?after or Last-Event-ID is given).",
+			"sessionsStreamOut.org":      "Org is the validated tenant organization.",
+			"sessionsStreamOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.",
+			"sessionsStreamOut.root":     "Root is the optional subagent tree root filter echoed back when set.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/targets", zip.Doc{
 		Description: "Returns every machine registered to the caller's org, newest\nfirst, each with its live session load. In a held org, where self-serve\nsignups land beside the platform's staff, it is only the caller's own.",

@@ -148,6 +148,16 @@ struct teamDocsRead {
     Parent    text @16
 }
 
+struct teamEventsIn {
+    Space text @0
+}
+
+struct teamEventsOut {
+    Org      text       @0
+    Spaces   list<text> @8
+    Realtime bytes      @16
+}
+
 struct teamIn {
     Org   text @0
     Space text @8
@@ -390,6 +400,12 @@ interface team {
     # Returns the comments on a document, oldest first — the same
     # message shape a channel's conversation answers.
     get_team_docs_by_id_comments(req: teamDocAt) returns (rep: teamMessages)
+    # Authorizes the signed-in team member for their spaces (or the
+    # optional named ?space=) and returns the canonical binary ZAP realtime
+    # subscription metadata (/v1/zap + /v1/ws) for live team updates. Fail-closed:
+    # 401 without a verified team credential, 404 for a named space the caller is
+    # not a member of, 503 when degraded.
+    get_team_events(req: teamEventsIn) returns (rep: teamEventsOut)
     # Returns the caller's notifications, newest first, each with the
     # channel or document it is about and the message that caused it.
     # These are the rows the Team client's Inbox reads, so a notification cleared
@@ -529,14 +545,14 @@ interface team {
 }
 
 # ---------------------------------------------------------------------
-# 35 op(s) here. What follows is what this schema does not carry.
+# 36 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (3) — the op is absent; the field has no wire form:
 #   get_team_transactor_statistics  statsOut.Statistics  team.statsSessions  (reaches one)
 #   post_team_collaborator_rpc_by_documentid  collabRequest.Payload  team.collabPayload  (reaches one)
 #   post_team_collaborator_rpc_by_documentid  collabResult.Content  map[string]string  (map)
 #
-# opaque (18) — crosses, arrives without its name:
+# opaque (19) — crosses, arrives without its name:
 #   publicChannels.Channels  team.listed (list element)
 #   teamChannelMembers.Members  team.teamMember (list element)
 #   teamChannelOne.Channel  team.teamChannel
@@ -545,6 +561,7 @@ interface team {
 #   teamDirect.Channel  team.teamChannel
 #   teamDocs.Docs  team.teamDoc (list element)
 #   teamDocs.Teamspaces  team.teamTeamspace (list element)
+#   teamEventsOut.Realtime  zap.Realtime
 #   teamInbox.Items  team.teamInboxItem (list element)
 #   teamInboxItem.Message  team.teamMessage
 #   teamMembers.Members  team.teamMember (list element)

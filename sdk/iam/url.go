@@ -180,7 +180,7 @@ func MachineClient() (id, secret, endpoint string, ok bool) {
 }
 
 // Client bounds every call this deployment makes to IAM's token endpoint and
-// routes co-resident IAM calls in-process via zapmux when local.
+// routes co-resident IAM calls in-process via zap when local.
 var Client = &http.Client{
 	Timeout:   30 * time.Second,
 	Transport: WrapLocalTransport(http.DefaultTransport),

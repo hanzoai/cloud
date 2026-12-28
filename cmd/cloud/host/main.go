@@ -37,7 +37,7 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/secret"
 	"hanzo.ai/cloud/webui"
@@ -296,7 +296,7 @@ func run(addr, zapAddr string) (runErr error) {
 		defer cancel()
 		co.Close(ctx)
 	}()
-	cancelZapCoord := zapmux.Default().AttachCoord(co)
+	cancelZapCoord := zap.Default().AttachCoord(co)
 	defer cancelZapCoord()
 
 	// hostCtx bounds every background loop owned by this host (boot, console
@@ -1223,8 +1223,8 @@ func health(app *zip.App) {
 	// Mount all explicit ZAP transport adapters (/v1/zap, /v1/ws, /v1/sse) and bind
 	// MethodGraphQL (0x0020) + MethodMCP (0x0021) directly into the host's /v1/graphql
 	// and /v1/mcp engines so all five adapters project off one singular ZAP surface.
-	zapmux.Default().Mount(app)
-	zapmux.Default().BindHostAdapters(app)
+	zap.Default().Mount(app)
+	zap.Default().BindHostAdapters(app)
 
 	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what

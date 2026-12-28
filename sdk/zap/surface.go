@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// DirectOpLocalHTTP is the zapmux DirectHandler operation name wired by
+// DirectOpLocalHTTP is the zap DirectHandler operation name wired by
 // BindHostAdapters so co-resident Cloud subsystems (o11y probes, KMS login
 // broker, platform identity minter, SDK IAM exchanges) dispatch local /v1/*
 // requests in-process without loopback HTTP hops.
@@ -64,7 +64,7 @@ func (m *Mux) DispatchLocalHTTP(req *http.Request) (*http.Response, bool, error)
 	}
 	resp, ok := res.(*http.Response)
 	if !ok || resp == nil {
-		return nil, true, fmt.Errorf("zapmux: unexpected local http response %T", res)
+		return nil, true, fmt.Errorf("zap: unexpected local http response %T", res)
 	}
 	resp.Request = req
 	return resp, true, nil
@@ -404,7 +404,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		return append([]byte(nil), out...), uint32(rc.Response.StatusCode()), nil
 	}
 
-	// Register in-process local HTTP dispatch on zapmux.DispatchDirect so
+	// Register in-process local HTTP dispatch on zap.DispatchDirect so
 	// co-resident Cloud subsystems (o11y probes, KMS, IAM, platform) never
 	// bounce through loopback TCP/HTTP (http://cloud:8000 / cloud-http.zt:8000).
 	m.HandleDirect(DirectOpLocalHTTP, func(_ context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
@@ -490,7 +490,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 				return nil, err
 			}
 			if !ok {
-				return nil, fmt.Errorf("zapmux: local host dispatcher unavailable")
+				return nil, fmt.Errorf("zap: local host dispatcher unavailable")
 			}
 			return resp, nil
 		})
@@ -502,7 +502,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
 		if len(varsRaw) > 0 && !isValidJSONObject(varsRaw) {
-			return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables")
+			return nil, http.StatusBadRequest, fmt.Errorf("zap: invalid graphql variables")
 		}
 		bp := localJSONBufPool.Get().(*[]byte)
 		body := appendGraphQLJSON((*bp)[:0], query, opName, varsRaw)
@@ -520,7 +520,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
 		if len(paramsRaw) > 0 && !json.Valid(paramsRaw) {
-			return nil, http.StatusInternalServerError, fmt.Errorf("zapmux: invalid mcp params json")
+			return nil, http.StatusInternalServerError, fmt.Errorf("zap: invalid mcp params json")
 		}
 		bp := localJSONBufPool.Get().(*[]byte)
 		body := appendMCPJSON((*bp)[:0], call.PromiseID, method, paramsRaw)

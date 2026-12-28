@@ -1,11 +1,11 @@
 {
-  "paths": 2365,
-  "operations": 3251,
+  "paths": 2376,
+  "operations": 3264,
   "products": {
     "account": 11,
     "ad": 7,
     "affiliate": 19,
-    "agent": 87,
+    "agent": 90,
     "ai": 344,
     "allowance": 1,
     "analytics": 6,
@@ -103,7 +103,7 @@
     "wallet": 8,
     "webhook": 8,
     "websearch": 11,
-    "workflow": 21,
+    "workflow": 31,
     "world": 6,
     "x402": 4
   }

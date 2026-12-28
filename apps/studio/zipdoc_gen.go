@@ -153,7 +153,21 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs/:id/events", zip.Doc{
-		Description: "Streams one run. UNTYPED: the answer is a stream that outlives the\nhandler, where a typed op answers one value.",
+		Description: "Returns the replayable event history for one readable run plus the\ncanonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live\nupdates. Pass ?after=<seq> to fetch only events strictly after seq.",
+		Fields: map[string]string{
+			"Realtime.endpoint":     "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":     "Protocol is always \"zap\".",
+			"Realtime.subject":      "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":  "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"RunEventItem.data":     "Data carries the projected event payload as of read time.",
+			"RunEventItem.event":    "Event is the event kind (\"run\", \"step\", \"asset\", \"log\", or \"done\").",
+			"RunEventItem.seq":      "Seq is the monotonic event sequence number within the run.",
+			"RunEventsIn.after":     "After optionally returns only events with seq greater than this sequence number.",
+			"RunEventsIn.id":        "ID is the studio run identifier from the path.",
+			"RunEventsOut.events":   "Events holds all stored events with seq > after in ascending sequence order.",
+			"RunEventsOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.",
+			"RunEventsOut.run":      "Run is the studio run identifier.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs/:id/versions", zip.Doc{
 		Description: "Lists every version of a creation you may read — the runs in this run's\nlineage — oldest (version 1) first.",

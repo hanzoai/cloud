@@ -43,7 +43,7 @@ import (
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 // Path is where the browser's session is served; the cell's id follows.
@@ -78,11 +78,11 @@ func Serve(addr, cert, key string) (*quic.WebTransportServer, error) {
 }
 
 func serve(addr string, conf *tls.Config, valid verifier) (*quic.WebTransportServer, error) {
-	zapHandler := zapmux.Default().WebTransportHandler()
+	zapHandler := zap.Default().WebTransportHandler()
 	return quic.ListenWebTransport(addr, conf, "/v1/",
 		func(r *http.Request, sess *quic.Session) transport.Dispatch {
 			// Single canonical first-party binary ZAP endpoint: https://zap.hanzo.ai/v1/zap
-			if r.URL.Path == zapmux.Path {
+			if r.URL.Path == zap.Path {
 				return zapHandler(r, sess)
 			}
 			if !strings.HasPrefix(r.URL.Path, Path) {

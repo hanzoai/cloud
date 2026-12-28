@@ -15,7 +15,10 @@ import (
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/zap"
+	iam "hanzo.ai/iam/pkg/model"
 	luxlog "lux.network/log"
+	"zap-proto.io/go/rpc"
 	"zap-proto.io/zip"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
@@ -244,27 +247,37 @@ func TestPipeline_PutGetRoundTrip(t *testing.T) {
 }
 
 func TestBus_OrgScopedFanout(t *testing.T) {
-	b := newBus()
-	defer b.close()
-	ch, cancel := b.subscribe("acme")
-	defer cancel()
+	mux := zap.New()
+	mux.SetVerifier(worldTestVerifier{
+		"acme-tok": {Subject: "u1", User: "alice", Owner: "acme", Orgs: []iam.OrgRef{{Org: "acme", Role: "member"}}},
+	})
+	svc := &service{mux: mux}
 
-	b.publish(streamUpdate{Org: "other", Project: "p", Items: []NewsItem{{Title: "nope"}}})
-	b.publish(streamUpdate{Org: "acme", Project: "p", Items: []NewsItem{{Title: "yes"}}})
-
-	select {
-	case u := <-ch:
-		if u.Org != "acme" || len(u.Items) != 1 || u.Items[0].Title != "yes" {
-			t.Fatalf("want acme update, got %+v", u)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for acme update")
+	// Publish "other" org then "acme" org; verify "acme" replay ring only contains "acme" events.
+	svc.publishNews("other", "p", []NewsItem{{Title: "nope"}})
+	seq := mux.PublishEvent("acme", zap.TopicWorldEvents, []byte(`{"event":"news","org":"acme","project":"p","items":[{"title":"yes"}]}`))
+	if seq == 0 {
+		t.Fatal("expected non-zero sequence number")
 	}
-	// The "other" org update must NOT be delivered to the acme subscriber.
-	select {
-	case u := <-ch:
-		t.Fatalf("cross-org leak: acme subscriber received %+v", u)
-	default:
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	mux.Mount(app)
+	reqEnv := rpc.BuildRequest(rpc.Call{
+		Method:    zap.MethodSubscribe,
+		PromiseID: 1,
+		Cap:       []byte("acme-tok"),
+		Payload:   zap.EncodeSubscribeBin(1, 1, zap.Descriptor("acme", zap.TopicWorldEvents).Subject),
+	})
+	req := httptest.NewRequest(http.MethodPost, zap.Path, bytes.NewReader(reqEnv))
+	req.Header.Set("Content-Type", zap.ContentType)
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 5 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	if !bytes.Contains(raw, []byte(`"title":"yes"`)) || bytes.Contains(raw, []byte(`"title":"nope"`)) {
+		t.Fatalf("unexpected org-scoped ZAP replay payload: %q", string(raw))
 	}
 }
 

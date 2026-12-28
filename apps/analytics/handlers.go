@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 const (
@@ -343,6 +345,9 @@ type AnalyticsOverviewData struct {
 	KPIs OverviewKPIs `json:"kpis"`
 	// Freshness reports snapshot timestamp, lag, staleness, source, and accuracy.
 	Freshness Freshness `json:"freshness"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
+	Realtime *zap.Realtime `json:"realtime,omitempty"`
 }
 
 // AnalyticsOverviewOut is the GET /v1/analytics/overview response envelope.
@@ -521,7 +526,8 @@ func (s *Service) fetchOverview(ctx context.Context, scope Scope, window string)
 	}
 
 	lagMs := max(int64(0), s.now().Sub(meta.AsOf).Milliseconds())
-	return AnalyticsOverviewData{
+	rt := analyticsRealtime(scope)
+	ov := AnalyticsOverviewData{
 		Scope:  scope.Key(),
 		Org:    scope.Org,
 		Window: window,
@@ -533,7 +539,12 @@ func (s *Service) fetchOverview(ctx context.Context, scope Scope, window string)
 			Source:   source,
 			Accuracy: AccuracyExact,
 		},
-	}, nil
+		Realtime: &rt,
+	}
+	if s.hub != nil {
+		s.hub.Publish(scope, ov)
+	}
+	return ov, nil
 }
 
 // ── GET /v1/analytics/health ─────────────────────────────────────────────────
@@ -680,6 +691,9 @@ type FreshnessData struct {
 	TotalDriftCents int64 `json:"totalDriftCents"`
 	// Freshness reports snapshot timestamp, lag, staleness, source, and accuracy.
 	Freshness Freshness `json:"freshness"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
+	Realtime *zap.Realtime `json:"realtime,omitempty"`
 }
 
 // FreshnessOut is the GET /v1/analytics/freshness response envelope.

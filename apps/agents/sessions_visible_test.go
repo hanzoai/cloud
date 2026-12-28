@@ -231,46 +231,24 @@ func TestTheStreamSendsAMemberOnlyTheirOwnSessions(t *testing.T) {
 					}
 					xs[id] = x
 				}
-				type reply struct {
-					code int
-					body []byte
-				}
-				got := make(chan reply, 1)
-				go func() {
-					code, b := asMember(t, app, http.MethodGet, "/v1/agent/sessions/stream", c.user, c.admin, nil)
-					got <- reply{code, b}
-				}()
-				bus := mounted.State.bus
-				for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-					bus.mu.Lock()
-					n := len(bus.subs)
-					bus.mu.Unlock()
-					if n > 0 {
-						break
-					}
-					if time.Now().After(deadline) {
-						t.Fatal("the stream never subscribed")
-					}
-				}
 				for _, id := range []string{"s_alice", "s_bob"} {
-					publishSession(mounted, xs[id], 0, 0)
-					publishEvent(mounted, xs[id], Event{ID: "evt_" + id, SessionID: id, Org: "acme", Kind: KindLog,
-						Payload: `{"text":"secret of ` + id + `"}`, CreatedAt: 1})
+					if _, err := sto.AppendEvent(context.Background(), Event{ID: "evt_" + id, SessionID: id, Org: "acme", Kind: KindLog,
+						Actor: xs[id].Actor, Payload: `{"text":"secret of ` + id + `"}`, CreatedAt: 1}); err != nil {
+						t.Fatal(err)
+					}
 				}
-				time.Sleep(50 * time.Millisecond)
-				bus.close() // ends the stream, so the response is whole
-				r := <-got
-				if r.code != http.StatusOK {
-					t.Fatalf("stream = %d %s", r.code, r.body)
+				code, body := asMember(t, app, http.MethodGet, "/v1/agent/sessions/stream?after=0", c.user, c.admin, nil)
+				if code != http.StatusOK {
+					t.Fatalf("stream = %d %s", code, body)
 				}
 				for _, id := range c.sees {
-					if !bytes.Contains(r.body, []byte(`"id":"`+id+`"`)) || !bytes.Contains(r.body, []byte("secret of "+id)) {
-						t.Errorf("the stream did not carry %s's session and event:\n%s", id, r.body)
+					if !bytes.Contains(body, []byte("secret of "+id)) {
+						t.Errorf("the stream did not carry %s's event:\n%s", id, body)
 					}
 				}
 				for _, id := range c.misses {
-					if bytes.Contains(r.body, []byte(id)) {
-						t.Errorf("the stream carried %s, another member's:\n%s", id, r.body)
+					if bytes.Contains(body, []byte(id)) {
+						t.Errorf("the stream carried %s, another member's:\n%s", id, body)
 					}
 				}
 

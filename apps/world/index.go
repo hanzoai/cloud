@@ -60,8 +60,8 @@ func (s *service) index(context.Context, *indexQuery) (*worldIndex, error) {
 	return &worldIndex{
 		Product: "Hanzo World",
 		Summary: "Real-time global intelligence: a per-org, per-project news feed over REST " +
-			"and server-sent events, and read-only access to World's planetary-intelligence " +
-			"data over MCP and ZAP.",
+			"and unified binary ZAP (/v1/zap + /v1/ws), and read-only access to World's " +
+			"planetary-intelligence data over MCP and ZAP.",
 		Wires: []worldWire{{
 			Name:     "rest",
 			Path:     "/v1/world",

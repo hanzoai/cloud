@@ -1,16 +1,16 @@
 package zoo
 
-// events.go — unified live Zoo event publication via sdk/bus + sdk/zapmux.
+// events.go — unified live Zoo event publication via sdk/bus + sdk/zap.
 //
 // ZERO per-service SSE hub, ZERO ad-hoc subscriber maps, ZERO polling loops,
 // ZERO idle goroutines. Every Zoo mutation publishes once onto:
 //   - Private org-authorized channel:
 //       sdk/bus: bus.Phys(org, "zoo.private")
-//       zapmux : (org, "zoo.private") -> /v1/zap (HTTP/2 & QUIC) + /v1/ws (binary WS)
+//       zap : (org, "zoo.private") -> /v1/zap (HTTP/2 & QUIC) + /v1/ws (binary WS)
 //   - Public-safe channel (sanitized; strictly excludes Zen 8, private records,
 //     agent heartbeats, and internal hostnames/IPs):
 //       sdk/bus: bus.Phys(org, "zoo.public")
-//       zapmux : (org, "zoo.public")  -> /v1/zap + /v1/ws (readable without auth)
+//       zap : (org, "zoo.public")  -> /v1/zap + /v1/ws (readable without auth)
 
 import (
 	"encoding/json"
@@ -18,15 +18,15 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 const (
 	// ZooTopicPublic is the sanitized public-safe ZAP event topic for Zoo.
-	ZooTopicPublic = zapmux.TopicZooPublic
+	ZooTopicPublic = zap.TopicZooPublic
 
 	// ZooTopicPrivate is the org/SuperAdmin-authorized full-detail ZAP event topic for Zoo.
-	ZooTopicPrivate = zapmux.TopicZooPrivate
+	ZooTopicPrivate = zap.TopicZooPrivate
 )
 
 // ZooRealtimeSubjects advertises the canonical sdk/bus & ZAP pubsub subjects
@@ -53,7 +53,7 @@ type ZooRealtime struct {
 }
 
 // ZooEvent is the compact typed payload delivered over sdk/bus and inside
-// zapmux MethodEventPush (0x0013) frames on /v1/zap and /v1/ws.
+// zap MethodEventPush (0x0013) frames on /v1/zap and /v1/ws.
 type ZooEvent struct {
 	Event      string          `json:"event"`
 	Org        string          `json:"org"`
@@ -79,8 +79,8 @@ func realtimeInfo(org string) ZooRealtime {
 	}
 	return ZooRealtime{
 		Protocol:   "zap",
-		Endpoint:   zapmux.Path,
-		WSEndpoint: zapmux.WSPath,
+		Endpoint:   zap.Path,
+		WSEndpoint: zap.WSPath,
 		Subjects: ZooRealtimeSubjects{
 			Public:  zooPublicSubject(org),
 			Private: zooPrivateSubject(org),
@@ -88,15 +88,15 @@ func realtimeInfo(org string) ZooRealtime {
 	}
 }
 
-func (o ops) zapMux() *zapmux.Mux {
+func (o ops) zapMux() *zap.Mux {
 	if o.s != nil && o.s.State != nil && o.s.State.mux != nil {
 		return o.s.State.mux
 	}
-	return zapmux.Default()
+	return zap.Default()
 }
 
 // publishEvent emits a compact typed ZooEvent onto the shared sdk/bus and
-// zapmux (/v1/zap + /v1/ws) transport with strict public/private isolation.
+// zap (/v1/zap + /v1/ws) transport with strict public/private isolation.
 func (o ops) publishEvent(ev ZooEvent) {
 	if o.s == nil || o.s.State == nil {
 		return

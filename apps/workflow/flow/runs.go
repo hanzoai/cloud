@@ -555,6 +555,7 @@ func (o ops) enqueueAsyncRun(ctx context.Context, in *flowRun) (*flowResult, err
 			out = activityToFlowRunView(row, now, false)
 		}
 	}
+	publishFlowEvent(org, "run.queued", "", out.ID, string(out.Status))
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "flow: encode run")
@@ -709,6 +710,7 @@ func (o ops) cancelRun(ctx context.Context, in *flowRunCancelIn) (*flowRunCancel
 	}); err != nil {
 		return nil, mapFlowPeerErr("cancel run", err)
 	}
+	publishFlowEvent(org, "run.canceled", "", id, string(FlowRunCanceled))
 	return &flowRunCanceled{
 		ID:     id,
 		RunID:  runID,

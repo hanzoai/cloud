@@ -14,6 +14,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -54,6 +55,9 @@ type newsResponse struct {
 	// 50. A source that failed is skipped rather than failing the read, so this
 	// can be shorter than the pipeline's reach — it is never an error.
 	Items []NewsItem `json:"items"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
+	Realtime *zap.Realtime `json:"realtime,omitempty"`
 }
 
 // defaultPipeline is the (org,project) fallback when none is configured: a few
@@ -146,10 +150,9 @@ func (s *service) news(ctx context.Context, _ *newsQuery) (*newsResponse, error)
 		items = []NewsItem{}
 	}
 
-	if s.bus != nil {
-		s.bus.publish(streamUpdate{Org: org, Project: project, Items: items})
-	}
-	return &newsResponse{Items: items}, nil
+	s.publishNews(org, project, items)
+	rt := zap.Descriptor(org, zap.TopicWorldEvents)
+	return &newsResponse{Items: items, Realtime: &rt}, nil
 }
 
 // collect fans out to every upstream (one GDELT query per keyword, one fetchRSS

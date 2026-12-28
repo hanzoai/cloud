@@ -17,7 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	iam "hanzo.ai/iam/pkg/model"
 )
 
@@ -33,8 +33,8 @@ func (s stubZapVerifier) Validate(raw string) (cloud.VerifiedIdentity, error) {
 	return id, nil
 }
 
-func newTestZooZapMux() *zapmux.Mux {
-	m := zapmux.New()
+func newTestZooZapMux() *zap.Mux {
+	m := zap.New()
 	m.SetVerifier(stubZapVerifier{
 		tokens: map[string]cloud.VerifiedIdentity{
 			"super-tok": {Subject: "admin-1", User: "admin-1", Owner: "admin", Super: true, Orgs: []iam.OrgRef{{Org: "admin", Role: "owner"}}},
@@ -50,7 +50,7 @@ func newTestZooZapMux() *zapmux.Mux {
 // and streams decoded ZooEvent payloads delivered via MethodEventPush (0x0013).
 func openZooZAPSub(t *testing.T, ctx context.Context, addr, topic, bearer string) (<-chan ZooEvent, func()) {
 	t.Helper()
-	conn, _, err := websocket.Dial(ctx, "ws://"+addr+zapmux.WSPath, nil)
+	conn, _, err := websocket.Dial(ctx, "ws://"+addr+zap.WSPath, nil)
 	if err != nil {
 		t.Fatalf("dial /v1/ws (%s): %v", topic, err)
 	}
@@ -59,10 +59,10 @@ func openZooZAPSub(t *testing.T, ctx context.Context, addr, topic, bearer string
 		capBytes = []byte(bearer)
 	}
 	subFrame := rpc.BuildRequest(rpc.Call{
-		Method:    zapmux.MethodSubscribe,
+		Method:    zap.MethodSubscribe,
 		PromiseID: 1,
 		Cap:       capBytes,
-		Payload:   zapmux.EncodeSubscribeBin(1, 0, topic),
+		Payload:   zap.EncodeSubscribeBin(1, 0, topic),
 	})
 	if err := conn.Write(ctx, websocket.MessageBinary, subFrame); err != nil {
 		_ = conn.CloseNow()
@@ -92,10 +92,10 @@ func openZooZAPSub(t *testing.T, ctx context.Context, addr, topic, bearer string
 			if perr != nil || resp.Status != http.StatusOK || len(resp.Body) < 5 {
 				continue
 			}
-			if binary.LittleEndian.Uint32(resp.Body[:4]) != zapmux.MethodEventPush {
+			if binary.LittleEndian.Uint32(resp.Body[:4]) != zap.MethodEventPush {
 				continue
 			}
-			_, _, _, payload, derr := zapmux.DecodeEventPushBin(resp.Body[4:])
+			_, _, _, payload, derr := zap.DecodeEventPushBin(resp.Body[4:])
 			if derr != nil {
 				continue
 			}
@@ -192,12 +192,12 @@ func TestZooRealtimeMetadataAndNoLegacySSEEndpoint(t *testing.T) {
 
 	// Replay from cursor=1 over POST /v1/zap on public subject -> MUST contain Zen 6 and NEVER Zen 8!
 	reqEnv := rpc.BuildRequest(rpc.Call{
-		Method:    zapmux.MethodSubscribe,
+		Method:    zap.MethodSubscribe,
 		PromiseID: 7,
-		Payload:   zapmux.EncodeSubscribeBin(7, 1, wantPub),
+		Payload:   zap.EncodeSubscribeBin(7, 1, wantPub),
 	})
-	httpReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+ln.Addr().String()+zapmux.Path, bytes.NewReader(reqEnv))
-	httpReq.Header.Set("Content-Type", zapmux.ContentType)
+	httpReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+ln.Addr().String()+zap.Path, bytes.NewReader(reqEnv))
+	httpReq.Header.Set("Content-Type", zap.ContentType)
 	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("POST /v1/zap status = %v err=%v", resp, err)
@@ -217,10 +217,10 @@ func TestZooRealtimeMetadataAndNoLegacySSEEndpoint(t *testing.T) {
 		frame := raw[:n]
 		raw = raw[n:]
 		parsed, perr := rpc.ParseResponse(frame)
-		if perr != nil || len(parsed.Body) < 5 || binary.LittleEndian.Uint32(parsed.Body[:4]) != zapmux.MethodEventPush {
+		if perr != nil || len(parsed.Body) < 5 || binary.LittleEndian.Uint32(parsed.Body[:4]) != zap.MethodEventPush {
 			continue
 		}
-		_, _, _, payload, derr := zapmux.DecodeEventPushBin(parsed.Body[4:])
+		_, _, _, payload, derr := zap.DecodeEventPushBin(parsed.Body[4:])
 		if derr != nil {
 			continue
 		}

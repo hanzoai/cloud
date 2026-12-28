@@ -1176,8 +1176,8 @@
     "/v1/studio/runs/{id}/events": {
       "get": {
         "operationId": "get_studio_runs_by_id_events",
-        "summary": "Stream a run's progress as Server-Sent Events",
-        "description": "Holds text/event-stream open on one run you may read and writes one frame per change until the run ends, then a final `done` frame, and closes. Every frame carries `id:`, the event's sequence number in the run, so a client that reconnects with Last-Event-ID (or ?after=) receives exactly what it missed. A run that already ended replays its events and closes.\n\nFrames (`event:` name, `data:` JSON): `run` {seq, run} on a status change; `step` {seq, run, step} when a step's status, attempt or progress moves; `asset` {seq, run, step, asset} when an output lands, as its Library item with fresh signed URLs; `log` {seq, run, step, text}; `done` {seq, run} when the run ended (succeeded, failed or canceled). Each carries the run, step or asset as it is now. A `: ping` comment every 15 seconds keeps intermediaries from closing the stream.\n\nAuthenticate with `Authorization: Bearer` (a fetch-based reader; a browser EventSource cannot set it) or the session cookie. 404 for a run you may not read; 429 when your org already holds 64 streams.",
+        "summary": "Returns the replayable event history for one readable run plus the canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live updates.",
+        "description": "Returns the replayable event history for one readable run plus the\ncanonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live\nupdates. Pass ?after=\u003cseq\u003e to fetch only events strictly after seq.",
         "tags": [
           "studio"
         ],
@@ -1186,25 +1186,45 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "ID is the studio run identifier from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "After optionally returns only events with seq greater than this sequence number.",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
-          "2XX": {
-            "description": "Success",
+          "200": {
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "$ref": "#/components/schemas/studio.RunEventsOut"
                 }
               }
-            }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
           }
         },
-        "x-public": true
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/studio/runs/{id}/retry": {
@@ -2272,6 +2292,27 @@
         },
         "type": "object"
       },
+      "studio.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "studio.Run": {
         "properties": {
           "brand": {
@@ -2395,6 +2436,45 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "studio.RunEventItem": {
+        "properties": {
+          "data": {
+            "additionalProperties": {},
+            "description": "Data carries the projected event payload as of read time.",
+            "type": "object"
+          },
+          "event": {
+            "description": "Event is the event kind (\"run\", \"step\", \"asset\", \"log\", or \"done\").",
+            "type": "string"
+          },
+          "seq": {
+            "description": "Seq is the monotonic event sequence number within the run.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "studio.RunEventsOut": {
+        "properties": {
+          "events": {
+            "description": "Events holds all stored events with seq \u003e after in ascending sequence order.",
+            "items": {
+              "$ref": "#/components/schemas/studio.RunEventItem"
+            },
+            "type": "array"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/studio.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
+          },
+          "run": {
+            "description": "Run is the studio run identifier.",
             "type": "string"
           }
         },

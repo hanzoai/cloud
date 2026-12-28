@@ -17,7 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -30,7 +30,7 @@ type Options struct {
 	DataDir    string
 	MemoryOnly bool
 	Now        func() time.Time
-	ZapMux     *zapmux.Mux
+	ZapMux     *zap.Mux
 }
 
 type state struct {
@@ -39,7 +39,7 @@ type state struct {
 	chain    ChainSource
 	store    *zooStore
 	tracker  *zooTracker
-	mux      *zapmux.Mux
+	mux      *zap.Mux
 	// public is each org's public research, and catalog the model list: neither
 	// varies by who asks, and both cost a second or more to read.
 	public  coord.Cached[ResearchData]
@@ -70,7 +70,7 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 	}
 	mux := opt.ZapMux
 	if mux == nil {
-		mux = zapmux.Default()
+		mux = zap.Default()
 	}
 	st := &state{
 		research: opt.Research,

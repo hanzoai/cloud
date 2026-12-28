@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"hanzo.ai/orm/tenant"
@@ -362,4 +363,22 @@ func (o ops) threadDelete(ctx context.Context, in *ref) (*cloudUnit, error) {
 		_, err = tx.Delete(ctx, "messages", tenant.Eq("thread", in.ID))
 		return err
 	})
+}
+
+// write sends one SSE chat frame on POST /v1/studio/chat.
+func write(w *bufio.Writer, seq int64, kind string, v any) bool {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return false
+	}
+	if _, err := w.WriteString("id: " + strconv.FormatInt(seq, 10) + "\nevent: " + kind + "\ndata: "); err != nil {
+		return false
+	}
+	if _, err := w.Write(b); err != nil {
+		return false
+	}
+	if _, err := w.WriteString("\n\n"); err != nil {
+		return false
+	}
+	return w.Flush() == nil
 }

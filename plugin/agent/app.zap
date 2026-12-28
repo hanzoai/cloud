@@ -135,7 +135,11 @@ struct CodingStartIn {
     RequestID             text       @176
     Instructions          text       @184
     DeveloperInstructions text       @192
-    ReadOnly              bool       @200
+    Sandbox               text       @200
+    ReadOnly              bool       @208
+    Steer                 bool       @209
+    Parallel              bool       @210
+    BudgetMicroUSD        i64        @216
 }
 
 struct CodingStarted {
@@ -149,6 +153,8 @@ struct CodingStarted {
     Left      i64  @56
     Dropped   i64  @64
     Note      text @72
+    Steered   bool @80
+    Queued    bool @81
 }
 
 struct CodingTree {
@@ -194,6 +200,29 @@ struct agentList {
 
 struct agentRef {
     Ref text @0
+}
+
+struct agentRunRef {
+    Ref text @0
+    ID  text @8
+}
+
+struct agentRunView {
+    ID               text @0
+    Status           text @8
+    Model            text @16
+    Input            text @24
+    Output           text @32
+    Error            text @40
+    DurationMs       i64  @48
+    CreatedAt        text @56
+    Agent            text @64
+    Actor            text @72
+    TraceID          text @80
+    PromptTokens     i64  @88
+    CompletionTokens i64  @96
+    ToolCalls        i64  @104
+    MicroUSD         i64  @112
 }
 
 struct agentView {
@@ -472,15 +501,17 @@ struct patchSessionIn {
 }
 
 struct patchTargetIn {
-    ID       text       @0
-    Label    list<text> @8
-    Kind     list<text> @16
-    Status   list<text> @24
-    Capacity list<text> @32
-    Host     list<text> @40
-    Spec     bytes      @48
-    Metrics  bytes      @56
-    Terminal list<text> @64
+    ID               text       @0
+    Label            list<text> @8
+    Kind             list<text> @16
+    Status           list<text> @24
+    Capacity         list<text> @32
+    Host             list<text> @40
+    Spec             bytes      @48
+    Metrics          bytes      @56
+    InstructionsHash list<text> @64
+    Terminal         list<text> @72
+    DeviceID         list<text> @80
 }
 
 struct proposalList {
@@ -554,7 +585,8 @@ struct routedRunOut {
     Effort         text @88
     Instructions   text @96
     Dir            text @104
-    ReadOnly       bool @112
+    Sandbox        text @112
+    ReadOnly       bool @120
 }
 
 struct runGroupIn {
@@ -578,6 +610,10 @@ struct runGroupOut {
 
 struct runList {
     Runs list<bytes> @0
+}
+
+struct runRef {
+    ID text @0
 }
 
 struct runsQuery {
@@ -683,6 +719,32 @@ struct sessionView {
     Park            bytes @288
 }
 
+struct sessionWaitOut {
+    ID        text @0
+    Status    text @8
+    Terminal  bool @16
+    TimedOut  bool @17
+    Summary   text @24
+    Message   text @32
+    Error     text @40
+    Branch    text @48
+    PR        text @56
+    Events    i64  @64
+    UpdatedAt text @72
+}
+
+struct sessionsStreamIn {
+    Root  text @0
+    After text @8
+}
+
+struct sessionsStreamOut {
+    Org      text        @0
+    Root     text        @8
+    Events   list<bytes> @16
+    Realtime bytes       @24
+}
+
 struct spendQuery {
     Ref text @0
     By  text @8
@@ -730,33 +792,37 @@ struct targetRef {
 }
 
 struct targetReq {
-    Label    text       @0
-    Kind     text       @8
-    Status   text       @16
-    Capacity text       @24
-    Host     text       @32
-    Spec     bytes      @40
-    Metrics  bytes      @48
-    Terminal list<text> @56
+    Label            text       @0
+    Kind             text       @8
+    Status           text       @16
+    Capacity         text       @24
+    Host             text       @32
+    Spec             bytes      @40
+    Metrics          bytes      @48
+    InstructionsHash text       @56
+    Terminal         list<text> @64
+    DeviceID         text       @72
 }
 
 struct targetView {
-    ID        text       @0
-    Label     text       @8
-    Kind      text       @16
-    Status    text       @24
-    Capacity  text       @32
-    Host      text       @40
-    Spec      bytes      @48
-    Metrics   bytes      @56
-    MetricsAt text       @64
-    Sessions  i64        @72
-    Running   i64        @80
-    CreatedAt text       @88
-    UpdatedAt text       @96
-    Serving   bool       @104
-    Folders   list<text> @112
-    Terminal  text       @120
+    ID               text       @0
+    Label            text       @8
+    Kind             text       @16
+    Status           text       @24
+    Capacity         text       @32
+    Host             text       @40
+    Spec             bytes      @48
+    Metrics          bytes      @56
+    MetricsAt        text       @64
+    Sessions         i64        @72
+    Running          i64        @80
+    CreatedAt        text       @88
+    UpdatedAt        text       @96
+    Serving          bool       @104
+    Folders          list<text> @112
+    InstructionsHash text       @120
+    Terminal         text       @128
+    DeviceID         text       @136
 }
 
 struct updateAgentIn {
@@ -788,6 +854,11 @@ struct updateGroupIn {
     ParentGroupID list<text> @24
     Members       list<text> @32
     Policy        bytes      @40
+}
+
+struct waitSessionIn {
+    ID             text @0
+    TimeoutSeconds i64  @8
 }
 
 interface agent {
@@ -851,6 +922,10 @@ interface agent {
     # org admin's view of them; a run no person asked for (a schedule) is listed to a
     # SuperAdmin alone. Every row is a run that actually happened.
     get_agent_by_ref_runs(req: runsQuery) returns (rep: runList)
+    # Returns one recorded run of a specific agent, scoped to the caller's
+    # own runs (the same visibility rule ListAgentRuns uses). Poll this after starting
+    # an async run with POST /v1/agent/{ref}/run {"async": true}.
+    get_agent_by_ref_runs_by_id(req: agentRunRef) returns (rep: agentRunView)
     # Lists what a coding run left, kept after its sandbox is gone: every file it
     # added or changed and its whole change as `changes.patch`, stored beside the run;
     # the ports it served, each a preview while its sandbox is kept; its pull request
@@ -919,6 +994,10 @@ interface agent {
     # history is the tenant's own record, and the only tenant this can answer for is
     # the one asking.
     get_agent_runs(req: orgRunsQuery) returns (rep: runList)
+    # Returns one recorded agent run by id in the caller's org, scoped to
+    # the caller's own runs. Poll this after starting an async run with
+    # POST /v1/agent/{ref}/run {"async": true}.
+    get_agent_runs_by_id(req: runRef) returns (rep: agentRunView)
     # Returns the caller org's live sessions, newest first — each with
     # its event count, its direct-child count and a one-line preview of its latest
     # event. With no filter it returns ROOT sessions only, so a dashboard shows one
@@ -960,6 +1039,12 @@ interface agent {
     # than the last poll's — which costs one small completion, charged to the same
     # wallet the session already names, at most once every thirty seconds per run.
     get_agent_sessions_by_id_progress(req: sessionRef) returns (rep: sessionProgress)
+    # Returns visibility-filtered session event replay (when ?after or
+    # Last-Event-ID is provided) plus the canonical binary ZAP realtime subscription
+    # metadata (/v1/zap + /v1/ws) for live session and event updates in the caller's
+    # validated org. Fail-closed: 401 without a principal, 403 without an org, 400
+    # for an invalid cursor.
+    get_agent_sessions_stream(req: sessionsStreamIn) returns (rep: sessionsStreamOut)
     # Returns every machine registered to the caller's org, newest
     # first, each with its live session load. In a held org, where self-serve
     # signups land beside the platform's staff, it is only the caller's own.
@@ -1184,6 +1269,11 @@ interface agent {
     # stay readable. A session that has already finished is 409 rather than a second
     # stop.
     post_agent_sessions_by_id_stop(req: controlIn) returns (rep: controlResult)
+    # Waits for a session to reach a terminal status (done, error, or
+    # stopped) or until timeoutSeconds elapses (default 50s, max 55s), then returns
+    # the session's status, final summary, latest assistant message, and any error.
+    # Use this after create_agent_coding instead of tight polling loops.
+    post_agent_sessions_by_id_wait(req: waitSessionIn) returns (rep: sessionWaitOut)
     # Registers a machine as an agent target, or re-links one that is
     # already registered. Re-linking is idempotent and keyed on org+host+owner, so a
     # machine that reconnects refreshes its own row rather than piling up duplicates;
@@ -1238,7 +1328,7 @@ interface agent {
 }
 
 # ---------------------------------------------------------------------
-# 63 op(s) here. What follows is what this schema does not carry.
+# 67 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   agentDetail.agentView  agents.agentView  (promoted, not carried)
@@ -1248,7 +1338,7 @@ interface agent {
 #   get_agent_by_ref_spend  spendView.ByComponent  map[string]int64  (map)
 #   get_agent_sessions_by_id_tree  treeNode.Children  []agents.treeNode  (no wire form)
 #
-# opaque (49) — crosses, arrives without its name:
+# opaque (51) — crosses, arrives without its name:
 #   BriefRecord.Attribution  agents.BriefAttribution (list element)
 #   BriefRecord.Tasks  agents.BriefTask (list element)
 #   CodingArtifacts.Artifacts  client.Artifact (list element)
@@ -1292,6 +1382,8 @@ interface agent {
 #   sessionView.LastEvent  agents.lastEventView
 #   sessionView.Park  agents.sessionPark
 #   sessionView.Progress  agents.sessionProgress
+#   sessionsStreamOut.Events  agents.eventView (list element)
+#   sessionsStreamOut.Realtime  zap.Realtime
 #   targetList.Targets  agents.targetView (list element)
 #   targetReq.Metrics  agents.Metrics
 #   targetReq.Spec  agents.Spec

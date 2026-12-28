@@ -51,6 +51,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -96,6 +97,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -213,12 +215,35 @@
     "/v1/world/stream": {
       "get": {
         "operationId": "get_world_stream",
-        "summary": "Live news refreshes for the caller's org and project, as Server-Sent Events.",
-        "description": "Holds the connection open as text/event-stream and pushes a `news` event — the same {items:[…]} body GET /v1/world/news answers — each time the caller's (org, project) feed refreshes, with a `: ping` heartbeat comment every 25s. Delivery is best-effort: a slow consumer is dropped on buffer overrun and reconnects, re-fetching GET /v1/world/news, which stays the source of truth. Requires a validated principal; 401 without one.",
+        "summary": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live news refreshes scoped to the caller's validated (org, project).",
+        "description": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for live news refreshes scoped to the caller's validated (org, project).\nRequires a validated principal; 401 without one, 400 on mismatched ?project.",
         "tags": [
           "world"
         ],
-        "x-public": true
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/world.worldStreamOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     }
   },
@@ -315,6 +340,27 @@
         },
         "type": "object"
       },
+      "world.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "world.limitsBlock": {
         "properties": {
           "apiRateLimit": {
@@ -364,6 +410,10 @@
               "$ref": "#/components/schemas/world.NewsItem"
             },
             "type": "array"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/world.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
           }
         },
         "type": "object"
@@ -436,6 +486,23 @@
               "$ref": "#/components/schemas/world.worldWire"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "world.worldStreamOut": {
+        "properties": {
+          "org": {
+            "description": "Org is the validated tenant organization.",
+            "type": "string"
+          },
+          "project": {
+            "description": "Project is the validated project sub-scope.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/world.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject."
           }
         },
         "type": "object"

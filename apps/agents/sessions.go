@@ -430,11 +430,7 @@ func mountSessions(s *cloud.Service[state], app cloud.Router) {
 	g := app.Group("/v1/agent")
 	g.Post("/sessions", o.register, zip.WithStatus(http.StatusCreated))
 	g.Get("/sessions", o.list)
-	// UNTYPED, and it cannot be otherwise: the stream is an open Server-Sent
-	// Events response written by a loop that OUTLIVES the handler
-	// (c.SendStreamWriter), and a typed op returns one marshalled value. There is
-	// no In/Out that describes a feed.
-	g.Raw(http.MethodGet, "/sessions/stream", cloud.Handle(s, sessionsStream))
+	g.Get("/sessions/stream", o.stream)
 	g.Get("/sessions/:id", o.get)
 	g.Patch("/sessions/:id", o.patch)
 	g.Delete("/sessions/:id", o.del)
@@ -483,28 +479,6 @@ func mountSessions(s *cloud.Service[state], app cloud.Router) {
 // rules; each statement leads with what its OWN command asks for and then states
 // the rules once, because a reader meets exactly one of these at a time.
 func init() {
-	spec.Describe("/v1/agent/sessions/stream", http.MethodGet,
-		"Live session and event updates for the caller's org, as Server-Sent Events.",
-		"Holds the connection open as text/event-stream and pushes a frame each time the org's "+
-			"registry moves: an `event: session` frame carrying the same session shape the list and "+
-			"detail reads answer with (a registration, an update, or a login-manager revoke tearing "+
-			"a session down), and an `event: event` frame carrying one appended turn (with `id: <seq>`). Optional "+
-			"?root=<session id> narrows the feed to a single subagent tree, and optional ?after=<seq> "+
-			"(or the `Last-Event-ID` request header) replays stored events with `seq > after` in order "+
-			"before streaming live updates without duplicates.\n\n"+
-			"Requires a validated principal carrying an org: 401 without a principal, 403 without an org. Org-scoped "+
-			"fail-closed: the bus filters on tenant before it fans out, so a subscriber only ever "+
-			"receives its own org's updates, and ?root= narrows that further but can never widen "+
-			"it. Within the org a subscriber receives what GET /v1/agent/sessions/{id} would show "+
-			"them: a member the frames of the sessions they opened, an org admin or a SuperAdmin "+
-			"the org's.\n\n"+
-			"Delivery is best-effort and the GET reads remain the source of truth. A subscriber "+
-			"that falls more than 256 frames behind is DROPPED — its channel is closed and the "+
-			"stream ends — so one stuck dashboard can never back-pressure a session write; the "+
-			"client reconnects and re-reads the session endpoints to resynchronise. A `: ping` "+
-			"comment every 25 seconds holds the connection open through proxies and is how a "+
-			"departed client is noticed.")
-
 	spec.Describe("/v1/agent/sessions/:id/events", http.MethodPost,
 		"Append one turn to a session's ordered log.",
 		"Records a message, tool-call, spawn, log, status or control turn against the session and "+

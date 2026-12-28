@@ -9,7 +9,7 @@ import (
 )
 
 // LocalDispatcher executes an HTTP request in-process against the co-resident
-// Hanzo Cloud router (wired by zapmux.BindHostAdapters) so co-resident IAM/KMS
+// Hanzo Cloud router (wired by zap.BindHostAdapters) so co-resident IAM/KMS
 // calls never leave the process over loopback HTTP (http://cloud:8000 or
 // http://cloud.zt:8000).
 type LocalDispatcher func(req *http.Request) (*http.Response, error)
@@ -20,7 +20,7 @@ var (
 )
 
 // RegisterLocalDispatcher installs (or clears when nil) the process-wide
-// in-process dispatcher wired by zapmux.BindHostAdapters.
+// in-process dispatcher wired by zap.BindHostAdapters.
 func RegisterLocalDispatcher(fn LocalDispatcher) {
 	localDispMu.Lock()
 	localDisp = fn
@@ -75,7 +75,7 @@ type localRoundTripper struct {
 }
 
 // WrapLocalTransport returns an http.RoundTripper that dispatches co-resident
-// /v1/* calls to cloud/iam hosts in-process via zapmux when a local dispatcher
+// /v1/* calls to cloud/iam hosts in-process via zap when a local dispatcher
 // is registered, falling back to next for remote/external hosts.
 func WrapLocalTransport(next http.RoundTripper) http.RoundTripper {
 	if next == nil {

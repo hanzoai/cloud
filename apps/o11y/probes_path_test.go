@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -70,11 +70,11 @@ func TestRetiredVisorProbeRemoved(t *testing.T) {
 }
 
 // TestCoResidentCloudProbesUseZapMuxDirect verifies that co-resident Cloud
-// fleet probes dispatch in-process via zapmux.Default().DispatchDirect instead
+// fleet probes dispatch in-process via zap.Default().DispatchDirect instead
 // of opening a loopback HTTP connection to http://cloud-http.zt:8000.
 func TestCoResidentCloudProbesUseZapMuxDirect(t *testing.T) {
 	t.Cleanup(func() {
-		zapmux.Default().HandleDirect(zapmux.DirectOpLocalHTTP, nil)
+		zap.Default().HandleDirect(zap.DirectOpLocalHTTP, nil)
 		resetProbeTransportCache()
 	})
 	resetProbeTransportCache()
@@ -85,7 +85,7 @@ func TestCoResidentCloudProbesUseZapMuxDirect(t *testing.T) {
 		hits.Add(1)
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
-	zapmux.Default().BindHostAdapters(app)
+	zap.Default().BindHostAdapters(app)
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://cloud-http.zt:8000/v1/kms/health", nil)
 	if err != nil {
@@ -93,7 +93,7 @@ func TestCoResidentCloudProbesUseZapMuxDirect(t *testing.T) {
 	}
 	resp, err := probeHTTPTransport().RoundTrip(req)
 	if err != nil {
-		t.Fatalf("RoundTrip co-resident cloud probe via zapmux: %v", err)
+		t.Fatalf("RoundTrip co-resident cloud probe via zap: %v", err)
 	}
 	defer resp.Body.Close()
 

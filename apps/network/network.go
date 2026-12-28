@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/secret"
@@ -150,7 +150,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/settlements", o.listNetworkSettlements)
 	// Register community ZAP method range (0x0200..0x0204) strictly on the
 	// singular `/v1/zap` + `/v1/ws` multiplexed engine (zero per-service WS routes).
-	o.registerOnZapMux(zapmux.Default())
+	o.registerOnZapMux(zap.Default())
 
 	g.Get("/:id", o.getNetwork)
 

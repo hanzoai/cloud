@@ -113,7 +113,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			tokenURL = base + "/v1/iam/oauth/token"
 		} else if iam.HasLocalDispatcher() {
 			// Co-resident IAM mounted in this Cloud process: dispatch in-process
-			// via zapmux without requiring an external loopback HTTP URL.
+			// via zap without requiring an external loopback HTTP URL.
 			tokenURL = "http://cloud.zt:8000/v1/iam/oauth/token"
 		}
 	}

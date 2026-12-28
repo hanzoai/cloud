@@ -1,48 +1,76 @@
 package flow
 
 import (
-	"net/http"
+	"context"
+	"encoding/json"
+	"time"
 
-	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/cloud/sdk/spec"
-	"zap-proto.io/zip"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
-func init() {
-	const summary = "Stream realtime durable flow and run events (SSE)"
-	const desc = "Holds one text/event-stream open and pushes a frame each time a durable flow, " +
-		"run, activity, or schedule in the caller's org transitions state (queued, started, " +
-		"heartbeat, completed, failed, canceled). Supports Last-Event-ID for lossless reconnect. " +
-		"Requires a validated principal with an org (403 otherwise) and filters every frame " +
-		"through the engine's per-caller machine-ownership guard. Canonical replacement for " +
-		"GET /v1/workflow/events; also reachable via /v1/flow/events and /v1/flow/runs/events."
+// FlowEvent is the compact typed payload published onto sdk/bus and sdk/zap
+// (topic "workflow.events") whenever a durable flow or run changes state.
+type FlowEvent struct {
+	// Event names the lifecycle transition (e.g. "run.queued", "run.canceled", "flow.updated").
+	Event string `json:"event"`
+	// Org is the validated tenant organization.
+	Org string `json:"org"`
+	// FlowID is the saved flow identifier when applicable.
+	FlowID string `json:"flow_id,omitempty"`
+	// RunID is the execution run identifier when applicable.
+	RunID string `json:"run_id,omitempty"`
+	// Status is the current lifecycle status.
+	Status string `json:"status,omitempty"`
+	// Timestamp is the RFC3339Nano UTC time this event was emitted.
+	Timestamp string `json:"timestamp"`
+}
 
-	for _, p := range []string{"/v1/flows/events", "/v1/flows/runs/events"} {
-		spec.Register(p, http.MethodGet, nil, spec.Bytes{Type: "text/event-stream"})
-		spec.Describe(p, http.MethodGet, summary, desc)
+// flowRealtimeOut advertises the unified binary ZAP realtime subscription
+// metadata (/v1/zap + /v1/ws) for durable flow and run events in the caller's org.
+type flowRealtimeOut struct {
+	// Org is the validated tenant organization.
+	Org string `json:"org"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject.
+	Realtime zap.Realtime `json:"realtime"`
+}
+
+// publishFlowEvent emits a compact FlowEvent onto sdk/bus and sdk/zap
+// (topic "workflow.events") with zero per-app SSE hub overhead.
+func publishFlowEvent(org, event, flowID, runID, status string) {
+	if org == "" || event == "" {
+		return
+	}
+	raw, err := json.Marshal(FlowEvent{
+		Event:     event,
+		Org:       org,
+		FlowID:    flowID,
+		RunID:     runID,
+		Status:    status,
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+	})
+	if err == nil {
+		zap.PublishEvent(org, zap.TopicWorkflowEvents, raw)
 	}
 }
 
-// flowEventsHandler serves GET /v1/flows/events and GET /v1/flows/runs/events
-// by failing closed on missing org/user identity and delegating to the ONE
-// shared guarded durable-engine SSE stream registered by apps/workflow.
-func flowEventsHandler() zip.Handler {
-	return zip.AdaptNetHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user := r.Header.Get("X-User-Id")
-		if _, ok := principal.OrgOf(user, r.Header.Get("X-Org-Id")); !ok {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"error":"identity required","code":403}`))
-			return
-		}
-		h := cloud.TasksEventsHandler()
-		if h == nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"error":"workflow engine not ready","code":503}`))
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
+// events returns the canonical ZAP realtime subscription descriptor (/v1/zap +
+// /v1/ws) for durable flow and run events in the caller's validated org.
+// Fails closed with 403 when the caller lacks a validated org identity.
+func (o ops) events(ctx context.Context, _ *flowNoInput) (*flowRealtimeOut, error) {
+	org, err := principal.Acting(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &flowRealtimeOut{
+		Org:      org,
+		Realtime: zap.Descriptor(org, zap.TopicWorkflowEvents),
+	}, nil
+}
+
+// runEvents returns the canonical ZAP realtime subscription descriptor for
+// durable flow run events (canonical alias of GET /v1/flows/events).
+func (o ops) runEvents(ctx context.Context, in *flowNoInput) (*flowRealtimeOut, error) {
+	return o.events(ctx, in)
 }

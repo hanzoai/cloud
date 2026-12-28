@@ -4,7 +4,6 @@ package analytics
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"hanzo.ai/cloud/datastore"
@@ -65,7 +64,7 @@ func NewService(cfg Config) *Service {
 	return s
 }
 
-// Mount registers all /v1/analytics/* typed operations and the coalesced SSE stream on app.
+// Mount registers all /v1/analytics/* typed operations on app.
 func (s *Service) Mount(app cloud.Router) {
 	z := app.Group("/v1/analytics")
 	z.Get("/metrics", s.metrics, zip.WithOperationID("analyticsMetrics"))
@@ -73,7 +72,7 @@ func (s *Service) Mount(app cloud.Router) {
 	z.Get("/overview", s.overview, zip.WithOperationID("analyticsOverview"))
 	z.Get("/health", s.health, zip.WithOperationID("analyticsHealth"))
 	z.Get("/freshness", s.freshness, zip.WithOperationID("analyticsFreshness"))
-	z.Raw(http.MethodGet, "/stream", s.streamHandler)
+	z.Get("/stream", s.stream, zip.WithOperationID("analyticsStream"))
 }
 
 // Use mounts the analytics plane as its own plugin. The address is owned by

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hanzo Cloud API",
-    "description": "Package agents is autonomous agents for your org: define them, run them, keep every run.",
+    "description": "Composed from each subsystem's own projection of its router, in the fleet's mount order — every operation below is a route the subsystem that publishes it registered. Tagged by product: the first path segment after /v1/.",
     "version": "v1"
   },
   "servers": [
@@ -1994,7 +1994,7 @@
             "name": "status",
             "in": "query",
             "required": false,
-            "description": "Status keeps only runs with this outcome (\"ok\" or \"error\"). Empty keeps\nboth. It is the filter an operator reaches for first — \"show me what broke\"\n— and answering it here rather than by paging the whole history client-side\nis the difference between a usable feed and a download.",
+            "description": "Status keeps only runs with this state (\"running\", \"ok\", or \"error\"). Empty keeps\nall. It is the filter an operator reaches for first — \"show me what broke\"\n— and answering it here rather than by paging the whole history client-side\nis the difference between a usable feed and a download.",
             "schema": {
               "type": "string"
             },
@@ -2007,6 +2007,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/agent.runList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/agent/runs/{id}": {
+      "get": {
+        "operationId": "get_agent_runs_by_id",
+        "summary": "Returns one recorded agent run by id in the caller's org, scoped to the caller's own runs.",
+        "description": "Returns one recorded agent run by id in the caller's org, scoped to\nthe caller's own runs. Poll this after starting an async run with\nPOST /v1/agent/{ref}/run {\"async\": true}.",
+        "tags": [
+          "agent"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run's handle (\"run_...\"), from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "run_1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agent.agentRunView"
                 }
               }
             },
@@ -2188,12 +2234,55 @@
     "/v1/agent/sessions/stream": {
       "get": {
         "operationId": "get_agent_sessions_stream",
-        "summary": "Live session and event updates for the caller's org, as Server-Sent Events.",
-        "description": "Holds the connection open as text/event-stream and pushes a frame each time the org's registry moves: an `event: session` frame carrying the same session shape the list and detail reads answer with (a registration, an update, or a login-manager revoke tearing a session down), and an `event: event` frame carrying one appended turn (with `id: \u003cseq\u003e`). Optional ?root=\u003csession id\u003e narrows the feed to a single subagent tree, and optional ?after=\u003cseq\u003e (or the `Last-Event-ID` request header) replays stored events with `seq \u003e after` in order before streaming live updates without duplicates.\n\nRequires a validated principal carrying an org: 401 without a principal, 403 without an org. Org-scoped fail-closed: the bus filters on tenant before it fans out, so a subscriber only ever receives its own org's updates, and ?root= narrows that further but can never widen it. Within the org a subscriber receives what GET /v1/agent/sessions/{id} would show them: a member the frames of the sessions they opened, an org admin or a SuperAdmin the org's.\n\nDelivery is best-effort and the GET reads remain the source of truth. A subscriber that falls more than 256 frames behind is DROPPED — its channel is closed and the stream ends — so one stuck dashboard can never back-pressure a session write; the client reconnects and re-reads the session endpoints to resynchronise. A `: ping` comment every 25 seconds holds the connection open through proxies and is how a departed client is noticed.",
+        "summary": "Returns visibility-filtered session event replay (when ?after or Last-Event-ID is provided) plus the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live session and event updates in the caller's validated org.",
+        "description": "Returns visibility-filtered session event replay (when ?after or\nLast-Event-ID is provided) plus the canonical binary ZAP realtime subscription\nmetadata (/v1/zap + /v1/ws) for live session and event updates in the caller's\nvalidated org. Fail-closed: 401 without a principal, 403 without an org, 400\nfor an invalid cursor.",
         "tags": [
           "agent"
         ],
-        "x-public": true
+        "parameters": [
+          {
+            "name": "root",
+            "in": "query",
+            "required": false,
+            "description": "Root optionally scopes replayed events to one subagent tree root session ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "After optionally replays only stored events with seq strictly greater than this integer.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agent.sessionsStreamOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/agent/sessions/{id}": {
@@ -2943,6 +3032,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/agent.treeNode"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/agent/sessions/{id}/wait": {
+      "post": {
+        "operationId": "post_agent_sessions_by_id_wait",
+        "summary": "Waits for a session to reach a terminal status (done, error, or stopped) or until timeoutSeconds elapses (default 50s, max 55s), then returns the session's status, final summary, latest assistant message, and any error.",
+        "description": "Waits for a session to reach a terminal status (done, error, or\nstopped) or until timeoutSeconds elapses (default 50s, max 55s), then returns\nthe session's status, final summary, latest assistant message, and any error.\nUse this after create_agent_coding instead of tight polling loops.",
+        "tags": [
+          "agent"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the session to wait on, from the path (also accepts sessionId, session_id, or session in JSON).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "sess_1"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "sess_1",
+                "timeoutSeconds": 50
+              },
+              "schema": {
+                "$ref": "#/components/schemas/agent.waitSessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agent.sessionWaitOut"
                 }
               }
             },
@@ -3782,6 +3931,62 @@
         "x-tool": true
       }
     },
+    "/v1/agent/{ref}/runs/{id}": {
+      "get": {
+        "operationId": "get_agent_by_ref_runs_by_id",
+        "summary": "Returns one recorded run of a specific agent, scoped to the caller's own runs (the same visibility rule ListAgentRuns uses).",
+        "description": "Returns one recorded run of a specific agent, scoped to the caller's\nown runs (the same visibility rule ListAgentRuns uses). Poll this after starting\nan async run with POST /v1/agent/{ref}/run {\"async\": true}.",
+        "tags": [
+          "agent"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "Ref is the agent's public id or its org-unique name, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "helper"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run's handle (\"run_...\"), from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "run_1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/agent.agentRunView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/agent/{ref}/spend": {
       "get": {
         "operationId": "get_agent_by_ref_spend",
@@ -4515,6 +4720,11 @@
             "description": "Branch names the branch the run writes, as `agent/\u003cname\u003e`: pass the name\nalone, or with the prefix. Runs write only under `agent/`, never to Base or\nto the default branch, so the name is letters, digits, `.`, `_` and `-`.\nEmpty takes `agent/` and the first part of the run's session id, or the\nearlier run's branch when After names one.\n\nA branch that already exists on the repository is carried on, not replaced:\nthe run starts from it and adds commits, and its pull request is the one it\nalready has.",
             "type": "string"
           },
+          "budget_micro_usd": {
+            "description": "BudgetMicroUSD caps this coding run's spending in micro-USD (1 USD =\n1_000_000 micro-USD), enforced server-side before first inference and across\nturns. Autonomous science runs enforce a $0.50/task (500_000 micro-USD) cap\nand a $5.00/month (5_000_000 micro-USD) org/principal cap. Both\nbudget_micro_usd and camelCase budgetMicroUsd are accepted on JSON input.",
+            "format": "int64",
+            "type": "integer"
+          },
           "conversation": {
             "description": "Conversation is the Dev conversation this run is part of (POST\n/v1/agent/turns): one of the caller's own. The run is held in its tree, so it\nis read, steered and written as the conversation is — by its person alone.\nThe app writes it; a run that carries on one in a conversation (After) is in\nthat conversation without naming it. Empty is a run of its own.",
             "type": "string"
@@ -4548,12 +4758,16 @@
             "type": "string"
           },
           "mode": {
-            "description": "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine clones\nand pushes with its own credential, so one routed to a machine is refused.",
+            "description": "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine runs\nwith its own credentials, so one routed to a machine is refused (for a\nread-only run on a claimed machine, use `build` with `readOnly: true` or\n`sandbox: \"read-only\"`).",
             "type": "string"
           },
           "model": {
             "description": "Model is the model the run's agent thinks with, by the id GET /v1/models\nlists. Empty takes the platform's coding model. The dev and codex harnesses\ntake it; the others do not think with a model we name, so naming one for\nthem is refused.",
             "type": "string"
+          },
+          "parallel": {
+            "description": "Parallel forces a fresh isolated sandbox and branch even when After names an\nactive session or a session whose sandbox is occupied by another run.",
+            "type": "boolean"
           },
           "project": {
             "description": "Project scopes the run to one board's work when the org keeps more than one.\nEmpty is the org's default.",
@@ -4589,6 +4803,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sandbox": {
+            "description": "Sandbox selects the per-run sandbox policy for a routed machine runner:\n\"read-only\", \"workspace-write\", or \"danger-full-access\". Empty leaves the\nrunner's default (or \"read-only\" when ReadOnly is true).",
+            "type": "string"
+          },
+          "steer": {
+            "description": "Steer redirects or queues this prompt into the session named by After when\nthat session is still running or paused, instead of failing 409. When After\nhas already finished, a normal follow-up run starts in its sandbox/branch.",
+            "type": "boolean"
           },
           "targetId": {
             "description": "TargetID routes the run to a registered machine the org has claimed instead\nof to a sandbox in our cluster. Empty runs it here, which is the usual case.",
@@ -4639,6 +4861,10 @@
             "description": "Pull is the CLI command or instruction to pull this run locally, e.g. `hanzo pull \u003csessionId\u003e`.",
             "type": "string"
           },
+          "queued": {
+            "description": "Queued is true when a steered instruction was queued for the active session\nrather than delivered immediately into an open turn.",
+            "type": "boolean"
+          },
           "repo": {
             "description": "Repo is the repository the run was admitted against, echoed back as the\nengine resolved it.",
             "type": "string"
@@ -4650,6 +4876,10 @@
           "sessionId": {
             "description": "SessionID is the run's handle: its durable record, and the root its live\nprogress streams under at /v1/agent/sessions/stream?root=\u003csessionId\u003e. Every\nlater question about this run is asked with it.",
             "type": "string"
+          },
+          "steered": {
+            "description": "Steered is true when `steer: true` redirected or queued this prompt into the\nalready-active session named by `after` rather than starting a second run.",
+            "type": "boolean"
           },
           "targetId": {
             "description": "TargetID names that machine when Routed is true, and is empty otherwise.",
@@ -4852,6 +5082,27 @@
             "description": "Waiting is the number of requests queued.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "agent.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
           }
         },
         "type": "object"
@@ -5467,7 +5718,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the run's outcome, and there are exactly two: \"ok\" when the model\nanswered, \"error\" when it did not. It is written when the run ends, so no row\nhere is in flight.",
+            "description": "Status is the run's state: \"running\" while an async run is still executing,\n\"ok\" when the model answered, or \"error\" when it failed.",
             "type": "string"
           },
           "toolCalls": {
@@ -6512,12 +6763,20 @@
             "description": "Capacity rewrites the human summary, up to 256 characters. \"\" clears it.",
             "type": "string"
           },
+          "deviceId": {
+            "description": "DeviceID names the /v1/devices record this machine is. A new one must be a\ndevice the machine's owner linked, sent by that owner (403 otherwise; 503\nwhen the registry cannot be asked); the one already recorded is not asked\nabout again. \"\" clears it, which an admin may do; omit it to leave it alone.",
+            "type": "string"
+          },
           "host": {
             "description": "Host re-points the hostname sessions are matched by. Moving it moves the load:\nthe session counts follow the new name from the next read.",
             "type": "string"
           },
           "id": {
             "description": "ID is the target to update, from the path.",
+            "type": "string"
+          },
+          "instructionsHash": {
+            "description": "InstructionsHash updates the optional digest of the machine's active local\ninstructions (AGENTS.md / CLAUDE.md), up to 128 characters. \"\" clears it.",
             "type": "string"
           },
           "kind": {
@@ -6867,6 +7126,10 @@
           },
           "repo": {
             "description": "Repo is the repository to work in and CloneURL is how to fetch it.",
+            "type": "string"
+          },
+          "sandbox": {
+            "description": "Sandbox is the per-run sandbox policy the machine runner must enforce:\n\"read-only\", \"workspace-write\", or \"danger-full-access\". Empty uses the\nrunner's default (or \"read-only\" when ReadOnly is true).",
             "type": "string"
           },
           "sessionId": {
@@ -7432,6 +7695,80 @@
         },
         "type": "object"
       },
+      "agent.sessionWaitOut": {
+        "properties": {
+          "branch": {
+            "description": "Branch is the git branch the session wrote, when applicable.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error explains why the session failed, when it ended in error.",
+            "type": "string"
+          },
+          "events": {
+            "description": "Events is the total number of events recorded on the session.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the session that was waited on.",
+            "type": "string"
+          },
+          "message": {
+            "description": "Message is the latest assistant message, answer, or plan produced by the session, when available.",
+            "type": "string"
+          },
+          "pr": {
+            "description": "PR is the pull request URL opened by the session, when applicable.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the session's status when the wait returned: queued, running, paused, done, error, or stopped.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is a concise human-readable summary of the session's terminal outcome or current activity.",
+            "type": "string"
+          },
+          "terminal": {
+            "description": "Terminal is true when the session reached a terminal status (done, error, or stopped).",
+            "type": "boolean"
+          },
+          "timedOut": {
+            "description": "TimedOut is true when the wait window elapsed while the session was still active.",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is the session's last-activity timestamp, RFC 3339 in UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "agent.sessionsStreamOut": {
+        "properties": {
+          "events": {
+            "description": "Events holds visible stored events strictly after the requested cursor (when ?after or Last-Event-ID is given).",
+            "items": {
+              "$ref": "#/components/schemas/agent.eventView"
+            },
+            "type": "array"
+          },
+          "org": {
+            "description": "Org is the validated tenant organization.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/agent.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
+          },
+          "root": {
+            "description": "Root is the optional subagent tree root filter echoed back when set.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "agent.spendView": {
         "properties": {
           "by_component": {
@@ -7607,8 +7944,16 @@
             "description": "Capacity is a human summary of the machine's size, up to 256 characters. Prose\nonly; a scheduler reads Spec.",
             "type": "string"
           },
+          "deviceId": {
+            "description": "DeviceID names the /v1/devices record this machine is. A new one must be a\ndevice the caller linked (403 otherwise; 503 when the registry cannot be\nasked); the one a re-linked row already records is not asked about again.\nOmit it to leave a re-linked row's alone.",
+            "type": "string"
+          },
           "host": {
             "description": "Host is the hostname sessions on this machine will report. It is what makes a\nre-link IDEMPOTENT: the same (org, host, owner) refreshes the existing row and\nanswers 200, while a request with no host always creates a new target and\nanswers 201. It never adopts a row owned by somebody else.",
+            "type": "string"
+          },
+          "instructionsHash": {
+            "description": "InstructionsHash is the optional digest of the machine's active local\ninstructions (AGENTS.md / CLAUDE.md), up to 128 characters.",
             "type": "string"
           },
           "kind": {
@@ -7648,6 +7993,10 @@
             "description": "CreatedAt is when the machine was first registered, RFC 3339 in UTC. A re-link\nrefreshes the row and leaves this alone, so it dates the machine and not the\nconnection.",
             "type": "string"
           },
+          "deviceId": {
+            "description": "DeviceID is the /v1/devices record this machine is, as its heartbeat last\nnamed it: a device the machine's owner linked, checked against the device\nregistry when it was first named. It is how a fleet view joins this row to\nthat record. Several rows may name one device (a renamed host registers a\nnew row); a view takes the newest by updatedAt. Absent when the machine\nnames none.",
+            "type": "string"
+          },
           "folders": {
             "description": "Folders are the folders on this machine the web may start runs in, as its\nowner granted them: a run may work in one or under one. A machine reads them\non every heartbeat and drops any folder that is no longer here.",
             "items": {
@@ -7661,6 +8010,10 @@
           },
           "id": {
             "description": "ID is the machine's handle, minted as \"tgt_\" + 32 hex characters. It is what a\nsession records to say it ran here, and what every later patch, claim or\ndelete addresses.",
+            "type": "string"
+          },
+          "instructionsHash": {
+            "description": "InstructionsHash is the optional digest of the machine's active local\ninstructions (such as AGENTS.md or CLAUDE.md), reported on register or\nheartbeat so the CLI and Console can verify instruction sync.",
             "type": "string"
           },
           "kind": {
@@ -7844,6 +8197,20 @@
           "ref": {
             "description": "Ref is the group's public grp_... id or org-unique name from the path.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "agent.waitSessionIn": {
+        "properties": {
+          "id": {
+            "description": "ID is the session to wait on, from the path (also accepts sessionId, session_id, or session in JSON).",
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "description": "TimeoutSeconds bounds how long to wait before returning the session's current\nstate. Defaults to 50 and is capped at 55 so each wait stays inside edge proxy\ntimeouts; call again when timedOut is true.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"

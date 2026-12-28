@@ -57,6 +57,17 @@ func init() {
 			"flowWorkflow.updated_at":  "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/events", zip.Doc{
+		Description: "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for durable flow and run events in the caller's validated org.\nFails closed with 403 when the caller lacks a validated org identity.",
+		Fields: map[string]string{
+			"Realtime.endpoint":        "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":        "Protocol is always \"zap\".",
+			"Realtime.subject":         "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":     "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"flowRealtimeOut.org":      "Org is the validated tenant organization.",
+			"flowRealtimeOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/runs", zip.Doc{
 		Description: "Lists recorded executions on /v1/flow/runs (and /v1/flows/runs):\n  - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.\n  - Omit `flow` to list all durable async runs in the caller's org (optionally narrowed\n    by closed `status`, `target` device id or `\"any\"`, `type`, and `limit`).",
 		Fields: map[string]string{
@@ -89,11 +100,27 @@ func init() {
 			"flowRunView.worker":        "Worker is the identity of the worker that claimed or executed the run, once claimed.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/runs/events", zip.Doc{
+		Description: "Returns the canonical ZAP realtime subscription descriptor for\ndurable flow run events (canonical alias of GET /v1/flows/events).",
+		Fields: map[string]string{
+			"Realtime.endpoint":        "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":        "Protocol is always \"zap\".",
+			"Realtime.subject":         "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":     "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"flowRealtimeOut.org":      "Org is the validated tenant organization.",
+			"flowRealtimeOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/status", zip.Doc{
 		Description: "Names the engine and reports whether the caller's org store and shared\ndurable scheduler are open. Durable is measured by opening the store, never assumed.",
 		Fields: map[string]string{
+			"Realtime.endpoint":    "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":    "Protocol is always \"zap\".",
+			"Realtime.subject":     "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
 			"flowStatus.durable":   "Durable is true when the org's flow and run store is open.",
 			"flowStatus.engine":    "Engine is the executor every run goes through.",
+			"flowStatus.realtime":  "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.",
 			"flowStatus.scheduler": "Scheduler is true when the shared embedded hanzoai/tasks scheduler is attached.",
 			"flowStatus.schema":    "Schema is the graph document the engine runs.",
 		},

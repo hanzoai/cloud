@@ -349,7 +349,7 @@ func (b *zapCoordBackend) Close() {
 func (b *zapCoordBackend) Exact() bool { return true }
 
 // ---------------------------------------------------------------------------
-// coord.Valued over Pure-PQ mTLS 1.3 ZAP (enables zapmux / shared KV values)
+// coord.Valued over Pure-PQ mTLS 1.3 ZAP (enables zap / shared KV values)
 // ---------------------------------------------------------------------------
 
 func (b *zapCoordBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {

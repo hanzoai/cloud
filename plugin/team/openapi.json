@@ -313,6 +313,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -1416,25 +1417,46 @@
     "/v1/team/events": {
       "get": {
         "operationId": "get_team_events",
-        "summary": "Stream live changes to what the caller may see, as Server-Sent Events",
-        "description": "Holds one text/event-stream open per caller and pushes each change as it is written — by the Team client, a typed op or an agent — filtered to the channels, documents and inbox the caller may see under the same rule the ops apply. Authenticate with `Authorization: Bearer` (a fetch-based SSE reader; a browser EventSource cannot set it). `?space=` narrows the stream to one space; without it the stream covers every space the caller is a member of at connect.\n\nEach frame is `event: \u003cname\u003e` and a JSON `data:` line carrying `space` and one of:\n- `message.created`, `message.updated` — `message`, the message as the message ops answer it (a channel message, a thread reply or a document comment; a count or reaction change is an update);\n- `message.deleted` — `id`, and `channel`/`doc`/`thread` where known;\n- `reaction.changed` — `message`, with its reactions as they now stand;\n- `channel.changed` — `channel`, as the channel listing answers it, sent to those who can see it after the change (somebody removed from a private channel is not told; the channel list is the truth);\n- `doc.changed` — `doc`, as the document ops answer it (`removed: true` and `id` when deleted); body edits happen on the collaborator socket and are not streamed here;\n- `inbox.created`, `inbox.updated` — `item`, one of the caller's own notifications.\n\nA `: ping` comment is written every 25 seconds. There is no resume: the server keeps no event sequence, so frames carry no `id` and Last-Event-ID is ignored; on reconnect, re-read the ops. A stream that falls too far behind is closed rather than allowed to slow a writer, and so is one whose caller is no longer a member of the space an event is in. 401 without a verified team credential; 404 for a named space the caller is not in.",
+        "summary": "Authorizes the signed-in team member for their spaces (or the optional named ?space=) and returns the canonical binary ZAP realtime subscription metadata (/v1/zap + /v1/ws) for live team updates.",
+        "description": "Authorizes the signed-in team member for their spaces (or the\noptional named ?space=) and returns the canonical binary ZAP realtime\nsubscription metadata (/v1/zap + /v1/ws) for live team updates. Fail-closed:\n401 without a verified team credential, 404 for a named space the caller is\nnot a member of, 503 when degraded.",
         "tags": [
           "team"
         ],
-        "responses": {
-          "2XX": {
-            "description": "Success",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "description": "Space optionally narrows the subscription descriptor to one space uuid the\ncaller belongs to. Omit to cover every space the caller is a member of.",
+            "schema": {
+              "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/team.teamEventsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
         },
-        "x-public": true
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/team/files/{space}": {
@@ -2373,6 +2395,27 @@
         },
         "type": "object"
       },
+      "team.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "team.collabPayload": {
         "properties": {
           "content": {
@@ -2934,6 +2977,26 @@
             "description": "Teamspaces are the teamspaces the caller may see, by name — the groups a\nclient draws the tree under.",
             "items": {
               "$ref": "#/components/schemas/team.teamTeamspace"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "team.teamEventsOut": {
+        "properties": {
+          "org": {
+            "description": "Org is the verified tenant organization of the signed-in team member.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/team.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
+          },
+          "spaces": {
+            "description": "Spaces lists the space uuids the caller is authorized to watch.",
+            "items": {
+              "type": "string"
             },
             "type": "array"
           }

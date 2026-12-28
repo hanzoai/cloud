@@ -20,7 +20,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/spec"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	module "hanzo.ai/o11y"
 	"zap-proto.io/zip"
 )
@@ -365,7 +365,7 @@ func orgOf(r *http.Request) string { return strings.TrimSpace(r.Header.Get("X-Or
 // the module now: module.Anonymous covers every family that serves a caller with
 // no principal. Nothing here takes data in — /v1/event is the one ingest.
 
-// DirectOpO11yRuntime is the zapmux DirectHandler operation name exposing the
+// DirectOpO11yRuntime is the zap DirectHandler operation name exposing the
 // in-process o11y runtime handler directly to co-resident Cloud callers without
 // loopback HTTP hops.
 const DirectOpO11yRuntime = "o11y.runtime"
@@ -382,10 +382,10 @@ func (w *directHTTPWriter) Write(p []byte) (int, error) { return w.buf.Write(p) 
 
 func registerRuntimeDirect(h http.Handler) {
 	if h == nil {
-		zapmux.Default().HandleDirect(DirectOpO11yRuntime, nil)
+		zap.Default().HandleDirect(DirectOpO11yRuntime, nil)
 		return
 	}
-	zapmux.Default().HandleDirect(DirectOpO11yRuntime, func(ctx context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
+	zap.Default().HandleDirect(DirectOpO11yRuntime, func(ctx context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
 		method, _ := args["method"].(string)
 		if method == "" {
 			method = http.MethodGet

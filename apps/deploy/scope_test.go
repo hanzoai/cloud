@@ -1,9 +1,6 @@
 package deploy
 
 import (
-	"bufio"
-	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -397,25 +394,13 @@ func TestEnsureDefault(t *testing.T) {
 
 // ── stream: org scoping ──────────────────────────────────────────────────────
 
-// TestStreamBurst_OrgScoped: a tenant's initial burst emits ONLY its own apps.
+// TestStreamBurst_OrgScoped: a tenant's stream snapshot emits ONLY its own apps.
 func TestStreamBurst_OrgScoped(t *testing.T) {
 	s := twoTenantFleet()
-	var buf bytes.Buffer
-	w := bufio.NewWriter(&buf)
-	if ok := streamAppBurst(s, scope{org: "acme"}, context.Background(), w); !ok {
-		t.Fatal("streamAppBurst(acme) returned false")
-	}
-	_ = w.Flush()
-	frames := parseSSE(buf.String())
+	apps := collectScopedApps(s, scope{org: "acme"}, t.Context())
 	names := map[string]bool{}
-	for _, f := range frames {
-		var env struct {
-			Result applicationWatchEvent `json:"result"`
-		}
-		if err := json.Unmarshal([]byte(f), &env); err != nil {
-			t.Fatalf("bad frame %q: %v", f, err)
-		}
-		names[env.Result.Application.Metadata.Name] = true
+	for _, app := range apps {
+		names[app.Metadata.Name] = true
 	}
 	if !names["acme-web"] || !names["acme-api"] {
 		t.Fatalf("acme burst missing its apps: %v", names)

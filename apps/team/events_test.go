@@ -1,54 +1,24 @@
 package team
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"zap-proto.io/zip"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
-// frameSeen is one decoded event frame.
+// frameSeen is one projected event.
 type frameSeen struct {
 	name string
 	data map[string]any
 }
 
-// readFrames decodes an SSE byte stream into frames until it ends.
-func readFrames(r io.Reader, out chan<- frameSeen) {
-	defer close(out)
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 1<<20), 1<<20)
-	var name string
-	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case strings.HasPrefix(line, "event: "):
-			name = strings.TrimPrefix(line, "event: ")
-		case strings.HasPrefix(line, "data: "):
-			var d map[string]any
-			_ = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &d)
-			out <- frameSeen{name: name, data: d}
-		}
-	}
-}
-
-// streamFor runs the stream core for one member of the cast's space and
-// answers its frames, and a stop.
-func streamFor(t *testing.T, c *cast, account, role string) (<-chan frameSeen, func()) {
-	t.Helper()
-	return streamWith(t, c, account, role, streamAuth{}, pace{beat: time.Hour, readmit: time.Hour})
-}
-
-// streamWith is streamFor with the credential and pacing stated, for the tests
-// about expiry, re-checks and admission.
-func streamWith(t *testing.T, c *cast, account, role string, auth streamAuth, p pace) (<-chan frameSeen, func()) {
+// projectFor projects hub broadcasts for one member of the cast's space.
+func projectFor(t *testing.T, c *cast, account, role string) (<-chan frameSeen, func()) {
 	t.Helper()
 	b := &channelBridge{trans: mounted.State.trans, accounts: mounted.State.accounts, ident: mounted.State.trans.ident}
 	s := seat{caller: caller{account: account, org: c.org}, ws: c.ws, role: role}
@@ -56,83 +26,23 @@ func streamWith(t *testing.T, c *cast, account, role string, auth streamAuth, p 
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, pw := io.Pipe()
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		defer func() { _ = pw.Close() }()
-		b.pump(ctx, bufio.NewWriter(pw), []seat{s}, tp, auth, p)
-	}()
 	frames := make(chan frameSeen, 256)
-	go readFrames(pr, frames)
-	return frames, func() { cancel(); stop() }
-}
-
-// ended reports whether a stream's frames channel closed within a deadline.
-func ended(frames <-chan frameSeen, within time.Duration) bool {
-	deadline := time.After(within)
-	for {
-		select {
-		case _, ok := <-frames:
-			if !ok {
-				return true
+	go func() {
+		defer close(frames)
+		for bt := range tp.ch {
+			for _, ev := range b.project(s, bt) {
+				raw, _ := json.Marshal(ev.data)
+				var decoded map[string]any
+				_ = json.Unmarshal(raw, &decoded)
+				frames <- frameSeen{name: ev.name, data: decoded}
 			}
-		case <-deadline:
-			return false
 		}
-	}
-}
-
-// TestStreamEndsWithItsCredential: a stream stops at its credential's expiry,
-// and at the first event after the credential stops verifying.
-func TestStreamEndsWithItsCredential(t *testing.T) {
-	c := newCast(t)
-	general := c.channel(t, "general", false, c.bobID)
-	frames, stop := streamWith(t, c, c.bobID, roleMember,
-		streamAuth{exp: time.Now().Add(200 * time.Millisecond)}, pace{beat: time.Hour, readmit: time.Hour})
-	defer stop()
-	if !ended(frames, 2*time.Second) {
-		t.Fatal("the stream outlived its credential's expiry")
-	}
-
-	revoked := func(context.Context) error { return errNoSpace }
-	frames2, stop2 := streamWith(t, c, c.bobID, roleMember, streamAuth{recheck: revoked}, pace{beat: time.Hour, readmit: 0})
-	defer stop2()
-	c.say(t, c.ada, general.ID, "anyone?")
-	if !ended(frames2, 2*time.Second) {
-		t.Fatal("the stream kept going after its credential stopped verifying")
-	}
-}
-
-// TestStreamRefreshesTheRoleItFiltersBy: a stream opened with a stale role
-// (member) for somebody IAM holds as a GUEST re-reads the role on touch, and
-// from then on filters by it — a guest does not receive a public channel.
-func TestStreamRefreshesTheRoleItFiltersBy(t *testing.T) {
-	c := newCast(t)
-	general := c.channel(t, "general", false)
-	frames, stop := streamWith(t, c, c.gusID, roleMember, streamAuth{}, pace{beat: time.Hour, readmit: 0})
-	defer stop()
-	c.say(t, c.ada, general.ID, "public news")
-	d := c.doc(t, c.ada, map[string]any{"title": "Marker"})
-	_ = d
-	deadline := time.After(time.Second)
-	for {
-		select {
-		case f, ok := <-frames:
-			if !ok {
-				return
-			}
-			if f.name == evMessageCreated {
-				t.Fatalf("a guest's stream carried a public channel message: %v", f.data)
-			}
-		case <-deadline:
-			return
-		}
-	}
+	}()
+	return frames, stop
 }
 
 // TestStreamsPerAccountAreCapped: an account holds at most streamsMax open
-// streams; the next is refused (429 on the route), and a closed one frees a
-// slot.
+// taps; the next is refused, and a closed one frees a slot.
 func TestStreamsPerAccountAreCapped(t *testing.T) {
 	c := newCast(t)
 	hub := mounted.State.trans.hub
@@ -146,9 +56,6 @@ func TestStreamsPerAccountAreCapped(t *testing.T) {
 	}
 	if _, _, err := hub.listen(c.bobID, []string{c.ws}); err == nil {
 		t.Fatal("a stream past the cap was opened")
-	}
-	if code, _ := call(t, c.app, http.MethodGet, c.q("/v1/team/events"), c.bob, nil); code != http.StatusTooManyRequests {
-		t.Fatalf("the route past the cap = %d, want 429", code)
 	}
 	stops[0]()
 	stops[0]() // idempotent: a second stop frees nothing twice
@@ -195,19 +102,15 @@ func frameNames(fs []frameSeen) []string {
 }
 
 // TestEventStreamCarriesWhatTheCallerMaySee drives every event kind through
-// Bob's stream and checks what he must NOT receive: a message in a private channel
-// he is not in, and anybody else's inbox.
+// Bob's projection and checks what he must NOT receive: a message in a private
+// channel he is not in, and anybody else's inbox.
 func TestEventStreamCarriesWhatTheCallerMaySee(t *testing.T) {
 	c := newCast(t)
 	general := c.channel(t, "general", false, c.bobID)
 	secret := c.channel(t, "secret", true)
-	frames, stop := streamFor(t, c, c.bobID, roleMember)
+	frames, stop := projectFor(t, c, c.bobID, roleMember)
 	defer stop()
 
-	// Each step waits for its event before the next write: the stream re-reads
-	// the store when it projects, so a message created and deleted before the
-	// stream got to it arrives as its deletion alone — the state, not the
-	// history. Pacing the writes is what lets every kind be observed.
 	var got []frameSeen
 	step := func(want string, write func()) {
 		t.Helper()
@@ -267,8 +170,8 @@ func TestEventStreamCarriesWhatTheCallerMaySee(t *testing.T) {
 		t.Errorf("never saw %s; saw %v", evInboxCreated, frameNames(got))
 	}
 
-	// Ada's stream never carries Bob's inbox.
-	adaFrames, stopAda := streamFor(t, c, c.adaID, roleOwner)
+	// Ada's projection never carries Bob's inbox.
+	adaFrames, stopAda := projectFor(t, c, c.adaID, roleOwner)
 	defer stopAda()
 	c.say(t, c.ada, general.ID, "<@"+c.bobID+"> once more")
 	for _, f := range until(t, adaFrames, func(f frameSeen) bool { return f.name == evMessageCreated }) {
@@ -311,60 +214,30 @@ func TestASlowStreamIsCutNotWaitedOn(t *testing.T) {
 	}
 }
 
-// TestEventStreamOverHTTP is the route itself: no credential is 401, a space
-// the caller is not in is 404, and a member gets text/event-stream opening with
-// a comment and carrying the event pushed while it is open.
+// TestEventStreamOverHTTP verifies GET /v1/team/events: no credential is 401,
+// a space the caller is not in is 404, and an authorized member receives the
+// canonical binary ZAP realtime descriptor (/v1/zap + /v1/ws).
 func TestEventStreamOverHTTP(t *testing.T) {
 	c := newCast(t)
-	general := c.channel(t, "general", false, c.bobID)
 	if code, _ := call(t, c.app, http.MethodGet, "/v1/team/events", nil, nil); code != http.StatusUnauthorized {
 		t.Fatalf("no credential = %d, want 401", code)
 	}
 	for _, s := range strangers {
 		if code, _ := call(t, c.app, http.MethodGet, c.q("/v1/team/events"), s.who(c), nil); code != s.want {
-			t.Errorf("%s streaming the space = %d, want %d", s.name, code, s.want)
+			t.Errorf("%s requesting team events = %d, want %d", s.name, code, s.want)
 		}
 	}
-	body := streamOnce(t, c, c.bob, c.bobID, func() { c.say(t, c.ada, general.ID, "live") })
-	if !strings.HasPrefix(body, ": open\n\n") || !strings.Contains(body, "event: message.created\n") ||
-		!strings.Contains(body, `"text":"live"`) {
-		t.Fatalf("stream body = %q", body)
+	code, raw := call(t, c.app, http.MethodGet, c.q("/v1/team/events"), c.bob, nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/team/events = %d (%s), want 200", code, raw)
 	}
-}
-
-// streamOnce opens GET /events as `who`, runs push while it is open, then cuts
-// the account's taps so the stream ends and the whole body can be read. It
-// checks the stream's media type on the way.
-func streamOnce(t *testing.T, c *cast, who map[string]string, account string, push func()) string {
-	t.Helper()
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		push()
-		time.Sleep(200 * time.Millisecond)
-		hub := mounted.State.trans.hub
-		hub.mu.Lock()
-		for tp := range hub.taps[c.ws] {
-			if tp.account == account {
-				hub.cut(tp)
-			}
-		}
-		hub.mu.Unlock()
-	}()
-	req := httptest.NewRequest(http.MethodGet, c.q("/v1/team/events"), nil)
-	for k, v := range who {
-		req.Header.Set(k, v)
+	var out teamEventsOut
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode teamEventsOut: %v (%s)", err, raw)
 	}
-	resp, err := c.app.Test(req, zip.TestConfig{Timeout: 5 * time.Second, FailOnTimeout: true})
-	if err != nil {
-		t.Fatalf("stream: %v", err)
+	if out.Org != c.org || len(out.Spaces) != 1 || out.Spaces[0] != c.ws ||
+		out.Realtime.Protocol != "zap" || out.Realtime.Endpoint != zap.Path ||
+		out.Realtime.WSEndpoint != zap.WSPath || out.Realtime.Subject != "t-"+c.org+"-team.events" {
+		t.Fatalf("unexpected teamEventsOut: %+v", out)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("stream status = %d", resp.StatusCode)
-	}
-	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
-		t.Fatalf("Content-Type = %q, want text/event-stream", ct)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	return string(body)
 }

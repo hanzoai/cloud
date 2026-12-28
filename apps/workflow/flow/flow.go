@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -87,11 +88,12 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// it parks on the context.
 
 	g := app.Group("/v1/flows")
-	ev := flowEventsHandler()
 	ns := flowNamespacesHandler()
 	g.Get("/status", o.status)
-	g.Raw(http.MethodGet, "/events", ev)
-	g.Raw(http.MethodGet, "/runs/events", ev)
+	g.Get("/events", o.events,
+		zip.WithOperationID("getFlowEvents"), zip.WithTags("flow"))
+	g.Get("/runs/events", o.runEvents,
+		zip.WithOperationID("getFlowRunEvents"), zip.WithTags("flow"))
 	g.Raw(http.MethodGet, "/namespaces/*", ns)
 	g.Raw(http.MethodPost, "/namespaces/*", ns)
 	g.Raw(http.MethodDelete, "/namespaces/*", ns)
@@ -135,6 +137,9 @@ type flowStatus struct {
 	Durable bool `json:"durable"`
 	// Scheduler is true when the shared embedded hanzoai/tasks scheduler is attached.
 	Scheduler bool `json:"scheduler"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
+	Realtime zap.Realtime `json:"realtime"`
 }
 
 // flowResult is an opaque JSON document — a run's trace or a run history page —
@@ -399,6 +404,7 @@ func (o ops) status(ctx context.Context, _ *flowNoInput) (*flowStatus, error) {
 		Engine:    nativeEngineName,
 		Schema:    unifiedSchema,
 		Scheduler: flowTasksEngine() != nil,
+		Realtime:  zap.Descriptor(org, zap.TopicWorkflowEvents),
 	}
 	if st, err := o.storeForOrg(org); err == nil && st != nil {
 		out.Durable = true

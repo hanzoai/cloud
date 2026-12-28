@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/cloud/apps/workflow/flow"
 	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	tasksauth "hanzo.ai/tasks/pkg/auth"
@@ -191,7 +191,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g := app.Group("/v1/workflow")
 	// Register workflow ZAP method range (0x0300..0x0302) strictly on the
 	// singular `/v1/zap` + `/v1/ws` multiplexed engine (zero per-service WS routes).
-	registerWorkflowOnZapMux(zapmux.Default())
+	registerWorkflowOnZapMux(zap.Default())
 	g.Raw(zip.MethodAll, "", h)
 	g.Raw(zip.MethodAll, "/*", h)
 

@@ -736,6 +736,7 @@ func apply(sess *session, srv *transServer, ws string, txes ...map[string]any) (
 	}
 	if len(applied) > 0 {
 		srv.hub.broadcast(ws, applied)
+		publishTeamZap(sess.org, ws, applied)
 	}
 	return applied, refused
 }

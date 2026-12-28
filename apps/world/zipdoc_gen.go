@@ -36,14 +36,19 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/world GET /v1/world/news", zip.Doc{
 		Description: "Returns the caller's merged world-news feed: every source their project's\npipeline names — GDELT once per keyword, plus each allowlisted RSS or Atom feed —\nfetched concurrently, narrowed by the pipeline's keyword/region/source filters,\ndeduplicated by link and sorted freshest first, capped at 50 items.\n\nA project with no stored pipeline gets a sensible default set of world feeds\nrather than an empty answer. A source that fails or times out is SKIPPED: the feed\ndegrades to honest partial results and never 5xxs because one outlet was down.\nReading also publishes the result to the /v1/world/stream subscribers of the same\n(org, project), so a dashboard's own refresh updates every open tab.",
 		Fields: map[string]string{
-			"NewsItem.image":     "Image is a lead-image URL when the upstream carried one.",
-			"NewsItem.lang":      "Lang is the article's language code when the upstream reported one.",
-			"NewsItem.link":      "Link is the article's URL at the outlet.",
-			"NewsItem.pubDate":   "PubDate is when the outlet published it, RFC3339 UTC. Empty when the\nupstream gave no date this could parse — items with no date sort last.",
-			"NewsItem.source":    "Source is the outlet the item came from, as the upstream named it.",
-			"NewsItem.title":     "Title is the headline.",
-			"NewsItem.tone":      "Tone is GDELT's own sentiment score for the article, as text. Only GDELT\nitems carry it.",
-			"newsResponse.items": "Items is the merged, filtered, deduped feed, freshest first and capped at\n50. A source that failed is skipped rather than failing the read, so this\ncan be shorter than the pipeline's reach — it is never an error.",
+			"NewsItem.image":        "Image is a lead-image URL when the upstream carried one.",
+			"NewsItem.lang":         "Lang is the article's language code when the upstream reported one.",
+			"NewsItem.link":         "Link is the article's URL at the outlet.",
+			"NewsItem.pubDate":      "PubDate is when the outlet published it, RFC3339 UTC. Empty when the\nupstream gave no date this could parse — items with no date sort last.",
+			"NewsItem.source":       "Source is the outlet the item came from, as the upstream named it.",
+			"NewsItem.title":        "Title is the headline.",
+			"NewsItem.tone":         "Tone is GDELT's own sentiment score for the article, as text. Only GDELT\nitems carry it.",
+			"Realtime.endpoint":     "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":     "Protocol is always \"zap\".",
+			"Realtime.subject":      "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":  "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"newsResponse.items":    "Items is the merged, filtered, deduped feed, freshest first and capped at\n50. A source that failed is skipped rather than failing the read, so this\ncan be shorter than the pipeline's reach — it is never an error.",
+			"newsResponse.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/world GET /v1/world/pipeline", zip.Doc{
@@ -62,7 +67,16 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/world GET /v1/world/stream", zip.Doc{
-		Description: "Is GET /v1/world/stream — a Server-Sent Events feed of live news\nrefreshes for the caller's (org, project). Org-scoped (fail-closed): the bus\nfilters on org and the loop drops any update whose Project differs, so a\nsubscriber only ever receives its own tenant+project. It streams over both the\nplain HTTP listener and the ZAP machine transport with no transport-specific\ncode (zip SendStreamWriter is transport-agnostic). org/project are captured\n(both cloned by scope) BEFORE SendStreamWriter so the loop never touches the\nrequest Ctx after the handler returns — client-gone is a flush error, bounded\nby a 25s heartbeat.",
+		Description: "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for live news refreshes scoped to the caller's validated (org, project).\nRequires a validated principal; 401 without one, 400 on mismatched ?project.",
+		Fields: map[string]string{
+			"Realtime.endpoint":       "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":       "Protocol is always \"zap\".",
+			"Realtime.subject":        "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":    "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"worldStreamOut.org":      "Org is the validated tenant organization.",
+			"worldStreamOut.project":  "Project is the validated project sub-scope.",
+			"worldStreamOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/world PUT /v1/world/pipeline", zip.Doc{
 		Description: "Replaces the caller project's news pipeline and returns what was\nstored. It is a WHOLE replacement, not a patch: a field the request leaves out is\nstored empty, so sending only feeds clears the filters.\n\nEvery feed URL is validated HERE, at the write boundary — http(s) only, and the\nhost must be on the server's allowlist — so a stored pipeline can never name a\nhost the fetcher would later refuse, and the allowlist is one decision in one\nplace rather than a check at each fetch.",

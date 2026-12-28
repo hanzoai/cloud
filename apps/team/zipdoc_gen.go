@@ -305,7 +305,17 @@ func init() {
 		Example: json.RawMessage(`{"messages":[{"id":"c01","channel":"","doc":"d41c","author":"9f2…","text":"step 3 is out of date","mentions":[],"createdOn":1756598400000,"replies":0,"reactions":[],"files":[]}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/events", zip.Doc{
-		Description: "Authorizes the caller, taps the hub on their spaces, and streams.",
+		Description: "Authorizes the signed-in team member for their spaces (or the\noptional named ?space=) and returns the canonical binary ZAP realtime\nsubscription metadata (/v1/zap + /v1/ws) for live team updates. Fail-closed:\n401 without a verified team credential, 404 for a named space the caller is\nnot a member of, 503 when degraded.",
+		Fields: map[string]string{
+			"Realtime.endpoint":      "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+			"Realtime.protocol":      "Protocol is always \"zap\".",
+			"Realtime.subject":       "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-<org>-<topic>\").",
+			"Realtime.ws_endpoint":   "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+			"teamEventsIn.space":     "Space optionally narrows the subscription descriptor to one space uuid the\ncaller belongs to. Omit to cover every space the caller is a member of.",
+			"teamEventsOut.org":      "Org is the verified tenant organization of the signed-in team member.",
+			"teamEventsOut.realtime": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.",
+			"teamEventsOut.spaces":   "Spaces lists the space uuids the caller is authorized to watch.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/files/:space/:filename", zip.Doc{
 		Description: "Streams a blob by its client id (?file=). The served Content-Type is\nderived from the STORED BYTES via a strict image allow-list — NEVER from the\nclient :filename (Red F-B: a crafted .svg name would otherwise force\nimage/svg+xml → active XSS). Anything not a recognized raster image is served\ninert: application/octet-stream + attachment + nosniff.",

@@ -143,69 +143,28 @@ func TestStreamIsStillReachable(t *testing.T) {
 // remembering to name it, a reason naming a route this package no longer serves goes
 // red too, and the two ledgers must sum to what the live router actually serves.
 
-// untypedByDesign is the CLOSED list of operations here that are NOT typed ops, each
-// with the wire fact that keeps it out. A typed op is a route PLUS a registry entry —
-// the one value the OpenAPI operation, the MCP tool, the CLI command and the generated
-// SDK method all come from — so an operation missing from that registry is invisible to
-// all four. Addresses are written the way the DOCUMENT writes them.
-var untypedByDesign = map[string]string{
-	"GET /v1/world/stream": "Server-Sent Events. zip's REST arm ends in c.JSON(out) (zip v1.31.0 " +
-		"typed.go:567): a typed op returns ONE value, which zip marshals and writes as the whole " +
-		"response. This route instead holds the connection open writing frame after frame through " +
-		"c.SendStreamWriter (stream.go:151), which lives on *zip.Ctx (zip ctx.go:178) — the one thing " +
-		"a typed op never receives. There is no Out that can express a stream. " +
-		"RE-READ at v1.31.0 rather than inherited: that release gained multi-status WithStatus, " +
-		"StatusCoder, WithResponseHeader and HeaderCoder, so an answer can now choose its status and " +
-		"its headers — but every one of them still decorates a single marshalled value, and none of " +
-		"them is a second write.",
-}
+// untypedByDesign is the CLOSED list of operations here that are NOT typed ops.
+// All world routes (including /v1/world/stream ZAP realtime descriptor) are
+// fully typed ops.
+var untypedByDesign = map[string]string{}
 
-// TestTheStreamDeclaresNoResponse pins a SILENCE, which is the only way a silence
-// survives a helpful reader.
-//
-// stream's prose says its `news` frames carry "the same {items:[…]} body GET
-// /v1/world/news answers", and that sentence is an invitation to declare
-// newsResponse as this operation's 200. It would be false: the response is
-// text/event-stream — a sequence of frames with a heartbeat between them — not one
-// JSON object, so a generated SDK would offer a call that decodes the first frame
-// and hangs on the rest. Publishing nothing is the honest answer, exactly as
-// apps/ask publishes no response for the branch it cannot name, and this is what
-// stops someone "fixing" it.
-func TestTheStreamDeclaresNoResponse(t *testing.T) {
+// TestStreamAdvertisesZAPRealtime proves GET /v1/world/stream is a typed op
+// returning the canonical binary ZAP realtime descriptor (/v1/zap + /v1/ws).
+func TestStreamAdvertisesZAPRealtime(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountWorldOnly(t)
-		doc, err := spec.Of(app, spec.Info{Title: "world", Version: "v1"})
-		if err != nil {
-			t.Fatalf("spec: %v", err)
+		app, _ := mountWorld(t)
+		code, raw := do(t, app, http.MethodGet, "/v1/world/stream", "acme", "u1", "mine", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET /v1/world/stream = %d (%s), want 200", code, raw)
 		}
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			t.Fatalf("marshal doc: %v", err)
+		var out worldStreamOut
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("decode stream out: %v (%s)", err, raw)
 		}
-		var published struct {
-			Paths map[string]map[string]struct {
-				Responses   map[string]any `json:"responses"`
-				RequestBody any            `json:"requestBody"`
-				Summary     string         `json:"summary"`
-			} `json:"paths"`
-		}
-		if err := json.Unmarshal(raw, &published); err != nil {
-			t.Fatalf("unmarshal doc: %v", err)
-		}
-		op, ok := published.Paths["/v1/world/stream"]["get"]
-		if !ok {
-			t.Fatal("the stream is not in the document at all")
-		}
-		if strings.TrimSpace(op.Summary) == "" {
-			t.Error("the stream owes the document its prose — see openapi.Describe in stream.go")
-		}
-		if len(op.Responses) > 0 {
-			t.Errorf("the stream publishes a response (%v). Its wire is a frame sequence, not a value: "+
-				"naming one shape would tell every generated SDK to decode the first frame and stop. "+
-				"The silence is the honest declaration.", op.Responses)
-		}
-		if op.RequestBody != nil {
-			t.Error("the stream publishes a request body; it reads none")
+		if out.Org != "acme" || out.Project != "mine" ||
+			out.Realtime.Protocol != "zap" || out.Realtime.Endpoint != "/v1/zap" ||
+			out.Realtime.WSEndpoint != "/v1/ws" || out.Realtime.Subject != "t-acme-world.events" {
+			t.Fatalf("unexpected stream out: %+v", out)
 		}
 	})
 }

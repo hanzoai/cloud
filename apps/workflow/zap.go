@@ -4,7 +4,7 @@ package workflow
 
 // zap.go — ZERO-JSON pure binary bidirectional ZAP push handlers for Science
 // & fleet GPU workers, mounted strictly on the singular Cloud ZAP engine
-// (`sdk/zapmux`: `/v1/zap` + `/v1/ws`).
+// (`sdk/zap`: `/v1/zap` + `/v1/ws`).
 //
 // ZERO encoding/json on the wire, ZERO per-service WebSocket routes: every
 // attach, ready state update, and instant wake push uses compact little-endian
@@ -28,7 +28,7 @@ import (
 
 	"zap-proto.io/go/rpc"
 
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 const (
@@ -338,19 +338,19 @@ func (h *workflowZapHub) Notify(org, ns, queue, wfID string) int {
 			sent++
 		}
 	}
-	// Publish on the shared durable /v1/zap event bus so any subscribed client
-	// (hanzod, desktop, CLI, web) receives cursor-replayed binary wakes.
-	zapmux.Default().Publish(org, "workflow.gpu", EncodeWfWakePushBin(wfReasonScheduled, ns, queue, wfID)[4:])
+	// Publish on the shared durable sdk/bus + /v1/zap event bus so any subscribed
+	// client (hanzod, desktop, CLI, web) receives cursor-replayed binary wakes.
+	zap.Default().PublishEvent(org, zap.TopicWorkflowGPU, EncodeWfWakePushBin(wfReasonScheduled, ns, queue, wfID)[4:])
 	return sent
 }
 
 // registerWorkflowOnZapMux mounts the workflow GPU worker method range
 // (0x0300..0x0302) on the singular `/v1/zap` + `/v1/ws` multiplexed engine.
-func registerWorkflowOnZapMux(m *zapmux.Mux) {
+func registerWorkflowOnZapMux(m *zap.Mux) {
 	if m == nil {
 		return
 	}
-	m.HandleRange(MethodWfAttach, MethodWfWakePush, func(_ context.Context, sess *zapmux.Session, call rpc.Call) ([]byte, uint32, error) {
+	m.HandleRange(MethodWfAttach, MethodWfWakePush, func(_ context.Context, sess *zap.Session, call rpc.Call) ([]byte, uint32, error) {
 		var peer *wfZapPeer
 		if v, ok := sess.Get("workflow.peer"); ok {
 			peer, _ = v.(*wfZapPeer)

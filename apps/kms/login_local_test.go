@@ -8,18 +8,18 @@ import (
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/iam"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
 // TestLoginBrokerUsesInProcessZapMuxWhenIAMCoResident proves /v1/kms/auth/login
 // exchanges credentials directly against the co-resident IAM handler via
-// zapmux.Default().DispatchDirect instead of making a loopback HTTP request to
+// zap.Default().DispatchDirect instead of making a loopback HTTP request to
 // http://cloud.zt:8000.
 func TestLoginBrokerUsesInProcessZapMuxWhenIAMCoResident(t *testing.T) {
 	t.Cleanup(func() {
-		zapmux.Default().HandleDirect(zapmux.DirectOpLocalHTTP, nil)
+		zap.Default().HandleDirect(zap.DirectOpLocalHTTP, nil)
 		iam.RegisterLocalDispatcher(nil)
 	})
 
@@ -33,7 +33,7 @@ func TestLoginBrokerUsesInProcessZapMuxWhenIAMCoResident(t *testing.T) {
 			"token_type":   "Bearer",
 		})
 	})
-	zapmux.Default().BindHostAdapters(hostApp)
+	zap.Default().BindHostAdapters(hostApp)
 
 	t.Setenv("IAM_URL", "http://cloud.zt:8000")
 

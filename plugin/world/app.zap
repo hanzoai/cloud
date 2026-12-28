@@ -15,7 +15,8 @@ struct limitsView {
 }
 
 struct newsResponse {
-    Items list<bytes> @0
+    Items    list<bytes> @0
+    Realtime bytes       @8
 }
 
 struct pipelineReq {
@@ -37,6 +38,12 @@ struct worldIndex {
     Product text        @0
     Summary text        @8
     Wires   list<bytes> @16
+}
+
+struct worldStreamOut {
+    Org      text  @0
+    Project  text  @8
+    Realtime bytes @16
 }
 
 interface world {
@@ -76,6 +83,10 @@ interface world {
     # with the built-in world feeds and `default: true`, so a fresh project sees the
     # same feed /v1/world/news would actually serve rather than an empty configuration.
     get_world_pipeline() returns (rep: pipelineView)
+    # Returns the canonical ZAP realtime subscription descriptor (/v1/zap +
+    # /v1/ws) for live news refreshes scoped to the caller's validated (org, project).
+    # Requires a validated principal; 401 without one, 400 on mismatched ?project.
+    get_world_stream() returns (rep: worldStreamOut)
     # Replaces the caller project's news pipeline and returns what was
     # stored. It is a WHOLE replacement, not a patch: a field the request leaves out is
     # stored empty, so sending only feeds clears the filters.
@@ -87,11 +98,13 @@ interface world {
 }
 
 # ---------------------------------------------------------------------
-# 5 op(s) here. What follows is what this schema does not carry.
+# 6 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (5) — crosses, arrives without its name:
+# opaque (7) — crosses, arrives without its name:
 #   limitsView.Limits  world.limitsBlock
 #   newsResponse.Items  world.NewsItem (list element)
+#   newsResponse.Realtime  zap.Realtime
 #   pipelineReq.Filters  world.Filters
 #   pipelineView.Filters  world.Filters
 #   worldIndex.Wires  world.worldWire (list element)
+#   worldStreamOut.Realtime  zap.Realtime

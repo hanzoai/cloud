@@ -402,26 +402,65 @@
     },
     "/v1/analytics/stream": {
       "get": {
-        "operationId": "get_analytics_stream",
-        "summary": "Stream coalesced real-time analytics updates as Server-Sent Events",
-        "description": "Holds one text/event-stream open per viewer while coalescing all viewers on the same authorized scope (`global` for SuperAdmin, `org:\u003cslug\u003e` for tenant callers) onto ONE shared backend refresh loop. Publishes monotonic `version` integers: `event: snapshot` on connect, `event: delta` when the version advances, and `: ping` every 25s. Pass `?since_version=\u003cn\u003e` on reconnect to receive `: up-to-date` instead of resending an unchanged snapshot.",
+        "operationId": "analyticsStream",
+        "summary": "Returns the current analytics KPI snapshot and canonical ZAP realtime subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.",
+        "description": "Returns the current analytics KPI snapshot and canonical ZAP realtime\nsubscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.\nLive updates are delivered over the unified ZAP event bus rather than a\nper-service SSE hub.",
         "tags": [
           "analytics"
         ],
-        "responses": {
-          "2XX": {
-            "description": "Success",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Scope optionally requests \"global\" (SuperAdmin only) or \"org\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally targets one organization slug (SuperAdmin or caller's own org).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since_version",
+            "in": "query",
+            "required": false,
+            "description": "SinceVersion optionally names the caller's last-seen revision to check whether it is up to date.",
+            "schema": {
+              "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/analytics.StreamOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
         },
-        "x-public": true
+        "x-public": true,
+        "x-tool": true
       }
     }
   },
@@ -440,6 +479,10 @@
           "org": {
             "description": "Org is the target organization slug when org-scoped, empty when global.",
             "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/analytics.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
           },
           "scope": {
             "description": "Scope is the enforced tenant scope (\"global\" or \"org:\u003cslug\u003e\").",
@@ -539,6 +582,10 @@
               "$ref": "#/components/schemas/analytics.PipelineWatermark"
             },
             "type": "array"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/analytics.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
           },
           "stalePipelines": {
             "description": "StalePipelines counts pipelines whose status is \"lagging\" or \"stalled\".",
@@ -978,6 +1025,27 @@
         },
         "type": "object"
       },
+      "analytics.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "analytics.SemaphoreStatus": {
         "properties": {
           "capacity": {
@@ -1003,15 +1071,62 @@
         },
         "type": "object"
       },
+      "analytics.StreamDescriptor": {
+        "properties": {
+          "overview": {
+            "$ref": "#/components/schemas/analytics.AnalyticsOverviewData",
+            "description": "Overview holds the latest KPI snapshot (omitted when UpToDate is true)."
+          },
+          "publishedAt": {
+            "description": "PublishedAt is the RFC3339 UTC timestamp of this revision.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/analytics.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap), binary\nWebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
+          },
+          "scope": {
+            "description": "Scope is the canonical authorized scope (\"global\" or \"org:\u003cslug\u003e\").",
+            "type": "string"
+          },
+          "upToDate": {
+            "description": "UpToDate is true when since_version already matches the current revision.",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Version is the monotonically increasing scope revision number.",
+            "format": "uint64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "analytics.StreamOut": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/analytics.StreamDescriptor",
+            "description": "Data holds the current analytics revision and ZAP realtime subscription metadata."
+          },
+          "msg": {
+            "description": "Msg carries an error message when Status is \"error\", empty otherwise.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is \"ok\" on success or \"error\" on failure.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "analytics.StreamStatus": {
         "properties": {
           "activeScopes": {
-            "description": "ActiveScopes is the number of scopes with an active background refresh ticker.",
+            "description": "ActiveScopes is the number of scopes that have published at least one revision onto /v1/zap.",
             "format": "int64",
             "type": "integer"
           },
           "activeStreams": {
-            "description": "ActiveStreams is the total number of currently connected SSE subscribers across all scopes.",
+            "description": "ActiveStreams is the count of legacy per-app SSE streams (always 0; live events ride /v1/zap and /v1/ws).",
             "format": "int64",
             "type": "integer"
           }

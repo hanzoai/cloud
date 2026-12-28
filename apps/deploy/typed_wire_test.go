@@ -489,6 +489,8 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 		"GET /v1/cd/projects",
 		"GET /v1/cd/session/userinfo",
 		"GET /v1/cd/settings",
+		"GET /v1/cd/stream/applications",
+		"GET /v1/cd/stream/applications/{name}/resource-tree",
 		"GET /v1/cd/version",
 		// The four bodyless POSTs. Their entry read "zip decodes the body before the
 		// handler and 400s an unparseable one; this route reads none" — half true at
@@ -532,12 +534,6 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 			"Set-Cookie headers on one response — it clears the single-use flow cookie and sets the session " +
 			"cookie (login.go) — while HeaderCoder is a map[string]string written with c.Set (typed.go:558), " +
 			"which REPLACES. One of the two cookies would simply not be sent.",
-		"GET /v1/cd/stream/applications": "an unbounded text/event-stream written frame by frame with " +
-			"c.SendStreamWriter (stream.go), which lives on *zip.Ctx (zip ctx.go:178-180) — a value a typed op " +
-			"never receives, because its REST arm ends at one marshalled Out (typed.go:567). v1.36.3 registers " +
-			"only Get/Post/Put/Patch/Delete[In,Out] (typed.go:85-108) and has no streaming registrar.",
-		"GET /v1/cd/stream/applications/{name}/resource-tree": "an unbounded text/event-stream, as above " +
-			"(detail.go).",
 	}
 
 	described := map[string]bool{}

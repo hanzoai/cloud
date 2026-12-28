@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bytes"
@@ -234,5 +234,142 @@ func TestZooPublicAndPrivateTopicCapabilities(t *testing.T) {
 	_, _, repTopic, repPay, err := DecodeEventPushBin(repResp.Body[4:])
 	if err != nil || repTopic != TopicZooPublic || !bytes.Contains(repPay, []byte("zen6")) {
 		t.Fatalf("POST /v1/zap replay = (%q,%q) err=%v", repTopic, string(repPay), err)
+	}
+}
+
+func TestCanonicalInternalAppTopicsAndOrgIsolation(t *testing.T) {
+	m := New()
+	m.SetVerifier(stubVerifier{
+		tokens: map[string]cloud.VerifiedIdentity{
+			"super-tok":  {Subject: "usr-admin", User: "admin", Owner: "admin", Super: true, Orgs: []iam.OrgRef{{Org: "admin", Role: "owner"}}},
+			"acme-tok":   {Subject: "usr-a", User: "alice", Owner: "my-acme", Orgs: []iam.OrgRef{{Org: "my-acme", Role: "member"}}},
+			"globex-tok": {Subject: "usr-g", User: "bob", Owner: "globex", Orgs: []iam.OrgRef{{Org: "globex", Role: "member"}}},
+		},
+	})
+
+	allTopics := []string{
+		TopicAnalyticsEvents,
+		TopicWorldEvents,
+		TopicTeamEvents,
+		TopicWorkflowEvents,
+		TopicWorkflowGPU,
+		TopicDeployEvents,
+		TopicAgentsEvents,
+		TopicStudioEvents,
+		TopicPubsubEvents,
+	}
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	m.Mount(app)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = app.Fiber().Listener(ln) }()
+	t.Cleanup(func() { _ = app.Fiber().ShutdownWithTimeout(time.Second) })
+	addr := ln.Addr().String()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Verify Descriptor shape + parsePhysicalTopic + org isolation for every canonical topic.
+	for _, topic := range allTopics {
+		rt := Descriptor("my-acme", topic)
+		if rt.Protocol != "zap" || rt.Endpoint != Path || rt.WSEndpoint != WSPath || rt.Subject != "t-my-acme-"+topic {
+			t.Fatalf("Descriptor(my-acme, %s) = %+v", topic, rt)
+		}
+		gotOrg, gotTopic, ok := parsePhysicalTopic(rt.Subject)
+		if !ok || gotOrg != "my-acme" || gotTopic != topic {
+			t.Fatalf("parsePhysicalTopic(%q) = (%q,%q,%v)", rt.Subject, gotOrg, gotTopic, ok)
+		}
+
+		// Anonymous session MUST be denied with 401.
+		_, _, code, _ := resolveSubscribeTarget(nil, rt.Subject)
+		if code != http.StatusUnauthorized {
+			t.Fatalf("anon subscribe %s = %d, want 401", rt.Subject, code)
+		}
+		// Cross-org session MUST be denied with 403.
+		globexSess := &Session{Org: "globex", Who: cloud.VerifiedIdentity{Owner: "globex"}}
+		_, _, code, _ = resolveSubscribeTarget(globexSess, rt.Subject)
+		if code != http.StatusForbidden {
+			t.Fatalf("cross-org subscribe %s = %d, want 403", rt.Subject, code)
+		}
+		// Own-org session MUST be allowed with 200.
+		acmeSess := &Session{Org: "my-acme", Who: cloud.VerifiedIdentity{Owner: "my-acme"}}
+		tOrg, tTopic, code, _ := resolveSubscribeTarget(acmeSess, rt.Subject)
+		if code != http.StatusOK || tOrg != "my-acme" || tTopic != topic {
+			t.Fatalf("same-org subscribe %s = (%q,%q,%d)", rt.Subject, tOrg, tTopic, code)
+		}
+		// SuperAdmin session MUST be allowed for any org (including "global").
+		superSess := &Session{Org: "admin", Who: cloud.VerifiedIdentity{Owner: "admin", Super: true}}
+		tOrg, tTopic, code, _ = resolveSubscribeTarget(superSess, "t-global-"+topic)
+		if code != http.StatusOK || tOrg != "global" || tTopic != topic {
+			t.Fatalf("super subscribe t-global-%s = (%q,%q,%d)", topic, tOrg, tTopic, code)
+		}
+	}
+
+	// End-to-end /v1/ws delivery for a hyphenated org physical subject via PublishEvent.
+	conn, _, err := websocket.Dial(ctx, "ws://"+addr+WSPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+
+	subj := Descriptor("my-acme", TopicAnalyticsEvents).Subject
+	if err := conn.Write(ctx, websocket.MessageBinary, rpc.BuildRequest(rpc.Call{
+		Method:    MethodSubscribe,
+		PromiseID: 1,
+		Cap:       []byte("acme-tok"),
+		Payload:   EncodeSubscribeBin(1, 0, subj),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	_, ackRaw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ack, _ := rpc.ParseResponse(ackRaw)
+	if ack.Status != http.StatusOK {
+		t.Fatalf("subscribe %s status = %d", subj, ack.Status)
+	}
+
+	// Cross-org subscription on the same live socket MUST be rejected with 403.
+	if err := conn.Write(ctx, websocket.MessageBinary, rpc.BuildRequest(rpc.Call{
+		Method:    MethodSubscribe,
+		PromiseID: 2,
+		Payload:   EncodeSubscribeBin(2, 0, Descriptor("globex", TopicTeamEvents).Subject),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	_, denyRaw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deny, _ := rpc.ParseResponse(denyRaw)
+	if deny.Status != http.StatusForbidden {
+		t.Fatalf("cross-org live subscribe status = %d, want 403", deny.Status)
+	}
+
+	seq := m.PublishEvent("my-acme", TopicAnalyticsEvents, []byte(`{"version":7}`))
+	_, pushRaw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	push, _ := rpc.ParseResponse(pushRaw)
+	gotSeq, _, gotTopic, gotPay, err := DecodeEventPushBin(push.Body[4:])
+	if err != nil || gotSeq != seq || gotTopic != TopicAnalyticsEvents || string(gotPay) != `{"version":7}` {
+		t.Fatalf("PublishEvent push = (%d,%q,%q) err=%v", gotSeq, gotTopic, string(gotPay), err)
+	}
+
+	// Shared /v1/sse compat adapter MUST ALSO enforce cross-org 403.
+	sseReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+SSEPath+"?topic="+Descriptor("globex", TopicTeamEvents).Subject, nil)
+	sseReq.Header.Set("Authorization", "Bearer acme-tok")
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = sseResp.Body.Close()
+	if sseResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("GET /v1/sse cross-org status = %d, want 403", sseResp.StatusCode)
 	}
 }

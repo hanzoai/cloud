@@ -9,13 +9,9 @@ import (
 )
 
 // untypedByDesign is the CLOSED list of analytics operations that are not typed
-// ops. The stream is a long-lived SSE byte stream (text/event-stream) whose
-// frames are coalesced across callers; a typed op's Out is a JSON value, so
-// typing it would change the wire rather than describe it.
-var untypedByDesign = map[string]string{
-	"GET /v1/analytics/stream": "a byte stream: text/event-stream with coalesced, long-lived frames. " +
-		"zip has no streaming response type, and a typed op's Out is one JSON value, so this route must stay raw.",
-}
+// ops. All analytics endpoints (including /v1/analytics/stream ZAP realtime
+// metadata) are fully typed ops.
+var untypedByDesign = map[string]string{}
 
 // TestEveryRouteIsTypedOrNamed pins that ledger against the live router: a new
 // untyped route fails here, and a reason whose route or typed status changed

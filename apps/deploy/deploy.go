@@ -144,32 +144,6 @@ func init() {
 			"route that returns fleet data or mutates a CR carries its own gate. Reaching it at "+
 			"all already requires SuperAdmin, so a caller who can read the `yes` is one for whom "+
 			"it is true.")
-	spec.Describe(dashPrefix+"/stream/applications", http.MethodGet,
-		"Live application fleet updates as Server-Sent Events",
-		"Holds the connection open as text/event-stream and pushes one watch event per "+
-			"application change. It opens with an `ADDED` frame for every application currently "+
-			"present — the same projection the applications list serves, so a client renders a "+
-			"complete fleet from the stream alone — and then forwards `ADDED`, `MODIFIED` and "+
-			"`DELETED` as they happen, with a keep-alive every 25 seconds that is also how a "+
-			"vanished client is noticed and its watch torn down.\n\n"+
-			"Read-only and TENANT-SCOPED, fail-closed: a platform SuperAdmin streams the whole "+
-			"fleet, a validated org member streams only its own org's applications, anyone else "+
-			"gets 403 and no stream. No cluster client configured is 503. If the deployment is "+
-			"not granted the watch verb the stream degrades to keep-alives only — the initial "+
-			"state still renders, it simply stops updating — rather than failing the connection.")
-	spec.Describe(dashPrefix+"/stream/applications/:name/resource-tree", http.MethodGet,
-		"Live resource tree for one application, as Server-Sent Events",
-		"Holds the connection open as text/event-stream and pushes the application's whole "+
-			"resource tree — its live child objects and each one's derived health — once "+
-			"immediately and again on every keep-alive tick, so a client always has a current "+
-			"picture without polling. The refresh IS the keep-alive: it is a cheap rebuild rather "+
-			"than a watch, so there is no multi-resource watch to leak.\n\n"+
-			"TENANT-SCOPED and fail-closed BEFORE the stream opens, which is the rule that "+
-			"matters: the caller's scope and the application's namespace are resolved first, so "+
-			"an unvalidated caller gets a plain 403 and an application belonging to another "+
-			"tenant gets a plain 404 — never an opened stream that emits nothing. A SuperAdmin "+
-			"reaches the whole fleet, an org member only its own org's applications. No cluster "+
-			"client configured is 503.")
 }
 
 // routes registers the /v1/cd/* surface. Every observing/mutating route is

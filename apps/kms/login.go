@@ -65,7 +65,7 @@ const (
 )
 
 // loginHTTPClient is the shared client for the IAM token exchange. Its transport
-// routes co-resident IAM token exchanges in-process via zapmux when IAM runs in
+// routes co-resident IAM token exchanges in-process via zap when IAM runs in
 // the same Cloud process (avoiding loopback HTTP to cloud:8000 / cloud.zt:8000),
 // and for remote IAM hosts caps concurrent outbound connections
 // (loginMaxConnsPerHost) with HTTP/2 disabled so the cap is a true concurrency

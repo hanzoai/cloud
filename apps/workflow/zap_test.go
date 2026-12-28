@@ -16,7 +16,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	iam "hanzo.ai/iam/pkg/model"
 )
 
@@ -34,7 +34,7 @@ func (s stubWfVerifier) Validate(raw string) (cloud.VerifiedIdentity, error) {
 
 func TestWorkflowZapInstantWakePush(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	mux := zapmux.New()
+	mux := zap.New()
 	mux.SetVerifier(stubWfVerifier{
 		tokens: map[string]cloud.VerifiedIdentity{
 			"worker-tok": {Subject: "usr-z", User: "usr-z", Owner: "hanzo", Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}}},
@@ -54,7 +54,7 @@ func TestWorkflowZapInstantWakePush(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	wsURL := "ws://" + ln.Addr().String() + zapmux.WSPath
+	wsURL := "ws://" + ln.Addr().String() + zap.WSPath
 	conn, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)

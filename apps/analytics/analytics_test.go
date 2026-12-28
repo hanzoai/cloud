@@ -3,8 +3,6 @@
 package analytics
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/zap"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -768,183 +767,37 @@ func TestHealthAndFreshnessEndpoints(t *testing.T) {
 	}
 }
 
-// ── 7. Shared Coalesced Real-Time SSE Hub ────────────────────────────────────
+// ── 7. Unified ZAP Realtime Publisher (/v1/zap + /v1/ws) ─────────────────────
 
-func TestCoalescedSSEHub(t *testing.T) {
-	var fetches atomic.Int64
-	var revenue atomic.Int64
-	revenue.Store(1000)
+func TestAnalyticsZAPRealtimePublishAndVersionMonotonicity(t *testing.T) {
+	mux := zap.New()
+	hub := NewHub(nil, 0, 0)
+	hub.SetZapMux(mux)
 
-	hub := NewHub(func(_ context.Context, scope Scope) (AnalyticsOverviewData, error) {
-		fetches.Add(1)
-		// Small delay so all 20 concurrent Subscribe calls overlap and coalesce.
-		time.Sleep(15 * time.Millisecond)
-		return AnalyticsOverviewData{
-			Scope:  scope.Key(),
-			Org:    scope.Org,
-			Window: "30d",
-			KPIs:   OverviewKPIs{RevenueCents: revenue.Load()},
-		}, nil
-	}, 120*time.Millisecond, 250*time.Millisecond)
-
-	// 1. 20 concurrent subscribers on `global` trigger ONLY 1 backend fetch!
-	const numSubs = 20
-	subs := make([]*subscription, numSubs)
-	var wg sync.WaitGroup
-	var errCount atomic.Int32
-	for i := range numSubs {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			sub, err := hub.Subscribe(context.Background(), Scope{Super: true}, 0)
-			if err != nil {
-				errCount.Add(1)
-				return
-			}
-			subs[idx] = sub
-		}(i)
+	ov1 := AnalyticsOverviewData{
+		Scope:  "global",
+		Window: "30d",
+		KPIs:   OverviewKPIs{RevenueCents: 1000},
 	}
-	wg.Wait()
-	if errCount.Load() != 0 {
-		t.Fatalf("expected 0 subscribe errors, got %d", errCount.Load())
+	p1, changed := hub.Publish(Scope{Super: true}, ov1)
+	if !changed || p1.Version != 1 || p1.Overview.KPIs.RevenueCents != 1000 {
+		t.Fatalf("first Publish = (%+v, %v), want version 1 changed=true", p1, changed)
 	}
-	if got := fetches.Load(); got != 1 {
-		t.Fatalf("expected 20 concurrent subscribers to trigger 1 backend fetch, got %d", got)
-	}
-	if st := hub.Stats(); st.ActiveStreams != numSubs || st.ActiveScopes != 1 {
-		t.Fatalf("unexpected hub stats: %+v", st)
-	}
-	for i, s := range subs {
-		if s.initialVer != 1 || s.upToDate {
-			t.Fatalf("sub %d initialVer=%d upToDate=%v, want 1/false", i, s.initialVer, s.upToDate)
-		}
+	// Identical KPIs do not spuriously advance version.
+	p1Again, changed := hub.Publish(Scope{Super: true}, ov1)
+	if changed || p1Again.Version != 1 {
+		t.Fatalf("unchanged Publish = (%+v, %v), want version 1 changed=false", p1Again, changed)
 	}
 
-	// 2. ?since_version=1 reconnect when current version is 1 -> sends lightweight `: up-to-date`!
-	resyncSub, err := hub.Subscribe(context.Background(), Scope{Super: true}, 1)
-	if err != nil {
-		t.Fatalf("resync subscribe: %v", err)
+	// Advancing KPIs increments monotonic version and pushes onto sdk/zap.
+	ov2 := ov1
+	ov2.KPIs.RevenueCents = 2500
+	p2, changed := hub.Publish(Scope{Super: true}, ov2)
+	if !changed || p2.Version != 2 || p2.Overview.KPIs.RevenueCents != 2500 {
+		t.Fatalf("second Publish = (%+v, %v), want version 2 changed=true", p2, changed)
 	}
-	if !resyncSub.upToDate || resyncSub.initialVer != 1 {
-		t.Fatalf("expected upToDate=true at version 1, got %+v", resyncSub)
-	}
-	var resyncBuf bytes.Buffer
-	resyncCtx, resyncCancel := context.WithCancel(context.Background())
-	resyncDone := make(chan struct{})
-	go func() {
-		defer close(resyncDone)
-		pumpSSE(resyncCtx, bufio.NewWriter(&resyncBuf), resyncSub, 5*time.Second)
-	}()
-	time.Sleep(15 * time.Millisecond)
-	resyncCancel()
-	<-resyncDone
-	resyncSub.Unsubscribe()
-	if !strings.Contains(resyncBuf.String(), ": up-to-date\n\n") || strings.Contains(resyncBuf.String(), "event: snapshot") {
-		t.Fatalf("expected ': up-to-date' without snapshot, got %q", resyncBuf.String())
-	}
-
-	// 3. Advance backend data -> shared ticker broadcasts `event: delta` with monotonic version 2 to all 20 subscribers.
-	revenue.Store(2500)
-	for i, s := range subs {
-		select {
-		case frame := <-s.sub.ch:
-			if frame.event != "delta" || frame.version != 2 {
-				t.Fatalf("sub %d got event=%q ver=%d, want delta/2", i, frame.event, frame.version)
-			}
-			var payload StreamPayload
-			if err := json.Unmarshal(frame.data, &payload); err != nil {
-				t.Fatalf("decode delta: %v", err)
-			}
-			if payload.Version != 2 || payload.Overview.KPIs.RevenueCents != 2500 {
-				t.Fatalf("unexpected delta payload: %+v", payload)
-			}
-		case <-time.After(1 * time.Second):
-			t.Fatalf("sub %d timed out waiting for delta frame", i)
-		}
-	}
-
-	// 4. Disconnect all subscribers -> ActiveStreams=0, ActiveScopes=0, and background ticks STOP!
-	for _, s := range subs {
-		s.Unsubscribe()
-	}
-	if st := hub.Stats(); st.ActiveStreams != 0 || st.ActiveScopes != 0 {
-		t.Fatalf("expected 0 active streams/scopes after disconnect, got %+v", st)
-	}
-	// Let any in-flight tick exit, then confirm 0 further fetches occur across multiple tick intervals.
-	time.Sleep(60 * time.Millisecond)
-	afterDisconnect := fetches.Load()
-	time.Sleep(150 * time.Millisecond)
-	if got := fetches.Load(); got != afterDisconnect {
-		t.Fatalf("background ticks kept running after all subscribers disconnected: before=%d after=%d", afterDisconnect, got)
-	}
-}
-
-func TestSSEHubDropsSlowSubscriberWithoutBlocking(t *testing.T) {
-	var rev atomic.Int64
-	rev.Store(1)
-	hub := NewHub(func(_ context.Context, scope Scope) (AnalyticsOverviewData, error) {
-		return AnalyticsOverviewData{
-			Scope:  scope.Key(),
-			Window: "30d",
-			KPIs:   OverviewKPIs{RevenueCents: rev.Load()},
-		}, nil
-	}, 10*time.Second, 10*time.Second)
-	hub.bufSize = 1 // tiny buffer to deterministically trigger slow-subscriber drop
-
-	slow, err := hub.Subscribe(context.Background(), Scope{Super: true}, 0)
-	if err != nil {
-		t.Fatalf("subscribe slow: %v", err)
-	}
-	fast, err := hub.Subscribe(context.Background(), Scope{Super: true}, 0)
-	if err != nil {
-		t.Fatalf("subscribe fast: %v", err)
-	}
-	defer fast.Unsubscribe()
-
-	sh := hub.scopes["global"]
-
-	// Publish two deltas while slow never drains its buffer of size 1.
-	rev.Store(2)
-	_ = hub.refreshScope(context.Background(), sh, true)
-	<-fast.sub.ch // fast drains ver 2
-
-	rev.Store(3)
-	_ = hub.refreshScope(context.Background(), sh, true)
-	f3 := <-fast.sub.ch // fast still receives ver 3 without being blocked by slow!
-	if f3.version != 3 {
-		t.Fatalf("fast got version %d, want 3", f3.version)
-	}
-	if !slow.sub.closed.Load() {
-		t.Fatal("expected slow subscriber to be closed/dropped when its buffer overflowed")
-	}
-	if st := hub.Stats(); st.ActiveStreams != 1 {
-		t.Fatalf("expected 1 active stream remaining, got %d", st.ActiveStreams)
-	}
-}
-
-func TestPumpSSEHeartbeatAndSnapshot(t *testing.T) {
-	sub := &subscription{
-		initialVer: 7,
-		initialRaw: []byte(`{"version":7,"scope":"global"}`),
-		sub:        &subscriber{ch: make(chan streamFrame, 2)},
-	}
-	var buf bytes.Buffer
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		pumpSSE(ctx, bufio.NewWriter(&buf), sub, 25*time.Millisecond)
-	}()
-	time.Sleep(65 * time.Millisecond)
-	cancel()
-	<-done
-
-	out := buf.String()
-	if !strings.Contains(out, "id: 7\nevent: snapshot\ndata: {\"version\":7,\"scope\":\"global\"}\n\n") {
-		t.Fatalf("missing snapshot frame: %q", out)
-	}
-	if !strings.Contains(out, ": ping\n\n") {
-		t.Fatalf("missing heartbeat ping: %q", out)
+	if st := hub.Stats(); st.ActiveStreams != 0 || st.ActiveScopes != 1 {
+		t.Fatalf("unexpected hub stats (zero per-app SSE streams expected): %+v", st)
 	}
 }
 
@@ -993,14 +846,41 @@ func TestGroupedQueryAndStaleFallback(t *testing.T) {
 	}
 }
 
-func TestStreamEndpointValidationAndHeaders(t *testing.T) {
+func TestStreamEndpointValidationAndRealtimeDescriptor(t *testing.T) {
 	backend := newFakeBackend(func(_ context.Context, _ string, _ ...any) ([]map[string]any, error) {
-		return []map[string]any{{"revenue_cents": int64(500)}}, nil
+		return []map[string]any{{"mrr_minor": int64(500)}}, nil
 	})
 	app, _ := newTestApp(t, Config{Backend: backend})
 
+	// Valid request returns canonical ZAP realtime descriptor + initial snapshot.
+	resp, raw := doReq(t, app, "GET", "/v1/analytics/stream", "", hdrSuper)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("stream status = %d (%s), want 200", resp.StatusCode, raw)
+	}
+	var out StreamOut
+	if err := json.Unmarshal(raw, &out); err != nil || out.Data == nil {
+		t.Fatalf("decode stream out: %v (%s)", err, raw)
+	}
+	if out.Data.Realtime.Protocol != "zap" || out.Data.Realtime.Endpoint != zap.Path ||
+		out.Data.Realtime.WSEndpoint != zap.WSPath || out.Data.Realtime.Subject != "t-global-analytics.events" {
+		t.Fatalf("unexpected realtime descriptor: %+v", out.Data.Realtime)
+	}
+	if out.Data.Version != 1 || out.Data.UpToDate || out.Data.Overview == nil {
+		t.Fatalf("unexpected initial stream snapshot: %+v", out.Data)
+	}
+	// Matching since_version returns upToDate=true and omits unchanged overview.
+	resp, raw = doReq(t, app, "GET", "/v1/analytics/stream?since_version=1", "", hdrSuper)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("up-to-date stream status = %d (%s)", resp.StatusCode, raw)
+	}
+	var upOut StreamOut
+	_ = json.Unmarshal(raw, &upOut)
+	if upOut.Data == nil || !upOut.Data.UpToDate || upOut.Data.Overview != nil {
+		t.Fatalf("expected upToDate=true without overview, got %+v", upOut.Data)
+	}
+
 	// Invalid since_version -> 400.
-	resp, _ := doReq(t, app, "GET", "/v1/analytics/stream?since_version=notanumber", "", hdrSuper)
+	resp, _ = doReq(t, app, "GET", "/v1/analytics/stream?since_version=notanumber", "", hdrSuper)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid since_version status = %d, want 400", resp.StatusCode)
 	}

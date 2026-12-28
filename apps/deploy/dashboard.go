@@ -117,13 +117,11 @@ func registerDashboardRoutes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/applications/:name/syncwindows", o.syncWindows)
 	g.Get("/applications/:name/revisions/:revision/metadata", o.revisionMetadata)
 
-	// The two SSE streams stay RAW handlers. Their response is an unbounded
-	// text/event-stream written frame by frame for the life of the connection
-	// (SendStreamWriter, stream.go/detail.go); a typed op answers with ONE marshalled
-	// Out and zip has no vocabulary for a stream, so typing either would replace the
-	// live watch with a single JSON object.
-	g.Raw(http.MethodGet, "/stream/applications", cloud.Handle(s, dashStreamApps))
-	g.Raw(http.MethodGet, "/stream/applications/:name/resource-tree", cloud.Handle(s, dashStreamResourceTree))
+	// Live fleet and resource-tree updates ride the unified binary ZAP bus
+	// (/v1/zap + /v1/ws); both routes are typed ops returning the initial
+	// snapshot and canonical ZAP realtime descriptor.
+	g.Get("/stream/applications", o.streamApplications)
+	g.Get("/stream/applications/:name/resource-tree", o.streamResourceTree)
 
 	// Destination clusters + AppProjects — the two lists the applications view
 	// resolves alongside the fleet (Destination column + project filter). Tenant-scoped:
@@ -667,6 +665,7 @@ func (o ops) sync(ctx context.Context, in *syncRef) (*argoApp, error) {
 	}
 	o.s.Log.Info("dashboard reconcile requested", "app", name, "namespace", t.ns, "actor", actor)
 	app := projectApp(t.cr, t.ns, runningVersions(o.s, ctx, t.ns)[name])
+	publishDeployEvent(deployTargetOrg(sc), "MODIFIED", &app, nil)
 	return &app, nil
 }
 
@@ -693,5 +692,6 @@ func (o ops) syncCD(ctx context.Context, cd *unstructured.Unstructured, actor, r
 	g := observeGitOpsApp(got)
 	app := projectCDApp(g, got)
 	app.Status.History = argoHistoryOf(g)
+	publishDeployEvent(org, "MODIFIED", &app, nil)
 	return &app, nil
 }

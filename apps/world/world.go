@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/zap"
 	luxlog "lux.network/log"
 )
 
@@ -28,11 +28,11 @@ const (
 )
 
 // service is the composition root for the world data plane. It owns the pipeline
-// store, the SSE bus, the upstream TTL cache and HTTP client, and the RSS host
-// allowlist (a field so tests can point it at a local server).
+// store, the ZAP publisher handle, the upstream TTL cache and HTTP client, and
+// the RSS host allowlist (a field so tests can point it at a local server).
 type service struct {
 	store     *PipelineStore
-	bus       *bus
+	mux       *zap.Mux
 	cache     *feedCache
 	http      *http.Client
 	rssAllow  map[string]struct{}
@@ -64,7 +64,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	s := &service{
 		store:     store,
-		bus:       newBus(),
+		mux:       zap.Default(),
 		cache:     newFeedCache(feedCacheTTL),
 		rssAllow:  allowedRSSHosts,
 		gdeltBase: gdeltDefaultBase,
@@ -72,8 +72,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		ai:        deps.AI,
 		kms:       deps.KMS,
 	}
-	// A stream is held by the pod its client reached; a refresh on another pod reaches it.
-	s.bus.link(coord.Default())
 	// The HTTP client re-validates EVERY redirect hop against the same host
 	// allowlist (plus the fixed GDELT host), so a feed cannot 302 the pod onto an
 	// arbitrary internal host — closing the redirect-SSRF hole rss-proxy.js guards
@@ -115,29 +113,17 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Get("/pipeline", s.pipeline)
 	g.Put("/pipeline", s.setPipeline)
 	g.Get("/limits", s.limits)
-
-	// GET /v1/world/stream stays an untyped handler, deliberately: it is Server-Sent
-	// Events. A typed op returns ONE value that zip marshals and writes as the whole
-	// response, and this route holds the connection open writing frame after frame
-	// through c.SendStreamWriter (stream.go) until the client goes away. There is no
-	// Out that can express a stream, so typing it would turn a live feed into a
-	// single JSON object. Its document prose is declared instead by stream.go's
-	// init (openapi.Describe), so the SDKs and the spec-derived CLI still carry it.
-	g.Raw(http.MethodGet, "/stream", s.stream)
+	g.Get("/stream", s.stream)
 
 	log.Info("world surface mounted", "brand", cloud.Brand(),
 		"ai", s.ai != nil, "kms", s.kms != nil, "allowlisted_hosts", len(s.rssAllow))
 	return nil
 }
 
-// Shutdown closes the SSE bus (unblocking every open stream) and the pipeline
-// store. Idempotent — safe to call when nothing is mounted.
+// Shutdown closes the pipeline store. Idempotent — safe to call when nothing is mounted.
 func Shutdown() error {
 	if mounted == nil {
 		return nil
-	}
-	if mounted.bus != nil {
-		mounted.bus.close()
 	}
 	var err error
 	if mounted.store != nil {

@@ -13,6 +13,11 @@ struct GpuList {
     Data list<bytes> @0
 }
 
+struct RunEventsIn {
+    ID    text @0
+    After text @8
+}
+
 struct RunPatch {
     ID     text       @0
     Title  list<text> @8
@@ -86,7 +91,7 @@ interface studio {
 # ---------------------------------------------------------------------
 # 8 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (41) — the op is absent; the field has no wire form:
+# blocked (42) — the op is absent; the field has no wire form:
 #   get_studio_brands  BrandPage.Data  []studio.Brand  (no wire form)
 #   get_studio_brands_by_id  Brand.Tokens  map[string]interface {}  (map)
 #   get_studio_documents  DocumentPage.Data  []studio.Document  (no wire form)
@@ -97,6 +102,7 @@ interface studio {
 #   get_studio_runs  RunPage.Data  []studio.Run  (no wire form)
 #   get_studio_runs_by_id  Run.Graph  studio.Graph  (reaches one)
 #   get_studio_runs_by_id  Run.Input  map[string]interface {}  (map)
+#   get_studio_runs_by_id_events  RunEventsOut.Events  []studio.RunEventItem  (no wire form)
 #   get_studio_runs_by_id_versions  RunPage  studio.RunPage  (reaches one)
 #   get_studio_templates  TemplatePage.Data  []studio.Template  (no wire form)
 #   get_studio_templates_by_id  Template.Graph  studio.Graph  (reaches one)

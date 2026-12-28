@@ -1,12 +1,8 @@
 package deploy
 
 import (
-	"bufio"
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +10,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/zap"
 	luxlog "lux.network/log"
 
 	"zap-proto.io/zip"
@@ -155,39 +152,15 @@ func TestNewRoutesRequireAdmin(t *testing.T) {
 	}
 }
 
-// ── stream: SSE headers ───────────────────────────────────────────────────────
-
-// TestStreamSetsSSEHeaders: the handler sets the SSE response headers. Tested via
-// the pure header helper so no body-stream goroutine is spawned (fasthttp starts
-// the writer eagerly on SendStreamWriter — see setStreamHeaders).
-func TestStreamSetsSSEHeaders(t *testing.T) {
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	c := app.TestCtx("GET", "/v1/cd/stream/applications")
-	setStreamHeaders(c)
-	resp := c.Fiber().Response()
-	if ct := string(resp.Header.Peek("Content-Type")); ct != "text/event-stream" {
-		t.Errorf("Content-Type = %q, want text/event-stream", ct)
-	}
-	if cc := string(resp.Header.Peek("Cache-Control")); cc != "no-cache" {
-		t.Errorf("Cache-Control = %q, want no-cache", cc)
-	}
-	if conn := string(resp.Header.Peek("Connection")); conn != "keep-alive" {
-		t.Errorf("Connection = %q, want keep-alive", conn)
-	}
-	if b := string(resp.Header.Peek("X-Accel-Buffering")); b != "no" {
-		t.Errorf("X-Accel-Buffering = %q, want no (defeat proxy buffering)", b)
-	}
-}
+// ── stream: ZAP realtime descriptor + scoped snapshot ────────────────────────
 
 // TestStreamFailsClosedWithoutCluster: no k8s client → the handler 503s BEFORE
-// any streaming (fail-closed), never a fabricated 200 stream.
+// returning any snapshot or descriptor (fail-closed).
 func TestStreamFailsClosedWithoutCluster(t *testing.T) {
 	noK8s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{initErr: "no kubeconfig"}}
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	c := app.TestCtx("GET", "/v1/cd/stream/applications")
-	err := dashStreamApps(noK8s, c)
+	_, err := (ops{s: noK8s}).streamApplications(t.Context(), &cloud.Unit{})
 	if err == nil {
-		t.Fatal("dashStreamApps with no cluster client = nil error, want 503")
+		t.Fatal("streamApplications with no cluster client = nil error, want 503")
 	}
 	var he *zip.HTTPError
 	if !errors.As(err, &he) || he.Status != http.StatusServiceUnavailable {
@@ -195,85 +168,43 @@ func TestStreamFailsClosedWithoutCluster(t *testing.T) {
 	}
 }
 
-// ── stream: burst core ────────────────────────────────────────────────────────
-
-// TestStreamBurstEmitsAddedPerApp: the burst emits one ArgoCD ADDED watch event
-// per current App CR — the ApplicationWatchEvent envelope the SPA parses — with
-// the argo Application shape (status.health/sync), projected identically to
-// dashAppList.
-func TestStreamBurstEmitsAddedPerApp(t *testing.T) {
+// TestStreamApplicationsReturnsZAPRealtimeAndApps: GET /v1/cd/stream/applications
+// returns the projected apps plus the canonical binary ZAP realtime descriptor.
+func TestStreamApplicationsReturnsZAPRealtimeAndApps(t *testing.T) {
 	s := fakeService(
 		appCR("App", "hanzo", "cloud", "u1", "ghcr.io/hanzoai/cloud", "v1", "Running", 1, 1),
 		appCR("App", "hanzo", "iam", "u2", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1),
 	)
-	var buf bytes.Buffer
-	w := bufio.NewWriter(&buf)
-	if ok := streamAppBurst(s, superScope(), context.Background(), w); !ok {
-		t.Fatal("streamAppBurst returned false (write failed) on a live buffer")
+	resp := getAs(t, s, "/v1/cd/stream/applications", map[string]string{"X-User-IsAdmin": "true"})
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/cd/stream/applications = %d, want 200", resp.StatusCode)
 	}
-	_ = w.Flush()
-
-	frames := parseSSE(buf.String())
-	if len(frames) != 2 {
-		t.Fatalf("burst emitted %d frames, want 2 (one per app): %q", len(frames), buf.String())
+	var out deployApplicationsStream
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode stream out: %v", err)
+	}
+	if out.Realtime.Protocol != "zap" || out.Realtime.Endpoint != zap.Path ||
+		out.Realtime.WSEndpoint != zap.WSPath || out.Realtime.Subject != "t-admin-deploy.events" {
+		t.Fatalf("unexpected realtime descriptor: %+v", out.Realtime)
 	}
 	names := map[string]bool{}
-	for _, f := range frames {
-		var env struct {
-			Result applicationWatchEvent `json:"result"`
+	for _, app := range out.Applications {
+		if app.APIVersion != "argoproj.io/v1alpha1" || app.Kind != "Application" {
+			t.Fatalf("application is not an argo Application: %+v", app)
 		}
-		if err := json.Unmarshal([]byte(f), &env); err != nil {
-			t.Fatalf("frame is not the {result:{...}} envelope: %q (%v)", f, err)
-		}
-		if env.Result.Type != "ADDED" {
-			t.Fatalf("event type = %q, want ADDED", env.Result.Type)
-		}
-		if env.Result.Application.APIVersion != "argoproj.io/v1alpha1" || env.Result.Application.Kind != "Application" {
-			t.Fatalf("application is not an argo Application: %+v", env.Result.Application)
-		}
-		if env.Result.Application.Status.Health.Status == "" || env.Result.Application.Status.Sync.Status == "" {
-			t.Fatalf("application missing health/sync: %+v", env.Result.Application.Status)
-		}
-		names[env.Result.Application.Metadata.Name] = true
+		names[app.Metadata.Name] = true
 	}
 	if !names["cloud"] || !names["iam"] {
-		t.Fatalf("burst missing an app: got %v", names)
+		t.Fatalf("stream snapshot missing an app: got %v", names)
 	}
 }
 
-// TestStreamBurstZeroAppsNoPanic: an empty fleet emits nothing, does not panic,
-// and reports the client is still connected.
+// TestStreamBurstZeroAppsNoPanic: an empty fleet returns empty apps slice without panic.
 func TestStreamBurstZeroAppsNoPanic(t *testing.T) {
-	var buf bytes.Buffer
-	w := bufio.NewWriter(&buf)
-	if ok := streamAppBurst(fakeService(), superScope(), context.Background(), w); !ok {
-		t.Fatal("streamAppBurst on zero apps returned false, want true")
-	}
-	_ = w.Flush()
-	if buf.Len() != 0 {
-		t.Fatalf("zero-app burst wrote %q, want nothing", buf.String())
-	}
-}
-
-// TestStreamHonorsContextCancel: the watch loop returns promptly when the request
-// context is canceled — no hung goroutine, no leaked watch. Cancel drives the
-// return directly (the keep-alive interval is irrelevant), so this needs no global
-// tuning and cannot race a concurrent stream.
-func TestStreamHonorsContextCancel(t *testing.T) {
-	s := fakeService(appCR("App", "hanzo", "cloud", "u1", "ghcr.io/hanzoai/cloud", "v1", "Running", 1, 1))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		streamApps(s, superScope(), ctx, bufio.NewWriter(io.Discard))
-		close(done)
-	}()
-	// Let the burst + watch establish, then cancel.
-	time.Sleep(40 * time.Millisecond)
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("streamApps did not return within 2s of context cancel (goroutine/watch leak)")
+	apps := collectScopedApps(fakeService(), superScope(), t.Context())
+	if len(apps) != 0 {
+		t.Fatalf("zero-app snapshot returned %d apps, want 0", len(apps))
 	}
 }
 
@@ -315,19 +246,4 @@ func TestWatchTypeMapsArgoVocab(t *testing.T) {
 			t.Errorf("watchType(%q) = %q, want %q", in, got, want)
 		}
 	}
-}
-
-// ── tiny local helpers (no new deps) ─────────────────────────────────────────
-
-// parseSSE extracts the JSON payload of each `data: …` frame, ignoring keep-alive
-// comment lines (`: …`).
-func parseSSE(s string) []string {
-	var out []string
-	for block := range strings.SplitSeq(s, "\n\n") {
-		line := strings.TrimSpace(block)
-		if after, ok := strings.CutPrefix(line, "data: "); ok {
-			out = append(out, after)
-		}
-	}
-	return out
 }

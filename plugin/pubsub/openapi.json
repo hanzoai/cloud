@@ -17,15 +17,786 @@
   ],
   "tags": [
     {
+      "name": "mq"
+    },
+    {
       "name": "pubsub"
     }
   ],
   "paths": {
+    "/v1/mq/health": {
+      "get": {
+        "operationId": "get_mq_health",
+        "summary": "Reports whether the message plane behind this surface answers.",
+        "description": "Reports whether the message plane behind this surface answers.",
+        "tags": [
+          "mq"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Health"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/info": {
+      "get": {
+        "operationId": "get_mq_info",
+        "summary": "Returns the broker's identity and the org's stream count.",
+        "description": "Returns the broker's identity and the org's stream count.",
+        "tags": [
+          "mq"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.infoOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream": {
+      "get": {
+        "operationId": "get_mq_stream",
+        "summary": "Returns the org's streams, name-ordered, with their live state.",
+        "description": "Returns the org's streams, name-ordered, with their live state.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps the streams returned (1–1000, default 100).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Offset skips that many streams, name-ordered.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Streams"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_mq_stream",
+        "summary": "Creates a durable stream in the org's namespace and returns it.",
+        "description": "Creates a durable stream in the org's namespace and returns it.",
+        "tags": [
+          "mq"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pubsub.Config"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Stream"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{name}": {
+      "delete": {
+        "operationId": "delete_mq_stream_by_name",
+        "summary": "Removes a stream with all its messages and consumers.",
+        "description": "Removes a stream with all its messages and consumers. Irreversible.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_mq_stream_by_name",
+        "summary": "Returns one stream's configuration and live state.",
+        "description": "Returns one stream's configuration and live state.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Stream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_mq_stream_by_name",
+        "summary": "Reconfigures an existing stream; the path names the stream, and the immutable fields (storage, retention) must restate what they are.",
+        "description": "Reconfigures an existing stream; the path names the stream, and the\nimmutable fields (storage, retention) must restate what they are.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, unique within the org (alphanumeric, hyphens, underscores).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pubsub.Config"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Stream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{name}/message": {
+      "get": {
+        "operationId": "get_mq_stream_by_name_message",
+        "summary": "Reads stored messages without a consumer: by sequence, by newest on a subject, or walking a subject forward from a sequence.",
+        "description": "Reads stored messages without a consumer: by sequence, by newest on a\nsubject, or walking a subject forward from a sequence.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "query",
+            "required": false,
+            "description": "Seq reads the message at this sequence (with next_by_subject: the walk's start).",
+            "schema": {
+              "format": "uint64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "last_by_subject",
+            "in": "query",
+            "required": false,
+            "description": "LastBySubject reads the newest message on this org-relative subject.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "next_by_subject",
+            "in": "query",
+            "required": false,
+            "description": "NextBySubject walks forward from seq collecting messages on this org-relative subject (wildcards supported).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps a next_by_subject walk (1–1000, default 100).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.readOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{name}/message/{seq}": {
+      "delete": {
+        "operationId": "delete_mq_stream_by_name_message_by_seq",
+        "summary": "Erases one message by sequence; the sequence gap remains.",
+        "description": "Erases one message by sequence; the sequence gap remains.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "description": "Seq is the message's stream sequence, from the path.",
+            "schema": {
+              "format": "uint64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{name}/purge": {
+      "post": {
+        "operationId": "post_mq_stream_by_name_purge",
+        "summary": "Removes messages from a stream, leaving its consumers in place.",
+        "description": "Removes messages from a stream, leaving its consumers in place.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pubsub.Purge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.purgeOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{stream}/consumer": {
+      "get": {
+        "operationId": "get_mq_stream_by_stream_consumer",
+        "summary": "Returns a stream's consumers, name-ordered, with delivery state.",
+        "description": "Returns a stream's consumers, name-ordered, with delivery state.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "description": "Stream is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps the consumers returned (1–1000, default 100).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Offset skips that many consumers, name-ordered.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.pickOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_mq_stream_by_stream_consumer",
+        "summary": "Creates a durable pull consumer on a stream and returns it.",
+        "description": "Creates a durable pull consumer on a stream and returns it.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "description": "Stream is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pubsub.makeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Consumer"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{stream}/consumer/{name}": {
+      "delete": {
+        "operationId": "delete_mq_stream_by_stream_consumer_by_name",
+        "summary": "Removes a consumer and its delivery state; unacknowledged messages stay in the stream.",
+        "description": "Removes a consumer and its delivery state; unacknowledged messages\nstay in the stream.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "description": "Stream is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the consumer name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_mq_stream_by_stream_consumer_by_name",
+        "summary": "Returns one consumer's configuration and delivery state.",
+        "description": "Returns one consumer's configuration and delivery state.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "description": "Stream is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the consumer name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.Consumer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/mq/stream/{stream}/consumer/{name}/next": {
+      "post": {
+        "operationId": "post_mq_stream_by_stream_consumer_by_name_next",
+        "summary": "Pulls the consumer's next batch.",
+        "description": "Pulls the consumer's next batch. Delivered messages are acknowledged on\ndelivery — the broker will not redeliver what this call returns; an empty\nwait answers 408.",
+        "tags": [
+          "mq"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "description": "Stream is the stream name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the consumer name, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pubsub.nextIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pubsub.readOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/pubsub/publish": {
       "post": {
         "operationId": "post_pubsub_publish",
         "summary": "Puts one message on the org's bus.",
-        "description": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE \u2014 the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core NATS: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
+        "description": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core NATS: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
         "tags": [
           "pubsub"
         ],
@@ -75,8 +846,8 @@
     "/v1/pubsub/request": {
       "post": {
         "operationId": "post_pubsub_request",
-        "summary": "Sends one request on the org's bus and waits for one reply \u2014 the synchronous half of pub/sub, for callers speaking to a responder subscribed on the NATS port.",
-        "description": "Sends one request on the org's bus and waits for one reply \u2014 the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the NATS port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
+        "summary": "Sends one request on the org's bus and waits for one reply — the synchronous half of pub/sub, for callers speaking to a responder subscribed on the NATS port.",
+        "description": "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the NATS port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
         "tags": [
           "pubsub"
         ],
@@ -101,773 +872,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/pubsub.busMessage"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/health": {
-      "get": {
-        "operationId": "get_mq_health",
-        "summary": "Reports whether the message plane behind this surface answers.",
-        "description": "Reports whether the message plane behind this surface answers.",
-        "tags": [
-          "pubsub"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Health"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/info": {
-      "get": {
-        "operationId": "get_mq_info",
-        "summary": "Returns the broker's identity and the org's stream count.",
-        "description": "Returns the broker's identity and the org's stream count.",
-        "tags": [
-          "pubsub"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.infoOut"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream": {
-      "get": {
-        "operationId": "get_mq_stream",
-        "summary": "Returns the org's streams, name-ordered, with their live state.",
-        "description": "Returns the org's streams, name-ordered, with their live state.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Limit caps the streams returned (1\u20131000, default 100).",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "description": "Offset skips that many streams, name-ordered.",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Streams"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "post": {
-        "operationId": "post_mq_stream",
-        "summary": "Creates a durable stream in the org's namespace and returns it.",
-        "description": "Creates a durable stream in the org's namespace and returns it.",
-        "tags": [
-          "pubsub"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/mq.Config"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Stream"
-                }
-              }
-            },
-            "description": "created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{name}": {
-      "delete": {
-        "operationId": "delete_mq_stream_by_name",
-        "summary": "Removes a stream with all its messages and consumers.",
-        "description": "Removes a stream with all its messages and consumers. Irreversible.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "get": {
-        "operationId": "get_mq_stream_by_name",
-        "summary": "Returns one stream's configuration and live state.",
-        "description": "Returns one stream's configuration and live state.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Stream"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "put": {
-        "operationId": "put_mq_stream_by_name",
-        "summary": "Reconfigures an existing stream; the path names the stream, and the immutable fields (storage, retention) must restate what they are.",
-        "description": "Reconfigures an existing stream; the path names the stream, and the\nimmutable fields (storage, retention) must restate what they are.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, unique within the org (alphanumeric, hyphens, underscores).",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/mq.Config"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Stream"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{name}/message": {
-      "get": {
-        "operationId": "get_mq_stream_by_name_message",
-        "summary": "Reads stored messages without a consumer: by sequence, by newest on a subject, or walking a subject forward from a sequence.",
-        "description": "Reads stored messages without a consumer: by sequence, by newest on a\nsubject, or walking a subject forward from a sequence.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "seq",
-            "in": "query",
-            "required": false,
-            "description": "Seq reads the message at this sequence (with next_by_subject: the walk's start).",
-            "schema": {
-              "format": "uint64",
-              "type": "integer"
-            }
-          },
-          {
-            "name": "last_by_subject",
-            "in": "query",
-            "required": false,
-            "description": "LastBySubject reads the newest message on this org-relative subject.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "next_by_subject",
-            "in": "query",
-            "required": false,
-            "description": "NextBySubject walks forward from seq collecting messages on this org-relative subject (wildcards supported).",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Limit caps a next_by_subject walk (1\u20131000, default 100).",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.readOut"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{name}/message/{seq}": {
-      "delete": {
-        "operationId": "delete_mq_stream_by_name_message_by_seq",
-        "summary": "Erases one message by sequence; the sequence gap remains.",
-        "description": "Erases one message by sequence; the sequence gap remains.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "seq",
-            "in": "path",
-            "required": true,
-            "description": "Seq is the message's stream sequence, from the path.",
-            "schema": {
-              "format": "uint64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{name}/purge": {
-      "post": {
-        "operationId": "post_mq_stream_by_name_purge",
-        "summary": "Removes messages from a stream, leaving its consumers in place.",
-        "description": "Removes messages from a stream, leaving its consumers in place.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/mq.Purge"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.purgeOut"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{stream}/consumer": {
-      "get": {
-        "operationId": "get_mq_stream_by_stream_consumer",
-        "summary": "Returns a stream's consumers, name-ordered, with delivery state.",
-        "description": "Returns a stream's consumers, name-ordered, with delivery state.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "stream",
-            "in": "path",
-            "required": true,
-            "description": "Stream is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Limit caps the consumers returned (1\u20131000, default 100).",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "description": "Offset skips that many consumers, name-ordered.",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.pickOut"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "post": {
-        "operationId": "post_mq_stream_by_stream_consumer",
-        "summary": "Creates a durable pull consumer on a stream and returns it.",
-        "description": "Creates a durable pull consumer on a stream and returns it.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "stream",
-            "in": "path",
-            "required": true,
-            "description": "Stream is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/mq.makeIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Consumer"
-                }
-              }
-            },
-            "description": "created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{stream}/consumer/{name}": {
-      "delete": {
-        "operationId": "delete_mq_stream_by_stream_consumer_by_name",
-        "summary": "Removes a consumer and its delivery state; unacknowledged messages stay in the stream.",
-        "description": "Removes a consumer and its delivery state; unacknowledged messages\nstay in the stream.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "stream",
-            "in": "path",
-            "required": true,
-            "description": "Stream is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the consumer name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "get": {
-        "operationId": "get_mq_stream_by_stream_consumer_by_name",
-        "summary": "Returns one consumer's configuration and delivery state.",
-        "description": "Returns one consumer's configuration and delivery state.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "stream",
-            "in": "path",
-            "required": true,
-            "description": "Stream is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the consumer name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.Consumer"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/mq/stream/{stream}/consumer/{name}/next": {
-      "post": {
-        "operationId": "post_mq_stream_by_stream_consumer_by_name_next",
-        "summary": "Pulls the consumer's next batch.",
-        "description": "Pulls the consumer's next batch. Delivered messages are acknowledged on\ndelivery \u2014 the broker will not redeliver what this call returns; an empty\nwait answers 408.",
-        "tags": [
-          "pubsub"
-        ],
-        "parameters": [
-          {
-            "name": "stream",
-            "in": "path",
-            "required": true,
-            "description": "Stream is the stream name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the consumer name, from the path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/mq.nextIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/mq.readOut"
                 }
               }
             },
@@ -923,106 +927,7 @@
         ],
         "type": "object"
       },
-      "pubsub.busAck": {
-        "properties": {
-          "duplicate": {
-            "description": "Duplicate is true when JetStream deduplicated the message by its\nNats-Msg-Id instead of storing it again.",
-            "type": "boolean"
-          },
-          "ok": {
-            "description": "OK is true when the bus accepted the message.",
-            "type": "boolean"
-          },
-          "seq": {
-            "description": "Seq is the message's sequence in that stream.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "stream": {
-            "description": "Stream is the stream that stored the message \u2014 absent when no stream\ncaptures the subject and the message went out core (fire-and-forget).",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "pubsub.busMessage": {
-        "properties": {
-          "data": {
-            "description": "Data is the payload as UTF-8 text.",
-            "type": "string"
-          },
-          "headers": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "description": "Headers are the message's headers, when it carries any.",
-            "type": "object"
-          },
-          "seq": {
-            "description": "Seq is the message's stream sequence \u2014 fetched messages only.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "subject": {
-            "description": "Subject is the message's subject in the org's own namespace.",
-            "type": "string"
-          },
-          "time": {
-            "description": "Time is when the stream stored the message, RFC3339 \u2014 fetched messages\nonly.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "pubsub.busPublish": {
-        "properties": {
-          "data": {
-            "description": "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the NATS port.",
-            "type": "string"
-          },
-          "headers": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Headers are optional message headers, one value per name. A Nats-Msg-Id\nheader is JetStream's deduplication key: a repeat within the stream's\ndedup window is acknowledged as duplicate rather than stored twice.",
-            "type": "object"
-          },
-          "subject": {
-            "description": "Subject is the subject to publish to, in the org's own namespace \u2014 e.g.\norders.created. No wildcards.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "pubsub.busRequest": {
-        "properties": {
-          "data": {
-            "description": "Data is the request payload, carried verbatim as UTF-8 text.",
-            "type": "string"
-          },
-          "headers": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Headers are optional request headers, one value per name.",
-            "type": "object"
-          },
-          "subject": {
-            "description": "Subject is the subject a responder listens on, in the org's namespace.",
-            "type": "string"
-          },
-          "timeoutMs": {
-            "description": "TimeoutMs bounds the wait for a reply. 0 or less means the default of\n5000; anything above 30000 is clamped to 30000.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "mq.Config": {
+      "pubsub.Config": {
         "properties": {
           "max_age": {
             "description": "MaxAge caps message age, e.g. \"24h\" or \"7d\"; \"0\" (default) is unlimited.",
@@ -1048,7 +953,7 @@
             "type": "string"
           },
           "num_replicas": {
-            "description": "Replicas is the number of stream replicas (1\u20135); this plane runs 1.",
+            "description": "Replicas is the number of stream replicas (1–5); this plane runs 1.",
             "format": "int64",
             "type": "integer"
           },
@@ -1070,14 +975,14 @@
         },
         "type": "object"
       },
-      "mq.Consumer": {
+      "pubsub.Consumer": {
         "properties": {
           "ack_floor": {
-            "$ref": "#/components/schemas/mq.Sequences",
+            "$ref": "#/components/schemas/pubsub.Sequences",
             "description": "AckFloor is the highest contiguously acknowledged sequence pair."
           },
           "config": {
-            "$ref": "#/components/schemas/mq.Durable",
+            "$ref": "#/components/schemas/pubsub.Durable",
             "description": "Config is the consumer's configuration."
           },
           "created": {
@@ -1086,7 +991,7 @@
             "type": "string"
           },
           "delivered": {
-            "$ref": "#/components/schemas/mq.Sequences",
+            "$ref": "#/components/schemas/pubsub.Sequences",
             "description": "Delivered is the highest delivered sequence pair."
           },
           "name": {
@@ -1120,7 +1025,7 @@
         },
         "type": "object"
       },
-      "mq.Delivery": {
+      "pubsub.Delivery": {
         "properties": {
           "data": {
             "description": "Data is the payload, base64-encoded.",
@@ -1163,7 +1068,7 @@
         },
         "type": "object"
       },
-      "mq.Durable": {
+      "pubsub.Durable": {
         "properties": {
           "ack_policy": {
             "description": "Ack is the acknowledgment policy: explicit (default), all, or none.",
@@ -1216,7 +1121,7 @@
         },
         "type": "object"
       },
-      "mq.Health": {
+      "pubsub.Health": {
         "properties": {
           "status": {
             "description": "Status is ok when the message plane answers, degraded otherwise.",
@@ -1233,7 +1138,7 @@
         },
         "type": "object"
       },
-      "mq.Purge": {
+      "pubsub.Purge": {
         "properties": {
           "filter": {
             "description": "Filter purges only messages on this org-relative subject (wildcards supported).",
@@ -1251,7 +1156,28 @@
         },
         "type": "object"
       },
-      "mq.Sequences": {
+      "pubsub.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "pubsub.Sequences": {
         "properties": {
           "consumer_seq": {
             "description": "Consumer is the consumer's own sequence.",
@@ -1266,7 +1192,7 @@
         },
         "type": "object"
       },
-      "mq.State": {
+      "pubsub.State": {
         "properties": {
           "bytes": {
             "description": "Bytes is the total stored size.",
@@ -1316,10 +1242,10 @@
         },
         "type": "object"
       },
-      "mq.Stream": {
+      "pubsub.Stream": {
         "properties": {
           "config": {
-            "$ref": "#/components/schemas/mq.Config",
+            "$ref": "#/components/schemas/pubsub.Config",
             "description": "Config is the stream's configuration."
           },
           "created": {
@@ -1332,18 +1258,18 @@
             "type": "string"
           },
           "state": {
-            "$ref": "#/components/schemas/mq.State",
+            "$ref": "#/components/schemas/pubsub.State",
             "description": "State is the stream's current state."
           }
         },
         "type": "object"
       },
-      "mq.Streams": {
+      "pubsub.Streams": {
         "properties": {
           "streams": {
             "description": "Streams is the page, ordered by name.",
             "items": {
-              "$ref": "#/components/schemas/mq.Stream"
+              "$ref": "#/components/schemas/pubsub.Stream"
             },
             "type": "array"
           },
@@ -1355,7 +1281,110 @@
         },
         "type": "object"
       },
-      "mq.infoOut": {
+      "pubsub.busAck": {
+        "properties": {
+          "duplicate": {
+            "description": "Duplicate is true when JetStream deduplicated the message by its\nNats-Msg-Id instead of storing it again.",
+            "type": "boolean"
+          },
+          "ok": {
+            "description": "OK is true when the bus accepted the message.",
+            "type": "boolean"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/pubsub.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live subscriptions."
+          },
+          "seq": {
+            "description": "Seq is the message's sequence in that stream.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "stream": {
+            "description": "Stream is the stream that stored the message — absent when no stream\ncaptures the subject and the message went out core (fire-and-forget).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "pubsub.busMessage": {
+        "properties": {
+          "data": {
+            "description": "Data is the payload as UTF-8 text.",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Headers are the message's headers, when it carries any.",
+            "type": "object"
+          },
+          "seq": {
+            "description": "Seq is the message's stream sequence — fetched messages only.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "subject": {
+            "description": "Subject is the message's subject in the org's own namespace.",
+            "type": "string"
+          },
+          "time": {
+            "description": "Time is when the stream stored the message, RFC3339 — fetched messages\nonly.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "pubsub.busPublish": {
+        "properties": {
+          "data": {
+            "description": "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the NATS port.",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers are optional message headers, one value per name. A Nats-Msg-Id\nheader is JetStream's deduplication key: a repeat within the stream's\ndedup window is acknowledged as duplicate rather than stored twice.",
+            "type": "object"
+          },
+          "subject": {
+            "description": "Subject is the subject to publish to, in the org's own namespace — e.g.\norders.created. No wildcards.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "pubsub.busRequest": {
+        "properties": {
+          "data": {
+            "description": "Data is the request payload, carried verbatim as UTF-8 text.",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers are optional request headers, one value per name.",
+            "type": "object"
+          },
+          "subject": {
+            "description": "Subject is the subject a responder listens on, in the org's namespace.",
+            "type": "string"
+          },
+          "timeoutMs": {
+            "description": "TimeoutMs bounds the wait for a reply. 0 or less means the default of\n5000; anything above 30000 is clamped to 30000.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "pubsub.infoOut": {
         "properties": {
           "jetstream": {
             "description": "JetStream is true when durable streams are enabled.",
@@ -1386,7 +1415,7 @@
         },
         "type": "object"
       },
-      "mq.makeIn": {
+      "pubsub.makeIn": {
         "properties": {
           "ack_policy": {
             "description": "Ack is the acknowledgment policy: explicit (default), all, or none.",
@@ -1443,10 +1472,10 @@
         },
         "type": "object"
       },
-      "mq.nextIn": {
+      "pubsub.nextIn": {
         "properties": {
           "batch": {
-            "description": "Batch is how many messages to pull (1\u20131000, default 1).",
+            "description": "Batch is how many messages to pull (1–1000, default 1).",
             "format": "int64",
             "type": "integer"
           },
@@ -1469,12 +1498,12 @@
         },
         "type": "object"
       },
-      "mq.pickOut": {
+      "pubsub.pickOut": {
         "properties": {
           "consumers": {
             "description": "Consumers is the page, ordered by name.",
             "items": {
-              "$ref": "#/components/schemas/mq.Consumer"
+              "$ref": "#/components/schemas/pubsub.Consumer"
             },
             "type": "array"
           },
@@ -1486,7 +1515,7 @@
         },
         "type": "object"
       },
-      "mq.purgeOut": {
+      "pubsub.purgeOut": {
         "properties": {
           "purged": {
             "description": "Purged is the number of messages removed.",
@@ -1496,12 +1525,12 @@
         },
         "type": "object"
       },
-      "mq.readOut": {
+      "pubsub.readOut": {
         "properties": {
           "messages": {
             "description": "Messages is what was read, stream-ordered.",
             "items": {
-              "$ref": "#/components/schemas/mq.Delivery"
+              "$ref": "#/components/schemas/pubsub.Delivery"
             },
             "type": "array"
           }
@@ -1513,7 +1542,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's credential, sent as `Authorization: Bearer <token>`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
       }
     }
   }

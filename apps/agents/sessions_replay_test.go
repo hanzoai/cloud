@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/sdk/zap"
 	"zap-proto.io/zip"
 )
 
@@ -84,33 +85,7 @@ func TestSessionStreamCursorReplayAndDeduplication(t *testing.T) {
 			}
 		}
 
-		// 1) Replay via ?after=2&root=s_alice_replay + live deduplication of seq 4 + live delivery of seq 5.
-		type reply struct {
-			code int
-			body []byte
-		}
-		got := make(chan reply, 1)
-		go func() {
-			code, b := asMemberHeaders(t, app, http.MethodGet, "/v1/agent/sessions/stream?root=s_alice_replay&after=2", "alice", nil)
-			got <- reply{code, b}
-		}()
-
-		bus := mounted.State.bus
-		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-			bus.mu.Lock()
-			n := len(bus.subs)
-			bus.mu.Unlock()
-			if n > 0 {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("stream never subscribed")
-			}
-		}
-		time.Sleep(40 * time.Millisecond)
-		// Duplicate live broadcast of already-replayed seq 4 MUST be dropped.
-		publishEvent(mounted, alice, storedAlice[3])
-		// Fresh seq 5 MUST arrive after replay.
+		// 1) Replay via ?after=2&root=s_alice_replay returns seq 3..4 + canonical ZAP realtime descriptor.
 		ev5, err := sto.AppendEvent(context.Background(), Event{
 			ID: "ev_a_5", SessionID: alice.ID, Org: "acme",
 			Kind: KindLog, Actor: alice.Actor,
@@ -119,58 +94,43 @@ func TestSessionStreamCursorReplayAndDeduplication(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		_ = storedAlice
 		publishEvent(mounted, alice, ev5)
-		time.Sleep(40 * time.Millisecond)
-		bus.close()
 
-		r := <-got
-		if r.code != http.StatusOK {
-			t.Fatalf("stream = %d %s", r.code, r.body)
+		code, b := asMemberHeaders(t, app, http.MethodGet, "/v1/agent/sessions/stream?root=s_alice_replay&after=2", "alice", nil)
+		if code != http.StatusOK {
+			t.Fatalf("stream = %d %s", code, b)
 		}
-		text := string(r.body)
+		var out sessionsStreamOut
+		mustJSON(t, b, &out)
+		if out.Org != "acme" || out.Root != "s_alice_replay" ||
+			out.Realtime.Protocol != "zap" || out.Realtime.Endpoint != zap.Path ||
+			out.Realtime.WSEndpoint != zap.WSPath || out.Realtime.Subject != "t-acme-agents.events" {
+			t.Fatalf("unexpected stream realtime out: %+v", out)
+		}
+		text := string(b)
 		for _, drop := range []string{`"step":1`, `"step":2`, "bob-only"} {
 			if strings.Contains(text, drop) {
 				t.Fatalf("stream replayed event that should have been skipped (%s):\n%s", drop, text)
 			}
 		}
-		for _, want := range []string{"id: 3\nevent: event\n", "id: 4\nevent: event\n", "id: 5\nevent: event\n", `"step":3`, `"step":4`, `"step":5`} {
+		for _, want := range []string{`"step":3`, `"step":4`, `"step":5`} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("stream missing %q:\n%s", want, text)
 			}
 		}
-		if n := strings.Count(text, `"step":4`); n != 1 {
-			t.Fatalf("seq 4 appeared %d times (expected deduplicated count 1):\n%s", n, text)
+		if len(out.Events) != 3 {
+			t.Fatalf("expected 3 replayed events (seq 3,4,5), got %d", len(out.Events))
 		}
 
 		// 2) Replay via Last-Event-ID header when ?after is omitted.
-		mounted.State.bus = newBus()
-		gotHeader := make(chan reply, 1)
-		go func() {
-			code, b := asMemberHeaders(t, app, http.MethodGet, "/v1/agent/sessions/stream", "alice", map[string]string{
-				"Last-Event-ID": "3",
-			})
-			gotHeader <- reply{code, b}
-		}()
-		bus = mounted.State.bus
-		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-			bus.mu.Lock()
-			n := len(bus.subs)
-			bus.mu.Unlock()
-			if n > 0 {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("header stream never subscribed")
-			}
+		code, hb := asMemberHeaders(t, app, http.MethodGet, "/v1/agent/sessions/stream", "alice", map[string]string{
+			"Last-Event-ID": "3",
+		})
+		if code != http.StatusOK {
+			t.Fatalf("Last-Event-ID stream = %d %s", code, hb)
 		}
-		time.Sleep(40 * time.Millisecond)
-		bus.close()
-
-		rh := <-gotHeader
-		if rh.code != http.StatusOK {
-			t.Fatalf("Last-Event-ID stream = %d %s", rh.code, rh.body)
-		}
-		htext := string(rh.body)
+		htext := string(hb)
 		if strings.Contains(htext, `"step":3`) || strings.Contains(htext, "bob-only") {
 			t.Fatalf("Last-Event-ID=3 leaked <=3 or non-visible event:\n%s", htext)
 		}

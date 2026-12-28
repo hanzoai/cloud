@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bytes"
@@ -70,7 +70,7 @@ type ValueStore interface {
 	Set(ctx context.Context, key string, val []byte, ttl time.Duration) error
 }
 
-// SetValueStore installs a shared KV store (typically `co.Values("zapmux")` on
+// SetValueStore installs a shared KV store (typically `co.Values("zap")` on
 // `KV_URL`) so every Cloud replica stays 100% stateless: cold-booting pods
 // hydrate missed events from KV on `MethodSubscribe(cursor_seq > 0)`.
 func (m *Mux) SetValueStore(vs ValueStore) {
@@ -80,11 +80,11 @@ func (m *Mux) SetValueStore(vs ValueStore) {
 }
 
 // SetTicketKey installs a 32-byte AES-256-GCM key shared across all replicas
-// in a deployment (derived from `coord.Coord.DeriveKey("hanzo zapmux ticket v1")`)
+// in a deployment (derived from `coord.Coord.DeriveKey("hanzo zap ticket v1")`)
 // for sub-microsecond stateless session resumption tickets (`MethodTicket = 0x0003`).
 func (m *Mux) SetTicketKey(key32 []byte) error {
 	if len(key32) != 32 {
-		return errors.New("zapmux: ticket key must be 32 bytes")
+		return errors.New("zap: ticket key must be 32 bytes")
 	}
 	block, err := aes.NewCipher(key32)
 	if err != nil {
@@ -135,7 +135,7 @@ func (m *Mux) IssueTicket(sess *Session, ttl time.Duration) ([]byte, error) {
 
 func (m *Mux) issueTicketAt(sess *Session, exp time.Time) ([]byte, error) {
 	if sess == nil || sess.Org == "" || sess.Who.Subject == "" {
-		return nil, errors.New("zapmux: unauthenticated session")
+		return nil, errors.New("zap: unauthenticated session")
 	}
 	aead := m.activeTicketAEAD()
 	org, sub, user := sess.Org, sess.Who.Subject, sess.Subject

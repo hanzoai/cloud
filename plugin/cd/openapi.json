@@ -763,19 +763,42 @@
     "/v1/cd/stream/applications": {
       "get": {
         "operationId": "get_cd_stream_applications",
-        "summary": "Live application fleet updates as Server-Sent Events",
-        "description": "Holds the connection open as text/event-stream and pushes one watch event per application change. It opens with an `ADDED` frame for every application currently present — the same projection the applications list serves, so a client renders a complete fleet from the stream alone — and then forwards `ADDED`, `MODIFIED` and `DELETED` as they happen, with a keep-alive every 25 seconds that is also how a vanished client is noticed and its watch torn down.\n\nRead-only and TENANT-SCOPED, fail-closed: a platform SuperAdmin streams the whole fleet, a validated org member streams only its own org's applications, anyone else gets 403 and no stream. No cluster client configured is 503. If the deployment is not granted the watch verb the stream degrades to keep-alives only — the initial state still renders, it simply stops updating — rather than failing the connection.",
+        "summary": "Returns the current tenant-scoped fleet applications snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live application updates.",
+        "description": "Returns the current tenant-scoped fleet applications\nsnapshot plus the canonical binary ZAP realtime subscription descriptor\n(/v1/zap + /v1/ws) for live application updates. Fail-closed: 503 when no\ncluster client is configured, 403 without a validated scope.",
         "tags": [
           "cd"
         ],
-        "x-public": true
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.deployApplicationsStream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/cd/stream/applications/{name}/resource-tree": {
       "get": {
         "operationId": "get_cd_stream_applications_by_name_resource-tree",
-        "summary": "Live resource tree for one application, as Server-Sent Events",
-        "description": "Holds the connection open as text/event-stream and pushes the application's whole resource tree — its live child objects and each one's derived health — once immediately and again on every keep-alive tick, so a client always has a current picture without polling. The refresh IS the keep-alive: it is a cheap rebuild rather than a watch, so there is no multi-resource watch to leak.\n\nTENANT-SCOPED and fail-closed BEFORE the stream opens, which is the rule that matters: the caller's scope and the application's namespace are resolved first, so an unvalidated caller gets a plain 403 and an application belonging to another tenant gets a plain 404 — never an opened stream that emits nothing. A SuperAdmin reaches the whole fleet, an org member only its own org's applications. No cluster client configured is 503.",
+        "summary": "Returns one application's reconciled ApplicationTree snapshot plus the canonical binary ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for live resource-tree updates.",
+        "description": "Returns one application's reconciled ApplicationTree\nsnapshot plus the canonical binary ZAP realtime subscription descriptor\n(/v1/zap + /v1/ws) for live resource-tree updates. Fail-closed: 403 without a\nvalidated scope, 503 when no cluster client is configured, 404 for another\ntenant's or unknown application name.",
         "tags": [
           "cd"
         ],
@@ -784,12 +807,36 @@
             "name": "name",
             "in": "path",
             "required": true,
+            "description": "Name is the application to read, from the path. It must be a DNS-1123 label\n(lowercase alphanumerics and hyphens, starting and ending alphanumeric) —\nevery operator App CR's metadata.name satisfies that, and anything else is a\n400 rather than a lookup.",
             "schema": {
               "type": "string"
             }
           }
         ],
-        "x-public": true
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.deployResourceTreeStream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/cd/version": {
@@ -1082,6 +1129,27 @@
               "$ref": "#/components/schemas/cd.Running"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "cd.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1967,6 +2035,22 @@
         },
         "type": "object"
       },
+      "cd.deployApplicationsStream": {
+        "properties": {
+          "applications": {
+            "description": "Applications holds the current tenant-scoped projected applications.",
+            "items": {
+              "$ref": "#/components/schemas/cd.argoApp"
+            },
+            "type": "array"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/cd.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject."
+          }
+        },
+        "type": "object"
+      },
       "cd.deployEmpty": {
         "properties": {},
         "type": "object"
@@ -1988,6 +2072,23 @@
           "status": {
             "description": "Status is `ok` when this deployment can serve the delivery plane, and\n`degraded` otherwise. It agrees with the HTTP status by construction — see\nStatusCode.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.deployResourceTreeStream": {
+        "properties": {
+          "application": {
+            "description": "Application is the resolved application name.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/cd.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject."
+          },
+          "tree": {
+            "$ref": "#/components/schemas/cd.argoTree",
+            "description": "Tree holds the application's reconciled resource tree."
           }
         },
         "type": "object"

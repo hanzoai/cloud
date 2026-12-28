@@ -36,7 +36,7 @@ import (
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 
 	luxlog "lux.network/log"
@@ -327,10 +327,10 @@ type datastoreProbeTransport struct {
 func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req != nil && req.URL != nil {
 		// Co-resident Cloud probes (kms, iam, commerce, billing, cloud, base, etc.)
-		// dispatch in-process via zapmux.DispatchDirect with zero loopback HTTP hops
+		// dispatch in-process via zap.DispatchDirect with zero loopback HTTP hops
 		// whenever Cloud's host adapter is mounted in this process.
 		if iam.IsLocalCloudHost(req.URL.Host) && strings.HasPrefix(req.URL.Path, "/v1/") {
-			if resp, handled, err := zapmux.Default().DispatchLocalHTTP(req); handled {
+			if resp, handled, err := zap.Default().DispatchLocalHTTP(req); handled {
 				return resp, err
 			}
 		}

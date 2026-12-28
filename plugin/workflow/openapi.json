@@ -17,154 +17,152 @@
   ],
   "tags": [
     {
+      "name": "admin"
+    },
+    {
+      "name": "flows"
+    },
+    {
       "name": "workflow"
     }
   ],
   "paths": {
-    "/v1/workflow": {
-      "delete": {
-        "operationId": "delete_workflow",
-        "summary": "Redirect to the workflow API root",
-        "description": "Answers 307 with Location /v1/workflow/ \u2014 this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work \u2014 address /v1/workflow/ directly and the hop disappears.",
-        "tags": [
-          "workflow"
-        ],
-        "x-public": true
-      },
+    "/v1/admin/backup": {
       "get": {
-        "operationId": "get_workflow",
-        "summary": "Redirect to the workflow API root",
-        "description": "Answers 307 with Location /v1/workflow/ \u2014 this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work \u2014 address /v1/workflow/ directly and the hop disappears.",
+        "operationId": "get_admin_backup",
+        "summary": "Lists the scheduled backups: what each saves, whether it is on, its last run and the size of the copy it last checked.",
+        "description": "Lists the scheduled backups: what each saves, whether it is on, its last run and\nthe size of the copy it last checked. A SuperAdmin's alone.",
         "tags": [
-          "workflow"
+          "admin"
         ],
-        "x-public": true
-      },
-      "patch": {
-        "operationId": "patch_workflow",
-        "summary": "Redirect to the workflow API root",
-        "description": "Answers 307 with Location /v1/workflow/ \u2014 this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work \u2014 address /v1/workflow/ directly and the hop disappears.",
-        "tags": [
-          "workflow"
-        ],
-        "x-public": true
-      },
-      "post": {
-        "operationId": "post_workflow",
-        "summary": "Redirect to the workflow API root",
-        "description": "Answers 307 with Location /v1/workflow/ \u2014 this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work \u2014 address /v1/workflow/ directly and the hop disappears.",
-        "tags": [
-          "workflow"
-        ],
-        "x-public": true
-      },
-      "put": {
-        "operationId": "put_workflow",
-        "summary": "Redirect to the workflow API root",
-        "description": "Answers 307 with Location /v1/workflow/ \u2014 this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work \u2014 address /v1/workflow/ directly and the hop disappears.",
-        "tags": [
-          "workflow"
-        ],
-        "x-public": true
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.backupList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-tool": true
       }
     },
-    "/v1/workflow/{wildcard1}": {
-      "delete": {
-        "operationId": "delete_workflow_by_wildcard1",
-        "summary": "Delete an engine resource",
-        "description": "Removes a resource the engine owns \u2014 a namespace and the like \u2014 inside the caller's own tenant shard.\n\nIt is the narrowest of the three working methods: most of the engine's surface is read on GET and acted on with POST, so a delete that finds no route for its path answers the same plain-text 404 any unrouted path does.\n\nThis single address fronts the whole durable-workflow engine \u2014 namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest \u2014 matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too \u2014 that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types \u2014 JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
-        "tags": [
-          "workflow"
-        ],
-        "parameters": [
-          {
-            "name": "wildcard1",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      },
-      "get": {
-        "operationId": "get_workflow_by_wildcard1",
-        "summary": "Read workflow state from the durable engine",
-        "description": "Reads from the durable engine: list namespaces, workflows, schedules, batches, deployments, task queues, workers and search attributes, fetch one workflow with its history, or subscribe to the realtime event stream. The cluster and settings probes are on this method too.\n\nThis single address fronts the whole durable-workflow engine \u2014 namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest \u2014 matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too \u2014 that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types \u2014 JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
-        "tags": [
-          "workflow"
-        ],
-        "parameters": [
-          {
-            "name": "wildcard1",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      },
-      "patch": {
-        "operationId": "patch_workflow_by_wildcard1",
-        "summary": "Not served by the engine",
-        "description": "Published because this address accepts every method, but the engine routes no PATCH: the answer is a plain-text 404, not a 405, and no state changes.\n\nThere is no partial update on this surface. State advances by appending events, so the operations that change a running workflow \u2014 signal, cancel, terminate, reset \u2014 are all POST.\n\nThis single address fronts the whole durable-workflow engine \u2014 namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest \u2014 matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too \u2014 that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types \u2014 JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
-        "tags": [
-          "workflow"
-        ],
-        "parameters": [
-          {
-            "name": "wildcard1",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      },
-      "post": {
-        "operationId": "post_workflow_by_wildcard1",
-        "summary": "Start workflows and act on running ones",
-        "description": "Everything that changes the engine's state: register a namespace, start a workflow or signal-with-start one, and signal, query, cancel, terminate or reset a workflow that is already running. The MCP tool surface is on this method as well, and is the one part of it that refuses a non-POST with a plain-text 405.\n\nThe engine is event-sourced and exactly-once, so an action is durable once it is accepted and survives a process crash \u2014 a started workflow resumes rather than restarts.\n\nThis single address fronts the whole durable-workflow engine \u2014 namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest \u2014 matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too \u2014 that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types \u2014 JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
-        "tags": [
-          "workflow"
-        ],
-        "parameters": [
-          {
-            "name": "wildcard1",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      },
+    "/v1/admin/backup/{name}": {
       "put": {
-        "operationId": "put_workflow_by_wildcard1",
-        "summary": "Not served by the engine",
-        "description": "Published because this address accepts every method, but the engine routes no PUT: the answer is a plain-text 404, not a 405, and no state changes.\n\nNothing here is updated by replacement. The engine is event-sourced \u2014 a workflow is changed by signalling, cancelling, terminating or resetting it, all of which are POST \u2014 so a client reaching for PUT wants POST.\n\nThis single address fronts the whole durable-workflow engine \u2014 namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest \u2014 matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too \u2014 that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types \u2014 JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "operationId": "put_admin_backup_by_name",
+        "summary": "Turns one backup on or off.",
+        "description": "Turns one backup on or off. Off holds across restarts until it is turned on again;\na run in progress finishes. A SuperAdmin's alone.",
         "tags": [
-          "workflow"
+          "admin"
         ],
         "parameters": [
           {
-            "name": "wildcard1",
+            "name": "name",
             "in": "path",
             "required": true,
+            "description": "Name is the backup, from the path.",
             "schema": {
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/workflow.backupSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.backupDone"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-tool": true
+      }
+    },
+    "/v1/admin/backup/{name}/run": {
+      "post": {
+        "operationId": "post_admin_backup_by_name_run",
+        "summary": "Starts one backup now, whether it is on or off.",
+        "description": "Starts one backup now, whether it is on or off. While one is already running no\nsecond one starts. A SuperAdmin's alone.",
+        "tags": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the backup, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.backupDone"
+                }
+              }
+            },
+            "description": "accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-tool": true
       }
     },
     "/v1/flows": {
       "get": {
         "operationId": "get_flows",
         "summary": "Lists the caller's flows, newest first, paged.",
-        "description": "Lists the caller's flows, newest first, paged. The store is the org's\nown \u2014 the page can only ever hold the caller's flows.",
+        "description": "Lists the caller's flows, newest first, paged. The store is the org's\nown — the page can only ever hold the caller's flows.",
         "tags": [
           "flows"
         ],
@@ -193,7 +191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflowPage"
+                  "$ref": "#/components/schemas/workflow.flowWorkflowPage"
                 }
               }
             },
@@ -216,7 +214,7 @@
       "post": {
         "operationId": "post_flows",
         "summary": "Creates a flow in the caller's org.",
-        "description": "Creates a flow in the caller's org. The org comes from the\nvalidated principal \u2014 there is no field by which a caller could place a flow\nin another org. A graph, when given, must be a hanzo.flow/v1 document. If\nenabled (or carrying an enabled cron/schedule trigger node), its durable\nhanzoai/tasks schedule is armed immediately.",
+        "description": "Creates a flow in the caller's org. The org comes from the\nvalidated principal — there is no field by which a caller could place a flow\nin another org. A graph, when given, must be a hanzo.flow/v1 document. If\nenabled (or carrying an enabled cron/schedule trigger node), its durable\nhanzoai/tasks schedule is armed immediately.",
         "tags": [
           "flows"
         ],
@@ -228,7 +226,7 @@
                 "name": "support-triage"
               },
               "schema": {
-                "$ref": "#/components/schemas/flow.flowCreate"
+                "$ref": "#/components/schemas/workflow.flowCreate"
               }
             }
           },
@@ -239,7 +237,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflow"
+                  "$ref": "#/components/schemas/workflow.flowWorkflow"
                 }
               }
             },
@@ -260,11 +258,101 @@
         "x-tool": true
       }
     },
+    "/v1/flows/events": {
+      "get": {
+        "operationId": "getFlowEvents",
+        "summary": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for durable flow and run events in the caller's validated org.",
+        "description": "Returns the canonical ZAP realtime subscription descriptor (/v1/zap +\n/v1/ws) for durable flow and run events in the caller's validated org.\nFails closed with 403 when the caller lacks a validated org identity.",
+        "tags": [
+          "flows"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.flowRealtimeOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/flows/namespaces/{wildcard1}": {
+      "delete": {
+        "operationId": "delete_flows_namespaces_by_wildcard1",
+        "summary": "Delete a durable flow namespace resource",
+        "description": "Removes a durable schedule or namespace resource inside the caller's org shard.\n\nDelegates directly to the ONE shared guarded durable-workflow engine (apps/workflow). Requires a validated principal with an org (403 otherwise) and enforces the engine's per-caller machine-ownership and reservation guards. The canonical namespace `runs` maps onto the canonical live worker namespace `gpu`, so `/v1/flow/namespaces/runs/{activities,schedules}` and `/v1/workflow/namespaces/gpu/{activities,schedules}` address the same queue.",
+        "tags": [
+          "flows"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "get": {
+        "operationId": "get_flows_namespaces_by_wildcard1",
+        "summary": "Read durable flow namespace state",
+        "description": "Reads activities, workflows, schedules, and task queues inside a durable namespace.\n\nDelegates directly to the ONE shared guarded durable-workflow engine (apps/workflow). Requires a validated principal with an org (403 otherwise) and enforces the engine's per-caller machine-ownership and reservation guards. The canonical namespace `runs` maps onto the canonical live worker namespace `gpu`, so `/v1/flow/namespaces/runs/{activities,schedules}` and `/v1/workflow/namespaces/gpu/{activities,schedules}` address the same queue.",
+        "tags": [
+          "flows"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_flows_namespaces_by_wildcard1",
+        "summary": "Submit or act on durable flow namespace runs and schedules",
+        "description": "Submits, claims, heartbeats, completes, or cancels activities and manages durable schedules.\n\nDelegates directly to the ONE shared guarded durable-workflow engine (apps/workflow). Requires a validated principal with an org (403 otherwise) and enforces the engine's per-caller machine-ownership and reservation guards. The canonical namespace `runs` maps onto the canonical live worker namespace `gpu`, so `/v1/flow/namespaces/runs/{activities,schedules}` and `/v1/workflow/namespaces/gpu/{activities,schedules}` address the same queue.",
+        "tags": [
+          "flows"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/v1/flows/runs": {
       "get": {
         "operationId": "get_flows_runs",
-        "summary": "Reads one flow's recorded runs: the durable stage, scheduled, and idempotent runs from the org's store, then the recent traces held in memory.",
-        "description": "Reads one flow's recorded runs: the durable stage, scheduled, and\nidempotent runs from the org's store, then the recent traces held in memory.\nOwnership is verified first \u2014 run records never cross the org boundary.",
+        "summary": "Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.",
+        "description": "Lists recorded executions on /v1/flow/runs (and /v1/flows/runs):\n  - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.\n  - Omit `flow` to list all durable async runs in the caller's org (optionally narrowed\n    by closed `status`, `target` device id or `\"any\"`, `type`, and `limit`).",
         "tags": [
           "flows"
         ],
@@ -273,7 +361,7 @@
             "name": "flow",
             "in": "query",
             "required": false,
-            "description": "Flow is the id of the flow whose run records to read. It rides the query string.",
+            "description": "Flow is the id of a saved flow (wf_...) whose run records to read. Omit to list org-wide async runs.",
             "schema": {
               "type": "string"
             }
@@ -288,10 +376,47 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows org-wide async runs to one closed lifecycle state: queued, running, stalled, completed, failed, or canceled.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "description": "Target narrows org-wide async runs to one linked device id (dev_...), or \"any\" for untargeted shared-lane runs.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Type narrows org-wide async runs to one handler type (e.g. \"hanzod.run\", \"research.bench\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps how many org-wide async runs to return (default 100, max 500).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
             "name": "opportunity_id",
             "in": "query",
             "required": false,
-            "description": "OpportunityID optionally filters durable runs to one opportunity (exact match).",
+            "description": "OpportunityID optionally filters durable saved-flow runs to one opportunity (exact match).",
             "schema": {
               "type": "string"
             }
@@ -300,7 +425,7 @@
             "name": "idempotency_key",
             "in": "query",
             "required": false,
-            "description": "IdempotencyKey optionally filters durable runs to one exact idempotency key.",
+            "description": "IdempotencyKey optionally filters durable saved-flow runs to one exact idempotency key.",
             "schema": {
               "type": "string"
             }
@@ -309,7 +434,7 @@
             "name": "stage",
             "in": "query",
             "required": false,
-            "description": "Stage optionally filters durable runs to one exact stage name.",
+            "description": "Stage optionally filters durable saved-flow runs to one exact stage name.",
             "schema": {
               "type": "string"
             }
@@ -340,8 +465,8 @@
       },
       "post": {
         "operationId": "post_flows_runs",
-        "summary": "Executes one of the caller's flows synchronously: the graph runs here, in Go, and the response carries the run's session, every step's status and the outputs.",
-        "description": "Executes one of the caller's flows synchronously: the graph runs here,\nin Go, and the response carries the run's session, every step's status and\nthe outputs. A step that fails reports its own error. Runs are bounded by a\nfive-minute ceiling.",
+        "summary": "Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface: - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph synchronously in Go and returns its trace.",
+        "description": "Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface:\n  - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph\n    synchronously in Go and returns its trace.\n  - When `flow` is omitted and `type` (or async target/options) is present,\n    enqueues a durable async run onto the shared engine for any eligible org\n    device or a pinned `target` (`dev_...` from `GET /v1/devices`).",
         "tags": [
           "flows"
         ],
@@ -349,11 +474,17 @@
           "content": {
             "application/json": {
               "example": {
-                "flow": "wf_3f7a\u2026",
-                "input": "summarize today's tickets"
+                "input": {
+                  "command": [
+                    "echo",
+                    "ok"
+                  ]
+                },
+                "target": "dev_0123456789abcdef0123456789abcdef",
+                "type": "hanzod.run"
               },
               "schema": {
-                "$ref": "#/components/schemas/flow.flowRun"
+                "$ref": "#/components/schemas/workflow.flowRun"
               }
             }
           },
@@ -364,6 +495,140 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/flows/runs/events": {
+      "get": {
+        "operationId": "getFlowRunEvents",
+        "summary": "Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events).",
+        "description": "Returns the canonical ZAP realtime subscription descriptor for\ndurable flow run events (canonical alias of GET /v1/flows/events).",
+        "tags": [
+          "flows"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.flowRealtimeOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/flows/runs/{id}": {
+      "get": {
+        "operationId": "getFlowRun",
+        "summary": "Inspects one durable run in the caller's org by id, including its closed lifecycle status, target device, claiming worker, failure cause, and completed JSON result (redacted for sealed eval.* runs).",
+        "description": "Inspects one durable run in the caller's org by id, including its closed\nlifecycle status, target device, claiming worker, failure cause, and completed\nJSON result (redacted for sealed eval.* runs).",
+        "tags": [
+          "flows"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run identifier, bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.flowRunView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/flows/runs/{id}/cancel": {
+      "post": {
+        "operationId": "cancelFlowRun",
+        "summary": "Cancels a queued or running execution in the caller's org by id.",
+        "description": "Cancels a queued or running execution in the caller's org by id.\nAlready-completed runs return 409 Conflict; another tenant's run returns 404.",
+        "tags": [
+          "flows"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run identifier, bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/workflow.flowRunCancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow.flowRunCanceled"
+                }
               }
             },
             "description": "ok"
@@ -396,7 +661,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowStatus"
+                  "$ref": "#/components/schemas/workflow.flowStatus"
                 }
               }
             },
@@ -441,7 +706,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowDeleted"
+                  "$ref": "#/components/schemas/workflow.flowDeleted"
                 }
               }
             },
@@ -463,8 +728,8 @@
       },
       "get": {
         "operationId": "get_flows_by_flow",
-        "summary": "Reads one of the caller's flows \u2014 the full record, graph included.",
-        "description": "Reads one of the caller's flows \u2014 the full record, graph included. A\nflow outside the caller's org answers 404, indistinguishable from one that\ndoes not exist.",
+        "summary": "Reads one of the caller's flows — the full record, graph included.",
+        "description": "Reads one of the caller's flows — the full record, graph included. A\nflow outside the caller's org answers 404, indistinguishable from one that\ndoes not exist.",
         "tags": [
           "flows"
         ],
@@ -484,7 +749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflow"
+                  "$ref": "#/components/schemas/workflow.flowWorkflow"
                 }
               }
             },
@@ -506,8 +771,8 @@
       },
       "patch": {
         "operationId": "patch_flows_by_flow",
-        "summary": "Patches one of the caller's flows: name, description, graph, locked, enabled, or schedule \u2014 only the stated fields move.",
-        "description": "Patches one of the caller's flows: name, description, graph,\nlocked, enabled, or schedule \u2014 only the stated fields move. A locked flow\nrefuses every edit but unlocking. Any change moves updated_at, so an\napproval granted on the previous version no longer binds. Updating enabled,\nschedule, or a trigger node synchronizes the durable hanzoai/tasks schedule.",
+        "summary": "Patches one of the caller's flows: name, description, graph, locked, enabled, or schedule — only the stated fields move.",
+        "description": "Patches one of the caller's flows: name, description, graph,\nlocked, enabled, or schedule — only the stated fields move. A locked flow\nrefuses every edit but unlocking. Any change moves updated_at, so an\napproval granted on the previous version no longer binds. Updating enabled,\nschedule, or a trigger node synchronizes the durable hanzoai/tasks schedule.",
         "tags": [
           "flows"
         ],
@@ -529,7 +794,7 @@
                 "description": "route tickets to the right queue"
               },
               "schema": {
-                "$ref": "#/components/schemas/flow.flowUpdate"
+                "$ref": "#/components/schemas/workflow.flowUpdate"
               }
             }
           },
@@ -540,7 +805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflow"
+                  "$ref": "#/components/schemas/workflow.flowWorkflow"
                 }
               }
             },
@@ -585,7 +850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflow"
+                  "$ref": "#/components/schemas/workflow.flowWorkflow"
                 }
               }
             },
@@ -630,7 +895,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/flow.flowWorkflow"
+                  "$ref": "#/components/schemas/workflow.flowWorkflow"
                 }
               }
             },
@@ -677,7 +942,7 @@
                 "input": "summarize today's tickets"
               },
               "schema": {
-                "$ref": "#/components/schemas/flow.flowTriggerRun"
+                "$ref": "#/components/schemas/workflow.flowTriggerRun"
               }
             }
           },
@@ -706,318 +971,149 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/workflow": {
+      "delete": {
+        "operationId": "delete_workflow",
+        "summary": "Redirect to the workflow API root",
+        "description": "Answers 307 with Location /v1/workflow/ — this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work — address /v1/workflow/ directly and the hop disappears.",
+        "tags": [
+          "workflow"
+        ],
+        "x-public": true
+      },
+      "get": {
+        "operationId": "get_workflow",
+        "summary": "Redirect to the workflow API root",
+        "description": "Answers 307 with Location /v1/workflow/ — this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work — address /v1/workflow/ directly and the hop disappears.",
+        "tags": [
+          "workflow"
+        ],
+        "x-public": true
+      },
+      "patch": {
+        "operationId": "patch_workflow",
+        "summary": "Redirect to the workflow API root",
+        "description": "Answers 307 with Location /v1/workflow/ — this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work — address /v1/workflow/ directly and the hop disappears.",
+        "tags": [
+          "workflow"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_workflow",
+        "summary": "Redirect to the workflow API root",
+        "description": "Answers 307 with Location /v1/workflow/ — this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work — address /v1/workflow/ directly and the hop disappears.",
+        "tags": [
+          "workflow"
+        ],
+        "x-public": true
+      },
+      "put": {
+        "operationId": "put_workflow",
+        "summary": "Redirect to the workflow API root",
+        "description": "Answers 307 with Location /v1/workflow/ — this address serves nothing itself. The status and the Location are the same on every method; a GET additionally carries the short HTML body a browser falls back to when it does not follow the redirect itself.\n\nA 307 preserves both the method and the body, so a client that follows redirects re-sends the request unchanged to /v1/workflow/ and nothing is lost. A client that does NOT follow redirects sees only the 307 and performs no work — address /v1/workflow/ directly and the hop disappears.",
+        "tags": [
+          "workflow"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/workflow/{wildcard1}": {
+      "delete": {
+        "operationId": "delete_workflow_by_wildcard1",
+        "summary": "Delete an engine resource",
+        "description": "Removes a resource the engine owns — a namespace and the like — inside the caller's own tenant shard.\n\nIt is the narrowest of the three working methods: most of the engine's surface is read on GET and acted on with POST, so a delete that finds no route for its path answers the same plain-text 404 any unrouted path does.\n\nThis single address fronts the whole durable-workflow engine — namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest — matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too — that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types — JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "tags": [
+          "workflow"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "get": {
+        "operationId": "get_workflow_by_wildcard1",
+        "summary": "Read workflow state from the durable engine",
+        "description": "Reads from the durable engine: list namespaces, workflows, schedules, batches, deployments, task queues, workers and search attributes, fetch one workflow with its history, or subscribe to the realtime event stream. The cluster and settings probes are on this method too.\n\nThis single address fronts the whole durable-workflow engine — namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest — matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too — that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types — JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "tags": [
+          "workflow"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_workflow_by_wildcard1",
+        "summary": "Not served by the engine",
+        "description": "Published because this address accepts every method, but the engine routes no PATCH: the answer is a plain-text 404, not a 405, and no state changes.\n\nThere is no partial update on this surface. State advances by appending events, so the operations that change a running workflow — signal, cancel, terminate, reset — are all POST.\n\nThis single address fronts the whole durable-workflow engine — namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest — matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too — that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types — JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "tags": [
+          "workflow"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_workflow_by_wildcard1",
+        "summary": "Start workflows and act on running ones",
+        "description": "Everything that changes the engine's state: register a namespace, start a workflow or signal-with-start one, and signal, query, cancel, terminate or reset a workflow that is already running. The MCP tool surface is on this method as well, and is the one part of it that refuses a non-POST with a plain-text 405.\n\nThe engine is event-sourced and exactly-once, so an action is durable once it is accepted and survives a process crash — a started workflow resumes rather than restarts.\n\nThis single address fronts the whole durable-workflow engine — namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest — matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too — that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types — JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "tags": [
+          "workflow"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "put_workflow_by_wildcard1",
+        "summary": "Not served by the engine",
+        "description": "Published because this address accepts every method, but the engine routes no PUT: the answer is a plain-text 404, not a 405, and no state changes.\n\nNothing here is updated by replacement. The engine is event-sourced — a workflow is changed by signalling, cancelling, terminating or resetting it, all of which are POST — so a client reaching for PUT wants POST.\n\nThis single address fronts the whole durable-workflow engine — namespaces, workflows, schedules, batches, deployments, nexus, task queues, workers, activities and the rest — matched by path segment inside the engine's own router, which is why the document publishes one wildcard rather than sixty-four operations.\n\nMost of it requires a validated principal and is refused 403 otherwise; the settings and cluster probes are open, because capability flags and cluster health carry no tenant data. A principal that is validated but carries NO org is refused too — that request would otherwise read the shared unscoped store instead of anyone's shard, so it fails closed. Admitted, the org, project and user are threaded into the engine, and every read and write lands in that tenant's own shard.\n\nTwo things about the answers differ from the rest of this API and will bite a generic client: errors here carry `code` as a NUMBER rather than the usual `status`, and the address serves several content types — JSON, plain-text refusals, and an event stream at the events path. Until the engine is wired the whole surface answers 503.",
+        "tags": [
+          "workflow"
+        ],
+        "parameters": [
+          {
+            "name": "wildcard1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
-    "securitySchemes": {
-      "bearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "The caller's credential, sent as `Authorization: Bearer <token>`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
-      }
-    },
     "schemas": {
-      "flow.flowCreate": {
-        "properties": {
-          "data": {
-            "description": "Data is the flow graph, a hanzo.flow/v1 document. Omit it to create\nan empty flow."
-          },
-          "description": {
-            "description": "Description says what the flow does.",
-            "type": "string"
-          },
-          "enabled": {
-            "description": "Enabled activates the flow on create and arms its durable schedule when\na cron/schedule trigger is present.",
-            "type": "boolean"
-          },
-          "name": {
-            "description": "Name is the flow's display name.",
-            "type": "string"
-          },
-          "schedule": {
-            "description": "Schedule is an optional top-level 5-field cron expression (with optional\nCRON_TZ=<IANA> prefix).",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowDeleted": {
-        "properties": {
-          "deleted": {
-            "description": "Deleted is true: the flow, its durable schedule, and its run records are gone.",
-            "type": "boolean"
-          },
-          "id": {
-            "description": "ID is the flow that was deleted.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowObject": {
-        "properties": {
-          "id": {
-            "description": "ID is the record identifier within Type.",
-            "type": "string"
-          },
-          "type": {
-            "description": "Type is the record collection name (e.g. \"opportunities\").",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowRun": {
-        "properties": {
-          "action": {
-            "description": "Action names the exact authorized action when consuming a server approval.",
-            "type": "string"
-          },
-          "approval": {
-            "description": "Approval is an alias for ApprovalID.",
-            "type": "string"
-          },
-          "approval_id": {
-            "description": "ApprovalID is the server-issued approval id to atomically consume before execution.",
-            "type": "string"
-          },
-          "flow": {
-            "description": "Flow is the id of the flow to run.",
-            "type": "string"
-          },
-          "flow_idempotency_key": {
-            "description": "FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "description": "IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.",
-            "type": "string"
-          },
-          "input": {
-            "description": "Input is the run's input value, handed to the graph's trigger node.",
-            "type": "string"
-          },
-          "object": {
-            "$ref": "#/components/schemas/flow.flowObject",
-            "description": "Object identifies the target record bound to the server approval."
-          },
-          "opportunity_id": {
-            "description": "OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.",
-            "type": "string"
-          },
-          "org_id": {
-            "description": "OrgID optionally echoes the caller's org; tenant comes strictly from the\nvalidated principal and a mismatch is refused with 403.",
-            "type": "string"
-          },
-          "person_id": {
-            "description": "PersonID optionally links this run to a CRM person.",
-            "type": "string"
-          },
-          "session": {
-            "description": "Session groups runs into one conversation; one is minted when absent and\nreturned in the response.",
-            "type": "string"
-          },
-          "stage": {
-            "description": "Stage names the durable flow stage; at most one active or completed\nrun is permitted per (org, flow, stage).",
-            "type": "string"
-          },
-          "tweaks": {
-            "description": "Tweaks override node fields for this run only, verbatim."
-          },
-          "workflow": {
-            "description": "Workflow is an alias for Flow.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowStatus": {
-        "properties": {
-          "durable": {
-            "description": "Durable is true when the org's flow and run store is open.",
-            "type": "boolean"
-          },
-          "engine": {
-            "description": "Engine is the executor every run goes through.",
-            "type": "string"
-          },
-          "scheduler": {
-            "description": "Scheduler is true when the shared embedded hanzoai/tasks scheduler is attached.",
-            "type": "boolean"
-          },
-          "schema": {
-            "description": "Schema is the graph document the engine runs.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowTriggerRun": {
-        "properties": {
-          "action": {
-            "description": "Action names the exact authorized action when consuming a server approval.",
-            "type": "string"
-          },
-          "approval": {
-            "description": "Approval is an alias for ApprovalID.",
-            "type": "string"
-          },
-          "approval_id": {
-            "description": "ApprovalID is the server-issued approval id to atomically consume before execution.",
-            "type": "string"
-          },
-          "flow": {
-            "description": "Flow is the flow's id, taken from the path.",
-            "type": "string"
-          },
-          "flow_idempotency_key": {
-            "description": "FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "description": "IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.",
-            "type": "string"
-          },
-          "input": {
-            "description": "Input is the run's input value, handed to the graph's trigger node.",
-            "type": "string"
-          },
-          "object": {
-            "$ref": "#/components/schemas/flow.flowObject",
-            "description": "Object identifies the target record bound to the server approval."
-          },
-          "opportunity_id": {
-            "description": "OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.",
-            "type": "string"
-          },
-          "org_id": {
-            "description": "OrgID optionally echoes the caller's org; tenant comes strictly from the\nvalidated principal and a mismatch is refused with 403.",
-            "type": "string"
-          },
-          "person_id": {
-            "description": "PersonID optionally links this run to a CRM person.",
-            "type": "string"
-          },
-          "session": {
-            "description": "Session groups runs into one conversation; one is minted when absent and\nreturned in the response.",
-            "type": "string"
-          },
-          "stage": {
-            "description": "Stage names the durable flow stage; at most one active or completed\nrun is permitted per (org, flow, stage).",
-            "type": "string"
-          },
-          "tweaks": {
-            "description": "Tweaks override node fields for this run only, verbatim."
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowUpdate": {
-        "properties": {
-          "data": {
-            "description": "Data replaces the flow graph when present; it must be a\nhanzo.flow/v1 document."
-          },
-          "description": {
-            "description": "Description replaces the description when present.",
-            "type": "string"
-          },
-          "enabled": {
-            "description": "Enabled activates or deactivates the flow and arms/disarms its durable\nschedule when present.",
-            "type": "boolean"
-          },
-          "flow": {
-            "description": "Flow is the flow's id, taken from the path.",
-            "type": "string"
-          },
-          "locked": {
-            "description": "Locked freezes or unfreezes the flow against edits when present.",
-            "type": "boolean"
-          },
-          "name": {
-            "description": "Name renames the flow when present.",
-            "type": "string"
-          },
-          "schedule": {
-            "description": "Schedule sets or clears the top-level cron schedule when present.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowWorkflow": {
-        "properties": {
-          "created_at": {
-            "description": "CreatedAt is when the flow was created.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "data": {
-            "description": "Data is the flow graph: a hanzo.flow/v1 document of nodes and edges,\nplus the approval policy it declares (requires_approval, gated_stages,\nstage_actions, action) and any trigger node schedule."
-          },
-          "description": {
-            "description": "Description says what the flow does.",
-            "type": "string"
-          },
-          "enabled": {
-            "description": "Enabled reports whether this flow is active; when enabled with a cron\nschedule trigger, a durable hanzoai/tasks schedule is armed for it.",
-            "type": "boolean"
-          },
-          "id": {
-            "description": "ID is the flow's id, minted here on create.",
-            "type": "string"
-          },
-          "locked": {
-            "description": "Locked freezes the flow against edits.",
-            "type": "boolean"
-          },
-          "name": {
-            "description": "Name is the flow's display name.",
-            "type": "string"
-          },
-          "schedule": {
-            "description": "Schedule is an optional top-level cron expression (with optional CRON_TZ=<IANA>\nprefix) for recurring durable execution.",
-            "type": "string"
-          },
-          "updated_at": {
-            "description": "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "flow.flowWorkflowPage": {
-        "properties": {
-          "items": {
-            "description": "Items are the flows on this page.",
-            "items": {
-              "$ref": "#/components/schemas/flow.flowWorkflow"
-            },
-            "type": "array"
-          },
-          "page": {
-            "description": "Page is the page returned.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "pages": {
-            "description": "Pages is how many pages the org's flows fill.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "size": {
-            "description": "Size is the page size applied.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "total": {
-            "description": "Total is how many flows the org holds.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
       "problem-details": {
         "description": "An RFC 9457 problem document.",
         "properties": {
@@ -1049,6 +1145,592 @@
           "detail"
         ],
         "type": "object"
+      },
+      "workflow.Backup": {
+        "properties": {
+          "about": {
+            "description": "About says what it saves.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error is why the last run failed.",
+            "type": "string"
+          },
+          "last": {
+            "description": "Last is when its last run ended, RFC 3339; empty if none is on record.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the entry's name, and how it is addressed.",
+            "type": "string"
+          },
+          "next": {
+            "description": "Next is when it runs next, RFC 3339; empty while it is off.",
+            "type": "string"
+          },
+          "on": {
+            "description": "On is false while it is switched off.",
+            "type": "boolean"
+          },
+          "result": {
+            "description": "Result is ok or failed, of the last run.",
+            "type": "string"
+          },
+          "running": {
+            "description": "Running is true while a run is in progress.",
+            "type": "boolean"
+          },
+          "schedule": {
+            "description": "Schedule is its cron expression, in UTC.",
+            "type": "string"
+          },
+          "stored": {
+            "$ref": "#/components/schemas/workflow.Stored",
+            "description": "Stored is what its last good run reported about the copy; absent when the\narchive has no report or cannot be read."
+          }
+        },
+        "type": "object"
+      },
+      "workflow.Realtime": {
+        "properties": {
+          "endpoint": {
+            "description": "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Protocol is always \"zap\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the canonical tenant-scoped sdk/bus and ZAP subject (\"t-\u003corg\u003e-\u003ctopic\u003e\").",
+            "type": "string"
+          },
+          "ws_endpoint": {
+            "description": "WSEndpoint is the binary ZAP WebSocket fallback endpoint (\"/v1/ws\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.Stored": {
+        "properties": {
+          "at": {
+            "description": "At is when the copy was checked, RFC 3339.",
+            "type": "string"
+          },
+          "bytes": {
+            "description": "Bytes is the size of the copy.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "free": {
+            "description": "Free and Total are the archive drive's bytes, from the job that can see it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "Note is one line about it.",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA256 is the verified digest of the stored backup artifact, when recorded.",
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.backupDone": {
+        "properties": {
+          "name": {
+            "description": "Name is the backup it was made to.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.backupList": {
+        "properties": {
+          "backups": {
+            "description": "Backups holds one row per scheduled backup, by name.",
+            "items": {
+              "$ref": "#/components/schemas/workflow.Backup"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.backupSwitch": {
+        "properties": {
+          "name": {
+            "description": "Name is the backup, from the path.",
+            "type": "string"
+          },
+          "on": {
+            "description": "On is the state to leave it in.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowCreate": {
+        "properties": {
+          "data": {
+            "description": "Data is the flow graph, a hanzo.flow/v1 document. Omit it to create\nan empty flow."
+          },
+          "description": {
+            "description": "Description says what the flow does.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Enabled activates the flow on create and arms its durable schedule when\na cron/schedule trigger is present.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Name is the flow's display name.",
+            "type": "string"
+          },
+          "schedule": {
+            "description": "Schedule is an optional top-level 5-field cron expression (with optional\nCRON_TZ=\u003cIANA\u003e prefix).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowDeleted": {
+        "properties": {
+          "deleted": {
+            "description": "Deleted is true: the flow, its durable schedule, and its run records are gone.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the flow that was deleted.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowObject": {
+        "properties": {
+          "id": {
+            "description": "ID is the record identifier within Type.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the record collection name (e.g. \"opportunities\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowRealtimeOut": {
+        "properties": {
+          "org": {
+            "description": "Org is the validated tenant organization.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/workflow.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject."
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowRun": {
+        "properties": {
+          "action": {
+            "description": "Action names the exact authorized action when consuming a server approval.",
+            "type": "string"
+          },
+          "approval": {
+            "description": "Approval is an alias for ApprovalID.",
+            "type": "string"
+          },
+          "approval_id": {
+            "description": "ApprovalID is the server-issued approval id to atomically consume before execution.",
+            "type": "string"
+          },
+          "flow": {
+            "description": "Flow is the id of a saved flow (wf_...) to execute synchronously. Omit for an inline async device run.",
+            "type": "string"
+          },
+          "flow_idempotency_key": {
+            "description": "FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is an optional caller-chosen run id for idempotent async submission; re-submitting an existing id returns that run unchanged. Auto-minted as run_\u003chex\u003e when omitted.",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.",
+            "type": "string"
+          },
+          "input": {
+            "description": "Input is the run's input: a string for saved flow DAG runs, or any JSON object/value for async device runs."
+          },
+          "max_attempts": {
+            "description": "MaxAttempts is the maximum number of async claim attempts before permanent failure (default 1, max 10).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "object": {
+            "$ref": "#/components/schemas/workflow.flowObject",
+            "description": "Object identifies the target record bound to the server approval."
+          },
+          "opportunity_id": {
+            "description": "OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "OrgID optionally echoes the caller's org; tenant comes strictly from the validated principal and a mismatch is refused with 403.",
+            "type": "string"
+          },
+          "person_id": {
+            "description": "PersonID optionally links this run to a CRM person.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority optionally selects an async priority lane from 1 (highest) to 4 (lowest); omit or pass 0 for the default lane.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reservation_id": {
+            "description": "ReservationID authorizes an async run to execute on a device held under an active exclusive compute reservation owned by the caller.",
+            "type": "string"
+          },
+          "session": {
+            "description": "Session groups saved flow runs into one conversation; one is minted when absent and returned in the response.",
+            "type": "string"
+          },
+          "stage": {
+            "description": "Stage names the durable flow stage; at most one active or completed run is permitted per (org, flow, stage).",
+            "type": "string"
+          },
+          "target": {
+            "description": "Target optionally pins an async run to one linked device by its registry-issued device id (dev_... from GET /v1/devices). Omit or pass \"any\" to run on any eligible org device.",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "description": "TimeoutSeconds bounds one async execution attempt in seconds (default 3600, max 14400).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tweaks": {
+            "description": "Tweaks override node fields for this saved flow run only, verbatim."
+          },
+          "type": {
+            "description": "Type is the handler to run for an inline async execution (e.g. \"hanzod.run\", \"research.bench\", \"research.tick\", \"studio.render\", \"fn.run\", \"echo\"). Sealed \"eval.*\" types are refused.",
+            "type": "string"
+          },
+          "when_idle_only": {
+            "description": "WhenIdleOnly refuses async submission with 409 Conflict when the target device (or any device on the shared lane) holds an active exclusive reservation.",
+            "type": "boolean"
+          },
+          "workflow": {
+            "description": "Workflow is an alias for Flow.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowRunCancelIn": {
+        "properties": {
+          "id": {
+            "description": "ID is the run identifier, bound from the URL path.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason optionally records why the run was canceled.",
+            "type": "string"
+          },
+          "run": {
+            "description": "Run optionally names a specific execution run id; defaults to ID when omitted.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowRunCanceled": {
+        "properties": {
+          "id": {
+            "description": "ID is the canceled run identifier.",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "RunID is the execution run identifier that was canceled.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is always \"canceled\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowRunView": {
+        "properties": {
+          "attempt": {
+            "description": "Attempt is the 1-based execution attempt count.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed_at": {
+            "description": "CompletedAt is the RFC3339 UTC timestamp when the run reached a terminal state.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "CreatedAt is the RFC3339 UTC timestamp when the run was enqueued.",
+            "type": "string"
+          },
+          "failure_cause": {
+            "description": "FailureCause holds the error message when Status is failed.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the unique run identifier within the caller's org.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority is the explicit priority tier (1..4) when scheduled on a priority lane, or omitted for the default lane.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {
+            "description": "Result holds the handler's JSON output once completed (omitted for sealed eval.* runs)."
+          },
+          "run_id": {
+            "description": "RunID identifies this durable execution in the shared engine.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the closed lifecycle state: queued, running, stalled, completed, failed, or canceled.",
+            "type": "string"
+          },
+          "target": {
+            "description": "Target is the pinned linked device id (dev_...) when targeted, or omitted when eligible for any org device.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the worker handler executed for this run.",
+            "type": "string"
+          },
+          "worker": {
+            "description": "Worker is the identity of the worker that claimed or executed the run, once claimed.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowStatus": {
+        "properties": {
+          "durable": {
+            "description": "Durable is true when the org's flow and run store is open.",
+            "type": "boolean"
+          },
+          "engine": {
+            "description": "Engine is the executor every run goes through.",
+            "type": "string"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/workflow.Realtime",
+            "description": "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates."
+          },
+          "scheduler": {
+            "description": "Scheduler is true when the shared embedded hanzoai/tasks scheduler is attached.",
+            "type": "boolean"
+          },
+          "schema": {
+            "description": "Schema is the graph document the engine runs.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowTriggerRun": {
+        "properties": {
+          "action": {
+            "description": "Action names the exact authorized action when consuming a server approval.",
+            "type": "string"
+          },
+          "approval": {
+            "description": "Approval is an alias for ApprovalID.",
+            "type": "string"
+          },
+          "approval_id": {
+            "description": "ApprovalID is the server-issued approval id to atomically consume before execution.",
+            "type": "string"
+          },
+          "flow": {
+            "description": "Flow is the flow's id, taken from the path.",
+            "type": "string"
+          },
+          "flow_idempotency_key": {
+            "description": "FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.",
+            "type": "string"
+          },
+          "input": {
+            "description": "Input is the run's input value, handed to the graph's trigger node.",
+            "type": "string"
+          },
+          "object": {
+            "$ref": "#/components/schemas/workflow.flowObject",
+            "description": "Object identifies the target record bound to the server approval."
+          },
+          "opportunity_id": {
+            "description": "OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "OrgID optionally echoes the caller's org; tenant comes strictly from the\nvalidated principal and a mismatch is refused with 403.",
+            "type": "string"
+          },
+          "person_id": {
+            "description": "PersonID optionally links this run to a CRM person.",
+            "type": "string"
+          },
+          "session": {
+            "description": "Session groups runs into one conversation; one is minted when absent and\nreturned in the response.",
+            "type": "string"
+          },
+          "stage": {
+            "description": "Stage names the durable flow stage; at most one active or completed\nrun is permitted per (org, flow, stage).",
+            "type": "string"
+          },
+          "tweaks": {
+            "description": "Tweaks override node fields for this run only, verbatim."
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowUpdate": {
+        "properties": {
+          "data": {
+            "description": "Data replaces the flow graph when present; it must be a\nhanzo.flow/v1 document."
+          },
+          "description": {
+            "description": "Description replaces the description when present.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Enabled activates or deactivates the flow and arms/disarms its durable\nschedule when present.",
+            "type": "boolean"
+          },
+          "flow": {
+            "description": "Flow is the flow's id, taken from the path.",
+            "type": "string"
+          },
+          "locked": {
+            "description": "Locked freezes or unfreezes the flow against edits when present.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Name renames the flow when present.",
+            "type": "string"
+          },
+          "schedule": {
+            "description": "Schedule sets or clears the top-level cron schedule when present.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowWorkflow": {
+        "properties": {
+          "blocked": {
+            "description": "Blocked is why the server stopped the schedule.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "CreatedAt is when the flow was created.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "data": {
+            "description": "Data is the flow graph: a hanzo.flow/v1 document of nodes and edges,\nplus the approval policy it declares (requires_approval, gated_stages,\nstage_actions, action) and any trigger node schedule."
+          },
+          "description": {
+            "description": "Description says what the flow does.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Enabled reports whether this flow is active; when enabled with a cron\nschedule trigger, a durable hanzoai/tasks schedule is armed for it.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the flow's id, minted here on create.",
+            "type": "string"
+          },
+          "locked": {
+            "description": "Locked freezes the flow against edits.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Name is the flow's display name.",
+            "type": "string"
+          },
+          "run_as": {
+            "description": "RunAs is who the flow's schedule runs as: the signed-in person who last\nchanged what runs or when. The server stamps it; it is not an input. Empty\nmeans nobody, and a schedule whose steps call this deployment then stops.",
+            "type": "string"
+          },
+          "schedule": {
+            "description": "Schedule is an optional top-level cron expression (with optional CRON_TZ=\u003cIANA\u003e\nprefix) for recurring durable execution.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "workflow.flowWorkflowPage": {
+        "properties": {
+          "items": {
+            "description": "Items are the flows on this page.",
+            "items": {
+              "$ref": "#/components/schemas/workflow.flowWorkflow"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "Page is the page returned.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Pages is how many pages the org's flows fill.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "description": "Size is the page size applied.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total is how many flows the org holds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
       }
     }
   }

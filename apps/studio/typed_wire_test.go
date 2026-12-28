@@ -15,8 +15,6 @@ import (
 
 // untypedByDesign is the CLOSED list of studio operations that are not typed ops.
 var untypedByDesign = map[string]string{
-	"GET /v1/studio/runs/{id}/events": "a Server-Sent Events stream that outlives the handler (SendStreamWriter); " +
-		"a typed op answers one JSON value.",
 	"POST /v1/studio/chat": "one chat turn answered as a Server-Sent Events stream: text deltas, then the runs it started.",
 	"POST /v1/studio/render/{wildcard1}": "the render lane's door: the durable engine's own activity verbs, relayed for the " +
 		"render workload alone; its claims answer 204 or an activity, its other verbs the engine's own JSON.",

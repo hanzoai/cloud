@@ -203,10 +203,6 @@ var untypedByDesign = map[string]string{
 	"GET /v1/team/collaborator": "BYTE-STREAM/UPGRADE REPLY: the handler ends in " +
 		"`wsx.Upgrade(` (collabws.go:753) and hands the socket to a frame loop that outlives it, " +
 		"while a typed op's only response path is c.JSON(out) (zip typed.go:567).",
-	"GET /v1/team/events": "BYTE-STREAM REPLY: Server-Sent Events that outlive the handler, " +
-		"`err = c.SendStreamWriter(func(w *bufio.Writer) {` (events.go:119), while a typed op's only " +
-		"response path is c.JSON(out) (zip typed.go:567). The media type is DECLARED " +
-		"(openapi.Bytes text/event-stream) and the frames are described in its prose.",
 	"GET /v1/team/transactor/{token}": "BYTE-STREAM/UPGRADE REPLY: the handler ends in " +
 		"`wsx.Upgrade(` (transactor.go:161) and hands the socket to a frame loop that outlives it, " +
 		"while a typed op's only response path is c.JSON(out) (zip typed.go:567).",

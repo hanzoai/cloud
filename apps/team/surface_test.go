@@ -7,7 +7,6 @@ import (
 	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 
 	"hanzo.ai/cloud/internal/iamtest"
@@ -162,9 +161,10 @@ func TestNativeAppTokenIsATeamSession(t *testing.T) {
 	if m.Author != account {
 		t.Fatalf("author = %q, want the native caller's account %q", m.Author, account)
 	}
-	body := streamOnce(t, c, who, account, func() { c.say(t, c.ada, general.ID, "pushed") })
-	if !strings.Contains(body, `"text":"pushed"`) {
-		t.Fatalf("the native caller's stream = %q, want the pushed message", body)
+	var evOut teamEventsOut
+	c.must(t, http.StatusOK, http.MethodGet, c.q("/v1/team/events"), who, nil, &evOut)
+	if evOut.Org != "acme" || evOut.Realtime.Protocol != "zap" || evOut.Realtime.Subject != "t-acme-team.events" {
+		t.Fatalf("the native caller's events descriptor = %+v", evOut)
 	}
 
 	foreign := homeIn("acme", iamSub)

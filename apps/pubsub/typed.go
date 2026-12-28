@@ -46,6 +46,7 @@ package pubsub
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -58,6 +59,7 @@ import (
 
 	"hanzo.ai/cloud/internal/driver/pubsub/stream"
 	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 // zipdoc lifts the doc comment off each typed op and each In/Out field into
@@ -170,6 +172,26 @@ type busAck struct {
 	// Duplicate is true when JetStream deduplicated the message by its
 	// Nats-Msg-Id instead of storing it again.
 	Duplicate bool `json:"duplicate,omitempty"`
+	// Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+	// binary WebSocket fallback (/v1/ws), and canonical tenant subject for live subscriptions.
+	Realtime *zap.Realtime `json:"realtime,omitempty"`
+}
+
+// PubsubEvent is the compact JSON payload published onto sdk/bus and sdk/zap
+// (topic "pubsub.events") whenever a tenant publishes a message via /v1/pubsub/publish.
+type PubsubEvent struct {
+	// Org is the validated tenant organization.
+	Org string `json:"org"`
+	// Subject is the caller's org-local subject name.
+	Subject string `json:"subject"`
+	// Data is the message payload as UTF-8 text.
+	Data string `json:"data"`
+	// Stream is the JetStream stream name when durable, empty for core publishes.
+	Stream string `json:"stream,omitempty"`
+	// Seq is the durable stream sequence when persisted.
+	Seq uint64 `json:"seq,omitempty"`
+	// Timestamp is the RFC3339Nano UTC time of publication.
+	Timestamp string `json:"timestamp"`
 }
 
 // busMessage is one message as the bus carries it.
@@ -213,6 +235,8 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 	}
 	msg := &nats.Msg{Subject: subj, Data: []byte(in.Data), Header: header(in.Headers)}
 
+	rt := zap.Descriptor(org, zap.TopicPubsubEvents)
+
 	// One question decides the path: does a stream capture this subject? A
 	// JetStream publish to an uncaptured subject would not fail fast — it would
 	// wait out the ack timeout — so the handler asks first and falls back core.
@@ -221,7 +245,11 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 		if perr != nil {
 			return nil, bus.Err(perr)
 		}
-		return &busAck{OK: true, Stream: unphys(org, ack.Stream), Seq: ack.Sequence, Duplicate: ack.Duplicate}, nil
+		streamName := unphys(org, ack.Stream)
+		if !ack.Duplicate {
+			emitPubsubZap(org, in.Subject, in.Data, streamName, ack.Sequence)
+		}
+		return &busAck{OK: true, Stream: streamName, Seq: ack.Sequence, Duplicate: ack.Duplicate, Realtime: &rt}, nil
 	} else if !errors.Is(err, jetstream.ErrStreamNotFound) {
 		return nil, bus.Err(err)
 	}
@@ -233,7 +261,21 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 	if err := nc.FlushTimeout(5 * time.Second); err != nil {
 		return nil, bus.Err(err)
 	}
-	return &busAck{OK: true}, nil
+	emitPubsubZap(org, in.Subject, in.Data, "", 0)
+	return &busAck{OK: true, Realtime: &rt}, nil
+}
+
+func emitPubsubZap(org, subject, data, streamName string, seq uint64) {
+	if raw, err := json.Marshal(PubsubEvent{
+		Org:       org,
+		Subject:   subject,
+		Data:      data,
+		Stream:    streamName,
+		Seq:       seq,
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+	}); err == nil {
+		zap.PublishEvent(org, zap.TopicPubsubEvents, raw)
+	}
 }
 
 // unphys strips the org's physical prefix off a stream name JetStream reports,

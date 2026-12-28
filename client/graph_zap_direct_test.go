@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/sdk/zapmux"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 // TestGraphDispatchesZapRegisteredOperationDirectly proves that when a GraphQL
-// operation is registered on zapmux.Default().HandleDirect, client/graph.go
+// operation is registered on zap.Default().HandleDirect, client/graph.go
 // resolves it natively in-process with zero fasthttp relay or child hop.
 func TestGraphDispatchesZapRegisteredOperationDirectly(t *testing.T) {
 	c := echo(t, `{"assertions":[{"value":"from-http-child"}]}`)
@@ -19,7 +19,7 @@ func TestGraphDispatchesZapRegisteredOperationDirectly(t *testing.T) {
 
 	var seenOrg string
 	var seenEntity any
-	zapmux.Default().HandleDirect("graphRead", func(_ context.Context, kind string, args map[string]any, headers http.Header) (any, error) {
+	zap.Default().HandleDirect("graphRead", func(_ context.Context, kind string, args map[string]any, headers http.Header) (any, error) {
 		seenOrg = headers.Get("X-Org-Id")
 		seenEntity = args["entity"]
 		return map[string]any{
@@ -28,7 +28,7 @@ func TestGraphDispatchesZapRegisteredOperationDirectly(t *testing.T) {
 			},
 		}, nil
 	})
-	t.Cleanup(func() { zapmux.Default().HandleDirect("graphRead", nil) })
+	t.Cleanup(func() { zap.Default().HandleDirect("graphRead", nil) })
 
 	res := run(t, g, `{ graphRead(entity: "acme/svc/zap") { assertions { value } } }`, nil)
 	if len(res.Errors) > 0 {

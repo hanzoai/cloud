@@ -1,13 +1,9 @@
 package deploy
 
 import (
-	"bufio"
-	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 )
 
 // ── sync windows ─────────────────────────────────────────────────────────────
@@ -112,38 +108,25 @@ func TestDashStreamResourceTree_ScopeGateBeforeEmission(t *testing.T) {
 	}
 }
 
-// TestStreamResourceTree_EmitsTreeOnce: the stream core emits the ApplicationTree as a
-// `data: {"result": …}` frame (the envelope the SPA unwraps), then returns on ctx cancel.
-func TestStreamResourceTree_EmitsTreeOnce(t *testing.T) {
+// TestStreamResourceTree_ReturnsTreeAndZAPRealtime: GET /v1/cd/stream/applications/{name}/resource-tree
+// returns the ApplicationTree snapshot and canonical ZAP realtime subscription descriptor.
+func TestStreamResourceTree_ReturnsTreeAndZAPRealtime(t *testing.T) {
 	s := twoTenantFleet()
-	var buf bytes.Buffer
-	w := bufio.NewWriter(&buf)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		streamResourceTree(s, ctx, "tenant-acme", "acme-web", w)
-		close(done)
-	}()
-	time.Sleep(40 * time.Millisecond) // let the initial synchronous emit land
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("streamResourceTree did not return within 2s of context cancel (leak)")
+	resp := getAs(t, s, "/v1/cd/stream/applications/acme-web/resource-tree", orgHeaders("acme"))
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET resource-tree stream = %d, want 200", resp.StatusCode)
 	}
-
-	frames := parseSSE(buf.String())
-	if len(frames) < 1 {
-		t.Fatalf("no tree frame emitted: %q", buf.String())
+	var out deployResourceTreeStream
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode resource-tree stream: %v", err)
 	}
-	var env struct {
-		Result argoTree `json:"result"`
+	if out.Application != "acme-web" || out.Realtime.Protocol != "zap" ||
+		out.Realtime.Endpoint != "/v1/zap" || out.Realtime.WSEndpoint != "/v1/ws" ||
+		out.Realtime.Subject != "t-acme-deploy.events" {
+		t.Fatalf("unexpected resource-tree stream out: %+v", out)
 	}
-	if err := json.Unmarshal([]byte(frames[0]), &env); err != nil {
-		t.Fatalf("frame is not a {result:tree} envelope: %q (%v)", frames[0], err)
-	}
-	// The ApplicationTree shape the SPA renders: nodes/orphanedNodes/hosts marshal as arrays.
-	b, _ := json.Marshal(env.Result)
+	b, _ := json.Marshal(out.Tree)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
 	if _, ok := m["nodes"].([]any); !ok {
@@ -151,25 +134,6 @@ func TestStreamResourceTree_EmitsTreeOnce(t *testing.T) {
 	}
 	if _, ok := m["orphanedNodes"]; !ok {
 		t.Fatalf("tree.orphanedNodes must be present: %v", m)
-	}
-}
-
-// TestStreamResourceTree_HonorsCancel: the stream returns promptly on context cancel — no
-// hung goroutine holding the keep-alive loop open.
-func TestStreamResourceTree_HonorsCancel(t *testing.T) {
-	s := twoTenantFleet()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		streamResourceTree(s, ctx, "tenant-acme", "acme-web", bufio.NewWriter(&bytes.Buffer{}))
-		close(done)
-	}()
-	time.Sleep(20 * time.Millisecond)
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("streamResourceTree did not return within 2s of cancel")
 	}
 }
 

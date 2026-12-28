@@ -46,6 +46,18 @@ struct QueryIn {
     Limit       i64        @40
 }
 
+struct StreamIn {
+    Scope        text @0
+    Org          text @8
+    SinceVersion text @16
+}
+
+struct StreamOut {
+    Status text  @0
+    Msg    text  @8
+    Data   bytes @16
+}
+
 interface analytics {
     # Reports per-pipeline watermarks, lag_ms, rows processed, and financial
     # reconciliation drift from analytics.watermarks, accelerated by Hanzo KV with stale-on-outage fallback.
@@ -60,16 +72,22 @@ interface analytics {
     # directly from analytics.global_overview / analytics.org_overview with zero per-org RPCs,
     # accelerated by Hanzo KV and degrading gracefully to the last-known KV snapshot if Datastore is unavailable.
     analyticsOverview(req: OverviewIn) returns (rep: AnalyticsOverviewOut)
+    # Returns the current analytics KPI snapshot and canonical ZAP realtime
+    # subscription metadata (/v1/zap + /v1/ws) for the caller's authorized scope.
+    # Live updates are delivered over the unified ZAP event bus rather than a
+    # per-service SSE hub.
+    analyticsStream(req: StreamIn) returns (rep: StreamOut)
 }
 
 # ---------------------------------------------------------------------
-# 4 op(s) here. What follows is what this schema does not carry.
+# 5 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (1) — the op is absent; the field has no wire form:
 #   analyticsQuery  QueryOut.Data  analytics.QueryData  (reaches one)
 #
-# opaque (4) — crosses, arrives without its name:
+# opaque (5) — crosses, arrives without its name:
 #   AnalyticsOverviewOut.Data  analytics.AnalyticsOverviewData
 #   FreshnessOut.Data  analytics.FreshnessData
 #   HealthOut.Data  analytics.HealthData
 #   MetricsOut.Data  analytics.MetricsData
+#   StreamOut.Data  analytics.StreamDescriptor

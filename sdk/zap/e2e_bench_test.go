@@ -1,6 +1,6 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-package zapmux
+package zap
 
 import (
 	"bufio"
@@ -484,7 +484,7 @@ func TestProductionStackLatencyBenchmark(t *testing.T) {
 	}
 	stats("Legacy HTTP+JSON baseline", jsonDurs, len(jsonPayload), jRespB)
 
-	// 5. Real TypeScript/Node `HanzoZapClient` (Web / Desktop / CLI SDK) -> Live Go `zapmux` E2E Benchmark
+	// 5. Real TypeScript/Node `HanzoZapClient` (Web / Desktop / CLI SDK) -> Live Go `zap` E2E Benchmark
 	if nodeBin, err := exec.LookPath("node"); err == nil {
 		tsPath, _ := filepath.Abs(filepath.Join("ts", "zap.ts"))
 		script := fmt.Sprintf(`

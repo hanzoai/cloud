@@ -5,7 +5,6 @@ package studio
 // in for their processes. The worker speaks the render lane's real door.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -449,7 +448,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// events reads a run's whole event stream.
+// events reads a run's replayable events and verifies the canonical ZAP realtime descriptor.
 func (r *rig) events(org, user, id string, after int) []map[string]any {
 	r.t.Helper()
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/runs/%s/events?after=%d", prefix, id, after), nil)
@@ -460,29 +459,26 @@ func (r *rig) events(org, user, id string, after int) []map[string]any {
 		r.t.Fatalf("events: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		raw, _ := io.ReadAll(resp.Body)
 		r.t.Fatalf("events = %d: %s", resp.StatusCode, raw)
 	}
-	var out []map[string]any
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 1<<20), 1<<20)
-	ev := map[string]any{}
-	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case strings.HasPrefix(line, "id: "):
-			ev["id"] = strings.TrimPrefix(line, "id: ")
-		case strings.HasPrefix(line, "event: "):
-			ev["event"] = strings.TrimPrefix(line, "event: ")
-		case strings.HasPrefix(line, "data: "):
-			var d map[string]any
-			_ = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &d)
-			ev["data"] = d
-		case line == "" && ev["event"] != nil:
-			out = append(out, ev)
-			ev = map[string]any{}
-		}
+	var payload RunEventsOut
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		r.t.Fatalf("decode RunEventsOut: %v (%s)", err, raw)
+	}
+	wantSubj := "t-" + org + "-studio.events"
+	if payload.Realtime.Protocol != "zap" || payload.Realtime.Endpoint != "/v1/zap" ||
+		payload.Realtime.WSEndpoint != "/v1/ws" || payload.Realtime.Subject != wantSubj {
+		r.t.Fatalf("unexpected realtime descriptor: %+v", payload.Realtime)
+	}
+	out := make([]map[string]any, 0, len(payload.Events))
+	for _, ev := range payload.Events {
+		out = append(out, map[string]any{
+			"id":    fmt.Sprintf("%d", ev.Seq),
+			"event": ev.Event,
+			"data":  ev.Data,
+		})
 	}
 	return out
 }

@@ -561,6 +561,7 @@ func (s *session) tx(id int64, params []json.RawMessage) []byte {
 	}
 	if len(applied) > 0 {
 		s.server.hub.broadcast(s.space, applied)
+		publishTeamZap(s.org, s.space, applied)
 		// Fire agent replies for any bot-addressed Chunter message. Async + guarded
 		// inside; only the client WS write path reaches here (the roster/sync path
 		// calls applyTx directly), so a projection can never trigger a reply.
@@ -777,6 +778,7 @@ func (s *session) reconcile(broadcast bool) int {
 
 	if broadcast && len(applied) > 0 {
 		s.server.hub.broadcast(s.space, applied)
+		publishTeamZap(s.org, s.space, applied)
 	}
 	return count
 }
@@ -872,6 +874,7 @@ func (srv *transServer) ingest(org, space, account string, txes ...map[string]an
 	}
 	if len(applied) > 0 {
 		srv.hub.broadcast(space, applied)
+		publishTeamZap(org, space, applied)
 	}
 }
 

@@ -258,9 +258,9 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	channels.registerChannelMembers(app)
 	channels.registerDocs(app)
 	channels.registerInbox(app)
-	// The live stream of all of the above, fed by the hub's broadcast (events.go).
-	// Untyped — a stream is not one JSON value — so it takes the guard.
-	channels.registerEvents(app, guard)
+	// Live team events publish onto sdk/bus + sdk/zap (/v1/zap + /v1/ws);
+	// GET /v1/team/events is a typed op returning canonical ZAP realtime metadata.
+	channels.registerEvents(app)
 
 	// Files plane: the space blob store the Team front's UPLOAD_URL/FILES_URL
 	// hit, backed by cloud's canonical VFS client (deps.VFS) and org-scoped by the

@@ -21,6 +21,7 @@ import (
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 // prefix is the capability's address.
@@ -42,7 +43,7 @@ type state struct {
 	work    *durable
 	cpu     lane
 	gpu     lane
-	bells   *bells
+	mux     *zap.Mux
 	// buy is the media call to the ai app (client.AIMedia).
 	buy func(context.Context, *client.MediaIn) (*client.Chat, error)
 	// poll is how often a lane part reads the job it follows.
@@ -87,7 +88,7 @@ func useWith(app cloud.Router, deps cloud.Deps, w wiring) error {
 	}
 	st := &state{
 		db: db, closeDB: closeDB, bill: b.Bill, ai: deps.AI, lib: w.lib, jobs: w.jobs, fleet: w.fleet,
-		log: b.Log, cpu: cpuLane{engine: w.engine}, gpu: w.gpu, buy: w.buy, bells: newBells(), poll: 1500 * time.Millisecond,
+		log: b.Log, cpu: cpuLane{engine: w.engine}, gpu: w.gpu, buy: w.buy, mux: zap.Default(), poll: 1500 * time.Millisecond,
 	}
 	st.afford = func(ctx context.Context, p cloud.Payer, cents int64) error {
 		return b.Bill.Authorize(ctx, p.Wallet, p.Project, p.Validated, "run", cents)
@@ -153,7 +154,7 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Post("/runs/:id/cancel", o.cancel)
 	g.Post("/runs/:id/retry", o.retry)
 	g.Get("/runs/:id/versions", o.versions)
-	g.Raw(http.MethodGet, "/runs/:id/events", o.events)
+	g.Get("/runs/:id/events", o.events)
 
 	g.Get("/gpus", o.gpus)
 
