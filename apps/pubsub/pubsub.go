@@ -152,6 +152,7 @@ func Shutdown(ctx context.Context) error {
 		// Withdraw the in-process route BEFORE stopping the server, or a dial
 		// racing this shutdown reaches a server that is going away.
 		pubsub.Serving(nil)
+		srv.leave(ctx, luxlog.Default().New("subsystem", "pubsub"))
 		srv.Shutdown()
 		srv = nil
 	}
