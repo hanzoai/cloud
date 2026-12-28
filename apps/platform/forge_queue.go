@@ -83,29 +83,29 @@ func cloneJobEvent(ev cloud.JobEvent) cloud.JobEvent {
 // loadLocked hydrates q.items from shared Coord KV on first access or after a
 // queueLease handover so a new leader sees deferred jobs recorded by the prior
 // holder. Caller holds q.mu.
-func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
+func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) error {
 	if q.items == nil {
 		q.items = map[string]pendingForgeJob{}
 		q.pools = map[string][]string{}
 	}
-	if q.loaded && (s == nil || s.Coord == nil) {
-		return
-	}
 	vals := pendingForgeValues(s)
 	if vals == nil {
+		if s != nil && s.Coord != nil && s.Coord.Shared() {
+			return coord.ErrNoValues
+		}
 		q.loaded = true
-		return
+		return nil
 	}
 	round := s.Coord.Lead(queueLease).Round()
 	if q.loaded && (round == 0 || round == q.loadedRound) {
-		return
+		return nil
 	}
 	raw, ok, err := vals.Get(ctx, pendingForgeKVKey)
 	if err != nil {
 		if s != nil && s.Log != nil {
 			s.Log.Warn("forge queue: read persisted pending jobs", "err", err)
 		}
-		return
+		return err
 	}
 	var stored map[string]pendingForgeJob
 	if ok && len(raw) > 0 {
@@ -113,7 +113,7 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
 			if s != nil && s.Log != nil {
 				s.Log.Warn("forge queue: decode persisted pending jobs", "err", err)
 			}
-			return
+			return err
 		}
 	}
 	if q.loaded && round > 0 && round != q.loadedRound {
@@ -135,34 +135,37 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
 	}
 	q.loaded = true
 	q.loadedRound = round
+	return nil
 }
 
 // saveLocked persists the leader's snapshot. A completion can reach a replica
 // whose copy predates newer admissions. It may evict locally and notify the
 // leader, but only the leader may replace the shared queue. Caller holds q.mu.
-func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) {
+func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) error {
 	vals := pendingForgeValues(s)
 	if vals == nil {
-		return
+		return nil // standalone queue
 	}
 	raw, err := json.Marshal(q.items)
 	if err != nil {
-		return
+		return err
 	}
-	if s.Coord.Lead(queueLease).Hold(ctx) != nil {
-		return
+	lead := s.Coord.Lead(queueLease)
+	if lead.Hold(ctx) != nil || lead.Round() != q.loadedRound {
+		return coord.ErrNotHeld
 	}
-	if err := vals.Set(ctx, pendingForgeKVKey, raw, pendingForgeTTL); err != nil && s.Log != nil {
+	err = vals.Set(ctx, pendingForgeKVKey, raw, pendingForgeTTL)
+	if err != nil && s.Log != nil {
 		s.Log.Warn("forge queue: persist pending jobs", "err", err)
 	}
+	return err
 }
 
 // ready includes persisted work on first use and after a leadership change.
 func (q *forgeQueue) ready(s *cloud.Service[state], ctx context.Context) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.loadLocked(s, ctx)
-	return len(q.heads) != 0
+	return q.loadLocked(s, ctx) == nil && len(q.heads) != 0
 }
 
 func forgePool(ev cloud.JobEvent) string {
@@ -210,44 +213,58 @@ func doneForgeJobs(s *cloud.Service[state], ctx context.Context) map[string]time
 	return s.Coord.Marked(ctx, cloud.ForgeJobDoneMarks, pendingForgeTTL)
 }
 
-// enqueue records a deferred Factory job for retry on a later drain pass.
-func (q *forgeQueue) enqueue(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) {
-	q.enqueueAt(s, ctx, ev, time.Now())
+// A Factory delivery may acknowledge deferral only after admission succeeds.
+func (q *forgeQueue) enqueue(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) error {
+	return q.enqueueAt(s, ctx, ev, time.Now())
 }
 
-func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent, now time.Time) {
+func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent, now time.Time) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.loadLocked(s, ctx)
-	key := pendingForgeKey(ev)
-	// launchLocal also comes here on a failed retry. Keep the original
-	// position and deadline without rewriting KV or waking the same drain.
-	if _, ok := q.items[key]; ok {
-		return
+	if s != nil && s.Coord != nil {
+		if err := s.Coord.Err(); err != nil {
+			return err
+		}
+		if err := s.Coord.Lead(queueLease).Hold(ctx); err != nil {
+			return err
+		}
+	}
+	if err := q.loadLocked(s, ctx); err != nil {
+		return err
 	}
 	if _, done := doneForgeJobs(s, ctx)[forgeDoneKey(ev.Repo, ev.ID)]; done {
-		return
+		return errors.New("Factory job already claimed or completed")
+	}
+	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
+		q.indexLocked(q.heads[0], false)
+	}
+	key := pendingForgeKey(ev)
+	// A retry retains its original position and deadline, even at the cap.
+	if _, ok := q.items[key]; ok {
+		return nil
+	}
+	if len(q.items) >= pendingForgeMax {
+		return errors.New("Factory runner queue full")
 	}
 	q.items[key] = pendingForgeJob{Event: cloneJobEvent(ev), QueuedAt: now}
 	q.indexLocked(key, true)
-	for len(q.heads) > 0 {
-		oldest := q.heads[0]
-		if len(q.items) <= pendingForgeMax && now.Sub(q.items[oldest].QueuedAt) < pendingForgeTTL {
-			break
-		}
-		q.indexLocked(oldest, false)
+	if err := q.saveLocked(s, ctx); err != nil {
+		q.indexLocked(key, false)
+		return err
 	}
-	q.saveLocked(s, ctx)
-	if _, kept := q.items[key]; kept && s != nil {
+	if s != nil {
 		coord.Wake(s.State.queueWake)
 	}
+	return nil
 }
 
 // remove drops one pending job by exact key.
 func (q *forgeQueue) remove(s *cloud.Service[state], ctx context.Context, key string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.loadLocked(s, ctx)
+	if q.loadLocked(s, ctx) != nil {
+		return
+	}
 	if _, ok := q.items[key]; ok {
 		q.indexLocked(key, false)
 		q.saveLocked(s, ctx)
@@ -258,7 +275,9 @@ func (q *forgeQueue) remove(s *cloud.Service[state], ctx context.Context, key st
 func (q *forgeQueue) evict(s *cloud.Service[state], ctx context.Context, repo string, id int64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.loadLocked(s, ctx)
+	if q.loadLocked(s, ctx) != nil {
+		return
+	}
 	changed := false
 	for k, e := range q.items {
 		if e.Event.Repo == repo && e.Event.ID == id {
@@ -359,7 +378,7 @@ func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) i
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "runner", name)
 		case errors.Is(err, errElsewhere):
 			return launched
-		case errors.Is(err, cloud.ErrRunnerRefused), errors.Is(err, errNoNode), errors.Is(err, errOutgrown), apierrors.IsAlreadyExists(err):
+		case errors.Is(err, cloud.ErrRunnerRefused), apierrors.IsAlreadyExists(err):
 			q.remove(s, ctx, entry.key)
 			s.Log.Info("runner queue: deferred forge job dropped",
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "err", err)

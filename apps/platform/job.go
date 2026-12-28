@@ -204,9 +204,7 @@ func exposeJob() {
 				Labels: in.Labels, URL: in.URL, Token: in.Token, Try: in.Try,
 			})
 			if err != nil {
-				// A full cluster, or one with no node of the job's architecture, is
-				// 429; a GitHub job is started by the queue loop once a node has room for
-				// it, a Factory job by its delivery sent again.
+				// The Factory webhook translates 429 into an acknowledgement of queued work.
 				if errors.Is(err, cloud.ErrRunnerCapacity) {
 					return nil, zip.Errorf(429, "platform job: %v", err)
 				}
@@ -383,6 +381,14 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		}
 	}
 	return launchLocal(s, ctx, ev)
+}
+
+// A placement failure is useful to the local scheduler, but only a retained
+// Factory job may carry the capacity signal that acknowledges its webhook.
+type unqueuedJob struct{ error }
+
+func (e unqueuedJob) Is(target error) bool {
+	return target != cloud.ErrRunnerCapacity && errors.Is(e.error, target)
 }
 
 // launchLocal executes runner admission and Job creation on this replica.
@@ -653,10 +659,17 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			if !forgeProvider(ev.Provider) && !errors.Is(err, errShare) && !errors.Is(err, errElsewhere) {
 				contends(s, ctx, ev.Provider, waitsOn(err, arch)) // refused for room, not for its org's share or the lease
 			}
-			if forgeProvider(ev.Provider) && !errors.Is(err, errElsewhere) {
-				s.State.pending.enqueue(s, ctx, ev)
+			if forgeProvider(ev.Provider) {
+				if errors.Is(err, errElsewhere) {
+					return "", unqueuedJob{err}
+				}
+				if queueErr := s.State.pending.enqueue(s, ctx, ev); queueErr != nil {
+					return "", fmt.Errorf("runner: cannot defer Factory job: %w", queueErr)
+				}
 			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
+		} else if forgeProvider(ev.Provider) && errors.Is(err, cloud.ErrRunnerCapacity) {
+			return "", unqueuedJob{err}
 		}
 		return "", err
 	}

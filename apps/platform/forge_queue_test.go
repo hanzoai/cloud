@@ -22,8 +22,10 @@ import (
 // can exercise persisted forgeQueue snapshots across leader handovers/restarts.
 type valuedMem struct {
 	coord.Backend
-	mu   sync.Mutex
-	vals map[string][]byte
+	mu     sync.Mutex
+	vals   map[string][]byte
+	getErr error
+	setErr error
 }
 
 func newValuedMem() *valuedMem {
@@ -34,6 +36,9 @@ func newValuedMem() *valuedMem {
 func (m *valuedMem) Get(_ context.Context, key string) ([]byte, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.getErr != nil {
+		return nil, false, m.getErr
+	}
 	v, ok := m.vals[key]
 	if !ok {
 		return nil, false, nil
@@ -46,6 +51,9 @@ func (m *valuedMem) Get(_ context.Context, key string) ([]byte, bool, error) {
 func (m *valuedMem) Set(_ context.Context, key string, val []byte, _ time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.setErr != nil {
+		return m.setErr
+	}
 	cp := make([]byte, len(val))
 	copy(cp, val)
 	m.vals[key] = cp
@@ -67,6 +75,20 @@ func (m *valuedMem) Release(_ context.Context, key string, _ []byte) error {
 }
 
 func (m *valuedMem) Ping(context.Context) error { return nil }
+
+func queueReplicas(t *testing.T, kv coord.Backend, n int) func(string) *coord.Coord {
+	t.Helper()
+	leases := coord.NewLeases()
+	return func(id string) *coord.Coord {
+		c := coord.OnBackend(kv, coord.Config{
+			Deployment: "test-queue", Self: coord.Member{ID: id}, Instance: id,
+			Declared: n, Secret: coordtest.Secret,
+		})
+		c.SetStore(leases)
+		t.Cleanup(func() { c.Close(context.Background()) })
+		return c
+	}
+}
 
 // oneSlotCluster builds a cluster whose single amd64 node has room for exactly
 // one standard job. A one-pod quota makes this independent of VM size.
@@ -164,7 +186,7 @@ func TestForgePendingQueueEvictedOnInProgressAndCompleted(t *testing.T) {
 	})
 
 	t.Run("cross-replica Coord mark evicts before drain", func(t *testing.T) {
-		pods := coordtest.Replicas(t, 2)
+		pods := queueReplicas(t, newValuedMem(), 2)
 		leader := oneSlotCluster(t)
 		leader.Coord = pods("cloud-0")
 		peer := oneSlotCluster(t)
@@ -220,8 +242,8 @@ func TestForgePendingQueueIgnoresNonRetryableAndElsewhere(t *testing.T) {
 	t.Run("errNoNode not enqueued", func(t *testing.T) {
 		s := oneSlotCluster(t) // amd64 only
 		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 302, Labels: []string{"linux-arm64"}}
-		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errNoNode) {
-			t.Fatalf("got %v, want errNoNode", err)
+		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errNoNode) || errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("got %v, want errNoNode without queue acknowledgement", err)
 		}
 		if s.State.pending.len() != 0 {
 			t.Fatalf("errNoNode was enqueued (len=%d)", s.State.pending.len())
@@ -238,8 +260,8 @@ func TestForgePendingQueueIgnoresNonRetryableAndElsewhere(t *testing.T) {
 			t.Fatal(err)
 		}
 		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 303, Labels: []string{"heavy-linux-amd64"}}
-		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errOutgrown) {
-			t.Fatalf("got %v, want errOutgrown", err)
+		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errOutgrown) || errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("got %v, want errOutgrown without queue acknowledgement", err)
 		}
 		if s.State.pending.len() != 0 {
 			t.Fatalf("errOutgrown was enqueued (len=%d)", s.State.pending.len())
@@ -258,13 +280,57 @@ func TestForgePendingQueueIgnoresNonRetryableAndElsewhere(t *testing.T) {
 			t.Fatalf("leader claim: %v", err)
 		}
 		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 304, Labels: []string{"linux-amd64"}}
-		if _, err := launchLocal(follower, ctx, ev); !errors.Is(err, errElsewhere) {
-			t.Fatalf("follower launchLocal: got %v, want errElsewhere", err)
+		if _, err := launchLocal(follower, ctx, ev); !errors.Is(err, errElsewhere) || errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("got %v, want errElsewhere without queue acknowledgement", err)
 		}
 		if follower.State.pending.len() != 0 {
 			t.Fatalf("errElsewhere was enqueued on follower (len=%d)", follower.State.pending.len())
 		}
 	})
+}
+
+func TestForgeQueueRequiresStorageBeforeAcknowledgement(t *testing.T) {
+	ctx := context.Background()
+	kv := newValuedMem()
+	s := oneSlotCluster(t)
+	s.Coord = queueReplicas(t, kv, 1)("cloud-0")
+	s.State.queueWake = make(chan struct{}, 1)
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 310, Labels: []string{"linux-amd64"}}
+	if _, err := launchLocal(s, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	ev.ID++
+	// A fresh process cannot overwrite an unread snapshot or acknowledge a failed write.
+	s.State.pending = forgeQueue{}
+	for _, op := range []string{"read", "write", "redelivery"} {
+		kv.mu.Lock()
+		if op == "read" {
+			kv.getErr = coord.ErrUnavailable
+		} else {
+			kv.getErr, kv.setErr = nil, coord.ErrUnavailable
+		}
+		kv.mu.Unlock()
+		_, err := launchLocal(s, ctx, ev)
+		if !errors.Is(err, coord.ErrUnavailable) || errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("%s: unexpected acknowledgement: %v", op, err)
+		}
+		if _, remote := unmarshalLaunchReply(marshalLaunchReply("", err)); remote == nil || errors.Is(remote, cloud.ErrRunnerCapacity) {
+			t.Fatalf("%s: forwarded failure became an acknowledgement: %v", op, remote)
+		}
+		if s.State.pending.len() != 0 || len(s.State.queueWake) != 0 {
+			t.Fatalf("%s: failed admission retained work or woke the queue", op)
+		}
+	}
+	kv.mu.Lock()
+	kv.setErr = nil
+	kv.mu.Unlock()
+	if _, err := launchLocal(s, ctx, ev); !errors.Is(err, cloud.ErrRunnerCapacity) {
+		t.Fatalf("recovered queue did not accept redelivery: %v", err)
+	}
+	var recovered forgeQueue
+	if !recovered.ready(s, ctx) || recovered.len() != 1 {
+		t.Fatal("accepted job missing from shared storage")
+	}
 }
 
 // 4. Entries older than pendingForgeTTL (runnerDeadline = 3h) are pruned
@@ -288,8 +354,7 @@ func TestForgePendingQueuePrunesExpiredEntries(t *testing.T) {
 	}
 }
 
-// 5. The pending queue enforces its bounded cap (256) and never grows
-// unbounded, dropping the oldest entries when saturated.
+// 5. A full queue refuses new work and preserves every accepted job.
 func TestForgePendingQueueBoundedCap(t *testing.T) {
 	s := oneSlotCluster(t)
 	ctx := context.Background()
@@ -304,13 +369,20 @@ func TestForgePendingQueueBoundedCap(t *testing.T) {
 			ID:       int64(i + 1),
 			Labels:   []string{"linux-amd64"},
 		}
-		s.State.pending.enqueueAt(s, ctx, ev, base.Add(time.Duration(i)*time.Second))
+		err := s.State.pending.enqueueAt(s, ctx, ev, base.Add(time.Duration(i)*time.Second))
+		if (err == nil) != (i < pendingForgeMax) || errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("admitting job %d at cap %d: %v", ev.ID, pendingForgeMax, err)
+		}
 	}
 	if got := s.State.pending.len(); got != pendingForgeMax {
 		t.Fatalf("pending len = %d, want bounded cap %d", got, pendingForgeMax)
 	}
-	// The oldest 44 entries were evicted. Advance through the surviving FIFO.
-	for id := int64(45); id <= total; id++ {
+	// Redelivery still succeeds at the cap without moving the head.
+	first := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/repo-0", ID: 1, Labels: []string{"linux-amd64"}}
+	if err := s.State.pending.enqueue(s, ctx, first); err != nil {
+		t.Fatalf("duplicate at cap: %v", err)
+	}
+	for id := int64(1); id <= pendingForgeMax; id++ {
 		entry, ok := s.State.pending.next(s, ctx, nil, nil)
 		if !ok || entry.job.Event.ID != id {
 			t.Fatalf("next = %+v, want job %d", entry, id)
@@ -323,19 +395,9 @@ func TestForgePendingQueueBoundedCap(t *testing.T) {
 }
 
 func TestForgePendingQueuePeerCannotOverwriteNewerJobs(t *testing.T) {
-	kv, leases := newValuedMem(), coord.NewLeases()
-	pod := func(id string) *cloud.Service[state] {
-		s := oneSlotCluster(t)
-		c := coord.OnBackend(kv, coord.Config{
-			Deployment: "test-queue", Self: coord.Member{ID: id}, Instance: id,
-			Declared: 2, Secret: coordtest.Secret,
-		})
-		c.SetStore(leases)
-		t.Cleanup(func() { c.Close(context.Background()) })
-		s.Coord = c
-		return s
-	}
-	leader, peer := pod("cloud-0"), pod("cloud-1")
+	pods := queueReplicas(t, newValuedMem(), 2)
+	leader, peer := oneSlotCluster(t), oneSlotCluster(t)
+	leader.Coord, peer.Coord = pods("cloud-0"), pods("cloud-1")
 	first := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 501}
 	next := first
 	next.ID++

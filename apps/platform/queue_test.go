@@ -10,7 +10,6 @@ import (
 
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/coord/coordtest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -73,7 +72,7 @@ func TestCapacityEvents(t *testing.T) {
 // A queued job resumes on the actual release, even without a second webhook.
 func TestQueueResumesOnDeletion(t *testing.T) {
 	s := oneSlotCluster(t)
-	s.Coord = coordtest.Replicas(t, 1)("cloud-0")
+	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
 	s.State.queueWake = make(chan struct{}, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
@@ -83,7 +82,9 @@ func TestQueueResumesOnDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev.ID++
-	s.State.pending.enqueue(s, ctx, ev)
+	if err := s.State.pending.enqueue(s, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
 	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
 	attached := make(chan struct{})
 	var once sync.Once
