@@ -150,6 +150,12 @@ func TestPlatformWaitlistDegradesGracefullyWhenS3Down(t *testing.T) {
 				}
 			}
 
+			// Step 1 stayed up immediately without waiting for platform boot; now await the
+			// async initial platform probe so /v1/base/health observes its degraded state.
+			if mounted != nil && mounted.platformReady != nil {
+				<-mounted.platformReady
+			}
+
 			// 2. /v1/base/health answers 200 with status="degraded".
 			code, body := req(t, app, http.MethodGet, "/v1/base/health", "", nil)
 			if code != http.StatusOK {

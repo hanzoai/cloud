@@ -8,11 +8,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,30 +18,31 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/base/core"
+	"hanzo.ai/base/tools/security"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
-// iam stands in for Hanzo IAM: it signs tokens and serves the keys a Base checks
-// them against, at the address cloud derives from the issuer.
+// iam stands in for Hanzo IAM: it signs pure-PQ MLDSA65 tokens and serves the
+// keys a Base checks them against, at the address cloud derives from the issuer.
 type iam struct {
-	key    *rsa.PrivateKey
+	key    *mldsa65.PrivateKey
 	issuer string
 }
 
 func newIAM(t *testing.T) *iam {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	pub, priv, err := mldsa65.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	jwks := map[string]any{"keys": []map[string]any{{
-		"kty": "RSA", "kid": "iam-test", "alg": "RS256", "use": "sig",
-		"n": base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
-		"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
+		"kty": "MLDSA", "kid": "iam-test", "alg": security.AlgMLDSA65, "use": "sig",
+		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
 	}}}
 	// an address of its own: a JWKS document is cached by address, and a closed
 	// test server's port is soon another's
@@ -58,15 +57,16 @@ func newIAM(t *testing.T) *iam {
 		_ = json.NewEncoder(w).Encode(jwks)
 	}))
 	t.Cleanup(ts.Close)
-	return &iam{key: key, issuer: ts.URL + path}
+	return &iam{key: priv, issuer: ts.URL + path}
 }
 
 func (i *iam) token(t *testing.T, sub, org, role string) string {
 	t.Helper()
-	jt := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"sub": sub, "email": sub + "@test", "name": sub,
-		"orgs": []any{map[string]any{"org": org, "role": role}},
-		"iat":  time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
+	jt := jwt.NewWithClaims(security.SigningMethodMLDSA65, jwt.MapClaims{
+		"sub": sub, "iss": i.issuer, "email": sub + "@test", "name": sub,
+		"owner": org,
+		"orgs":  []any{map[string]any{"org": org, "role": role}},
+		"iat":   time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 	})
 	jt.Header["kid"] = "iam-test"
 	s, err := jt.SignedString(i.key)
@@ -82,7 +82,7 @@ func serveBases(t *testing.T, i *iam) string {
 	t.Setenv("CLOUD_BASE_EMBED", "1")
 	t.Setenv("BASE_API_PREFIX", apiPrefix)
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{Logger: luxlog.New("test"), ReadBufferSize: 32 << 10})
 	if err := Use(app, cloud.Deps{Discovery: i.issuer + cloud.WellKnown}); err != nil {
 		t.Fatalf("Use: %v", err)
 	}
