@@ -6,6 +6,11 @@
 // into the caller's OWN tenant namespace `tenant-<org>`, derived strictly from the
 // IAM-validated org claim — never a request value. Legacy hanzo-operator App CR
 // writes are retired.
+//
+// Builds (git-source apps) launch an in-cluster native hanzo-vm OCI build Job
+// (`runner oci-push`) via client-go — no GitHub builders. When the cluster / CI
+// prerequisites are absent the subsystem fails CLOSED with the real reason
+// (never status-theater), matching the fleet board.
 
 package platform
 
@@ -50,7 +55,7 @@ import (
 // Customer PaaS workloads deploy through the ONE canonical /v1/cd release engine
 // (cd_client.go) into tenant-<org>. Legacy hanzo.ai/v1 App CR creation is retired.
 
-// jobsGVR is the batch/v1 Job used to launch an in-cluster BuildKit build.
+// jobsGVR is the batch/v1 Job used to launch an in-cluster native OCI build.
 var jobsGVR = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
 
 // k8s.Namespaces lets the deploy path ensure the tenant namespace exists.
@@ -170,7 +175,7 @@ type k8sClient struct {
 	// (factory_identity.go ownImage).
 	self self
 	// sandbox dispatches customer builds (l == customer) to host hanzod
-	// /v1/sandbox L1 KVM microVMs, eliminating BuildKit Jobs in hanzo-build.
+	// /v1/sandbox L1 KVM microVMs.
 	sandbox *sandboxBuilder
 	// cd delegates customer deploys, scaling, ingress updates, teardown, and
 	// observation to the ONE canonical /v1/cd release engine (cd_client.go).
@@ -637,13 +642,11 @@ func (k *k8sClient) observeDomains(ctx context.Context, org, name string) (endpo
 	return obs.Endpoints, obs.Phase
 }
 
-// launchBuildJob creates an in-cluster BuildKit Job (arcd model) that builds the
-// app's git source and pushes the output image to GHCR. Returns the Job name.
-// This is the client-go port of buildkit-job.ts: moby/buildkit + buildctl over
-// an HTTPS git context, output pushed to the per-tenant image ref. Runs in the
-// central build namespace on the CI runner pool. If the cluster/CI prerequisites
-// are absent the caller surfaces the error and the build lands FAILED — no fake
-// success. l is whose build it is (laneOf), decided by the caller that
+// launchBuildJob creates an in-cluster native hanzo-vm OCI build Job (`runner oci-push`)
+// that builds the app's git source and pushes the output image. Returns the Job name.
+// Runs in the central build namespace on the KVM CI runner pool. If the cluster/CI
+// prerequisites are absent the caller surfaces the error and the build lands FAILED —
+// no fake success. l is whose build it is (laneOf), decided by the caller that
 // authorized it.
 func (k *k8sClient) launchBuildJob(ctx context.Context, l lane, org string, a Application, image, gitRef, buildID string) (string, error) {
 	return k.launchBuildJobForTier(ctx, l, defaultTierForLane(l), org, a, image, gitRef, buildID)
@@ -689,16 +692,16 @@ func (k *k8sClient) launchBuildJobForTier(ctx context.Context, l lane, tier buil
 	// normalizer so two orgs' identically-named apps never share a Job name.
 	jobName := tenantBuildJobName(org, a.Slug, buildID)
 
-	// buildctl-daemonless git frontend context: https://<repo>.git#<ref>.
+	// Git build context: https://<repo>.git#<ref>.
 	buildCtx := strings.TrimSuffix(cleanURL, ".git") + ".git#" + cleanRef
 
-	// (CRIT-1) Emit buildctl as EXEC-FORM argv — NEVER a `sh -c` string. Each
+	// (CRIT-1) Emit runner oci-push as EXEC-FORM argv — NEVER a `sh -c` string. Each
 	// validated value is a single argv element handed to execve, so no shell ever
 	// parses it: a ';', '|', or '#' in an input can neither chain a command nor
 	// smuggle a flag. The output image ref is FORCED server-side (the `image`
 	// param, computed by buildImageRef from the validated tenant) and appears as
-	// its own fixed argv element, so a client can never override --output/--opt to
-	// push to another tenant's repo.
+	// its own fixed argv element, so a client can never redirect the push to
+	// another tenant's repo.
 	command := buildFrontendCmdRev(l, buildCtx, dockerfile, image, image, cleanRef, nil)
 	if l != estate && k.sandbox != nil {
 		return k.sandbox.Launch(ctx, sandboxBuildRequest{
@@ -725,45 +728,29 @@ func (k *k8sClient) launchBuildJobForTier(ctx context.Context, l lane, tier buil
 	return jobName, nil
 }
 
-// packFrontendImage is hanzoai/pack — the one canonical zero-config packer, a
-// BuildKit gateway frontend that detects any project (Go, Node, Python, Rust,
-// static, …) and emits a runnable OCI image. It is the default builder; a
-// Dockerfile is the explicit escape hatch.
+// packFrontendImage is hanzoai/pack — the canonical zero-config project packer
+// that detects Go, Node, Python, Rust, or static projects when no Dockerfile is named.
 const packFrontendImage = "ghcr.io/hanzoai/pack:latest"
 
-// buildFrontendCmd is the ONE way a build chooses its BuildKit frontend: an
-// explicit Dockerfile uses dockerfile.v0; otherwise hanzoai/pack detects and
-// builds with zero config. The output image is FORCED here as its own argv
-// element, so a caller can never redirect --output to another repo.
-//
-// It declares no build secret: those are the Job's (solveSecrets, buildJobSpec).
+// runnerBinPath is the canonical Unified Native Hanzo OS Runner binary inside oci.hanzo.ai/hanzoai/runner.
+const runnerBinPath = "/usr/local/bin/runner"
+
+// buildFrontendCmd constructs the canonical exec-form `runner oci-push` argv for a single-ref build.
+// It declares no build secret: those are attached by buildJobSpec from solveSecrets.
 func buildFrontendCmd(l lane, buildCtx, dockerfile, image string) []any {
 	return buildFrontendCmdRev(l, buildCtx, dockerfile, image, image, "", nil)
 }
 
-// buildFrontendCmdArgs is buildFrontendCmdRev plus what one build selects: the
-// stage it stops at (`target`), the repository directory that is its build
-// context (`contextsubdir`), and the image's declared `--build-arg`s.
-//
-// contextsubdir scopes the build context alone. The dockerfile frontend still
-// reads the Dockerfile from the repository root at `filename`, so a dockerfile
-// path stays root-relative, the way hanzo.yml and `docker buildx build -f`
-// spell it. Empty target and dir emit nothing.
-//
-// The build-args are appended AFTER the derived ones, and that order is
-// the policy: buildkit takes the LAST value for a repeated build-arg, so a
-// declaration cannot overwrite... which is exactly why VERSION and REVISION are
-// filtered out of the declared set instead of relying on position. Those two are
-// receipts — the tag the image is published under and the commit it was built
-// from — and an image that can name a different commit than it was built from is
-// the one lie the whole digest-pinned lane exists to prevent.
+// buildFrontendCmdArgs extends buildFrontendCmdRev with target stage, context subdirectory,
+// and sorted caller-declared build arguments (filtering out server-owned VERSION, GIT_VERSION,
+// and REVISION provenance receipts so a repository cannot forge its tag or commit).
 func buildFrontendCmdArgs(l lane, buildCtx, dockerfile, target, dir, image, push, revision string, args map[string]string, platforms []string, tags ...string) ([]any, error) {
 	cmd := buildFrontendCmdRev(l, buildCtx, dockerfile, image, push, revision, platforms, tags...)
 	if target != "" {
-		cmd = append(cmd, "--opt", "target="+target)
+		cmd = append(cmd, "--target", target)
 	}
 	if dir != "" {
-		cmd = append(cmd, "--opt", "contextsubdir="+dir)
+		cmd = append(cmd, "--context-dir", dir)
 	}
 	declared := make(map[string]string, len(args))
 	for k, v := range args {
@@ -780,217 +767,50 @@ func buildFrontendCmdArgs(l lane, buildCtx, dockerfile, target, dir, image, push
 	return append(cmd, extra...), nil
 }
 
-// buildFrontendCmdRev is buildFrontendCmd plus the commit being built, which is
-// the difference between an image that can be traced back to source and one that
-// cannot.
-//
-// Every image this lane published carried `org.opencontainers.image.revision=
-// unknown`. Not because the label was missing — cloud's Dockerfile declares
-// `ARG REVISION=unknown` and stamps the label from it — but because nothing here
-// ever passed REVISION, so the default won on every build. The other lane
-// (docker/build-push-action) sets the label from the OUTSIDE, after the
-// Dockerfile, so its images were fine and the gap was invisible unless you
-// compared the two.
-//
-// It stopped being cosmetic the moment two lanes raced for one tag. With one
-// image labelled 1b8b76ed and the other labelled `unknown`, "which of these is
-// the release" had no answer that did not involve diffing layers — and the
-// release that lost had already been pinned. A version is only a receipt if the
-// image can name its own commit, so the arg is passed here and the label is true
-// no matter which builder ran.
-
-// `image` is what the build CLAIMS TO BE — the version it stamps into itself and
-// the repository its layer cache is keyed on. `push` is where this Job writes it.
-// The two are the same ref for every build but one half of a fan-out, which
-// publishes at the release tag plus its architecture and would otherwise stamp
-// that suffix into the binary's own version string.
-//
-// `tags` are more names for what `push` writes, in push's repository, written by
-// the same export (imageNames). They never change what the build claims to be:
-// VERSION and the cache key stay `image`'s.
-//
-// The lane decides where the solve's result goes. An estate solve pushes it and
-// reads and writes the registry layer cache, with the registry credential in its
-// own container. A customer solve holds no registry credential, so it neither
-// pushes nor touches a cache: it exports the image to the Job's own volume
-// (customerExport) and the Job's push container publishes `push` from there
-// (customerJob).
+// buildFrontendCmdRev constructs the canonical exec-form `runner oci-push` argv with
+// server-derived VERSION, GIT_VERSION, REVISION receipts, optional cache references,
+// and forced output `--image` / `--tag` arguments.
 func buildFrontendCmdRev(l lane, buildCtx, dockerfile, image, push, revision string, platforms []string, tags ...string) []any {
-	cmd := []any{"buildctl-daemonless.sh", "build"}
-	if strings.TrimSpace(dockerfile) != "" {
-		cmd = append(cmd,
-			"--frontend=dockerfile.v0",
-			"--opt", "context="+buildCtx,
-			"--opt", "filename="+dockerfile,
-		)
-	} else {
-		cmd = append(cmd,
-			"--frontend=gateway.v0",
-			"--opt", "source="+packFrontendImage,
-			"--opt", "context="+buildCtx,
-		)
+	cmd := []any{runnerBinPath, "oci-push", "--context", buildCtx}
+	if df := strings.TrimSpace(dockerfile); df != "" {
+		cmd = append(cmd, "--dockerfile", df)
 	}
-	// The platform this solve targets. Unnamed, buildkit builds for the worker's
-	// own architecture — which is the single-platform case, where the node has
-	// already been chosen for the architecture asked for and naming it again would
-	// say nothing. Named, it is what makes the output an image FOR something rather
-	// than an image from wherever it happened to run.
 	if len(platforms) > 0 {
-		cmd = append(cmd, "--opt", "platform="+strings.Join(platforms, ","))
+		cmd = append(cmd, "--platform", strings.Join(platforms, ","))
 	}
-	// No credential is declared here. Which fabric credentials a solve is handed
-	// depends on whose build it is, which this argv does not know; solveSecrets
-	// decides that at the choke point and buildJobSpec declares each one.
-	//
-	// Hand the image's own tag to the build as VERSION, so a binary can stamp the
-	// version it was published under (cloud's Dockerfile links it into its host,
-	// which serves it as the X-Api-Version header) instead of shipping the "dev"
-	// default. The tag is already the authority here — deriving it means the
-	// version can never drift from the ref that was pushed. A Dockerfile with no
-	// `ARG VERSION` simply ignores it.
-	// GIT_VERSION is the same value without the leading v, which is how a
-	// Makefile that would otherwise run `git describe` writes it — a git context
-	// carries no .git to describe from. Both come from ONE splitImageRef call so
-	// they cannot disagree; a digest-pinned ref names no version, and
-	// splitImageRef reports the digest in the tag position, so the colon check
-	// suppresses both args rather than stamping a hash as a version.
 	if _, tag := splitImageRef(image); tag != "" && tag != "latest" && !strings.Contains(tag, ":") {
-		cmd = append(cmd, "--opt", "build-arg:VERSION="+tag)
-		cmd = append(cmd, "--opt", "build-arg:GIT_VERSION="+strings.TrimPrefix(tag, "v"))
-		cmd = append(cmd, "--opt", "label:org.opencontainers.image.version="+tag)
+		cmd = append(cmd,
+			"--build-arg", "VERSION="+tag,
+			"--build-arg", "GIT_VERSION="+strings.TrimPrefix(tag, "v"),
+			"--label", "org.opencontainers.image.version="+tag,
+		)
 	}
-	// Each receipt goes out TWICE — once as a build-arg the Dockerfile may read,
-	// once as an image LABEL set from outside it. A build-arg reaches the image
-	// only where the Dockerfile declares the matching ARG and stamps a LABEL from
-	// it, and most do not: ci's declares neither, so its images name no commit at
-	// all and a reader has to diff layers to learn which one is inside. `--opt
-	// label:` needs nothing from the repository, so provenance stops being a
-	// property of how carefully a Dockerfile was written.
-	//
-	// A build context may name a BRANCH, and a branch is not a revision: stamping
-	// "main" here would make the label and the binary look populated while
-	// answering a different question than the one anybody reads them for. Empty
-	// only for callers that genuinely have no commit.
-	//
-	// provenance.IsCommit, not a private copy, because this is one END of a wire
-	// whose other end applies the same rule to decide what it will REPORT (see
-	// provenance.Revision). Two copies of "what is a commit" that drift apart would let
-	// the builder pass a value the process silently downgrades to "unknown" — the
-	// same silent failure, one layer over.
 	if env.IsCommit(revision) {
-		cmd = append(cmd, "--opt", "build-arg:REVISION="+revision)
-		cmd = append(cmd, "--opt", "label:org.opencontainers.image.revision="+revision)
+		cmd = append(cmd,
+			"--build-arg", "REVISION="+revision,
+			"--label", "org.opencontainers.image.revision="+revision,
+		)
 	}
 	if l != estate {
-		return append(cmd, "--output", customerExport)
+		return append(cmd, "--oci-layout", ociLayout)
 	}
 	if jobs := buildPluginJobs(); jobs != "" {
-		cmd = append(cmd, "--opt", "build-arg:PLUGIN_JOBS="+jobs)
+		cmd = append(cmd, "--build-arg", "PLUGIN_JOBS="+jobs)
 	}
-	// REGISTRY LAYER CACHE, both directions. Every build job is a fresh pod with an
-	// empty local cache, so without this each one re-resolves and re-downloads its
-	// whole dependency set from the network — for studio that is the entire torch
-	// stack plus requirements on every push, and it is why a build takes tens of
-	// minutes instead of a couple. The cache lives beside the image under a
-	// `buildcache` tag (the standard convention) so it is per-repo, needs no extra
-	// credentials, and is garbage-collected with the package.
-	//
-	// What the cache can and cannot buy is measured, not assumed — see cacheArgs.
-	// Both flags are ADVISORY in buildkit: a missing or unreadable cache ref is a
-	// cache miss, never a build failure, so a first build (or a registry hiccup)
-	// behaves exactly as it does today. Skipped for a digest-pinned ref, which
-	// names no tag to hang the cache off.
-	// Keyed per architecture. Two halves of a fan-out build the same repository at
-	// the same tag, so one cache ref would have each overwriting the other's index
-	// on every build and neither ever reading its own.
 	if repo, tag := splitImageRef(image); tag != "" && !strings.Contains(tag, ":") {
 		for _, a := range cacheArgs(repo, cacheArch(platforms)) {
 			cmd = append(cmd, a)
 		}
 	}
-	// ZSTD, not buildkit's default gzip. This image is ONE 1.63GB layer — the
-	// per-app plugin binaries, 98.8% of its 1.65GB — and gzip writes a layer as a
-	// single stream on a single core, so the export ran at 23.7MB/s with seven of
-	// the runner's eight CPUs idle: 175.0s and 174.7s on two consecutive builds.
-	// Measured on those same bytes, both orderings, 2026-08-06: gzip 245.5s/256.1s
-	// against zstd 58.1s/53.3s. The zstd result is also 1.2% SMALLER (1,626,561,616
-	// vs 1,646,830,883 bytes), so every pull gets slightly cheaper too.
-	//
-	// oci-mediatypes is the enabling half, not decoration: a zstd layer is
-	// application/vnd.oci.image.layer.v1.tar+zstd, and the Docker schema2 manifest
-	// this lane emitted before has no media type that can name one. Setting the
-	// compression without it would push layers no client could read.
-	//
-	// force-compression is load-bearing, not belt-and-braces. Without it buildkit
-	// treats any already-compressed blob as good enough and reuses it: asked for
-	// zstd over layers it had itself just written as gzip, it published an OCI
-	// manifest whose layers were still ...layer.v1.tar+gzip, having done no
-	// compression work at all. That failure is silent and lands in the "still
-	// works, only slow" direction — the kind that survives review and quietly gives
-	// back the whole saving. Forcing it means what ships is what was measured. The
-	// price is re-compressing ~11MB of alpine base layers, under a second.
-	//
-	// Verified before shipping rather than assumed, because the blast radius is
-	// "nothing in the fleet can pull our images": ghcr.io stores the zstd blobs,
-	// and kubelet/containerd 1.7.28 pulled and RAN the resulting image on two
-	// different node pools, including one that had never seen the bytes.
-	//
-	// One caller had to change WITH this and is not optional: imagePullable in
-	// pin.go negotiates the manifest by Accept, and ghcr answers a type it was not
-	// offered with 404. See the note there.
-	// Do NOT pass --metadata-file /dev/termination-log: buildctl writes metadata
-	// atomically via a sibling .tmp-* file in /dev/, which fails with permission
-	// denied under rootless uid 1000 and readOnlyRootFilesystem. jobDigest reads
-	// the pushed digest from BuildKit's exporting/pushing manifest log lines.
-	return append(cmd,
-		"--output", "type=image,"+imageNames(push, tags)+",push=true,"+imageEncoding,
-	)
-}
-
-// imageEncoding is how every image this lane writes is encoded, pushed or
-// exported: zstd layers under OCI media types, compressed by this build rather
-// than reused (the reasons are on buildFrontendCmdRev's push). One value, so a
-// customer image and an estate image are the same bytes for the same solve.
-const imageEncoding = "compression=zstd,force-compression=true,oci-mediatypes=true"
-
-// exportMount is a customer Job's export volume, and ociLayout the OCI image
-// layout directory on it that the solve writes and the push container reads.
-const (
-	exportMount = "/out"
-	ociLayout   = exportMount + "/image"
-)
-
-// customerExport is a customer solve's --output: the image as an OCI layout
-// directory (tar=false) on the export volume, named nothing and pushed nowhere.
-// The customer's build can rewrite anything on that volume before it exits, so
-// the push container treats the layout as the customer's: it reads it
-// read-only, and the registry re-hashes every blob it is sent (pushImage).
-const customerExport = "type=oci,dest=" + ociLayout + ",tar=false," + imageEncoding
-
-// imageNames is the image exporter's `name` attribute: ref, then each tag as a
-// ref of the same repository. One export writes every name, so they name one
-// manifest by construction rather than by a second push agreeing with the first.
-//
-// buildctl reads --output as CSV and the image exporter splits `name` on commas,
-// so several names are ONE quoted field, `"name=a,b"`, and a single name is
-// written bare, byte for byte as it always was. The quoting holds only because no
-// name can carry a quote, a comma or an `=` of its own: every ref reaching here
-// passed validateImageRef at a choke point — launchDirectBuild for a build,
-// launchIndexBuild for an index — which is what keeps a tag from becoming an
-// exporter attribute (M1).
-func imageNames(ref string, tags []string) string {
-	if len(tags) == 0 {
-		return "name=" + ref
-	}
-	names := []string{ref}
+	cmd = append(cmd, "--image", push)
 	for _, t := range tags {
-		names = append(names, tagRef(ref, t))
+		cmd = append(cmd, "--tag", tagRef(push, t))
 	}
-	return `"name=` + strings.Join(names, ",") + `"`
+	return cmd
 }
 
 // cacheArch names the architecture a cache belongs to, and nothing when the build
-// did not say — which is the ref every cache in the registry is under today.
+// did not say.
 func cacheArch(platforms []string) string {
 	if len(platforms) != 1 {
 		return ""
@@ -998,76 +818,25 @@ func cacheArch(platforms []string) string {
 	return nativeArch[platforms[0]]
 }
 
-// cacheBucket is the object-store bucket the layer cache lives in. One bucket for
-// the fabric, keyed inside by repository, so a new repo needs no provisioning.
+// cacheBucket is the object-store bucket the layer cache lives in.
 const cacheBucket = "buildcache"
 
-// cacheArgs points the layer cache at whichever backend this deployment can
-// actually reach.
-//
-// THE OBJECT STORE IS THE RIGHT HOME and is selected by setting
-// BUILD_CACHE_S3_ENDPOINT. A registry cache does not scale with the fabric:
-// buildkit pulls the WHOLE cache onto the node before it can read any of it and
-// pushes it back afterwards, so the cache's size lands on the same 105GB disk
-// that holds the images, the snapshots and the build's own working set. That is
-// what filled the runner pool — 79GB of retained layers with 26GB left — and
-// evicted builds fifteen minutes in. S3 is read ranged and per-blob: the node
-// holds the working set and nothing else.
-//
-// It is not the default because it is not yet REACHABLE. The build namespace has
-// no network path to the object store on either endpoint (both time out), so
-// selecting S3 today would point every build at a cache it cannot open. Which
-// backend to use is therefore a deployment fact, not a code opinion: grant
-// hanzo-build ingress to the s3 service, set the endpoint, and the cache moves
-// with no code change. Until then the registry backend is what works.
+// cacheArgs selects the object-store cache when BUILD_CACHE_S3_ENDPOINT is configured,
+// falling back to the repository's `:buildcache` tag in the OCI registry.
 func cacheArgs(repo, arch string) []string {
 	if ep := env.Or("BUILD_CACHE_S3_ENDPOINT", ""); ep != "" {
 		common := "type=s3,bucket=" + env.Or("BUILD_CACHE_S3_BUCKET", cacheBucket) +
 			",region=" + env.Or("S3_REGION", "us-east-1") +
 			",endpoint_url=" + s3CacheEndpoint(ep) +
-			",use_path_style=true,name=" + cacheKey(repo) + suffix(arch)
-		// mode=min, for the reason spelled out on the registry branch below: max
-		// re-compresses and re-uploads the whole build stage to buy back a few
-		// seconds of `apk add`.
-		return []string{"--import-cache", common, "--export-cache", common + ",mode=min,compression=zstd"}
+			",use_path_style=true,name=" + cacheKey(repo) + suffix(arch) +
+			",mode=min"
+		return []string{"--cache-ref", common}
 	}
 	ref := repo + ":buildcache" + suffix(arch)
 	if env.Or("CLOUD_BUILD_REGISTRY_CACHE", "") == "1" {
-		return []string{
-			"--import-cache=type=registry,ref=" + ref,
-			"--export-cache=type=registry,ref=" + ref + ",mode=max,ignore-error=true",
-		}
+		return []string{"--cache-ref", "type=registry,ref=" + ref + ",mode=max"}
 	}
-	// mode=min. The claim this used to carry — that max keeps the Go compiles warm
-	// — is not what the builds do. Two independent cloud builds imported this cache
-	// and got the SAME eight cached steps: `apk add`, `adduser`, the libsqlcipher
-	// symlink and WORKDIR, once per stage. Every expensive step missed both times
-	// and had to: `COPY . .` sits in front of them and its digest changes with
-	// every commit, and the compiles write into `--mount=type=cache`, which is
-	// worker-local and never travels in an exported cache at all — a build pod is
-	// fresh, so it starts them cold no matter what this flag says.
-	//
-	// What max charged for those eight steps: it exports every intermediate stage,
-	// and the build stage holds the same 4.2GB of plugin binaries the image does,
-	// so buildkit compressed them a SECOND time and pushed a second 1.6GB blob.
-	// Measured 2026-08-06 — 221.3s and 225.2s of a 17-minute build, reproduced at
-	// 212.1s on a synthetic build of the same shape, against 1.8s for min.
-	//
-	// Four of the eight steps are stage-2, i.e. layers of the FINAL image, so min
-	// still exports them. Only the four build-stage records are given up, and those
-	// are worth 4.6s cold (measured: 4.4 + 0.1 + 0.1 + 0.0).
-	//
-	// compression matches the image's, which is what keeps min cheap: min exports
-	// the final image's layers, so if the two settings disagree buildkit has to
-	// re-compress all of them here and the saving is handed straight back.
-	//
-	// Both flags stay ADVISORY in buildkit — a missing or unreadable cache ref is a
-	// cache miss, never a build failure — so --import-cache keeps working unchanged
-	// against a ref written either way, including one written by the old mode.
-	return []string{
-		"--import-cache", "type=registry,ref=" + ref,
-		"--export-cache", "type=registry,ref=" + ref + ",mode=min,compression=zstd",
-	}
+	return []string{"--cache-ref", "type=registry,ref=" + ref + ",mode=min"}
 }
 
 func buildPluginJobs() string {
@@ -1107,17 +876,25 @@ func cacheKey(repo string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(repo, "ghcr.io/"), "/", "-")
 }
 
-// s3CacheEndpoint normalizes the configured address to a URL. A bare host takes
-// http unless S3_ADMIN_SECURE says otherwise — the same convention artifactPutBase
-// uses for the internal write path.
+// s3CacheEndpoint normalizes the configured address to a Pure-PQ HTTPS URL
+// (permitting plaintext only for loopback test servers).
 func s3CacheEndpoint(ep string) string {
-	if strings.HasPrefix(ep, "http://") || strings.HasPrefix(ep, "https://") {
+	ep = strings.TrimSpace(ep)
+	if strings.HasPrefix(ep, "https://") {
 		return ep
 	}
-	if strings.EqualFold(env.Or("S3_ADMIN_SECURE", "false"), "true") {
-		return "https://" + ep
+	if after, ok := strings.CutPrefix(ep, "http://"); ok {
+		host, _, _ := strings.Cut(after, "/")
+		if isLoopbackEndpointHost(host) {
+			return ep
+		}
+		return "https://" + after
 	}
-	return "http://" + ep
+	host, _, _ := strings.Cut(ep, "/")
+	if isLoopbackEndpointHost(host) {
+		return "http://" + ep
+	}
+	return "https://" + ep
 }
 
 // githubReadSecret is the Secret (same namespace as the build Jobs) whose
@@ -1224,12 +1001,10 @@ func publishedCommit(ctx context.Context, org, owner, name, ref string) (string,
 	return strings.ToLower(out.Commit), nil
 }
 
-// solveSecret is one fabric credential a build's solve can be handed. id is the
-// build-secret id a RUN step mounts (`--mount=type=secret,id=<id>`) and the env
-// var buildctl reads it from; secret and key name the Secret that env var is
-// sourced from. buildJobSpec renders the declaration and the env var from the one
-// value, so a Job never holds a credential its solve does not declare, and never
-// declares one its env does not hold.
+// solveSecret is one fabric credential a build can be handed. id is the
+// secret identifier (`--secret id=<id>`) and the env var it reads from;
+// secret and key name the Secret that env var is sourced from. buildJobSpec
+// renders the declaration and the env var from the one value.
 //
 // perBuild marks a credential minted for ONE build and held in a Secret that
 // build's Job owns (checkoutSecret). It is the only kind a customer's solve is
@@ -1258,9 +1033,8 @@ func handSecret(c map[string]any, argv []any, s solveSecret) []any {
 	return append(argv, "--secret", "id="+s.id+",env="+s.env())
 }
 
-// env is the variable buildctl reads s from: the id with every character a shell
-// name cannot hold made '_'. A per-host id carries dots, and buildctl-daemonless.sh
-// is a shell that execs buildctl, which may drop a variable whose name is not one.
+// env is the sanitized environment variable name for s: every character outside
+// [A-Za-z0-9_] becomes '_'.
 func (s solveSecret) env() string {
 	return strings.Map(func(r rune) rune {
 		if r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
@@ -1271,25 +1045,16 @@ func (s solveSecret) env() string {
 }
 
 var (
-	// forgeRead opens Hanzo Factory's repositories to the git context: buildkit's
-	// gitsource presents GIT_AUTH_TOKEN as the HTTPS credential. Hanzo Factory serves
-	// nothing anonymously, and the fabric builds its own repositories.
+	// forgeRead opens Hanzo Factory's repositories to the git context using GIT_AUTH_TOKEN.
 	forgeRead = solveSecret{id: "GIT_AUTH_TOKEN", identity: true}
 
-	// registryRead reads the fabric's own package registry (npm and Go modules
-	// on Hanzo Factory), for a build that installs the estate's packages. The same
-	// token as forgeRead, under the id the Dockerfiles mount.
+	// registryRead authenticates Hanzo Factory package and OCI registry operations with REGISTRY_TOKEN.
 	registryRead = solveSecret{id: "REGISTRY_TOKEN", identity: true}
 
 	// githubSource reads the private GitHub sources githubReadRepos names.
 	githubSource = solveSecret{id: "GH_READ_TOKEN", secret: githubReadSecret, key: "gh_token", optional: true}
 
-	// githubCheckout is the same credential presented to the git CONTEXT. The
-	// frontend clones the context before any step runs, so a private repository
-	// named by a github.com context is read with this or not at all: without it
-	// the solve dies on "could not read Username for 'https://github.com'". The
-	// id is buildkit's per-host name, so the token goes to github.com alone and
-	// Hanzo Factory context keeps forgeRead.
+	// githubCheckout presents the same credential to github.com git contexts alone.
 	githubCheckout = solveSecret{id: "GIT_AUTH_TOKEN.github.com", secret: githubReadSecret, key: "gh_token", optional: true}
 )
 
@@ -1306,24 +1071,18 @@ func inEstate(org string) bool {
 	return err == nil
 }
 
-// lane is whose build one BuildKit build is, and it decides what the build's
-// Jobs hold. It is decided once, by the handler that authorized the build
-// (laneOf), and carried to every Job the build launches.
+// lane classifies whose build one build request is and determines which
+// credentials the build Job may carry.
 //
 // The zero value is customer, so a build nobody decided for holds nothing.
 type lane int
 
 const (
-	// customer is every build the estate's staff did not ask for. Assume that
-	// a RUN step can reach its solve process, so nothing the
-	// solve's container holds is kept from them: the container holds no fabric
-	// credential and no registry credential, the image leaves it as an OCI layout
-	// on a volume, and a separate container that runs no customer code pushes it
-	// (customerJob).
+	// customer is every build the estate's staff did not ask for. Customer builds
+	// route to isolated hanzod /v1/sandbox L1 KVM microVMs and never receive
+	// fabric secrets or static registry credentials.
 	customer lane = iota
-	// estate is a build of an estate org asked for by that org's staff. Its
-	// Dockerfile is the fabric's own, so the solve holds the push credential, the
-	// layer cache and Hanzo Factory credentials solveSecrets names.
+	// estate is a build of an estate org asked for by that org's staff.
 	estate
 )
 
@@ -1382,7 +1141,23 @@ func ownLane(ctx context.Context, l lane, org, repoURL, ref string) (lane, strin
 	return customer, ref
 }
 
-// estateContext reports whether a buildkit git context names a repository the
+// repoKey normalizes a clone URL to lowercased host/path without scheme, trailing slash, or .git.
+func repoKey(u string) string {
+	u = strings.ToLower(strings.TrimSpace(u))
+	u = strings.TrimPrefix(u, "https://")
+	return strings.TrimSuffix(strings.TrimSuffix(u, "/"), ".git")
+}
+
+// refPublished resolves ref to a published commit SHA via the platform GitHub App installation.
+func refPublished(ctx context.Context, org, repoURL, ref string) (string, error) {
+	owner, name, ok := strings.Cut(repoSlug("https://"+repoKey(repoURL)), "/")
+	if !ok || strings.TrimSpace(ref) == "" {
+		return "", nil
+	}
+	return publishedCommit(ctx, org, owner, name, ref)
+}
+
+// estateContext reports whether a git context names a repository the
 // estate holds (estateSource), its #ref[:dir] aside. A local context names none.
 func estateContext(buildCtx string) bool {
 	repo, _, _ := strings.Cut(buildCtx, "#")
@@ -1392,32 +1167,6 @@ func estateContext(buildCtx string) bool {
 // solveSecrets is every fabric credential one build is handed, decided at the
 // choke point that launches it (launchBuildJob, launchDirectBuild) from the
 // build's lane, the git context it clones, and the caller's githubRead verdict.
-//
-// A declared build secret belongs to whoever wrote the Dockerfile: any RUN step
-// can mount it (`RUN --mount=type=secret,id=REGISTRY_TOKEN cat
-// /run/secrets/REGISTRY_TOKEN`), and buildkit presents GIT_AUTH_TOKEN to any git
-// source the Dockerfile names. So the fabric's credentials go to an estate build
-// only. A customer's solve receives no fabric credentials, even as undeclared
-// environment variables. Keep the credential boundary independent of process
-// isolation inside the guest.
-//
-// Within the estate, Hanzo Factory's git credential goes to Hanzo Factory and nowhere
-// else. buildkit presents GIT_AUTH_TOKEN to whatever host the git CONTEXT names,
-// and github.com answers a credential it does not know with 401 — which git
-// reports as `could not read Username for 'https://github.com'`, so a PUBLIC
-// repository would not clone while holding a credential it never needs. Naming
-// the host's own GIT_AUTH_TOKEN.<host> with an empty value does not help:
-// buildkit treats an empty per-host token as absent and falls back to the
-// forge's. The only anonymous fetch is one with no credential declared at all.
-//
-// Both Factory credentials are the build's own IAM token (factory_identity.go),
-// read-only, bound to Hanzo Factory's audience and its org's own reader; nothing is
-// read from a Secret. Neither goes to a solve whose Dockerfile is not the
-// estate's own: the context must name a repository the estate holds
-// (estateContext), since any RUN step of any Dockerfile can mount either.
-//
-// GH_READ_TOKEN and its checkout twin have their own admission besides, by org,
-// repository and ref (githubRead), and only estate orgs appear in githubReadRepos.
 func solveSecrets(l lane, buildCtx string, github bool) []solveSecret {
 	if l != estate {
 		return nil
@@ -1435,64 +1184,26 @@ func solveSecrets(l lane, buildCtx string, github bool) []solveSecret {
 	return out
 }
 
-// buildkitRootlessImage runs as uid 1000 inside Kata, under rootlessContext and
-// processSandboxOff (sandbox_runtime.go), which are what its rootlesskit needs.
-// Pinned to our approved oci.hanzo.ai mirror by immutable digest so
-// approved-image-registries admits every BuildKit Job pod.
-//
-// v0.26 takes a tag that moved under a kept checkout (moby/buildkit#6259); older
-// ones fail the fetch. universe's warm builder runs the same release.
-const buildkitRootlessImage = "oci.hanzo.ai/hanzoai/buildkit:v0.26.3-rootless@sha256:d2d84019c976ee62863bb5eb0c98c796a324cfbecb220d692119184382def15e"
-
-// buildCacheLimit bounds the buildkitd emptyDir — the build's whole working set,
-// and the only thing in the pod that grows without bound.
-//
-// It is also the build container's ephemeral-storage limit: one value for both.
-// The kubelet enforces the volume's cap on its own, so a lower one here evicts a
-// build the container limit still admits, and it does so at the export, after the
-// compile is paid for. The fleet image needs more than 50Gi: the snapshotter in
-// the microVM copies the filesystem for every step, and the export is written
-// beside those copies.
-//
-// Having a bound is what keeps an overrun to this build. Without one the NODE
-// runs out, which the kubelet answers by evicting every pod on it.
-//
-// The consts below bound this package's OTHER emptyDirs for the same reason,
-// and they are stated here together because "how much node disk may a job
-// take" is one question with several answers, not unrelated numbers. An
-// uncapped emptyDir is the default, and the default is the bug: nothing about
-// `emptyDir: {}` says it is charged to the node's ephemeral storage, so every
-// one of these read as harmless scratch until a runaway filled a runner rootfs.
 const (
+	// buildCacheLimit bounds the build workspace emptyDir and ephemeral-storage ceiling.
 	buildCacheLimit = "80Gi"
 
-	// artifactWorkspaceLimit bounds the artifact job's /w — the clone, HOME,
-	// GOPATH, the npm cache and every produced binary for every platform, for
-	// every recipe entry in turn, all in one volume. Bounded for
-	// the same reason as the build cache: a recipe that loops is bounded
-	// by this or by the node.
+	// artifactWorkspaceLimit bounds the artifact job's /w volume.
 	artifactWorkspaceLimit = "50Gi"
 
-	// exportLimit bounds a customer build's export volume (customerJob): the
-	// finished image as an OCI layout, compressed layers and manifests only,
-	// held from the end of the solve until the push container has sent it. The
-	// estate's largest image, cloud, is 1.6G compressed; this is room for an
-	// image an order of magnitude larger, and a ceiling on the node's disk.
+	// exportLimit bounds a customer build's OCI layout export volume (/export).
 	exportLimit = "20Gi"
-)
 
-// pushImage is the push container of a customer build (customerJob): crane,
-// go-containerregistry's registry client, at the version cloud's own go.mod
-// requires, pinned by the digest of its multi-architecture index. It is a
-// static Go binary on a distroless base with no shell, so the container can run
-// exactly the argv it is given and nothing else. Its layout reader refuses a
-// blob that is a symlink or not a regular file, and the registry re-hashes
-// every blob it is sent against the digest named for it, so a layout the
-// customer's build tampered with cannot make it upload a file of the push
-// container's own.
-const pushImage = "gcr.io/go-containerregistry/crane:v0.21.7@sha256:3a62904867999848c5b16bb9b1eb8b2a7bbaa6061203a90037c91bf33b6b567e"
+	// exportMount is the volume mount shared between a customer solve initContainer
+	// (writable) and its isolated push container (read-only).
+	exportMount = "/export"
 
-const (
+	// ociLayout is the OCI layout directory inside exportMount written by customer solve
+	// and pushed by runner oci-push.
+	ociLayout = exportMount + "/image"
+
+	// pushUID/pushGID isolate the customer push and oci-push-identity containers from
+	// the untrusted solve UID (runnerUID = 1000).
 	pushUID int64 = 65532
 	pushGID int64 = 65532
 )
@@ -1515,31 +1226,10 @@ func buildPushSecret(image string) (string, error) {
 	return buildPushSecretPrefix + ns, nil
 }
 
-// buildJobSpec is the shared build Job for both the tenant build (launchBuildJob)
-// and the direct build (launchDirectBuild) — one spec, one place. It is ROOTLESS
-// and zero-trust hardened (H2):
-//
-//   - moby/buildkit:*-rootless as uid/gid 1000, runAsNonRoot=true, privileged=false,
-//     hostNetwork/hostPID/hostIPC=false, and only in the kata-clh microVM. The
-//     estate buildkitd container runs rootlessContext, which rootlesskit needs and
-//     microVMOnly admits inside the microVM only; every companion runs
-//     hardenedContainerSecurityContext.
-//   - pushSecret is the caller-resolved push credential for push's registry
-//     namespace (push-<namespace>), mounted read-only as the only registry
-//     credential in the pod. It writes that WHOLE namespace — push-hanzoai
-//     writes every ghcr.io/hanzoai image, the fleet's own included — so where it
-//     is mounted is the lane's decision: in the solve's own container on the
-//     estate lane, and only in the push container of a customer Job
-//     (customerJob), which runs no customer code.
-//   - runs in the ISOLATED build namespace (k.buildNS, defaulted off the main
-//     platform namespace) with automountServiceAccountToken=false, and only on the
-//     CI pool — the nodes labelled hanzo.ai/visor=true (placeBuild).
-//   - secrets are the build secrets the solve is handed (solveSecrets); the Job
-//     declares and sources exactly those. A customer Job declares none of the
-//     fabric's: at most its own build's checkout token (perBuild, checkout.go).
-//
-// push is the ref a customer Job's push container publishes; an estate solve
-// names its own in command.
+// buildJobSpec renders the single canonical native hanzo-vm build Job using
+// resolveDefaultRunnerImage() (`oci.hanzo.ai/hanzoai/runner`), exec-form argv,
+// hardened non-root uid/gid 1000 (`hardenedContainerSecurityContext`),
+// `RuntimeClass: vm`, and a bounded `/workspace` emptyDir.
 func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret, push string, command []any, arch string, secrets []solveSecret) *unstructured.Unstructured {
 	cpuReq, memReq, cpuLim, memLim := buildResourceLimits()
 	spec := map[string]any{
@@ -1553,129 +1243,51 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 				"hanzo.ai/managed-by":  "platform",
 				"hanzo.ai/application": app,
 				"hanzo.ai/build":       "true",
-				// WHICH BUILD THIS JOB IS HALF OF. A fan-out is several Jobs asked for
-				// once, so the concurrency ceiling has to count this and not Jobs — a
-				// two-platform default against a Job count would halve every org's
-				// ceiling the day it landed.
-				"hanzo.ai/build-id": jobIDSuffix(buildID),
+				"hanzo.ai/build-id":    jobIDSuffix(buildID),
 			},
 		},
 		"spec": map[string]any{
-			// Created suspended: the Job is its place in the line, and dispatchBuilds
-			// resumes it when the org and the cluster have room (dispatch.go).
-			"suspend":               true,
-			"backoffLimit":          int64(0),
-			"activeDeadlineSeconds": buildDeadlineForTier(defaultTierForLane(l)),
-			"podFailurePolicy":      lostNodeRetries(),
-			// A finished build holds its buildkitd emptyDir until the POD is deleted,
-			// so this TTL is disk time, not just record-keeping. At an hour, with a
-			// build every few minutes, six finished pods sat on tens of gigabytes
-			// each and the next build was evicted off a node they had filled. Ten
-			// minutes leaves time to collect logs after the terminal Job event.
+			"suspend":                 true,
+			"backoffLimit":            int64(0),
+			"activeDeadlineSeconds":   buildDeadlineForTier(defaultTierForLane(l)),
+			"podFailurePolicy":        lostNodeRetries(),
 			"ttlSecondsAfterFinished": int64(600),
 			"template": map[string]any{
 				"metadata": map[string]any{
-					// A Job copies only its POD TEMPLATE's labels onto the pod — the four
-					// on the Job above stay on the Job, where the line reads them (dispatch.go).
-					// So the build pod carried no label of ours at all, and hanzo-build's
-					// Cilium policy selects PODS: build-egress-deny-internal denies every
-					// internal CIDR and artifact-publish-egress reopens s3:9000 only for
-					// hanzo.ai/publish=artifact. Unlabelled, the pod could not reach the
-					// object store — which is where its layer cache belongs. Without it the
-					// cache is a registry blob pulled WHOLE onto the node's 105GB disk
-					// beside the images, the snapshots and the build's own working set, and
-					// builds are evicted mid-run.
-					//
-					// A customer pod carries none (podLabels): it holds no object-store
-					// credential, so its build has no use for the object store and its pod
-					// keeps no path to it.
 					"labels": podLabels(l, org),
 				},
 				"spec": map[string]any{
-					"restartPolicy": "Never",
-					"hostNetwork":   false,
-					"hostPID":       false,
-					"hostIPC":       false,
-					// Builds yield. hanzo-ci sits below hanzo-infra-critical and
-					// hanzo-money-critical, so a queue of them can never push a serving
-					// workload off a node, and raising a single run's class is how one
-					// build gets moved to the front without stopping the others.
+					"restartPolicy":                "Never",
+					"hostNetwork":                  false,
+					"hostPID":                      false,
+					"hostIPC":                      false,
 					"priorityClassName":            "hanzo-ci",
 					"automountServiceAccountToken": false,
-					"securityContext":              hardenedPodSecurityContext(buildkitUID, buildkitGID, false),
+					"securityContext":              hardenedPodSecurityContext(runnerUID, runnerGID, true),
+					"imagePullSecrets": []any{
+						map[string]any{"name": ghcrPullSecret},
+						map[string]any{"name": ociPullSecret},
+					},
 					"containers": []any{map[string]any{
-						"name":    "buildkit",
-						"image":   buildkitRootlessImage,
-						"command": command,
-						// A failed solve's log tail becomes its termination message,
-						// which is where jobReason reads why the build failed.
+						"name":                     "runner",
+						"image":                    resolveDefaultRunnerImage(),
+						"command":                  command,
 						"terminationMessagePolicy": "FallbackToLogsOnError",
-						// A build's working set is DISK: the git clone, the module cache,
-						// 112 plugin binaries, the exported layer cache. With no request the
-						// pod is best-effort for ephemeral-storage, so the scheduler will
-						// place it on a node that has no room and the kubelet evicts it
-						// FIRST when that node fills — which is how a release died with
-						// "The node was low on resource: ephemeral-storage … request is 0"
-						// after ten minutes of work. Declaring the request is what lets the
-						// scheduler avoid a full node; the limit bounds a runaway build
-						// instead of letting it take the node down for everything else.
 						"resources": map[string]any{
-							// 12Gi, not 50 and not 32: the request has to FIT beside buildkitd
-							// on a pool that is BUSY. Each
-							// runner-pool-32g node allocates ~88Gi of ephemeral storage and
-							// the buildkitd DaemonSet reserves 48Gi of it on every one, so a
-							// 50Gi request left no node able to hold the pod and every build
-							// sat Pending forever — "0/34 nodes are available … 3 Insufficient
-							// ephemeral-storage", with the autoscaler declining to scale up
-							// because no larger node matched either. Six builds queued for
-							// five days and a whole repo stopped publishing images, with
-							// nothing failing anywhere to say so.
-							//
-							// The reason the request exists is unchanged and still right: a
-							// best-effort pod gets placed on a full node and is evicted first.
-							// It just has to be a number the pool can actually satisfy WHILE
-							// other builds are running. 32Gi fitted only an idle pool: one
-							// in-flight build takes 24Gi of the ~40Gi left beside buildkitd,
-							// so the next one went Pending — and a pool whose builds never
-							// schedule looks idle, so the autoscaler deleted a node and
-							// cordoned another. The shortage feeds itself. 12Gi schedules
-							// against a busy node and is ample for a clone plus a module
-							// cache. The limit stays 80Gi so a big build still bursts.
-							//
-							// CPU and memory are DECLARED for the same reason and a different
-							// failure. The build namespace carries a LimitRange, so a container
-							// that names neither takes its 2-CPU default — and a multi-stage
-							// Dockerfile runs its stages in PARALLEL, so two cross-compiles and
-							// an `npm ci` share those two cores. The install then leaves its
-							// pooled sockets idle past the package registry's keep-alive window,
-							// measured between 360s and 420s, and ends on ECONNRESET, which
-							// reads as a broken build network and is a starved one. Measured on
-							// hanzoai/team, same commit and same builder: the install died at
-							// 1130s under the default and finished in 396s at 8 CPU, the whole
-							// two-platform build in fifteen minutes. Requests sit well under the
-							// limits because CPU is compressible — a build bursts into an idle
-							// node and yields when one is busy.
 							"requests": map[string]any{"cpu": cpuReq, "memory": memReq, "ephemeral-storage": "12Gi"},
 							"limits":   map[string]any{"cpu": cpuLim, "memory": memLim, "ephemeral-storage": buildCacheLimit},
 						},
-						"securityContext": rootlessContext(),
-						// Credentials are added below only for authorized builds.
-						"env": []any{map[string]any{"name": "BUILDKITD_FLAGS", "value": processSandboxOff}},
+						"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
+						"env": []any{
+							map[string]any{"name": "GOFLAGS", "value": "-p=2"},
+							map[string]any{"name": "CARGO_BUILD_JOBS", "value": "2"},
+						},
 						"volumeMounts": []any{
-							// Rootless buildkitd state (worker cache + snapshots) under the
-							// buildkit user's home — a writable emptyDir, required rootless.
-							map[string]any{"name": "buildkitd", "mountPath": "/home/user/.local/share/buildkit"},
+							map[string]any{"name": "workspace", "mountPath": "/workspace"},
 						},
 					}},
 					"volumes": []any{
-						// buildkitd's worker cache + snapshots — the whole of a build's
-						// working set, and the only thing in this pod that grows without
-						// bound. An emptyDir is charged to the NODE's ephemeral storage,
-						// so uncapped, one runaway build fills the node rootfs, trips
-						// DiskPressure, and the kubelet evicts every pod on that node
-						// rather than the build that caused it. A cap makes an overrun
-						// evict THIS pod only, which is the one that can be retried.
-						map[string]any{"name": "buildkitd", "emptyDir": map[string]any{"sizeLimit": buildCacheLimit}},
+						map[string]any{"name": "workspace", "emptyDir": map[string]any{"sizeLimit": buildCacheLimit}},
 					},
 				},
 			},
@@ -1686,17 +1298,14 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 	c := pod["containers"].([]any)[0].(map[string]any)
 	ociRegistry := ociPushHost(push)
 	if l != estate {
-		// A customer's solve holds no credential of the fabric's. The one it may
-		// hold is its own build's (perBuild): a token minted for this build alone,
-		// in a Secret its Job owns (checkout.go). Anything else in secrets is
-		// dropped here rather than trusted to every caller to have left out.
-		//
-		// Its container is fully confined too: rootlessContext is the estate's alone.
-		// Rootless BuildKit does not start without it, so a customer build fails,
-		// with newuidmap's error as its reason, until this lane has a builder that
-		// runs confined.
-		c["securityContext"] = hardenedContainerSecurityContext(buildkitUID, buildkitGID)
-		c["env"] = []any{}
+		// Customer fallback spec separates untrusted solve from push: solve runs in
+		// initContainers[0] with zero push credentials, zero AWS keys, and zero
+		// fabric secrets, writing an OCI layout to /export; push runs in a separate
+		// container as pushUID (65532) after solve exits.
+		c["env"] = []any{
+			map[string]any{"name": "GOFLAGS", "value": "-p=2"},
+			map[string]any{"name": "CARGO_BUILD_JOBS", "value": "2"},
+		}
 		declared := slices.Clone(command)
 		for _, s := range secrets {
 			if s.perBuild {
@@ -1706,23 +1315,14 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 		c["command"] = declared
 		return customerJob(spec, org, pushSecret, push, ociRegistry)
 	}
-	// Each fabric credential the build was handed (solveSecrets): declared to the
-	// solve and sourced from the one place it lives, the build token's tmpfs file
-	// (identity) or the Job env by secretKeyRef. A credential not in the list is in
-	// neither, so its Secret is never referenced by this Job. The value never
-	// arrives by argv or a build-arg.
 	if carriesIdentity(secrets) {
 		addFactoryIdentity(pod, org)
 		c["volumeMounts"] = append(c["volumeMounts"].([]any), factoryIdentityMount(true))
 	}
-	// The registry credential, for the push and the layer cache: buildkitd reads
-	// DOCKER_CONFIG for both. On this lane alone, because the solve's RUN steps
-	// can read everything its container holds. oci.hanzo.ai uses native
-	// short-lived Hanzo IAM tokens on tmpfs (never a static Secret/push-*).
 	c["env"] = append(c["env"].([]any), map[string]any{"name": "DOCKER_CONFIG", "value": registryConfig})
 	c["volumeMounts"] = append([]any{registryMount()}, c["volumeMounts"].([]any)...)
 	if ociRegistry != "" {
-		addOCIPushIdentity(pod, cmp.Or(registryOwner(push), org), ociRegistry, buildkitUID, buildkitGID)
+		addOCIPushIdentity(pod, cmp.Or(registryOwner(push), org), ociRegistry, runnerUID, runnerGID)
 	} else {
 		pod["volumes"] = append([]any{registryVolume(pushSecret)}, pod["volumes"].([]any)...)
 	}
@@ -1734,16 +1334,6 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 		}
 		declared = handSecret(c, declared, s)
 	}
-	// The object-store cache credential (artifact-s3) is the object store's ADMIN
-	// key, in buildkitd's environment. A RUN step cannot read it: buildkitd holds
-	// capabilities a RUN step lacks, so the kernel refuses the step its
-	// /proc/<pid>/environ and root (EPERM, probed). It is available only to an
-	// ESTATE build, whose Dockerfile is the fabric's own, so an escape into
-	// buildkitd from a customer's solve finds no admin key. The credential is
-	// optional (absent ⇒ a cache miss, never a failed build), and the S3 cache
-	// backend is selected by BUILD_CACHE_S3_ENDPOINT (cacheArgs). The scoped fix
-	// is a bucket-read-only key; until one exists, no admin key rides in a
-	// customer pod.
 	c["env"] = append(c["env"].([]any),
 		map[string]any{"name": "AWS_ACCESS_KEY_ID", "valueFrom": map[string]any{
 			"secretKeyRef": map[string]any{"name": artifactS3Secret, "key": "access-key", "optional": true},
@@ -1756,14 +1346,10 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 	return &unstructured.Unstructured{Object: spec}
 }
 
-// registryConfig is where a registry credential is mounted, as the directory
-// DOCKER_CONFIG names: buildkitd reads it on the estate lane, crane in a
-// customer Job's push container.
+// registryConfig is where a registry credential is mounted for DOCKER_CONFIG.
 const registryConfig = "/ghcr"
 
-// registryVolume is the push credential as a docker config.json, and
-// registryMount mounts it read-only at registryConfig. Which container of a
-// build Job mounts it is the lane's decision (buildJobSpec, customerJob).
+// registryVolume mounts the static push credential as a docker config.json.
 func registryVolume(pushSecret string) map[string]any {
 	return map[string]any{
 		"name":   "ghcr",
@@ -1790,57 +1376,38 @@ func podLabels(l lane, org string) map[string]any {
 	return labels
 }
 
-// customerJob is a customer build's Job: BUILD and PUSH in two containers that
-// never run at the same time and share nothing but the export volume.
-//
-// Treat anything held in the solve's container as accessible to the customer's
-// Dockerfile, independently of the worker sandbox. The solve runs as an init
-// container with no registry credential, DOCKER_CONFIG or fabric secrets (a
-// private GitHub repository's build holds its own one-repository read token,
-// checkout.go), it pulls only what is public, and it ends by writing the image as
-// an OCI layout onto the export volume (customerExport).
-//
-// The push container starts only once the solve's container has exited, and
-// with it every process it started, since each container has a PID namespace of
-// its own (shareProcessNamespace stays unset). It runs no customer code: a
-// fixed crane argv whose one input from the build is the layout, mounted
-// read-only, and whose destination is `push`, forced server-side like every
-// build output. It alone mounts the push credential, and it runs non-root with
-// no capabilities, no privilege escalation, a read-only root and the runtime's
-// default seccomp and AppArmor profiles.
+// customerJob separates untrusted customer solve from registry push:
+//   - initContainers[0] ("runner") runs the untrusted solve as runnerUID (1000)
+//     with zero push credentials, zero DOCKER_CONFIG, and zero fabric secrets,
+//     writing the built OCI layout to /export/image.
+//   - When pushing to oci.hanzo.ai, initContainers[1] ("oci-push-identity") runs
+//     AFTER the solve exits, as pushUID (65532), minting a 0400 write:package IAM
+//     Docker config.json onto tmpfs readable by pushUID alone.
+//   - containers[0] ("push") runs `runner oci-push --from-layout /export/image --image <push>`
+//     as pushUID (65532) with readOnlyRootFilesystem=true and read-only /ghcr + /export mounts.
 func customerJob(spec map[string]any, org, pushSecret, push, ociRegistry string) *unstructured.Unstructured {
 	pod := podSpec(spec)
 	build := pod["containers"].([]any)[0].(map[string]any)
 	build["volumeMounts"] = append(build["volumeMounts"].([]any),
 		map[string]any{"name": "export", "mountPath": exportMount})
 	pod["initContainers"] = []any{build}
+	pushSC := hardenedContainerSecurityContext(pushUID, pushGID)
+	pushSC["readOnlyRootFilesystem"] = true
 	pod["containers"] = []any{map[string]any{
 		"name":                     "push",
-		"image":                    pushImage,
-		"command":                  []any{"/ko-app/crane", "push", ociLayout, push},
+		"image":                    resolveDefaultRunnerImage(),
+		"command":                  []any{runnerBinPath, "oci-push", "--from-layout", ociLayout, "--image", push},
 		"terminationMessagePolicy": "FallbackToLogsOnError",
 		"env":                      []any{map[string]any{"name": "DOCKER_CONFIG", "value": registryConfig}},
 		"volumeMounts": []any{
 			registryMount(),
 			map[string]any{"name": "export", "mountPath": exportMount, "readOnly": true},
 		},
-		// A push is a stream of already-compressed blobs: it needs a core and
-		// little memory, and its disk is the export volume's.
 		"resources": map[string]any{
 			"requests": map[string]any{"cpu": "250m", "memory": "256Mi", "ephemeral-storage": "64Mi"},
 			"limits":   map[string]any{"cpu": "2", "memory": "1Gi", "ephemeral-storage": "1Gi"},
 		},
-		"securityContext": map[string]any{
-			"privileged":               false,
-			"runAsUser":                pushUID,
-			"runAsGroup":               pushGID,
-			"runAsNonRoot":             true,
-			"allowPrivilegeEscalation": false,
-			"readOnlyRootFilesystem":   true,
-			"capabilities":             map[string]any{"drop": []any{"ALL"}},
-			"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
-			"appArmorProfile":          map[string]any{"type": "RuntimeDefault"},
-		},
+		"securityContext": pushSC,
 	}}
 	pod["volumes"] = append(pod["volumes"].([]any),
 		map[string]any{"name": "export", "emptyDir": map[string]any{"sizeLimit": exportLimit}},
@@ -1907,13 +1474,12 @@ func placeBuild(pod map[string]any, arch string) {
 	k8s.AvoidPressure(pod)
 }
 
-// launchDirectBuild launches a privileged build. It takes explicit
-// (repo, ref, image, dockerfile) rather than a tenant Application, validates
-// them at this single choke point (validateBuildInputs), and launches the same
-// moby/buildkit Job with the caller's forced output image. Frontend defaults to
-// hanzoai/pack; a non-empty dockerfile is the escape hatch. buildID is the
-// idempotency key: a retry of the same build collides on the Job name (409)
-// rather than spawning a duplicate.
+// launchDirectBuild launches a privileged native OCI build Job (`runner oci-push`).
+// It takes explicit (repo, ref, image, dockerfile) rather than a tenant Application,
+// validates them at this single choke point (validateBuildInputs), and launches
+// the build Job with the caller's forced output image. buildID is the idempotency
+// key: a retry of the same build collides on the Job name (409) rather than
+// spawning a duplicate.
 //
 // `org` is WHO THE BUILD IS CHARGED TO, and it is a parameter because the
 // concurrency ceiling is per-org: the Job carries hanzo.ai/org=<org> and the line
@@ -2025,33 +1591,21 @@ func (k *k8sClient) launchTieredBuild(ctx context.Context, l lane, tier buildTie
 		if len(platforms) == 1 {
 			arch = nativeArch[platforms[0]]
 		}
-		builder := k.builderFor(ctx, l, org, cleanURL, cleanRef, cleanDockerfile, target, dir, args, platforms)
-		return k.launchBuild(ctx, l, tier, org, member, buildID, "", image, image, buildCtx, cleanDockerfile, target, dir, cleanRef, args, platforms, arch, builder, secrets, checkout, tags...)
+		return k.launchBuild(ctx, l, tier, org, member, buildID, "", image, image, buildCtx, cleanDockerfile, target, dir, cleanRef, args, platforms, arch, secrets, checkout, tags...)
 	}
 
 	for _, p := range platforms {
 		arch := nativeArch[p]
-		if _, err := k.launchBuild(ctx, l, tier, org, member, buildID, arch, image, archTag(image, arch), buildCtx, cleanDockerfile, target, dir, cleanRef, args, []string{p}, arch, "", secrets, checkout); err != nil {
+		if _, err := k.launchBuild(ctx, l, tier, org, member, buildID, arch, image, archTag(image, arch), buildCtx, cleanDockerfile, target, dir, cleanRef, args, []string{p}, arch, secrets, checkout); err != nil {
 			return "", err
 		}
 	}
 	return buildJobName(buildID, indexJobSuffix), nil
 }
 
-// launchBuild creates one BuildKit Job: the argv, the push credential its image
-// implies, and a node of the architecture it targets. It derives the Job name
-// from (buildID, nameSuffix) so the name and the hanzo.ai/build-id label can
-// never disagree about which build this Job belongs to. The credential is push's:
-// every tag is a ref of push's own repository.
-//
-// A non-empty builder (builderFor) runs the solve on that warm builder, and the
-// Job is its client, placed on any CI node: the compiler runs in the builder.
-//
-// A non-nil checkout is handed to the solve from a Secret named for the Job and
-// owned by it (checkoutSecret), written once the Job exists because the owner
-// reference needs its uid. Until then the pod waits in CreateContainerConfigError
-// and the kubelet retries; a Secret that cannot be written takes the Job with it.
-func (k *k8sClient) launchBuild(ctx context.Context, l lane, tier buildTier, org, member, buildID, nameSuffix, image, push, buildCtx, dockerfile, target, dir, revision string, args map[string]string, platforms []string, arch, builder string, secrets []solveSecret, checkout *gitCheckout, tags ...string) (string, error) {
+// launchBuild creates one native hanzo-vm OCI build Job: the exec-form argv, the
+// push credential its image implies, and a node of the architecture it targets.
+func (k *k8sClient) launchBuild(ctx context.Context, l lane, tier buildTier, org, member, buildID, nameSuffix, image, push, buildCtx, dockerfile, target, dir, revision string, args map[string]string, platforms []string, arch string, secrets []solveSecret, checkout *gitCheckout, tags ...string) (string, error) {
 	jobName := buildJobName(buildID, nameSuffix)
 	if checkout != nil {
 		secrets = append(slices.Clone(secrets), checkoutSecret(jobName))
@@ -2064,21 +1618,13 @@ func (k *k8sClient) launchBuild(ctx context.Context, l lane, tier buildTier, org
 	if err != nil {
 		return "", err
 	}
-	if builder != "" {
-		command, arch = onBuilder(command, builder, k.buildNS), ""
-	}
 	if err := k.bindIdentity(ctx, secrets, push); err != nil {
 		return "", err
 	}
 	job := k.buildJobSpec(l, jobName, buildID, org, "runner", pushSecret, push, command, arch, secrets)
 	applyBuildTierBounds(job, tier)
 	if nameSuffix != "" {
-		// A half's Job is how the join learns it landed, so it outlives the other
-		// half (a build is stuck at stuckAfter); releasePods frees its disk.
 		_ = unstructured.SetNestedField(job.Object, int64(2*buildDeadline/time.Second), "spec", "ttlSecondsAfterFinished")
-	}
-	if builder != "" {
-		asClient(job, builder)
 	}
 	if member != "" {
 		labels := job.GetLabels()
@@ -2097,34 +1643,11 @@ func (k *k8sClient) launchBuild(ctx context.Context, l lane, tier buildTier, org
 			return "", err
 		}
 	}
-	if builder != "" {
-		// Another replica may have put the builder to sleep since builderFor
-		// woke it (sleepBuilder). Now the Job exists, waking it again is final:
-		// a sleeper looks again after it sleeps. A builder that stays down fails
-		// the Job, which names it (builderScript).
-		k.wakeBuilder(ctx, builder)
-	}
 	return jobName, nil
 }
 
-// launchIndexBuild publishes `image` as a manifest index over the per-architecture
-// images the fan-out pushed. The reconciler calls it once every one of those has
-// succeeded — an index naming an image that is not there is a broken tag, so the
-// order is the whole contract.
-//
-// It executes nothing of its own. The build is a single FROM resolved once per
-// platform, so both halves are read from the registry as they were built and
-// neither is run, which is what lets one node write an index for two
-// architectures honestly.
-//
-// It writes the index under image and each of `tags`. Both come off a stored
-// build row and are joined into one exporter attribute here, so this is a choke
-// point like launchDirectBuild and validates them the same way.
-//
-// It is an ESTATE Job, because only an estate build fans out (launchDirectBuild):
-// buildkitd holds the push credential here, and the dockerfile frontend runs a
-// base image's ONBUILD triggers when it resolves the FROM, so the halves it joins
-// must be the estate's own.
+// launchIndexBuild publishes `image` as a multi-arch OCI Image Index over the
+// per-architecture manifests the fan-out pushed.
 func (k *k8sClient) launchIndexBuild(ctx context.Context, org, image, buildID string, platforms []string, tags ...string) (string, error) {
 	if err := k.ready(); err != nil {
 		return "", err
@@ -2144,8 +1667,6 @@ func (k *k8sClient) launchIndexBuild(ctx context.Context, org, image, buildID st
 		return "", err
 	}
 	jobName := buildJobName(buildID, indexJobSuffix)
-	// The index build executes nothing — a FROM resolved per platform — so it is
-	// handed no build secret.
 	job := k.buildJobSpec(estate, jobName, buildID, org, "runner", pushSecret, image, indexCmd(image, platforms, tags...), "", nil)
 	if _, err := k.createBuildJob(ctx, job); err != nil {
 		return "", err
@@ -2153,44 +1674,24 @@ func (k *k8sClient) launchIndexBuild(ctx context.Context, org, image, buildID st
 	return jobName, nil
 }
 
-// indexDir is where the index build's one-line Dockerfile is written, and its
-// build context. Both are the same directory because the context is empty: a FROM
-// with nothing after it copies nothing in.
-const indexDir = "/tmp/index"
-
-// indexJobSuffix names the Job that joins a fan-out. It is derived from the build
-// id like every other Job name here, so a retry collides at 409 rather than
-// writing the index twice.
+// indexJobSuffix names the Job that joins a fan-out.
 const indexJobSuffix = "index"
 
-// indexScript writes the join Dockerfile and hands buildctl the rest of the argv.
-//
-// The script is a CONSTANT and every value the caller influenced arrives as a
-// separate argv element through "$@", so the exec-form rule holds exactly as it
-// does for a build: nothing a request can reach is ever parsed by a shell. The
-// Dockerfile it writes has to be a file because buildctl reads its context off
-// disk, and a constant written by a constant is the cheapest file there is.
-//
-// TARGETARCH is a predefined build arg the dockerfile frontend places in the
-// global scope, so each half of the solve resolves ITS OWN architecture's image.
-const indexScript = `set -eu
-mkdir -p ` + indexDir + `
-printf '%s\n' 'ARG SRC' 'FROM ${SRC}-${TARGETARCH}' > ` + indexDir + `/Dockerfile
-exec buildctl-daemonless.sh build "$@"`
-
-// indexCmd is the index build's argv. No layer cache and no compression override:
-// the layers already exist in this repository exactly as the fan-out wrote them,
-// so the push is manifests and nothing else. The halves are read from image's
-// tag alone; `tags` only name the index it writes.
+// indexCmd constructs the pure exec-form `runner oci-push --index` argv (zero shell).
 func indexCmd(image string, platforms []string, tags ...string) []any {
-	return []any{"/bin/sh", "-c", indexScript, indexJobSuffix,
-		"--frontend=dockerfile.v0",
-		"--local", "context=" + indexDir,
-		"--local", "dockerfile=" + indexDir,
-		"--opt", "build-arg:SRC=" + image,
-		"--opt", "platform=" + strings.Join(platforms, ","),
-		"--output", "type=image," + imageNames(image, tags) + ",push=true,oci-mediatypes=true",
+	cmd := []any{runnerBinPath, "oci-push", "--index", "--image", image}
+	if len(platforms) > 0 {
+		cmd = append(cmd, "--platform", strings.Join(platforms, ","))
 	}
+	for _, p := range platforms {
+		if arch := nativeArch[p]; arch != "" {
+			cmd = append(cmd, "--index-from", archTag(image, arch))
+		}
+	}
+	for _, t := range tags {
+		cmd = append(cmd, "--tag", tagRef(image, t))
+	}
+	return cmd
 }
 
 // buildJobName is the ONE name a build's Jobs are known by: derived from the build
@@ -2446,7 +1947,7 @@ func withinOwnDeadline(job *unstructured.Unstructured, now time.Time) bool {
 }
 
 // releasePods deletes the pods of the named build Jobs and leaves the Jobs: a
-// finished pod holds its buildkitd volume on its node's disk until it is deleted,
+// finished pod holds its workspace volume on its node's disk until it is deleted,
 // and the Job keeps the result the reconciler reads.
 func (k *k8sClient) releasePods(ctx context.Context, jobs ...string) error {
 	if len(jobs) == 0 {

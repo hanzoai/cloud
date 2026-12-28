@@ -98,12 +98,20 @@ func assertHardenedPod(t *testing.T, label string, job *unstructured.Unstructure
 		if nonRoot, found, _ := unstructured.NestedBool(sc, "runAsNonRoot"); !found || !nonRoot {
 			t.Errorf("%s/%s(%s): runAsNonRoot = %v (found=%v), want true", label, kind, cname, nonRoot, found)
 		}
-		if cname == "buildkit" {
-			if uid, found, _ := unstructured.NestedInt64(sc, "runAsUser"); !found || uid != buildkitUID {
-				t.Errorf("%s/%s(%s): runAsUser = %d (found=%v), want %d", label, kind, cname, uid, found, buildkitUID)
+		if cname == "runner" {
+			if uid, found, _ := unstructured.NestedInt64(sc, "runAsUser"); !found || uid != runnerUID {
+				t.Errorf("%s/%s(%s): runAsUser = %d (found=%v), want %d", label, kind, cname, uid, found, runnerUID)
 			}
-			if gid, found, _ := unstructured.NestedInt64(sc, "runAsGroup"); !found || gid != buildkitGID {
-				t.Errorf("%s/%s(%s): runAsGroup = %d (found=%v), want %d", label, kind, cname, gid, found, buildkitGID)
+			if gid, found, _ := unstructured.NestedInt64(sc, "runAsGroup"); !found || gid != runnerGID {
+				t.Errorf("%s/%s(%s): runAsGroup = %d (found=%v), want %d", label, kind, cname, gid, found, runnerGID)
+			}
+		}
+		if cname == "push" {
+			if uid, found, _ := unstructured.NestedInt64(sc, "runAsUser"); !found || uid != pushUID {
+				t.Errorf("%s/%s(%s): runAsUser = %d (found=%v), want %d", label, kind, cname, uid, found, pushUID)
+			}
+			if gid, found, _ := unstructured.NestedInt64(sc, "runAsGroup"); !found || gid != pushGID {
+				t.Errorf("%s/%s(%s): runAsGroup = %d (found=%v), want %d", label, kind, cname, gid, found, pushGID)
 			}
 		}
 		flags := ""
@@ -228,47 +236,46 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 	publishing(t)
 	ctx := context.Background()
 
-	t.Run("estate buildkit spec", func(t *testing.T) {
+	t.Run("estate runner spec", func(t *testing.T) {
 		t.Setenv(buildRuntimeEnv, "")
 		k := fakeK8s()
 		job := k.buildJobSpec(estate, "pf-runner-est", "bld_est", "hanzo", "runner", "push-hanzoai", "",
-			[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
-		assertHardenedPod(t, "estate-buildkit", job, microVMRuntime, "buildkit")
+			[]any{runnerBinPath, "oci-push"}, defaultArch, nil)
+		assertHardenedPod(t, "estate-runner", job, microVMRuntime, "")
 	})
 
-	t.Run("estate buildkit with native IAM factory-identity initContainer", func(t *testing.T) {
+	t.Run("estate runner with native IAM factory-identity initContainer", func(t *testing.T) {
 		t.Setenv(buildRuntimeEnv, "")
 		k := fakeK8s()
 		job := k.buildJobSpec(estate, "pf-runner-iam", "bld_iam", "hanzo", "runner", "push-hanzoai", "",
-			[]any{"buildctl-daemonless.sh", "build"}, defaultArch, []solveSecret{forgeRead, registryRead})
+			[]any{runnerBinPath, "oci-push"}, defaultArch, []solveSecret{forgeRead, registryRead})
 		if inits, _ := podSpec(job.Object)["initContainers"].([]any); len(inits) == 0 || inits[0].(map[string]any)["name"] != "factory-identity" {
 			t.Fatal("an estate build handed Hanzo Factory carries no factory-identity init container")
 		}
-		assertHardenedPod(t, "estate-buildkit-iam", job, microVMRuntime, "buildkit")
-		// Ensure projected SA token volume is mounted ONLY in factory-identity, NEVER in buildkit.
+		assertHardenedPod(t, "estate-runner-iam", job, microVMRuntime, "")
+		// Ensure projected SA token volume is mounted ONLY in factory-identity, NEVER in runner.
 		buildCtr := podSpec(job.Object)["containers"].([]any)[0].(map[string]any)
 		for _, vm := range buildCtr["volumeMounts"].([]any) {
 			if vm.(map[string]any)["name"] == "factory-assertion" {
-				t.Fatal("buildkit container must never mount factory-assertion SA token")
+				t.Fatal("runner container must never mount factory-assertion SA token")
 			}
 		}
 	})
 
-	t.Run("customer buildkit + crane push spec", func(t *testing.T) {
+	t.Run("customer runner + oci-push spec", func(t *testing.T) {
 		t.Setenv(buildRuntimeEnv, "")
 		k := fakeK8s()
 		job := k.buildJobSpec(customer, "pf-runner-cust", "bld_cust", "acme", "app", "push-hanzoai",
-			"ghcr.io/hanzoai/app:v1", []any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
-		assertHardenedPod(t, "customer-buildkit", job, microVMRuntime, "")
+			"ghcr.io/hanzoai/app:v1", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
+		assertHardenedPod(t, "customer-runner", job, microVMRuntime, "")
 	})
 
-	t.Run("warm-builder client spec", func(t *testing.T) {
+	t.Run("multi-arch index spec", func(t *testing.T) {
 		t.Setenv(buildRuntimeEnv, "")
 		k := fakeK8s()
-		job := k.buildJobSpec(estate, "pf-runner-cli", "bld_cli", "hanzo", "runner", "push-hanzoai", "",
-			[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
-		asClient(job, "builder-cloud")
-		assertHardenedPod(t, "builder-client", job, microVMRuntime, "")
+		job := k.buildJobSpec(estate, "pf-runner-idx", "bld_idx", "hanzo", "runner", "push-hanzoai", "ghcr.io/hanzoai/app:v1",
+			indexCmd("ghcr.io/hanzoai/app:v1", []string{"linux/amd64", "linux/arm64"}), "", nil)
+		assertHardenedPod(t, "index-runner", job, microVMRuntime, "")
 	})
 
 	t.Run("artifact build spec", func(t *testing.T) {
@@ -321,7 +328,7 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 				if err != nil {
 					t.Fatalf("get job: %v", err)
 				}
-				assertHardenedPod(t, tc.name, job, tc.wantRuntime, "buildkit")
+				assertHardenedPod(t, tc.name, job, tc.wantRuntime, "")
 			})
 		}
 	})
@@ -436,54 +443,62 @@ func seen(pod map[string]any, name string) bool {
 	return false
 }
 
-// The door's one build spec runs rootless BuildKit under kata-clh, and the same
-// spec is refused the moment it would leave the microVM. A pod that relaxes
-// nothing is admitted anywhere; a privileged one nowhere.
+// Every native hanzo-vm build spec (estate, index, customer, artifact) runs
+// strictly confined under RuntimeClass vm, and any relaxation is refused the
+// moment a pod leaves RuntimeClass vm. A privileged pod is refused everywhere.
 func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 	t.Setenv(buildRuntimeEnv, "")
 	k := fakeK8s()
 	specs := map[string]*unstructured.Unstructured{
 		"estate": k.buildJobSpec(estate, "pf-runner-e", "bld_e", "hanzo", "runner", "push-hanzoai", "",
-			[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil),
+			[]any{runnerBinPath, "oci-push"}, defaultArch, nil),
 		"index": k.buildJobSpec(estate, "pf-runner-i", "bld_i", "hanzo", "runner", "push-hanzoai", "ghcr.io/hanzoai/app:v1",
 			indexCmd("ghcr.io/hanzoai/app:v1", []string{"linux/amd64", "linux/arm64"}), "", nil),
 	}
 	customerSpec := k.buildJobSpec(customer, "pf-runner-c", "bld_c", "acme", "app", "push-hanzoai",
-		"ghcr.io/hanzoai/app:v1", []any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		"ghcr.io/hanzoai/app:v1", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	t.Run("a customer's solve relaxes nothing", func(t *testing.T) {
 		assertHardenedPod(t, "customer", customerSpec, microVMRuntime, "")
 	})
 	for name, job := range specs {
 		t.Run(name, func(t *testing.T) {
-			assertHardenedPod(t, name, job, microVMRuntime, "buildkit")
+			assertHardenedPod(t, name, job, microVMRuntime, "")
 
-			off := job.DeepCopy()
+			// Relaxing SETUID/SETGID + Unconfined is admitted ONLY inside RuntimeClass vm,
+			// and refused on runc, kata-fc, or an omitted runtimeClassName.
+			relaxed := job.DeepCopy()
+			rc := podSpec(relaxed.Object)["containers"].([]any)[0].(map[string]any)["securityContext"].(map[string]any)
+			rc["allowPrivilegeEscalation"] = true
+			rc["capabilities"] = map[string]any{"drop": []any{"ALL"}, "add": []any{"SETUID", "SETGID"}}
+			rc["seccompProfile"] = map[string]any{"type": "Unconfined"}
+			rc["appArmorProfile"] = map[string]any{"type": "Unconfined"}
+			if err := microVMOnly(podSpec(relaxed.Object)); err != nil {
+				t.Fatalf("relaxed container inside vm: microVMOnly = %v", err)
+			}
+
+			off := relaxed.DeepCopy()
 			podSpec(off.Object)["runtimeClassName"] = "runc"
-			if err := microVMOnly(podSpec(off.Object)); err == nil || !strings.Contains(err.Error(), "buildkit") {
-				t.Errorf("rootless buildkit on runc: microVMOnly = %v, want a refusal naming the container", err)
+			if err := microVMOnly(podSpec(off.Object)); err == nil || !strings.Contains(err.Error(), "runner") {
+				t.Errorf("relaxed container on runc: microVMOnly = %v, want a refusal naming the container", err)
 			}
-			// The rule names the class, as the admission policy does: a Kata
-			// handler that schedules only on a label kubelets cannot write.
-			// kata-fc selects hanzo.ai/kata, which any node can set on itself.
-			fc := job.DeepCopy()
+			fc := relaxed.DeepCopy()
 			podSpec(fc.Object)["runtimeClassName"] = "kata-fc"
-			if err := microVMOnly(podSpec(fc.Object)); err == nil || !strings.Contains(err.Error(), "buildkit") {
-				t.Errorf("rootless buildkit under kata-fc: microVMOnly = %v, want a refusal naming the container", err)
+			if err := microVMOnly(podSpec(fc.Object)); err == nil || !strings.Contains(err.Error(), "runner") {
+				t.Errorf("relaxed container under kata-fc: microVMOnly = %v, want a refusal naming the container", err)
 			}
-			gone := job.DeepCopy()
+			gone := relaxed.DeepCopy()
 			delete(podSpec(gone.Object), "runtimeClassName")
 			if err := microVMOnly(podSpec(gone.Object)); err == nil {
-				t.Error("rootless buildkit with no runtime class: microVMOnly accepted it")
+				t.Error("relaxed container with no runtime class: microVMOnly accepted it")
 			}
 		})
 	}
 
 	t.Run("confined pods are admitted on any runtime", func(t *testing.T) {
-		client := specs["estate"].DeepCopy()
-		asClient(client, "builder-cloud")
+		estateConfined := specs["estate"].DeepCopy()
 		artifact := k.artifactJobSpec("pf-artifact-x", estate, "hanzo", "https://github.com/hanzoai/cloud", "main", "v1.0.0",
 			"https://s3.hanzo.ai/bin", "http://s3.hanzo.svc:9000/bin", []binarySpec{{Name: "cloud", Image: "golang:1.25", Main: "./cmd/cloud"}})
-		for name, job := range map[string]*unstructured.Unstructured{"client": client, "artifact": artifact} {
+		for name, job := range map[string]*unstructured.Unstructured{"estate": estateConfined, "customer": customerSpec.DeepCopy(), "artifact": artifact} {
 			podSpec(job.Object)["runtimeClassName"] = "runc"
 			if err := microVMOnly(podSpec(job.Object)); err != nil {
 				t.Errorf("%s relaxes nothing, microVMOnly = %v", name, err)
@@ -496,7 +511,7 @@ func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 		pod := podSpec(job.Object)
 		pod["runtimeClassName"] = "runc"
 		build := pod["initContainers"].([]any)[0].(map[string]any)
-		build["securityContext"] = hardenedContainerSecurityContext(buildkitUID, buildkitGID)
+		build["securityContext"] = hardenedContainerSecurityContext(runnerUID, runnerGID)
 		build["env"] = []any{}
 		if err := microVMOnly(pod); err != nil {
 			t.Fatalf("every container confined: microVMOnly = %v", err)
@@ -605,7 +620,7 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 	t.Setenv(buildRuntimeEnv, "")
 	k := fakeK8sRaw(mkRuntimeClass(vmRuntime))
 	job := k.buildJobSpec(estate, "pf-runner-off", "bld_off", "hanzo", "runner", "push-hanzoai", "",
-		[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		[]any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	pod := podSpec(job.Object)
 	pod["volumes"] = append(pod["volumes"].([]any), map[string]any{"name": "host", "hostPath": map[string]any{"path": "/"}})
 	if _, err := k.createBuildJob(ctx, job); err == nil || !strings.Contains(err.Error(), "hostPath") {
@@ -618,7 +633,7 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 	}
 
 	ok := k.buildJobSpec(estate, "pf-runner-on", "bld_on", "hanzo", "runner", "push-hanzoai", "",
-		[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		[]any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	if _, err := k.createBuildJob(ctx, ok); err != nil {
 		t.Fatalf("createBuildJob of the door's own spec: %v", err)
 	}

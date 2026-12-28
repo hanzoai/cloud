@@ -54,13 +54,13 @@ func argvOf(c map[string]any) []string {
 	return out
 }
 
-// solverOf is the container that runs buildctl, whose RUN steps are the
-// Dockerfile's, and whether it is an init container.
+// solverOf is the container that runs the build solve (`runner`), whose steps execute
+// the Dockerfile or pack frontend, and whether it is an init container.
 func solverOf(t *testing.T, j *unstructured.Unstructured) (map[string]any, bool) {
 	t.Helper()
 	inits, mains := containersOf(j)
 	runs := func(c map[string]any) bool {
-		return slices.ContainsFunc(argvOf(c), func(a string) bool { return strings.Contains(a, "buildctl") })
+		return c["name"] == "runner"
 	}
 	for _, c := range inits {
 		if runs(c) {
@@ -72,7 +72,7 @@ func solverOf(t *testing.T, j *unstructured.Unstructured) (map[string]any, bool)
 			return c, false
 		}
 	}
-	t.Fatalf("%s: no container runs buildctl", j.GetName())
+	t.Fatalf("%s: no container named runner runs the solve", j.GetName())
 	return nil, false
 }
 
@@ -113,10 +113,10 @@ func heldBy(j *unstructured.Unstructured, c map[string]any) []string {
 	return held
 }
 
-// outputOf is the value of the solve's --output flag.
-func outputOf(argv []string) string {
+// flagValueOf returns the value of flag in argv, or "".
+func flagValueOf(argv []string, flag string) string {
 	for i, a := range argv {
-		if a == "--output" && i+1 < len(argv) {
+		if a == flag && i+1 < len(argv) {
 			return argv[i+1]
 		}
 	}
@@ -175,13 +175,14 @@ func customerShape(t *testing.T, what string, j *unstructured.Unstructured) {
 		t.Errorf("%s: the solve runs as a main container, alongside the rest of the pod; it must finish before the push starts", what)
 	}
 	argv := argvOf(c)
-	if out := outputOf(argv); !strings.HasPrefix(out, "type=oci,") || strings.Contains(out, "push=") {
-		t.Errorf("%s: the solve's output is %q; it exports an OCI layout and pushes nothing", what, out)
+	if layout := flagValueOf(argv, "--oci-layout"); layout != ociLayout {
+		t.Errorf("%s: the solve's --oci-layout is %q, want %q", what, layout, ociLayout)
 	}
-	for _, flag := range []string{"--import-cache", "--export-cache"} {
-		if slices.Contains(argv, flag) {
-			t.Errorf("%s: the solve names %s, a registry it holds no credential for", what, flag)
-		}
+	if img := flagValueOf(argv, "--image"); img != "" {
+		t.Errorf("%s: the solve's --image is %q; it exports an OCI layout and pushes nothing", what, img)
+	}
+	if slices.Contains(argv, "--cache-ref") {
+		t.Errorf("%s: the solve names --cache-ref, a registry it holds no credential for", what)
 	}
 	if share, _ := podSpec(j.Object)["shareProcessNamespace"].(bool); share {
 		t.Errorf("%s: the pod shares one process namespace across its containers", what)
@@ -234,7 +235,7 @@ func TestTheCustomerPushRunsNoCustomerCode(t *testing.T) {
 			t.Errorf("the push container holds %v, want the push credential", held)
 		}
 
-		want := []string{"/ko-app/crane", "push", "/out/image", d.Image}
+		want := []string{runnerBinPath, "oci-push", "--from-layout", ociLayout, "--image", d.Image}
 		if got := argvOf(push); !slices.Equal(got, want) {
 			t.Errorf("push argv = %q, want %q", got, want)
 		}
@@ -242,13 +243,13 @@ func TestTheCustomerPushRunsNoCustomerCode(t *testing.T) {
 			t.Errorf("the push publishes %q, want the server-derived %q", d.Image, k.buildImageRef("acme", "api", "main"))
 		}
 		for _, a := range argvOf(push) {
-			if strings.Contains(a, repo) || strings.Contains(a, "Dockerfile") || strings.Contains(a, "buildctl") {
+			if strings.Contains(a, repo) || strings.Contains(a, "Dockerfile") || a == "--context" {
 				t.Errorf("push argv carries %q, which the build chose", a)
 			}
 		}
 		image, _ := push["image"].(string)
-		if !strings.HasPrefix(image, "gcr.io/go-containerregistry/crane:") || !strings.Contains(image, "@sha256:") {
-			t.Errorf("push image %q is not crane pinned by digest", image)
+		if image != resolveDefaultRunnerImage() {
+			t.Errorf("push image %q, want canonical runner %q", image, resolveDefaultRunnerImage())
 		}
 		for _, m := range asAnyList(push["volumeMounts"]) {
 			if ro, _ := m.(map[string]any)["readOnly"].(bool); !ro {
@@ -314,10 +315,10 @@ func estateShape(t *testing.T, what string, j *unstructured.Unstructured) {
 		}
 	}
 	argv := argvOf(c)
-	if out := outputOf(argv); !strings.HasPrefix(out, "type=image,") || !strings.Contains(out, "push=true") {
-		t.Errorf("%s: the estate solve's output is %q, want its own push", what, out)
+	if img := flagValueOf(argv, "--image"); img == "" {
+		t.Errorf("%s: the estate solve's --image is empty, want its own push", what)
 	}
-	if !slices.Contains(argv, "--import-cache") || !slices.Contains(argv, "--export-cache") {
+	if !slices.Contains(argv, "--cache-ref") {
 		t.Errorf("%s: the estate solve lost its layer cache", what)
 	}
 }
@@ -438,10 +439,10 @@ func jobJSON(t *testing.T, j *unstructured.Unstructured) string {
 func TestBuildLogs_ReadsEveryContainerInOrder(t *testing.T) {
 	p := pod("pf-build-acme-api-abc-0", "hanzo",
 		map[string]string{"job-name": "pf-build-acme-api-abc"}, time.Unix(1000, 0))
-	p.Spec.InitContainers = []corev1.Container{{Name: "buildkit"}}
+	p.Spec.InitContainers = []corev1.Container{{Name: "runner"}}
 	p.Spec.Containers = []corev1.Container{{Name: "push"}}
 	logs, ok := clientsetK8s(p).buildLogs(context.Background(), "pf-build-acme-api-abc")
-	build, push := strings.Index(logs, "── buildkit ──"), strings.Index(logs, "── push ──")
+	build, push := strings.Index(logs, "── runner ──"), strings.Index(logs, "── push ──")
 	if !ok || build < 0 || push < build {
 		t.Fatalf("buildLogs: want the solve's log then the push's, got ok=%v %q", ok, logs)
 	}

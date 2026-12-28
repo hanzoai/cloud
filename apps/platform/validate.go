@@ -411,7 +411,7 @@ func buildArgs(args map[string]string) ([]any, error) {
 		if strings.ContainsAny(v, "\x00\n\r") {
 			return nil, fmt.Errorf("build arg %q value contains a control character", k)
 		}
-		out = append(out, "--opt", "build-arg:"+k+"="+v)
+		out = append(out, "--build-arg", k+"="+v)
 	}
 	return out, nil
 }

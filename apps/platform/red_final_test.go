@@ -118,6 +118,10 @@ func TestANativeHanzoVMMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 	// dgx: 94.15Gi of room; the sandbox at memory.max holds 70Gi (64Gi + 6Gi), so
 	// one 16Gi runner (22Gi with its overhead) fits and a second does not.
 	ev := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"heavy-linux-arm64"}}
+	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: workload("forge", "hanzoai/cloud", ev.Labels), arch: "arm64", pod: "h0",
+		cpu: 1200, cpuPeak: 2000, mem: 13107 * mi, samples: 40}, recent(0)); err != nil {
+		t.Fatal(err)
+	}
 	admitted := 0
 	for id := int64(1); id <= 4; id++ {
 		ev.ID = id

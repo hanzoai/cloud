@@ -6,7 +6,7 @@ Guidance for apps/platform. Moved from the root LLM.md; cross-cutting rules stay
 
 `/v1/platform/runner` has two lanes, and a request is in exactly one of them:
 
-- **image** (`image:`) → `launchDirectBuild` → rootless BuildKit → a pushed OCI ref.
+- **image** (`image:`) → `launchDirectBuild` → native `hanzo-vm` `runner oci-push` → a pushed OCI ref.
 - **artifact** (`binaries:`) → `launchArtifactBuild` (`apps/platform/artifact.go`) → a
   Job whose initContainers are ONE PER RECIPE ENTRY, each in that entry's toolchain image
   (`image:`, default `golang:1.26-bookworm`), sharing `/w`; then a publisher that hashes
@@ -22,50 +22,27 @@ Why the split in the Job matters: `run:` is arbitrary shell by design (same trus
 Dockerfile `RUN`), so it must never see a credential — the initContainers carry no
 object-store env and no service-account token; only the publisher, which runs a constant
 script, mounts `artifact-s3` (a KMSSecret; cloud holds no secrets grant in `hanzo-build`).
-The publisher writes over the INTERNAL endpoint (`s3.hanzo.svc:9000`) and records the
+The publisher writes over the INTERNAL ZT endpoint (`https://s3.zt:9000`) and records the
 PUBLIC URL, because `s3.hanzo.ai` is this cluster's own LoadBalancer and does not hairpin —
 a pod dialling it times out. Its egress hole is `artifact-publish-egress` in universe,
 selecting the pod label `hanzo.ai/publish=artifact`.
 
-### One build Job: rootless BuildKit, unconfined only inside kata-clh
+### One build Job: native `hanzo-vm` `runner` (`oci.hanzo.ai/hanzoai/runner`), strictly confined
 
 `buildJobSpec` is the one build Job template and `createBuildJob` the one place a build Job
 is created. A build Job applied by hand is a second template; fix the door instead.
 
-The estate lane's buildkitd container runs `rootlessContext` (`sandbox_runtime.go`): uid 1000, not
-privileged, `allowPrivilegeEscalation: true`, capabilities `drop [ALL]` + `add [SETUID,
-SETGID]`, seccomp and AppArmor `Unconfined`, `BUILDKITD_FLAGS=--oci-worker-no-process-sandbox`.
-Every other container (factory-identity, crane push, builder client, artifact, runner) keeps
-`hardenedContainerSecurityContext`, and the pod-level profiles stay `RuntimeDefault`.
-
-A customer's solve keeps `hardenedContainerSecurityContext` as well. Rootless BuildKit does
-not start under it, so customer image builds fail until that lane has a builder that runs
-confined.
-
-Why each value:
-
-- `newuidmap`/`newgidmap` in `moby/buildkit:*-rootless` carry file capabilities
-  (`cap_setuid+ep`, `cap_setgid+ep`). The kernel refuses the exec (EPERM) when the bounding
-  set lacks them, which `drop ALL` alone does, and no_new_privs strips them.
-- rootlesskit unshares user and mount namespaces and mounts; the default seccomp and
-  AppArmor profiles refuse that without CAP_SYS_ADMIN. Inside kata-clh today neither is
-  enforced, so every `RuntimeDefault` in these pods is inert: the shim runs
-  `disable_guest_seccomp=true` (`Seccomp: 0` in a confined companion, probed) until universe's
-  `budget/kata-seccomp.toml` reaches dgx and van, and the guest has no AppArmor.
-- Nothing else is added: a new user namespace starts with a full bounding set of its own.
-- The process sandbox needs a fresh procfs, which the kernel refuses under a masked `/proc`.
-  `procMount: Unmasked` needs `hostUsers: false`, and the kubelet refuses that on kata-clh:
-  containerd 2.2.3-k3s1 advertises user namespaces for runc only (node `runtimeHandlers`:
-  kata-clh `userNamespaces: false` on dgx and van; the probe pod got `RuntimeClass handler
-  "kata-clh" does not support user namespaces`). The sandbox stays off until Kata does.
-- With it off, a RUN step cannot read buildkitd or anything outside rootlesskit (EPERM on
-  `/proc/<pid>/environ` and `/root`: caps it lacks, another user namespace). It shares PID
-  namespace, user and caps with the solve's other RUN steps, so it can read their environ and
-  `/proc/<pid>/root/run/secrets/*` and kill them. Only the fabric's own Dockerfiles run so.
-
-Rootful buildkitd was the alternative. It needs `privileged` (a privileged Kata container is
-handed the host's devices) or root with CAP_SYS_ADMIN. Rootless keeps uid 1000 and adds two
-capabilities.
+Every build container (`runner`, `push`) and companion (`factory-identity`, `oci-push-identity`,
+`artifact`, `broker`) runs `hardenedContainerSecurityContext` (`sandbox_runtime.go`):
+non-root (`uid/gid 1000` for `runner`, `uid/gid 65532` for customer `push` / `oci-push-identity`),
+`privileged: false`, `allowPrivilegeEscalation: false`, `capabilities: {drop: [ALL]}`,
+`RuntimeDefault` seccomp and AppArmor, inside the single canonical `RuntimeClass: vm`
+(`handler: hanzo-vm`, scheduling on `hanzo.ai/kvm=true`), with bounded `/workspace` (`80Gi`, or
+`8Gi` on free tier) and customer `/export` (`20Gi`, or `4Gi` on free tier) `emptyDir` volumes and
+bounded default guest compiler concurrency (`GOFLAGS=-p=2`, `CARGO_BUILD_JOBS=2`). Customer builds
+dispatch to ephemeral `hanzod /v1/sandbox` L1 KVM microVMs over Pure-PQ TLS (`https://hanzod.zt:3690`),
+and on the Kubernetes Job fallback (`customerJob`) keep strict two-stage separation so the untrusted
+solve (`initContainers[0]`) holds zero push credentials, zero AWS keys, and zero fabric secrets.
 
 `microVMOnly` (at `createBuildJob` and the runner create) and universe's
 `infra/k8s/zt/runtime-isolation-admission.yaml` (variable `microVM`) state one rule. The
@@ -248,9 +225,9 @@ context of its own (`cleanupTimeout`).
   CPU peaks plus headroom. Memory is one figure, request = limit (Guaranteed for memory): the
   microVM boots at its limit and keeps what its guest touched, so the scheduler, the quota and
   placement all charge the pod's whole `memory.max` (limit + RuntimeClass overhead). With no history
-  it is `baselineMem`, 16Gi (the heaviest runner measured, cloud's gate at 12144Mi, plus 25%); with
-  history the largest memory peak in the window plus headroom, never below `floorMem`, 8Gi (every
-  other runner's whole sandbox measured at most 5.5Gi of host memory) — one key mixes heavy and
+  it is `baselineMem`, 3Gi; with history the largest memory peak in the window plus headroom, never
+  below `floorMem`, 1Gi (guest compiler/linker concurrency is bounded via `GOFLAGS=-p=2` and
+  `CARGO_BUILD_JOBS=2` so transient RSS stays under 1.5–2.5Gi) — one key mixes heavy and
   light jobs, so neither the newest run nor a percentile sets it, and never below that peak with half
   the headroom (above it at none). Memory is held to the LimitRange min/max and to what the node's
   room leaves beside its other pods (which no runner finishing frees), so a workload whose headroom

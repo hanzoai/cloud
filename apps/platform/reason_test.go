@@ -53,19 +53,19 @@ func TestAFailedSolveIsReadFromItsLastWords(t *testing.T) {
 
 func TestAPodSaysWhyItDidNotFinish(t *testing.T) {
 	exited := corev1.Pod{Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{{
-		Name: "buildkit", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error", Message: cloneFailure}},
+		Name: "runner", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error", Message: cloneFailure}},
 	}}}}
 	if got := podReason(exited); !strings.HasPrefix(got, "error: failed to solve:") {
 		t.Fatalf("a customer build's solve runs as an init container and its error is the reason, got %q", got)
 	}
 	silent := corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
-		Name: "buildkit", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 137, Reason: "OOMKilled"}},
+		Name: "runner", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 137, Reason: "OOMKilled"}},
 	}}}}
-	if got := podReason(silent); got != "buildkit: OOMKilled, exit 137" {
+	if got := podReason(silent); got != "runner: OOMKilled, exit 137" {
 		t.Fatalf("a container that left no message is named with its exit, got %q", got)
 	}
 	waiting := corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
-		Name: "buildkit", State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CreateContainerConfigError", Message: `secret "gh-read" not found`}},
+		Name: "runner", State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CreateContainerConfigError", Message: `secret "gh-read" not found`}},
 	}}}}
 	if got := podReason(waiting); !strings.Contains(got, `secret "gh-read" not found`) {
 		t.Fatalf("a pod waiting on a Secret names it, got %q", got)
@@ -178,7 +178,7 @@ func TestAnAdmittedGitHubContextIsCheckedOutWithTheReadCredential(t *testing.T) 
 	}
 	secrets := solveSecrets(estate, repo+"#646b93cca94cc5a4453e1f7948ffc33241530327", true)
 	job := fakeK8s().buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai",
-		"ghcr.io/hanzoai/decision:v1", []any{"buildctl-daemonless.sh", "build"}, "amd64", secrets)
+		"ghcr.io/hanzoai/decision:v1", []any{runnerBinPath, "oci-push"}, "amd64", secrets)
 	c := podSpec(job.Object)["containers"].([]any)[0].(map[string]any)
 	argv := fmt.Sprint(c["command"])
 	if !strings.Contains(argv, "id=GIT_AUTH_TOKEN.github.com,env=GIT_AUTH_TOKEN_github_com") {
@@ -280,7 +280,7 @@ func TestParseBuildDigestAndReturnAtTheDoor(t *testing.T) {
 		k.clientset = k8sfake.NewSimpleClientset(&corev1.Pod{
 			ObjectMeta: metav1.ObjectMeta{Name: b.JobName + "-p", Namespace: "hanzo", Labels: map[string]string{"job-name": b.JobName}},
 			Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
-				Name: "buildkit",
+				Name: "runner",
 				State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
 					ExitCode: 0,
 					Message:  `{"containerimage.digest":"` + wantDigest + `"}`,

@@ -14,7 +14,7 @@ import (
 // "The node was low on resource: ephemeral-storage … request is 0".
 func TestBuildDeclaresItsDiskNeed(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	cs, _, err := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	if err != nil || len(cs) == 0 {
 		t.Fatalf("no containers: %v", err)
@@ -44,7 +44,7 @@ func TestBuildDeclaresItsDiskNeed(t *testing.T) {
 // 396s and the two-platform build completed.
 func TestBuildDeclaresItsComputeNeed(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	cs, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	res, ok := cs[0].(map[string]any)["resources"].(map[string]any)
 	if !ok {
@@ -67,7 +67,7 @@ func TestBuildDeclaresItsComputeNeed(t *testing.T) {
 // a node already at its threshold, ten minutes in.
 func TestTheDiskRequestMatchesARealBuild(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	cs, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	res := cs[0].(map[string]any)["resources"].(map[string]any)
 	req, _ := res["requests"].(map[string]any)
@@ -81,7 +81,7 @@ func TestTheDiskRequestMatchesARealBuild(t *testing.T) {
 // the nodes.
 func TestAFinishedBuildReleasesItsDiskPromptly(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	ttl, found, err := unstructured.NestedInt64(job.Object, "spec", "ttlSecondsAfterFinished")
 	if err != nil || !found {
 		t.Fatal("the build job must bound how long it holds a node's disk")
@@ -114,7 +114,7 @@ func TestTheCacheBackendFollowsWhatIsReachable(t *testing.T) {
 	got = strings.Join(cacheArgs("ghcr.io/hanzoai/cloud", ""), " ")
 	for _, want := range []string{
 		"type=s3", "bucket=buildcache",
-		"endpoint_url=http://s3.hanzo.svc:9000",
+		"endpoint_url=https://s3.hanzo.svc:9000",
 		// The S3 gateway addresses buckets by path, not virtual host.
 		"use_path_style=true",
 		// Keyed per repository inside the shared bucket.
@@ -147,7 +147,7 @@ func TestTheCacheCredentialIsNeverOnArgv(t *testing.T) {
 	// uncached rather than the Job being unschedulable. A cache accelerates; it
 	// never gates. (A customer build is handed no such key — TestTheObjectStoreAdminKeyIsEstateOnly.)
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	cs, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	env, _ := cs[0].(map[string]any)["env"].([]any)
 	found := map[string]bool{}
@@ -179,7 +179,7 @@ func TestTheCacheCredentialIsNeverOnArgv(t *testing.T) {
 // disk, where it filled the runner pool and evicted builds mid-run.
 func TestBuildPodCanReachTheObjectStore(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 
 	pod, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "metadata", "labels")
 	if err != nil {
@@ -248,7 +248,9 @@ func TestEveryJobEmptyDirIsCapped(t *testing.T) {
 		vol  string
 		want string
 	}{
-		{"build", k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil), "buildkitd", buildCacheLimit},
+		{"build", k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil), "workspace", buildCacheLimit},
+		{"customer-workspace", k.buildJobSpec(customer, "pf-cust-t", "bld_c", "acme", "app", "push-hanzoai", "ghcr.io/hanzoai/tenant-acme/app:v1", []any{runnerBinPath, "oci-push"}, defaultArch, nil), "workspace", buildCacheLimit},
+		{"customer-export", k.buildJobSpec(customer, "pf-cust-t", "bld_c", "acme", "app", "push-hanzoai", "ghcr.io/hanzoai/tenant-acme/app:v1", []any{runnerBinPath, "oci-push"}, defaultArch, nil), "export", exportLimit},
 		{"artifact", k.artifactJobSpec("pf-art-t", estate, "hanzo", "https://github.com/hanzoai/runner", "main", "v1", "base", "put", nil), "w", artifactWorkspaceLimit},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -272,7 +274,7 @@ func TestAnEstateSolveReadsTheForgeWithTheBuildIdentityAlone(t *testing.T) {
 	holdAudience(t, "https://git.hanzo.ai")
 	k := fakeK8s()
 	secrets := solveSecrets(estate, "https://git.hanzo.ai/hanzoai/app.git#main", false)
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, secrets)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, secrets)
 	cs, _, err := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	if err != nil || len(cs) == 0 {
 		t.Fatalf("no containers: %v", err)
@@ -311,7 +313,7 @@ func TestTheRegistryCredentialReachesTheSolve(t *testing.T) {
 // any retired hanzo.ai/visor taint toleration.
 func TestAnArm64BuildCanLandOnTheSandboxNode(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t-arm64", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, "arm64", nil)
+	job := k.buildJobSpec(estate, "pf-runner-t-arm64", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, "arm64", nil)
 	sel, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "spec", "nodeSelector")
 	if err != nil {
 		t.Fatalf("nodeSelector: %v", err)
@@ -339,11 +341,11 @@ func TestRegistryCacheEnvFlag(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d args (%v), want 2", len(got), got)
 	}
-	if got[0] != "--import-cache=type=registry,ref=ghcr.io/hanzo-inc/cloud:buildcache-arm64" {
-		t.Fatalf("import arg = %q", got[0])
+	if got[0] != "--cache-ref" {
+		t.Fatalf("cache flag = %q, want --cache-ref", got[0])
 	}
-	if got[1] != "--export-cache=type=registry,ref=ghcr.io/hanzo-inc/cloud:buildcache-arm64,mode=max,ignore-error=true" {
-		t.Fatalf("export arg = %q", got[1])
+	if got[1] != "type=registry,ref=ghcr.io/hanzo-inc/cloud:buildcache-arm64,mode=max" {
+		t.Fatalf("cache ref = %q", got[1])
 	}
 }
 
@@ -360,8 +362,8 @@ func TestConfigurableBuildLimitsAndPluginJobs(t *testing.T) {
 			joined = append(joined, s)
 		}
 	}
-	if !strings.Contains(strings.Join(joined, " "), "build-arg:PLUGIN_JOBS=2") {
-		t.Fatalf("missing build-arg:PLUGIN_JOBS=2 in %v", joined)
+	if !strings.Contains(strings.Join(joined, " "), "--build-arg PLUGIN_JOBS=2") {
+		t.Fatalf("missing --build-arg PLUGIN_JOBS=2 in %v", joined)
 	}
 
 	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzo", "runner", "push-hanzoai", "", cmd, "arm64", nil)
@@ -392,19 +394,19 @@ func TestConfigurableBuildLimitsAndPluginJobs(t *testing.T) {
 // build at its export that the container limit still admits.
 func TestBuildScratchAndContainerLimitAgree(t *testing.T) {
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-t", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	pod := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
 	c := pod["containers"].([]any)[0].(map[string]any)
 	limit := c["resources"].(map[string]any)["limits"].(map[string]any)["ephemeral-storage"]
 	for _, raw := range pod["volumes"].([]any) {
 		v := raw.(map[string]any)
-		if v["name"] != "buildkitd" {
+		if v["name"] != "workspace" {
 			continue
 		}
 		if got := v["emptyDir"].(map[string]any)["sizeLimit"]; got != limit {
-			t.Fatalf("buildkitd volume is capped at %v, the container at %v", got, limit)
+			t.Fatalf("workspace volume is capped at %v, the container at %v", got, limit)
 		}
 		return
 	}
-	t.Fatal("the build Job has no buildkitd volume")
+	t.Fatal("the build Job has no workspace volume")
 }

@@ -3,12 +3,16 @@ package sync
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/sdk/forgetest"
 	"zap-proto.io/zip"
 )
 
@@ -177,5 +181,161 @@ func TestSyncValidation(t *testing.T) {
 		if code != tc.want {
 			t.Fatalf("%s: want %d, got %d (%s)", tc.name, tc.want, code, body)
 		}
+	}
+}
+
+// TestSyncListPaginationBeforeNatives proves limit and offset slice rows BEFORE
+// calling natives(...) so GET /v1/sync?limit=2&offset=1 only queries the forge
+// for the 2 returned repositories rather than every sync in the org.
+func TestSyncListPaginationBeforeNatives(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		paths []string
+	)
+	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		seg := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/v1/"), "/"), "/")
+		if len(seg) == 3 && seg[0] == "repos" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"name": seg[2], "full_name": seg[1] + "/" + seg[2],
+				"default_branch": "main", "private": true,
+				"ssh_url": "ssh://git@stand/" + seg[1] + "/" + seg[2] + ".git",
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
+
+	app := mountForge(t)
+	for i := range 6 {
+		code, body := do(t, app, http.MethodPost, "/v1/sync", forgeOrg, map[string]any{
+			"source": map[string]any{
+				"provider": "github",
+				"locator":  fmt.Sprintf("https://github.com/acct%d/repo%d.git", i, i),
+			},
+		})
+		if code != http.StatusOK {
+			t.Fatalf("create %d: want 200, got %d (%s)", i, code, body)
+		}
+	}
+
+	// Read full order first so we know exact IDs at offset 1..2.
+	code, body := do(t, app, http.MethodGet, "/v1/sync", forgeOrg, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list all: want 200, got %d (%s)", code, body)
+	}
+	var all syncList
+	if err := json.Unmarshal(body, &all); err != nil {
+		t.Fatalf("unmarshal all: %v", err)
+	}
+	if len(all.Data) != 6 {
+		t.Fatalf("list all returned %d rows, want 6", len(all.Data))
+	}
+
+	// Reset recorded forge requests and request only limit=2&offset=1.
+	mu.Lock()
+	paths = nil
+	mu.Unlock()
+
+	code, body = do(t, app, http.MethodGet, "/v1/sync?limit=2&offset=1", forgeOrg, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list paginated: want 200, got %d (%s)", code, body)
+	}
+	var page syncList
+	if err := json.Unmarshal(body, &page); err != nil {
+		t.Fatalf("unmarshal page: %v", err)
+	}
+	if len(page.Data) != 2 {
+		t.Fatalf("paginated len = %d, want 2", len(page.Data))
+	}
+	if page.Data[0].ID != all.Data[1].ID || page.Data[1].ID != all.Data[2].ID {
+		t.Fatalf("paginated IDs = [%s %s], want [%s %s]", page.Data[0].ID, page.Data[1].ID, all.Data[1].ID, all.Data[2].ID)
+	}
+	for i, row := range page.Data {
+		if row.Native == nil || row.Native.Status != "synced" {
+			t.Fatalf("page[%d].Native = %+v, want synced", i, row.Native)
+		}
+	}
+
+	mu.Lock()
+	gotPaths := append([]string(nil), paths...)
+	mu.Unlock()
+	if len(gotPaths) != 2 {
+		t.Fatalf("forge received %d requests (%v) for limit=2, want exactly 2 (slice before natives)", len(gotPaths), gotPaths)
+	}
+
+	// Offset past the end returns empty data and makes zero forge calls.
+	mu.Lock()
+	paths = nil
+	mu.Unlock()
+	code, body = do(t, app, http.MethodGet, "/v1/sync?offset=100&limit=5", forgeOrg, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list past end: want 200, got %d (%s)", code, body)
+	}
+	var empty syncList
+	_ = json.Unmarshal(body, &empty)
+	if len(empty.Data) != 0 {
+		t.Fatalf("past end len = %d, want 0", len(empty.Data))
+	}
+	mu.Lock()
+	pastEndCalls := len(paths)
+	mu.Unlock()
+	if pastEndCalls != 0 {
+		t.Fatalf("past-end offset triggered %d forge calls, want 0", pastEndCalls)
+	}
+}
+
+// TestSyncListBoundedOnSlowForge proves a hung/slow remote forge cannot block
+// GET /v1/sync past nativesTimeout: the endpoint returns 200 with stored sync
+// metadata cleanly within the timeout budget.
+func TestSyncListBoundedOnSlowForge(t *testing.T) {
+	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(6 * time.Second):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
+
+	app := mountForge(t)
+	for i := range 2 {
+		code, body := do(t, app, http.MethodPost, "/v1/sync", forgeOrg, map[string]any{
+			"source": map[string]any{
+				"provider": "github",
+				"locator":  fmt.Sprintf("https://github.com/slow%d/repo%d.git", i, i),
+			},
+		})
+		if code != http.StatusOK {
+			t.Fatalf("create %d: want 200, got %d (%s)", i, code, body)
+		}
+	}
+
+	start := time.Now()
+	code, body := do(t, app, http.MethodGet, "/v1/sync?limit=2", forgeOrg, nil)
+	elapsed := time.Since(start)
+	if code != http.StatusOK {
+		t.Fatalf("list on slow forge: want 200, got %d (%s)", code, body)
+	}
+	var listed syncList
+	if err := json.Unmarshal(body, &listed); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(listed.Data) != 2 {
+		t.Fatalf("returned %d syncs, want 2 stored rows", len(listed.Data))
+	}
+	for i, row := range listed.Data {
+		if row.Native != nil {
+			t.Errorf("row[%d].Native = %+v, want nil on slow forge timeout", i, row.Native)
+		}
+	}
+	if elapsed > 2500*time.Millisecond {
+		t.Fatalf("GET /v1/sync took %v on hung forge (want bounded near %v)", elapsed, nativesTimeout)
 	}
 }

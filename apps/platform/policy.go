@@ -4,7 +4,7 @@ package platform
 // and per-tier microVM resource/deadline bounds.
 //
 // Free tier ($0) is for public open-source builds only, strictly confined inside
-// Kata Cloud Hypervisor microVMs (kata-clh) with tight CPU, RAM, ephemeral disk,
+// native Hanzo VM microVMs (RuntimeClass vm) with tight CPU, RAM, ephemeral disk,
 // build timeout, concurrency, hourly/daily rate, and app-count caps. Building
 // private repositories (private GitHub repos or private Factory workspaces)
 // requires paid standing (402 Payment Required on free; 503 if billing is
@@ -199,8 +199,8 @@ func checkFreeAppLimit(s *cloud.Service[state], ctx context.Context, org string,
 }
 
 // applyBuildTierBounds stamps the tier label, enforces activeDeadlineSeconds on
-// every build Job, and tightens microVM CPU/memory/ephemeral-storage/emptyDir
-// ceilings on free-tier builds while preserving Kata CLH isolation.
+// every build Job, and tightens microVM CPU/memory/ephemeral-storage/workspace
+// ceilings on free-tier builds while preserving native hanzo-vm isolation.
 func applyBuildTierBounds(job *unstructured.Unstructured, tier buildTier) {
 	if job == nil {
 		return
@@ -221,8 +221,6 @@ func applyBuildTierBounds(job *unstructured.Unstructured, tier buildTier) {
 		"requests": map[string]any{"cpu": "500m", "memory": "1Gi", "ephemeral-storage": "2Gi"},
 		"limits":   map[string]any{"cpu": "2", "memory": "4Gi", "ephemeral-storage": "8Gi"},
 	}
-	// Customer builds run BuildKit as initContainers[0]; estate/direct builds run
-	// it in containers[0]. Tighten whichever carries the buildkit container.
 	for _, field := range []string{"initContainers", "containers"} {
 		cs, ok := pod[field].([]any)
 		if !ok {
@@ -233,7 +231,7 @@ func applyBuildTierBounds(job *unstructured.Unstructured, tier buildTier) {
 			if !ok {
 				continue
 			}
-			if cm["name"] == "buildkit" {
+			if cm["name"] == "runner" {
 				cm["resources"] = freeRes
 			}
 		}
@@ -249,7 +247,7 @@ func applyBuildTierBounds(job *unstructured.Unstructured, tier buildTier) {
 				continue
 			}
 			switch vm["name"] {
-			case "buildkitd":
+			case "workspace":
 				ed["sizeLimit"] = freeBuildCacheLimit
 			case "export":
 				ed["sizeLimit"] = freeBuildExportLimit

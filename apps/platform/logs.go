@@ -1,8 +1,6 @@
-// logs.go — REAL deployment logs for /v1/platform (the deploy.go phase-2 gap).
+// logs.go — REAL deployment logs for /v1/platform.
 //
-// deploymentLogs previously returned only the recorded status timeline + a Job
-// reference, ending with a "(live BuildKit Job logs stream in phase 2)" note. This
-// closes that gap: it streams the ACTUAL pod logs from the cluster — the BuildKit
+// deploymentLogs streams the ACTUAL pod logs from the cluster — the build
 // Job's pod for a git build, and the running app's pod for a deployed app — via the
 // typed CoreV1 client's Pods().GetLogs subresource. Everything stays operator-
 // consistent and org-scoped: the app's pods are read from tenant-<org> (the same
@@ -48,16 +46,14 @@ var logCut = "… (truncated to the most recent " + byteCount(logMaxBytes) + ")\
 // HTTP handler; on timeout the caller falls back to the recorded timeline.
 const logReadTimeout = 8 * time.Second
 
-// buildLogs streams the BuildKit Job's pod logs for jobName from the central build
+// buildLogs streams the build Job's pod logs for jobName from the central build
 // namespace. The batch controller stamps every Job pod with `job-name=<jobName>`, so
 // that label selects exactly this build's pod. Returns ("", false) when the cluster
 // is unreachable, no pod exists yet (build not scheduled / TTL-reaped), or the read
 // fails — the caller then shows the recorded timeline, never a fabricated log.
 //
-// Every container of the pod is read, in the order it runs them: a customer
-// build solves in an init container and pushes from the main one (customerJob),
-// and the artifact lane runs its recipe in init containers, so the main
-// container alone would show the step after the one that did the work.
+// Every container of the pod is read, in the order it runs them, including any
+// identity or recipe init containers before the main container.
 func (k *k8sClient) buildLogs(ctx context.Context, jobName string) (string, bool) {
 	if jobName == "" {
 		return "", false
@@ -320,10 +316,9 @@ func podReason(p corev1.Pod) string {
 	return ""
 }
 
-// solveError is what a build log says about why it failed: buildctl's last words
-// (`error: failed to solve: ...`) with the lines they run on to, since an error
-// quoting a tool's stderr ends its first line at `git stderr:`; else a step's
-// `#N ERROR: ...`; else the last line. One line, whitespace folded.
+// solveError extracts why a build failed from its log tail: the final `error:`
+// message with any trailing stderr lines, else a step's `#N ERROR: ...`, else
+// the last non-empty line. One line, whitespace folded.
 func solveError(log string) string {
 	lines := strings.Split(strings.TrimSpace(log), "\n")
 	from := func(match func(string) bool) string {
@@ -420,7 +415,7 @@ func (k *k8sClient) jobTimes(ctx context.Context, jobName string) string {
 	return out
 }
 
-// lastStep is the last BuildKit step a build log names — `#21 [build 7/11] RUN
+// lastStep is the last numbered step a build log names — `#21 [build 7/11] RUN
 // ...` — as one bounded line, or "".
 func lastStep(log string) string {
 	lines := strings.Split(log, "\n")
@@ -439,10 +434,9 @@ var (
 )
 
 // jobDigest reads the pushed OCI manifest or index digest from a succeeded
-// build Job's pod: first from a container termination message (e.g. JSON
-// `containerimage.digest` or push container output), then from the pod's logs
-// (BuildKit's `exporting manifest` / `pushing manifest for ...@sha256:...` or
-// `crane push` `@sha256:...`). Returns "" if unavailable.
+// build Job's pod: first from a container termination message, then from the
+// pod's logs (`pushed manifest <image>@sha256:...` or `exporting manifest ...`).
+// Returns "" if unavailable.
 func (k *k8sClient) jobDigest(ctx context.Context, jobName string) string {
 	if k != nil && k.sandbox != nil && isSandboxBuild(jobName) {
 		return k.sandbox.Digest(jobName)
@@ -460,8 +454,7 @@ func (k *k8sClient) jobDigest(ctx context.Context, jobName string) string {
 }
 
 // podDigest extracts a validated `sha256:...` digest from a succeeded container's
-// termination message (BuildKit's `--metadata-file /dev/termination-log` JSON or
-// a push container's output).
+// termination message.
 func podDigest(p corev1.Pod) string {
 	for _, cs := range p.Status.ContainerStatuses {
 		if t := cs.State.Terminated; t != nil && t.ExitCode == 0 && strings.TrimSpace(t.Message) != "" {
@@ -473,8 +466,8 @@ func podDigest(p corev1.Pod) string {
 	return ""
 }
 
-// parseBuildDigest extracts a validated OCI sha256 digest from BuildKit
-// metadata JSON or build/push log lines.
+// parseBuildDigest extracts a validated OCI sha256 digest from metadata JSON or
+// build/push log lines.
 func parseBuildDigest(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {

@@ -140,6 +140,14 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 			envVar("HANZO_RUNNER_BROKER_ADDR", brokerAddr),
 			envVar("HANZO_RUNNER_BROKER_MODE", "0600"),
 		},
+		"startupProbe": map[string]any{
+			"exec": map[string]any{
+				"command": []any{"/bin/sh", "-c", "test -S " + brokerSocketDir + "/broker.sock"},
+			},
+			"periodSeconds":    int64(1),
+			"timeoutSeconds":   int64(1),
+			"failureThreshold": int64(30),
+		},
 		"volumeMounts": []any{
 			map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true},
 			map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},

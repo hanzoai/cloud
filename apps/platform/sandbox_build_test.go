@@ -53,7 +53,7 @@ func TestBuildSandboxCreatePayload_DefaultsAndCaps(t *testing.T) {
 		BuildID: "bld_free01",
 		Org:     "acme",
 		Tier:    tierFree,
-		Argv:    []string{"buildctl-daemonless.sh", "build"},
+		Argv:    []string{runnerBinPath, "oci-push"},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -73,7 +73,7 @@ func TestBuildSandboxCreatePayload_DefaultsAndCaps(t *testing.T) {
 		BuildID:    "bld_clamp01",
 		Org:        "acme",
 		Tier:       tierPaid,
-		Argv:       []string{"buildctl-daemonless.sh", "build"},
+		Argv:       []string{runnerBinPath, "oci-push"},
 		CPUs:       99,
 		MemoryMB:   999999,
 		DiskMB:     999999,
@@ -90,7 +90,7 @@ func TestBuildSandboxCreatePayload_DefaultsAndCaps(t *testing.T) {
 	p3, _, err := buildSandboxCreatePayload(sandboxBuildRequest{
 		BuildID:  "bld_floor01",
 		Org:      "acme",
-		Argv:     []string{"buildctl-daemonless.sh", "build"},
+		Argv:     []string{runnerBinPath, "oci-push"},
 		MemoryMB: 16,
 		DiskMB:   32,
 	})
@@ -293,7 +293,7 @@ func TestSandboxBuilder_SuccessLifecycleAndCleanup(t *testing.T) {
 		Org:     "tenant-acme",
 		Tier:    tierPaid,
 		Image:   "ghcr.io/hanzoai/apps:tenant-acme-web-v1",
-		Argv:    []string{"buildctl-daemonless.sh", "build", "--frontend", "dockerfile.v0"},
+		Argv:    []string{runnerBinPath, "oci-push", "--dockerfile", "Dockerfile"},
 	})
 	if err != nil {
 		t.Fatalf("Launch failed: %v", err)
@@ -345,7 +345,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 		jobName, err := sb.Launch(context.Background(), sandboxBuildRequest{
 			BuildID: "bld_fail01",
 			Org:     "acme",
-			Argv:    []string{"buildctl-daemonless.sh", "build"},
+			Argv:    []string{runnerBinPath, "oci-push"},
 		})
 		if err != nil {
 			t.Fatalf("Launch failed: %v", err)
@@ -375,7 +375,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 		_, err := sb.Launch(context.Background(), sandboxBuildRequest{
 			BuildID: "bld_503",
 			Org:     "acme",
-			Argv:    []string{"buildctl-daemonless.sh", "build"},
+			Argv:    []string{runnerBinPath, "oci-push"},
 		})
 		if err == nil || !strings.Contains(err.Error(), "HTTP 503") {
 			t.Fatalf("expected HTTP 503 admission error, got %v", err)
@@ -390,7 +390,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 		if _, err := sb.Launch(context.Background(), sandboxBuildRequest{
 			BuildID: "bld_noauth",
 			Org:     "acme",
-			Argv:    []string{"buildctl-daemonless.sh", "build"},
+			Argv:    []string{runnerBinPath, "oci-push"},
 		}); err == nil || !strings.Contains(err.Error(), "sandbox auth") {
 			t.Fatalf("expected sandbox auth error, got %v", err)
 		}
@@ -404,7 +404,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 		if _, err := sb.Launch(context.Background(), sandboxBuildRequest{
 			BuildID: "bld_401",
 			Org:     "acme",
-			Argv:    []string{"buildctl-daemonless.sh", "build"},
+			Argv:    []string{runnerBinPath, "oci-push"},
 		}); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
 			t.Fatalf("expected HTTP 401, got %v", err)
 		}
