@@ -1,17 +1,18 @@
 package pubsub
 
 import (
+	"context"
 	"net"
 	"strconv"
 	"testing"
+	"time"
 
 	amqp091 "github.com/rabbitmq/amqp091-go"
 	psembed "hanzo.ai/pubsub/embed"
 	luxlog "lux.network/log"
 )
 
-func TestStartAMQPServesOnTheBus(t *testing.T) {
-	amqpGateway = nil
+func TestAMQPAdapterServesOnTheBus(t *testing.T) {
 	ps, err := psembed.Open(psembed.Options{Host: "127.0.0.1", Port: -1, ServerName: "use", StoreDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("pubsub open: %v", err)
@@ -26,10 +27,9 @@ func TestStartAMQPServesOnTheBus(t *testing.T) {
 	t.Setenv("CLOUD_PUBSUB_URL", ps.ClientURL())
 	t.Setenv("CLOUD_AMQP_PORT", strconv.Itoa(port))
 
-	if err := startAMQP(testDeps(), luxlog.New("test")); err != nil {
-		t.Fatalf("startAMQP: %v", err)
-	}
-	t.Cleanup(stopAMQP)
+	startAdapters(testDeps(), luxlog.New("test"))
+	t.Cleanup(func() { _ = stopAdapters(context.Background()) })
+	awaitListening(t, port, 30*time.Second)
 
 	conn, err := amqp091.Dial("amqp://127.0.0.1:" + strconv.Itoa(port))
 	if err != nil {
