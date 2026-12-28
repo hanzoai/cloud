@@ -5,12 +5,12 @@
   "pre_registration": "research/hip-1352-governance/PREREGISTRATION.md",
   "specification": "research/hip-1352-governance/SPEC.md",
   "harness": "scripts/governance_prereg.py",
-  "harness_sha256": "ee0a72c768aaf2665bcfd2b7919137a94c762fc5157e90a9c1764c59fbcea75d",
-  "measured_at_utc": "2026-12-24T11:58:55+00:00",
-  "elapsed_ms": 140842.1,
+  "harness_sha256": "e63a99627dfa9965577570c9ee8f3a8c2acabf76d2718854d76f031fbe7242b4",
+  "measured_at_utc": "2026-12-28T06:08:55+00:00",
+  "elapsed_ms": 140766.8,
   "git": {
-    "commit": "9b8362f50ad0f67c4575621a39ea64a936f46386",
-    "commit_short": "9b8362f5",
+    "commit": "599dace343c63bcc1feb98835dcd9be5f1872c49",
+    "commit_short": "599dace3",
     "dirty": false,
     "base_ref": "2776234d64642febfe7dfa6efe2dd9c94fbfc065",
     "base_ref_short": "2776234d",
@@ -36,8 +36,8 @@
     "license": "go run ./cmd/license ./cmd/cloud ./plugin/..."
   },
   "tests": {
-    "top_level_total": 17,
-    "top_level_passed": 17,
+    "top_level_total": 18,
+    "top_level_passed": 18,
     "subtests_total": 80,
     "subtests_passed": 80,
     "failed": [],
@@ -170,25 +170,25 @@
       {
         "name": "TestAdminFlagsDoNotGrantGovernanceAuthority",
         "status": "pass",
-        "elapsed_seconds": 0.06,
+        "elapsed_seconds": 0.1,
         "kind": "top_level"
       },
       {
         "name": "TestCrossOrgIsolation",
         "status": "pass",
-        "elapsed_seconds": 0.04,
+        "elapsed_seconds": 0.03,
         "kind": "top_level"
       },
       {
         "name": "TestDeterministicHashesAcrossDatabases",
         "status": "pass",
-        "elapsed_seconds": 0.1,
+        "elapsed_seconds": 0.08,
         "kind": "top_level"
       },
       {
         "name": "TestEmergencyPauseBoundsAndAbuse",
         "status": "pass",
-        "elapsed_seconds": 0.08,
+        "elapsed_seconds": 0.06,
         "kind": "top_level"
       },
       {
@@ -252,9 +252,15 @@
         "kind": "top_level"
       },
       {
+        "name": "TestGenesisRequiresOrgAdminAndMemberSignatures",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
         "name": "TestGenesisValidation",
         "status": "pass",
-        "elapsed_seconds": 0.07,
+        "elapsed_seconds": 0.04,
         "kind": "top_level"
       },
       {
@@ -458,13 +464,13 @@
       {
         "name": "TestGovernanceStateSurvivesReopen",
         "status": "pass",
-        "elapsed_seconds": 0.09,
+        "elapsed_seconds": 0.06,
         "kind": "top_level"
       },
       {
         "name": "TestMultiPartyTimelockedParamChange",
         "status": "pass",
-        "elapsed_seconds": 0.04,
+        "elapsed_seconds": 0.03,
         "kind": "top_level"
       },
       {
@@ -506,7 +512,7 @@
       {
         "name": "TestProposalValidation",
         "status": "pass",
-        "elapsed_seconds": 0.13,
+        "elapsed_seconds": 0.1,
         "kind": "top_level"
       },
       {
@@ -608,7 +614,7 @@
       {
         "name": "TestQueueExecuteStalenessAndDoubleExecution",
         "status": "pass",
-        "elapsed_seconds": 0.07,
+        "elapsed_seconds": 0.05,
         "kind": "top_level"
       },
       {
@@ -620,7 +626,7 @@
       {
         "name": "TestReplayRejectsTamperedChains",
         "status": "pass",
-        "elapsed_seconds": 0.05,
+        "elapsed_seconds": 0.04,
         "kind": "top_level"
       },
       {
@@ -728,13 +734,13 @@
       {
         "name": "TestRequestsRequireValidatedOrgPrincipal",
         "status": "pass",
-        "elapsed_seconds": 0.02,
+        "elapsed_seconds": 0.03,
         "kind": "top_level"
       },
       {
         "name": "TestStoreContractAndConcurrency",
         "status": "pass",
-        "elapsed_seconds": 0.06,
+        "elapsed_seconds": 0.02,
         "kind": "top_level"
       },
       {
@@ -746,7 +752,7 @@
       {
         "name": "TestVoteValidationAndWeightedOutcomes",
         "status": "pass",
-        "elapsed_seconds": 0.06,
+        "elapsed_seconds": 0.05,
         "kind": "top_level"
       }
     ],
@@ -760,15 +766,15 @@
       "ReplayChain": {
         "samples": 5,
         "ns_per_op": {
-          "min": 698220.0,
-          "median": 700419.0,
-          "mean": 745572.6,
-          "max": 908357.0
+          "min": 673225.0,
+          "median": 708301.0,
+          "mean": 735497.2,
+          "max": 815457.0
         },
         "bytes_per_op": {
-          "min": 27638.0,
+          "min": 27637.0,
           "median": 27638.0,
-          "mean": 27638.0,
+          "mean": 27637.6,
           "max": 27638.0
         },
         "allocs_per_op": {
@@ -777,22 +783,22 @@
           "mean": 229,
           "max": 229
         },
-        "ops_per_sec_from_median": 1427.72,
+        "ops_per_sec_from_median": 1411.83,
         "raw_samples": [
-          "BenchmarkReplayChain           \t    1123\t    908357 ns/op\t   27638 B/op\t     229 allocs/op",
-          "BenchmarkReplayChain           \t    1702\t    721262 ns/op\t   27638 B/op\t     229 allocs/op",
-          "BenchmarkReplayChain           \t    1695\t    700419 ns/op\t   27638 B/op\t     229 allocs/op",
-          "BenchmarkReplayChain           \t    1728\t    698220 ns/op\t   27638 B/op\t     229 allocs/op",
-          "BenchmarkReplayChain           \t    1746\t    699605 ns/op\t   27638 B/op\t     229 allocs/op"
+          "BenchmarkReplayChain           \t    1590\t    815457 ns/op\t   27637 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1676\t    708171 ns/op\t   27638 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1764\t    673225 ns/op\t   27637 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1843\t    708301 ns/op\t   27638 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1634\t    772332 ns/op\t   27638 B/op\t     229 allocs/op"
         ]
       },
       "VerifyMemberSignature": {
         "samples": 5,
         "ns_per_op": {
-          "min": 77797.0,
-          "median": 78191.0,
-          "mean": 78652.6,
-          "max": 80206.0
+          "min": 73605.0,
+          "median": 83785.0,
+          "mean": 81799.4,
+          "max": 84514.0
         },
         "bytes_per_op": {
           "min": 272.0,
@@ -806,22 +812,22 @@
           "mean": 3,
           "max": 3
         },
-        "ops_per_sec_from_median": 12789.2,
+        "ops_per_sec_from_median": 11935.31,
         "raw_samples": [
-          "BenchmarkVerifyMemberSignature \t   15279\t     79238 ns/op\t     272 B/op\t       3 allocs/op",
-          "BenchmarkVerifyMemberSignature \t   15303\t     80206 ns/op\t     272 B/op\t       3 allocs/op",
-          "BenchmarkVerifyMemberSignature \t   15082\t     77831 ns/op\t     272 B/op\t       3 allocs/op",
-          "BenchmarkVerifyMemberSignature \t   15378\t     78191 ns/op\t     272 B/op\t       3 allocs/op",
-          "BenchmarkVerifyMemberSignature \t   15273\t     77797 ns/op\t     272 B/op\t       3 allocs/op"
+          "BenchmarkVerifyMemberSignature \t   12783\t     83785 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   14515\t     82815 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15218\t     73605 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15861\t     84278 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15464\t     84514 ns/op\t     272 B/op\t       3 allocs/op"
         ]
       },
       "AppendRecord": {
         "samples": 5,
         "ns_per_op": {
-          "min": 3522.0,
-          "median": 3761.0,
-          "mean": 3832.0,
-          "max": 4430.0
+          "min": 3632.0,
+          "median": 4121.0,
+          "mean": 4610.2,
+          "max": 6650.0
         },
         "bytes_per_op": {
           "min": 688.0,
@@ -835,13 +841,13 @@
           "mean": 9,
           "max": 9
         },
-        "ops_per_sec_from_median": 265886.73,
+        "ops_per_sec_from_median": 242659.55,
         "raw_samples": [
-          "BenchmarkAppendRecord          \t  363930\t      3524 ns/op\t     688 B/op\t       9 allocs/op",
-          "BenchmarkAppendRecord          \t  347029\t      3522 ns/op\t     688 B/op\t       9 allocs/op",
-          "BenchmarkAppendRecord          \t  350342\t      3761 ns/op\t     688 B/op\t       9 allocs/op",
-          "BenchmarkAppendRecord          \t  311217\t      3923 ns/op\t     688 B/op\t       9 allocs/op",
-          "BenchmarkAppendRecord          \t  324792\t      4430 ns/op\t     688 B/op\t       9 allocs/op"
+          "BenchmarkAppendRecord          \t  359224\t      3741 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  329252\t      3632 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  347863\t      4121 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  156182\t      6650 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  273074\t      4907 ns/op\t     688 B/op\t       9 allocs/op"
         ]
       }
     },
@@ -850,14 +856,14 @@
   },
   "license_check": {
     "exit_code": 0,
-    "summary": "license: 737 modules checked, 11459 source files scanned for the AGPL, 0 denied, 0 to review",
+    "summary": "license: 737 modules checked, 11462 source files scanned for the AGPL, 0 denied, 0 to review",
     "denied_zero": true
   },
   "derived": {
     "assumption": "local CPU compute only at an explicitly assumed $0.04 per vCPU-hour; no settlement, storage, labor or audit cost included",
-    "replay_median_ns_per_op": 700419.0,
-    "replay_1000_ops_cpu_seconds": 0.700419,
-    "replay_1000_ops_usd_at_assumed_rate": 7.782e-06,
+    "replay_median_ns_per_op": 708301.0,
+    "replay_1000_ops_cpu_seconds": 0.708301,
+    "replay_1000_ops_usd_at_assumed_rate": 7.87e-06,
     "treasury_and_gas_cost": {
       "status": "NOT_APPLICABLE_BY_DESIGN",
       "reason": "v1 holds no treasury custody and has no treasury write or on-chain settlement path; this is a construction fact checked by tests, not a measured dollar transfer"

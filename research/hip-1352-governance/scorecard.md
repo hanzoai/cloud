@@ -14,8 +14,8 @@ The pre-registered implementation gates pass on a clean tree. This is a test-con
 
 | field | value |
 |---|---|
-| measured_at_utc | `2026-12-24T11:58:55+00:00` |
-| commit | `9b8362f5` (`9b8362f50ad0f67c4575621a39ea64a936f46386`) |
+| measured_at_utc | `2026-12-28T06:08:55+00:00` |
+| commit | `599dace3` (`599dace343c63bcc1feb98835dcd9be5f1872c49`) |
 | dirty | `False` |
 | base_ref | `2776234d` |
 | go.mod/go.sum changed vs base | `[]` |
@@ -24,19 +24,19 @@ The pre-registered implementation gates pass on a clean tree. This is a test-con
 | go version | `go version go1.27.1 windows/amd64` |
 | go env | `{'GOOS': 'windows', 'GOARCH': 'amd64', 'CGO_ENABLED': '0', 'GOWORK': 'off'}` |
 | python | `3.12.8` |
-| harness elapsed_ms | `140842.1` |
-| harness sha256 | `ee0a72c768aaf2665bcfd2b7919137a94c762fc5157e90a9c1764c59fbcea75d` |
+| harness elapsed_ms | `140766.8` |
+| harness sha256 | `e63a99627dfa9965577570c9ee8f3a8c2acabf76d2718854d76f031fbe7242b4` |
 
 ## Pre-registered gates
 
 | gate | measured | status |
 |---|---|---|
-| tests: top-level passed / total | 17 / 17 | PASS |
+| tests: top-level passed / total | 18 / 18 | PASS |
 | tests: subtests passed / total | 80 / 80 | PASS |
 | tests: failed / skipped / not terminal | 0 / 0 / 0 | PASS |
 | go test exit code | 0 | PASS |
 | benchmarks: 5 samples each | ReplayChain=5, VerifyMemberSignature=5, AppendRecord=5 | PASS |
-| license check | `license: 737 modules checked, 11459 source files scanned for the AGPL, 0 denied, 0 to review` (exit 0) | PASS |
+| license check | `license: 737 modules checked, 11462 source files scanned for the AGPL, 0 denied, 0 to review` (exit 0) | PASS |
 | go.mod/go.sum unchanged vs base | `[]` | PASS |
 | clean tree (`dirty=false`) | `False` | PASS |
 
@@ -46,23 +46,24 @@ All top-level tests (the contract inventory fixed in the pre-registration):
 
 | top-level test | status | elapsed_s |
 |---|---|---:|
-| `TestAdminFlagsDoNotGrantGovernanceAuthority` | pass | 0.0600 |
-| `TestCrossOrgIsolation` | pass | 0.0400 |
-| `TestDeterministicHashesAcrossDatabases` | pass | 0.1000 |
-| `TestEmergencyPauseBoundsAndAbuse` | pass | 0.0800 |
+| `TestAdminFlagsDoNotGrantGovernanceAuthority` | pass | 0.1000 |
+| `TestCrossOrgIsolation` | pass | 0.0300 |
+| `TestDeterministicHashesAcrossDatabases` | pass | 0.0800 |
+| `TestEmergencyPauseBoundsAndAbuse` | pass | 0.0600 |
 | `TestGenesisBoundaryValuesAccepted` | pass | 0.0300 |
-| `TestGenesisValidation` | pass | 0.0700 |
-| `TestGovernanceStateSurvivesReopen` | pass | 0.0900 |
-| `TestMultiPartyTimelockedParamChange` | pass | 0.0400 |
+| `TestGenesisRequiresOrgAdminAndMemberSignatures` | pass | 0.0300 |
+| `TestGenesisValidation` | pass | 0.0400 |
+| `TestGovernanceStateSurvivesReopen` | pass | 0.0600 |
+| `TestMultiPartyTimelockedParamChange` | pass | 0.0300 |
 | `TestOutcomeBoundaryExactness` | pass | 0 |
-| `TestProposalValidation` | pass | 0.1300 |
-| `TestQueueExecuteStalenessAndDoubleExecution` | pass | 0.0700 |
+| `TestProposalValidation` | pass | 0.1000 |
+| `TestQueueExecuteStalenessAndDoubleExecution` | pass | 0.0500 |
 | `TestRecordCapsAndTimeMath` | pass | 0 |
-| `TestReplayRejectsTamperedChains` | pass | 0.0500 |
-| `TestRequestsRequireValidatedOrgPrincipal` | pass | 0.0200 |
-| `TestStoreContractAndConcurrency` | pass | 0.0600 |
+| `TestReplayRejectsTamperedChains` | pass | 0.0400 |
+| `TestRequestsRequireValidatedOrgPrincipal` | pass | 0.0300 |
+| `TestStoreContractAndConcurrency` | pass | 0.0200 |
 | `TestUseMountsAndShutdown` | pass | 0.0400 |
-| `TestVoteValidationAndWeightedOutcomes` | pass | 0.0600 |
+| `TestVoteValidationAndWeightedOutcomes` | pass | 0.0500 |
 
 Table-driven subtest groups (each subtest is a named case in the committed test source; positive and negative cases are both counted here):
 
@@ -78,9 +79,9 @@ Table-driven subtest groups (each subtest is a named case in the committed test 
 
 | benchmark | samples | median ns/op | min ns/op | max ns/op | ops/s (from median) | median B/op | median allocs/op |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `BenchmarkReplayChain` | 5 | 700419.00 | 698220.00 | 908357.00 | 1427.72 | 27638.0 | 229 |
-| `BenchmarkVerifyMemberSignature` | 5 | 78191.00 | 77797.00 | 80206.00 | 12789.20 | 272.0 | 3 |
-| `BenchmarkAppendRecord` | 5 | 3761.00 | 3522.00 | 4430.00 | 265886.73 | 688.0 | 9 |
+| `BenchmarkReplayChain` | 5 | 708301.00 | 673225.00 | 815457.00 | 1411.83 | 27638.0 | 229 |
+| `BenchmarkVerifyMemberSignature` | 5 | 83785.00 | 73605.00 | 84514.00 | 11935.31 | 272.0 | 3 |
+| `BenchmarkAppendRecord` | 5 | 4121.00 | 3632.00 | 6650.00 | 242659.55 | 688.0 | 9 |
 
 Raw sample lines are preserved in `raw_results.json` under `benchmarks.benchmarks.<name>.raw_samples`.
 
@@ -89,12 +90,12 @@ Raw sample lines are preserved in `raw_results.json` under `benchmarks.benchmark
 | dimension | metric | measured / declared value | status |
 |---|---|---|---|
 | **Cost** | treasury custody / treasury writes / on-chain gas / token reward | none exist in v1; no funds move | NOT_APPLICABLE_BY_DESIGN |
-| **Cost** | local verifier compute for 1,000 replays (illustrative host rate $0.04/vCPU-hr) | 0.700419 CPU-s = $7.782e-06 | MEASURED (derived from median replay; assumption stated) |
-| **Performance** | `ReplayChain` (7-record chain incl. Ed25519 checks) | 700419.00 ns/op median, 1427.72 ops/s | MEASURED (CPU, local host) |
-| **Performance** | `VerifyMemberSignature` | 78191.00 ns/op median, 12789.20 ops/s | MEASURED (CPU, local host) |
-| **Performance** | `AppendRecord` | 3761.00 ns/op median, 265886.73 ops/s | MEASURED (CPU, local host) |
-| **Performance** | end-to-end multi-party timelocked change test | 0.0400 s | MEASURED (test wall time) |
-| **Trust** | test contract pass rate (top-level + subtests) | 97 / 97 passed; 0 failed; 0 skipped | MEASURED |
+| **Cost** | local verifier compute for 1,000 replays (illustrative host rate $0.04/vCPU-hr) | 0.708301 CPU-s = $7.87e-06 | MEASURED (derived from median replay; assumption stated) |
+| **Performance** | `ReplayChain` (7-record chain incl. Ed25519 checks) | 708301.00 ns/op median, 1411.83 ops/s | MEASURED (CPU, local host) |
+| **Performance** | `VerifyMemberSignature` | 83785.00 ns/op median, 11935.31 ops/s | MEASURED (CPU, local host) |
+| **Performance** | `AppendRecord` | 4121.00 ns/op median, 242659.55 ops/s | MEASURED (CPU, local host) |
+| **Performance** | end-to-end multi-party timelocked change test | 0.0300 s | MEASURED (test wall time) |
+| **Trust** | test contract pass rate (top-level + subtests) | 98 / 98 passed; 0 failed; 0 skipped | MEASURED |
 | **Trust** | proposal/vote/quorum/timelock/emergency abuse rejections | asserted case-by-case in committed tests; all named cases pass | MEASURED BY TEST CONTRACT |
 | **Trust** | tampered/rehashed/reordered/forged record chains rejected by `Replay` | all `TestReplayRejectsTamperedChains` subtests pass; genuine chains replay valid | MEASURED BY TEST CONTRACT |
 | **Decentralization** | admin headers grant no DAO authority; validated org principal required | `TestAdminFlagsDoNotGrantGovernanceAuthority`, `TestRequestsRequireValidatedOrgPrincipal` pass | MEASURED BY TEST CONTRACT |
