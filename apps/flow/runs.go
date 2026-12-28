@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -592,27 +593,30 @@ func (o ops) listAsyncRuns(ctx context.Context, in *flowRuns) (*flowResult, erro
 	now := flowRunNow()
 	var runs []flowRunView
 	cursor := ""
-	for range flowRunMaxScanPages {
+	seen := make(map[string]bool)
+	for pageIndex := range flowRunMaxScanPages {
 		page, err := flowRunListActivities(ctx, org, &client.ActivitiesIn{
 			Namespace: flowRunsNamespace,
 			Cursor:    cursor,
 			Size:      100,
 		})
 		if err != nil {
-			if errors.Is(err, cloud.ErrNoPeer) {
-				runs = []flowRunView{}
-				break
-			}
 			return nil, mapFlowPeerErr("list runs", err)
 		}
 		if page == nil || len(page.Rows) == 0 {
-			break
+			return nil, zip.Errorf(http.StatusBadGateway, "missing activity page")
 		}
 		var rows []tasks.StandaloneActivity
 		if err := json.Unmarshal(page.Rows, &rows); err != nil {
 			return nil, zip.Errorf(http.StatusBadGateway, "decode runs: %v", err)
 		}
+		if rows == nil {
+			return nil, zip.Errorf(http.StatusBadGateway, "null activity list")
+		}
 		for _, row := range rows {
+			if strings.TrimSpace(row.Execution.WorkflowId) == "" || strings.TrimSpace(row.Execution.RunId) == "" || strings.TrimSpace(row.Status) == "" {
+				return nil, zip.Errorf(http.StatusBadGateway, "incomplete activity identity or status")
+			}
 			r := activityToFlowRunView(row, now, false)
 			if wantStatus != "" && r.Status != wantStatus {
 				continue
@@ -631,6 +635,13 @@ func (o ops) listAsyncRuns(ctx context.Context, in *flowRuns) (*flowResult, erro
 		if page.Next == "" {
 			break
 		}
+		if strings.TrimSpace(page.Next) == "" || seen[page.Next] {
+			return nil, zip.Errorf(http.StatusBadGateway, "invalid activity cursor")
+		}
+		if pageIndex+1 == flowRunMaxScanPages {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "activity scan incomplete")
+		}
+		seen[page.Next] = true
 		cursor = page.Next
 	}
 
@@ -641,16 +652,42 @@ func (o ops) listAsyncRuns(ctx context.Context, in *flowRuns) (*flowResult, erro
 		}
 		return !isFlowRunTerminal(runs[i].Status) && isFlowRunTerminal(runs[k].Status)
 	})
-	if len(runs) > limit {
-		runs = runs[:limit]
+	// The engine cursor cannot represent a page of filtered, sorted rows.
+	// Bind the offset to visible identities and states. Refuse stale pages.
+	hash := sha256.New()
+	fmt.Fprintf(hash, "%q", org)
+	for _, row := range runs {
+		fmt.Fprintf(hash, "|%q:%q:%q", row.ID, row.RunID, row.Status)
 	}
+	digest := fmt.Sprintf("%x", hash.Sum(nil))
+	total := len(runs)
+	offset := 0
+	if in.Cursor != "" {
+		pos, snapshot, ok := strings.Cut(in.Cursor, ".")
+		n, err := strconv.Atoi(pos)
+		if !ok || err != nil || n < 1 {
+			return nil, zip.Errorf(http.StatusBadRequest, "invalid activity continuation")
+		}
+		if snapshot != digest || n >= total {
+			return nil, zip.Errorf(http.StatusConflict, "activity list changed, restart from the first page")
+		}
+		offset = n
+	}
+	end := min(offset+limit, total)
+	next := ""
+	if end < total {
+		next = strconv.Itoa(end) + "." + digest
+	}
+	runs = runs[offset:end]
 	if runs == nil {
 		runs = []flowRunView{}
 	}
 	encoded, err := json.Marshal(map[string]any{
-		"engine": nativeEngineName,
-		"runs":   runs,
-		"total":  len(runs),
+		"engine":     nativeEngineName,
+		"runs":       runs,
+		"total":      total,
+		"truncated":  next != "",
+		"nextCursor": next,
 	})
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "flow: encode runs")

@@ -369,6 +369,8 @@ type flowRuns struct {
 	Type string `json:"type,omitempty"`
 	// Limit caps how many org-wide async runs to return (default 100, max 500).
 	Limit int `json:"limit,omitempty"`
+	// Cursor continues the previous org-wide activity list.
+	Cursor string `json:"cursor,omitempty"`
 	// OpportunityID optionally filters durable saved-flow runs to one opportunity (exact match).
 	OpportunityID string `json:"opportunity_id,omitempty"`
 	// IdempotencyKey optionally filters durable saved-flow runs to one exact idempotency key.

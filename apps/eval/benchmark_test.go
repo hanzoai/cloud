@@ -197,3 +197,19 @@ func TestABuildWithNoRegistryAnswersNotImplemented(t *testing.T) {
 		t.Errorf("read: %d %s, want 501", code, out)
 	}
 }
+
+type mismatchedBenchmark struct{ *fakeRuns }
+
+func (m mismatchedBenchmark) Get(context.Context, string) (*BenchmarkRun, error) {
+	return &BenchmarkRun{Eval: "ev_wrong", Status: "done"}, nil
+}
+
+func TestBenchmarkReadRejectsMismatchedRegistryReceipt(t *testing.T) {
+	app, _ := mountApp(t)
+	UseBenchmarks(mismatchedBenchmark{&fakeRuns{}})
+	t.Cleanup(func() { UseBenchmarks(nil) })
+	code, body := do(t, app, http.MethodGet, "/v1/eval/runs/ev_0123456789abcdef0123456789abcdef", "acme", nil)
+	if code != http.StatusBadGateway || strings.Contains(string(body), "ev_wrong") {
+		t.Fatalf("mismatched receipt returned %d %s", code, body)
+	}
+}

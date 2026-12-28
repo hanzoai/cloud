@@ -92,6 +92,9 @@ func planeActivities(ctx context.Context, in *client.ActivitiesIn) (*client.Acti
 			seen = append(seen, a)
 		}
 	}
+	if seen == nil {
+		return &client.Activities{Rows: []byte("[]"), Next: next}, nil
+	}
 	b, err := json.Marshal(seen)
 	if err != nil {
 		return nil, err
