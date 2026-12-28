@@ -153,6 +153,7 @@ apps/destination datastore
 apps/destination harness/sqltest
 apps/dev harness/planetest
 apps/dev harness/sqltest
+apps/dns apps/provider
 apps/dns finance
 apps/dns harness/sqltest
 apps/dns internal/driver

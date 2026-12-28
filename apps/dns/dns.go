@@ -177,6 +177,9 @@ func (e *edge) forward(c *zip.Ctx) error {
 		bearer string
 	)
 	isHealth := c.Method() == http.MethodGet && p == prefix+"/health"
+	if !isHealth && wantsCloudflare(c) {
+		return handleCloudflare(c, p)
+	}
 	if isHealth {
 		// Health genuinely probes the DNS backend even without a session bearer so
 		// an unreachable DNS plane surfaces as 502 instead of being masked by 401.
