@@ -3,6 +3,12 @@
 cloud embeds the o11y subsystem in-process against the shared Datastore
 `datastore` (cluster `insights`). Three planes, one datastore.
 
+Each replica starts its registry once during mount. Only `/v1/o11y/livez`
+answers successfully while the registry is being built. The `o11y:ruler` lease
+controls rule evaluation and shared webhook repairs. A lease acquisition,
+a successful channel write, or a bus gap wakes reconciliation. Losing the
+lease leaves the replica's telemetry services running.
+
 ## An untenanted row is `anon`, and that value CHANGED
 
 A span, log or trace carrying no tenant of its own is stamped `cloud.Anon`

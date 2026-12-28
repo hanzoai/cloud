@@ -7,6 +7,8 @@ package o11y
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -66,7 +68,8 @@ func TestRulerLeaderGatedEnvParsing(t *testing.T) {
 	}
 }
 
-func TestLeaderGatedTaskSingleLeaderAndFailover(t *testing.T) {
+func rulerReplicas(t *testing.T) (*coord.Coord, *coord.Coord) {
+	t.Helper()
 	m, leases := coord.NewMemory(), coord.NewLeases()
 	periods := coord.Periods{
 		Term:    150 * time.Millisecond,
@@ -87,8 +90,68 @@ func TestLeaderGatedTaskSingleLeaderAndFailover(t *testing.T) {
 		t.Cleanup(func() { c.Close(context.Background()) })
 		return c
 	}
-	cA := makePod("pod-a")
-	cB := makePod("pod-b")
+	return makePod("pod-a"), makePod("pod-b")
+}
+
+func TestEmbeddedRuntimeStartsOnStandbyAndSurvivesHandover(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	a, b := rulerReplicas(t)
+	if err := a.Lead(o11yRulerLeaseKey).Do(ctx, func(context.Context) {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Lead(o11yRulerLeaseKey).Do(ctx, func(context.Context) {}); err != coord.ErrNotHeld {
+		t.Fatalf("expected a standby, got %v", err)
+	}
+
+	var starts atomic.Int32
+	edits := make(chan string, 8)
+	boot := func(c *coord.Coord, id string) http.Handler {
+		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusCreated)
+		})
+		return startEmbeddedRuntime(ctx, c, next, func(context.Context) {
+			starts.Add(1)
+		}, func(context.Context) {
+			select {
+			case edits <- id:
+			case <-ctx.Done():
+			}
+		})
+	}
+	await := func(want string) {
+		t.Helper()
+		select {
+		case got := <-edits:
+			if got != want {
+				t.Fatalf("webhooks reconciled by %s, want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("waiting for %s: %v", want, ctx.Err())
+		}
+	}
+
+	boot(a, "a")
+	await("a")
+	standby := boot(b, "b")
+	if n := starts.Load(); n != 2 {
+		t.Fatalf("started %d registries before handover, want both", n)
+	}
+	w := httptest.NewRecorder()
+	standby.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/o11y/channels", nil))
+	if w.Code != http.StatusCreated {
+		t.Fatal(w.Code)
+	}
+	await("a")
+	a.Close(ctx)
+	await("b")
+	if n := starts.Load(); n != 2 {
+		t.Fatalf("handover restarted a registry: %d starts", n)
+	}
+}
+
+func TestLeaderGatedTaskSingleLeaderAndFailover(t *testing.T) {
+	cA, cB := rulerReplicas(t)
 
 	leadA := cA.Lead(o11yRulerLeaseKey)
 	leadB := cB.Lead(o11yRulerLeaseKey)

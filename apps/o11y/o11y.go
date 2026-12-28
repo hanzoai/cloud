@@ -484,7 +484,7 @@ func mountRuntime(deps cloud.Deps) error {
 				return
 			}
 			switch r.URL.Path {
-			case "/v1/o11y/health", "/v1/o11y/healthz", "/v1/o11y/livez":
+			case "/v1/o11y/livez":
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(`{"service":"o11y","status":"initializing","mode":"embedded"}`))

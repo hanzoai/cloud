@@ -14,9 +14,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
+	"strings"
 	"time"
 
+	"github.com/felixge/httpsnoop"
 	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/sdk/env"
@@ -119,46 +120,46 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 
 	embeddedRuntime = runtime
 
-	// Gate background alert ruler / alertmanager / statsreporter behind leader
-	// election + a brief boot grace so serving replicas do not storm ClickHouse
-	// and webhook targets with duplicate PromQL rule evaluations during boot.
 	bgCtx, bgCancel := context.WithCancel(ctx)
 	embeddedRuntimeStop = bgCancel
+	log := luxlog.Default().New("subsystem", "o11y-alerts")
+	return startEmbeddedRuntime(bgCtx, coord.Default(), server.PublicHandler(), runtime.Start, func(lctx context.Context) {
+		reconcileEmbeddedAlertWebhooks(lctx, runtime, log)
+	}), nil
+}
+
+// Each replica needs its own ingest listeners and auth services. Registry.Start
+// launches them asynchronously and cannot be called again on a lease handover.
+// Rule evaluation is fenced separately in buildEmbeddedServer.
+func startEmbeddedRuntime(ctx context.Context, c *coord.Coord, next http.Handler, start, reconcile func(context.Context)) http.Handler {
+	start(ctx)
+
+	// One replica repairs shared webhook configuration on acquisition, after
+	// channel edits on any replica, or when the bus reports a delivery gap.
+	const subject = "o11y.alerts.changed"
+	wake := make(chan struct{}, 1)
+	changed := func() { coord.Wake(wake) }
 	go func() {
-		t := time.NewTimer(10 * time.Second)
-		defer t.Stop()
-		select {
-		case <-bgCtx.Done():
-			return
-		case <-t.C:
-		}
-		wake := make(chan struct{}, 1)
-		coord.Wake(wake)
-		// o11y's Registry.Start is one-shot (noopmeterreporter closes a one-shot
-		// channel and pprof binds :6060); calling Start a second time after a
-		// transient KV lease flicker panics the entire cloud process. Start once
-		// on first leadership acquisition and bind its lifetime to bgCtx.
-		alertLog := luxlog.Default().New("subsystem", "o11y-alerts")
-		var startOnce sync.Once
-		coord.RunAsLeader(bgCtx, nil, "o11y:ruler", wake, 30*time.Second, func(lctx context.Context) {
-			reconcileEmbeddedAlertWebhooks(lctx, runtime, alertLog)
-			startOnce.Do(func() {
-				runtime.Start(bgCtx)
-			})
-			reconcileTicker := time.NewTicker(2 * time.Minute)
-			defer reconcileTicker.Stop()
-			for {
-				select {
-				case <-lctx.Done():
-					return
-				case <-reconcileTicker.C:
-					reconcileEmbeddedAlertWebhooks(lctx, runtime, alertLog)
+		unsubscribe := c.Subscribe(subject, func(string, []byte) { changed() }, changed)
+		defer unsubscribe()
+		stop := c.Lead(o11yRulerLeaseKey).OnAcquire(wake)
+		defer stop()
+		c.RunAsLeader(ctx, o11yRulerLeaseKey, wake, 0, reconcile)
+	}()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const channels = "/v1/o11y/channels"
+		if (r.Method == http.MethodPost && r.URL.Path == channels) ||
+			(r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, channels+"/")) {
+			if m := httpsnoop.CaptureMetrics(next, w, r); m.Code >= 200 && m.Code < 300 {
+				changed()
+				if err := c.Publish(subject, nil); err != nil {
+					slog.WarnContext(ctx, "o11y: could not announce channel change", "err", err)
 				}
 			}
-		})
-	}()
-
-	return server.PublicHandler(), nil
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // embeddedConfig is the runtime's configuration as Cloud runs it: its profile
