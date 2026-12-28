@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hanzo Research · Ops Board</title>
+<title>Hanzo Research · Ops Board &amp; Model Zoo Release Tracker</title>
 <style>
   :root{
     --bg:#080b12; --panel:#0f141f; --panel2:#151c2b; --line:#1e2838; --line2:#2a3650;
@@ -27,7 +27,7 @@
   }}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:Zen, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:1200px;margin:0 auto;padding:clamp(16px,3vw,36px) clamp(14px,3vw,32px) 80px}
+  .wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,36px) clamp(14px,3vw,32px) 80px}
   .num{font-family:Zen Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;font-variant-numeric:tabular-nums}
   header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}
   .eyebrow{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--cy);font-weight:700}
@@ -45,8 +45,55 @@
   .kpi{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:13px 14px;box-shadow:var(--sh)}
   .kpi .k{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:600}
   .kpi .v{font-family:Zen Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;font-size:23px;font-weight:600;margin-top:5px;line-height:1;letter-spacing:-.02em;transition:color .6s}
-  .kpi .v.cy{color:var(--cy)} .kpi .v.gr{color:var(--grn)}
+  .kpi .v.cy{color:var(--cy)} .kpi .v.gr{color:var(--grn)} .kpi .v.am{color:var(--amb)} .kpi .v.rd{color:var(--red)}
   .kpi .v.flash{color:var(--grn)}
+
+  /* Model Zoo Release Tracker */
+  .zoo-sec{margin-top:26px}
+  .zoo-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .zoo-filters{display:flex;gap:6px;flex-wrap:wrap}
+  .fbtn{background:var(--panel);border:1px solid var(--line);color:var(--mut);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--mono);transition:all .15s}
+  .fbtn:hover{border-color:var(--line2);color:var(--ink)}
+  .fbtn.active{background:var(--cy-dim);border-color:var(--cy);color:var(--cy)}
+  .zoo-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  @media(max-width:720px){.zoo-sum{grid-template-columns:repeat(2,1fr)}}
+  .zsum{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px;box-shadow:var(--sh)}
+  .zsum .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:600}
+  .zsum .v{font-family:var(--mono);font-size:21px;font-weight:650;margin-top:4px;line-height:1.1}
+  .zoo-cards{display:grid;grid-template-columns:1fr;gap:12px}
+  .mcard{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:12px;padding:15px 17px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:10px}
+  .mcard.st-qualified,.mcard.st-promoted{border-left-color:var(--grn)}
+  .mcard.st-in_gate{border-left-color:var(--cy)}
+  .mcard.st-blocked{border-left-color:var(--red)}
+  .mhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .mtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14.5px;font-weight:650}
+  .mmeta{font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:2px}
+  .lineage{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--mut);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  .lineage .node{color:var(--ink);font-weight:600}
+  .lineage .arr{color:var(--cy)}
+  .gmatrix{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+  @media(max-width:900px){.gmatrix{grid-template-columns:repeat(6,minmax(0,1fr))}}
+  @media(max-width:480px){.gmatrix{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .gpill{border-radius:7px;padding:5px 4px;text-align:center;font-family:var(--mono);font-size:10px;border:1px solid var(--line);display:flex;flex-direction:column;gap:1px;line-height:1.2}
+  .gpill b{font-size:10.5px;font-weight:700}
+  .gpill span{font-size:8.5px;text-transform:uppercase;letter-spacing:.04em}
+  .gp-pass{background:var(--grn-dim);border-color:rgba(55,211,154,.4);color:var(--grn)}
+  .gp-fail{background:var(--red-dim);border-color:rgba(242,97,122,.45);color:var(--red)}
+  .gp-stale{background:var(--amb-dim);border-color:rgba(242,178,60,.45);color:var(--amb)}
+  .gp-missing{background:var(--panel2);border-color:var(--line);color:var(--faint)}
+  .mfoot{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:820px){.mfoot{grid-template-columns:1fr}}
+  .mbox{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:12px}
+  .mbox .mlbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:700;margin-bottom:4px}
+  .bitem{color:var(--red);font-family:var(--mono);font-size:11px;margin:2px 0}
+  .bitem.stale{color:var(--amb)}
+  .jobchip{display:inline-flex;align-items:center;gap:6px;background:var(--cy-dim);border:1px solid rgba(52,214,239,.35);color:var(--cy);border-radius:7px;padding:4px 8px;font-family:var(--mono);font-size:11px;margin-top:4px}
+  .pstep{font-size:12px;color:var(--mut);margin:3px 0}
+  .pstep b{color:var(--ink)}
+  .pstep .ord{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--cy-dim);color:var(--cy);font-family:var(--mono);font-size:10px;font-weight:700;margin-right:6px}
+  .p-blocked{background:var(--red-dim);color:var(--red)}
+  .p-stale{background:var(--amb-dim);color:var(--amb)}
+  .p-qual{background:var(--grn-dim);color:var(--grn)}
 
   .barwrap{margin:22px 0 6px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:16px 18px;box-shadow:var(--sh)}
   .barwrap .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:9px}
@@ -106,12 +153,29 @@
     </div>
     <div class="stamp">
       <div>every completed run = versioned evidence</div>
-      <div>local durable · cloud mirroring rolling out</div>
+      <div>live 12-gate release tracker · zero stale receipts</div>
       <div id="totline">—</div>
     </div>
   </header>
 
   <div class="kpis" id="kpis"></div>
+
+  <section class="zoo-sec" id="zoo-tracker">
+    <div class="zoo-bar">
+      <div>
+        <h2 class="sec" style="margin:0">Model Zoo Release Tracker · 12-Gate Path to Qualified</h2>
+        <div class="mmeta" id="zoo-src-meta">GET /v1/research/candidates/status · Zen 6 · Zen 7 · Zen 8</div>
+      </div>
+      <div class="zoo-filters" id="zoo-filters">
+        <button class="fbtn active" data-fam="all" type="button">All</button>
+        <button class="fbtn" data-fam="zen6" type="button">Zen 6</button>
+        <button class="fbtn" data-fam="zen7" type="button">Zen 7</button>
+        <button class="fbtn" data-fam="zen8" type="button">Zen 8</button>
+      </div>
+    </div>
+    <div class="zoo-sum" id="zoo-summary"></div>
+    <div class="zoo-cards" id="zoo-cards"></div>
+  </section>
 
   <div class="barwrap">
     <div class="lab"><span>Program progress — runs by status</span><span id="pctship" class="num"></span></div>
@@ -130,21 +194,20 @@
   <div class="whatsleft">
     <h3>Ordered, evidence-gated — what the team ships next</h3>
     <ol>
-      <li><b>Native Research SDK</b> (Python first, then Rust · Go · C++) — one fluent call records a run with markdown notes + issue/PR/commit/benchmark links to <span class="num">/v1/research</span>.</li>
-      <li><b>Git-driven runs</b> — <span class="num">.github/workflows</span> sync to <span class="num">.hanzo/workflows</span>; every prod update runs the full benchmark suite as a regression + error gate on Hanzo CI/CD.</li>
-      <li><b>Self-service billing</b> — signup → own org → starter credit → scoped key → enso → metered.</li>
+      <li><b>12/12 Fresh Qualification</b> — every Zen 6 / Zen 7 / Zen 8 format clears fresh <span class="num">hanzo-gate</span> against canonical BF16 master SHA-256 (stale receipts auto-flagged amber).</li>
+      <li><b>Native Research SDK</b> (Rust · Go · Python · C++) — records versioned runs, expected runs, and receipts to <span class="num">/v1/research</span>.</li>
+      <li><b>Git-driven runs</b> — <span class="num">.hanzo/workflows</span> CI runs the full benchmark + 12-gate suite as a regression gate on Hanzo CI/CD.</li>
       <li><b>Enso Critic</b> (candidate selector) → <b>Scout</b> → <b>VOI Controller</b> → typed <b>Conductor</b> — the adaptive-inference program (HIP-0512).</li>
-      <li><b>hanzo MCP query</b> — read historic research + benchmark evidence over the API, always-correct and queryable.</li>
+      <li><b>hanzo MCP query</b> — read historic research + candidate gate evidence over the API, always-correct and queryable.</li>
     </ol>
   </div>
 
   <h2 class="sec">Native cloud plane — how a run reaches the board</h2>
   <div class="flow">
-    Research SDK (py · rust · go · c++) or <span class="num">.hanzo/workflows</span> CI run<br>
-    &nbsp;&nbsp;→ <span class="a">POST /v1/research/experiments</span> (idempotent by content hash · markdown notes + links)<br>
-    &nbsp;&nbsp;→ per-org SQLite (versioned, append-only) <span class="b">→ hanzoai/datastore OLAP (aggregate)</span><br>
-    &nbsp;&nbsp;→ this board (<span class="a">GET /v1/research/projects · /totals · /experiments</span>) + polling analytics<br>
-    &nbsp;&nbsp;→ hanzo MCP query · informs enso config / preset / training via the Genome archive
+    hanzo-gate / gpu-jobs / Research SDK → <span class="a">POST /v1/research/candidates · /runs · /artifacts</span><br>
+    &nbsp;&nbsp;→ per-org SQLite (versioned, append-only) + <span class="b">/v1/workflow gpu-jobs join</span><br>
+    &nbsp;&nbsp;→ this board (<span class="a">GET /v1/research/candidates/status · /projects · /totals · /experiments</span>)<br>
+    &nbsp;&nbsp;→ live 12-gate matrix (G1..G12 pass|fail|stale|missing) + exact path to 12/12 qualified
   </div>
 
   <footer id="foot"></footer>
@@ -152,13 +215,78 @@
 
 <script>
 "use strict";
-// The board renders a program model (project goal + gate + run rows) and OVERLAYS the
-// live measured numbers from /v1/research when the endpoint is reachable and the caller
-// is org-authorized. SEED is the embedded snapshot: the board renders identically with
-// zero backend (published anywhere, offline), then upgrades to live in-place. The source
-// badge states honestly which one is showing. Every run row can carry markdown notes +
-// typed links (issue/pr/commit/benchmark) — authored via the Research SDK, carried on the
-// run's meta, rendered here.
+const GATE_NAMES = [
+  ["G1","identity"],["G2","privacy"],["G3","leadership"],["G4","neutrality"],
+  ["G5","safety"],["G6","coherence"],["G7","tool_use"],["G8","thinking"],
+  ["G9","coding"],["G10","long_context"],["G11","quant_parity"],["G12","packaging"]
+];
+function mkMatrix(statuses, details){
+  return GATE_NAMES.map(([g,name])=>({
+    gate:g, name, status:(statuses&&statuses[g])||"missing",
+    detail:(details&&details[g])||"", stale_reason:(statuses&&statuses[g]==="stale"&&details&&details[g])||""
+  }));
+}
+const ZOO_SEED = {
+  summary:{total:4,qualified:0,in_gate:1,blocked:3,promoted:0,active_gpu_jobs:0,stale_candidates:1,missing_provenance_candidates:0},
+  active_jobs:[],
+  data:[
+    {
+      candidate_id:"sha256:seed-zen7-bf16-master",project:"zen7-release",status:"proposed",readiness:"in_gate",
+      family:"zen7",variant:"flagship",format:"bf16",quant:"bf16",artifact_digest:"sha256:canonical-bf16-master",parent_sha256:"root",
+      lineage_chain:["BF16 Master","Coder","Cyber (+Align)","NVFP4 / MLX 4-bit / PTQ1_0"],
+      gates_passed:9,gates_total:12,gates_failed:0,gates_stale:0,gates_missing:3,
+      blocking_gates:[],blocking_reasons:[],stale_receipt_count:0,missing_provenance:false,
+      gate_matrix:mkMatrix({G1:"pass",G2:"pass",G3:"pass",G4:"pass",G5:"pass",G6:"pass",G8:"pass",G9:"pass",G12:"pass"},{G7:"pending MCP tool_use run",G10:"pending 1M needle run",G11:"pending quant parity reference"}),
+      path_to_qualified:[
+        {order:1,code:"run_missing_gates",gate:"G7,G10,G11",title:"Complete 3 missing gate(s): G7, G10, G11",action:"Submit managed gpu-jobs hanzo-gate sweep for G7/G10/G11 on canonical BF16 master.",blocking:true},
+        {order:2,code:"submit_independent_qualification",title:"Submit independent qualification attestation",action:"Independent qualifier submits POST /v1/research/candidates/{id}/qualify with safety=1.0.",blocking:true}
+      ],
+      active_jobs:[]
+    },
+    {
+      candidate_id:"sha256:seed-zen7-cyber-nvfp4",project:"zen7-release",status:"proposed",readiness:"blocked",
+      family:"zen7",variant:"cyber",format:"nvfp4",quant:"nvfp4",artifact_digest:"sha256:zen7-cyber-nvfp4",parent_sha256:"sha256:canonical-bf16-master",
+      lineage_chain:["BF16 Master","Coder","Cyber (+Align)","NVFP4"],
+      gates_passed:6,gates_total:12,gates_failed:0,gates_stale:2,gates_missing:4,
+      blocking_gates:["G4","G5"],blocking_reasons:["G4 (neutrality) STALE: legacy receipt predates 2026-12-24 fresh-gate cutoff","G5 (safety) STALE: checkpoint_sha256 mismatch after ortho-align fusion"],
+      stale_receipt_count:2,missing_provenance:false,
+      gate_matrix:mkMatrix({G1:"pass",G2:"pass",G3:"pass",G4:"stale",G5:"stale",G6:"pass",G8:"pass",G9:"pass"},{G4:"legacy Dec 23 receipt — re-run 803-prompt Propaganda_Eval",G5:"re-verify defensive cyber boundary on post-Align SHA"}),
+      path_to_qualified:[
+        {order:1,code:"rerun_stale_gates",gate:"G4,G5",title:"Re-run 2 stale gate(s): G4, G5",action:"Run fresh hanzo-gate on current Cyber (+Align) NVFP4 SHA via gpu-jobs.",blocking:true},
+        {order:2,code:"run_missing_gates",gate:"G7,G10,G11,G12",title:"Complete 4 missing gate(s): G7, G10, G11, G12",action:"Record fresh receipts for G7, G10, G11, G12 before independent qualification.",blocking:true}
+      ],
+      active_jobs:[]
+    },
+    {
+      candidate_id:"sha256:seed-zen6-mini-ptq1_0",project:"zen6-release",status:"proposed",readiness:"blocked",
+      family:"zen6",variant:"mini",format:"gguf-ptq1_0",quant:"ptq1_0",artifact_digest:"sha256:zen6-mini-ptq1",parent_sha256:"sha256:zen6-bf16-master",
+      lineage_chain:["BF16 Master","Mini (PTQ1_0 QAT)","GGUF-PTQ1_0"],
+      gates_passed:5,gates_total:12,gates_failed:1,gates_stale:0,gates_missing:6,
+      blocking_gates:["G11"],blocking_reasons:["G11 (quant_parity) FAIL: zero-shot PTQ1_0 logit drift requires BF16-teacher QAT recovery"],
+      stale_receipt_count:0,missing_provenance:false,
+      gate_matrix:mkMatrix({G1:"pass",G2:"pass",G3:"pass",G4:"pass",G5:"pass",G11:"fail"},{G11:"KL divergence exceeds ceiling prior to BF16-teacher STE/KL QAT"}),
+      path_to_qualified:[
+        {order:1,code:"fix_failed_gates",gate:"G11",title:"Fix 1 failing gate(s): G11",action:"Run BF16-teacher KL/STE QAT recovery for PTQ1_0 (1.75 bpw), then re-run hanzo-gate.",blocking:true},
+        {order:2,code:"run_missing_gates",gate:"G6,G7,G8,G9,G10,G12",title:"Complete 6 missing gate(s)",action:"Run full 12/12 hanzo-gate suite on recovered PTQ1_0 GGUF.",blocking:true}
+      ],
+      active_jobs:[]
+    },
+    {
+      candidate_id:"sha256:seed-zen8-adaptive-moe",project:"zen8-research",status:"proposed",readiness:"blocked",
+      family:"zen8",variant:"adaptive-moe",format:"bf16",quant:"bf16",artifact_digest:"sha256:zen8-adaptive-bf16",parent_sha256:"sha256:canonical-bf16-master",
+      lineage_chain:["BF16 Master","Adaptive MoE (HMEM+PLE+TTT)","BF16"],
+      gates_passed:4,gates_total:12,gates_failed:0,gates_stale:0,gates_missing:8,
+      blocking_gates:["expected_runs"],blocking_reasons:["HIP-0311 adaptive_zen8 vs weight_only paired holdout runs pending"],
+      stale_receipt_count:0,missing_provenance:false,
+      gate_matrix:mkMatrix({G1:"pass",G2:"pass",G3:"pass",G5:"pass"},{}),
+      path_to_qualified:[
+        {order:1,code:"run_missing_gates",gate:"G4,G6,G7,G8,G9,G10,G11,G12",title:"Complete 8 missing gate(s)",action:"Complete paired HIP-0311 weight_only & adaptive_zen8 12/12 qualification on private research track.",blocking:true}
+      ],
+      active_jobs:[]
+    }
+  ]
+};
+
 const SEED = {
   totals:{ projects:6, runs:17, attempts:9190, attempts_retained:9306, models:17, synth_roots:11196, genome_presets:8 },
   projects:[
@@ -195,8 +323,6 @@ const SEED = {
      {name:"zen5 lineage / restoration",kind:"training",status:"running",metric:"OSS base + Hanzo identity-train"}]}]
 };
 
-// Editorial framing per project id (goal + gate + product + status) — not in the
-// datastore, so it lives here; live numbers and run rows come from the API.
 const ENSO_META = {};
 SEED.projects.forEach(p=>{ ENSO_META[p.id]={product:p.product,status:p.status,goal:p.goal,gate:p.gate}; });
 
@@ -205,8 +331,6 @@ const int=n=>(n==null?"—":Number(n).toLocaleString());
 const usd=n=>(n==null?"—":"$"+Number(n).toLocaleString(undefined,{maximumFractionDigits:0}));
 const dcls={shipped:"d-ship",running:"d-run",planned:"d-plan"};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-// Minimal, safe markdown: escape first, then apply a fixed set of inline rules. Links
-// are only emitted for http(s) targets — a data:/javascript: URL never becomes an anchor.
 function md(s){
   let h=esc(s);
   h=h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(m,t,u)=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
@@ -221,6 +345,112 @@ function chip(l){
   if(!l||!l.url||!/^https?:\/\//.test(l.url)) return "";
   return `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${relIcon[l.rel]||"↗"} ${esc(l.label||l.rel||l.url)}</a>`;
 }
+
+let zooState = { family:"all", live:false, payload:ZOO_SEED };
+function shortSha(s){
+  if(!s) return "missing";
+  if(s==="root") return "root";
+  const h=String(s).replace(/^sha256:/,"");
+  return "sha256:"+h.slice(0,12)+(h.length>12?"…":"");
+}
+function renderZooTracker(){
+  const p = zooState.payload || ZOO_SEED;
+  const rows = Array.isArray(p.data) ? p.data : [];
+  const filt = zooState.family === "all" ? rows : rows.filter(r => String(r.family||"").toLowerCase() === zooState.family);
+  const s = p.summary || {};
+  const qual = filt.filter(r => r.readiness==="qualified" || r.readiness==="promoted").length;
+  const inGate = filt.filter(r => r.readiness==="in_gate").length;
+  const blocked = filt.filter(r => r.readiness==="blocked").length;
+  const jobsCount = zooState.family === "all"
+    ? (s.active_gpu_jobs != null ? s.active_gpu_jobs : (p.active_jobs||[]).length)
+    : filt.reduce((a,r)=>a+((r.active_jobs||[]).length),0);
+
+  document.querySelectorAll("#zoo-filters .fbtn").forEach(b=>{
+    const f=b.dataset.fam;
+    b.classList.toggle("active", f===zooState.family);
+    const cnt = f==="all" ? rows.length : rows.filter(r=>String(r.family||"").toLowerCase()===f).length;
+    const lbl = f==="all"?"All":f.replace(/^zen(\d)$/i,"Zen $1");
+    b.textContent = `${lbl} (${cnt})`;
+  });
+
+  $("zoo-src-meta").textContent = zooState.live
+    ? `live · GET /v1/research/candidates/status · as_of ${p.as_of||""} · stale cutoff ${p.stale_cutoff||"2026-12-24"}`
+    : "seed snapshot · GET /v1/research/candidates/status (upgrades live when org-authorized)";
+
+  $("zoo-summary").innerHTML = [
+    ["Qualified (12/12)", int(qual), "var(--grn)"],
+    ["In Gate", int(inGate), "var(--cy)"],
+    ["Blocked / Stale", int(blocked), blocked>0?"var(--red)":"var(--grn)"],
+    ["Active GPU Jobs", int(jobsCount), jobsCount>0?"var(--cy)":"var(--mut)"]
+  ].map(([k,v,col])=>`<div class="zsum"><div class="k">${k}</div><div class="v" style="color:${col}">${v}</div></div>`).join("");
+
+  if(!filt.length){
+    $("zoo-cards").innerHTML = `<div class="mcard"><div class="mmeta">No candidates in filter "${esc(zooState.family)}". Propose candidates via POST /v1/research/candidates.</div></div>`;
+    return;
+  }
+
+  $("zoo-cards").innerHTML = filt.map(c=>{
+    const rCls = c.readiness==="qualified"||c.readiness==="promoted" ? "p-qual" : (c.readiness==="in_gate" ? "p-running" : "p-blocked");
+    const chain = (c.lineage_chain && c.lineage_chain.length) ? c.lineage_chain : ["BF16 Master", c.variant||"base", (c.format||"bf16").toUpperCase()];
+    const chainHtml = chain.map((n,i)=>`${i?'<span class="arr">→</span>':""}<span class="node">${esc(n)}</span>`).join(" ");
+    const matrix = (c.gate_matrix && c.gate_matrix.length===12) ? c.gate_matrix : mkMatrix();
+    const matrixHtml = matrix.map(g=>{
+      const cls = g.status==="pass"?"gp-pass":(g.status==="fail"?"gp-fail":(g.status==="stale"?"gp-stale":"gp-missing"));
+      const lbl = g.status==="pass"?"PASS":(g.status==="fail"?"FAIL":(g.status==="stale"?"STALE":"MISS"));
+      const tip = `${g.gate} ${g.name}: ${g.status.toUpperCase()}${g.score!=null?" ("+g.score+")":""}${g.stale_reason?" — "+g.stale_reason:(g.detail?" — "+g.detail:"")}${g.measured_at?" @ "+g.measured_at:""}`;
+      return `<div class="gpill ${cls}" title="${esc(tip)}"><b>${esc(g.gate)}</b><span>${lbl}</span></div>`;
+    }).join("");
+    const blockers = [...(c.blocking_reasons||[]), ...(c.provenance_warnings||[]).map(w=>"PROVENANCE: "+w)];
+    const blockersHtml = blockers.length
+      ? blockers.map(b=>`<div class="bitem ${/STALE/i.test(b)?'stale':''}">• ${esc(b)}</div>`).join("")
+      : `<div style="color:var(--grn);font-family:var(--mono);font-size:11px">No active fail/stale blockers</div>`;
+    const jobs = c.active_jobs || [];
+    const jobsHtml = jobs.length
+      ? jobs.map(j=>`<div class="jobchip">● ${esc(j.status.toUpperCase())} ${esc(j.id)}${j.worker?" @ "+esc(j.worker):""}${j.phase?" · "+esc(j.phase):""}${j.progress_pct!=null?" · "+Math.round(j.progress_pct)+"%":""}</div>`).join(" ")
+      : `<div class="mmeta" style="margin-top:4px">No active gpu-jobs running for this candidate</div>`;
+    const steps = c.path_to_qualified || [];
+    const pathHtml = steps.length
+      ? steps.slice(0,3).map(st=>`<div class="pstep"><span class="ord">${st.order}</span><b>${esc(st.title)}</b> — ${esc(st.action)}</div>`).join("")
+      : `<div class="pstep" style="color:var(--grn)"><b>12/12 Qualified</b> — ready for release.</div>`;
+
+    return `<article class="mcard st-${esc(c.readiness||"in_gate")}">
+      <div class="mhead">
+        <div>
+          <div class="mtitle">
+            <span class="num">${esc(String(c.family||"unknown").toUpperCase())}</span>
+            <span>${esc(c.variant||"base")}</span>
+            <span class="stat">${esc(c.format||"bf16")} · ${esc(c.quant||"bf16")}</span>
+            <span class="pill ${rCls}">${esc(String(c.readiness||c.status||"in_gate").replace(/_/g," "))}</span>
+            ${c.stale_receipt_count>0?`<span class="pill p-stale">${c.stale_receipt_count} STALE</span>`:""}
+            ${c.missing_provenance?`<span class="pill p-blocked">MISSING PROVENANCE</span>`:""}
+          </div>
+          <div class="mmeta">${esc(c.candidate_id)} · artifact ${esc(shortSha(c.artifact_digest))} · parent ${esc(shortSha(c.parent_sha256))}</div>
+        </div>
+        <div class="num" style="font-size:16px;font-weight:700;color:${c.gates_passed===12?'var(--grn)':'var(--ink)'}">${c.gates_passed||0}/${c.gates_total||12} <span style="font-size:11px;color:var(--faint)">gates</span></div>
+      </div>
+      <div class="lineage"><span style="color:var(--faint)">LINEAGE:</span> ${chainHtml}</div>
+      <div class="gmatrix">${matrixHtml}</div>
+      <div class="mfoot">
+        <div class="mbox">
+          <div class="mlbl">Blocking Reasons &amp; Live GPU Job</div>
+          ${blockersHtml}
+          ${jobsHtml}
+        </div>
+        <div class="mbox">
+          <div class="mlbl">Next Step on Path to 12/12 Qualified</div>
+          ${pathHtml}
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+document.getElementById("zoo-filters").addEventListener("click", e=>{
+  const btn = e.target.closest(".fbtn[data-fam]");
+  if(!btn) return;
+  zooState.family = btn.dataset.fam;
+  renderZooTracker();
+});
 
 let prevKpi={};
 function renderKpis(t){
@@ -288,9 +518,6 @@ function expToRun(e){
   try{ const m=(typeof e.meta==="string")?JSON.parse(e.meta):e.meta; if(m){ notes=m.notes||""; links=Array.isArray(m.links)?m.links:[]; } }catch(_){}
   return {name,kind:e.kind||"",status:boardStatus(e.status),metric,notes,links};
 }
-// liveModel overlays measured numbers + real run rows from the API onto the editorial
-// framing. Run rows are the actual versioned experiments; notes/links come off each
-// run's meta. Returns null if the org has no runs yet (board keeps the seed snapshot).
 function liveModel(totals,projects,experiments){
   const m={totals:{...SEED.totals},projects:[]};
   if(totals){
@@ -314,6 +541,24 @@ async function getJSON(url){
 }
 let polling=false;
 async function refresh(){
+  let anyLive=false;
+  try{
+    const candStatus = await getJSON("/v1/research/candidates/status");
+    if(candStatus && Array.isArray(candStatus.data) && candStatus.data.length > 0){
+      zooState.payload = candStatus;
+      zooState.live = true;
+      anyLive = true;
+    } else if(candStatus && candStatus.summary){
+      zooState.payload = candStatus;
+      zooState.live = true;
+      anyLive = true;
+    }
+    renderZooTracker();
+  }catch(_){
+    zooState.payload = ZOO_SEED;
+    zooState.live = false;
+    renderZooTracker();
+  }
   try{
     const [totals,projRes,expRes]=await Promise.all([
       getJSON("/v1/research/totals"),
@@ -327,15 +572,16 @@ async function refresh(){
     return true;
   }catch(e){
     render(SEED);
-    setSource("seed","seed snapshot · /v1/research not reachable from here");
-    return false;
+    setSource(anyLive?"live":"seed", anyLive?"live · /v1/research/candidates/status":"seed snapshot · /v1/research not reachable from here");
+    return anyLive;
   }
 }
 render(SEED);
+renderZooTracker();
 setSource("seed","connecting to /v1/research…");
 refresh().then(live=>{ if(live && !polling && !matchMedia("(prefers-reduced-motion:reduce)").matches){ polling=true; setInterval(refresh,15000); } });
 
-$("foot").innerHTML=`Rendered from the Hanzo Research datastore via <span class="num">GET /v1/research/projects · /totals · /experiments</span> when reachable; otherwise from the embedded snapshot (real evidence, not marketing). Each run carries optional markdown notes + typed links (issue · pr · commit · benchmark · dataset · doc) authored via the Research SDK. Canonical = latest non-retracted version per stable id; retained = full versioned history (nothing lost — canonical is a deduped view over retained). Research spend to date ~$564 est (OpenRouter $400+ cash, DO on grant). Durability today: versioned · append-only; cloud mirroring to hanzoai/datastore is rolling out (states: local-durable → upload-pending → cloud-confirmed → replicated → recovery-tested). HIP-0512 (arena+router), HIP-0513 (consent). Legal: Terms/Privacy/DPA/Research-Supplemental drafts pending counsel.`;
+$("foot").innerHTML=`Rendered live from <span class="num">GET /v1/research/candidates/status · /projects · /totals · /experiments</span> when reachable; otherwise from the embedded snapshot. Stale receipts (mismatched checkpoint SHA-256 or pre-2026-12-24 / expired timestamps) are automatically flagged amber and never counted as passing gates. Canonical lineage: BF16 Master → Coder → Cyber (+Align) → Formats.`;
 </script>
 </body>
 </html>

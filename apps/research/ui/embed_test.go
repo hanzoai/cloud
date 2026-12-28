@@ -25,7 +25,16 @@ func TestHandlerServesBoard(t *testing.T) {
 		t.Fatalf("GET /research = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{"R&amp;D Ops Board", "/v1/research/projects", "seed snapshot"} {
+	for _, want := range []string{
+		"R&amp;D Ops Board",
+		"/v1/research/projects",
+		"/v1/research/candidates/status",
+		"Model Zoo Release Tracker",
+		"seed snapshot",
+		"Zen 6",
+		"Zen 7",
+		"Zen 8",
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("board HTML missing %q", want)
 		}

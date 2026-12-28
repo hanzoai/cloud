@@ -2090,6 +2090,7 @@ func doRoutes(app cloud.Router, o ops) {
 	g.Post("/claims/:id/retract", o.retractClaim)
 	g.Post("/candidates", o.postCandidate)
 	g.Get("/candidates", o.listCandidates)
+	g.Get("/candidates/status", o.getCandidatesStatus)
 	g.Get("/candidates/frontier", o.getCandidateFrontier)
 	g.Post("/candidates/:id/qualify", o.qualifyCandidate)
 	g.Post("/candidates/:id/retract", o.retractCandidate)

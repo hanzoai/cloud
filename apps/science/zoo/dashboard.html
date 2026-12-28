@@ -30,7 +30,6 @@
     <button id="auth-btn" class="btn" type="button">Operator Token</button><button id="refresh-btn" class="btn" type="button">Refresh</button>
   </div>
 </div></header>
-
 <main class="shell">
   <section class="kpi-grid" id="kpi-strip"></section>
   <div class="toolbar">
@@ -48,10 +47,8 @@
   </div>
   <section id="view-overview"></section><section id="view-release-matrix" style="display:none"></section><section id="view-matrix" style="display:none"></section><section id="view-specialists" style="display:none"></section><section id="view-species" style="display:none"></section><section id="view-science" style="display:none"></section><section id="view-feed" style="display:none"></section><section id="view-fleet" style="display:none"></section>
 </main>
-
 <div id="drawer-backdrop" class="drawer-backdrop"></div>
 <aside id="drawer" class="drawer" aria-hidden="true"><div class="drawer-head"><div><div id="drawer-title" class="brand-title">Model Inspector</div><div id="drawer-sub" class="brand-sub"></div></div><button id="drawer-close" class="btn" type="button">Close</button></div><div id="drawer-body" class="drawer-body"></div></aside>
-
 <div id="auth-modal" class="modal" role="dialog" aria-modal="true"><div class="modal-card">
   <div class="brand-title">Operator Authentication (Session Only)</div>
   <div class="brand-sub">Optional Hanzo IAM Bearer token stored strictly in <code>sessionStorage</code>. Unlocks Internal Workspace mode: live <code>G1..G12</code> tracking, Autonomous Fleet, GPU queue metrics, leases, release sign-off, and the Editorial Publication Gate.</div>
@@ -59,7 +56,6 @@
   <div class="field" style="flex-direction:row;align-items:center;gap:8px"><input id="private-toggle" type="checkbox" style="width:auto" /><label for="private-toggle" style="margin:0;color:var(--text-2)">Open Internal Workspace (<code>include_private=true</code>)</label></div>
   <div style="display:flex;justify-content:flex-end;gap:8px"><button id="token-clear" class="btn" type="button">Clear</button><button id="token-cancel" class="btn" type="button">Cancel</button><button id="token-save" class="btn btn-primary" type="button">Save &amp; Sync</button></div>
 </div></div>
-
 <script>
 (() => {
   'use strict';
@@ -76,7 +72,6 @@
     {id:'zen8-shared-backbone',track:'architecture',label:'Shared Backbone Inheritance',value:'91% shared BF16 routed MoE experts (0 GiB duplicate RAM)',methodology:'Inherits canonical BF16 L16..39 routed MoE experts while evolving Zen8Loop',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
     {id:'zen8-release-gate',track:'safety',label:'Release Qualification Standard',value:'Dual-format 12/12 one-gate required',methodology:'Weights remain private until independent BF16 + quantized 12/12 clearance and editorial sign-off',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'}
   ];
-
   // Public-safe fallback snapshot (ZERO blockers, ZERO owner/ETA, ZERO WIP/failing G1..G12 scores).
   const FALLBACK_SNAPSHOT = (() => {
     const core = [
@@ -117,15 +112,13 @@
       updates: [{id:'upd-20261227-01',family:'zen7',model_slug:'zen7-35b-a3b',kind:'announcement',title:'Dual-format 12/12 one-gate policy enforced across Zen 1..7',message:'Core models require independent 12/12 one-gate PASS on both the canonical 16-bit BF16 master and paired quantized formats before certification.',actor:'hanzo-research',visibility:'public',created_at:'2026-12-27T18:00:00Z'}]
     };
   })();
-
   const state = {
-    tab:'overview', selectedGen:'all', selectedSpecFam:'all', releaseSpecies:'all', releaseStatus:'all',
+    tab:'overview', selectedGen:'all', selectedSpecFam:'all', releaseSpecies:'all', releaseStatus:'all', candFam:'all',
     selectedCheckDetail:null, query:'', mode:'connecting',
     apiBase:(location.hostname.endsWith('hanzo.app') || location.protocol === 'file:') ? 'https://api.hanzo.ai' : '',
-    home:null, species:[], releaseIndex:null, models:[], updates:[], hfMap:new Map(), gpuLive:null,
+    home:null, species:[], releaseIndex:null, candStatus:null, models:[], updates:[], hfMap:new Map(), gpuLive:null,
     fleetData:null, computeFleet:null, gpuQueue:null, drawerModelId:null, drawerFormTab:'status', ws:null, zapTimer:null, zapCursor:0n, zapBackoff:1000
   };
-
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const getToken = () => sessionStorage.getItem('zoo_bearer_token') || '';
@@ -133,7 +126,6 @@
   const isInternalView = () => wantPrivate() || (state.home && state.home.visibility === 'private_included');
   const authHeaders = () => getToken() ? {'Authorization':'Bearer ' + getToken(),'Accept':'application/json'} : {'Accept':'application/json'};
   const privQS = () => wantPrivate() ? '?include_private=true' : '';
-
   const trackMeta = tr => {
     const t = (tr || '').toLowerCase();
     if (t === 'adaptive_zen8') return {cls:'pill-violet', lbl:'adaptive_zen8'};
@@ -142,7 +134,6 @@
     if (t === 'safety') return {cls:'pill-amber', lbl:'safety'};
     return {cls:'pill-zinc', lbl:t || 'architecture'};
   };
-
   const statusMeta = st => {
     const s = (st || '').toLowerCase();
     if (['certified','released','pass','available','active','public','announcement','published'].includes(s)) return {cls:'pill-emerald', lbl:s.replace(/_/g,' ')};
@@ -152,7 +143,6 @@
     if (s === 'private_research') return {cls:'pill-violet', lbl:'curated preview'};
     return {cls:'pill-zinc', lbl:(s || 'pending').replace(/_/g,' ')};
   };
-
   function updateModePill() {
     const el = $('#mode-pill'), authBtn = $('#auth-btn');
     if (isInternalView()) {
@@ -164,7 +154,6 @@
       authBtn.textContent = getToken() ? 'Signed In' : 'Operator Token';
     }
   }
-
   function setConnBadge(mode, extra) {
     state.mode = mode;
     const el = $('#conn-badge');
@@ -172,7 +161,6 @@
     else if (mode === 'api') { el.className = 'pill pill-sky'; el.innerHTML = '<span class="dot"></span><span>API Live</span>'; }
     else { el.className = 'pill pill-amber'; el.innerHTML = '<span class="dot"></span><span>' + esc(extra || 'Snapshot + Live HF') + '</span>'; }
   }
-
   async function fetchJSON(path, opts = {}) {
     const res = await fetch(state.apiBase + path, {...opts, headers:{...authHeaders(), ...(opts.headers || {})}});
     if (!res.ok) {
@@ -182,7 +170,6 @@
     }
     return res.json();
   }
-
   async function hydrateHF() {
     try {
       const r = await fetch('https://huggingface.co/api/models?author=zenlm&limit=100');
@@ -195,19 +182,20 @@
       renderAll();
     } catch (_) {}
   }
-
   async function hydrateGPU() {
-    if (!isInternalView()) { state.gpuLive = null; state.fleetData = null; state.computeFleet = null; state.gpuQueue = null; return; }
+    if (!isInternalView()) { state.gpuLive = null; state.fleetData = null; state.computeFleet = null; state.gpuQueue = null; state.candStatus = null; return; }
     try {
-      const [gpus, queue, fleet, compute] = await Promise.all([
+      const [gpus, queue, fleet, compute, candStatus] = await Promise.all([
         fetchJSON('/v1/gpus').catch(() => null),
         fetchJSON('/v1/gpus/queue').catch(() => null),
         fetchJSON('/v1/zoo/fleet').catch(() => null),
-        fetchJSON('/v1/compute/fleet').catch(() => null)
+        fetchJSON('/v1/compute/fleet').catch(() => null),
+        fetchJSON('/v1/research/candidates/status').catch(() => null)
       ]);
       const jobs = (queue && Array.isArray(queue.jobs)) ? queue.jobs : [];
       state.gpuQueue = jobs;
       state.fleetData = fleet || null;
+      state.candStatus = candStatus || null;
       state.computeFleet = (compute && Array.isArray(compute.units)) ? compute.units : [];
       state.gpuLive = {
         active: jobs.filter(j => j.status === 'running').length,
@@ -216,9 +204,9 @@
       };
       renderKPIs();
       if (state.tab === 'fleet') renderFleet();
+      if (state.tab === 'matrix') renderMatrix();
     } catch (_) {}
   }
-
   const zapEnc = new TextEncoder();
   function zapFrame(method, pid, cap, pay) {
     const c = cap || new Uint8Array(0), p = pay || new Uint8Array(0), tot = 44 + c.length + p.length, b = new Uint8Array(tot), dv = new DataView(b.buffer);
@@ -250,7 +238,6 @@
       ws.onerror = () => { try { ws.close(); } catch (_) {} };
     } catch (_) {}
   }
-
   async function loadLiveData(quiet = false) {
     try {
       const qs = privQS();
@@ -293,7 +280,6 @@
       renderAll();
     }
   }
-
   const coreModels = () => state.models.filter(m => m.tier === 'core' || (m.generation >= 1 && m.generation <= 8));
   const specialistModels = () => state.models.filter(m => m.tier === 'specialist');
   const scienceModels = () => state.models.filter(m => m.tier !== 'core' && m.tier !== 'specialist');
@@ -303,7 +289,6 @@
     const claimTxt = (m.published_claims || []).map(c => c.label + ' ' + c.value + ' ' + c.track).join(' ');
     return [m.id,m.name,m.family,m.family_slug,m.architecture,m.foundation,m.status,m.published_summary,claimTxt,...(m.hf_repos||[]),...(m.capabilities||[])].join(' ').toLowerCase().includes(q);
   };
-
   function findGenerationRecord(familySlug, genSlug) {
     for (const sp of state.species || []) {
       if (familySlug && sp.id !== familySlug && sp.species !== familySlug) continue;
@@ -311,7 +296,6 @@
     }
     return null;
   }
-
   function resolveModelFamilyGen(m) {
     if (!m) return null;
     if (m.generation >= 1 && m.generation <= 8) return {family:'zen', gen:'zen' + m.generation};
@@ -320,14 +304,12 @@
     }
     return null;
   }
-
   function formatLeaseTTL(l) {
     if (!l || !l.active) return 'expired';
     let mins = Math.max(1, Math.round((l.ttl_seconds || 0) / 60));
     if (l.expires_at) { const ms = Date.parse(l.expires_at) - Date.now(); if (!isNaN(ms)) mins = Math.max(0, Math.round(ms / 60000)); }
     return mins >= 60 ? `${Math.floor(mins/60)}h${mins%60}m` : `${mins}m`;
   }
-
   function leaseBadgesHTML(leases) {
     const active = (leases || []).filter(l => l && l.active);
     if (!active.length) return '';
@@ -336,7 +318,6 @@
       return `<span class="pill ${cls} mono" title="${esc(l.work || l.mode)}">${esc(`${prefix}Leased by ${l.holder} · #${l.fencing_token} · expires in ${formatLeaseTTL(l)}${job}`)}</span>`;
     }).join(' ');
   }
-
   function renderKPIs() {
     updateModePill();
     const internal = isInternalView();
@@ -350,7 +331,6 @@
     $('#cnt-sci').textContent = sci.length; $('#cnt-feed').textContent = state.updates.length;
     $('#tab-fleet').style.display = internal ? '' : 'none';
     $('#cnt-fleet').textContent = (state.fleetData && state.fleetData.agents) ? state.fleetData.agents.length : 0;
-
     if (!internal) {
       $('#kpi-strip').innerHTML = `
         <div class="kpi-card"><div class="kpi-label">Core Generations</div><div class="kpi-value num">${core.length}</div><div class="kpi-meta">Zen 1 → Zen 8 Frontier Lineup</div></div>
@@ -360,7 +340,6 @@
         <div class="kpi-card"><div class="kpi-label">Global AI Species</div><div class="kpi-value num">${state.species.length || 10}</div><div class="kpi-meta">Open weights · Public Preview</div></div>`;
       return;
     }
-
     const blockers = core.reduce((acc, m) => acc + ((m.blockers || []).length), 0);
     const activeJobs = state.gpuLive ? `${state.gpuLive.active} / ${state.gpuLive.queued}` : `${(state.home && state.home.gpu ? state.home.gpu.active_jobs : 0)} active`;
     const gpuMeta = state.gpuLive ? `${state.gpuLive.total} GPUs online · running / queued` : 'Live /v1/gpus telemetry';
@@ -532,7 +511,7 @@
   }
 
   function renderMatrix() {
-    const internal = isInternalView(), rows = [];
+    const internal = isInternalView(), rows = [], cs = internal ? state.candStatus : null;
     coreModels().filter(matchesQuery).forEach(m => {
       if (!internal) {
         if (m.certified && m.publish_gate_receipts && (m.formats || []).length) m.formats.filter(f => f.certified).forEach(fmt => rows.push({m, fmt, priv:false}));
@@ -541,12 +520,27 @@
       if (m.visibility === 'private' && !m.formats) { rows.push({m, fmt:null, priv:true}); return; }
       (m.formats || []).forEach(fmt => rows.push({m, fmt, priv:false}));
     });
-    $('#view-matrix').innerHTML = `
+    const candRows = (cs && Array.isArray(cs.data)) ? cs.data.filter(c => (state.candFam==='all' || String(c.family||'').toLowerCase()===state.candFam) && (!state.query.trim() || [c.candidate_id,c.family,c.variant,c.format,c.quant,c.readiness,...(c.blocking_reasons||[])].join(' ').toLowerCase().includes(state.query.trim().toLowerCase()))) : [];
+    const candPanel = cs ? `<div class="panel" style="margin-bottom:16px">
+      <div class="panel-head">
+        <div><div class="panel-title">Live Candidate 12-Gate &amp; Path-to-Qualified Tracker (<code>/v1/research/candidates/status</code>)</div>
+          <div class="panel-sub">Qualified: ${(cs.summary&&cs.summary.qualified)||0} · In Gate: ${(cs.summary&&cs.summary.in_gate)||0} · Blocked: ${(cs.summary&&cs.summary.blocked)||0} · Active GPU Jobs: ${(cs.summary&&cs.summary.active_gpu_jobs)||0} · Stale: ${(cs.summary&&cs.summary.stale_candidates)||0}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${['all','zen6','zen7','zen8'].map(f=>`<button type="button" class="btn ${state.candFam===f?'btn-primary':''}" data-cand-fam="${f}">${f==='all'?'All':f.toUpperCase().replace('ZEN','Zen ')}</button>`).join('')}</div>
+      </div>
+      ${candRows.length ? `<div class="table-scroll"><table><thead><tr><th>Candidate &amp; Lineage</th><th>Score</th>${GATE_SPECS.map(g=>`<th title="${esc(g.name)}">${g.id}</th>`).join('')}<th>Blockers / Active Job / Next Step</th></tr></thead><tbody>${candRows.map(c=>{
+        const sm=statusMeta(c.readiness==='qualified'||c.readiness==='promoted'?'certified':(c.readiness==='blocked'?'blocked':'running'));
+        const cells=(c.gate_matrix||[]).map(g=>{const cl=g.status==='pass'?'g-pass':(g.status==='fail'?'g-fail':(g.status==='stale'?'g-blocked':'g-pending')),sy=g.status==='pass'?'P':(g.status==='fail'?'F':(g.status==='stale'?'S':'·'));return `<td><span class="gate-cell ${cl}" title="${esc(g.gate+' '+g.name+': '+g.status+(g.stale_reason?' — '+g.stale_reason:(g.detail?' — '+g.detail:'')))}">${sy}</span></td>`;}).join('');
+        const next=(c.path_to_qualified&&c.path_to_qualified[0])?`${c.path_to_qualified[0].title}: ${c.path_to_qualified[0].action}`:'12/12 Qualified';
+        const job=(c.active_jobs&&c.active_jobs[0])?`<span class="pill pill-sky mono">GPU ${esc(c.active_jobs[0].id)} (${esc(c.active_jobs[0].status)})</span>`:'';
+        return `<tr><td><div class="model-title">${esc(String(c.family||'unknown').toUpperCase())} ${esc(c.variant||'base')} <span class="chip mono">${esc(c.format||'bf16')}</span> <span class="pill ${sm.cls}">${esc(c.readiness)}</span></div><div class="model-sub mono">${esc((c.lineage_chain||[]).join(' → '))}</div></td><td class="mono num">${c.gates_passed||0}/12</td>${cells}<td>${(c.blocking_reasons||[]).slice(0,2).map(b=>`<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join(' ')} ${job}<div class="model-sub" style="margin-top:4px"><strong>Next:</strong> ${esc(next)}</div></td></tr>`;
+      }).join('')}</tbody></table></div>` : '<div style="padding:14px" class="model-sub">No candidates recorded for this family filter yet.</div>'}
+    </div>` : '';
+    $('#view-matrix').innerHTML = candPanel + `
       <div class="panel">
         <div class="panel-head">
           <div><div class="panel-title">12-Gate one-gate Certification Matrix (G1..G12)</div>
             <div class="panel-sub">${internal ? 'Internal Workspace: live per-gate qualification matrix across BF16 master and quantized serving formats.' : 'Public Preview: only dual-format 12/12 certified models with editorial receipt sign-off appear publicly.'}</div></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill pill-emerald">P Pass</span>${internal ? '<span class="pill pill-rose">F Fail</span><span class="pill pill-amber">B Blocked</span><span class="pill pill-sky">R Running</span><span class="pill pill-zinc">· Pending</span>' : '<span class="pill pill-sky">Editorial Gate Enforced</span>'}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill pill-emerald">P Pass</span>${internal ? '<span class="pill pill-rose">F Fail</span><span class="pill pill-amber">S/B Stale/Blocked</span><span class="pill pill-sky">R Running</span><span class="pill pill-zinc">· Missing</span>' : '<span class="pill pill-sky">Editorial Gate Enforced</span>'}</div>
         </div>
         ${!rows.length ? `<div style="padding:20px"><div class="notice">${internal ? 'No matching formats.' : 'No models have published 12/12 dual-format gate receipts yet. WIP and in-qualification gate runs remain restricted to the signed-in <strong>Internal Workspace</strong>.'}</div></div>` : `
         <div class="table-scroll"><table>
@@ -861,7 +855,9 @@
 
   document.addEventListener('click', async e => {
     const tabBtn = e.target.closest('.tab[data-tab]');
-    if (tabBtn) { state.tab = tabBtn.dataset.tab; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === tabBtn)); renderAll(); if (state.tab === 'fleet') hydrateGPU(); return; }
+    if (tabBtn) { state.tab = tabBtn.dataset.tab; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === tabBtn)); renderAll(); if (state.tab === 'fleet' || state.tab === 'matrix') hydrateGPU(); return; }
+    const candFamBtn = e.target.closest('[data-cand-fam]');
+    if (candFamBtn) { state.candFam = candFamBtn.dataset.candFam; renderMatrix(); return; }
     if (e.target.id === 'open-hb-drawer') { openHeartbeatDrawer(); return; }
     const delAg = e.target.closest('[data-del-agent]');
     if (delAg) {

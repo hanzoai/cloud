@@ -788,6 +788,24 @@ type LiveQueueJob struct {
 	StudyID string `json:"study_id,omitempty"`
 	// ExperimentID is the linked experiment id, when set.
 	ExperimentID string `json:"experiment_id,omitempty"`
+	// ZooFamily is the canonical Zoo model family associated with this job (e.g. "zen6", "zen7", "zen8").
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species is the canonical Zoo top-level AI species associated with this job (e.g. "zen").
+	Species string `json:"species,omitempty"`
+	// LineageID is the Zoo model lineage or specimen ancestry id associated with this job.
+	LineageID string `json:"lineage_id,omitempty"`
+	// CandidateID is the EvolutionCandidate sha256:<hex> id associated with this job, when set.
+	CandidateID string `json:"candidate_id,omitempty"`
+	// Model is the target model slug or variant associated with this job, when set.
+	Model string `json:"model,omitempty"`
+	// Label is a short human-readable label for the job, when set.
+	Label string `json:"label,omitempty"`
+	// Phase is the worker's latest reported execution phase (e.g. "gate", "train", "qat", "eval").
+	Phase string `json:"phase,omitempty"`
+	// ProgressPct is the worker's latest reported completion percentage in [0, 100].
+	ProgressPct *float64 `json:"progress_pct,omitempty"`
+	// Message is a short status note from the worker's latest heartbeat.
+	Message string `json:"message,omitempty"`
 	// StartedAt is the UTC RFC3339 timestamp when the job was queued or started.
 	StartedAt string `json:"started_at,omitempty"`
 }
@@ -1067,6 +1085,9 @@ func (o ops) getLiveScientists(ctx context.Context, in *liveScientistsIn) (*Live
 				Worker:       d.WorkerID,
 				StudyID:      d.StudyID,
 				ExperimentID: d.ExperimentID,
+				ZooFamily:    d.ZooFamily,
+				Species:      d.Species,
+				LineageID:    d.LineageID,
 				StartedAt:    started,
 			})
 		}
@@ -1308,9 +1329,50 @@ func fetchLiveFleetFromWorkflow(ctx context.Context, org string, now time.Time) 
 			var input struct {
 				StudyID      string `json:"study_id"`
 				ExperimentID string `json:"experiment_id"`
+				ZooFamily    string `json:"zoo_family"`
+				Family       string `json:"family"`
+				Species      string `json:"species"`
+				LineageID    string `json:"lineage_id"`
+				CandidateID  string `json:"candidate_id"`
+				Candidate    string `json:"candidate"`
+				Model        string `json:"model"`
+				ModelSlug    string `json:"model_slug"`
+				Label        string `json:"label"`
+				Name         string `json:"name"`
 			}
 			if len(a.Input) > 0 {
 				_ = json.Unmarshal(a.Input, &input)
+			}
+			var phase, message string
+			var progressPct *float64
+			for _, raw := range []json.RawMessage{a.LastHeartbeatDetails, a.HeartbeatDetails, a.Details} {
+				if len(raw) == 0 {
+					continue
+				}
+				var hb struct {
+					Phase      string   `json:"phase"`
+					Message    string   `json:"message"`
+					Pct        *float64 `json:"pct"`
+					Step       int64    `json:"step"`
+					TotalSteps int64    `json:"total_steps"`
+				}
+				if json.Unmarshal(raw, &hb) == nil {
+					if phase == "" {
+						phase = strings.TrimSpace(hb.Phase)
+					}
+					if message == "" {
+						message = strings.TrimSpace(hb.Message)
+					}
+					if progressPct == nil {
+						if hb.Pct != nil {
+							v := *hb.Pct
+							progressPct = &v
+						} else if hb.TotalSteps > 0 {
+							v := float64(hb.Step) * 100.0 / float64(hb.TotalSteps)
+							progressPct = &v
+						}
+					}
+				}
 			}
 			jobs = append(jobs, LiveQueueJob{
 				ID:           id,
@@ -1320,6 +1382,15 @@ func fetchLiveFleetFromWorkflow(ctx context.Context, org string, now time.Time) 
 				Worker:       strings.TrimSpace(a.Identity),
 				StudyID:      strings.TrimSpace(input.StudyID),
 				ExperimentID: strings.TrimSpace(input.ExperimentID),
+				ZooFamily:    strings.ToLower(strings.TrimSpace(cmp.Or(input.ZooFamily, input.Family))),
+				Species:      strings.ToLower(strings.TrimSpace(input.Species)),
+				LineageID:    strings.TrimSpace(input.LineageID),
+				CandidateID:  strings.TrimSpace(cmp.Or(input.CandidateID, input.Candidate)),
+				Model:        strings.TrimSpace(cmp.Or(input.Model, input.ModelSlug)),
+				Label:        strings.TrimSpace(cmp.Or(input.Label, input.Name)),
+				Phase:        phase,
+				ProgressPct:  progressPct,
+				Message:      message,
 				StartedAt:    a.StartTime,
 			})
 		}

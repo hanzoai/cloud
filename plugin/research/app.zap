@@ -352,6 +352,14 @@ struct candidateActIn {
     Hash text @8
 }
 
+struct candidateStatusIn {
+    Project            text @0
+    Family             text @8
+    Status             text @16
+    ID                 text @24
+    MaxReceiptAgeHours i64  @32
+}
+
 struct candidatesIn {
     Project         text @0
     ID              text @8
@@ -1013,7 +1021,8 @@ interface research {
 # ---------------------------------------------------------------------
 # 51 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (14) — the op is absent; the field has no wire form:
+# blocked (15) — the op is absent; the field has no wire form:
+#   get_research_candidates_status  CandidateStatusOut.ByFamily  map[string]research.FamilyReleaseSummary  (map)
 #   get_research_correlate  correlateOut.Groups  []research.AgentCorrelationGroup  (no wire form)
 #   get_research_summary  ResearchSummary.FalsificationBreakdown  map[string]int  (map)
 #   get_research_xp  xpOut.Balances  []research.XPBalance  (no wire form)

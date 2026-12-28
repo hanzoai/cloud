@@ -630,6 +630,88 @@
         "x-tool": true
       }
     },
+    "/v1/research/candidates/status": {
+      "get": {
+        "operationId": "get_research_candidates_status",
+        "summary": "Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs and managed dispatch), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.",
+        "description": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs and managed dispatch), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+        "tags": [
+          "research"
+        ],
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "description": "Project narrows to one project within the caller org. Empty reads all projects.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "family",
+            "in": "query",
+            "required": false,
+            "description": "Family narrows to one normalized model family (e.g. \"zen6\", \"zen7\", \"zen8\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows to a candidate lifecycle status or derived readiness (\"qualified\", \"in_gate\", \"blocked\", \"promoted\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "ID narrows to one candidate by candidate_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_receipt_age_hours",
+            "in": "query",
+            "required": false,
+            "description": "MaxReceiptAgeHours overrides the receipt freshness window in hours (default 72).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/research.CandidateStatusOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/research/candidates/{id}/promote": {
       "post": {
         "operationId": "post_research_candidates_by_id_promote",
@@ -4189,6 +4271,355 @@
         },
         "type": "object"
       },
+      "research.CandidateGateSlot": {
+        "properties": {
+          "detail": {
+            "description": "Detail explains the pass summary, failure cause, staleness cause, or missing evidence.",
+            "type": "string"
+          },
+          "gate": {
+            "description": "Gate is the slot identifier (\"G1\"..\"G12\").",
+            "type": "string"
+          },
+          "measured_at": {
+            "description": "MeasuredAt is the UTC RFC3339 timestamp of the backing evidence, when present.",
+            "type": "string"
+          },
+          "measured_sha256": {
+            "description": "MeasuredSHA256 is the checkpoint digest recorded on the backing run/receipt, when present.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the gate dimension name (e.g. \"identity\", \"neutrality\", \"packaging\").",
+            "type": "string"
+          },
+          "receipt_ref": {
+            "description": "ReceiptRef identifies the backing run id or sha256:... receipt artifact.",
+            "type": "string"
+          },
+          "score": {
+            "description": "Score is the latest observed numeric metric value for this gate, when reported.",
+            "format": "double",
+            "type": "number"
+          },
+          "stale_reason": {
+            "description": "StaleReason states why a previously recorded check was downgraded to \"stale\".",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is strictly one of \"pass\", \"fail\", \"stale\", or \"missing\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.CandidateGateSpec": {
+        "properties": {
+          "description": {
+            "description": "Description states the qualification invariant enforced by this gate.",
+            "type": "string"
+          },
+          "gate": {
+            "description": "Gate is the canonical gate slot identifier (\"G1\" through \"G12\").",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the machine-readable gate dimension (e.g. \"identity\", \"privacy\", \"quant_parity\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.CandidateStatusCounts": {
+        "properties": {
+          "active_gpu_jobs": {
+            "description": "ActiveGPUJobs counts live queued/running GPU jobs across the org.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "blocked": {
+            "description": "Blocked counts candidates stopped by failed gates, stale receipts, or missing provenance.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_gate": {
+            "description": "InGate counts candidates actively progressing through 12-gate checks with no fail/stale blockers.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing_provenance_candidates": {
+            "description": "MissingProvenanceCandidates counts candidates missing family or parent_sha256 provenance.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "promoted": {
+            "description": "Promoted counts candidates already promoted to production.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "qualified": {
+            "description": "Qualified counts candidates in readiness \"qualified\" or \"promoted\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "retracted": {
+            "description": "Retracted counts retracted candidates.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale_candidates": {
+            "description": "StaleCandidates counts candidates carrying at least one stale gate receipt.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total is the number of candidates matched by the query.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "research.CandidateStatusOut": {
+        "properties": {
+          "active_jobs": {
+            "description": "ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs + dispatch).",
+            "items": {
+              "$ref": "#/components/schemas/research.LiveQueueJob"
+            },
+            "type": "array"
+          },
+          "as_of": {
+            "description": "AsOf is the server UTC RFC3339 timestamp when this matrix was derived.",
+            "type": "string"
+          },
+          "by_family": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/research.FamilyReleaseSummary"
+            },
+            "description": "ByFamily aggregates release progress per normalized model family (zen6, zen7, zen8, ...).",
+            "type": "object"
+          },
+          "data": {
+            "description": "Data holds the enriched per-candidate summaries with 12-gate matrices and path_to_qualified.",
+            "items": {
+              "$ref": "#/components/schemas/research.CandidateSummary"
+            },
+            "type": "array"
+          },
+          "gate_specs": {
+            "description": "GateSpecs lists the 12 canonical gate definitions (G1..G12).",
+            "items": {
+              "$ref": "#/components/schemas/research.CandidateGateSpec"
+            },
+            "type": "array"
+          },
+          "max_receipt_age_hours": {
+            "description": "MaxReceiptAgeHours is the active receipt freshness ceiling in hours.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale_cutoff": {
+            "description": "StaleCutoff is the hard UTC RFC3339 floor below which legacy receipts are always flagged stale.",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/research.CandidateStatusCounts",
+            "description": "Summary holds aggregate release counters across matched candidates and active GPU jobs."
+          },
+          "total": {
+            "description": "Total is len(data).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "research.CandidateSummary": {
+        "properties": {
+          "active_jobs": {
+            "description": "ActiveJobs lists live queued or running GPU jobs (gpu-jobs / dispatch) matched to this candidate.",
+            "items": {
+              "$ref": "#/components/schemas/research.LiveQueueJob"
+            },
+            "type": "array"
+          },
+          "artifact_digest": {
+            "description": "ArtifactDigest is the content-addressed sha256:\u003chex\u003e digest of this candidate's artifact.",
+            "type": "string"
+          },
+          "blocking_gates": {
+            "description": "BlockingGates lists gate IDs and provenance/integrity blockers stopping qualification.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blocking_reasons": {
+            "description": "BlockingReasons lists concise human-readable explanations for every active blocker.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidate_id": {
+            "description": "CandidateID is the sha256:\u003chex\u003e identity of the EvolutionCandidate.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "CreatedAt is when the candidate was proposed, RFC3339 UTC.",
+            "type": "string"
+          },
+          "diff_ref": {
+            "description": "DiffRef is the diff or patch reference against parent_ids[0].",
+            "type": "string"
+          },
+          "expected_runs_total": {
+            "description": "ExpectedRunsTotal counts pre-registered expected runs for this candidate.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expected_runs_unresolved": {
+            "description": "ExpectedRunsUnresolved counts pre-registered expected runs that are missing, partial, or mismatched.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "family": {
+            "description": "Family is the derived canonical model family (e.g. \"zen6\", \"zen7\", \"zen8\", or \"unknown\").",
+            "type": "string"
+          },
+          "format": {
+            "description": "Format is the derived serving or master weight format (e.g. \"bf16\", \"nvfp4\", \"mlx-4bit\", \"gguf-ptq1_0\").",
+            "type": "string"
+          },
+          "gate_matrix": {
+            "description": "GateMatrix holds all 12 canonical gate slots (G1..G12) in fixed order.",
+            "items": {
+              "$ref": "#/components/schemas/research.CandidateGateSlot"
+            },
+            "type": "array"
+          },
+          "gate_ref": {
+            "description": "GateRef is the evaluation benchmark or gate suite version.",
+            "type": "string"
+          },
+          "gates_failed": {
+            "description": "GatesFailed counts gate slots currently in status \"fail\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_missing": {
+            "description": "GatesMissing counts gate slots with no recorded evidence (\"missing\").",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_passed": {
+            "description": "GatesPassed counts gate slots currently in status \"pass\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_stale": {
+            "description": "GatesStale counts gate slots downgraded to status \"stale\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_total": {
+            "description": "GatesTotal is always 12 (G1..G12).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "holdout_blind": {
+            "description": "HoldoutBlind is the server-derived holdout blindness flag.",
+            "type": "boolean"
+          },
+          "lineage_chain": {
+            "description": "LineageChain is the human-scannable ancestor chain (e.g. [\"BF16 Master\", \"Coder\", \"Cyber (+Align)\", \"NVFP4\"]).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missing_provenance": {
+            "description": "MissingProvenance is true when family or parent_sha256 provenance is missing or unresolved.",
+            "type": "boolean"
+          },
+          "mutation_surface": {
+            "description": "MutationSurface is the HIP-1401 architectural mutation surface.",
+            "type": "string"
+          },
+          "parent_ids": {
+            "description": "ParentIDs lists the candidate's declared DAG parents.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent_sha256": {
+            "description": "ParentSHA256 is the resolved parent checkpoint/artifact sha256:\u003chex\u003e (or \"root\" for genesis masters).\nEmpty signals missing or unresolved parent provenance.",
+            "type": "string"
+          },
+          "path_to_qualified": {
+            "description": "PathToQualified is the ordered list of remaining actionable steps to reach 12/12 qualified status.",
+            "items": {
+              "$ref": "#/components/schemas/research.PathStep"
+            },
+            "type": "array"
+          },
+          "project": {
+            "description": "Project is the project sub-scope inside the org.",
+            "type": "string"
+          },
+          "proposer": {
+            "description": "Proposer is the principal that proposed this candidate.",
+            "type": "string"
+          },
+          "provenance_clean": {
+            "description": "ProvenanceClean is the server-derived decontamination provenance flag.",
+            "type": "boolean"
+          },
+          "provenance_warnings": {
+            "description": "ProvenanceWarnings lists every missing or broken provenance condition detected.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "qualified_at": {
+            "description": "QualifiedAt is when this candidate was qualified, RFC3339 UTC.",
+            "type": "string"
+          },
+          "qualified_by": {
+            "description": "QualifiedBy is the independent principal that qualified this candidate, when set.",
+            "type": "string"
+          },
+          "quant": {
+            "description": "Quant is the derived quantization scheme (e.g. \"bf16\", \"nvfp4\", \"4bit\", \"ptq1_0\").",
+            "type": "string"
+          },
+          "readiness": {
+            "description": "Readiness is the derived release-tracker state: qualified, in_gate, blocked, promoted, or retracted.",
+            "type": "string"
+          },
+          "stale_receipt_count": {
+            "description": "StaleReceiptCount is the count of gate slots or receipts flagged stale due to age or SHA mismatch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status is the candidate's ledger lifecycle status (proposed, qualified, promoted, retired, retracted).",
+            "type": "string"
+          },
+          "variant": {
+            "description": "Variant is the derived SKU or variant (e.g. \"flagship\", \"coder\", \"cyber\", \"mini\", \"nano-9b\", \"adaptive-moe\").",
+            "type": "string"
+          },
+          "was_replicated": {
+            "description": "WasReplicated is the server-derived independent replication flag.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "research.Census": {
         "properties": {
           "complete": {
@@ -5190,6 +5621,40 @@
         },
         "type": "object"
       },
+      "research.FamilyReleaseSummary": {
+        "properties": {
+          "active_gpu_jobs": {
+            "description": "ActiveGPUJobs counts active GPU jobs linked to this family.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "blocked": {
+            "description": "Blocked counts blocked candidates in this family.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "family": {
+            "description": "Family is the normalized family key (e.g. \"zen6\", \"zen7\", \"zen8\").",
+            "type": "string"
+          },
+          "in_gate": {
+            "description": "InGate counts candidates in gate in this family.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "qualified": {
+            "description": "Qualified counts qualified or promoted candidates in this family.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total counts candidates in this family.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "research.Gap": {
         "properties": {
           "field": {
@@ -5475,6 +5940,10 @@
       },
       "research.LiveQueueJob": {
         "properties": {
+          "candidate_id": {
+            "description": "CandidateID is the EvolutionCandidate sha256:\u003chex\u003e id associated with this job, when set.",
+            "type": "string"
+          },
           "experiment_id": {
             "description": "ExperimentID is the linked experiment id, when set.",
             "type": "string"
@@ -5483,8 +5952,37 @@
             "description": "ID is the job identifier (workflow activity id or dispatch id).",
             "type": "string"
           },
+          "label": {
+            "description": "Label is a short human-readable label for the job, when set.",
+            "type": "string"
+          },
+          "lineage_id": {
+            "description": "LineageID is the Zoo model lineage or specimen ancestry id associated with this job.",
+            "type": "string"
+          },
+          "message": {
+            "description": "Message is a short status note from the worker's latest heartbeat.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model is the target model slug or variant associated with this job, when set.",
+            "type": "string"
+          },
+          "phase": {
+            "description": "Phase is the worker's latest reported execution phase (e.g. \"gate\", \"train\", \"qat\", \"eval\").",
+            "type": "string"
+          },
+          "progress_pct": {
+            "description": "ProgressPct is the worker's latest reported completion percentage in [0, 100].",
+            "format": "double",
+            "type": "number"
+          },
           "source": {
             "description": "Source identifies which queue produced this job: \"gpu-jobs\" or \"dispatch\".",
+            "type": "string"
+          },
+          "species": {
+            "description": "Species is the canonical Zoo top-level AI species associated with this job (e.g. \"zen\").",
             "type": "string"
           },
           "started_at": {
@@ -5505,6 +6003,10 @@
           },
           "worker": {
             "description": "Worker is the hostname or worker id currently claiming this job, if assigned.",
+            "type": "string"
+          },
+          "zoo_family": {
+            "description": "ZooFamily is the canonical Zoo model family associated with this job (e.g. \"zen6\", \"zen7\", \"zen8\").",
             "type": "string"
           }
         },
@@ -5846,6 +6348,36 @@
           },
           "when": {
             "description": "When is when the paper was recorded, RFC3339. Empty means the record does\nnot say.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "research.PathStep": {
+        "properties": {
+          "action": {
+            "description": "Action is the concrete next step required to clear this blocker.",
+            "type": "string"
+          },
+          "blocking": {
+            "description": "Blocking is true when this step must complete before qualification can succeed.",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "Code is a stable machine-readable action code (e.g. \"fix_provenance\", \"rerun_stale_gates\").",
+            "type": "string"
+          },
+          "gate": {
+            "description": "Gate optionally identifies a specific gate slot (\"G1\"..\"G12\") or comma-joined gate list.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the 1-based execution order of this step.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Title is a short scannable headline for operators and dashboards.",
             "type": "string"
           }
         },
