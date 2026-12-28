@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,8 +27,10 @@ type valuedMem struct {
 	vals        map[string][]byte
 	getErr      error
 	setErr      error
+	memberErr   error
 	readFailed  chan struct{}
 	membersRead chan struct{}
+	memberRead  chan string
 }
 
 func newValuedMem() *valuedMem {
@@ -35,8 +38,23 @@ func newValuedMem() *valuedMem {
 }
 
 func (m *valuedMem) Members(ctx context.Context, set string, ttl time.Duration) ([]coord.Record, error) {
-	coord.Wake(m.membersRead)
+	if strings.HasSuffix(set, cloud.ForgeJobDoneMarks) {
+		coord.Wake(m.membersRead)
+	}
 	return m.Backend.Members(ctx, set, ttl)
+}
+
+func (m *valuedMem) Member(ctx context.Context, set, id string, ttl time.Duration) (*coord.Record, error) {
+	if m.memberErr != nil {
+		return nil, m.memberErr
+	}
+	select {
+	case m.memberRead <- id:
+	default:
+	}
+	return m.Backend.(interface {
+		Member(context.Context, string, string, time.Duration) (*coord.Record, error)
+	}).Member(ctx, set, id, ttl)
 }
 
 func (m *valuedMem) Get(_ context.Context, key string) ([]byte, bool, error) {
@@ -353,7 +371,7 @@ func TestForgePendingQueuePrunesExpiredEntries(t *testing.T) {
 	s.State.pending.enqueueAt(s, ctx, stale, now.Add(-pendingForgeTTL-time.Minute))
 	s.State.pending.enqueueAt(s, ctx, fresh, now.Add(-time.Minute))
 
-	if entry, ok := s.State.pending.next(s, ctx, nil, nil); !ok || entry.job.Event.ID != 402 {
+	if entry, ok := s.State.pending.next(s, ctx, nil); !ok || entry.job.Event.ID != 402 {
 		t.Fatalf("head after expiry = %+v, want only job 402", entry)
 	}
 	if s.State.pending.len() != 1 {
@@ -390,7 +408,7 @@ func TestForgePendingQueueBoundedCap(t *testing.T) {
 		t.Fatalf("duplicate at cap: %v", err)
 	}
 	for id := int64(1); id <= pendingForgeMax; id++ {
-		entry, ok := s.State.pending.next(s, ctx, nil, nil)
+		entry, ok := s.State.pending.next(s, ctx, nil)
 		if !ok || entry.job.Event.ID != id {
 			t.Fatalf("next = %+v, want job %d", entry, id)
 		}
@@ -420,8 +438,8 @@ func TestForgePendingQueuePeerCannotOverwriteNewerJobs(t *testing.T) {
 		if !recovered.ready(leader, ctx) || recovered.len() != 2 {
 			t.Fatal("peer changed the leader's snapshot")
 		}
-		recovered.remove(leader, ctx, pendingForgeKey(first))
-		if got, ok := recovered.next(leader, ctx, nil, nil); !ok || got.job.Event.ID != next.ID {
+		recovered.evict(leader, ctx, first.Repo, first.ID)
+		if got, ok := recovered.next(leader, ctx, nil); !ok || got.job.Event.ID != next.ID {
 			t.Fatalf("lost newer admission: %v", got)
 		}
 	}); err != nil {
@@ -502,6 +520,7 @@ func TestForgePendingQueueDuplicatePreservesAgeAndWake(t *testing.T) {
 	ctx := context.Background()
 	kv := newValuedMem()
 	kv.membersRead = make(chan struct{}, 1)
+	kv.memberRead = make(chan string, 2)
 	s.Coord = queueReplicas(t, kv, 1)("cloud-0")
 	if err := s.Coord.Lead(queueLease).Do(ctx, func(context.Context) {}); err != nil {
 		t.Fatal(err)
@@ -514,7 +533,10 @@ func TestForgePendingQueueDuplicatePreservesAgeAndWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case <-kv.membersRead:
+	case id := <-kv.memberRead:
+		if id != forgeDoneKey(ev.Repo, ev.ID) {
+			t.Fatalf("checked completion of %q", id)
+		}
 	default:
 		t.Fatal("new job did not check shared completions")
 	}
@@ -526,11 +548,43 @@ func TestForgePendingQueueDuplicatePreservesAgeAndWake(t *testing.T) {
 	if err := q.enqueue(s, ctx, ev); err != nil {
 		t.Fatal(err)
 	}
-	if len(kv.membersRead) != 0 || len(s.State.queueWake) != 0 {
+	if len(kv.memberRead) != 0 || len(kv.membersRead) != 0 || len(s.State.queueWake) != 0 {
 		t.Fatal("duplicate read shared completions or woke the queue")
 	}
-	if entry, ok := q.next(s, ctx, nil, nil); !ok || !entry.job.QueuedAt.Equal(first) {
+	kv.memberErr = coord.ErrUnavailable
+	if _, ok := q.next(s, ctx, nil); ok || q.len() != 1 {
+		t.Fatal("unknown completion must preserve the job without launching it")
+	}
+	kv.memberErr = nil
+	if entry, ok := q.next(s, ctx, nil); !ok || !entry.job.QueuedAt.Equal(first) {
 		t.Fatalf("duplicate changed queue age: %+v", entry)
+	}
+	if len(kv.membersRead) != 0 || len(kv.memberRead) != 1 {
+		t.Fatal("next must read exactly one completion")
+	}
+}
+
+func TestCompletionEvictsOnlyMatchingAttempts(t *testing.T) {
+	s := jobService(t)
+	ctx := t.Context()
+	q := &s.State.pending
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 701}
+	for _, repo := range []string{ev.Repo, "hanzoai/ci"} {
+		for attempt := range 3 {
+			ev.Repo, ev.Try = repo, attempt
+			if err := q.enqueue(s, ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	q.evict(s, ctx, "hanzoai/cloud", ev.ID)
+	q.evict(s, ctx, "hanzoai/cloud", ev.ID)
+	if q.len() != 3 || len(q.attempts) != 1 || len(q.attempts[forgeDoneKey(ev.Repo, ev.ID)]) != 3 {
+		t.Fatalf("unrelated attempts changed: %v", q.attempts)
+	}
+	q.evict(s, ctx, ev.Repo, ev.ID)
+	if q.len()+len(q.attempts)+len(q.pools)+len(q.heads) != 0 {
+		t.Fatal("completion left a stale index")
 	}
 }
 

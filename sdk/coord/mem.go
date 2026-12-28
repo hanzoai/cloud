@@ -1,6 +1,7 @@
 package coord
 
 import (
+	"container/heap"
 	"context"
 	"math"
 	"sync"
@@ -11,7 +12,8 @@ import (
 // every count is this process's.
 type mem struct {
 	mu      sync.Mutex
-	live    map[string]map[string]memMember // set → id → member
+	live    map[string]map[string]*memMember // set → id → member
+	expiry  memberExpiry
 	windows map[string]*slot
 	swept   time.Time
 	buckets map[string]time.Time // key → theoretical arrival time
@@ -36,6 +38,47 @@ type heldCents struct {
 type memMember struct {
 	r     Record
 	until time.Time
+	set   string
+	index int
+}
+
+// Keep one expiry per live id, including when a mark is renewed. Writes
+// reclaim expired ids even if the caller never enumerates the set.
+type memberExpiry []*memMember
+
+func (h memberExpiry) Len() int           { return len(h) }
+func (h memberExpiry) Less(i, j int) bool { return h[i].until.Before(h[j].until) }
+func (h memberExpiry) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].index, h[j].index = i, j
+}
+
+func (h *memberExpiry) Push(x any) {
+	m := x.(*memMember)
+	m.index = len(*h)
+	*h = append(*h, m)
+}
+
+func (h *memberExpiry) Pop() any {
+	last := len(*h) - 1
+	m := (*h)[last]
+	(*h)[last] = nil
+	*h = (*h)[:last]
+	return m
+}
+
+func (b *mem) removeMember(m *memMember) {
+	heap.Remove(&b.expiry, m.index)
+	delete(b.live[m.set], m.r.ID)
+	if len(b.live[m.set]) == 0 {
+		delete(b.live, m.set)
+	}
+}
+
+func (b *mem) expireMembers(now time.Time) {
+	for len(b.expiry) > 0 && !now.Before(b.expiry[0].until) {
+		b.removeMember(b.expiry[0])
+	}
 }
 
 // slot is one key's window: how many requests it has spent, and when it resets.
@@ -46,7 +89,7 @@ type slot struct {
 
 func newMem() *mem {
 	return &mem{
-		live:    map[string]map[string]memMember{},
+		live:    map[string]map[string]*memMember{},
 		windows: map[string]*slot{},
 		buckets: map[string]time.Time{},
 		used:    map[string]time.Time{},
@@ -58,19 +101,26 @@ func newMem() *mem {
 }
 
 func (b *mem) Join(_ context.Context, set string, r Record, ttl time.Duration, force bool) (*Record, error) {
-	now := time.Now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	now := time.Now()
+	b.expireMembers(now)
 	ms := b.live[set]
 	if ms == nil {
-		ms = map[string]memMember{}
+		ms = map[string]*memMember{}
 		b.live[set] = ms
 	}
-	if cur, ok := ms[r.ID]; ok && !force && now.Before(cur.until) && cur.r.Instance != r.Instance {
-		held := cur.r
-		return &held, nil
+	if cur := ms[r.ID]; cur != nil {
+		if !force && cur.r.Instance != r.Instance {
+			held := cur.r
+			return &held, nil
+		}
+		cur.r, cur.until = r, now.Add(ttl)
+		heap.Fix(&b.expiry, cur.index)
+	} else {
+		ms[r.ID] = &memMember{set: set, r: r, until: now.Add(ttl)}
+		heap.Push(&b.expiry, ms[r.ID])
 	}
-	ms[r.ID] = memMember{r: r, until: now.Add(ttl)}
 	return nil, nil
 }
 
@@ -78,21 +128,38 @@ func (b *mem) Leave(_ context.Context, set, id, instance string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if cur, ok := b.live[set][id]; ok && cur.r.Instance == instance {
-		delete(b.live[set], id)
+		b.removeMember(cur)
 	}
 	return nil
 }
 
-func (b *mem) Members(_ context.Context, set string, ttl time.Duration) ([]Record, error) {
-	now := time.Now()
+func (b *mem) Member(_ context.Context, set, id string, ttl time.Duration) (*Record, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	cur := b.live[set][id]
+	if cur == nil {
+		return nil, nil
+	}
+	remaining := time.Until(cur.until)
+	if remaining <= 0 {
+		b.removeMember(cur)
+		return nil, nil
+	}
+	if remaining > ttl {
+		return nil, nil
+	}
+	r := cur.r
+	return &r, nil
+}
+
+func (b *mem) Members(_ context.Context, set string, ttl time.Duration) ([]Record, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	b.expireMembers(now)
 	out := []Record{}
-	for id, cur := range b.live[set] {
-		switch {
-		case !now.Before(cur.until):
-			delete(b.live[set], id)
-		case cur.until.Sub(now) <= ttl:
+	for _, cur := range b.live[set] {
+		if cur.until.Sub(now) <= ttl {
 			out = append(out, cur.r)
 		}
 	}

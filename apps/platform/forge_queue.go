@@ -5,7 +5,7 @@ package platform
 // When a Factory workflow_job delivery arrives while the cluster has no room,
 // the webhook receiver answers 202 Accepted and the Factory never redelivers.
 // Holding deferred jobs here (in memory and persisted in Coord KV when shared)
-// lets the queue loop launch them as soon as capacity frees, while in_progress
+// lets a capacity event launch them as soon as a slot frees, while in_progress
 // or completed deliveries evict them across any replica.
 
 import (
@@ -53,6 +53,7 @@ type pendingForgeEntry struct {
 type forgeQueue struct {
 	mu          sync.Mutex
 	items       map[string]pendingForgeJob
+	attempts    map[string]map[string]struct{} // repo/job → pending attempt keys
 	pools       map[string][]string // ordered job keys per workload
 	heads       []string            // oldest key of each pool, in FIFO order
 	loaded      bool
@@ -86,6 +87,7 @@ func cloneJobEvent(ev cloud.JobEvent) cloud.JobEvent {
 func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) error {
 	if q.items == nil {
 		q.items = map[string]pendingForgeJob{}
+		q.attempts = map[string]map[string]struct{}{}
 		q.pools = map[string][]string{}
 	}
 	vals := pendingForgeValues(s)
@@ -128,6 +130,7 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) er
 			}
 		}
 	}
+	q.attempts = map[string]map[string]struct{}{}
 	q.pools = map[string][]string{}
 	q.heads = nil
 	for key := range q.items {
@@ -182,7 +185,9 @@ func (q *forgeQueue) compare(a, b string) int {
 // Keep only the first job of each pool eligible. A blocked pool therefore
 // costs one admission attempt regardless of its backlog.
 func (q *forgeQueue) indexLocked(key string, add bool) {
-	pool := forgePool(q.items[key].Event)
+	ev := q.items[key].Event
+	id := forgeDoneKey(ev.Repo, ev.ID)
+	pool := forgePool(ev)
 	keys := q.pools[pool]
 	i, _ := slices.BinarySearchFunc(keys, key, q.compare)
 	if i == 0 && len(keys) != 0 {
@@ -190,8 +195,16 @@ func (q *forgeQueue) indexLocked(key string, add bool) {
 		q.heads = slices.Delete(q.heads, j, j+1)
 	}
 	if add {
+		if q.attempts[id] == nil {
+			q.attempts[id] = make(map[string]struct{})
+		}
+		q.attempts[id][key] = struct{}{}
 		keys = slices.Insert(keys, i, key)
 	} else {
+		delete(q.attempts[id], key)
+		if len(q.attempts[id]) == 0 {
+			delete(q.attempts, id)
+		}
 		keys = slices.Delete(keys, i, i+1)
 		delete(q.items, key)
 	}
@@ -206,11 +219,11 @@ func (q *forgeQueue) indexLocked(key string, add bool) {
 	}
 }
 
-func doneForgeJobs(s *cloud.Service[state], ctx context.Context) map[string]time.Time {
+func forgeJobDone(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (bool, error) {
 	if s == nil || s.Coord == nil {
-		return nil
+		return false, nil
 	}
-	return s.Coord.Marked(ctx, cloud.ForgeJobDoneMarks, pendingForgeTTL)
+	return s.Coord.HasMark(ctx, cloud.ForgeJobDoneMarks, forgeDoneKey(ev.Repo, ev.ID), pendingForgeTTL)
 }
 
 // A Factory delivery may acknowledge deferral only after admission succeeds.
@@ -232,13 +245,14 @@ func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev 
 	if err := q.loadLocked(s, ctx); err != nil {
 		return err
 	}
-	// A failed retry of an indexed job must not fetch the entire shared set
-	// of completions again. Drain checks that set once for all pools.
+	// A duplicate delivery needs no shared reads.
 	key := pendingForgeKey(ev)
 	if job, ok := q.items[key]; ok && now.Sub(job.QueuedAt) < pendingForgeTTL {
 		return nil
 	}
-	if _, done := doneForgeJobs(s, ctx)[forgeDoneKey(ev.Repo, ev.ID)]; done {
+	if done, err := forgeJobDone(s, ctx, ev); err != nil {
+		return err
+	} else if done {
 		return errors.New("Factory job already claimed or completed")
 	}
 	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
@@ -279,21 +293,19 @@ func (q *forgeQueue) evict(s *cloud.Service[state], ctx context.Context, repo st
 	if q.loadLocked(s, ctx) != nil {
 		return
 	}
-	changed := false
-	for k, e := range q.items {
-		if e.Event.Repo == repo && e.Event.ID == id {
-			q.indexLocked(k, false)
-			changed = true
-		}
+	keys := q.attempts[forgeDoneKey(repo, id)]
+	if len(keys) == 0 {
+		return
 	}
-	if changed {
-		q.saveLocked(s, ctx)
+	for key := range keys {
+		q.indexLocked(key, false)
 	}
+	q.saveLocked(s, ctx)
 }
 
 // next reads the live index between launches so that a cancellation received
 // while another pool is starting takes effect before the next admission.
-func (q *forgeQueue) next(s *cloud.Service[state], ctx context.Context, blocked map[string]bool, done map[string]time.Time) (pendingForgeEntry, bool) {
+func (q *forgeQueue) next(s *cloud.Service[state], ctx context.Context, blocked map[string]bool) (pendingForgeEntry, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	now := time.Now()
@@ -306,16 +318,24 @@ func (q *forgeQueue) next(s *cloud.Service[state], ctx context.Context, blocked 
 	for i := 0; i < len(q.heads); {
 		key := q.heads[i]
 		job := q.items[key]
-		_, retired := done[forgeDoneKey(job.Event.Repo, job.Event.ID)]
-		if retired || now.Sub(job.QueuedAt) >= pendingForgeTTL {
+		if blocked[forgePool(job.Event)] {
+			i++
+			continue
+		}
+		retire := now.Sub(job.QueuedAt) >= pendingForgeTTL
+		if !retire {
+			var err error
+			retire, err = forgeJobDone(s, ctx, job.Event)
+			if err != nil {
+				return pendingForgeEntry{}, false
+			}
+		}
+		if retire {
 			q.indexLocked(key, false)
 			changed = true
 			continue
 		}
-		if !blocked[forgePool(job.Event)] {
-			return pendingForgeEntry{key: key, job: job}, true
-		}
-		i++
+		return pendingForgeEntry{key: key, job: job}, true
 	}
 	return pendingForgeEntry{}, false
 }
@@ -363,11 +383,10 @@ func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) i
 	if free <= 0 || !q.ready(s, ctx) {
 		return 0
 	}
-	done := doneForgeJobs(s, ctx)
 	blocked := make(map[string]bool)
 	launched := 0
 	for launched < free && ctx.Err() == nil {
-		entry, ok := q.next(s, ctx, blocked, done)
+		entry, ok := q.next(s, ctx, blocked)
 		if !ok {
 			break
 		}

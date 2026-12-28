@@ -6,6 +6,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,6 +42,56 @@ func raw(t *testing.T, url string) *kvc.Client {
 	c := kvc.NewClient(opt)
 	t.Cleanup(func() { c.Close() })
 	return c
+}
+
+func TestKVHasMark(t *testing.T) {
+	url, _ := valkey(t)
+	a, b := root(t, url, "cloud-0"), root(t, url, "cloud-1")
+	ctx := t.Context()
+	const id = "owner/repo/1"
+	a.Mark(ctx, "done", id, time.Minute)
+	check := func(key string, ttl time.Duration, want bool) {
+		t.Helper()
+		if ok, err := b.HasMark(ctx, "done", key, ttl); ok != want || err != nil {
+			t.Fatalf("mark %q at %s: %v, %v", key, ttl, ok, err)
+		}
+	}
+	check(id, time.Minute, true)
+	check("absent", time.Minute, false)
+	check(id, time.Second, false)
+	set := b.Key("mark", "done")
+	c := raw(t, url)
+	if err := c.HDel(ctx, set+":instance", id).Err(); err != nil {
+		t.Fatal(err)
+	}
+	check(id, time.Minute, false)
+	a.Mark(ctx, "done", id, time.Minute)
+	if err := c.ZAdd(ctx, set, kvc.Z{Score: 1, Member: id}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	check(id, time.Minute, false)
+}
+
+func TestMemberScript(t *testing.T) {
+	mr := miniredis.RunT(t)
+	a := miniPod(t, mr, "cloud-0")
+	ctx := t.Context()
+	a.Mark(ctx, "done", "job", time.Minute)
+	set := a.Key("mark", "done")
+	c := raw(t, "kv://"+mr.Addr())
+	// The in-memory server parses Lua without the server's read-only directive.
+	body := strings.TrimPrefix(memberScriptSrc, "#!lua flags=no-writes\n")
+	for _, tc := range []struct {
+		id   string
+		ttl  int64
+		want bool
+	}{{"job", 60000, true}, {"other", 60000, false}, {"job", 1000, false}} {
+		pair, err := c.Eval(ctx, body, []string{set, set + ":addr", set + ":instance"}, tc.id, tc.ttl).StringSlice()
+		r, err := memberResult(tc.id, pair, err)
+		if err != nil || (r != nil) != tc.want || r != nil && (r.ID != tc.id || r.Sig == "") {
+			t.Fatalf("lookup %q for %dms: %v, %v", tc.id, tc.ttl, r, err)
+		}
+	}
 }
 
 // Planted entries name nobody on a real KV: an expiry no heartbeat could have

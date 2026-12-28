@@ -158,8 +158,8 @@ restores the error from the 422, and the Factory webhook answers 200 `ignored`, 
 job later and a delivery sent again is refused again. A repository or owner named `.` or `..` is no
 coordinate (`safeSegment`).
 
-The queue leader retries deferred Hanzo Factory deliveries from the pending queue before
-reconciling GitHub. It retains the submitting org and removes claimed or completed jobs.
+Capacity events wake the queue leader. It checks the next candidate's completion
+by ID. A claim or completion removes only the indexed attempts of that job.
 Only the replica holding `platform:queue` writes the pending snapshot. Other replicas
 record completions and forward evictions to the leader.
 Listing every waiting job across Hanzo Factory still requires a SuperAdmin.

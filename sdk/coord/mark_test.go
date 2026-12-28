@@ -6,6 +6,66 @@ import (
 	"time"
 )
 
+// A point lookup must never ask a capable backend for every mark.
+type pointMarks struct{ *mem }
+
+func (pointMarks) Members(context.Context, string, time.Duration) ([]Record, error) {
+	panic("unexpected set read")
+}
+
+func TestHasMark(t *testing.T) {
+	m := NewMemory()
+	a, b := m.Pod("a"), m.Pod("b")
+	b.b = pointMarks{m.b}
+	ctx := t.Context()
+	a.Mark(ctx, "done", "linux/1", time.Minute)
+	for _, tc := range []struct {
+		id   string
+		ttl  time.Duration
+		want bool
+	}{{"linux/1", time.Minute, true}, {"linux/2", time.Minute, false}, {"linux/1", time.Second, false}} {
+		if ok, err := b.HasMark(ctx, "done", tc.id, tc.ttl); ok != tc.want || err != nil {
+			t.Fatalf("mark %s at %s: %v, %v", tc.id, tc.ttl, ok, err)
+		}
+	}
+	set := a.Key("mark", "done")
+	for _, tc := range []struct {
+		id string
+		at time.Time
+	}{
+		{"old", time.Now().Add(-time.Minute - b.Skew())},
+		{"future", time.Now().Add(b.Skew() + time.Minute)},
+		{"wrong-set", time.Now()},
+	} {
+		r := Record{ID: tc.id, At: tc.at.UnixMilli(), Instance: a.instance}
+		sign := set
+		if tc.id == "wrong-set" {
+			sign = a.Key("mark", "other")
+		}
+		r.Sig = a.seal(sign, r)
+		_, _ = m.b.Join(ctx, set, r, time.Minute, true)
+		if ok, err := b.HasMark(ctx, "done", tc.id, time.Minute); ok || err != nil {
+			t.Errorf("accepted %s mark", tc.id)
+		}
+	}
+}
+
+func TestPointMarksReclaimExpiredIDs(t *testing.T) {
+	m := NewMemory()
+	a := m.Pod("a")
+	ctx := t.Context()
+	a.Mark(ctx, "done", "keep", time.Minute)
+	a.Mark(ctx, "done", "gone", -time.Second)
+	a.Mark(ctx, "done", "keep", time.Hour)
+	if len(m.b.expiry) != 1 || len(m.b.live[a.Key("mark", "done")]) != 1 {
+		t.Fatal("expired or renewed mark retained an extra entry")
+	}
+	a.Mark(ctx, "done", "keep", -time.Second)
+	if ok, err := a.HasMark(ctx, "done", "keep", time.Minute); ok || err != nil || len(m.b.expiry) != 0 || len(m.b.live) != 0 {
+		t.Fatal("expired mark survived point lookup")
+	}
+}
+
 // A mark one pod puts is read on every pod, stamped when it was put, and lapses
 // with its ttl; an entry nobody holding the master signed names nothing.
 func TestAMarkIsReadOnEveryPod(t *testing.T) {
@@ -57,6 +117,12 @@ func TestMarksFallBackToThePodsOwn(t *testing.T) {
 	c := over(down{ErrUnavailable}, newMem(), true, Config{Periods: fast, Self: Member{ID: "cloud-0"}, Secret: secret})
 	ctx := context.Background()
 	c.Mark(ctx, "waiting", "/acme", time.Minute)
+	if ok, err := c.HasMark(ctx, "waiting", "/acme", time.Minute); !ok || err != nil {
+		t.Fatal("missing local mark during shared outage")
+	}
+	if ok, err := c.HasMark(ctx, "waiting", "/other", time.Minute); ok || err != ErrUnavailable {
+		t.Fatal("an unavailable shared mark cannot be assumed absent")
+	}
 	if got := c.Marked(ctx, "waiting", time.Minute); got["/acme"].IsZero() {
 		t.Fatalf("with the KV down: %v, want this pod's /acme", got)
 	}

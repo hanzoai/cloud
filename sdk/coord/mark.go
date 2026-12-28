@@ -39,6 +39,38 @@ func (c *Coord) Mark(ctx context.Context, name, id string, ttl time.Duration) {
 	}
 }
 
+// A backend may provide point reads without changing the Backend contract.
+type memberReader interface {
+	Member(context.Context, string, string, time.Duration) (*Record, error)
+}
+
+func (c *Coord) validMark(set string, r Record, now time.Time, ttl time.Duration) bool {
+	at := time.UnixMilli(r.At)
+	return hmac.Equal([]byte(r.Sig), []byte(c.seal(set, r))) &&
+		now.Sub(at) < ttl+c.p.Skew && at.Sub(now) <= c.p.Skew
+}
+
+// HasMark checks one signed id without reading the other marks in the set.
+func (c *Coord) HasMark(ctx context.Context, name, id string, ttl time.Duration) (bool, error) {
+	set := c.Key("mark", name)
+	valid := func(r *Record) bool {
+		return r != nil && r.ID == id && c.validMark(set, *r, time.Now(), ttl)
+	}
+	if b, ok := c.b.(memberReader); ok {
+		r, err := b.Member(ctx, set, id, ttl)
+		if err == nil {
+			return valid(r), nil
+		}
+		c.log.warn("marked", "coord: cannot read shared mark", "set", name, "err", err)
+	}
+	// A local completion proves the job is done. Its absence cannot prove
+	// another replica hasn't claimed the job while the store is down.
+	if r, _ := c.local.Member(ctx, set, id, ttl); valid(r) {
+		return true, nil
+	}
+	return false, ErrUnavailable
+}
+
 // Marked is every id in the set named name that was marked within ttl of now,
 // with when it was marked.
 func (c *Coord) Marked(ctx context.Context, name string, ttl time.Duration) map[string]time.Time {
@@ -51,11 +83,10 @@ func (c *Coord) Marked(ctx context.Context, name string, ttl time.Duration) map[
 	now := time.Now()
 	out := map[string]time.Time{}
 	for _, r := range rs {
-		at := time.UnixMilli(r.At)
-		if !hmac.Equal([]byte(r.Sig), []byte(c.seal(set, r))) || now.Sub(at) >= ttl+c.p.Skew || at.Sub(now) > c.p.Skew {
+		if !c.validMark(set, r, now, ttl) {
 			continue
 		}
-		if at.After(out[r.ID]) {
+		if at := time.UnixMilli(r.At); at.After(out[r.ID]) {
 			out[r.ID] = at
 		}
 	}

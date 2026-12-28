@@ -252,6 +252,23 @@ func (b *zapCoordBackend) Leave(ctx context.Context, set, id, instance string) e
 	})
 }
 
+func (b *zapCoordBackend) Member(ctx context.Context, set, id string, ttl time.Duration) (*coord.Record, error) {
+	var rep ZAPCmdReply
+	err := b.ask(ctx, func(ctx context.Context) error {
+		var err error
+		rep, err = b.c.Eval(ctx, memberScriptSrc, []string{set, set + ":addr", set + ":instance"}, id, strconv.FormatInt(ttl.Milliseconds(), 10))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	pair, ok := rep.StringSlice()
+	if !ok {
+		return nil, errors.New("coord: invalid KV member reply")
+	}
+	return memberResult(id, pair, nil)
+}
+
 func (b *zapCoordBackend) Members(ctx context.Context, set string, ttl time.Duration) ([]coord.Record, error) {
 	var rep ZAPCmdReply
 	err := b.ask(ctx, func(ctx context.Context) error {

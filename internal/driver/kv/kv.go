@@ -168,6 +168,21 @@ end
 return out
 `)
 
+// Both KV transports read the expiry and the two hash fields atomically,
+// using the same server clock and validity window as membersScript.
+const memberScriptSrc = `#!lua flags=no-writes
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local expiry = tonumber(redis.call('ZSCORE', KEYS[1], ARGV[1]))
+if not expiry or expiry <= now or expiry > now + tonumber(ARGV[2]) then return {} end
+local a = redis.call('HGET', KEYS[2], ARGV[1])
+local i = redis.call('HGET', KEYS[3], ARGV[1])
+if not a or not i then return {} end
+return {a, i}
+`
+
+var memberScript = kvc.NewScript(memberScriptSrc)
+
 var leaveScript = kvc.NewScript(`
 if redis.call('HGET', KEYS[3], ARGV[1]) == ARGV[2] then
   redis.call('ZREM', KEYS[1], ARGV[1])
@@ -273,6 +288,27 @@ func (b *kv) Leave(ctx context.Context, set, id, instance string) error {
 	return b.ask(ctx, func(ctx context.Context) error {
 		return leaveScript.Run(ctx, b.c, []string{set, set + ":addr", set + ":instance"}, id, instance).Err()
 	})
+}
+
+func memberResult(id string, pair []string, err error) (*coord.Record, error) {
+	if err != nil || len(pair) == 0 {
+		return nil, err
+	}
+	if len(pair) != 2 {
+		return nil, fmt.Errorf("coord: member answered %d fields", len(pair))
+	}
+	r := parseRecord(id, pair[0], pair[1])
+	return &r, nil
+}
+
+func (b *kv) Member(ctx context.Context, set, id string, ttl time.Duration) (*coord.Record, error) {
+	var pair []string
+	err := b.ask(ctx, func(ctx context.Context) error {
+		var err error
+		pair, err = memberScript.Run(ctx, b.c, []string{set, set + ":addr", set + ":instance"}, id, ttl.Milliseconds()).StringSlice()
+		return err
+	})
+	return memberResult(id, pair, err)
 }
 
 func (b *kv) Members(ctx context.Context, set string, ttl time.Duration) ([]coord.Record, error) {

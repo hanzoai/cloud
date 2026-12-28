@@ -476,7 +476,7 @@ func (s *mockKVZAPServer) dispatch(frame []byte) (uint32, []byte) {
 			}
 			return 200, []byte(fmt.Sprintf(`{"result":%d}`, removed))
 		case "EVAL":
-			// Minimal Lua script emulation for renewScriptSrc and releaseScriptSrc.
+			// Minimal emulation of the scripts used by these tests.
 			if len(req.Args) < 4 {
 				return 400, []byte(`{"error":"wrong number of arguments"}`)
 			}
@@ -484,6 +484,15 @@ func (s *mockKVZAPServer) dispatch(frame []byte) (uint32, []byte) {
 			key := req.Args[2]
 			val := req.Args[3]
 			switch {
+			case script == memberScriptSrc:
+				if len(req.Args) != 7 || req.Args[1] != "3" || req.Args[3] != key+":addr" ||
+					req.Args[4] != key+":instance" || req.Args[6] != "60000" {
+					return 400, []byte(`{"error":"invalid member keys or arguments"}`)
+				}
+				if req.Args[5] != "job" {
+					return 200, []byte(`{"result":[]}`)
+				}
+				return 200, []byte(`{"result":["|123|signature","cloud-1"]}`)
 			case strings.Contains(script, "redis.call('set', KEYS[1], ARGV[1], 'PX', ARGV[2])"):
 				cur, ok := s.getLocked(key)
 				if !ok || cur == val {
@@ -942,6 +951,14 @@ func TestKVCoordBackendDispatchesZAPURL(t *testing.T) {
 			t.Fatalf("newZAPCoordBackend(%s): %v", scheme, err)
 		}
 		defer b.Close()
+
+		r, err := b.Member(t.Context(), "done", "job", time.Minute)
+		if err != nil || r == nil || r.ID != "job" || r.Instance != "cloud-1" || r.At != 123 || r.Sig != "signature" {
+			t.Fatalf("Member(%s) = %v, %v", scheme, r, err)
+		}
+		if r, err := b.Member(t.Context(), "done", "absent", time.Minute); err != nil || r != nil {
+			t.Fatalf("missing Member(%s) = %v, %v", scheme, r, err)
+		}
 
 		ok, err := b.Once(context.Background(), "dedup:"+scheme, time.Minute)
 		if err != nil || !ok {
