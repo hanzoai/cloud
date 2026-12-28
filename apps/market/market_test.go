@@ -600,3 +600,291 @@ func TestEmptyAndUnreadAreDifferentBytes(t *testing.T) {
 		t.Fatalf("an unread chain published %s, which reads as a venue with no pools", got["pools"])
 	}
 }
+
+// Explorer Postgres GraphQL returns Token0/Token1 as flat hex address strings and
+// PascalCase keys on pools, while other subgraphs return nested objects in
+// camelCase or PascalCase (sometimes with string-encoded decimals). Both shapes
+// must decode cleanly.
+func TestAssetUnmarshalJSON(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		want    asset
+		wantErr bool
+	}{
+		{
+			name: "string address",
+			raw:  `"0x4888e4a2ee0f03051c72d2bd3acf755ed3498b3e"`,
+			want: asset{ID: "0x4888e4a2ee0f03051c72d2bd3acf755ed3498b3e"},
+		},
+		{
+			name: "camelCase object",
+			raw:  `{"id":"0x848cff46eb323f323b6bbe1df274e40793d7f2c2","symbol":"LUSD","name":"Lux USD","decimals":18}`,
+			want: asset{ID: "0x848cff46eb323f323b6bbe1df274e40793d7f2c2", Symbol: "LUSD", Name: "Lux USD", Decimals: 18},
+		},
+		{
+			name: "PascalCase object from Explorer GraphQL",
+			raw:  `{"Decimals":18,"Name":"Uniswap V2","Symbol":"UNI-V2","id":"0xf07b65def8cbe9f2645157bf69e3e5212d3ced9d"}`,
+			want: asset{ID: "0xf07b65def8cbe9f2645157bf69e3e5212d3ced9d", Symbol: "UNI-V2", Name: "Uniswap V2", Decimals: 18},
+		},
+		{
+			name: "PascalCase ID and string decimals",
+			raw:  `{"ID":"0xa69e","Symbol":"Z","Name":"Zoo","Decimals":"6"}`,
+			want: asset{ID: "0xa69e", Symbol: "Z", Name: "Zoo", Decimals: 6},
+		},
+		{
+			name: "null",
+			raw:  `null`,
+			want: asset{},
+		},
+		{
+			name:    "invalid number",
+			raw:     `12345`,
+			wantErr: true,
+		},
+		{
+			name:    "invalid array",
+			raw:     `["0x1234"]`,
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got asset
+			err := json.Unmarshal([]byte(tc.raw), &got)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %s, got %+v", tc.raw, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error for %s: %v", tc.raw, err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// End-to-end check against the exact live Explorer Postgres GraphQL pools payload
+// where Token0 and Token1 arrive as flat hex address strings and PascalCase keys.
+func TestPoolsLiveExplorerStringTokens(t *testing.T) {
+	mux := http.NewServeMux()
+	var self string
+	mux.HandleFunc("/v1/explorer/admin/chains", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{"chains": []map[string]any{
+			{
+				"slug": "cchain", "name": "Lux C-Chain", "chain_id": 96369,
+				"type": "evm", "coin": "LUX", "enabled": true,
+				"public_rpc": self + "/v1/chain/C/rpc",
+				"graph": map[string]any{
+					"enabled":   true,
+					"subgraphs": []map[string]any{{"name": "amm", "enabled": true}},
+				},
+			},
+			{
+				"slug": "zoo", "name": "Zoo", "chain_id": 200200,
+				"type": "evm", "coin": "ZOO", "enabled": true,
+				"public_rpc": self + "/v1/chain/ZOO/rpc",
+				"graph": map[string]any{
+					"enabled":   true,
+					"subgraphs": []map[string]any{{"name": "amm", "enabled": true}},
+				},
+			},
+		}})
+	})
+	mux.HandleFunc("/v1/graph/cchain/amm/graphql", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"pools":[{"FeeTier":3000,"Token0":"0x4888e4a2ee0f03051c72d2bd3acf755ed3498b3e","Token0Price":"1931.54085286","Token1":"0x848cff46eb323f323b6bbe1df274e40793d7f2c2","Token1Price":"0.000517721382138","TotalValueLockedUSD":"11.62","TxCount":694,"VolumeUSD":"1513.02","id":"0x37011bb281676f85962fb35c674f7e9eb7584452"}]}}`))
+	})
+	mux.HandleFunc("/v1/graph/zoo/amm/graphql", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"pools":[{"FeeTier":3000,"Token0":"0x0a78f7ce8d65e0fd4d6b78848483ba3c4fb895c5","Token0Price":"18385.4859195","Token1":"0x848cff46eb323f323b6bbe1df274e40793d7f2c2","Token1Price":"5.43907299692e-05","TotalValueLockedUSD":"1.02","TxCount":1,"VolumeUSD":"0.01","id":"0xd99dfb1aa6df948e08f83aac1dd4432da121e46e"}]}}`))
+	})
+	srv := httptest.NewServer(mux)
+	self = srv.URL
+	t.Cleanup(srv.Close)
+
+	app := surface(t, srv.URL)
+	for _, tc := range []struct {
+		chain  string
+		poolAt string
+		token0 string
+		token1 string
+		count  int
+	}{
+		{"cchain", "0x37011bb281676f85962fb35c674f7e9eb7584452", "0x4888e4a2ee0f03051c72d2bd3acf755ed3498b3e", "0x848cff46eb323f323b6bbe1df274e40793d7f2c2", 694},
+		{"zoo", "0xd99dfb1aa6df948e08f83aac1dd4432da121e46e", "0x0a78f7ce8d65e0fd4d6b78848483ba3c4fb895c5", "0x848cff46eb323f323b6bbe1df274e40793d7f2c2", 1},
+	} {
+		code, got := get[Pools](t, app, "/v1/market/pools?chain="+tc.chain)
+		if code != http.StatusOK || got.Reach.At != Read {
+			t.Fatalf("%s: want 200/read, got %d/%+v", tc.chain, code, got.Reach)
+		}
+		if len(got.Pools) != 1 {
+			t.Fatalf("%s: want 1 pool, got %d", tc.chain, len(got.Pools))
+		}
+		p := got.Pools[0]
+		if p.At != tc.poolAt || p.Token0.At != tc.token0 || p.Token1.At != tc.token1 || p.Fee != 3000 || p.Count != tc.count {
+			t.Fatalf("%s: unexpected pool %+v", tc.chain, p)
+		}
+	}
+}
+
+// All 9 canonical environments (mainnet, testnet, devnet across C-Chain, Zoo, and
+// Hanzo) must be present on /v1/market/chains with canonical /v1/chain/<CHAIN>/rpc
+// endpoints and answer /v1/market/survey even when the explorer omits devnet rows
+// or switches GraphQL off for testnets/Hanzo.
+func TestNineEnvironmentsRegistered(t *testing.T) {
+	want := []struct {
+		slug    string
+		id      int
+		coin    string
+		rpcPath string
+	}{
+		{"cchain", 96369, "LUX", "/v1/chain/C/rpc"},
+		{"cchain-testnet", 96368, "LUX", "/v1/chain/C-TESTNET/rpc"},
+		{"cchain-devnet", 96367, "LUX", "/v1/chain/C-DEVNET/rpc"},
+		{"zoo", 200200, "ZOO", "/v1/chain/ZOO/rpc"},
+		{"zoo-testnet", 200201, "ZOO", "/v1/chain/ZOO-TESTNET/rpc"},
+		{"zoo-devnet", 200202, "ZOO", "/v1/chain/ZOO-DEVNET/rpc"},
+		{"hanzo", 36963, "AI", "/v1/chain/HANZO/rpc"},
+		{"hanzo-testnet", 36962, "AI", "/v1/chain/HANZO-TESTNET/rpc"},
+		{"hanzo-devnet", 36964, "AI", "/v1/chain/HANZO-DEVNET/rpc"},
+	}
+
+	// Simulate live Explorer registry: omits cchain-devnet & zoo-devnet, disables
+	// graph on testnets/Hanzo, and returns stale per-brand public_rpc URLs.
+	exploreMux := http.NewServeMux()
+	exploreMux.HandleFunc("/v1/explorer/admin/chains", func(w http.ResponseWriter, r *http.Request) {
+		write(w, map[string]any{"chains": []map[string]any{
+			{
+				"slug": "cchain", "name": "Lux C-Chain", "chain_id": 96369, "type": "evm", "coin": "LUX", "enabled": true,
+				"public_rpc": "https://api.lux.network/v1/chain/C/rpc",
+				"graph":      map[string]any{"enabled": true, "subgraphs": []map[string]any{{"name": "amm", "enabled": true}}},
+			},
+			{
+				"slug": "cchain-testnet", "name": "Lux C-Chain Testnet", "chain_id": 96368, "type": "evm", "coin": "LUX", "enabled": true,
+				"public_rpc": "https://api-testnet.lux.network/v1/chain/c/rpc",
+				"graph":      map[string]any{"enabled": false},
+			},
+			{
+				"slug": "zoo", "name": "Zoo", "chain_id": 200200, "type": "evm", "coin": "ZOO", "enabled": true,
+				"public_rpc": "https://api.zoo.network/v1/chain/zoo/rpc",
+				"graph":      map[string]any{"enabled": true, "subgraphs": []map[string]any{{"name": "amm", "enabled": true}}},
+			},
+			{
+				"slug": "zoo-testnet", "name": "Zoo Testnet", "chain_id": 200201, "type": "evm", "coin": "ZOO", "enabled": true,
+				"public_rpc": "https://api.zoo-test.network/v1/chain/zoo/rpc",
+				"graph":      map[string]any{"enabled": false},
+			},
+			{
+				"slug": "hanzo", "name": "Hanzo", "chain_id": 36963, "type": "evm", "coin": "AI", "enabled": true,
+				"public_rpc": "https://api.hanzo.network/v1/chain/hanzo/rpc",
+				"graph":      map[string]any{"enabled": false},
+			},
+			{
+				"slug": "hanzo-testnet", "name": "Hanzo Testnet", "chain_id": 36962, "type": "evm", "coin": "AI", "enabled": true,
+				"public_rpc": "https://api.hanzo-test.network/v1/chain/hanzo/rpc",
+				"graph":      map[string]any{"enabled": false},
+			},
+			{
+				"slug": "hanzo-devnet", "name": "Hanzo Devnet", "chain_id": 36964, "type": "evm", "coin": "AI", "enabled": true,
+				"public_rpc": "https://api.hanzo-dev.network/v1/chain/hanzo/rpc",
+				"graph":      map[string]any{"enabled": false},
+			},
+		}})
+	})
+	exploreMux.HandleFunc("/v1/graph/", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		write(w, map[string]any{"data": answer(string(b), false)})
+	})
+	exploreSrv := httptest.NewServer(exploreMux)
+	t.Cleanup(exploreSrv.Close)
+
+	// Fake canonical JSON-RPC gateway serving all 9 /v1/chain/<CHAIN>/rpc paths.
+	var mu sync.Mutex
+	hit := map[string]int{}
+	rpcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hit[r.URL.Path]++
+		mu.Unlock()
+		var q struct {
+			Method string   `json:"method"`
+			Params []string `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&q)
+		res := "0x"
+		if len(q.Params) > 0 && q.Params[0] == precompiles[0].At {
+			res = "0x60806040"
+		}
+		write(w, map[string]any{"jsonrpc": "2.0", "id": 1, "result": res})
+	}))
+	t.Cleanup(rpcSrv.Close)
+
+	// 1. Default RPC origin check: /v1/market/chains publishes https://api.lux.network/v1/chain/<CHAIN>/rpc.
+	appDefault := surface(t, exploreSrv.URL)
+	code, rosterDefault := get[Roster](t, appDefault, "/v1/market/chains")
+	if code != http.StatusOK || rosterDefault.Reach.At != Read {
+		t.Fatalf("chains want 200/read, got %d/%+v", code, rosterDefault.Reach)
+	}
+	bySlug := map[string]Market{}
+	for _, c := range rosterDefault.Chains {
+		bySlug[c.Slug] = c
+	}
+	for _, w := range want {
+		m, ok := bySlug[w.slug]
+		if !ok {
+			t.Fatalf("missing canonical chain %q in /v1/market/chains", w.slug)
+		}
+		if m.ID != w.id || m.Coin != w.coin {
+			t.Fatalf("%s: want id=%d coin=%s, got id=%d coin=%s", w.slug, w.id, w.coin, m.ID, m.Coin)
+		}
+		wantRPC := defaultRPCOrigin + w.rpcPath
+		if m.RPC != wantRPC {
+			t.Fatalf("%s: want canonical rpc %q, got %q", w.slug, wantRPC, m.RPC)
+		}
+	}
+
+	// 2. Survey check against all 9 canonical RPC paths via LUX_RPC_BASE.
+	t.Setenv("LUX_RPC_BASE", rpcSrv.URL)
+	app := surface(t, exploreSrv.URL)
+	for _, w := range want {
+		code, sv := get[Survey](t, app, "/v1/market/survey?chain="+w.slug)
+		if code != http.StatusOK {
+			t.Fatalf("survey %s: want 200, got %d", w.slug, code)
+		}
+		if sv.Reach.At != Read {
+			t.Fatalf("survey %s: want reach %q, got %+v", w.slug, Read, sv.Reach)
+		}
+		if sv.RPC != rpcSrv.URL+w.rpcPath {
+			t.Fatalf("survey %s: want rpc %q, got %q", w.slug, rpcSrv.URL+w.rpcPath, sv.RPC)
+		}
+		if len(sv.Carries) != 4 || !sv.Carries[0].Code {
+			t.Fatalf("survey %s: unexpected carries %+v", w.slug, sv.Carries)
+		}
+	}
+	mu.Lock()
+	for _, w := range want {
+		if hit[w.rpcPath] != 4 {
+			t.Errorf("canonical rpc %s hit %d times, want 4", w.rpcPath, hit[w.rpcPath])
+		}
+	}
+	mu.Unlock()
+
+	// 3. Even on devnet (no explorer registry), /v1/market/survey resolves canonical chains.
+	t.Setenv("LUX_EXPLORE", "")
+	devApp := zip.New(zip.Config{Logger: luxlog.New("test")})
+	t.Setenv("CLOUD_BRAND", "lux")
+	t.Setenv("CLOUD_ENV", "devnet")
+	if err := Use(devApp, cloud.Deps{}); err != nil {
+		t.Fatalf("Mount devnet: %v", err)
+	}
+	for _, slug := range []string{"cchain-devnet", "zoo-devnet", "hanzo-devnet"} {
+		code, sv := get[Survey](t, devApp, "/v1/market/survey?chain="+slug)
+		if code != http.StatusOK || sv.Reach.At != Read || len(sv.Carries) != 4 {
+			t.Fatalf("devnet survey %s: want 200/read/4 carries, got %d/%+v", slug, code, sv)
+		}
+	}
+}

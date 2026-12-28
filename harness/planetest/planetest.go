@@ -139,7 +139,10 @@ func ServeWith(t *testing.T, observe func(org string, in client.RecordIn)) *Comm
 // so its op would answer ErrNoPeer and the failure would read as "the meter never
 // fired". One directory per test, whoever asks first.
 func runtimeDir(t *testing.T) string {
-	if cur := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); cur != "" {
+	// Only a test's own directory is reused. BindRuntimeDir leaves the fleet's
+	// /run/hanzo in the environment of the whole test process, and that one is a
+	// running daemon's.
+	if cur := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); strings.HasPrefix(cur, os.TempDir()) {
 		if st, err := os.Stat(cur); err == nil && st.IsDir() {
 			return cur
 		}

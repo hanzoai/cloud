@@ -31,6 +31,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hanzo-ds/go/lib/column"
+	"github.com/hanzo-ds/go/lib/proto"
+	chproto "github.com/hanzo-ds/native/proto"
 	"hanzo.ai/cloud/sdk/audit"
 	"zap-proto.io/go/transport"
 )
@@ -365,7 +368,19 @@ func (s *mockDatastoreZAPServer) handleConn(conn net.Conn) {
 						_ = writeFrame(encodeReturnException(qid, err.Error()))
 						continue
 					}
+					db := batch.getText(0)
+					tbl := batch.getText(1)
 					rowCount := batch.uint64(0)
+					payload := batch.getData(4)
+					if len(payload) > 0 && batch.getText(2) == "Native" {
+						if decoded, err := decodeDatastoreNativeRows(payload); err == nil && len(decoded) > 0 {
+							key := db + "." + tbl
+							s.mu.Lock()
+							s.insertedRows[key] = append(s.insertedRows[key], decoded...)
+							s.mu.Unlock()
+							rowCount = uint64(len(decoded))
+						}
+					}
 					cols := batch.getStructList(3)
 					if rowCount == 0 && len(cols) > 0 {
 						rowCount = uint64(len(cols))
@@ -506,50 +521,56 @@ func (s *mockDatastoreZAPServer) handleConn(conn net.Conn) {
 	}
 }
 
+func encodeMockNativeBlock(cols []struct{ name, typ string }, rows [][]any) []byte {
+	blk := &proto.Block{ServerContext: &column.ServerContext{Timezone: time.UTC}}
+	for _, c := range cols {
+		_ = blk.AddColumn(c.name, column.Type(c.typ))
+	}
+	for _, r := range rows {
+		_ = blk.Append(r...)
+	}
+	buf := new(chproto.Buffer)
+	_ = blk.Encode(buf, 0)
+	return buf.Buf
+}
+
 func (s *mockDatastoreZAPServer) execMockSQL(sqlText, format string) []byte {
 	trimmed := strings.TrimSpace(sqlText)
 	upper := strings.ToUpper(trimmed)
 	if upper == "SELECT 1" {
-		if format == "JSON" {
-			return []byte(`{"meta":[{"name":"1","type":"UInt8"}],"data":[{"1":1}]}`)
-		}
-		return []byte("1\n")
+		return encodeMockNativeBlock(
+			[]struct{ name, typ string }{{name: "1", typ: "UInt8"}},
+			[][]any{{uint8(1)}},
+		)
 	}
-	if strings.HasPrefix(upper, "CREATE ") || strings.HasPrefix(upper, "ALTER ") {
-		s.mu.Lock()
-		s.ddls = append(s.ddls, trimmed)
-		s.mu.Unlock()
+	if strings.HasPrefix(upper, "DESCRIBE TABLE") || strings.HasPrefix(upper, "CREATE ") || strings.HasPrefix(upper, "ALTER ") {
+		if strings.HasPrefix(upper, "CREATE ") || strings.HasPrefix(upper, "ALTER ") {
+			s.mu.Lock()
+			s.ddls = append(s.ddls, trimmed)
+			s.mu.Unlock()
+		}
 		return nil
 	}
-	if format == "JSON" {
+	if format == "Native" {
 		s.mu.Lock()
 		count := uint64(0)
 		for _, rows := range s.insertedRows {
 			count += uint64(len(rows))
 		}
 		s.mu.Unlock()
-		resp := map[string]any{
-			"meta": []map[string]string{
-				{"name": "org", "type": "LowCardinality(String)"},
-				{"name": "total_rows", "type": "UInt64"},
-				{"name": "score", "type": "Float64"},
-				{"name": "ts", "type": "DateTime64(3, 'UTC')"},
-				{"name": "sql_echo", "type": "String"},
+		ts := time.Date(2026, 12, 19, 20, 0, 0, 123_000_000, time.UTC)
+		return encodeMockNativeBlock(
+			[]struct{ name, typ string }{
+				{name: "org", typ: "LowCardinality(String)"},
+				{name: "total_rows", typ: "UInt64"},
+				{name: "score", typ: "Float64"},
+				{name: "ts", typ: "DateTime64(3, 'UTC')"},
+				{name: "sql_echo", typ: "String"},
 			},
-			"data": []map[string]any{
-				{
-					"org":        "hanzo",
-					"total_rows": fmt.Sprintf("%d", count),
-					"score":      99.5,
-					"ts":         "2026-12-19 20:00:00.123",
-					"sql_echo":   trimmed,
-				},
-			},
-		}
-		b, _ := json.Marshal(resp)
-		return b
+			[][]any{{"hanzo", count, float64(99.5), ts, trimmed}},
+		)
 	}
-	return []byte("ok\n")
+	return nil
 }
 
 func encodeReturnCap(answerID, exportID uint32) []byte {
@@ -683,7 +704,7 @@ func TestDatastoreZAPPurePQRoundTrip(t *testing.T) {
 	}
 
 	// 5. Streaming BatchInsertStream (openInsertStream -> pushBatch x2 -> finish -> release)
-	insStream, err := cli.OpenInsertStream(ctx, "event", "log", "JSONEachRow")
+	insStream, err := cli.OpenInsertStream(ctx, "event", "log", "Native")
 	if err != nil {
 		t.Fatalf("OpenInsertStream: %v", err)
 	}
@@ -699,7 +720,7 @@ func TestDatastoreZAPPurePQRoundTrip(t *testing.T) {
 	_ = insStream.Close()
 
 	// 6. Streaming QueryResultStream (streamQuery -> nextChunk x2 -> done -> release)
-	qStream, err := cli.StreamQuery(ctx, "SELECT * FROM event.span", "JSONEachRow")
+	qStream, err := cli.StreamQuery(ctx, "SELECT * FROM event.span", "Native")
 	if err != nil {
 		t.Fatalf("StreamQuery: %v", err)
 	}

@@ -253,10 +253,37 @@ func promoteInternalMPCNode(raw string) string {
 	return s
 }
 
-// resolveSafeAPIAddr returns the configured Safe ring API base, defaulting to
-// zt://mpc-api in cluster/ZT mode when CLOUD_WALLETS_MPC_API_ADDR is unset.
+// resolveSafeAPIAddr returns the configured Safe ring API base, promoting
+// internal cluster MPC product-API HTTP URLs (mpc-api.zt, *.hanzo-mpc.svc*:8081)
+// to Pure-PQ binary ZAP (:9801) and defaulting to zt://mpc-api in cluster/ZT
+// mode when CLOUD_WALLETS_MPC_API_ADDR is unset.
 func resolveSafeAPIAddr() string {
-	return cloudzt.ResolveServiceEndpoint(env.Or(envSafeAPIAddr, ""), "mpc-api")
+	raw := promoteInternalSafeAPIAddr(env.Or(envSafeAPIAddr, ""))
+	return cloudzt.ResolveServiceEndpoint(raw, "mpc-api")
+}
+
+func promoteInternalSafeAPIAddr(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return s
+	}
+	lower := strings.ToLower(s)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" {
+		return s
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	switch {
+	case h == "mpc-api.zt" || h == "mpc.zt":
+		return "zt://" + strings.TrimSuffix(h, ".zt")
+	case strings.HasSuffix(h, ".hanzo-mpc.svc"),
+		strings.HasSuffix(h, ".hanzo-mpc.svc.cluster.local"):
+		return "zap+pq://" + net.JoinHostPort(h, defaultMPCZAPPort)
+	}
+	return s
 }
 
 // lazyMPCKey returns a lazy, cached KMS resolver for the ring's

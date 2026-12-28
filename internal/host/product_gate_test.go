@@ -42,9 +42,9 @@ var mismatched = map[string]string{
 // functionality is (at least partly) duplicated on the cloud side. The worst
 // bucket, and the front of the migration worklist.
 var unwired = []string{
-	"admin", "billing", "bot", "dns",
-	"engine", "eval", "event", "functions", "gateway", "git", "ingress", "kms",
-	"marketing", "ml", "network", "platform", "research", "skills",
+	"billing", "bot", "dns",
+	"engine", "event", "functions", "git",
+	"ml", "network", "platform", "research", "skills",
 	"social", "team", "usage", "compute", "world", "studio",
 }
 
@@ -53,15 +53,15 @@ var unwired = []string{
 // to wiring, or proves it is cloud's own machinery that belongs below apps/ —
 // either way the pin comes off.
 var unextracted = []string{
-	"admission", "ad", "affiliate", "agents", "allowance", "answer", "ask",
+	"blueprint", "captable", "dataroom", "edge", "esign", "science", "template",
+	"ad", "affiliate", "agents", "allowance",
 	// analytics is cloud's own read plane over the shared analytics warehouse
 	// (HIP-1405), mounted by admin, which owns /v1/analytics in manifest.Apps.
 	// No hanzoai/analytics product daemon exists to mount, so the pin is the
 	// second branch: this is cloud's machinery until it earns its own product.
 	"analytics",
-	"auditlog", "author", "auto", "benchmark",
-	"books",
-	"campaign", "catalog", "ci", "cloudflare", "cms",
+	"auditlog", "author", "auto",
+	"campaign", "cms",
 	// market reads an exchange's public surface and holds no repo of its own yet.
 	// The pin says so on purpose: it is unextracted, not forgotten, and it comes
 	// off when the functionality moves to hanzoai/market or proves it belongs here.
@@ -69,20 +69,9 @@ var unextracted = []string{
 	// library is the one index and store every product files what a person made
 	// into (Studio, Chat, Dev, workflows). No hanzoai/library exists to mount yet.
 	"library",
-	// patent keeps the record of who conceived what, before the machine wrote it;
-	// it has no hanzoai/patent yet.
-	"patent",
-	"code", "coding", "company", "compliance", "content",
+	"code", "company", "content",
 	"crawl", "crm", "dataset", "graph",
-	// device is the registry of linked devices (a person's desktops, phones,
-	// tablets, browsers, CLIs, and the org's fleet nodes) at /v1/devices. No hanzoai/device
-	// exists to mount; the store is a per-org table of device keys and state.
-	"device",
-	"destination", "domain",
-	// email verifies an address with the engine hanzoai/email-verifier forks and
-	// sends through an org's own SES or SendGrid account. No hanzoai/email exists
-	// to mount; the engine is a library this app calls, not a daemon it fronts.
-	"email",
+	"destination",
 	"entitlement",
 	// environment keeps a codebase's install script, start command and the KMS
 	// refs of its secrets, which a coding run applies before its agent starts. No
@@ -90,8 +79,8 @@ var unextracted = []string{
 	// the coding runs that read it, so the decision it owes is likelier the second
 	// branch: cloud's own machinery for its sandbox, not a product with a daemon.
 	"environment",
-	"erp", "exec",
-	"experiment", "explorer", "flow", "guide",
+	"exec",
+	"explorer", "guide",
 	"help", "index", "knowledge",
 	// kv is the key-value endpoint. The STORE is hanzoai/pubsub's — one embedded
 	// JetStream node, reached through apps/pubsub — so nothing here duplicates a
@@ -102,59 +91,24 @@ var unextracted = []string{
 	// product with a daemon of its own.
 	"kv",
 	"label",
-	"leaderboard", "legal", "link", "lsp", "marketplace", "meet",
-	"mq",
-	// nodes is the machine control plane, split out of bots (HIP-0139 §7.2). It
-	// carries the pin bots carried for it: no hanzoai/nodes exists, and what lives
-	// here — the presence registry over Hanzo KV, the socket, and the policy that
-	// decides what a command may be — is the whole of the functionality. The
-	// decision it owes is this bucket's first branch, because an agent runtime that
-	// connects your machines and runs commands on them is a product somebody would
-	// fork, not cloud's own machinery.
-	"node",
+	"legal", "marketplace", "meet",
 	// patrol watches an estate — sites, units, tours, incidents. It owns no store:
 	// every document is a framework DocType in module "patrol", and what lives here
 	// is the operational surface that generic plane cannot serve. No hanzoai/patrol
 	// exists to mount. The decision it owes is the first branch — guarding an
 	// estate is a product somebody would run on its own, not cloud's machinery.
 	"patrol",
-	"plan", "plugin", "pref",
+	"plugin",
 	// principals holds an org as an economic principal: who it is, what it may pay
 	// and which agents answer to it, each decision on cloud's audit trail. It
 	// imports only hanzoai/cloud, and no hanzoai/principals exists to mount, so the
 	// functionality lives here and nowhere else.
 	"principals",
 	"projects", "prompt", "provider", "provisioning", "reference",
-	"referral", "registry", "risk", "s3", "sandbox", "sbom", "search", "security", "cyber", "space",
-	// seo is the search-visibility surface: a typed proxy onto a measurement
-	// vendor, metered at that vendor's own published prices. It imports only
-	// hanzoai/cloud and no hanzoai/seo exists to mount, so the functionality lives
-	// here and nowhere else — which is what this bucket means. The decision this pin
-	// owes leans toward the first branch: a keyword-and-backlink API is a product
-	// somebody would fork, not cloud's own machinery.
-	"seo",
-	"settings", "share",
+	"referral", "registry", "s3", "sandbox", "search", "security", "space",
+	"settings",
 	"sites",
-	// standing is the recurring cost of KEEPING a company — annual report,
-	// franchise tax, agent of record — as distinct from the one-off formation
-	// price apps/company charges. It imports only hanzoai/cloud and no
-	// hanzoai/standing exists to mount. The decision this pin owes leans to the
-	// second branch: it is the other half of company's own number, so it reads as
-	// cloud's machinery rather than a product with a daemon of its own.
-	"standing",
 	"sync",
-	// taxonomy is the product catalogue's own shape — the categories, tags and
-	// display order the console used to hold as a TypeScript array. It imports only
-	// hanzoai/cloud, and no hanzoai/taxonomy exists to mount, so the functionality
-	// lives here and nowhere else. The decision this pin owes is likelier the second
-	// branch than the first: what a console renders its own navigation from reads
-	// like cloud's own machinery rather than a forkable product with a daemon.
-	"taxonomy",
-	// tel is numbers, calls and messages: it holds a carrier relationship and the
-	// org-scoped records of what was bought, dialled and sent. It imports only
-	// hanzoai/cloud, and no hanzoai/tel exists to mount — so the functionality
-	// lives here and nowhere else, which is what this bucket means.
-	"tel",
 	// tax holds each org's tax profile and W-9 file: identity, consent, the signed
 	// certification (through legal) and payee match results. It imports only
 	// hanzoai/cloud, and no hanzoai/tax exists to mount, so the functionality lives
@@ -255,11 +209,11 @@ func TestEveryAppMountsItsProduct(t *testing.T) {
 }
 
 // mountsProduct reports whether the import set reaches the product's module:
-// github.com/hanzoai/<product> for an open product, github.com/hanzo-inc/<product>
-// for a private one (zen). The org says who may read the product, not whether
+// hanzo.ai/<product>, or its repository's own path, github.com/hanzoai/<product> for
+// an open product and github.com/hanzo-inc/<product> for a private one (zen). The org says who may read the product, not whether
 // the app mounts it.
 func mountsProduct(imports map[string]bool, product string) bool {
-	for _, org := range []string{"github.com/hanzoai/", "github.com/hanzo-inc/"} {
+	for _, org := range []string{"hanzo.ai/", "github.com/hanzoai/", "github.com/hanzo-inc/"} {
 		root := org + product
 		if imports[root] {
 			return true

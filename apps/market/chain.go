@@ -27,6 +27,66 @@ var explore = map[string]string{
 	"testnet": "https://api-explore.lux-test.network",
 }
 
+// defaultRPCOrigin is the public API gateway hosting canonical /v1/chain/<CHAIN>/rpc
+// endpoints across all 9 mainnet/testnet/devnet environments.
+const defaultRPCOrigin = "https://api.lux.network"
+
+// rpcBase returns the public gateway origin for canonical JSON-RPC paths and
+// whether it was explicitly overridden via LUX_RPC_BASE.
+func rpcBase() (string, bool) {
+	if v := strings.TrimRight(env.Or("LUX_RPC_BASE", ""), "/"); v != "" {
+		return v, true
+	}
+	return defaultRPCOrigin, false
+}
+
+// canonicalChain describes one of the 9 canonical Lux/Zoo/Hanzo EVM environments
+// across mainnet, testnet, and devnet, together with its canonical JSON-RPC path.
+type canonicalChain struct {
+	Slug    string
+	Name    string
+	ID      int
+	Coin    string
+	RPCPath string
+}
+
+// canonicalChains is the complete 9-environment matrix (mainnet, testnet, devnet
+// across Lux C-Chain, Zoo, and Hanzo). Merging this with the explorer registry
+// ensures every environment is addressable on /v1/market/chains and
+// /v1/market/survey even when the explorer omits devnet rows or advertises stale
+// per-brand hostnames.
+var canonicalChains = []canonicalChain{
+	{Slug: "cchain", Name: "Lux C-Chain", ID: 96369, Coin: "LUX", RPCPath: "/v1/chain/C/rpc"},
+	{Slug: "cchain-testnet", Name: "Lux C-Chain Testnet", ID: 96368, Coin: "LUX", RPCPath: "/v1/chain/C-TESTNET/rpc"},
+	{Slug: "cchain-devnet", Name: "Lux C-Chain Devnet", ID: 96367, Coin: "LUX", RPCPath: "/v1/chain/C-DEVNET/rpc"},
+	{Slug: "zoo", Name: "Zoo", ID: 200200, Coin: "ZOO", RPCPath: "/v1/chain/ZOO/rpc"},
+	{Slug: "zoo-testnet", Name: "Zoo Testnet", ID: 200201, Coin: "ZOO", RPCPath: "/v1/chain/ZOO-TESTNET/rpc"},
+	{Slug: "zoo-devnet", Name: "Zoo Devnet", ID: 200202, Coin: "ZOO", RPCPath: "/v1/chain/ZOO-DEVNET/rpc"},
+	{Slug: "hanzo", Name: "Hanzo", ID: 36963, Coin: "AI", RPCPath: "/v1/chain/HANZO/rpc"},
+	{Slug: "hanzo-testnet", Name: "Hanzo Testnet", ID: 36962, Coin: "AI", RPCPath: "/v1/chain/HANZO-TESTNET/rpc"},
+	{Slug: "hanzo-devnet", Name: "Hanzo Devnet", ID: 36964, Coin: "AI", RPCPath: "/v1/chain/HANZO-DEVNET/rpc"},
+}
+
+var canonicalBySlug = func() map[string]canonicalChain {
+	m := make(map[string]canonicalChain, len(canonicalChains))
+	for _, c := range canonicalChains {
+		m[c.Slug] = c
+	}
+	return m
+}()
+
+func (s *state) canonicalRow(c canonicalChain) row {
+	return row{
+		Slug:      c.Slug,
+		Name:      c.Name,
+		ID:        c.ID,
+		Type:      "evm",
+		Coin:      c.Coin,
+		PublicRPC: s.rpcOrigin + c.RPCPath,
+		Enabled:   true,
+	}
+}
+
 // base is this deployment's registry root, or empty where none is deployed.
 // LUX_EXPLORE repoints it — at a fork, a staging estate, or a test server — because
 // an indexer holds the history of the chain it ingested and of no other.
@@ -181,8 +241,10 @@ func market(root string, r row) Market {
 	return c
 }
 
-// roster reads the registry. The error is the transport's, and the caller turns it
-// into a Reach — this function does not decide how a failure reads.
+// roster reads the registry and merges the 9 canonical EVM environments so every
+// mainnet, testnet, and devnet chain is addressable with its canonical RPC path.
+// The error is the transport's, and the caller turns it into a Reach — this
+// function does not decide how a failure reads.
 func (s *state) roster(ctx context.Context) ([]row, error) {
 	var out struct {
 		Chains []row `json:"chains"`
@@ -190,15 +252,39 @@ func (s *state) roster(ctx context.Context) ([]row, error) {
 	if err := s.getJSON(ctx, s.base+"/v1/explorer/admin/chains", &out); err != nil {
 		return nil, err
 	}
-	live := make([]row, 0, len(out.Chains))
+	live := make([]row, 0, len(out.Chains)+len(canonicalChains))
+	seen := make(map[string]bool, len(out.Chains)+len(canonicalChains))
 	for _, r := range out.Chains {
 		// A disabled row is a chain the operator has taken out of service, and an
 		// answer about it would describe a venue nobody is serving. Type is checked
 		// because every read below speaks EVM and a row that is not one would be
 		// asked questions it has no answers to.
-		if r.Enabled && r.Type == "evm" {
-			live = append(live, r)
+		if !r.Enabled || r.Type != "evm" {
+			continue
 		}
+		if cc, ok := canonicalBySlug[r.Slug]; ok {
+			if r.Name == "" {
+				r.Name = cc.Name
+			}
+			if r.ID == 0 {
+				r.ID = cc.ID
+			}
+			if r.Coin == "" {
+				r.Coin = cc.Coin
+			}
+			pub := endpoint(r)
+			if s.rpcExplicit || pub == "" || !strings.HasPrefix(pub, s.base+"/") {
+				r.PublicRPC = s.rpcOrigin + cc.RPCPath
+			}
+		}
+		seen[r.Slug] = true
+		live = append(live, r)
+	}
+	for _, cc := range canonicalChains {
+		if seen[cc.Slug] {
+			continue
+		}
+		live = append(live, s.canonicalRow(cc))
 	}
 	return live, nil
 }

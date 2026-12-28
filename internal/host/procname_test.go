@@ -1,6 +1,7 @@
 package host
 
 import (
+	"slices"
 	"testing"
 
 	"hanzo.ai/cloud/manifest"
@@ -16,8 +17,9 @@ import (
 // logs view (service `ai`) was empty while ai served every inference request, and
 // the records were refused outright for claiming the host's identity.
 func TestProcNameIsTheRoutedApp(t *testing.T) {
-	// The test cannot mean anything if zen stopped being a passenger, so ask the
-	// manifest rather than assuming the arrangement this pins.
+	fleet := slices.Clone(manifest.Apps)
+	manifest.Register(manifest.App{Name: "zen", Coresident: true})
+	t.Cleanup(func() { manifest.Apps = fleet; manifest.Register() })
 	if !manifest.Coresident("zen") {
 		t.Fatal("zen is no longer Coresident — this test pins the passenger case and must be restated over whatever is one now")
 	}

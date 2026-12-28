@@ -48,6 +48,27 @@ func cleanupMountApp(def *zip.App) {
 	_ = def.ShutdownWithContext(ctx)
 }
 
+// release frees what a failed Use opened: the hooks it registered on def, then the
+// app's own Shutdown, for the stores it holds outside def. Each retry opens them again,
+// so what one try leaves open is lost for good. A Shutdown that cannot run on an app
+// that never finished mounting is logged and costs nothing more.
+func release(spec Plugin, def *zip.App) {
+	cleanupMountApp(def)
+	if spec.Shutdown == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			luxlog.Default().Warn("shutdown after a failed mount panicked", "name", spec.Name, "panic", r)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := spec.Shutdown(ctx); err != nil {
+		luxlog.Default().Warn("shutdown after a failed mount", "name", spec.Name, "err", err)
+	}
+}
+
 type mountAttempt struct {
 	ch        chan mountOutcome
 	abandoned atomic.Bool
@@ -93,17 +114,17 @@ func tryMountWithDeadlineAttempt(spec Plugin, deps Deps, prefixes []string, dead
 		})
 		defer func() {
 			if r := recover(); r != nil {
-				cleanupMountApp(def)
+				release(spec, def)
 				attempt.ch <- mountOutcome{err: fmt.Errorf("mount %s panicked: %v", spec.Name, r)}
 			}
 		}()
 		if err := spec.Use(def, deps); err != nil {
-			cleanupMountApp(def)
+			release(spec, def)
 			attempt.ch <- mountOutcome{err: err}
 			return
 		}
 		if err := held(def, prefixes); err != nil {
-			cleanupMountApp(def)
+			release(spec, def)
 			attempt.ch <- mountOutcome{compositionErr: err}
 			return
 		}

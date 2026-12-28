@@ -39,7 +39,9 @@ test:
       # the full module graph also fetches retired dependencies of unused packages.
       go list -p 2 -mod=readonly -deps -test ./... >/dev/null
       export GOPROXY=off
-      go build -p 2 -mod=readonly ./...
+      # Ten packages at a time: one build of the tree holds every linked plugin in
+      # /tmp at once, which is more than the runner's disk.
+      go list ./... | xargs -n 10 go build -p 2 -mod=readonly
       go vet -p 2 -mod=readonly ./...
   - name: runner-queue
     run: |

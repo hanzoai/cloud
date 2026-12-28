@@ -10,10 +10,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -29,18 +29,29 @@ import (
 )
 
 // Exact wire constants matching hanzoai/kv/modules/zap/zap_protocol.h.
+// Pure binary ZAP v1 KV protocol — zero HTTP, zero JSON anywhere on the wire.
 const (
 	zapKVMagic       = "ZAP\x00"
 	zapKVVersion     = uint16(1)
 	zapKVHeaderSize  = 16
-	zapKVRootFixed   = 20 // root struct: [0..3] reserved, [4..11] path ptr, [12..19] body ptr
-	zapKVMsgType     = uint16(301)
-	zapKVFieldPath   = 4
-	zapKVFieldBody   = 12
+	zapKVRootFixed   = 20 // request root: [0..3] db, [4..11] op ptr, [12..19] args ptr
+	zapKVMsgTypeBin  = uint16(302)
+	zapKVReqDB       = 0
+	zapKVReqOp       = 4
+	zapKVReqArgs     = 12
 	zapKVRespStatus  = 0
 	zapKVRespBody    = 4
 	zapKVDefaultPort = "9653"
 	zapKVMaxFrame    = 16 << 20 // 16 MiB bound on a single KV ZAP frame
+
+	// Binary TLV tags matching ZAP_VAL_* in zap_protocol.h.
+	ZAPValNull   byte = 0x00
+	ZAPValString byte = 0x01
+	ZAPValInt64  byte = 0x02
+	ZAPValError  byte = 0x03
+	ZAPValArray  byte = 0x04
+	ZAPValBool   byte = 0x05
+	ZAPValDouble byte = 0x06
 
 	envKVZAPTLSCert       = "KV_ZAP_TLS_CERT"
 	envKVZAPTLSKey        = "KV_ZAP_TLS_KEY"
@@ -55,12 +66,12 @@ const (
 )
 
 // ErrNotFound is returned by ZAPClient.Get / HGet when the key or field does
-// not exist on the Hanzo KV server (ZAP status 404).
+// not exist on the Hanzo KV server (ZAP_VAL_NULL reply).
 var ErrNotFound = errors.New("kv zap: not found")
 
 // ZAPServerError is a structured application-level error returned by Hanzo KV's
-// ZAP module (status != 200). Because the server answered, circuit breakers keep
-// closed on this error.
+// ZAP module (status != 200 or ZAP_VAL_ERROR). Because the server answered,
+// circuit breakers keep closed on this error.
 type ZAPServerError struct {
 	Status  uint32
 	Message string
@@ -71,6 +82,16 @@ func (e *ZAPServerError) Error() string {
 		return fmt.Sprintf("kv zap: status %d: %s", e.Status, e.Message)
 	}
 	return fmt.Sprintf("kv zap: status %d", e.Status)
+}
+
+// ZAPValue is a decoded binary TLV value returned by hanzoai/kv's ZAP module.
+type ZAPValue struct {
+	Kind   byte
+	Bytes  []byte
+	Int    int64
+	Bool   bool
+	Double float64
+	Array  []ZAPValue
 }
 
 // IsZAPURL reports whether raw names a Hanzo KV Pure-PQ ZAP endpoint
@@ -238,16 +259,15 @@ func buildPurePQClientTLS(opts ZAPOptions) (*tls.Config, error) {
 	return transport.PurePQTLSConfig(base), nil
 }
 
-// ZAPClient speaks Hanzo KV's native ZAP binary protocol (:9653, matching
-// hanzoai/kv/modules/zap/zap_protocol.h & zap_module.c) unconditionally over
-// Pure-PQ mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA via zap-proto.io/go/transport).
+// ZAPClient speaks Hanzo KV's native pure-binary ZAP protocol (:9653,
+// ZAP_MSG_KV_BIN = 302, matching hanzoai/kv/modules/zap/zap_protocol.h &
+// zap_module.c) unconditionally over Pure-PQ mTLS 1.3 (MLKEM1024 + ML-DSA).
 //
-// Connections are pooled across concurrent callers. When connected to a server
-// that closes after one response (zap_module.c), stale idle connections are
-// transparently redialed over Pure-PQ mTLS 1.3; when connected to a keep-alive
-// server, connections are reused with zero handshakes.
+// Zero plaintext, zero HTTP, zero JSON anywhere on the wire.
+// Connections are pooled across concurrent callers with keep-alive reuse.
 type ZAPClient struct {
 	addr    string
+	db      uint32
 	tlsCfg  *tls.Config
 	timeout time.Duration
 	maxIdle int
@@ -273,6 +293,9 @@ func NewZAPClient(opts ZAPOptions) (*ZAPClient, error) {
 	if strings.TrimSpace(opts.Addr) == "" {
 		return nil, errors.New("kv zap: empty addr")
 	}
+	if opts.DB < 0 {
+		return nil, fmt.Errorf("kv zap: invalid db %d", opts.DB)
+	}
 	tlsCfg, err := buildPurePQClientTLS(opts)
 	if err != nil {
 		return nil, err
@@ -287,6 +310,7 @@ func NewZAPClient(opts ZAPOptions) (*ZAPClient, error) {
 	}
 	return &ZAPClient{
 		addr:    opts.Addr,
+		db:      uint32(opts.DB),
 		tlsCfg:  tlsCfg,
 		timeout: timeout,
 		maxIdle: maxIdle,
@@ -396,36 +420,60 @@ func (c *ZAPClient) putConn(conn *tls.Conn) {
 	_ = conn.Close()
 }
 
-// encodeZAPKVRequest builds a ZAP v1 binary message matching zap_protocol.h.
-func encodeZAPKVRequest(path string, body []byte) []byte {
-	const rootOff = zapKVHeaderSize
-	pathOff := rootOff + zapKVRootFixed
-	bodyOff := pathOff + len(path)
-	total := (bodyOff + len(body) + 7) &^ 7
-
-	buf := make([]byte, total)
-	copy(buf[0:4], zapKVMagic)
-	binary.LittleEndian.PutUint16(buf[4:6], zapKVVersion)
-	binary.LittleEndian.PutUint16(buf[6:8], zapKVMsgType)
-	binary.LittleEndian.PutUint32(buf[8:12], uint32(rootOff))
-	binary.LittleEndian.PutUint32(buf[12:16], uint32(total))
-
-	if len(path) > 0 {
-		pos := rootOff + zapKVFieldPath
-		binary.LittleEndian.PutUint32(buf[pos:pos+4], uint32(int32(pathOff-pos)))
-		binary.LittleEndian.PutUint32(buf[pos+4:pos+8], uint32(len(path)))
-		copy(buf[pathOff:], path)
+// EncodeZAPKVBinaryArgs encodes binary KV command arguments as:
+// uint32 argc LE + argc * (uint32 len LE + raw bytes).
+func EncodeZAPKVBinaryArgs(args [][]byte) []byte {
+	if len(args) == 0 {
+		return nil
 	}
-	if len(body) > 0 {
-		pos := rootOff + zapKVFieldBody
-		binary.LittleEndian.PutUint32(buf[pos:pos+4], uint32(int32(bodyOff-pos)))
-		binary.LittleEndian.PutUint32(buf[pos+4:pos+8], uint32(len(body)))
-		copy(buf[bodyOff:], body)
+	size := 4
+	for _, a := range args {
+		size += 4 + len(a)
+	}
+	buf := make([]byte, size)
+	binary.LittleEndian.PutUint32(buf[0:4], uint32(len(args)))
+	off := 4
+	for _, a := range args {
+		binary.LittleEndian.PutUint32(buf[off:off+4], uint32(len(a)))
+		off += 4
+		copy(buf[off:off+len(a)], a)
+		off += len(a)
 	}
 	return buf
 }
 
-// decodeZAPKVResponse parses a ZAP v1 binary response matching zap_build_response.
+// encodeZAPKVRequest builds a pure binary ZAP v1 KV message (ZAP_MSG_KV_BIN = 302)
+// matching hanzoai/kv/modules/zap/zap_protocol.h.
+func encodeZAPKVRequest(db uint32, op string, argsBlob []byte) []byte {
+	const rootOff = zapKVHeaderSize
+	opOff := rootOff + zapKVRootFixed
+	argsOff := opOff + len(op)
+	total := (argsOff + len(argsBlob) + 7) &^ 7
+
+	buf := make([]byte, total)
+	copy(buf[0:4], zapKVMagic)
+	binary.LittleEndian.PutUint16(buf[4:6], zapKVVersion)
+	binary.LittleEndian.PutUint16(buf[6:8], zapKVMsgTypeBin)
+	binary.LittleEndian.PutUint32(buf[8:12], uint32(rootOff))
+	binary.LittleEndian.PutUint32(buf[12:16], uint32(total))
+
+	binary.LittleEndian.PutUint32(buf[rootOff+zapKVReqDB:rootOff+zapKVReqDB+4], db)
+	if len(op) > 0 {
+		pos := rootOff + zapKVReqOp
+		binary.LittleEndian.PutUint32(buf[pos:pos+4], uint32(int32(opOff-pos)))
+		binary.LittleEndian.PutUint32(buf[pos+4:pos+8], uint32(len(op)))
+		copy(buf[opOff:], op)
+	}
+	if len(argsBlob) > 0 {
+		pos := rootOff + zapKVReqArgs
+		binary.LittleEndian.PutUint32(buf[pos:pos+4], uint32(int32(argsOff-pos)))
+		binary.LittleEndian.PutUint32(buf[pos+4:pos+8], uint32(len(argsBlob)))
+		copy(buf[argsOff:], argsBlob)
+	}
+	return buf
+}
+
+// decodeZAPKVResponse parses a pure binary ZAP v1 KV response matching zap_build_response.
 func decodeZAPKVResponse(frame []byte) (status uint32, body []byte, err error) {
 	if len(frame) < zapKVHeaderSize {
 		return 0, nil, errors.New("kv zap: truncated header")
@@ -435,6 +483,9 @@ func decodeZAPKVResponse(frame []byte) (status uint32, body []byte, err error) {
 	}
 	if ver := binary.LittleEndian.Uint16(frame[4:6]); ver != zapKVVersion {
 		return 0, nil, fmt.Errorf("kv zap: unsupported version %d", ver)
+	}
+	if mt := binary.LittleEndian.Uint16(frame[6:8]); mt != zapKVMsgTypeBin {
+		return 0, nil, fmt.Errorf("kv zap: unsupported response msg_type %d (want %d)", mt, zapKVMsgTypeBin)
 	}
 	rootOff := binary.LittleEndian.Uint32(frame[8:12])
 	total := binary.LittleEndian.Uint32(frame[12:16])
@@ -455,6 +506,119 @@ func decodeZAPKVResponse(frame []byte) (status uint32, body []byte, err error) {
 	return status, frame[abs : abs+int64(blen)], nil
 }
 
+// EncodeZAPKVValue serializes a ZAPValue into binary TLV bytes (zero JSON).
+func EncodeZAPKVValue(v ZAPValue) []byte {
+	var out []byte
+	return appendZAPKVValue(out, v)
+}
+
+func appendZAPKVValue(dst []byte, v ZAPValue) []byte {
+	dst = append(dst, v.Kind)
+	switch v.Kind {
+	case ZAPValNull:
+		return dst
+	case ZAPValString, ZAPValError:
+		dst = binary.LittleEndian.AppendUint32(dst, uint32(len(v.Bytes)))
+		return append(dst, v.Bytes...)
+	case ZAPValInt64:
+		return binary.LittleEndian.AppendUint64(dst, uint64(v.Int))
+	case ZAPValBool:
+		if v.Bool {
+			return append(dst, 1)
+		}
+		return append(dst, 0)
+	case ZAPValDouble:
+		return binary.LittleEndian.AppendUint64(dst, math.Float64bits(v.Double))
+	case ZAPValArray:
+		dst = binary.LittleEndian.AppendUint32(dst, uint32(len(v.Array)))
+		for _, elem := range v.Array {
+			dst = appendZAPKVValue(dst, elem)
+		}
+		return dst
+	default:
+		return dst
+	}
+}
+
+// DecodeZAPKVValue parses a binary TLV value emitted by zap_module.c.
+func DecodeZAPKVValue(b []byte) (ZAPValue, error) {
+	if len(b) == 0 {
+		return ZAPValue{Kind: ZAPValNull}, nil
+	}
+	v, rem, err := decodeZAPKVValueDepth(b, 0)
+	if err != nil {
+		return ZAPValue{}, err
+	}
+	if len(rem) != 0 {
+		return ZAPValue{}, fmt.Errorf("kv zap: trailing %d bytes in TLV reply", len(rem))
+	}
+	return v, nil
+}
+
+func decodeZAPKVValueDepth(b []byte, depth int) (ZAPValue, []byte, error) {
+	if depth > 32 {
+		return ZAPValue{}, nil, errors.New("kv zap: TLV nesting depth exceeded")
+	}
+	if len(b) < 1 {
+		return ZAPValue{}, nil, errors.New("kv zap: truncated TLV tag")
+	}
+	tag := b[0]
+	b = b[1:]
+	switch tag {
+	case ZAPValNull:
+		return ZAPValue{Kind: ZAPValNull}, b, nil
+	case ZAPValString, ZAPValError:
+		if len(b) < 4 {
+			return ZAPValue{}, nil, errors.New("kv zap: truncated TLV string length")
+		}
+		n := binary.LittleEndian.Uint32(b[:4])
+		b = b[4:]
+		if uint64(n) > uint64(len(b)) {
+			return ZAPValue{}, nil, fmt.Errorf("kv zap: truncated TLV string payload (%d > %d)", n, len(b))
+		}
+		cp := make([]byte, n)
+		copy(cp, b[:n])
+		return ZAPValue{Kind: tag, Bytes: cp}, b[n:], nil
+	case ZAPValInt64:
+		if len(b) < 8 {
+			return ZAPValue{}, nil, errors.New("kv zap: truncated TLV int64")
+		}
+		v := int64(binary.LittleEndian.Uint64(b[:8]))
+		return ZAPValue{Kind: ZAPValInt64, Int: v}, b[8:], nil
+	case ZAPValBool:
+		if len(b) < 1 {
+			return ZAPValue{}, nil, errors.New("kv zap: truncated TLV bool")
+		}
+		return ZAPValue{Kind: ZAPValBool, Bool: b[0] != 0}, b[1:], nil
+	case ZAPValDouble:
+		if len(b) < 8 {
+			return ZAPValue{}, nil, errors.New("kv zap: truncated TLV double")
+		}
+		d := math.Float64frombits(binary.LittleEndian.Uint64(b[:8]))
+		return ZAPValue{Kind: ZAPValDouble, Double: d}, b[8:], nil
+	case ZAPValArray:
+		if len(b) < 4 {
+			return ZAPValue{}, nil, errors.New("kv zap: truncated TLV array length")
+		}
+		count := binary.LittleEndian.Uint32(b[:4])
+		b = b[4:]
+		if int(count) > len(b) {
+			return ZAPValue{}, nil, fmt.Errorf("kv zap: invalid TLV array count %d", count)
+		}
+		arr := make([]ZAPValue, count)
+		for i := range count {
+			var err error
+			arr[i], b, err = decodeZAPKVValueDepth(b, depth+1)
+			if err != nil {
+				return ZAPValue{}, nil, err
+			}
+		}
+		return ZAPValue{Kind: ZAPValArray, Array: arr}, b, nil
+	default:
+		return ZAPValue{}, nil, fmt.Errorf("kv zap: unknown TLV tag 0x%02x", tag)
+	}
+}
+
 func readZAPKVFrame(r io.Reader) ([]byte, error) {
 	var hdr [zapKVHeaderSize]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
@@ -467,7 +631,7 @@ func readZAPKVFrame(r io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("kv zap: unsupported response version %d", ver)
 	}
 	total := binary.LittleEndian.Uint32(hdr[12:16])
-	if total < zapKVHeaderSize || total > zapKVMaxFrame {
+	if total < zapKVHeaderSize+zapKVRootFixed || total > zapKVMaxFrame {
 		return nil, fmt.Errorf("kv zap: invalid response size %d", total)
 	}
 	frame := make([]byte, total)
@@ -480,16 +644,16 @@ func readZAPKVFrame(r io.Reader) ([]byte, error) {
 	return frame, nil
 }
 
-func (c *ZAPClient) roundTrip(ctx context.Context, path string, reqBody []byte) (uint32, []byte, error) {
+func (c *ZAPClient) roundTrip(ctx context.Context, op string, args [][]byte) (uint32, ZAPValue, error) {
 	if err := ctx.Err(); err != nil {
-		return 0, nil, err
+		return 0, ZAPValue{}, err
 	}
-	frame := encodeZAPKVRequest(path, reqBody)
+	frame := encodeZAPKVRequest(c.db, op, EncodeZAPKVBinaryArgs(args))
 
 	for attempt := 0; attempt < 2; attempt++ {
 		conn, reused, err := c.getConn(ctx)
 		if err != nil {
-			return 0, nil, err
+			return 0, ZAPValue{}, err
 		}
 		deadline, hasDeadline := ctx.Deadline()
 		if !hasDeadline {
@@ -502,7 +666,7 @@ func (c *ZAPClient) roundTrip(ctx context.Context, path string, reqBody []byte) 
 			if reused && attempt == 0 && ctx.Err() == nil {
 				continue
 			}
-			return 0, nil, fmt.Errorf("kv zap write %s: %w", path, err)
+			return 0, ZAPValue{}, fmt.Errorf("kv zap write %s: %w", op, err)
 		}
 		respFrame, err := readZAPKVFrame(conn)
 		if err != nil {
@@ -510,201 +674,214 @@ func (c *ZAPClient) roundTrip(ctx context.Context, path string, reqBody []byte) 
 			if reused && attempt == 0 && ctx.Err() == nil {
 				continue
 			}
-			return 0, nil, fmt.Errorf("kv zap read %s: %w", path, err)
+			return 0, ZAPValue{}, fmt.Errorf("kv zap read %s: %w", op, err)
 		}
 		status, body, decErr := decodeZAPKVResponse(respFrame)
 		if decErr != nil {
 			_ = conn.Close()
-			return 0, nil, decErr
+			return 0, ZAPValue{}, decErr
+		}
+		val, tlvErr := DecodeZAPKVValue(body)
+		if tlvErr != nil {
+			_ = conn.Close()
+			return 0, ZAPValue{}, tlvErr
 		}
 		c.putConn(conn)
-		return status, body, nil
+		return status, val, nil
 	}
-	return 0, nil, errors.New("kv zap: exhausted retries")
+	return 0, ZAPValue{}, errors.New("kv zap: exhausted retries")
 }
 
-// ZAPCmdReply holds the decoded JSON result returned by hanzoai/kv's /cmd path.
+// ZAPCmdReply holds the decoded binary TLV reply returned by hanzoai/kv.
 type ZAPCmdReply struct {
-	Raw json.RawMessage
+	Value ZAPValue
 }
 
-// String decodes a string reply from /cmd.
+// IsNull reports whether the reply is a KV null / nil value.
+func (r ZAPCmdReply) IsNull() bool {
+	return r.Value.Kind == ZAPValNull
+}
+
+// Bytes returns the raw bytes of a string/bulk reply without copying or escaping.
+func (r ZAPCmdReply) Bytes() ([]byte, bool) {
+	if r.Value.Kind != ZAPValString {
+		return nil, false
+	}
+	return r.Value.Bytes, true
+}
+
+// String decodes a string or integer reply as a string.
 func (r ZAPCmdReply) String() (string, error) {
-	var s string
-	if err := json.Unmarshal(r.Raw, &s); err == nil {
-		return s, nil
+	switch r.Value.Kind {
+	case ZAPValString:
+		return string(r.Value.Bytes), nil
+	case ZAPValInt64:
+		return strconv.FormatInt(r.Value.Int, 10), nil
+	case ZAPValBool:
+		return strconv.FormatBool(r.Value.Bool), nil
+	case ZAPValNull:
+		return "", ErrNotFound
+	default:
+		return "", fmt.Errorf("kv zap: unexpected TLV tag 0x%02x for string", r.Value.Kind)
 	}
-	var n int64
-	if err := json.Unmarshal(r.Raw, &n); err == nil {
-		return strconv.FormatInt(n, 10), nil
-	}
-	return strings.Trim(string(r.Raw), `"`), nil
 }
 
-// Int64 decodes an integer reply from /cmd.
+// Int64 decodes an integer reply (or decimal string reply).
 func (r ZAPCmdReply) Int64() (int64, error) {
-	var n int64
-	if err := json.Unmarshal(r.Raw, &n); err == nil {
-		return n, nil
+	switch r.Value.Kind {
+	case ZAPValInt64:
+		return r.Value.Int, nil
+	case ZAPValString:
+		return strconv.ParseInt(string(r.Value.Bytes), 10, 64)
+	case ZAPValBool:
+		if r.Value.Bool {
+			return 1, nil
+		}
+		return 0, nil
+	default:
+		return 0, fmt.Errorf("kv zap: expected integer reply, got TLV tag 0x%02x", r.Value.Kind)
 	}
-	var s string
-	if err := json.Unmarshal(r.Raw, &s); err == nil {
-		return strconv.ParseInt(s, 10, 64)
-	}
-	return 0, fmt.Errorf("kv zap: expected integer reply, got %s", string(r.Raw))
 }
 
-// StringSlice decodes an array-of-strings reply from /cmd.
+// Int64Slice decodes an array of integers (e.g. Lua Spend/Quota results).
+func (r ZAPCmdReply) Int64Slice() ([]int64, error) {
+	if r.Value.Kind != ZAPValArray {
+		return nil, fmt.Errorf("kv zap: expected array reply, got TLV tag 0x%02x", r.Value.Kind)
+	}
+	out := make([]int64, len(r.Value.Array))
+	for i, elem := range r.Value.Array {
+		n, err := (ZAPCmdReply{Value: elem}).Int64()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = n
+	}
+	return out, nil
+}
+
+// StringSlice decodes an array of string/integer elements (e.g. Lua Join/Member/Members).
 func (r ZAPCmdReply) StringSlice() ([]string, bool) {
-	var out []string
-	if err := json.Unmarshal(r.Raw, &out); err != nil {
+	if r.Value.Kind != ZAPValArray {
 		return nil, false
 	}
-	return out, true
-}
-
-// NullableByteSlices decodes an array of nullable strings (e.g. MGET) from /cmd.
-func (r ZAPCmdReply) NullableByteSlices() ([][]byte, bool) {
-	var raw []*string
-	if err := json.Unmarshal(r.Raw, &raw); err != nil {
-		return nil, false
-	}
-	out := make([][]byte, len(raw))
-	for i, p := range raw {
-		if p != nil {
-			out[i] = []byte(*p)
+	out := make([]string, len(r.Value.Array))
+	for i, elem := range r.Value.Array {
+		switch elem.Kind {
+		case ZAPValString:
+			out[i] = string(elem.Bytes)
+		case ZAPValInt64:
+			out[i] = strconv.FormatInt(elem.Int, 10)
+		case ZAPValNull:
+			out[i] = ""
+		default:
+			return nil, false
 		}
 	}
 	return out, true
 }
 
-func parseZAPErrorBody(status uint32, body []byte) error {
-	var e struct {
-		Error string `json:"error"`
+// NullableByteSlices decodes an array of nullable binary strings (e.g. MGET).
+func (r ZAPCmdReply) NullableByteSlices() ([][]byte, bool) {
+	if r.Value.Kind != ZAPValArray {
+		return nil, false
 	}
-	if err := json.Unmarshal(body, &e); err == nil && e.Error != "" {
-		return &ZAPServerError{Status: status, Message: e.Error}
+	out := make([][]byte, len(r.Value.Array))
+	for i, elem := range r.Value.Array {
+		switch elem.Kind {
+		case ZAPValNull:
+			out[i] = nil
+		case ZAPValString:
+			out[i] = elem.Bytes
+		case ZAPValInt64:
+			out[i] = []byte(strconv.FormatInt(elem.Int, 10))
+		default:
+			return nil, false
+		}
 	}
-	return &ZAPServerError{Status: status, Message: strings.TrimSpace(string(body))}
+	return out, true
 }
 
-// Do executes a generic Hanzo KV command via /cmd {"cmd":..., "args":[...]}.
-func (c *ZAPClient) Do(ctx context.Context, cmd string, args ...string) (ZAPCmdReply, error) {
-	payload, err := json.Marshal(struct {
-		Cmd  string   `json:"cmd"`
-		Args []string `json:"args,omitempty"`
-	}{Cmd: cmd, Args: args})
+// DoBytes executes a generic Hanzo KV command over pure binary ZAP with
+// binary-safe byte slice arguments.
+func (c *ZAPClient) DoBytes(ctx context.Context, cmd string, args ...[]byte) (ZAPCmdReply, error) {
+	status, val, err := c.roundTrip(ctx, cmd, args)
 	if err != nil {
 		return ZAPCmdReply{}, err
 	}
-	status, body, err := c.roundTrip(ctx, "/cmd", payload)
-	if err != nil {
-		return ZAPCmdReply{}, err
+	if val.Kind == ZAPValError {
+		return ZAPCmdReply{}, &ZAPServerError{Status: status, Message: string(val.Bytes)}
 	}
 	if status != 200 {
-		return ZAPCmdReply{}, parseZAPErrorBody(status, body)
+		return ZAPCmdReply{}, &ZAPServerError{Status: status, Message: fmt.Sprintf("command %s failed", cmd)}
 	}
-	var env struct {
-		Result json.RawMessage `json:"result"`
-		Error  string          `json:"error"`
-	}
-	if err := json.Unmarshal(body, &env); err != nil {
-		return ZAPCmdReply{}, fmt.Errorf("kv zap decode /cmd %s: %w", cmd, err)
-	}
-	if env.Error != "" {
-		return ZAPCmdReply{}, &ZAPServerError{Status: status, Message: env.Error}
-	}
-	return ZAPCmdReply{Raw: env.Result}, nil
+	return ZAPCmdReply{Value: val}, nil
 }
 
-// Ping verifies Hanzo KV reachability over Pure-PQ mTLS 1.3 ZAP.
+// Do executes a generic Hanzo KV command over pure binary ZAP.
+func (c *ZAPClient) Do(ctx context.Context, cmd string, args ...string) (ZAPCmdReply, error) {
+	bargs := make([][]byte, len(args))
+	for i, a := range args {
+		bargs[i] = []byte(a)
+	}
+	return c.DoBytes(ctx, cmd, bargs...)
+}
+
+// Ping verifies Hanzo KV reachability over Pure-PQ mTLS 1.3 binary ZAP.
 func (c *ZAPClient) Ping(ctx context.Context) error {
 	_, err := c.Do(ctx, "PING")
 	return err
 }
 
-// Get fetches the value for key via /get. Returns ErrNotFound on 404.
+// Get fetches the binary value for key. Returns ErrNotFound when absent.
 func (c *ZAPClient) Get(ctx context.Context, key string) ([]byte, error) {
-	payload, err := json.Marshal(struct {
-		Key string `json:"key"`
-	}{Key: key})
+	rep, err := c.Do(ctx, "GET", key)
 	if err != nil {
 		return nil, err
 	}
-	status, body, err := c.roundTrip(ctx, "/get", payload)
-	if err != nil {
-		return nil, err
-	}
-	if status == 404 {
+	if rep.IsNull() {
 		return nil, ErrNotFound
 	}
-	if status != 200 {
-		return nil, parseZAPErrorBody(status, body)
+	if b, ok := rep.Bytes(); ok {
+		return b, nil
 	}
-	var env struct {
-		Value string `json:"value"`
-		Error string `json:"error"`
+	s, err := rep.String()
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(body, &env); err == nil {
-		if env.Error != "" {
-			return nil, &ZAPServerError{Status: status, Message: env.Error}
-		}
-		return []byte(env.Value), nil
-	}
-	// zap_module.c formats {"value":"<raw>"} directly via snprintf; if the stored
-	// bytes contain unescaped JSON characters, unwrap the exact prefix/suffix.
-	const prefix = `{"value":"`
-	const suffix = `"}`
-	if len(body) >= len(prefix)+len(suffix) &&
-		string(body[:len(prefix)]) == prefix &&
-		string(body[len(body)-len(suffix):]) == suffix {
-		out := make([]byte, len(body)-len(prefix)-len(suffix))
-		copy(out, body[len(prefix):len(body)-len(suffix)])
-		return out, nil
-	}
-	return nil, fmt.Errorf("kv zap decode /get: invalid body %q", string(body))
+	return []byte(s), nil
 }
 
-// Set stores val under key. When ttl > 0, sets an atomic millisecond TTL via
-// /cmd SET key val PX ms; otherwise uses /set.
+// Set stores binary val under key, applying an atomic millisecond PX TTL when ttl > 0.
 func (c *ZAPClient) Set(ctx context.Context, key string, val []byte, ttl time.Duration) error {
 	if ttl > 0 {
 		ms := max(ttl.Milliseconds(), 1)
-		_, err := c.Do(ctx, "SET", key, string(val), "PX", strconv.FormatInt(ms, 10))
+		_, err := c.DoBytes(ctx, "SET", []byte(key), val, []byte("PX"), []byte(strconv.FormatInt(ms, 10)))
 		return err
 	}
-	payload, err := json.Marshal(struct {
-		Key   string `json:"key"`
-		Value string `json:"value"`
-	}{Key: key, Value: string(val)})
-	if err != nil {
-		return err
-	}
-	status, body, err := c.roundTrip(ctx, "/set", payload)
-	if err != nil {
-		return err
-	}
-	if status != 200 {
-		return parseZAPErrorBody(status, body)
-	}
-	return nil
+	_, err := c.DoBytes(ctx, "SET", []byte(key), val)
+	return err
 }
 
 // SetNX sets key to val only if key does not already exist, applying ttl when > 0.
 func (c *ZAPClient) SetNX(ctx context.Context, key string, val []byte, ttl time.Duration) (bool, error) {
-	rep, err := c.Do(ctx, "SETNX", key, string(val))
+	if ttl > 0 {
+		ms := max(ttl.Milliseconds(), 1)
+		rep, err := c.DoBytes(ctx, "SET", []byte(key), val, []byte("NX"), []byte("PX"), []byte(strconv.FormatInt(ms, 10)))
+		if err != nil {
+			return false, err
+		}
+		if rep.IsNull() {
+			return false, nil
+		}
+		return true, nil
+	}
+	rep, err := c.DoBytes(ctx, "SETNX", []byte(key), val)
 	if err != nil {
 		return false, err
 	}
 	n, err := rep.Int64()
 	if err != nil {
 		return false, err
-	}
-	if n == 1 && ttl > 0 {
-		ms := max(ttl.Milliseconds(), 1)
-		if _, err := c.Do(ctx, "PEXPIRE", key, strconv.FormatInt(ms, 10)); err != nil {
-			return false, err
-		}
 	}
 	return n == 1, nil
 }
@@ -714,47 +891,14 @@ func (c *ZAPClient) Del(ctx context.Context, keys ...string) (int64, error) {
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	if len(keys) == 1 {
-		payload, err := json.Marshal(struct {
-			Key string `json:"key"`
-		}{Key: keys[0]})
-		if err != nil {
-			return 0, err
-		}
-		status, body, err := c.roundTrip(ctx, "/del", payload)
-		if err != nil {
-			return 0, err
-		}
-		if status != 200 {
-			return 0, parseZAPErrorBody(status, body)
-		}
-		var env struct {
-			Deleted int64 `json:"deleted"`
-		}
-		if err := json.Unmarshal(body, &env); err != nil {
-			return 0, fmt.Errorf("kv zap decode /del: %w", err)
-		}
-		return env.Deleted, nil
+	rep, err := c.Do(ctx, "DEL", keys...)
+	if err != nil {
+		return 0, err
 	}
-	// zap_module.c /cmd supports up to 8 arguments per call; chunk safely.
-	var total int64
-	for i := 0; i < len(keys); i += 8 {
-		end := min(i+8, len(keys))
-		rep, err := c.Do(ctx, "DEL", keys[i:end]...)
-		if err != nil {
-			return total, err
-		}
-		n, err := rep.Int64()
-		if err != nil {
-			return total, err
-		}
-		total += n
-	}
-	return total, nil
+	return rep.Int64()
 }
 
-// Expire sets a TTL on key (rounded up to whole milliseconds via PEXPIRE, or
-// whole seconds via EXPIRE when ttl is an exact multiple of time.Second).
+// Expire sets a TTL on key (EXPIRE for whole seconds >= 1s, else PEXPIRE in ms).
 func (c *ZAPClient) Expire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	var (
 		rep ZAPCmdReply
@@ -786,36 +930,24 @@ func (c *ZAPClient) Incr(ctx context.Context, key string) (int64, error) {
 }
 
 // MGet returns values for keys in positional order (nil entry for missing keys).
-// Uses /cmd MGET when the server returns a JSON array, and falls back seamlessly
-// to /get per key for zap_module.c versions that flatten array replies to "ok".
 func (c *ZAPClient) MGet(ctx context.Context, keys ...string) ([][]byte, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	if len(keys) <= 8 {
-		if rep, err := c.Do(ctx, "MGET", keys...); err == nil {
-			if vals, ok := rep.NullableByteSlices(); ok && len(vals) == len(keys) {
-				return vals, nil
-			}
-		}
+	rep, err := c.Do(ctx, "MGET", keys...)
+	if err != nil {
+		return nil, err
 	}
-	out := make([][]byte, len(keys))
-	for i, k := range keys {
-		v, err := c.Get(ctx, k)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out[i] = v
+	vals, ok := rep.NullableByteSlices()
+	if !ok || len(vals) != len(keys) {
+		return nil, fmt.Errorf("kv zap: unexpected MGET reply shape")
 	}
-	return out, nil
+	return vals, nil
 }
 
 // HSet sets field to val in hash key and returns the number of new fields added.
 func (c *ZAPClient) HSet(ctx context.Context, key, field string, val []byte) (int64, error) {
-	rep, err := c.Do(ctx, "HSET", key, field, string(val))
+	rep, err := c.DoBytes(ctx, "HSET", []byte(key), []byte(field), val)
 	if err != nil {
 		return 0, err
 	}
@@ -828,11 +960,11 @@ func (c *ZAPClient) HGet(ctx context.Context, key, field string) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	if string(rep.Raw) == "null" || string(rep.Raw) == `"ok"` {
-		// zap_module.c emits {"result":"ok"} for VALKEYMODULE_REPLY_NULL.
-		if string(rep.Raw) == "null" {
-			return nil, ErrNotFound
-		}
+	if rep.IsNull() {
+		return nil, ErrNotFound
+	}
+	if b, ok := rep.Bytes(); ok {
+		return b, nil
 	}
 	s, err := rep.String()
 	if err != nil {
@@ -846,26 +978,17 @@ func (c *ZAPClient) HDel(ctx context.Context, key string, fields ...string) (int
 	if len(fields) == 0 {
 		return 0, nil
 	}
-	var total int64
-	for i := 0; i < len(fields); i += 7 {
-		end := min(i+7, len(fields))
-		args := make([]string, 0, 1+end-i)
-		args = append(args, key)
-		args = append(args, fields[i:end]...)
-		rep, err := c.Do(ctx, "HDEL", args...)
-		if err != nil {
-			return total, err
-		}
-		n, err := rep.Int64()
-		if err != nil {
-			return total, err
-		}
-		total += n
+	args := make([]string, 0, 1+len(fields))
+	args = append(args, key)
+	args = append(args, fields...)
+	rep, err := c.Do(ctx, "HDEL", args...)
+	if err != nil {
+		return 0, err
 	}
-	return total, nil
+	return rep.Int64()
 }
 
-// Eval runs a Lua script via /cmd EVAL.
+// Eval runs a Lua script over pure binary ZAP via EVAL (binary-safe, unlimited args).
 func (c *ZAPClient) Eval(ctx context.Context, script string, keys []string, args ...string) (ZAPCmdReply, error) {
 	cmdArgs := make([]string, 0, 2+len(keys)+len(args))
 	cmdArgs = append(cmdArgs, script, strconv.Itoa(len(keys)))
@@ -874,9 +997,10 @@ func (c *ZAPClient) Eval(ctx context.Context, script string, keys []string, args
 	return c.Do(ctx, "EVAL", cmdArgs...)
 }
 
-
 const EnvHanzoPQTLSDIR = envHanzoPQTLSDIR
 
 func ReadZAPKVFrame(r io.Reader) ([]byte, error)                 { return readZAPKVFrame(r) }
-func EncodeZAPKVRequest(path string, body []byte) []byte         { return encodeZAPKVRequest(path, body) }
-func DecodeZAPKVResponse(frame []byte) (uint32, []byte, error)   { return decodeZAPKVResponse(frame) }
+func EncodeZAPKVRequest(db uint32, op string, args [][]byte) []byte {
+	return encodeZAPKVRequest(db, op, EncodeZAPKVBinaryArgs(args))
+}
+func DecodeZAPKVResponse(frame []byte) (uint32, []byte, error) { return decodeZAPKVResponse(frame) }

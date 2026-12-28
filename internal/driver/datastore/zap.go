@@ -11,13 +11,14 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/url"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ import (
 
 	"github.com/hanzo-ds/go/lib/column"
 	"github.com/hanzo-ds/go/lib/driver"
+	"github.com/hanzo-ds/go/lib/proto"
+	chproto "github.com/hanzo-ds/native/proto"
 	"hanzo.ai/cloud/sdk/env"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"zap-proto.io/go/transport"
@@ -481,6 +484,9 @@ type ZAPClient struct {
 	lanes  []*zapLane
 	rr     atomic.Uint64
 	closed atomic.Bool
+
+	schemaMu    sync.RWMutex
+	schemaCache map[string]map[string]string
 }
 
 // OpenZAP parses a zap:// / zap+pq:// / zap+purepq:// URL and returns a
@@ -519,6 +525,7 @@ func NewZAPClient(opts ZAPOptions) (*ZAPClient, error) {
 		tlsCfg:      tlsCfg,
 		dialTimeout: timeout,
 		lanes:       make([]*zapLane, nLanes),
+		schemaCache: make(map[string]map[string]string),
 	}, nil
 }
 
@@ -595,20 +602,21 @@ func (c *ZAPClient) Authenticate(ctx context.Context, auth ZAPAuthCredentials) (
 	return lane.authenticate(ctx, auth)
 }
 
-// Ping verifies Datastore reachability over Pure-PQ mTLS 1.3 ZAP.
+// Ping verifies Datastore reachability over Pure-PQ mTLS 1.3 ZAP (binary Native).
 func (c *ZAPClient) Ping(ctx context.Context) error {
-	_, err := c.ExecQuery(ctx, "SELECT 1", "TabSeparated")
+	_, err := c.ExecQuery(ctx, "SELECT 1", "Native")
 	return err
 }
 
-// ExecQuery invokes DB::Zap::Datastore.execQuery and returns raw bytes in format.
+// ExecQuery invokes DB::Zap::Datastore.execQuery and returns raw bytes in format
+// (defaulting to ClickHouse binary columnar "Native" format; zero HTTP/JSON).
 func (c *ZAPClient) ExecQuery(ctx context.Context, sql, format string) ([]byte, error) {
 	lane, err := c.acquireLane(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if format == "" {
-		format = "JSON"
+		format = "Native"
 	}
 	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSExecQuery, false, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 3)
@@ -634,25 +642,26 @@ func (c *ZAPClient) Exec(ctx context.Context, stmt string, args ...any) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.ExecQuery(ctx, bound, "TabSeparated")
+	_, err = c.ExecQuery(ctx, bound, "Native")
 	return err
 }
 
-// Query binds positional ? arguments safely, runs SELECT in ClickHouse JSON
-// format over Pure-PQ ZAP, and decodes each column into its native Go type.
+// Query binds positional ? arguments safely, runs SELECT in binary ClickHouse
+// Native columnar format over Pure-PQ ZAP, and decodes each column into its
+// native Go type (zero HTTP, zero JSON).
 func (c *ZAPClient) Query(ctx context.Context, sql string, args ...any) ([]map[string]any, error) {
 	bound, err := bindDatastoreSQL(sql, args)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := c.ExecQuery(ctx, bound, "JSON")
+	raw, err := c.ExecQuery(ctx, bound, "Native")
 	if err != nil {
 		return nil, err
 	}
-	if len(bytes.TrimSpace(raw)) == 0 {
+	if len(raw) == 0 {
 		return nil, nil
 	}
-	return decodeDatastoreJSONRows(raw)
+	return decodeDatastoreNativeRows(raw)
 }
 
 // Insert invokes DB::Zap::Datastore.insert and returns the number of written rows.
@@ -665,7 +674,7 @@ func (c *ZAPClient) Insert(ctx context.Context, database, table, format string, 
 		database = c.auth.Database
 	}
 	if format == "" {
-		format = "JSONEachRow"
+		format = "Native"
 	}
 	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSInsert, false, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 5)
@@ -687,18 +696,71 @@ func (c *ZAPClient) Insert(ctx context.Context, database, table, format string, 
 	return res.uint64(0), nil
 }
 
-// InsertRows encodes tabular rows as JSONEachRow and appends them via
-// DB::Zap::Datastore.insert. table may be "db.table" or bare "table".
+// InsertRows encodes tabular rows as a binary ClickHouse Native columnar block
+// (revision 0, zero JSON) and appends them via DB::Zap::Datastore.insertColumnarBatch.
+// table may be "db.table" or bare "table".
 func (c *ZAPClient) InsertRows(ctx context.Context, table string, columns []string, rows [][]any) (uint64, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
 	db, tbl := splitQualifiedTable(table, c.auth.Database)
-	payload, err := encodeJSONEachRow(columns, rows)
+	colTypes := c.lookupTableColumnTypes(ctx, db, tbl)
+	payload, colChunks, err := encodeNativeInsertBlock(columns, rows, colTypes)
 	if err != nil {
 		return 0, err
 	}
-	return c.Insert(ctx, db, tbl, "JSONEachRow", payload)
+	written, err := c.InsertColumnarBatch(ctx, ColumnarBatch{
+		Database: db,
+		Table:    tbl,
+		Format:   "Native",
+		RowCount: uint64(len(rows)),
+		Columns:  colChunks,
+		Payload:  payload,
+	})
+	if err != nil {
+		c.invalidateTableSchema(db, tbl)
+		return 0, err
+	}
+	return written, nil
+}
+
+func (c *ZAPClient) invalidateTableSchema(db, tbl string) {
+	c.schemaMu.Lock()
+	delete(c.schemaCache, db+"."+tbl)
+	c.schemaMu.Unlock()
+}
+
+func (c *ZAPClient) lookupTableColumnTypes(ctx context.Context, db, tbl string) map[string]string {
+	key := db + "." + tbl
+	c.schemaMu.RLock()
+	cached, ok := c.schemaCache[key]
+	c.schemaMu.RUnlock()
+	if ok {
+		return cached
+	}
+	raw, err := c.ExecQuery(ctx, fmt.Sprintf("DESCRIBE TABLE `%s`.`%s`", db, tbl), "Native")
+	if err != nil || len(raw) == 0 {
+		return nil
+	}
+	descRows, err := decodeDatastoreNativeRows(raw)
+	if err != nil || len(descRows) == 0 {
+		return nil
+	}
+	types := make(map[string]string, len(descRows))
+	for _, r := range descRows {
+		name, _ := r["name"].(string)
+		typ, _ := r["type"].(string)
+		if name != "" && typ != "" {
+			types[name] = typ
+		}
+	}
+	if len(types) == 0 {
+		return nil
+	}
+	c.schemaMu.Lock()
+	c.schemaCache[key] = types
+	c.schemaMu.Unlock()
+	return types
 }
 
 // InsertColumnarBatch invokes DB::Zap::Datastore.insertColumnarBatch.
@@ -744,7 +806,7 @@ func (c *ZAPClient) OpenInsertStream(ctx context.Context, database, table, forma
 		database = c.auth.Database
 	}
 	if format == "" {
-		format = "JSONEachRow"
+		format = "Native"
 	}
 	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSOpenInsertStream, true, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 4)
@@ -832,7 +894,7 @@ func (c *ZAPClient) StreamQuery(ctx context.Context, sql, format string) (*ZAPQu
 		return nil, err
 	}
 	if format == "" {
-		format = "JSONEachRow"
+		format = "Native"
 	}
 	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSStreamQuery, true, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 3)
@@ -963,11 +1025,7 @@ func formatSQLLiteral(v any) (string, error) {
 	case time.Time:
 		return quoteSQLString(x.UTC().Format("2006-01-02 15:04:05.000")), nil
 	default:
-		b, err := json.Marshal(x)
-		if err != nil {
-			return "", fmt.Errorf("datastore zap: unsupported sql arg %T: %w", v, err)
-		}
-		return quoteSQLString(string(b)), nil
+		return quoteSQLString(fmt.Sprint(x)), nil
 	}
 }
 
@@ -1049,59 +1107,228 @@ func bindDatastoreSQL(query string, args []any) (string, error) {
 	return b.String(), nil
 }
 
-func normalizeRowValue(v any) any {
-	switch x := v.(type) {
-	case time.Time:
-		return x.UTC().Format("2006-01-02 15:04:05.000")
-	default:
-		return x
+func inferNativeColumnType(rows [][]any, colIdx int) string {
+	hasNil := false
+	base := ""
+	for _, r := range rows {
+		if colIdx >= len(r) || r[colIdx] == nil {
+			hasNil = true
+			continue
+		}
+		if base != "" {
+			continue
+		}
+		switch v := r[colIdx].(type) {
+		case string, []byte:
+			base = "String"
+		case bool:
+			base = "Bool"
+		case int8:
+			base = "Int8"
+		case int16:
+			base = "Int16"
+		case int32:
+			base = "Int32"
+		case int, int64:
+			base = "Int64"
+		case uint8:
+			base = "UInt8"
+		case uint16:
+			base = "UInt16"
+		case uint32:
+			base = "UInt32"
+		case uint, uint64:
+			base = "UInt64"
+		case float32:
+			base = "Float32"
+		case float64:
+			base = "Float64"
+		case time.Time:
+			base = "DateTime64(3, 'UTC')"
+		case []string:
+			base = "Array(String)"
+		case map[string]string:
+			base = "Map(String, String)"
+		default:
+			rv := reflect.ValueOf(v)
+			if rv.Kind() == reflect.Ptr && rv.IsNil() {
+				hasNil = true
+				continue
+			}
+			base = "String"
+		}
 	}
+	if base == "" {
+		return "Nullable(String)"
+	}
+	if hasNil && !strings.HasPrefix(base, "Array(") && !strings.HasPrefix(base, "Map(") {
+		return "Nullable(" + base + ")"
+	}
+	return base
 }
 
-func encodeJSONEachRow(columns []string, rows [][]any) ([]byte, error) {
-	var buf bytes.Buffer
-	buf.Grow(len(rows) * 128)
-	obj := make(map[string]any, len(columns))
+func coerceNativeAppendValue(chType string, v any) any {
+	if v == nil {
+		return nil
+	}
+	base := unwrapChType(chType)
+	switch x := v.(type) {
+	case int:
+		switch base {
+		case "Int8":
+			return int8(x)
+		case "Int16":
+			return int16(x)
+		case "Int32":
+			return int32(x)
+		case "Int64":
+			return int64(x)
+		case "UInt8":
+			return uint8(x)
+		case "UInt16":
+			return uint16(x)
+		case "UInt32":
+			return uint32(x)
+		case "UInt64":
+			return uint64(x)
+		case "Float32":
+			return float32(x)
+		case "Float64":
+			return float64(x)
+		}
+		return int64(x)
+	case uint:
+		switch base {
+		case "UInt8":
+			return uint8(x)
+		case "UInt16":
+			return uint16(x)
+		case "UInt32":
+			return uint32(x)
+		case "Int64":
+			return int64(x)
+		}
+		return uint64(x)
+	case int64:
+		switch base {
+		case "UInt64":
+			return uint64(x)
+		case "UInt32":
+			return uint32(x)
+		case "Int32":
+			return int32(x)
+		case "UInt16":
+			return uint16(x)
+		case "Int16":
+			return int16(x)
+		case "UInt8":
+			return uint8(x)
+		case "Int8":
+			return int8(x)
+		}
+	case uint64:
+		switch base {
+		case "Int64":
+			return int64(x)
+		case "UInt32":
+			return uint32(x)
+		case "Int32":
+			return int32(x)
+		}
+	case bool:
+		if base == "UInt8" {
+			if x {
+				return uint8(1)
+			}
+			return uint8(0)
+		}
+	case []byte:
+		if base == "String" || strings.HasPrefix(base, "FixedString") {
+			return string(x)
+		}
+	case time.Time:
+		return x.UTC()
+	}
+	if base == "String" {
+		if s, ok := v.(string); ok {
+			return s
+		}
+		return fmt.Sprint(v)
+	}
+	return v
+}
+
+func encodeNativeInsertBlock(columns []string, rows [][]any, schemaTypes map[string]string) ([]byte, []ColumnChunk, error) {
+	blk := &proto.Block{
+		ServerContext: &column.ServerContext{Timezone: time.UTC},
+	}
+	colTypes := make([]string, len(columns))
+	colChunks := make([]ColumnChunk, len(columns))
+	for i, name := range columns {
+		typ := ""
+		if schemaTypes != nil {
+			typ = schemaTypes[name]
+		}
+		if typ == "" {
+			typ = inferNativeColumnType(rows, i)
+		}
+		colTypes[i] = typ
+		colChunks[i] = ColumnChunk{Name: name, Type: typ}
+		if err := blk.AddColumn(name, column.Type(typ)); err != nil {
+			return nil, nil, fmt.Errorf("datastore zap: add Native column %s (%s): %w", name, typ, err)
+		}
+	}
+	vals := make([]any, len(columns))
 	for rIdx, row := range rows {
 		if len(row) != len(columns) {
-			return nil, fmt.Errorf("datastore zap: row %d has %d values, want %d columns", rIdx, len(row), len(columns))
+			return nil, nil, fmt.Errorf("datastore zap: row %d has %d values, want %d columns", rIdx, len(row), len(columns))
 		}
-		clear(obj)
-		for i, col := range columns {
-			obj[col] = normalizeRowValue(row[i])
+		for i := range columns {
+			vals[i] = coerceNativeAppendValue(colTypes[i], row[i])
 		}
-		line, err := json.Marshal(obj)
-		if err != nil {
-			return nil, fmt.Errorf("datastore zap: marshal row %d: %w", rIdx, err)
+		if err := blk.Append(vals...); err != nil {
+			return nil, nil, fmt.Errorf("datastore zap: append Native row %d: %w", rIdx, err)
 		}
-		buf.Write(line)
-		buf.WriteByte('\n')
 	}
-	return buf.Bytes(), nil
+	buf := new(chproto.Buffer)
+	if err := blk.Encode(buf, 0); err != nil {
+		return nil, nil, fmt.Errorf("datastore zap: encode Native block: %w", err)
+	}
+	return buf.Buf, colChunks, nil
 }
 
-func decodeDatastoreJSONRows(raw []byte) ([]map[string]any, error) {
-	var resp struct {
-		Meta []struct {
-			Name string `json:"name"`
-			Type string `json:"type"`
-		} `json:"meta"`
-		Data []map[string]json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, fmt.Errorf("datastore zap: decode JSON result: %w", err)
-	}
-	colTypes := make(map[string]string, len(resp.Meta))
-	for _, m := range resp.Meta {
-		colTypes[m.Name] = m.Type
-	}
-	out := make([]map[string]any, 0, len(resp.Data))
-	for _, r := range resp.Data {
-		row := make(map[string]any, len(r))
-		for k, v := range r {
-			row[k] = coerceDatastoreJSONValue(colTypes[k], v)
+func decodeDatastoreNativeRows(raw []byte) ([]map[string]any, error) {
+	reader := chproto.NewReader(bufio.NewReader(bytes.NewReader(raw)))
+	var out []map[string]any
+	for {
+		blk := &proto.Block{
+			ServerContext: &column.ServerContext{Timezone: time.UTC},
 		}
-		out = append(out, row)
+		if err := blk.Decode(reader, 0); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("datastore zap: decode Native result: %w", err)
+		}
+		names := blk.ColumnsNames()
+		for r := range blk.Rows() {
+			row := make(map[string]any, len(names))
+			for ci, col := range blk.Columns {
+				v := col.Row(r, false)
+				if _, isNullable := col.(*column.Nullable); isNullable && v != nil {
+					rv := reflect.ValueOf(v)
+					if rv.Kind() == reflect.Ptr {
+						if rv.IsNil() {
+							v = nil
+						} else {
+							v = rv.Elem().Interface()
+						}
+					}
+				}
+				row[names[ci]] = v
+			}
+			out = append(out, row)
+		}
 	}
 	return out, nil
 }
@@ -1118,107 +1345,6 @@ func unwrapChType(t string) string {
 			return t
 		}
 	}
-}
-
-func coerceDatastoreJSONValue(chType string, raw json.RawMessage) any {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return nil
-	}
-	base := unwrapChType(chType)
-	parseInt64 := func() (int64, bool) {
-		var n int64
-		if err := json.Unmarshal(trimmed, &n); err == nil {
-			return n, true
-		}
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
-			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-				return n, true
-			}
-		}
-		return 0, false
-	}
-	parseUint64 := func() (uint64, bool) {
-		var n uint64
-		if err := json.Unmarshal(trimmed, &n); err == nil {
-			return n, true
-		}
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
-			if n, err := strconv.ParseUint(s, 10, 64); err == nil {
-				return n, true
-			}
-		}
-		return 0, false
-	}
-	switch {
-	case base == "UInt64":
-		if n, ok := parseUint64(); ok {
-			return n
-		}
-	case base == "UInt32":
-		if n, ok := parseUint64(); ok {
-			return uint32(n)
-		}
-	case base == "UInt16":
-		if n, ok := parseUint64(); ok {
-			return uint16(n)
-		}
-	case base == "UInt8":
-		if n, ok := parseUint64(); ok {
-			return uint8(n)
-		}
-	case base == "Int64":
-		if n, ok := parseInt64(); ok {
-			return n
-		}
-	case base == "Int32":
-		if n, ok := parseInt64(); ok {
-			return int32(n)
-		}
-	case base == "Int16":
-		if n, ok := parseInt64(); ok {
-			return int16(n)
-		}
-	case base == "Int8":
-		if n, ok := parseInt64(); ok {
-			return int8(n)
-		}
-	case base == "Float64":
-		var f float64
-		if err := json.Unmarshal(trimmed, &f); err == nil {
-			return f
-		}
-	case base == "Float32":
-		var f float64
-		if err := json.Unmarshal(trimmed, &f); err == nil {
-			return float32(f)
-		}
-	case strings.HasPrefix(base, "DateTime") || base == "Date" || base == "Date32":
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
-			for _, layout := range []string{
-				"2006-01-02 15:04:05.999999999",
-				"2006-01-02 15:04:05",
-				time.RFC3339Nano,
-				time.RFC3339,
-				"2006-01-02",
-			} {
-				if t, err := time.Parse(layout, s); err == nil {
-					return t.UTC()
-				}
-			}
-		}
-	case base == "String" || base == "UUID" || strings.HasPrefix(base, "FixedString"):
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
-			return s
-		}
-	}
-	var generic any
-	_ = json.Unmarshal(trimmed, &generic)
-	return generic
 }
 
 // ---------------------------------------------------------------------------

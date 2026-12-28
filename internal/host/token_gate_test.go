@@ -85,7 +85,7 @@ var allowedTokenPrimitives = map[string]string{
 		"aud=mpc-api) accepts an HS256 bearer under a shared MPC_JWT_SECRET, so cloud signs what the " +
 		"server demands. That authority contract is the ring's own debt — retiring it means the ring " +
 		"verifying IAM tokens through authz/edge, a cross-repo cutover like team's.",
-	"apps/email/ses.go": "Amazon SES v2 request signing — AWS Signature Version 4, HMAC-SHA256 over the " +
+	"apps/notify/email/ses.go": "Amazon SES v2 request signing — AWS Signature Version 4, HMAC-SHA256 over the " +
 		"canonical request under the org's own SES secret from KMS. It speaks Amazon's auth wire to " +
 		"send one message and mints nothing a Hanzo surface accepts.",
 	"apps/destination/x.go": "OAuth 1.0a request signing — HMAC-SHA1 over the " +
@@ -165,24 +165,31 @@ var allowedTokenPrimitives = map[string]string{
 		"token), Telegram's published scheme.",
 	"apps/knowledge/connectors.go": "connector OAuth state MAC — seals (org, provider, nonce, exp) " +
 		"across the authorize round trip; the callback refuses a foreign or expired state.",
-	"apps/marketing/suppress.go": "one-click-unsubscribe MAC over (org, channel, address) — an " +
-		"unforgeable opt-out link, constant-time checked; opens no surface but the suppression it names.",
-	"apps/marketing/clicks.go": "tracked-link MAC over (org, sequence, step, enrollment, link, " +
-		"destination, send time) under the KMS key marketing/click-hmac — it binds one email link to " +
-		"the one destination it redirects to, constant-time checked; it names no person to any Hanzo " +
-		"surface and grants nothing but a 302 to that destination and a click count.",
-	"apps/marketing/newsletter.go": "newsletter confirmation-link MAC over (time asked, nonce, brand, " +
-		"address, source, locale) under the KMS key marketing/newsletter-hmac — it binds one link to the one " +
-		"address it was mailed to, constant-time checked, and grants nothing but that address's place " +
-		"on the brand's newsletter.",
 	"apps/network/invite.go": "anonymous invite-code digest — HMAC-SHA256 over the normalised HNZ-XXXXX-XXXXX " +
 		"code under the KMS key network/invite-hmac, stored and constant-time checked on POST /v1/network/invite/verify " +
 		"before a visitor has an account; it mints no IAM bearer and grants no authenticated Hanzo surface.",
-	"apps/share/client.go": "deterministic per-org zrok credential derivation — HMAC as a KDF so " +
+	"apps/network/share_client.go": "deterministic per-org zrok credential derivation — HMAC as a KDF so " +
 		"provisioning is stateless and collision-free; nothing is signed or verified.",
+	"sdk/coord/mark.go": "seals a NON-IDENTITY value: a mark one pod leaves in the KV for the others (set, id, " +
+		"instance, time), an HMAC-SHA256 under the coordinator's own derived key. It names a pod's mark, " +
+		"never a caller, and grants nothing a Hanzo surface accepts.",
+	"sdk/auth_identity.go": "the identity boundary — names the JWT library's refusal (unverifiable) while verifying what IAM signed; mints nothing.",
+	"sdk/refused.go":       "the identity boundary — the words for each reason a token was refused; mints nothing.",
+	"sdk/voided.go":        "the identity boundary — refuses a token its account voided, as an expired one; mints nothing.",
+	"apps/auto/inbox_http.go": "approval receipt seal — HMAC-SHA256 over the hash of one consumed approval (org, " +
+		"approval, scope, who, when, HIP-1452). It proves a receipt was not edited and grants nothing.",
+	"apps/ci/events.go": "forge webhook verification — HMAC-SHA256 over the raw body under the webhook's KMS " +
+		"secret, constant-time checked. It verifies THEIR signature and mints nothing.",
+	"apps/provider/gateways.go": "Amazon Bedrock request signing — AWS Signature Version 4 under the org's own " +
+		"key. It speaks Amazon's auth wire and mints nothing a Hanzo surface accepts.",
+	"apps/workflow/seal.go": "seals a NON-IDENTITY value: who queued a job, over (org, sub, type, queue, essence) " +
+		"under a key derived from the data-plane master, so a job written straight into the queue names no " +
+		"sender. The worker still acts under its own standing.",
+	"apps/workflow/flow/identity.go": "reads the subject and expiry of the token IAM just minted for a run, " +
+		"unverified because IAM's own answer carried it; mints nothing.",
 	"apps/webhook/dispatch.go": "outbound delivery signatures — signs what WE deliver " +
 		"(Stripe-style t=,v1= over timestamp+body) so subscribers can verify us.",
-	"apps/leaderboard/galaxy.go": "per-answer pseudonym — the first bytes of an HMAC of an org under a key " +
+	"apps/science/leaderboard/galaxy.go": "per-answer pseudonym — the first bytes of an HMAC of an org under a key " +
 		"drawn at random for ONE answer and then dropped, so the ids of a galaxy agree within it and cannot " +
 		"be matched across two. It is a keyed hash for naming stars and nothing else: never sent, never " +
 		"verified, never stored, and it names no person to any Hanzo surface.",

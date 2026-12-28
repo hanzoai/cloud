@@ -40,6 +40,12 @@ func compose(app *zip.App) { app.Use(cloud.Bridge()) }
 // over it, waiting for the client to connect so the first op is never a 503.
 func plane(t *testing.T) *zip.App {
 	t.Helper()
+	app, _ := openPlane(t)
+	return app
+}
+
+func openPlane(t *testing.T) (*zip.App, *psembed.Server) {
+	t.Helper()
 	srv, err := psembed.Open(psembed.Options{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir(), ServerName: "mq-test"})
 	if err != nil {
 		t.Fatalf("embedded broker: %v", err)
@@ -60,7 +66,7 @@ func plane(t *testing.T) *zip.App {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	return app
+	return app, srv
 }
 
 // do drives one request. A non-empty org sets BOTH X-Org-Id and X-User-Id,
@@ -317,6 +323,21 @@ func TestTenancy(t *testing.T) {
 	// No principal, no product.
 	if code, _ := do(t, app, http.MethodGet, "/v1/mq/stream", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: want 401, got %d", code)
+	}
+}
+
+func TestHealthRequiresJetStream(t *testing.T) {
+	app, srv := openPlane(t)
+	if err := srv.NATS().DisableJetStream(); err != nil {
+		t.Fatal(err)
+	}
+	code, body := do(t, app, http.MethodGet, "/v1/mq/health", "", nil)
+	if !b.nc.IsConnected() {
+		t.Fatal("the core connection must still be live")
+	}
+	var h Health
+	if err := json.Unmarshal(body, &h); err != nil || code != http.StatusOK || h.Status != "degraded" {
+		t.Fatalf("health with no JetStream: want 200 degraded, got %d (%s)", code, body)
 	}
 }
 

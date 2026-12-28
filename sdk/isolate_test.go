@@ -284,3 +284,27 @@ func TestPlaneOnceAfterServePlanesHotIncludes(t *testing.T) {
 		t.Fatalf("after late PlaneOnce hot-include: got %d ops, want 2", len(ops))
 	}
 }
+
+// A start that fails runs the app's own Shutdown, so a store it opened before the
+// failure is closed before the next try opens it again.
+func TestAFailedMountRunsTheAppsShutdown(t *testing.T) {
+	var open atomic.Int32
+	spec := Plugin{
+		Name:     "halfopen",
+		Use:      func(Router, Deps) error { open.Add(1); return errors.New("the second store refused") },
+		Shutdown: func(context.Context) error { open.Add(-1); return nil },
+	}
+	for range 3 {
+		if _, err, _ := tryMountWithDeadline(spec, Deps{}, []string{"/v1/halfopen"}, time.Second); err == nil {
+			t.Fatal("a refused start reported success")
+		}
+	}
+	if n := open.Load(); n != 0 {
+		t.Fatalf("%d store(s) left open after three failed starts, want 0", n)
+	}
+
+	spec.Shutdown = func(context.Context) error { panic("nothing was mounted") }
+	if _, err, _ := tryMountWithDeadline(spec, Deps{}, []string{"/v1/halfopen"}, time.Second); err == nil || strings.Contains(err.Error(), "panic") {
+		t.Fatalf("err = %v, want the start's own refusal", err)
+	}
+}

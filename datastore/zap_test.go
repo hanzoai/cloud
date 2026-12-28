@@ -23,6 +23,9 @@ import (
 	"testing"
 	"time"
 
+	chcol "github.com/hanzo-ds/go/lib/column"
+	"github.com/hanzo-ds/go/lib/proto"
+	chproto "github.com/hanzo-ds/native/proto"
 	ormds "hanzo.ai/orm/datastore"
 	"zap-proto.io/go/transport"
 )
@@ -148,8 +151,12 @@ func startMinimalZAPDatastoreServer(t *testing.T, serverCert tls.Certificate, ca
 						_, _ = tc.Write(minimalCapReturn(qid, 1))
 					case 2: // Call
 						qid := binary.LittleEndian.Uint32(seg[24:28])
-						body := []byte(`{"meta":[{"name":"ok","type":"UInt64"}],"data":[{"ok":"42"}]}`)
-						_, _ = tc.Write(minimalExecQueryReturn(qid, body))
+						blk := &proto.Block{ServerContext: &chcol.ServerContext{Timezone: time.UTC}}
+						_ = blk.AddColumn("ok", chcol.Type("UInt64"))
+						_ = blk.Append(uint64(42))
+						buf := new(chproto.Buffer)
+						_ = blk.Encode(buf, 0)
+						_, _ = tc.Write(minimalExecQueryReturn(qid, buf.Buf))
 					}
 				}
 			}(c)

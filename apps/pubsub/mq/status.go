@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
-
-	"github.com/nats-io/nats.go"
 	"hanzo.ai/cloud/sdk/principal"
 )
 
@@ -30,14 +28,22 @@ type Health struct {
 }
 
 // health reports whether the message plane behind this surface answers.
-func (st status) health(context.Context, *cloud.Unit) (*Health, error) {
+func (st status) health(ctx context.Context, _ *cloud.Unit) (*Health, error) {
 	out := &Health{Status: "degraded"}
-	if st.b != nil {
-		out.Uptime = time.Since(st.b.mounted).Round(time.Second).String()
-		if st.b.nc != nil && st.b.nc.Status() == nats.CONNECTED {
-			out.Status = "ok"
-			out.Version = st.b.nc.ConnectedServerVersion()
-		}
+	if st.b == nil {
+		return out, nil
+	}
+	out.Uptime = time.Since(st.b.mounted).Round(time.Second).String()
+	// A connected broker can still lack a metadata leader. One bounded
+	// account request checks the leader without enumerating any streams.
+	if st.b.nc == nil || !st.b.nc.IsConnected() || st.b.js == nil {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if _, err := st.b.js.AccountInfo(ctx); err == nil {
+		out.Status = "ok"
+		out.Version = st.b.nc.ConnectedServerVersion()
 	}
 	return out, nil
 }

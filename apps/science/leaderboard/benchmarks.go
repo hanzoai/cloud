@@ -16,7 +16,6 @@ package leaderboard
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -177,15 +176,6 @@ func randomHex(nBytes int) string {
 	b := make([]byte, nBytes)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func (s *optinStore) challengeMAC(challengeID, workID, workKind, nonce, org, userID string, minTokens, issuedAt, expiresAt int64) string {
-	// Derive an HMAC key scoped to benchmark challenges from the store's process-bound cipher.
-	macKey := sha256.Sum256([]byte("hanzo-bench-challenge-mac/v1|" + org + "|" + userID))
-	mac := hmac.New(sha256.New, macKey[:])
-	fmt.Fprintf(mac, "%s|%s|%s|%s|%s|%s|%d|%d|%d",
-		challengeID, workID, workKind, nonce, org, userID, minTokens, issuedAt, expiresAt)
-	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // ── Open-Research Allocation Policy (20% DAO Default, User-Configurable 0..100%) ──
@@ -421,8 +411,6 @@ type BenchmarkChallengeOut struct {
 	Suite string `json:"suite"`
 	// Nonce is the random per-challenge replay-prevention nonce.
 	Nonce string `json:"nonce"`
-	// ChallengeMAC is the server HMAC authenticating the challenge tuple.
-	ChallengeMAC string `json:"challenge_mac"`
 	// Payload is the useful open-research work prompt/specification to execute.
 	Payload string `json:"payload"`
 	// Model echoes the requested target model id.
@@ -489,7 +477,6 @@ func (o boardOps) createBenchmarkChallenge(ctx context.Context, in *BenchmarkCha
 	challengeID := "ch_" + randomHex(12)
 	workID := "wrk_" + randomHex(12)
 	nonce := randomHex(16)
-	mac := o.s.State.store.challengeMAC(challengeID, workID, task.WorkKind, nonce, org, userID, task.MinTokens, issuedAt, expiresAt)
 
 	payloadDoc, _ := json.Marshal(map[string]any{
 		"suite":      task.Suite,
@@ -508,18 +495,17 @@ func (o boardOps) createBenchmarkChallenge(ctx context.Context, in *BenchmarkCha
 
 	noStore(ctx)
 	return &BenchmarkChallengeOut{
-		ChallengeID:  challengeID,
-		WorkID:       workID,
-		WorkKind:     task.WorkKind,
-		Suite:        task.Suite,
-		Nonce:        nonce,
-		ChallengeMAC: mac,
-		Payload:      task.Prompt,
-		Model:        model,
-		Quant:        quant,
-		MinTokens:    task.MinTokens,
-		IssuedAt:     issuedAt,
-		ExpiresAt:    expiresAt,
+		ChallengeID: challengeID,
+		WorkID:      workID,
+		WorkKind:    task.WorkKind,
+		Suite:       task.Suite,
+		Nonce:       nonce,
+		Payload:     task.Prompt,
+		Model:       model,
+		Quant:       quant,
+		MinTokens:   task.MinTokens,
+		IssuedAt:    issuedAt,
+		ExpiresAt:   expiresAt,
 	}, nil
 }
 

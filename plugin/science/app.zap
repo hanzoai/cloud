@@ -67,18 +67,17 @@ struct BenchmarkChallengeIn {
 }
 
 struct BenchmarkChallengeOut {
-    ChallengeID  text @0
-    WorkID       text @8
-    WorkKind     text @16
-    Suite        text @24
-    Nonce        text @32
-    ChallengeMAC text @40
-    Payload      text @48
-    Model        text @56
-    Quant        text @64
-    MinTokens    i64  @72
-    IssuedAt     i64  @80
-    ExpiresAt    i64  @88
+    ChallengeID text @0
+    WorkID      text @8
+    WorkKind    text @16
+    Suite       text @24
+    Nonce       text @32
+    Payload     text @40
+    Model       text @48
+    Quant       text @56
+    MinTokens   i64  @64
+    IssuedAt    i64  @72
+    ExpiresAt   i64  @80
 }
 
 struct BenchmarkIDIn {
