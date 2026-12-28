@@ -257,7 +257,7 @@ func TestCloudNamesOneArbiter(t *testing.T) {
 // field: the write goes to the object the read just judged, so the two cannot be
 // pointed at different repositories.
 func TestAPIAddressesTheRepositoryItVerifies(t *testing.T) {
-	if got, want := Cloud.API(), "https://git.hanzo.ai/v1/repos/hanzo-inc/cloud"; got != want {
+	if got, want := Cloud.API(), "https://factory.hanzo.ai/v1/repos/hanzo-inc/cloud"; got != want {
 		t.Errorf("the claim is written to %q, want %q", got, want)
 	}
 	// Move the arbiter and the claim address follows in the same step. Two fields
