@@ -6,7 +6,6 @@ package provider
 // mirror linking back to an existing Hanzo Git repository.
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -41,8 +40,6 @@ type githubCreateRepoReq struct {
 	// when set, the new GitHub repository's clone URL is registered as an
 	// outbound mirror target on that Hanzo Git repository so commits sync immediately.
 	LinkRepo string `json:"link_repo,omitempty"`
-	// LinkRepoCamel is an optional camelCase alias for link_repo.
-	LinkRepoCamel string `json:"linkRepo,omitempty"`
 }
 
 // githubCreateRepoOut is the GitHub repository that was created or already existed.
@@ -104,7 +101,7 @@ func (o ops) githubCreateRepo(ctx context.Context, in *githubCreateRepoReq) (*gi
 	if ghOrg != "" && !validRepoName(ghOrg) {
 		return nil, zip.ErrBadRequest("org must be a valid GitHub organization name")
 	}
-	linkRepo := cmp.Or(strings.TrimSpace(in.LinkRepo), strings.TrimSpace(in.LinkRepoCamel))
+	linkRepo := strings.TrimSpace(in.LinkRepo)
 	if linkRepo != "" && !validRepoName(linkRepo) {
 		return nil, zip.ErrBadRequest("link_repo must be a valid repository name")
 	}

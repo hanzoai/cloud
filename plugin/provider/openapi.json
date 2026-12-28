@@ -5822,10 +5822,6 @@
             "description": "Description is an optional short description shown on GitHub.",
             "type": "string"
           },
-          "linkRepo": {
-            "description": "LinkRepoCamel is an optional camelCase alias for link_repo.",
-            "type": "string"
-          },
           "link_repo": {
             "description": "LinkRepo is an optional Hanzo Git repository name in the caller's org;\nwhen set, the new GitHub repository's clone URL is registered as an\noutbound mirror target on that Hanzo Git repository so commits sync immediately.",
             "type": "string"
@@ -6769,10 +6765,6 @@
           },
           "group": {
             "description": "Group is an optional GitLab group or subgroup path (for example \"hanzoai\",\n\"luxfi\", \"zooai\", or \"zap-proto\"). Omit to create in the connected user's\npersonal namespace.",
-            "type": "string"
-          },
-          "linkRepo": {
-            "description": "LinkRepoCamel is an optional camelCase alias for link_repo.",
             "type": "string"
           },
           "link_repo": {
