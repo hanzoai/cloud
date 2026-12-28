@@ -1,0 +1,882 @@
+{
+  "schema": "hanzo.cloud/research/hip-1352-governance/raw-results/v1",
+  "issue": "hanzoai/cloud#19",
+  "hip": "HIP-1352",
+  "pre_registration": "research/hip-1352-governance/PREREGISTRATION.md",
+  "specification": "research/hip-1352-governance/SPEC.md",
+  "harness": "scripts/governance_prereg.py",
+  "harness_sha256": "e63a99627dfa9965577570c9ee8f3a8c2acabf76d2718854d76f031fbe7242b4",
+  "measured_at_utc": "2026-12-28T06:08:55+00:00",
+  "elapsed_ms": 140766.8,
+  "git": {
+    "commit": "599dace343c63bcc1feb98835dcd9be5f1872c49",
+    "commit_short": "599dace3",
+    "dirty": false,
+    "base_ref": "2776234d64642febfe7dfa6efe2dd9c94fbfc065",
+    "base_ref_short": "2776234d",
+    "base_ref_usable": true,
+    "go_mod_go_sum_changed_vs_base": []
+  },
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+    "python": "3.12.8",
+    "go_version": "go version go1.27.1 windows/amd64",
+    "go_env": {
+      "GOOS": "windows",
+      "GOARCH": "amd64",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    }
+  },
+  "commands": {
+    "tests": "test -count=1 -json ./apps/governance",
+    "benchmarks": "test -run ^$ -bench ^Benchmark(ReplayChain|VerifyMemberSignature|AppendRecord)$ -benchmem -benchtime=1s -cpu=1 -count=5 ./apps/governance",
+    "license": "go run ./cmd/license ./cmd/cloud ./plugin/..."
+  },
+  "tests": {
+    "top_level_total": 18,
+    "top_level_passed": 18,
+    "subtests_total": 80,
+    "subtests_passed": 80,
+    "failed": [],
+    "skipped": [],
+    "not_terminal": [],
+    "parse_warnings": [],
+    "table_groups": {
+      "TestProposalValidation": {
+        "subtests": 16,
+        "passed": 16,
+        "failed": 0,
+        "skipped": 0,
+        "names": [
+          "TestProposalValidation/bad_nonce_characters",
+          "TestProposalValidation/empty_kind_rejected",
+          "TestProposalValidation/fee_above_max",
+          "TestProposalValidation/fee_below_zero",
+          "TestProposalValidation/no-op_proposal",
+          "TestProposalValidation/non-member_proposer",
+          "TestProposalValidation/routing_window_too_long",
+          "TestProposalValidation/routing_window_zero",
+          "TestProposalValidation/short_nonce",
+          "TestProposalValidation/signature_over_a_different_value",
+          "TestProposalValidation/stale_prev_value",
+          "TestProposalValidation/tampered_signature",
+          "TestProposalValidation/treasury_kind_rejected",
+          "TestProposalValidation/unknown_param_rejected",
+          "TestProposalValidation/verifier_score_above_max",
+          "TestProposalValidation/verifier_score_negative"
+        ]
+      },
+      "TestOutcomeBoundaryExactness": {
+        "subtests": 5,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "names": [
+          "TestOutcomeBoundaryExactness/all_abstain_meets_quorum_not_threshold",
+          "TestOutcomeBoundaryExactness/exact_quorum_and_exact_threshold_pass",
+          "TestOutcomeBoundaryExactness/no_votes_pass_nothing",
+          "TestOutcomeBoundaryExactness/quorum_exact_clears_but_threshold_below_fails",
+          "TestOutcomeBoundaryExactness/quorum_one_below_fails_despite_unanimous_threshold"
+        ]
+      },
+      "TestEmergencyPauseBoundsAndAbuse": {
+        "subtests": 9,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0,
+        "names": [
+          "TestEmergencyPauseBoundsAndAbuse/already_expired",
+          "TestEmergencyPauseBoundsAndAbuse/duplicate_signer",
+          "TestEmergencyPauseBoundsAndAbuse/exceeds_emergency_max",
+          "TestEmergencyPauseBoundsAndAbuse/expires_in_the_past",
+          "TestEmergencyPauseBoundsAndAbuse/non-member_signer",
+          "TestEmergencyPauseBoundsAndAbuse/one_signature_below_threshold",
+          "TestEmergencyPauseBoundsAndAbuse/signed_for_another_org",
+          "TestEmergencyPauseBoundsAndAbuse/tampered_signature",
+          "TestEmergencyPauseBoundsAndAbuse/unknown_proposal"
+        ]
+      },
+      "TestReplayRejectsTamperedChains": {
+        "subtests": 17,
+        "passed": 17,
+        "failed": 0,
+        "skipped": 0,
+        "names": [
+          "TestReplayRejectsTamperedChains/does_not_start_at_genesis",
+          "TestReplayRejectsTamperedChains/empty",
+          "TestReplayRejectsTamperedChains/non-canonical_payload",
+          "TestReplayRejectsTamperedChains/non-canonical_payload_error_names_canonical",
+          "TestReplayRejectsTamperedChains/null_payload",
+          "TestReplayRejectsTamperedChains/payload_changed_without_rehash",
+          "TestReplayRejectsTamperedChains/prev_hash_mismatch",
+          "TestReplayRejectsTamperedChains/record_hash_mismatch",
+          "TestReplayRejectsTamperedChains/rehashed_double_execute_appended",
+          "TestReplayRejectsTamperedChains/rehashed_early_execute",
+          "TestReplayRejectsTamperedChains/rehashed_early_queue",
+          "TestReplayRejectsTamperedChains/rehashed_genesis_weight_signature_forgery",
+          "TestReplayRejectsTamperedChains/rehashed_proposal_value_signature_forgery",
+          "TestReplayRejectsTamperedChains/rehashed_vote_choice_signature_forgery",
+          "TestReplayRejectsTamperedChains/sequence_gap",
+          "TestReplayRejectsTamperedChains/time_moves_backwards",
+          "TestReplayRejectsTamperedChains/unknown_record_kind"
+        ]
+      },
+      "TestGenesisValidation": {
+        "subtests": 33,
+        "passed": 33,
+        "failed": 0,
+        "skipped": 0,
+        "names": [
+          "TestGenesisValidation/duplicate_member_id",
+          "TestGenesisValidation/duplicate_member_key",
+          "TestGenesisValidation/duplicate_signature_signer",
+          "TestGenesisValidation/emergency_max_too_long",
+          "TestGenesisValidation/emergency_max_zero",
+          "TestGenesisValidation/emergency_threshold_above_members",
+          "TestGenesisValidation/emergency_threshold_one",
+          "TestGenesisValidation/fee_above_max",
+          "TestGenesisValidation/fee_below_zero",
+          "TestGenesisValidation/invalid_member_id",
+          "TestGenesisValidation/invalid_member_key",
+          "TestGenesisValidation/missing_signatures",
+          "TestGenesisValidation/quorum_above_10000",
+          "TestGenesisValidation/quorum_zero",
+          "TestGenesisValidation/routing_window_too_long",
+          "TestGenesisValidation/routing_window_zero",
+          "TestGenesisValidation/signed_for_another_org",
+          "TestGenesisValidation/signed_over_different_rules",
+          "TestGenesisValidation/signed_over_different_weight",
+          "TestGenesisValidation/tampered_signature",
+          "TestGenesisValidation/threshold_above_10000",
+          "TestGenesisValidation/threshold_zero",
+          "TestGenesisValidation/timelock_too_long",
+          "TestGenesisValidation/timelock_zero",
+          "TestGenesisValidation/too_few_members",
+          "TestGenesisValidation/too_many_members",
+          "TestGenesisValidation/unknown_signer",
+          "TestGenesisValidation/verifier_score_above_max",
+          "TestGenesisValidation/verifier_score_negative",
+          "TestGenesisValidation/voting_period_too_long",
+          "TestGenesisValidation/voting_period_zero",
+          "TestGenesisValidation/weight_above_max",
+          "TestGenesisValidation/weight_zero"
+        ]
+      }
+    },
+    "tests": [
+      {
+        "name": "TestAdminFlagsDoNotGrantGovernanceAuthority",
+        "status": "pass",
+        "elapsed_seconds": 0.1,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestCrossOrgIsolation",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestDeterministicHashesAcrossDatabases",
+        "status": "pass",
+        "elapsed_seconds": 0.08,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse",
+        "status": "pass",
+        "elapsed_seconds": 0.06,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/already_expired",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/duplicate_signer",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/exceeds_emergency_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/expires_in_the_past",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/non-member_signer",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/one_signature_below_threshold",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/signed_for_another_org",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/tampered_signature",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestEmergencyPauseBoundsAndAbuse/unknown_proposal",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisBoundaryValuesAccepted",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestGenesisRequiresOrgAdminAndMemberSignatures",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestGenesisValidation",
+        "status": "pass",
+        "elapsed_seconds": 0.04,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestGenesisValidation/duplicate_member_id",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/duplicate_member_key",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/duplicate_signature_signer",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/emergency_max_too_long",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/emergency_max_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/emergency_threshold_above_members",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/emergency_threshold_one",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/fee_above_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/fee_below_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/invalid_member_id",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/invalid_member_key",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/missing_signatures",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/quorum_above_10000",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/quorum_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/routing_window_too_long",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/routing_window_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/signed_for_another_org",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/signed_over_different_rules",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/signed_over_different_weight",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/tampered_signature",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/threshold_above_10000",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/threshold_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/timelock_too_long",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/timelock_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/too_few_members",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/too_many_members",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/unknown_signer",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/verifier_score_above_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/verifier_score_negative",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/voting_period_too_long",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/voting_period_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/weight_above_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGenesisValidation/weight_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestGovernanceStateSurvivesReopen",
+        "status": "pass",
+        "elapsed_seconds": 0.06,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestMultiPartyTimelockedParamChange",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness/all_abstain_meets_quorum_not_threshold",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness/exact_quorum_and_exact_threshold_pass",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness/no_votes_pass_nothing",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness/quorum_exact_clears_but_threshold_below_fails",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestOutcomeBoundaryExactness/quorum_one_below_fails_despite_unanimous_threshold",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation",
+        "status": "pass",
+        "elapsed_seconds": 0.1,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestProposalValidation/bad_nonce_characters",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/empty_kind_rejected",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/fee_above_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/fee_below_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/no-op_proposal",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/non-member_proposer",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/routing_window_too_long",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/routing_window_zero",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/short_nonce",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/signature_over_a_different_value",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/stale_prev_value",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/tampered_signature",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/treasury_kind_rejected",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/unknown_param_rejected",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/verifier_score_above_max",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestProposalValidation/verifier_score_negative",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestQueueExecuteStalenessAndDoubleExecution",
+        "status": "pass",
+        "elapsed_seconds": 0.05,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestRecordCapsAndTimeMath",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains",
+        "status": "pass",
+        "elapsed_seconds": 0.04,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/does_not_start_at_genesis",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/empty",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/non-canonical_payload",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/non-canonical_payload_error_names_canonical",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/null_payload",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/payload_changed_without_rehash",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/prev_hash_mismatch",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/record_hash_mismatch",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_double_execute_appended",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_early_execute",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_early_queue",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_genesis_weight_signature_forgery",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_proposal_value_signature_forgery",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/rehashed_vote_choice_signature_forgery",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/sequence_gap",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/time_moves_backwards",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestReplayRejectsTamperedChains/unknown_record_kind",
+        "status": "pass",
+        "elapsed_seconds": 0,
+        "kind": "subtest"
+      },
+      {
+        "name": "TestRequestsRequireValidatedOrgPrincipal",
+        "status": "pass",
+        "elapsed_seconds": 0.03,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestStoreContractAndConcurrency",
+        "status": "pass",
+        "elapsed_seconds": 0.02,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestUseMountsAndShutdown",
+        "status": "pass",
+        "elapsed_seconds": 0.04,
+        "kind": "top_level"
+      },
+      {
+        "name": "TestVoteValidationAndWeightedOutcomes",
+        "status": "pass",
+        "elapsed_seconds": 0.05,
+        "kind": "top_level"
+      }
+    ],
+    "exit_code": 0,
+    "stderr_tail": ""
+  },
+  "benchmarks": {
+    "exit_code": 0,
+    "command": "test -run ^$ -bench ^Benchmark(ReplayChain|VerifyMemberSignature|AppendRecord)$ -benchmem -benchtime=1s -cpu=1 -count=5 ./apps/governance",
+    "benchmarks": {
+      "ReplayChain": {
+        "samples": 5,
+        "ns_per_op": {
+          "min": 673225.0,
+          "median": 708301.0,
+          "mean": 735497.2,
+          "max": 815457.0
+        },
+        "bytes_per_op": {
+          "min": 27637.0,
+          "median": 27638.0,
+          "mean": 27637.6,
+          "max": 27638.0
+        },
+        "allocs_per_op": {
+          "min": 229,
+          "median": 229,
+          "mean": 229,
+          "max": 229
+        },
+        "ops_per_sec_from_median": 1411.83,
+        "raw_samples": [
+          "BenchmarkReplayChain           \t    1590\t    815457 ns/op\t   27637 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1676\t    708171 ns/op\t   27638 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1764\t    673225 ns/op\t   27637 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1843\t    708301 ns/op\t   27638 B/op\t     229 allocs/op",
+          "BenchmarkReplayChain           \t    1634\t    772332 ns/op\t   27638 B/op\t     229 allocs/op"
+        ]
+      },
+      "VerifyMemberSignature": {
+        "samples": 5,
+        "ns_per_op": {
+          "min": 73605.0,
+          "median": 83785.0,
+          "mean": 81799.4,
+          "max": 84514.0
+        },
+        "bytes_per_op": {
+          "min": 272.0,
+          "median": 272.0,
+          "mean": 272.0,
+          "max": 272.0
+        },
+        "allocs_per_op": {
+          "min": 3,
+          "median": 3,
+          "mean": 3,
+          "max": 3
+        },
+        "ops_per_sec_from_median": 11935.31,
+        "raw_samples": [
+          "BenchmarkVerifyMemberSignature \t   12783\t     83785 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   14515\t     82815 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15218\t     73605 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15861\t     84278 ns/op\t     272 B/op\t       3 allocs/op",
+          "BenchmarkVerifyMemberSignature \t   15464\t     84514 ns/op\t     272 B/op\t       3 allocs/op"
+        ]
+      },
+      "AppendRecord": {
+        "samples": 5,
+        "ns_per_op": {
+          "min": 3632.0,
+          "median": 4121.0,
+          "mean": 4610.2,
+          "max": 6650.0
+        },
+        "bytes_per_op": {
+          "min": 688.0,
+          "median": 688.0,
+          "mean": 688.0,
+          "max": 688.0
+        },
+        "allocs_per_op": {
+          "min": 9,
+          "median": 9,
+          "mean": 9,
+          "max": 9
+        },
+        "ops_per_sec_from_median": 242659.55,
+        "raw_samples": [
+          "BenchmarkAppendRecord          \t  359224\t      3741 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  329252\t      3632 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  347863\t      4121 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  156182\t      6650 ns/op\t     688 B/op\t       9 allocs/op",
+          "BenchmarkAppendRecord          \t  273074\t      4907 ns/op\t     688 B/op\t       9 allocs/op"
+        ]
+      }
+    },
+    "stdout_tail": "",
+    "stderr_tail": ""
+  },
+  "license_check": {
+    "exit_code": 0,
+    "summary": "license: 737 modules checked, 11462 source files scanned for the AGPL, 0 denied, 0 to review",
+    "denied_zero": true
+  },
+  "derived": {
+    "assumption": "local CPU compute only at an explicitly assumed $0.04 per vCPU-hour; no settlement, storage, labor or audit cost included",
+    "replay_median_ns_per_op": 708301.0,
+    "replay_1000_ops_cpu_seconds": 0.708301,
+    "replay_1000_ops_usd_at_assumed_rate": 7.87e-06,
+    "treasury_and_gas_cost": {
+      "status": "NOT_APPLICABLE_BY_DESIGN",
+      "reason": "v1 holds no treasury custody and has no treasury write or on-chain settlement path; this is a construction fact checked by tests, not a measured dollar transfer"
+    }
+  },
+  "gates": {
+    "tests_all_passed": true,
+    "benchmarks_five_samples_each": true,
+    "license_zero_denied": true,
+    "go_mod_go_sum_unchanged": true,
+    "git_clean": true,
+    "all_implementation_gates": true
+  },
+  "decision": "POSITIVE_IMPLEMENTATION_ONLY",
+  "production_authorization": "NOT_GRANTED_REQUIRES_EXTERNAL_AUDIT_AND_GOVERNANCE_APPROVAL"
+}
