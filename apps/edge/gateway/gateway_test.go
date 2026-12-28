@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -312,17 +313,27 @@ func TestSuperAdmin_SetsModeOnATargetedTenant(t *testing.T) {
 	}
 }
 
-// Arming while no scorer is installed is refused: live makes a privileged grant
-// fail CLOSED when the scorer cannot answer, which is right for a scorer that is
-// momentarily down and an outage for one that was never there.
-func TestSuperAdmin_CannotArmWithoutAScorer(t *testing.T) {
-	app, st := mountApp(t)
-	cloud.SetRiskScorer(nil)
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 400 {
-		t.Fatalf("arming with no scorer must be 400, got %d", code)
-	}
-	if got := st.Mode("acme"); got != edge.ModeShadow {
-		t.Fatalf("acme armed with no scorer: %q", got)
+// Arming without an answer is refused: live makes a privileged grant fail CLOSED when
+// the scorer cannot answer. A scorer that is linked and cannot reach the risk plane is
+// no better than none.
+func TestSuperAdmin_CannotArmWithoutAnAnswer(t *testing.T) {
+	for name, scorer := range map[string]cloud.RiskScorer{
+		"none installed": nil,
+		"plane is down": func(context.Context, string, cloud.RiskQuery) (cloud.RiskVerdict, error) {
+			return cloud.RiskVerdict{}, errors.New("no peer")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, st := mountApp(t)
+			cloud.SetRiskScorer(scorer)
+			t.Cleanup(func() { cloud.SetRiskScorer(nil) })
+			if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 400 {
+				t.Fatalf("arming without an answer must be 400, got %d", code)
+			}
+			if got := st.Mode("acme"); got != edge.ModeShadow {
+				t.Fatalf("acme armed without an answer: %q", got)
+			}
+		})
 	}
 }
 

@@ -15,28 +15,10 @@ package cloud
 // what makes the gate below complete and testable before a scorer exists, and
 // correct when it is absent at run time.
 //
-// IT IS AN IN-PROCESS HANDOFF, and which apps share a process is a per-plugin
-// CHOICE rather than a law. Each plugin/<name> is a composition root that links
-// whatever it imports: plugin/risk lists risk alone and plugin/gateway lists gateway
-// alone, so as composed today no binary holds both, and a scorer installed here
-// would arm the risk process while apps/gateway's RiskScorerInstalled — running in
-// the gateway binary — stayed false. Sibling apps DO co-reside wherever a root asks
-// them to: plugin/campaigns, plugin/integrations and plugin/guide each link three or
-// four apps/* and wire process-global clients across them (clients.go in each), which is
-// this client's shape exactly, under no build tag. One import in one composition root
-// is the whole distance between the two arrangements, so read "one process per app"
-// as the current composition and never as an impossibility.
-//
-// WHAT HOLDS WHATEVER THE TOPOLOGY IS SIMPLER: apps/risk exports Mount and Shutdown,
-// and nothing else. There is no scoring function to install, so SetRiskScorer has no
-// producer because none can be spelled — not because a boundary forbids one. Giving
-// it one means EXPORTING a scorer from apps/risk and then deciding what it answers
-// for: this global answers for its own process, while arming asks whether the risk
-// plane can answer for the FLEET. That is a cross-process ask. The observability
-// plane's event endpoint was the same shape and learned it the expensive way
-// (cloud.SetObsErrorIngest, in a file named obsevents.go, read nil in the process
-// that needed it and answered 503 to every Sentry SDK until apps/o11y/obs_rpc.go
-// replaced it with a plane op; obsevents.go is gone).
+// IT IS AN IN-PROCESS HANDOFF, and which apps share a process is a composition
+// root's choice. So an installed scorer says nothing about whether the risk plane can
+// answer: only a verdict does, and a caller that depends on one asks [Decide] and
+// reads its Refusal, as apps/edge/gateway does before it arms the abuse gate.
 //
 // So a caller in another binary — the abuse gate that serve.go installs fleet-wide,
 // the signup gate in hanzoai/iam — reaches /v1/risk over the wire or over the plane,
@@ -240,10 +222,6 @@ func SetRiskScorer(fn RiskScorer) {
 	}
 	riskScorer.Store(fn)
 }
-
-// RiskScorerInstalled reports whether a scorer is available — for a health probe
-// or a report, never as a gate. The gate is Decide, which handles absence itself.
-func RiskScorerInstalled() bool { return loadRiskScorer() != nil }
 
 func loadRiskScorer() RiskScorer {
 	fn, _ := riskScorer.Load().(RiskScorer)

@@ -256,6 +256,8 @@ func TestJWKSIsNeverBuilt(t *testing.T) {
 	// So the recurrence is a subsystem BUILDING the path again, and the only
 	// thing that sees that is the source. One derivation means one place spells
 	// the suffix as a URL; everywhere else it is prose in a comment.
+	//
+	// spec.Open names the route the identity provider serves; it builds no URL.
 	const suffix = `"/v1/iam/.well-known/jwks`
 	var builders []string
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
@@ -283,7 +285,7 @@ func TestJWKSIsNeverBuilt(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(string(b), suffix) {
+		if strings.Contains(strings.ReplaceAll(string(b), "spec.Open("+suffix, ""), suffix) {
 			builders = append(builders, p)
 		}
 		return nil

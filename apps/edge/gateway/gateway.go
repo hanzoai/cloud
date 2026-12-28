@@ -278,24 +278,20 @@ func (o ops) write(ctx context.Context, in *edge.Policy) (*edge.Policy, error) {
 	if capped := o.s.State.store.Cap(tgt); !principal.Super(c) && capped > 0 && orgCfg.OrgRPM > capped {
 		return nil, zip.ErrForbidden(fmt.Sprintf("org_rpm is at most %d for this organization; a higher ceiling is the platform's to grant (org_cap)", capped))
 	}
-	// Arming the abuse gate is refused while no scorer is installed. Live mode
-	// makes a privileged grant fail CLOSED when the scorer cannot answer — which
-	// is the right posture for a scorer that is momentarily down, and an outage
-	// for one that was never there. Refusing here is the difference between the
-	// two, and it is checked at the moment of arming rather than on every request
-	// because a gate that silently disarms itself is not a gate.
-	//
-	// RiskScorerInstalled reports on THIS process (risk.go), and as composed today
-	// this one is the gateway binary, which links gateway alone — so nothing it can
-	// observe installs a scorer and the refusal below is currently unconditional.
-	// That is the fail-SAFE direction, and it refuses rather than admits, but it
-	// answers "is a scorer linked here" and not the question arming asks, which is
-	// whether the risk plane can answer for the fleet.
-	// Co-residency would not close the gap either: apps/risk exports no scorer to
-	// install. Reaching the fleet answer is a cross-process ask (a plane op, as the
-	// obs event endpoint does), not a wider reading of this predicate.
-	if orgCfg.Mode == edge.ModeLive && !cloud.RiskScorerInstalled() {
-		return nil, zip.ErrBadRequest("mode=live requires the risk scorer; none is installed in this deployment")
+	// Arming the abuse gate takes an answer from the risk plane. Live mode makes a
+	// privileged grant fail CLOSED when the scorer cannot answer, which is right for a
+	// scorer that is briefly down and an outage for one that was never there. So the
+	// scorer is asked, once, at the moment of arming: a verdict arms the gate, a refusal
+	// is returned with its reason. Having a scorer linked into this process says nothing.
+	if orgCfg.Mode == edge.ModeLive {
+		v := cloud.Decide(ctx, tgt, cloud.RiskQuery{
+			Stage:      cloud.StageUsage,
+			Subject:    cloud.RiskSubject{Kind: "org", ID: tgt},
+			Privileged: true,
+		})
+		if !v.Scored() {
+			return nil, zip.ErrBadRequest("mode=live requires an answer from the risk scorer: " + v.Refusal)
+		}
 	}
 	var recs []*audit.Record
 	if orgCfg.OrgCap > 0 {

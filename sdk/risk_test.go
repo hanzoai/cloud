@@ -241,24 +241,6 @@ func TestDecide_ReturnsInsideTheBudget(t *testing.T) {
 	}
 }
 
-func TestRiskScorerInstalled(t *testing.T) {
-	resetScorer(t)
-	SetRiskScorer(nil)
-	if RiskScorerInstalled() {
-		t.Fatal("no scorer is installed, but the client says there is one")
-	}
-	SetRiskScorer(func(context.Context, string, RiskQuery) (RiskVerdict, error) {
-		return RiskVerdict{Action: ActionAllow}, nil
-	})
-	if !RiskScorerInstalled() {
-		t.Fatal("a scorer is installed, but the client says there is not")
-	}
-	SetRiskScorer(nil) // a degraded scorer withdraws rather than answering badly.
-	if RiskScorerInstalled() {
-		t.Fatal("uninstalling must be possible — a scorer that cannot withdraw cannot degrade safely")
-	}
-}
-
 func TestPrivileged(t *testing.T) {
 	cases := []struct {
 		method, path string

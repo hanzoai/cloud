@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -32,8 +33,8 @@ import (
 // credential for no reason. It is a source fact, greppable and stable, and it does
 // not depend on recognising an HTTP call.
 //
-// IT FOLLOWS IMPORTS, through the same first-party walk coresidence_test.go
-// makes, because a plugin links a package GRAPH and the binary can spend whatever
+// IT FOLLOWS IMPORTS, through the first-party walk in links,
+// because a plugin links a package GRAPH and the binary can spend whatever
 // any package in that graph can spend. Checking only the app named beside Mount
 // would miss a free surface that reaches a paid one through a composition client —
 // which is how websearch's own engines are reached from the answer engine.
@@ -587,4 +588,38 @@ func declaredPrice(root string) (string, error) {
 		return true
 	})
 	return price, nil
+}
+
+// modulePath is this module, and the prefix that separates a first-party import
+// from a dependency. Nothing outside the module imports back into it, so following
+// first-party edges alone is complete.
+const modulePath = "hanzo.ai/cloud/"
+
+// links is every first-party package a root reaches, transitively.
+func links(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	seen := map[string]bool{}
+	var walk func(dir string)
+	walk = func(dir string) {
+		pkg, err := build.ImportDir(dir, 0)
+		if err != nil {
+			// Unresolvable or Go-free: it contributes no edges. The anti-vacuity
+			// assertions above are what catch a scan that resolves too little.
+			return
+		}
+		// Imports only — never TestImports. A test's dependencies are not linked into
+		// the binary, and the invariant is about what the binary holds.
+		for _, imp := range pkg.Imports {
+			if !strings.HasPrefix(imp, modulePath) {
+				continue
+			}
+			if seen[imp] {
+				continue
+			}
+			seen[imp] = true
+			walk(strings.TrimPrefix(imp, modulePath))
+		}
+	}
+	walk(root)
+	return seen
 }
