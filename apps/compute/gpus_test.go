@@ -1287,3 +1287,202 @@ func TestGPUBusyFromSnakeCaseHeartbeatTelemetryAndUtil(t *testing.T) {
 		t.Fatalf("expected /v1/compute/gpus status=busy, got %d %s", code, body)
 	}
 }
+
+// TestListOrgGPUsDeduplicatesLiveAndLegacyRows verifies that GET /v1/gpus:
+//   - collapses duplicate live dev_* registrations on the same (hostname, index, backend)
+//     to the freshest active registration (highest last_seen, then linked_at, with active jobs winning),
+//   - collapses stale offline legacy *-hanzod / *-queue / *-zood BYO rows behind live host rows,
+//   - omits stale offline BYO rows by default while supporting ?include_offline=true (deduped + offline)
+//     and ?all=true (raw un-deduplicated registrations), and
+//   - preserves direct addressing via ?device_id= and GET /v1/gpus/:id.
+func TestListOrgGPUsDeduplicatesLiveAndLegacyRows(t *testing.T) {
+	now := time.Now().UTC()
+	staleHB := now.Add(-2 * time.Hour).Format(time.RFC3339)
+
+	const (
+		evoOlder  = "dev_70360867daa0a66762844d003b9046d9"
+		evoNewer  = "dev_bad5781b75703189ff37b20ef9b1cc53"
+		isisOld   = "dev_2b1e753278d7046712b2129791b476a3"
+		isisMid   = "dev_c49fc6e9cfa663738ef7ef5df7e256e0"
+		isisFresh = "dev_d339cf9849769ab8bea09f6fb85db013"
+		dgxBusy   = "dev_137554a2f1dbfede2037b1803a439be1"
+		dgxIdle   = "dev_d8719c13aecd2f62e840d45ad8293e55"
+		raLive    = "src_5b20998d596752ea4efdce53d05e86a9"
+	)
+
+	byoRows := []tasks.StandaloneActivity{
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "dgx-hanzod"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "dgx-hanzod", Cuda: "12.8", GPUs: []byoGPU{{Name: "NVIDIA GB10", MemoryTotal: "122 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "dgx-queue"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "dgx-queue", Cuda: "12.8", GPUs: []byoGPU{{Name: "NVIDIA GB10", MemoryTotal: "122 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "evo-hanzod"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "evo-hanzod", Rocm: "7.0", GPUs: []byoGPU{{Name: "Radeon 8060S Graphics", MemoryTotal: "122 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "evo-queue"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "evo-queue", Rocm: "7.0", GPUs: []byoGPU{{Name: "Radeon 8060S Graphics", MemoryTotal: "122 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "isis-hanzod"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "isis-hanzod", GPUs: []byoGPU{{Name: "Apple M4 Max", MemoryTotal: "128 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "isis-zood"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "isis-zood", GPUs: []byoGPU{{Name: "Apple M4 Max", MemoryTotal: "128 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "ra-hanzod"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "ra-hanzod", GPUs: []byoGPU{{Name: "Apple M1 Max", MemoryTotal: "64 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "dbc"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input:             fleetRegistration{Hostname: "dbc", GPUs: []byoGPU{{Name: "Apple M4 Max", MemoryTotal: "128 GiB"}}},
+		},
+		{
+			Execution:         tasks.ExecutionRef{WorkflowId: "denis-ku128"},
+			Status:            "ACTIVITY_TASK_STATE_SCHEDULED",
+			LastHeartbeatTime: staleHB,
+			Input: fleetRegistration{Hostname: "denis-ku128", GPUs: []byoGPU{
+				{Name: "Intel(R) UHD Graphics (TGL GT1)", MemoryTotal: "126 GiB"},
+				{Name: "NVIDIA RTX A2000 Laptop GPU (NVK GA107)"},
+			}},
+		},
+	}
+
+	wf := startWorkflowPages(t, func(in *client.ActivitiesIn) (*client.Activities, error) {
+		switch in.Namespace {
+		case fleetNamespace:
+			raw, err := json.Marshal(byoRows)
+			return &client.Activities{Rows: raw}, err
+		case gpuNamespace:
+			// Active running job pinned to dgxBusy must keep dgx reporting busy on dgxBusy
+			// even though dgxIdle has a slightly newer heartbeat.
+			raw, err := json.Marshal([]tasks.StandaloneActivity{{
+				Execution:   tasks.ExecutionRef{WorkflowId: "job-dgx-live", RunId: "job-dgx-live"},
+				Type:        tasks.TypeRef{Name: "hanzod.run"},
+				TaskQueue:   "gpu:" + dgxBusy,
+				Identity:    dgxBusy,
+				Status:      "ACTIVITY_TASK_STATE_STARTED",
+				StartTime:   now.Add(-time.Minute).Format(time.RFC3339),
+				LeaseExpiry: now.Add(10 * time.Minute).Format(time.RFC3339),
+			}})
+			return &client.Activities{Rows: raw}, err
+		default:
+			return &client.Activities{Rows: []byte("[]")}, nil
+		}
+	})
+	_ = wf
+
+	base := now.Unix()
+	stubOrgDevices(t, map[string][]client.HostDevice{
+		"hanzo": {
+			// evo: 2 live registrations — evoNewer has fresher last_seen.
+			{ID: evoOlder, Name: "evo", State: "online", LastSeen: base - 25, LinkedAt: base - 500, ExecutionClasses: []string{"rocm"}, Accelerator: "Radeon 8060S Graphics", MemoryGB: 122},
+			{ID: evoNewer, Name: "evo", State: "online", LastSeen: base - 5, LinkedAt: base - 200, ExecutionClasses: []string{"rocm"}, Accelerator: "Radeon 8060S Graphics", MemoryGB: 122},
+			// isis: 3 live registrations — isisFresh ties last_seen with isisMid but has newer linked_at.
+			{ID: isisOld, Name: "isis", State: "online", LastSeen: base - 40, LinkedAt: base - 900, ExecutionClasses: []string{"metal"}, Accelerator: "Apple M4 Max", MemoryGB: 128},
+			{ID: isisMid, Name: "isis", State: "online", LastSeen: base - 10, LinkedAt: base - 300, ExecutionClasses: []string{"metal"}, Accelerator: "Apple M4 Max", MemoryGB: 128},
+			{ID: isisFresh, Name: "isis", State: "online", LastSeen: base - 10, LinkedAt: base - 100, ExecutionClasses: []string{"metal"}, Accelerator: "Apple M4 Max", MemoryGB: 128},
+			// dgx: 2 live registrations — dgxBusy has an active job, so it wins over fresher idle dgxIdle.
+			{ID: dgxIdle, Name: "dgx", State: "online", LastSeen: base - 2, LinkedAt: base - 50, ExecutionClasses: []string{"cuda"}, Accelerator: "NVIDIA GB10", MemoryGB: 122},
+			{ID: dgxBusy, Name: "dgx", State: "online", LastSeen: base - 15, LinkedAt: base - 400, ExecutionClasses: []string{"cuda"}, Accelerator: "NVIDIA GB10", MemoryGB: 122},
+			// ra: 1 live registration (plus offline ra-hanzod BYO shadow).
+			{ID: raLive, Name: "ra", State: "online", LastSeen: base - 8, LinkedAt: base - 800, ExecutionClasses: []string{"metal"}, Accelerator: "Apple M1 Max", MemoryGB: 64},
+		},
+	})
+
+	app := mountApp(t, &fakeVisor{})
+
+	// 1. Default GET /v1/gpus: exactly 4 clean physical GPUs (evo, isis, dgx, ra) — zero duplicates, zero offline BYO clutter.
+	code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus", "hanzo", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus = %d: %s", code, body)
+	}
+	var def orgGPUList
+	if err := json.Unmarshal(body, &def); err != nil {
+		t.Fatalf("decode default: %v", err)
+	}
+	if len(def.GPUs) != 4 {
+		t.Fatalf("default GET /v1/gpus want 4 deduplicated live GPUs, got %d: %+v", len(def.GPUs), def.GPUs)
+	}
+	byHost := map[string]GPU{}
+	for _, g := range def.GPUs {
+		if _, dup := byHost[g.Hostname]; dup {
+			t.Fatalf("duplicate host %q in default response: %+v", g.Hostname, def.GPUs)
+		}
+		byHost[g.Hostname] = g
+	}
+	if byHost["evo"].DeviceID != evoNewer || byHost["evo"].Status != "idle" {
+		t.Fatalf("evo winner = %+v, want %s idle", byHost["evo"], evoNewer)
+	}
+	if byHost["isis"].DeviceID != isisFresh || byHost["isis"].Status != "idle" {
+		t.Fatalf("isis winner = %+v, want %s idle", byHost["isis"], isisFresh)
+	}
+	if byHost["dgx"].DeviceID != dgxBusy || byHost["dgx"].Status != "busy" || byHost["dgx"].ActiveJobID != "job-dgx-live" {
+		t.Fatalf("dgx winner = %+v, want %s busy with job-dgx-live", byHost["dgx"], dgxBusy)
+	}
+	if byHost["ra"].DeviceID != raLive || byHost["ra"].Status != "idle" {
+		t.Fatalf("ra winner = %+v, want %s idle", byHost["ra"], raLive)
+	}
+
+	// 2. ?include_offline=true: deduplicated live GPUs (4) + standalone offline BYO GPUs (dbc:0, denis-ku128:0, denis-ku128:1) = 7,
+	// with all *-hanzod / *-queue / *-zood shadows and duplicate dev_* rows still collapsed.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus?include_offline=true", "hanzo", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus?include_offline=true = %d: %s", code, body)
+	}
+	var withOffline orgGPUList
+	_ = json.Unmarshal(body, &withOffline)
+	if len(withOffline.GPUs) != 7 {
+		t.Fatalf("?include_offline=true want 7 deduplicated GPUs, got %d: %+v", len(withOffline.GPUs), withOffline.GPUs)
+	}
+	for _, g := range withOffline.GPUs {
+		if strings.HasSuffix(g.Hostname, "-hanzod") || strings.HasSuffix(g.Hostname, "-queue") || strings.HasSuffix(g.Hostname, "-zood") {
+			t.Fatalf("legacy shadow %+v should have collapsed under ?include_offline=true", g)
+		}
+	}
+
+	// 3. ?all=true: raw un-deduplicated inventory (8 live device + 10 offline BYO = 18).
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus?all=true", "hanzo", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus?all=true = %d: %s", code, body)
+	}
+	var raw orgGPUList
+	_ = json.Unmarshal(body, &raw)
+	if len(raw.GPUs) != 18 {
+		t.Fatalf("?all=true want 18 raw GPUs, got %d", len(raw.GPUs))
+	}
+
+	// 4. Explicit ?device_id= and GET /v1/gpus/:id still resolve a non-winning duplicate registration.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus?device_id="+evoOlder, "hanzo", "u-alice", nil)
+	var byDev orgGPUList
+	_ = json.Unmarshal(body, &byDev)
+	if code != http.StatusOK || len(byDev.GPUs) != 1 || byDev.GPUs[0].DeviceID != evoOlder {
+		t.Fatalf("?device_id=%s want 1 GPU, got %d %+v", evoOlder, code, byDev.GPUs)
+	}
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/"+evoOlder+":0", "hanzo", "u-alice", nil)
+	if code != http.StatusOK || !bytes.Contains(body, []byte(evoOlder)) {
+		t.Fatalf("GET /v1/gpus/%s:0 = %d: %s", evoOlder, code, body)
+	}
+}

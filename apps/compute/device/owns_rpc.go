@@ -133,6 +133,8 @@ func hostsRPC(ctx context.Context, in *client.HostIn) (*client.HostDevices, erro
 			Fleet:            fleet(r.Subject),
 			Open:             opened(r),
 			State:            st,
+			LastSeen:         r.LastSeen,
+			LinkedAt:         r.LinkedAt,
 			ExecutionClasses: slices.Clone(r.ExecutionClasses),
 			Accelerator:      r.Accelerator,
 			MemoryGB:         r.MemoryGB,

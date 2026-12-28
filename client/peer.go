@@ -2208,6 +2208,8 @@ type HostDevice struct {
 	Fleet            bool      `json:"fleet"`                       // the org's application identity linked it: the org owns it
 	Open             bool      `json:"open"`                        // its owner let teammates' jobs run on it: a switch of its own, off at link
 	State            string    `json:"state,omitempty"`             // online | offline
+	LastSeen         int64     `json:"last_seen,omitempty"`         // unix seconds of last accepted heartbeat (0 if never)
+	LinkedAt         int64     `json:"linked_at,omitempty"`         // unix seconds when the device was linked
 	ExecutionClasses []string  `json:"execution_classes,omitempty"` // cpu, cuda, rocm, metal, vulkan, inference, train
 	Accelerator      string    `json:"accelerator,omitempty"`       // primary accelerator model (legacy single-GPU fallback)
 	MemoryGB         int       `json:"memory_gb,omitempty"`         // unified or accelerator memory in GiB

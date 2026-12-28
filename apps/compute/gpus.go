@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/client"
 	devicespeer "hanzo.ai/cloud/client/devices"
@@ -176,6 +177,10 @@ type gpuQuery struct {
 	Idle bool `json:"idle"`
 	// MinMemoryGB returns only GPUs with at least this many GiB of reported memory.
 	MinMemoryGB int `json:"min_memory_gb"`
+	// IncludeOffline, when true, includes stale offline BYO worker rows alongside live devices (still deduplicated per physical GPU).
+	IncludeOffline bool `json:"include_offline"`
+	// All, when true, disables physical-GPU deduplication and returns every raw device and BYO registration, including historical offline entries.
+	All bool `json:"all"`
 }
 
 // orgGPUList is the caller org's first-class GPU inventory returned by GET /v1/gpus.
@@ -229,7 +234,10 @@ var orgDevices = func(ctx context.Context, org string) ([]client.HostDevice, err
 // emit one entry per accelerator (index 0..N-1); legacy single-GPU devices
 // synthesize index 0; CPU-only devices emit none.
 //
-// Supports query filters ?device_id=, ?backend=, ?idle=true, and ?min_memory_gb=.
+// Supports query filters ?device_id=, ?backend=, ?idle=true, ?min_memory_gb=,
+// ?include_offline=true, and ?all=true. By default, duplicate registrations for
+// the same physical (hostname, index, backend) collapse to the freshest active
+// registration and stale offline BYO worker rows are omitted.
 //
 // Response: {"gpus":[{"id":"dev_0123456789abcdef0123456789abcdef:0","device_id":"dev_0123456789abcdef0123456789abcdef","index":0,"name":"NVIDIA H100 80GB","backend":"cuda","memory_gb":80,"status":"idle","queued":0,"source":"device"}]}
 func (o ops) listOrgGPUs(ctx context.Context, in *gpuQuery) (*orgGPUList, error) {
@@ -241,6 +249,15 @@ func (o ops) listOrgGPUs(ctx context.Context, in *gpuQuery) (*orgGPUList, error)
 		return nil, zip.ErrBadRequest("min_memory_gb must be non-negative")
 	}
 	gpus, meta := o.composeOrgGPUs(ctx, c, org)
+	all := in != nil && in.All
+	includeOffline := all || (in != nil && in.IncludeOffline)
+	hasDeviceFilter := in != nil && strings.TrimSpace(in.DeviceID) != ""
+	if !all && !hasDeviceFilter {
+		gpus = dedupeOrgGPUs(gpus, meta.freshness)
+	}
+	if !includeOffline && !hasDeviceFilter {
+		gpus = dropStaleOfflineBYO(gpus)
+	}
 	return &orgGPUList{GPUs: filterOrgGPUs(gpus, in), Degraded: meta.degraded}, nil
 }
 
@@ -306,16 +323,37 @@ func (o ops) getOrgGPU(ctx context.Context, in *gpuRef) (*gpuDetail, error) {
 	return &detail, nil
 }
 
+type gpuFreshness struct {
+	lastSeen int64
+	linkedAt int64
+}
+
 type gpuComposeMeta struct {
-	devices  map[string]client.HostDevice
-	jobsByID map[string]gpuJob
-	degraded []sourceFailure
+	devices   map[string]client.HostDevice
+	jobsByID  map[string]gpuJob
+	freshness map[string]gpuFreshness
+	degraded  []sourceFailure
+}
+
+func parseRFC3339Unix(raw string) int64 {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t.UTC().Unix()
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC().Unix()
+	}
+	return 0
 }
 
 func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU, gpuComposeMeta) {
 	meta := gpuComposeMeta{
-		devices:  map[string]client.HostDevice{},
-		jobsByID: map[string]gpuJob{},
+		devices:   map[string]client.HostDevice{},
+		jobsByID:  map[string]gpuJob{},
+		freshness: map[string]gpuFreshness{},
 	}
 	devs, err := orgDevices(ctx, org)
 	if err != nil {
@@ -346,7 +384,19 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 				matchedWorkers[w.ID] = true
 			}
 		}
-		out = append(out, gpusFromDevice(d, matched)...)
+		f := gpuFreshness{lastSeen: d.LastSeen, linkedAt: d.LinkedAt}
+		if matched != nil {
+			if hb := parseRFC3339Unix(matched.LastHeartbeat); hb > f.lastSeen {
+				f.lastSeen = hb
+			}
+			if f.linkedAt == 0 {
+				f.linkedAt = parseRFC3339Unix(matched.FirstSeen)
+			}
+		}
+		for _, g := range gpusFromDevice(d, matched) {
+			meta.freshness[g.ID] = f
+			out = append(out, g)
+		}
 	}
 
 	// Fold in any BYO fleet workers not linked in /v1/devices.
@@ -359,8 +409,12 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 			u := *w.GPUUtil
 			util = &u
 		}
+		f := gpuFreshness{
+			lastSeen: parseRFC3339Unix(w.LastHeartbeat),
+			linkedAt: parseRFC3339Unix(w.FirstSeen),
+		}
 		for i, g := range w.GPUs {
-			out = append(out, GPU{
+			gpu := GPU{
 				ID:             w.ID + ":" + strconv.Itoa(i),
 				DeviceID:       w.ID,
 				Index:          i,
@@ -371,7 +425,9 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 				Status:         workerGPUStatus(w),
 				Source:         "byo",
 				Hostname:       w.Hostname,
-			})
+			}
+			meta.freshness[gpu.ID] = f
+			out = append(out, gpu)
 		}
 	}
 
@@ -752,6 +808,184 @@ func filterOrgGPUs(gpus []GPU, q *gpuQuery) []GPU {
 			continue
 		}
 		if q.MinMemoryGB > 0 && g.MemoryGB < q.MinMemoryGB {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+var legacyGPUHostSuffixes = []string{"-hanzod", "-queue", "-zood"}
+
+// canonicalGPUHost normalizes a GPU's host label for physical-card deduplication,
+// stripping legacy BYO daemon/queue suffixes ("-hanzod", "-queue", "-zood") so
+// stale presence rows collapse onto the same physical host as live /v1/devices rows.
+func canonicalGPUHost(hostname, source string) string {
+	h := strings.ToLower(strings.TrimSpace(hostname))
+	if h == "" {
+		return ""
+	}
+	if source == "byo" || source == "" {
+		for _, suffix := range legacyGPUHostSuffixes {
+			if base, ok := strings.CutSuffix(h, suffix); ok && base != "" {
+				return base
+			}
+		}
+	}
+	return h
+}
+
+type gpuDedupeKey struct {
+	scope   string
+	host    string
+	index   int
+	backend string
+	name    string
+}
+
+func dedupeKeyForGPU(g GPU) gpuDedupeKey {
+	if g.Source == "cloud" {
+		return gpuDedupeKey{
+			scope: "cloud",
+			host:  strings.ToLower(strings.TrimSpace(g.DeviceID)),
+			index: g.Index,
+		}
+	}
+	host := canonicalGPUHost(g.Hostname, g.Source)
+	if host == "" {
+		return gpuDedupeKey{
+			scope: "id",
+			host:  strings.ToLower(strings.TrimSpace(g.DeviceID)),
+			index: g.Index,
+		}
+	}
+	backend := strings.ToLower(strings.TrimSpace(g.Backend))
+	name := ""
+	if backend == "" {
+		name = strings.ToLower(strings.TrimSpace(g.Name))
+	}
+	return gpuDedupeKey{
+		scope:   "host",
+		host:    host,
+		index:   g.Index,
+		backend: backend,
+		name:    name,
+	}
+}
+
+// gpuBetter reports whether candidate a strictly outranks candidate b for the
+// same physical GPU. The order is total and independent of input slice order.
+func gpuBetter(a, b GPU, freshness map[string]gpuFreshness) bool {
+	aOnline := a.Status != "offline"
+	bOnline := b.Status != "offline"
+	if aOnline != bOnline {
+		return aOnline
+	}
+	aJob := a.ActiveJobID != ""
+	bJob := b.ActiveJobID != ""
+	if aJob != bJob {
+		return aJob
+	}
+	aBusy := a.Status == "busy"
+	bBusy := b.Status == "busy"
+	if aBusy != bBusy {
+		return aBusy
+	}
+	aDev := a.Source == "device"
+	bDev := b.Source == "device"
+	if aDev != bDev {
+		return aDev
+	}
+	fa := freshness[a.ID]
+	fb := freshness[b.ID]
+	if fa.lastSeen != fb.lastSeen {
+		return fa.lastSeen > fb.lastSeen
+	}
+	if fa.linkedAt != fb.linkedAt {
+		return fa.linkedAt > fb.linkedAt
+	}
+	aUtil := a.UtilizationPct != nil
+	bUtil := b.UtilizationPct != nil
+	if aUtil != bUtil {
+		return aUtil
+	}
+	if a.MemoryGB != b.MemoryGB {
+		return a.MemoryGB > b.MemoryGB
+	}
+	aName := strings.TrimSpace(a.Name) != ""
+	bName := strings.TrimSpace(b.Name) != ""
+	if aName != bName {
+		return aName
+	}
+	aModernDev := strings.HasPrefix(a.DeviceID, "dev_")
+	bModernDev := strings.HasPrefix(b.DeviceID, "dev_")
+	if aModernDev != bModernDev {
+		return aModernDev
+	}
+	return a.ID < b.ID
+}
+
+// mergeLiveGPUSignal copies missing live telemetry/spec fields from a losing
+// online duplicate onto the winning physical GPU without letting stale offline
+// registrations pollute live status or double-counting hostname-targeted queues.
+func mergeLiveGPUSignal(winner *GPU, loser GPU) {
+	if loser.Status == "offline" {
+		return
+	}
+	if winner.UtilizationPct == nil && loser.UtilizationPct != nil {
+		u := *loser.UtilizationPct
+		winner.UtilizationPct = &u
+		if winner.Status == "idle" && utilIsBusy(winner.UtilizationPct) {
+			winner.Status = "busy"
+		}
+	}
+	if loser.Queued > winner.Queued {
+		winner.Queued = loser.Queued
+	}
+	if winner.MemoryGB == 0 && loser.MemoryGB > 0 {
+		winner.MemoryGB = loser.MemoryGB
+	}
+	if strings.TrimSpace(winner.Name) == "" && strings.TrimSpace(loser.Name) != "" {
+		winner.Name = loser.Name
+	}
+}
+
+// dedupeOrgGPUs collapses duplicate registrations for the same physical GPU
+// (same canonical host, index, and backend) into a single deterministic winner,
+// preserving first-seen slot ordering for distinct physical GPUs.
+func dedupeOrgGPUs(gpus []GPU, freshness map[string]gpuFreshness) []GPU {
+	if len(gpus) <= 1 {
+		return gpus
+	}
+	out := make([]GPU, 0, len(gpus))
+	slot := make(map[gpuDedupeKey]int, len(gpus))
+	for _, g := range gpus {
+		key := dedupeKeyForGPU(g)
+		idx, seen := slot[key]
+		if !seen {
+			slot[key] = len(out)
+			out = append(out, g)
+			continue
+		}
+		cur := out[idx]
+		if gpuBetter(g, cur, freshness) {
+			winner := g
+			mergeLiveGPUSignal(&winner, cur)
+			out[idx] = winner
+		} else {
+			mergeLiveGPUSignal(&cur, g)
+			out[idx] = cur
+		}
+	}
+	return out
+}
+
+// dropStaleOfflineBYO hides stale offline legacy BYO fleet presence entries by
+// default while keeping active BYO workers and explicit /v1/devices or cloud rows.
+func dropStaleOfflineBYO(gpus []GPU) []GPU {
+	out := make([]GPU, 0, len(gpus))
+	for _, g := range gpus {
+		if g.Source == "byo" && g.Status == "offline" {
 			continue
 		}
 		out = append(out, g)
