@@ -27,6 +27,11 @@ type peer struct {
 // routes on cluster and dialing the routes given, the way a new pod joins.
 func startPeer(t *testing.T, name string, cluster int, routed []int) *peer {
 	t.Helper()
+	return startPeerAt(t, name, cluster, routed, t.TempDir(), "")
+}
+
+func startPeerAt(t *testing.T, name string, cluster int, routed []int, dir, advertise string) *peer {
+	t.Helper()
 	p := &peer{name: name, client: freeTCPPort(t), cluster: cluster, watch: freeTCPPort(t)}
 	var routes []string
 	for _, port := range routed {
@@ -51,7 +56,8 @@ accounts {
 		"CLOUD_PUBSUB_PORT="+strconv.Itoa(p.client),
 		"CLOUD_PUBSUB_HTTP_PORT="+strconv.Itoa(p.watch),
 		"CLOUD_PUBSUB_HTTP_HOST=127.0.0.1",
-		"CLOUD_PUBSUB_STORE_DIR="+t.TempDir(),
+		"CLOUD_PUBSUB_STORE_DIR="+dir,
+		"CLOUD_PUBSUB_CLUSTER_ADVERTISE="+advertise,
 		"CLOUD_PUBSUB_SERVER_NAME="+name,
 		"CLOUD_PUBSUB_CLUSTER_NAME=replaced",
 		"CLOUD_PUBSUB_CLUSTER_HOST=127.0.0.1",
@@ -171,19 +177,10 @@ func (p *peer) kept(messages int) error {
 	return nil
 }
 
-// Every broker is replaced, twice over, by one with a new name and an empty
-// store: the new one joins, then the old one stops.
-func TestReplacedBrokersLeaveThreeSeatsAndEveryMessage(t *testing.T) {
-	const messages = 100
-	first := []int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
-	var peers []*peer
-	for i, port := range first {
-		peers = append(peers, startPeer(t, "first-"+strconv.Itoa(i), port, first))
-	}
-	await(t, "the first group", func() error { return peers[0].seats(3) })
-
+func seedStream(t *testing.T, p *peer, messages int) {
+	t.Helper()
 	await(t, "create the stream", func() error {
-		nc, err := natsio.Connect(fmt.Sprintf("nats://app:app@127.0.0.1:%d", peers[0].client))
+		nc, err := natsio.Connect(fmt.Sprintf("nats://app:app@127.0.0.1:%d", p.client))
 		if err != nil {
 			return err
 		}
@@ -204,7 +201,43 @@ func TestReplacedBrokersLeaveThreeSeatsAndEveryMessage(t *testing.T) {
 		}
 		return nil
 	})
-	await(t, "the messages at the start", func() error { return peers[0].kept(messages) })
+	await(t, "the messages at the start", func() error { return p.kept(messages) })
+}
+
+// A StatefulSet rolls one ordinal at a time. Its seat must survive the entire
+// stop, even before the same broker reopens its persistent store.
+func TestListedBrokersKeepSeatsAndMessagesOnRestart(t *testing.T) {
+	const messages = 10
+	ports := []int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
+	dirs := []string{t.TempDir(), t.TempDir(), t.TempDir()}
+	start := func(i int) *peer {
+		addr := fmt.Sprintf("127.0.0.1:%d", ports[i])
+		return startPeerAt(t, "cloud-"+strconv.Itoa(i), ports[i], ports, dirs[i], addr)
+	}
+	peers := []*peer{start(0), start(1), start(2)}
+	await(t, "the first group", func() error { return peers[0].seats(3) })
+	seedStream(t, peers[0], messages)
+	for i, p := range peers {
+		p.stop()
+		other := peers[(i+1)%len(peers)]
+		await(t, "seat retained", func() error { return other.seats(3) })
+		peers[i] = start(i)
+		await(t, "replica restored", func() error { return peers[i].kept(messages) })
+	}
+}
+
+// Every broker is replaced, twice over, by one with a new name and an empty
+// store: the new one joins, then the old one stops.
+func TestReplacedBrokersLeaveThreeSeatsAndEveryMessage(t *testing.T) {
+	const messages = 100
+	first := []int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
+	var peers []*peer
+	for i, port := range first {
+		peers = append(peers, startPeer(t, "first-"+strconv.Itoa(i), port, first))
+	}
+	await(t, "the first group", func() error { return peers[0].seats(3) })
+
+	seedStream(t, peers[0], messages)
 
 	for round := range 2 {
 		for i := range peers {

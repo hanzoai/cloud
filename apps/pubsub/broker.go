@@ -286,7 +286,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	}
 
 	var login *server.User
-	if clustered {
+	if clustered && !listedPeer(opts) {
 		var err error
 		if login, err = seatLogin(opts); err != nil {
 			log.Warn("pubsub will keep its seat in the meta group when it stops", "err", err)

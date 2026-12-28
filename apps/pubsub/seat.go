@@ -16,14 +16,21 @@ import (
 	"hanzo.ai/pubsub/server"
 )
 
-// A clustered broker holds a seat in the JetStream meta group, and the seat
-// counts towards quorum until it is removed. A broker is named after its pod and
-// its replacement gets another name, so a broker that stops gives its own seat
-// up while the group can still agree to it. The meta leader moves the streams it
-// held to the brokers that remain.
-//
-// A broker that dies without stopping keeps its seat. The group has a leader
-// only while more than half of its seats are live.
+// A member explicitly listed at its advertised address returns with the same
+// identity and store after a rolling restart. Removing that member disables
+// JetStream on it. Only disposable brokers (a new name on each replacement)
+// should surrender their meta seat during shutdown.
+func listedPeer(opts *server.Options) bool {
+	if opts.Cluster.Advertise == "" {
+		return false
+	}
+	for _, route := range opts.Routes {
+		if route != nil && route.Host == opts.Cluster.Advertise {
+			return true
+		}
+	}
+	return false
+}
 
 // seatTimeout bounds giving the seat up. A group without quorum cannot agree,
 // and the broker stops anyway.
