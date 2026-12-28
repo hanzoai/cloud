@@ -67,7 +67,7 @@ EXTERNAL := authz metrics blueprint template
 # mapping stays where it already is, in the app's own Makefile's APPS list, which
 # is why the targets below address an app through its DIRECTORY and let the
 # Makefile there say what it builds.
-FLEET := $(notdir $(APPDIRS)) $(EXTERNAL)
+FLEET := $(sort $(notdir $(APPDIRS)) $(EXTERNAL))
 
 # HOW YOU REACH ONE APP — stated once, because every target below needs it and a
 # second spelling is a second thing to keep in step. A local app is reached
@@ -192,7 +192,7 @@ JOBS := $(or $(JOBS),$(shell \
 # more than the duplication it removes — the fan-out was already overlapping each
 # app's own work with its neighbours' floor. Recording it because it is the first
 # thing the next person will reach for.
-fan = $(MAKE) -f $(ROOT)/mk/fleet.mk -k -j$(JOBS) GOFLAGS=-p=$(FLEET_P) $1
+fan = $(MAKE) -k -j$(JOBS) GOFLAGS=-p=$(FLEET_P) $1
 
 .PHONY: binaries describe dist openapi documents paths check
 
@@ -218,6 +218,7 @@ fan = $(MAKE) -f $(ROOT)/mk/fleet.mk -k -j$(JOBS) GOFLAGS=-p=$(FLEET_P) $1
 # resolves its module from, and an absolute package path then reads as outside it.
 openapi: ## Compose every app's document into private.yaml + openapi.yaml. OUT=<path> to write them elsewhere.
 	@cd $(ROOT) && $(GO) test -count=1 ./openapi -compose="$(abspath $(if $(OUT),$(OUT),$(ROOT)/private.yaml))"
+	@cd $(ROOT) && $(GO) run ./cmd/closure -write -describable="$(DESCRIBABLE)"
 	@echo ">> openapi.yaml — $$(grep -c '^  /' $(ROOT)/openapi.yaml) paths (the customer contract)"
 	@echo ">> private.yaml — $$(grep -c '^  /' $(ROOT)/private.yaml) paths (everything the fleet serves)"
 
@@ -351,7 +352,7 @@ describe: ## Every app describes itself (one binary per app, all at once).
 # CALLS the producer rather than restating it, for the reason `check` already
 # calls `describe`: the copy is what lets two spellings of one sweep disagree.
 documents: describe ## Write every generated document FROM SOURCE. Produces; renders no verdict.
-	@out=$$($(MAKE) --no-print-directory -f $(ROOT)/mk/fleet.mk openapi OUT=$(ROOT)/private.yaml 2>&1) \
+	@out=$$($(MAKE) --no-print-directory openapi OUT=$(ROOT)/private.yaml 2>&1) \
 	  || { echo "$$out"; echo "!! the compose refused; nothing was written"; exit 1; }
 	@cd $(ROOT) && GOWORK=off go run ./plugin/gen-client-catalog . >/dev/null
 	@cd $(ROOT) && GOWORK=off go run ./plugin/gen-mcp-catalog . >/dev/null
@@ -423,11 +424,10 @@ check: documents ## Regenerate every document FROM SOURCE and fail on any diff. 
 	  echo "        same sweep on a linux runner — quiet checkout, RAM-backed scratch, no root"; \
 	  echo "        needed — and commits what it wrote."; \
 	  echo ""; \
-	  echo "        by hand:  make -f mk/fleet.mk documents  # then commit \$$(make -s -f mk/fleet.mk paths)"; \
+	  echo "        by hand:  make gen  # then commit \$$(make -s paths)"; \
 	  echo ""; \
-	  echo "  openapi/closure.json alone means only the DEPENDENCIES moved — the documents"; \
-	  echo "  are current and the witness is what was not committed. 'make closure-check'"; \
-	  echo "  would have said so in two seconds."; \
+	  echo "  openapi/closure.json alone means only dependencies moved — run 'make gen'"; \
+	  echo "  to refresh generated outputs and metadata."; \
 	  echo ""; \
 	  exit 1; \
 	fi

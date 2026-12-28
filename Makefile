@@ -12,7 +12,7 @@
 #   make logs                -> project-scoped Cloud workload logs
 #   make clean               -> remove build artifacts only
 
-.DEFAULT_GOAL := help
+.DEFAULT_GOAL := build
 
 GO              ?= go
 export GOWORK   := off
@@ -69,7 +69,7 @@ LOGS_WAIT       ?= 15s
 
 include mk/fleet.mk
 
-.PHONY: help build cloud fleet ship apps plugin generate hanzo vm-host vm-host-install env up down start stop start-vm stop-vm down-vm reset-vm restart status local local-image doctor dev debug boot dev-stop smoke logs zipdoc-check closure closure-check test test-fast vet lint tidy docker docker-push compose hooks clean
+.PHONY: help build cloud fleet ship apps plugin gen generate hanzo vm-host vm-host-install env up down start stop start-vm stop-vm down-vm reset-vm restart status local local-image doctor dev debug boot dev-stop smoke logs zipdoc-check test test-fast vet lint tidy docker docker-push compose hooks clean
 
 help: ## Show available targets.
 	@awk 'BEGIN{FS=":.*##";printf "\nUsage: make <target>\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*##/{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -109,8 +109,11 @@ plugin: ## Build ONE app plugin into ./bin: make plugin APP=iam.
 	@mkdir -p bin
 	$(PLUGIN_BUILD) ./plugin/$(APP)
 
-generate: ## Scaffold missing plugin/<app>/main.go and validate manifest bijection.
+gen: ## Regenerate plugins, OpenAPI specs, catalogs, and skills.
 	$(GO) run ./plugin/gen-app-cmds
+	@$(MAKE) --no-print-directory documents
+
+generate: gen
 
 hanzo: ## Build the client-only control CLI into ./bin/hanzo.
 	@mkdir -p bin
@@ -386,12 +389,6 @@ smoke: ## Build and run the smoke prober against SMOKE_BASE_URL (default: http:/
 zipdoc-check: ## Verify lifted handler doc comments match source.
 	@sh mk/zipdoc.sh check
 	@echo ">> zipdoc: every lifted file matches its source"
-
-closure: ## Write openapi/closure.json witness for all describable OSS apps.
-	@$(GO) run ./cmd/closure -write -describable="$(DESCRIBABLE)"
-
-closure-check: ## Verify committed OpenAPI subsets match current dependency graph.
-	@$(GO) run ./cmd/closure -describable="$(DESCRIBABLE)"
 
 test: ## Run unit + integration tests across the OSS module.
 	$(TEST_ENV) CGO_ENABLED=$(CGO_ENABLED) $(GO) test -tags "$(TEST_TAGS)" ./...
