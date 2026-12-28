@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -27,12 +28,53 @@ func wakeBuilds(s *cloud.Service[state]) {
 	}
 }
 
+// The executing replica may release its VM before the build leader sees
+// completion. Store only the verdict and digest, never logs or credentials.
+type sandboxOutcome struct {
+	Succeeded bool
+	Digest    string
+}
+
+func sandboxFinished(s *cloud.Service[state], rec *sandboxBuildRecord) {
+	if s.Coord != nil {
+		if v := s.Coord.Values("platform:build-results"); v != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			key := rec.org + "/" + rec.buildID + "/" + rec.sandboxID
+			raw, _ := json.Marshal(sandboxOutcome{rec.succeeded, rec.digest})
+			if err := v.Set(ctx, key, raw, 2*buildDeadline); err != nil {
+				s.Log.Warn("store sandbox outcome", "build", rec.buildID, "err", err)
+			}
+		}
+	}
+	wakeBuilds(s)
+}
+
+func sandboxResult(s *cloud.Service[state], ctx context.Context, b Build) (sandboxOutcome, bool, error) {
+	if s.Coord == nil || !isSandboxBuild(b.JobName) {
+		return sandboxOutcome{}, false, nil
+	}
+	v := s.Coord.Values("platform:build-results")
+	if v == nil {
+		return sandboxOutcome{}, false, nil
+	}
+	raw, ok, err := v.Get(ctx, b.Org+"/"+b.ID+"/"+b.JobName)
+	if err != nil || !ok {
+		return sandboxOutcome{}, false, err
+	}
+	var out sandboxOutcome
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return sandboxOutcome{}, false, err
+	}
+	return out, true, nil
+}
+
 func runBuildReconciler(s *cloud.Service[state], ctx context.Context) {
 	k := s.State.k8s
 	// A sandbox can finish on a replica other than the current leader.
 	if sb := k.sandbox; sb != nil {
 		sb.mu.Lock()
-		sb.wake = func() { wakeBuilds(s) }
+		sb.wake = func(rec *sandboxBuildRecord) { sandboxFinished(s, rec) }
 		sb.mu.Unlock()
 		defer func() {
 			sb.mu.Lock()
@@ -45,8 +87,10 @@ func runBuildReconciler(s *cloud.Service[state], ctx context.Context) {
 		ctx = context.WithValue(ctx, buildClock{}, deadlines)
 		wake := s.State.reconcileWake
 		signal := func() { coord.Wake(wake) }
-		stop := s.Coord.Subscribe(buildLease, func(string, []byte) { signal() }, signal)
-		defer stop()
+		if s.Coord != nil && s.Coord.Shared() {
+			stop := s.Coord.Subscribe(buildLease, func(string, []byte) { signal() }, signal)
+			defer stop()
+		}
 
 		for _, resource := range []schema.GroupVersionResource{
 			jobsGVR, k8s.Pods, resourceQuotasGVR, limitRangesGVR, k8s.Apps, k8s.Namespaces,

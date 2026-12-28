@@ -138,7 +138,7 @@ type sandboxBuilder struct {
 	tokenFn  func(context.Context) (string, error)
 
 	mu      sync.RWMutex
-	wake    func()
+	wake    func(*sandboxBuildRecord)
 	byJob   map[string]*sandboxBuildRecord
 	byBuild map[string]*sandboxBuildRecord
 }
@@ -465,7 +465,7 @@ func (sb *sandboxBuilder) finish(rec *sandboxBuildRecord, succeeded bool, reason
 	wake := sb.wake
 	sb.mu.Unlock()
 	if wake != nil {
-		wake()
+		wake(rec)
 	}
 }
 

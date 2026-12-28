@@ -131,6 +131,28 @@ func reconcileDirectBuilds(s *cloud.Service[state], ctx context.Context) {
 func reconcileDirectBuild(s *cloud.Service[state], ctx context.Context, b Build) {
 	target := buildTarget{org: b.Org, build: b.ID}
 	target.set(ctx, time.Time{})
+	result, ok, err := sandboxResult(s, ctx, b)
+	if err != nil {
+		s.Log.Warn("read sandbox outcome", "build", b.ID, "err", err)
+		deadline := time.Unix(b.CreatedAt+1, 0).Add(stuckAfter(b))
+		target.set(ctx, deadline)
+		if !time.Now().Before(deadline) {
+			giveUp(s, ctx, b)
+		}
+		return
+	}
+	if ok {
+		if result.Succeeded {
+			finishDirectBuild(s, ctx, b, "succeeded", "", result.Digest)
+		} else {
+			reason := s.State.k8s.jobReason(ctx, b.JobName)
+			if reason == "" {
+				reason = "sandbox build failed"
+			}
+			finishDirectBuild(s, ctx, b, "failed", reason, "")
+		}
+		return
+	}
 	done, succeeded, job, jErr := directBuildResult(s, ctx, b)
 	switch {
 	case jErr != nil:
@@ -388,7 +410,11 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 		return
 	}
 
-	done, succeeded, jErr := s.State.k8s.jobResult(ctx, b.JobName)
+	result, done, jErr := sandboxResult(s, ctx, b)
+	succeeded := result.Succeeded
+	if jErr == nil && !done {
+		done, succeeded, jErr = s.State.k8s.jobResult(ctx, b.JobName)
+	}
 	if jErr != nil {
 		// Job not found (TTL-cleaned) or transient apiserver error. Only give up
 		// once the deadline has passed; otherwise wait for the next event.

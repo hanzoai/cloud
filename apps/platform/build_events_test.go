@@ -2,12 +2,15 @@ package platform
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	luxlog "lux.network/log"
@@ -43,7 +46,7 @@ func TestBuildChanges(t *testing.T) {
 func TestSandboxCompletionWakesBuilds(t *testing.T) {
 	s := &cloud.Service[state]{State: state{reconcileWake: make(chan struct{}, 1)}}
 	rec := new(sandboxBuildRecord)
-	sb := &sandboxBuilder{wake: func() {
+	sb := &sandboxBuilder{wake: func(rec *sandboxBuildRecord) {
 		if !rec.done || rec.succeeded {
 			t.Fatal("failure was not recorded before notification")
 		}
@@ -53,6 +56,27 @@ func TestSandboxCompletionWakesBuilds(t *testing.T) {
 	wakeBuilds(s)
 	if len(s.State.reconcileWake) != 1 {
 		t.Fatal("build events must coalesce")
+	}
+}
+
+func TestSandboxOutcomeSurvivesHandover(t *testing.T) {
+	kv := newValuedMem()
+	replica := func(id string) *cloud.Service[state] {
+		c := coord.OnBackend(kv, coord.Config{Deployment: "builds", Self: coord.Member{ID: id}, Instance: id, Secret: coordtest.Secret})
+		t.Cleanup(func() { c.Close(context.Background()) })
+		return &cloud.Service[state]{Coord: c, Log: luxlog.New("test")}
+	}
+	a, b := replica("a"), replica("b")
+	build := Build{Org: "hanzo", ID: "test-build", JobName: sandboxIDForBuild("test-build")}
+	sandboxFinished(a, &sandboxBuildRecord{org: build.Org, buildID: build.ID, sandboxID: build.JobName,
+		succeeded: true, digest: "sha256:" + strings.Repeat("a", 64)})
+	out, ok, err := sandboxResult(b, t.Context(), build)
+	if err != nil || !ok || !out.Succeeded || out.Digest != "sha256:"+strings.Repeat("a", 64) {
+		t.Fatalf("missing completion after handover: %+v %v %v", out, ok, err)
+	}
+	build.Org = "other"
+	if _, ok, err := sandboxResult(b, t.Context(), build); err != nil || ok {
+		t.Fatal("completion crossed tenants")
 	}
 }
 

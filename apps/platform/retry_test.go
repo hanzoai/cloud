@@ -58,9 +58,7 @@ func retryHarness(t *testing.T, ago time.Duration, mutate func(*Build)) (*cloud.
 	return s, b
 }
 
-// A SOURCE FETCH THE FORGE REFUSED IS ASKED AGAIN, once the wait for it has passed: the failed Job
-// is removed and the next tick launches the build again under the same Job name, from the request
-// the door kept.
+// The failed Job releases its name for a bounded retry after deletion.
 func TestAFailedSourceFetchIsAskedAgain(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		ctx := context.Background()
@@ -87,18 +85,17 @@ func TestAFailedSourceFetchIsAskedAgain(t *testing.T) {
 	})
 }
 
-// A fetch that failed a moment ago waits out its backoff, and what is not a fetch the forge
-// refused, a fan-out, a build with no kept request and a build out of attempts all fail as before.
+// Transient failures do not have to wait for a clock or an unrelated event.
 func TestOnlyATransientFetchOfARetryableBuildIsRetried(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		ctx := context.Background()
 
 		s, b := retryHarness(t, time.Second, nil)
-		if !retryFetch(s, ctx, b, fetch524) || !jobExists(s.State.k8s, b.JobName) {
-			t.Fatal("a fetch that failed a second ago was not left to wait")
+		if !retryFetch(s, ctx, b, fetch524) || jobExists(s.State.k8s, b.JobName) {
+			t.Fatal("failure did not release the Job for a retry")
 		}
-		if got, _ := s.State.store.GetBuild(ctx, "hanzo", b.ID); got.Attempt != 0 {
-			t.Fatalf("attempt %d, want 0 while it waits", got.Attempt)
+		if got, _ := s.State.store.GetBuild(ctx, "hanzo", b.ID); got.Attempt != 1 {
+			t.Fatalf("attempt %d, want 1 after failure", got.Attempt)
 		}
 
 		for name, tc := range map[string]struct {
@@ -108,7 +105,7 @@ func TestOnlyATransientFetchOfARetryableBuildIsRetried(t *testing.T) {
 			"a build error":    {"error: failed to solve: process \"go build\" did not complete successfully: exit code: 1", nil},
 			"a fan-out":        {fetch524, func(b *Build) { b.Platforms = []string{"linux/amd64", "linux/arm64"} }},
 			"no kept request":  {fetch524, func(b *Build) { b.Request = "" }},
-			"out of attempts":  {fetch524, func(b *Build) { b.Attempt = len(fetchBackoff) }},
+			"out of attempts":  {fetch524, func(b *Build) { b.Attempt = maxFetchRetries }},
 			"a missing branch": {"error: failed to solve: failed to fetch remote https://git.hanzo.ai/x.git: fatal: couldn't find remote ref nope", nil},
 		} {
 			s, b := retryHarness(t, time.Hour, tc.mutate)

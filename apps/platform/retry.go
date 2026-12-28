@@ -3,7 +3,7 @@
 // A build clones its repository from the forge, and a forge that is busy answers 5xx or not at
 // all: git.hanzo.ai's own source fetch failed with a 524 and took a release's build with it. That
 // is not the build's fault and asking again is the whole remedy, so a failure whose reason is a
-// transient fetch error is retried up to maxFetchRetries times, each after a longer wait.
+// transient fetch error can be retried when deletion of the failed Job frees its name.
 //
 // The door keeps what it was asked (Build.Request) so the build can be launched again under its
 // own Job name once the failed Job is gone. Only a single-platform build is retried: a fan-out's
@@ -15,7 +15,6 @@ package platform
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -23,12 +22,10 @@ import (
 	"hanzo.ai/cloud/sdk"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// fetchBackoff is how long a failed fetch waits before the build is asked again, by how many
-// times it has been; its length is how many times that is.
-var fetchBackoff = []time.Duration{30 * time.Second, 2 * time.Minute, 5 * time.Minute}
+// Bound retries even if every fetch fails. A Job deletion event releases the next attempt.
+const maxFetchRetries = 3
 
 // transientFetch is a source fetch that failed for the forge's sake: a 5xx, a timeout, a
 // connection the forge dropped.
@@ -56,25 +53,17 @@ func (r buildRequest) encode() string {
 	return string(out)
 }
 
-// retryFetch reports whether a failed build is being asked again: it is waiting out its
-// backoff, or its failed Job has just been removed so the next tick launches it again.
+// retryFetch requests another attempt only for a failed source fetch.
 func retryFetch(s *cloud.Service[state], ctx context.Context, b Build, reason string) bool {
-	if b.Request == "" || len(b.Platforms) > 1 || b.Attempt >= len(fetchBackoff) || !transientFetch.MatchString(reason) {
+	if b.Request == "" || len(b.Platforms) > 1 || b.Attempt >= maxFetchRetries || !transientFetch.MatchString(reason) {
 		return false
-	}
-	failed, err := s.State.k8s.jobFailedAt(ctx, b.JobName)
-	if err != nil {
-		return true // cannot say when it failed; the deadline decides
-	}
-	if time.Since(failed) < fetchBackoff[b.Attempt] {
-		return true
 	}
 	if err := s.State.k8s.deleteJob(ctx, b.JobName); err != nil {
 		s.Log.Warn("reconcile: remove a failed build's Job to ask again", "build", b.ID, "err", err)
 		return true
 	}
 	b.Attempt++
-	b.Reason, b.UpdatedAt = fmt.Sprintf("attempt %d of %d failed, asking again: %s", b.Attempt, len(fetchBackoff)+1, reason), time.Now().Unix()
+	b.Reason, b.UpdatedAt = fmt.Sprintf("attempt %d of %d failed, asking again: %s", b.Attempt, maxFetchRetries+1, reason), time.Now().Unix()
 	if err := s.State.store.UpdateBuild(ctx, b); err != nil {
 		s.Log.Warn("reconcile: record a build asked again", "build", b.ID, "err", err)
 	}
@@ -95,30 +84,19 @@ func askAgain(s *cloud.Service[state], ctx context.Context, b Build) {
 	}
 }
 
-// jobFailedAt is when a Job failed.
-func (k *k8sClient) jobFailedAt(ctx context.Context, name string) (time.Time, error) {
-	job, err := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).Get(ctx, name, metav1.GetOptions{})
-	if err != nil {
-		return time.Time{}, err
-	}
-	conds, _, _ := unstructured.NestedSlice(job.Object, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if m["type"] == "Failed" && m["status"] == "True" {
-			if t, err := time.Parse(time.RFC3339, fmt.Sprint(m["lastTransitionTime"])); err == nil {
-				return t, nil
-			}
-		}
-	}
-	return time.Time{}, errors.New("the Job records no failure time")
-}
-
 // deleteJob removes a build Job and its pods.
 func (k *k8sClient) deleteJob(ctx context.Context, name string) error {
-	policy := metav1.DeletePropagationBackground
-	err := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &policy})
-	if apierrors.IsNotFound(err) {
-		return nil
+	jobs := k.dyn.Resource(jobsGVR).Namespace(k.buildNS)
+	job, err := jobs.Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return err
 	}
-	return err
+	if done, succeeded := jobOutcome(job); job.GetDeletionTimestamp() != nil || !done || succeeded {
+		return fmt.Errorf("job %s is already being replaced", name)
+	}
+	uid := job.GetUID()
+	policy := metav1.DeletePropagationBackground
+	return jobs.Delete(ctx, name, metav1.DeleteOptions{
+		PropagationPolicy: &policy, Preconditions: &metav1.Preconditions{UID: &uid},
+	})
 }
