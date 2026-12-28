@@ -987,33 +987,51 @@ type Run struct {
 	// Waiting says why a queued run is not running: busy, reserved, machine
 	// offline, or no worker claims this id.
 	Waiting string `json:"waiting,omitempty"`
-	// Target through Mode are what asking for the run again takes. Target is
-	// the machine the caller named, and is empty when the run did not name one.
-	Target          string `json:"target,omitempty"`
-	Command         string `json:"command,omitempty"`
+	// Target is the machine the caller named, and is empty when the run did not
+	// name one. It and the fields through Mode are what asking again takes.
+	Target string `json:"target,omitempty"`
+	// Command is the shell command the machine runs.
+	Command string `json:"command,omitempty"`
+	// RequiredBackend is the accelerator it needs: CPU, CUDA, NVFP4, METAL, ROCM or VULKAN.
 	RequiredBackend string `json:"required_backend,omitempty"`
-	MemoryGB        int    `json:"memory_gb,omitempty"`
-	// MemoryUsedGB and MemoryPeakGB are what the worker measured: the memory
-	// held at its last report, and the most held.
-	MemoryUsedGB   *float64 `json:"memory_used_gb,omitempty"`
-	MemoryPeakGB   *float64 `json:"memory_peak_gb,omitempty"`
-	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
-	ArtifactPaths  []string `json:"artifact_paths,omitempty"`
-	Repo           string   `json:"repo,omitempty"`
-	Ref            string   `json:"ref,omitempty"`
-	CandidateID    string   `json:"candidate_id,omitempty"`
-	Mode           string   `json:"mode,omitempty"`
-	StudyID        string   `json:"study_id,omitempty"`
-	BenchmarkID    string   `json:"benchmark_id,omitempty"`
-	SubmittedAt    string   `json:"submitted_at,omitempty"`
-	StartedAt      string   `json:"started_at,omitempty"`
-	EndedAt        string   `json:"ended_at,omitempty"`
-	Attempt        int      `json:"attempt,omitempty"`
-	ExitCode       *int     `json:"exit_code,omitempty"`
+	// MemoryGB is the memory held for the run.
+	MemoryGB int `json:"memory_gb,omitempty"`
+	// MemoryUsedGB is the memory the worker measured at its last report.
+	MemoryUsedGB *float64 `json:"memory_used_gb,omitempty"`
+	// MemoryPeakGB is the most memory the worker measured it holding.
+	MemoryPeakGB *float64 `json:"memory_peak_gb,omitempty"`
+	// TimeoutSeconds bounds one attempt.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+	// ArtifactPaths are the files the run was asked to keep.
+	ArtifactPaths []string `json:"artifact_paths,omitempty"`
+	// Repo is the repository checked out for the run.
+	Repo string `json:"repo,omitempty"`
+	// Ref is the commit checked out.
+	Ref string `json:"ref,omitempty"`
+	// CandidateID is the candidate the run measures.
+	CandidateID string `json:"candidate_id,omitempty"`
+	// Mode is the study mode the run was asked in.
+	Mode string `json:"mode,omitempty"`
+	// StudyID is the study the run belongs to.
+	StudyID string `json:"study_id,omitempty"`
+	// BenchmarkID is the benchmark the run measures.
+	BenchmarkID string `json:"benchmark_id,omitempty"`
+	// SubmittedAt is when the run was queued, RFC3339 UTC.
+	SubmittedAt string `json:"submitted_at,omitempty"`
+	// StartedAt is when a worker claimed it, RFC3339 UTC.
+	StartedAt string `json:"started_at,omitempty"`
+	// EndedAt is when it ended, RFC3339 UTC.
+	EndedAt string `json:"ended_at,omitempty"`
+	// Attempt counts the claims of the job, from 1.
+	Attempt int `json:"attempt,omitempty"`
+	// ExitCode is what the command exited with, once it has.
+	ExitCode *int `json:"exit_code,omitempty"`
 	// OutputTail is the end of the output, so far while the run is running.
-	OutputTail string            `json:"output_tail,omitempty"`
-	Artifacts  []json.RawMessage `json:"artifacts,omitempty"`
-	Error      string            `json:"error,omitempty"`
+	OutputTail string `json:"output_tail,omitempty"`
+	// Artifacts are the files filed for the run: path, kind, ref, sha256 and bytes.
+	Artifacts []json.RawMessage `json:"artifacts,omitempty"`
+	// Error is why it failed.
+	Error string `json:"error,omitempty"`
 	// Lineage is every operation recorded under the run id, when there is any.
 	Lineage *RunLineage `json:"lineage,omitempty"`
 }

@@ -234,7 +234,7 @@ func planeActivity(ctx context.Context, in *client.ActivityIn) (*client.Activity
 	if eng == nil {
 		return nil, zip.ErrInternal("activity: no durable engine in the process that owns it")
 	}
-	a, ok, err := latest(eng, org, in.Namespace, in.ID, "")
+	a, ok, err := latest(eng, org, in.Namespace, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -245,12 +245,12 @@ func planeActivity(ctx context.Context, in *client.ActivityIn) (*client.Activity
 	return row(a)
 }
 
-// latest is org's activity of that id: the run named, or with none named the one
-// still open, else the one that ended last. A job enqueued over HTTP has a run
-// id the engine chose, so an id alone does not spell its key.
-func latest(eng *tasks.Embedded, org, ns, id, run string) (*tasks.StandaloneActivity, bool, error) {
-	a, ok, err := eng.View(tasks.Org(org)).DescribeActivity(ns, id, cmp.Or(run, id))
-	if ok || err != nil || run != "" {
+// latest is org's activity of that id: the one still open, else the one that
+// ended last. A job enqueued over HTTP has a run id the engine chose, so an id
+// alone does not spell its key.
+func latest(eng *tasks.Embedded, org, ns, id string) (*tasks.StandaloneActivity, bool, error) {
+	a, ok, err := eng.View(tasks.Org(org)).DescribeActivity(ns, id, id)
+	if ok || err != nil {
 		return a, ok, err
 	}
 	rows, err := eng.ActivitiesForOrg(org, ns)
@@ -280,7 +280,8 @@ func planeCancel(ctx context.Context, in *client.CancelIn) (*client.Unit, error)
 	if eng == nil {
 		return nil, zip.ErrInternal("cancel: no durable engine in the process that owns it")
 	}
-	a, ok, err := latest(eng, who.Org, in.Namespace, in.ID, strings.TrimSpace(in.Run))
+	run := cmp.Or(strings.TrimSpace(in.Run), in.ID)
+	a, ok, err := eng.View(tasks.Org(who.Org)).DescribeActivity(in.Namespace, in.ID, run)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +292,7 @@ func planeCancel(ctx context.Context, in *client.CancelIn) (*client.Unit, error)
 	case "ACTIVITY_TASK_STATE_COMPLETED", "ACTIVITY_TASK_STATE_FAILED", "ACTIVITY_TASK_STATE_CANCELED":
 		return nil, zip.ErrConflict("cancel: the activity already ended (" + a.Status + ")")
 	}
-	if err := eng.CancelActivityForOrg(who.Org, in.Namespace, in.ID, a.Execution.RunId, in.Reason, who.User); err != nil {
+	if err := eng.CancelActivityForOrg(who.Org, in.Namespace, in.ID, run, in.Reason, who.User); err != nil {
 		return nil, err
 	}
 	return &client.Unit{}, nil

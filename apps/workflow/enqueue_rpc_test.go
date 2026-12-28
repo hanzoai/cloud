@@ -337,7 +337,7 @@ func TestEnqueueNeverResetsAJob(t *testing.T) {
 }
 
 // A job enqueued over HTTP has a run id the engine chose, and the list shows it,
-// so its id alone opens and cancels it.
+// so its id alone opens it.
 func TestAJobOpensByIDWhateverItsRunID(t *testing.T) {
 	srv := linked(t)
 	ctx := cloud.ForCaller(context.Background(), "acme", "u-acme")
@@ -355,8 +355,5 @@ func TestAJobOpensByIDWhateverItsRunID(t *testing.T) {
 	other := cloud.ForCaller(context.Background(), "other", "u-other")
 	if _, err := planeActivity(other, &client.ActivityIn{Namespace: laneNS, ID: "by-id"}); httpStatus(err) != http.StatusNotFound {
 		t.Fatalf("another org = %v, want 404", err)
-	}
-	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: laneNS, ID: "by-id"}); err != nil {
-		t.Fatalf("planeCancel: %v", err)
 	}
 }

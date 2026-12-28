@@ -1510,7 +1510,7 @@ func (o ops) cancelJob(ctx context.Context, org, rawID, rawRun, rawReason string
 	if id == "" {
 		return nil, zip.ErrBadRequest("job id required")
 	}
-	run := strings.TrimSpace(rawRun)
+	run := cmp.Or(strings.TrimSpace(rawRun), id)
 	reason := cmp.Or(strings.TrimSpace(rawReason), "canceled from console")
 	_, err := workflow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
 		Namespace: gpuNamespace, ID: id, Run: run, Reason: reason,
@@ -1529,5 +1529,5 @@ func (o ops) cancelJob(ctx context.Context, org, rawID, rawRun, rawReason string
 		}
 		return nil, zip.Errorf(http.StatusBadGateway, "cancel: %v", err)
 	}
-	return &jobCanceled{Canceled: id, Run: cmp.Or(run, id)}, nil
+	return &jobCanceled{Canceled: id, Run: run}, nil
 }
