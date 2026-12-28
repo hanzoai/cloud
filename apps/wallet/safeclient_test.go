@@ -3,17 +3,26 @@ package wallet
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"lux.network/crypto/evm"
+	"lux.network/zap"
 )
 
 // TestSafeCustody exercises the KindSafe backend end-to-end against a stub that
@@ -200,5 +209,196 @@ func TestSafeCustody_FailClosed(t *testing.T) {
 	sc := safeCustody{mpc: newMPCClient(nil, nil), safe: newSafeClient("", nil)}
 	if _, err := sc.Provision(context.Background(), &Wallet{Org: "acme", Chain: "eip155:36963"}); err != ErrMPCNotConfigured {
 		t.Fatalf("unconfigured safe Provision err = %v, want ErrMPCNotConfigured", err)
+	}
+}
+
+func TestSafeClient_PromoteInternalAddrAndRequirePQ(t *testing.T) {
+	cases := map[string]string{
+		"http://mpc-api-svc.hanzo-mpc.svc.cluster.local:8081":   "zap+pq://mpc-api-svc.hanzo-mpc.svc.cluster.local:9801",
+		"http://mpc-api.hanzo-mpc.svc:8081":                     "zap+pq://mpc-api.hanzo-mpc.svc:9801",
+		"http://mpc-api.zt:8081":                                "zt://mpc-api",
+		"zap+pq://mpc-api-svc.hanzo-mpc.svc.cluster.local:9801": "zap+pq://mpc-api-svc.hanzo-mpc.svc.cluster.local:9801",
+		"http://127.0.0.1:8081":                                 "http://127.0.0.1:8081",
+	}
+	for in, want := range cases {
+		if got := promoteInternalSafeAPIAddr(in); got != want {
+			t.Errorf("promoteInternalSafeAPIAddr(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	t.Setenv("HANZO_ZAP_REQUIRE_PQ", "true")
+	sc := newSafeClient("http://127.0.0.1:8081", []byte("secret"))
+	if _, err := sc.createVault(context.Background(), "acme", "v1"); err == nil || !strings.Contains(err.Error(), "plaintext http://") {
+		t.Fatalf("expected plaintext http:// refusal under HANZO_ZAP_REQUIRE_PQ=true, got %v", err)
+	}
+}
+
+func TestSafeClient_PurePQBinaryZAP_RoundTrip(t *testing.T) {
+	// Generate ephemeral FIPS 204 ML-DSA-65 CA + server + client certificates.
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("mldsa CA key: %v", err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test-pq-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatalf("CA cert: %v", err)
+	}
+	caCert, _ := x509.ParseCertificate(caDER)
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+
+	issue := func(cn string, serial int64) tls.Certificate {
+		k, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatalf("leaf key %s: %v", cn, err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+			DNSNames:     []string{"localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, k.Public(), caKey)
+		if err != nil {
+			t.Fatalf("leaf cert %s: %v", cn, err)
+		}
+		leaf, _ := x509.ParseCertificate(der)
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k, Leaf: leaf}
+	}
+	srvCert := issue("mpc-api-server", 2)
+	cliCert := issue("cloud-safe-client", 3)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("pick port: %v", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+
+	const (
+		jwtSecret  = "pq-binary-zap-secret"
+		mpcEOA     = "0x00112233445566778899aabbccddeeff00112233"
+		safeAddr   = "0xaabbccddeeff00112233445566778899aabbccdd"
+		safeTxHash = "0x11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"
+		sigR       = "0x1111111111111111111111111111111111111111111111111111111111111111"
+		sigS       = "0x2222222222222222222222222222222222222222222222222222222222222222"
+	)
+
+	node := zap.NewNode(zap.NodeConfig{
+		NodeID:      "test-mpc-safe-pq",
+		ServiceType: "_mpc._tcp",
+		Port:        port,
+		NoDiscovery: true,
+		TLS: &tls.Config{
+			Certificates:     []tls.Certificate{srvCert},
+			ClientCAs:        caPool,
+			ClientAuth:       tls.RequireAndVerifyClientCert,
+			MinVersion:       tls.VersionTLS13,
+			MaxVersion:       tls.VersionTLS13,
+			CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		},
+	})
+
+	node.Handle(opMPCVaultCreate, func(_ context.Context, _ string, msg *zap.Message) (*zap.Message, error) {
+		r := msg.Root()
+		if r.Text(safeReqAuthToken) == "" || r.Text(safeReqOrgID) != "acme" {
+			t.Errorf("vault create bad auth/org")
+		}
+		b := zap.NewBuilder(256)
+		ob := b.StartObject(32)
+		ob.SetUint8(safeRespStatus, safeZAPOK)
+		ob.SetText(vaultCreateRespID, "vault_pq_1")
+		ob.SetText(vaultCreateRespName, r.Text(vaultCreateReqName))
+		ob.FinishAsRoot()
+		return zap.Parse(b.Finish())
+	})
+	node.Handle(opMPCVaultWalletCreate, func(_ context.Context, _ string, msg *zap.Message) (*zap.Message, error) {
+		b := zap.NewBuilder(256)
+		ob := b.StartObject(56)
+		ob.SetUint8(safeRespStatus, safeZAPOK)
+		ob.SetText(walletCreateRespID, "dbwal_pq_1")
+		ob.SetText(walletCreateRespWalletID, "wal_pq_1")
+		ob.SetText(walletCreateRespEVMAddress, mpcEOA)
+		ob.FinishAsRoot()
+		return zap.Parse(b.Finish())
+	})
+	node.Handle(opMPCSafeDeploy, func(_ context.Context, _ string, msg *zap.Message) (*zap.Message, error) {
+		r := msg.Root()
+		owners := unpackSafeStrings(r.Bytes(safeDeployReqOwners))
+		if len(owners) == 0 || owners[0] != mpcEOA {
+			t.Errorf("deploy owners = %v, want %s", owners, mpcEOA)
+		}
+		b := zap.NewBuilder(512)
+		ob := b.StartObject(72)
+		ob.SetUint8(safeRespStatus, safeZAPOK)
+		ob.SetUint32(safeWalletRespThreshold, r.Uint32(safeDeployReqThreshold))
+		ob.SetText(safeWalletRespID, "sw_pq_1")
+		ob.SetText(safeWalletRespWalletID, r.Text(safeDeployReqWalletID))
+		ob.SetText(safeWalletRespContract, safeAddr)
+		ob.SetText(safeWalletRespChain, r.Text(safeDeployReqChain))
+		ob.SetText(safeWalletRespType, "safe")
+		ob.SetText(safeWalletRespState, "pending")
+		ob.SetBytes(safeWalletRespOwners, packSafeStrings(owners))
+		ob.FinishAsRoot()
+		return zap.Parse(b.Finish())
+	})
+	node.Handle(opMPCSafePropose, func(_ context.Context, _ string, msg *zap.Message) (*zap.Message, error) {
+		r := msg.Root()
+		if r.Int64(safeProposeReqChainID) != 36963 {
+			t.Errorf("propose chain_id = %d, want 36963", r.Int64(safeProposeReqChainID))
+		}
+		b := zap.NewBuilder(256)
+		ob := b.StartObject(48)
+		ob.SetUint8(safeRespStatus, safeZAPOK)
+		ob.SetText(safeProposeRespHash, safeTxHash)
+		ob.SetText(safeProposeRespR, sigR)
+		ob.SetText(safeProposeRespS, sigS)
+		ob.FinishAsRoot()
+		return zap.Parse(b.Finish())
+	})
+
+	if err := node.Start(); err != nil {
+		t.Fatalf("zap node start: %v", err)
+	}
+	defer node.Stop()
+	time.Sleep(50 * time.Millisecond)
+
+	t.Setenv("HANZO_ZAP_REQUIRE_PQ", "true")
+	sc := newSafeClient("zap+pq://"+net.JoinHostPort("127.0.0.1", strings.Split(ln.Addr().String(), ":")[1]), []byte(jwtSecret))
+	sc.pqTLS = &tls.Config{
+		Certificates: []tls.Certificate{cliCert},
+		RootCAs:      caPool,
+		ServerName:   "localhost",
+	}
+
+	ctx := context.Background()
+	vid, err := sc.createVault(ctx, "acme", "pq-vault")
+	if err != nil || vid != "vault_pq_1" {
+		t.Fatalf("createVault = %q, %v", vid, err)
+	}
+	wl, err := sc.createWallet(ctx, "acme", vid, "pq-owner")
+	if err != nil || wl.ID != "dbwal_pq_1" || wl.EVMAddress != mpcEOA {
+		t.Fatalf("createWallet = %+v, %v", wl, err)
+	}
+	sw, err := sc.deploySafe(ctx, "acme", wl.ID, "eip155:36963", []string{mpcEOA}, 1)
+	if err != nil || sw.ID != "sw_pq_1" || sw.ContractAddress != safeAddr {
+		t.Fatalf("deploySafe = %+v, %v", sw, err)
+	}
+	res, err := sc.proposeSafeTx(ctx, "acme", sw.ID, SafeTx{To: mpcEOA, Value: "0", ChainID: 36963, Nonce: 0})
+	if err != nil || res.SafeTxHash != safeTxHash || res.R != sigR || res.S != sigS {
+		t.Fatalf("proposeSafeTx = %+v, %v", res, err)
 	}
 }
