@@ -26,7 +26,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/devices/usage` → `devices.UsageView` object with fields: `rows`, `snapshots`.
+- `/v1/devices/usage` → `compute.UsageView` object with fields: `rows`, `snapshots`.
 
 ## Example
 

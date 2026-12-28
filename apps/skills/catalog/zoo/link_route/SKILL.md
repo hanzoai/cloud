@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/link/route` → `link.RoutePlan` object with fields: `candidates`, `generatedAt`, `primary`.
+- `/v1/link/route` → `compute.RoutePlan` object with fields: `candidates`, `generatedAt`, `primary`.
 
 ## Example
 

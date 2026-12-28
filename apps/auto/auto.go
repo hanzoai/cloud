@@ -176,18 +176,32 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// because the root install parks it on the context.
 
 	// /v1/autopilot is the primary product address for IFTTT automations;
-	// /v1/auto remains supported as a backward-compatible alias. This edge
-	// rewrite maps every automation path on /v1/autopilot/* onto /v1/auto/*
-	// without duplicating route definitions or untyped ops.
+	// /v1/auto remains supported as a backward-compatible alias. Rule CRUD and
+	// compile are mounted directly as typed ops on /v1/autopilot so they project
+	// cleanly into OpenAPI, MCP, CLI, and SDKs; all remaining automation paths
+	// (/flows/*, /runs/*, /hooks/*, /events, /jobs/*) rewrite seamlessly onto /v1/auto/*.
 	app.Use(zip.H(func(c *zip.Ctx) error {
 		p := c.Path()
 		if strings.HasPrefix(p, "/v1/autopilot/") {
-			c.Fiber().Path("/v1/auto/" + strings.TrimPrefix(p, "/v1/autopilot/"))
+			rest := strings.TrimPrefix(p, "/v1/autopilot/")
+			if rest != "compile" && rest != "rules" && !strings.HasPrefix(rest, "rules/") {
+				c.Fiber().Path("/v1/auto/" + rest)
+			}
 		}
 		return c.Next()
 	}))
 
 	o := ops{s: s}
+
+	// Canonical IFTTT autopilot rule surface projected directly onto OpenAPI + MCP.
+	ap := app.Group("/v1/autopilot")
+	ap.Post("/compile", o.compileAutopilotRule)
+	ap.Get("/rules", o.listAutopilotRules)
+	ap.Post("/rules", o.createAutopilotRule, zip.WithStatus(http.StatusCreated))
+	ap.Get("/rules/:id", o.getAutopilotRule)
+	ap.Patch("/rules/:id", o.updateAutopilotRule)
+	ap.Delete("/rules/:id", o.deleteAutopilotRule)
+	ap.Post("/rules/:id/run", o.runAutopilotRule, zip.WithStatus(http.StatusCreated))
 
 	g := app.Group("/v1/auto")
 	g.Get("/provider", o.connectors)
@@ -209,7 +223,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/flows/:id/disable", o.disableFlow)
 	g.Get("/flows/:id/compile", o.compileFlowGraph)
 
-	// Canonical IFTTT autopilot rule surface (/v1/autopilot/rules, /v1/autopilot/compile).
+	// IFTTT autopilot rule surface mirrored under /v1/auto for backward compatibility.
 	// Compiles declarative IFTTT rules onto durable /v1/tasks flows + schedules and
 	// canonical /v1/flows (hanzo.flow/v1) graphs, dispatching external actions through
 	// the ONE provider layer (provider_run.go actProvider).
@@ -217,7 +231,9 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/rules", o.listAutopilotRules)
 	g.Post("/rules", o.createAutopilotRule, zip.WithStatus(http.StatusCreated))
 	g.Get("/rules/:id", o.getAutopilotRule)
+	g.Patch("/rules/:id", o.updateAutopilotRule)
 	g.Delete("/rules/:id", o.deleteAutopilotRule)
+	g.Post("/rules/:id/run", o.runAutopilotRule, zip.WithStatus(http.StatusCreated))
 
 	// The Automation: a flow that is a schedule and one agent step, said in the
 	// words a person uses (automation.go). Typed, all eight.

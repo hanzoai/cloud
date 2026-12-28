@@ -1,7 +1,7 @@
 ---
 name: auto_flows
 version: "8.0.0"
-description: "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Returns one flow's versions, newest first.."
+description: "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list.."
 ---
 
 # Zoo · AUTO · flows
@@ -16,6 +16,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `GET https://api.zoo.ngo/v1/auto/flows` — Returns the caller org's automations, most-recently-updated first.
 - `GET https://api.zoo.ngo/v1/auto/flows/{id}` — Returns one automation and its latest version.
+- `GET https://api.zoo.ngo/v1/auto/flows/{id}/compile` — Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list.
 - `GET https://api.zoo.ngo/v1/auto/flows/{id}/versions` — Returns one flow's versions, newest first.
 
 ## Parameters
@@ -29,6 +30,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 - `/v1/auto/flows` → `auto.flowPage` object with fields: `data`.
 - `/v1/auto/flows/{id}` → `auto.populatedFlow` object with fields: `created`, `externalId`, `folderId`, `id`, `metadata`, `projectId`, `publishedVersionId`, `status`, `updated`, `version`.
+- `/v1/auto/flows/{id}/compile` → `auto.AutopilotCompileOut` object with fields: `eventKey`, `graph`, `name`, `schedule`, `steps`, `trigger`.
 - `/v1/auto/flows/{id}/versions` → `auto.versionPage` object with fields: `data`.
 
 ## Example

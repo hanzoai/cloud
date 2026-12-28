@@ -21,12 +21,13 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | yes | string | ID is the sync to act on, from the path. |
+| `id` | path | yes | string | ID is the sync to read, from the path. |
+| `refresh` | query | no | boolean | Refresh triggers an on-demand, non-blocking, idempotent reconcile for matching active syncs (coalesced per sync with a short cooldown). |
 
 ## Response
 
 - `/v1/sync` → `sync.syncList` object with fields: `data`.
-- `/v1/sync/{id}` → `sync.syncView` object with fields: `actor`, `createdAt`, `direction`, `id`, `kind`, `native`, `scope`, `source`, `target`, `trigger`, `updatedAt`.
+- `/v1/sync/{id}` → `sync.syncView` object with fields: `actor`, `createdAt`, `direction`, `id`, `kind`, `native`, `refused`, `scope`, `source`, `target`, `trigger`, `updatedAt`.
 
 ## Example
 

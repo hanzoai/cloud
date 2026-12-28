@@ -62,8 +62,13 @@
     },
     {
       "name": "auto",
-      "skill_count": 9,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_auto/index.json"
+    },
+    {
+      "name": "autopilot",
+      "skill_count": 1,
+      "url": "/.well-known/agent-skills/_autopilot/index.json"
     },
     {
       "name": "base",
@@ -152,7 +157,7 @@
     },
     {
       "name": "compute",
-      "skill_count": 7,
+      "skill_count": 9,
       "url": "/.well-known/agent-skills/_compute/index.json"
     },
     {
@@ -162,7 +167,7 @@
     },
     {
       "name": "content",
-      "skill_count": 3,
+      "skill_count": 4,
       "url": "/.well-known/agent-skills/_content/index.json"
     },
     {
@@ -291,6 +296,11 @@
       "url": "/.well-known/agent-skills/_git/index.json"
     },
     {
+      "name": "gpus",
+      "skill_count": 2,
+      "url": "/.well-known/agent-skills/_gpus/index.json"
+    },
+    {
       "name": "graph",
       "skill_count": 5,
       "url": "/.well-known/agent-skills/_graph/index.json"
@@ -309,6 +319,11 @@
       "name": "iam",
       "skill_count": 35,
       "url": "/.well-known/agent-skills/_iam/index.json"
+    },
+    {
+      "name": "inbox",
+      "skill_count": 4,
+      "url": "/.well-known/agent-skills/_inbox/index.json"
     },
     {
       "name": "index",
@@ -426,8 +441,13 @@
       "url": "/.well-known/agent-skills/_platform/index.json"
     },
     {
-      "name": "post",
+      "name": "plugins",
       "skill_count": 2,
+      "url": "/.well-known/agent-skills/_plugins/index.json"
+    },
+    {
+      "name": "post",
+      "skill_count": 3,
       "url": "/.well-known/agent-skills/_post/index.json"
     },
     {
@@ -472,7 +492,7 @@
     },
     {
       "name": "research",
-      "skill_count": 26,
+      "skill_count": 27,
       "url": "/.well-known/agent-skills/_research/index.json"
     },
     {
@@ -661,7 +681,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 794,
+  "skill_count": 809,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -1299,8 +1319,8 @@
       "url": "/.well-known/agent-skills/auto_events/SKILL.md"
     },
     {
-      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Returns one flow's versions, newest first..",
-      "digest": "sha256:e890a4f5d0acd778a06876152b297e59b039abad647b24a203752c236871ce23",
+      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list..",
+      "digest": "sha256:3bc86d8627033975ca8993f976bca5f1afbfeb861c6402cc26b7018179b14b03",
       "name": "auto_flows",
       "service": "auto",
       "type": "skill-md",
@@ -1339,6 +1359,14 @@
       "url": "/.well-known/agent-skills/auto_provider/SKILL.md"
     },
     {
+      "description": "Read auto rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
+      "digest": "sha256:a5de436f200f8a5aad50cb3e62c32627342b2de186c3685f43bc95f33af988b0",
+      "name": "auto_rules",
+      "service": "auto",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/auto_rules/SKILL.md"
+    },
+    {
       "description": "Read auto runs: Returns your run history, newest first: the runs of the flows you hold., Returns one run..",
       "digest": "sha256:6114e764bc463a29dafdbf95803bb41fa232efce4fed94f21d28406a93679efd",
       "name": "auto_runs",
@@ -1353,6 +1381,14 @@
       "service": "auto",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/auto_templates/SKILL.md"
+    },
+    {
+      "description": "Read autopilot rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
+      "digest": "sha256:6fee24be182be7626310ff466b2dbe13d4552f173250f8779adf7d4ef9f39c1c",
+      "name": "autopilot_rules",
+      "service": "autopilot",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/autopilot_rules/SKILL.md"
     },
     {
       "description": "Read base bases: Lists every Base the caller can reach, one per org their token carries., Describes ONE org's Base — whether its store exists, and what it occupies..",
@@ -2497,8 +2533,8 @@
       "url": "/.well-known/agent-skills/compute_clusters/SKILL.md"
     },
     {
-      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's gpu-jobs render queue,",
-      "digest": "sha256:6f151fc36b75091e929f9d673fb0f95e213cf1bb9f3e9435c1f87b926376384e",
+      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's GPU queue (canonical \"",
+      "digest": "sha256:e2e927ad81be2de8eefcaedf809c20e30c40942080f29d0c4e29cabcddeafd1c",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",
@@ -2529,12 +2565,28 @@
       "url": "/.well-known/agent-skills/compute_machines/SKILL.md"
     },
     {
+      "description": "Read compute providers: Returns every BYOC cloud provider registered under the caller's org in Cloud's native Postgres compute store..",
+      "digest": "sha256:d1f615ad9c552bc2c73005060d540620fac4c2a4928cb1499611f459ab6c2cb2",
+      "name": "compute_providers",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_providers/SKILL.md"
+    },
+    {
       "description": "Read compute regions: Lists the regions a machine can be launched in..",
       "digest": "sha256:bb8448ac2a7d1cd433590f2cdfc6d5694069a05d6881fc2de1cb84bb6cd51973",
       "name": "compute_regions",
       "service": "compute",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/compute_regions/SKILL.md"
+    },
+    {
+      "description": "Read compute reservations: Returns the caller org's active fleet machine reservations (or full history when include_expired=true) alongside computed per-target availability and next_free_at timestamps..",
+      "digest": "sha256:571f11c4471744872e0e252b97db7f487a8e98c23a92783e5db90939230d5885",
+      "name": "compute_reservations",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_reservations/SKILL.md"
     },
     {
       "description": "Read compute sizes: Lists the machine sizes available to launch, with their specifications..",
@@ -2583,7 +2635,7 @@
     },
     {
       "description": "Read content channels: Lists the distribution channels the caller's org has connected — the social integrations a publish can target..",
-      "digest": "sha256:8680e9a0c40bf217595a921029ac599af67a70ac58f8aaa07fe23cc6033ebec0",
+      "digest": "sha256:d0d1c2f2a31b08778af2c30ba53cd907bae9f0786b8177c3535caecec86e87b0",
       "name": "content_channels",
       "service": "content",
       "type": "skill-md",
@@ -2593,8 +2645,16 @@
       ]
     },
     {
+      "description": "Read content feed: Assembles a unified live Model Card for model_id (spec.Open) combining all Published cms.Paper manuscripts, Published cms.Post articles, verified citation claims, BibTeX entries, and canonical repository links., Serves the public feed of Published cms.Paper man",
+      "digest": "sha256:dce064767a1ed394d48a95d4d19eab03a8a31d07f19a81c75c9df23698463a36",
+      "name": "content_feed",
+      "service": "content",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/content_feed/SKILL.md"
+    },
+    {
       "description": "Read content lifecycle: Returns the ONE marketing-content state machine: the ordered lifecycle states, which state a fresh document starts in, which one is publicly live, and the legal successors of every state..",
-      "digest": "sha256:7d05859635e024658c2839dac01326ac355014535959e5adec413215cfb4a585",
+      "digest": "sha256:1dcddeea8fbba89587a13ba39fb6f9cb29bd05192bdc200e1cd7a0141948e025",
       "name": "content_lifecycle",
       "service": "content",
       "type": "skill-md",
@@ -2814,7 +2874,7 @@
     },
     {
       "description": "Read devices accounts: Returns provider accounts with the route class each may run under: keys sealed into KMS, and logins/local AI engines reported by linked sources..",
-      "digest": "sha256:be0478c00b5646e13afb565b59248777c32ca47d2839a8f683bffe79f2059132",
+      "digest": "sha256:3d91796d5bdd40812033c7b490c0fdb7246381fe67ac78382dddc6d965d60f24",
       "name": "devices_accounts",
       "service": "devices",
       "type": "skill-md",
@@ -2822,7 +2882,7 @@
     },
     {
       "description": "Read devices devices: Returns the caller's active linked devices, newest heartbeat first., Returns one of the caller's own linked devices (including a revoked one whose state reads `revoked`)..",
-      "digest": "sha256:2c2f5b7db67700abab414a8c4549cfe4243af23eeb107d93975342e189524316",
+      "digest": "sha256:730d65a2a27d4430385426d952a260be582a3a3ee3d8718b620869be6ee92cad",
       "name": "devices_devices",
       "service": "devices",
       "type": "skill-md",
@@ -2830,7 +2890,7 @@
     },
     {
       "description": "Read devices usage: Totals the signed-in person's own reported usage by source, provider, model, day or user between two days, with their latest snapshot per source and provider..",
-      "digest": "sha256:f72254f431079a9aa419e961f2f12bffdaaece23148c40e12bab9842f84f3034",
+      "digest": "sha256:27b19cfd173d989599fb32f2e643488e8723c04379f31631a8b32a83f58e15dc",
       "name": "devices_usage",
       "service": "devices",
       "type": "skill-md",
@@ -3452,6 +3512,22 @@
       "url": "/.well-known/agent-skills/git_workflows/SKILL.md"
     },
     {
+      "description": "Read gpus gpus: Returns the caller org's physical GPUs across all devices (linked /v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU machines), each as an independently addressable GPU object., Returns detailed status for one physical GPU in the caller's or",
+      "digest": "sha256:22926adcfabf3fb375de82f63a74b60e4d7073df5588b938ab6582ccf8c555da",
+      "name": "gpus_gpus",
+      "service": "gpus",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/gpus_gpus/SKILL.md"
+    },
+    {
+      "description": "Read gpus queue: Returns the caller org's unified GPU queue across canonical \"gpu\" and legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id, checking canonical \"gpu\" first and falling back to leg",
+      "digest": "sha256:868fb14dce0531adccf749d6530b754b662fa2003ca5e868ad38b5d278e56849",
+      "name": "gpus_queue",
+      "service": "gpus",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/gpus_queue/SKILL.md"
+    },
+    {
       "description": "Read graph graph: Lists the assertions recorded, every version, oldest first..",
       "digest": "sha256:f3404ece0ccb453d84ca74776610df33de95a2f381bd6c0e301e34ac2b4c17bd",
       "name": "graph_graph",
@@ -3866,6 +3942,38 @@
       "url": "/.well-known/agent-skills/iam_workspaces/SKILL.md"
     },
     {
+      "description": "Read inbox approvals: Lists org approval requests backed by automations_approvals., Retrieves one authoritative approval request by ID..",
+      "digest": "sha256:04a4c96346636bcfeb4eb282af9845a8984b9691df775b88d0317e468c698413",
+      "name": "inbox_approvals",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_approvals/SKILL.md"
+    },
+    {
+      "description": "Read inbox counts: Returns live unread, pending authoritative approval, and urgent counts..",
+      "digest": "sha256:767e506ec1e97f6e37382f752afe1e458051674b34b0de025adbed5e4a0db08f",
+      "name": "inbox_counts",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_counts/SKILL.md"
+    },
+    {
+      "description": "Read inbox items: Returns filtered, paginated Unified Inbox items for the caller's org., Returns a single Unified Inbox item by ID..",
+      "digest": "sha256:7179513b13522ef8c1d404a521aa82312110367901766eee8f3a71063160b160",
+      "name": "inbox_items",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_items/SKILL.md"
+    },
+    {
+      "description": "Read inbox overview: Returns a single-call Zoo Inbox overview with counts, items, and approvals..",
+      "digest": "sha256:9e8a44d6ec6da468a185f432ad14de993022231119c4a56dcc43803026dafdec",
+      "name": "inbox_overview",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_overview/SKILL.md"
+    },
+    {
       "description": "Read index health: Reports whether the search plane can serve..",
       "digest": "sha256:d02defc563ff33af00957452caa69b9b3674284e263bf31af856f715badad231",
       "name": "index_health",
@@ -4200,7 +4308,7 @@
     },
     {
       "description": "Read link activity: Reads the caller's own pilot counters at a fixed watermark..",
-      "digest": "sha256:caab926972e39077382b431622a6ac284e6b736e378accfed67d765997192373",
+      "digest": "sha256:1cf94be2299d4234e7032fe4b04f241180c774735b75d16b89b83651066ae95f",
       "name": "link_activity",
       "service": "link",
       "type": "skill-md",
@@ -4208,7 +4316,7 @@
     },
     {
       "description": "Read link devices: Shows one machine: its accounts, usage and live sessions..",
-      "digest": "sha256:5c2ac57bd73b747a75839f107080b87c84c45cd4c02bfa36fcc7033fec97f5e7",
+      "digest": "sha256:3b6e7675dc45be562d218477296e371616a7228d59cc822e20062b609c115d6d",
       "name": "link_devices",
       "service": "link",
       "type": "skill-md",
@@ -4216,7 +4324,7 @@
     },
     {
       "description": "Read link link: Lists your linked accounts and the devices they sit on., Reads one linked account..",
-      "digest": "sha256:061882dc1a7ed125caf51fa8d079acf4d6738f32e5d7903dda052b91422c778a",
+      "digest": "sha256:be3b25553b103319037ac562328a28ae854a7d35b3bbd19a2e5a80a299688f5d",
       "name": "link_link",
       "service": "link",
       "type": "skill-md",
@@ -4224,7 +4332,7 @@
     },
     {
       "description": "Read link route: Gets the failover order across your linked accounts..",
-      "digest": "sha256:256d9e64befda21c8d748b166b3a5b75bf47b2de09dd3521e738a09c5e27a1ee",
+      "digest": "sha256:4003c02ec70b70cd40585ec2b61923da302e394e0a56c753a431a56cf42959f2",
       "name": "link_route",
       "service": "link",
       "type": "skill-md",
@@ -4232,7 +4340,7 @@
     },
     {
       "description": "Read link usage: Shows one provider account's own usage dashboard., Breaks down what the gateway routed through each of your accounts., Shows plan consumption and Zoo spend side by side..",
-      "digest": "sha256:9403cbe426bf9bb522c6a5c178b1afbc9372b79360e94da8a8dd6437f881ce6c",
+      "digest": "sha256:3ef73bd2c363b9a3c05bdc2d301245ef55af23610057ce61964d71a16f08b35b",
       "name": "link_usage",
       "service": "link",
       "type": "skill-md",
@@ -4542,7 +4650,7 @@
     },
     {
       "description": "Read node node: Returns the caller org's currently connected bot nodes: what each one calls itself, the platform it runs on, its agent version, when its socket was established, and the capabilities and commands it reported..",
-      "digest": "sha256:29da43345fb5a52c7d644dac533eb4511edc5f82435cfe80a01ab12d3c72fc7c",
+      "digest": "sha256:609e0448371f9ae6764a670ea8f1568c9bee5848b3573547d80179aeefbcb1d8",
       "name": "node_node",
       "service": "node",
       "type": "skill-md",
@@ -4550,7 +4658,7 @@
     },
     {
       "description": "Read node si at home: Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1 7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers., Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo public relay status, canonical Zoo Mainnet (cha",
-      "digest": "sha256:6369bad362aaa10f99e038c2b2eef557ae31d47113bbd8717ee827b7a4a7b100",
+      "digest": "sha256:8be73fa9f55df15853d3174734abb03070894a675938a75d98c3e0a40cafe1f5",
       "name": "node_si-at-home",
       "service": "node",
       "type": "skill-md",
@@ -5317,6 +5425,22 @@
       "url": "/.well-known/agent-skills/platform_releases/SKILL.md"
     },
     {
+      "description": "Read plugins plugins: Lists the caller org's registered plugins, optionally filtered by canonical kind (native|oauth|key|channel|mcp)., Returns one registered plugin by id for the caller's org..",
+      "digest": "sha256:52911aebe03b151c71b0688e7217d51bddf755e7b565bc3ebe359f5fd3742fb5",
+      "name": "plugins_plugins",
+      "service": "plugins",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/plugins_plugins/SKILL.md"
+    },
+    {
+      "description": "Read plugins tools: Returns the projected MCP tools from every enabled kind=\"mcp\" plugin registered by the caller's org..",
+      "digest": "sha256:fac3a42f4fdce183a61aec12c86a8079c940a2b35ab9db491430ff00208511b2",
+      "name": "plugins_tools",
+      "service": "plugins",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/plugins_tools/SKILL.md"
+    },
+    {
       "description": "Read post analytics: Returns delivery status, release URL, and upstream engagement metrics for one post..",
       "digest": "sha256:bc58f639b43666a4f0fad12b0ba1f6fb1a8b97c63575d4c3bee6d4a2c9c8f07f",
       "name": "post_analytics",
@@ -5325,8 +5449,16 @@
       "url": "/.well-known/agent-skills/post_analytics/SKILL.md"
     },
     {
-      "description": "Read post post: Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one social post by id for the caller's organization..",
-      "digest": "sha256:e9a2bec963b88ae0d6e60dd2e94d854e9df553c28b63e9f1f388bbc1c15f6916",
+      "description": "Read post channels: Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Zoo%20AI`)..",
+      "digest": "sha256:47230c86631b22e489e53e9d63353663f5821cbc9e5777a87dfb490b57ce8e4e",
+      "name": "post_channels",
+      "service": "post",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/post_channels/SKILL.md"
+    },
+    {
+      "description": "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization..",
+      "digest": "sha256:07bbb8d334e33b4a19a3f99e8239df6700a1a9ce309c4135f29e010e23c89cc0",
       "name": "post_post",
       "service": "post",
       "type": "skill-md",
@@ -5759,7 +5891,7 @@
     },
     {
       "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:5dc55fd35d8820035fc76399c40bbfc9d17ae2c51fd884d635a3847f6ecaa9be",
+      "digest": "sha256:f9f576088c066fad4094fd071745887a88e12d927477937b203bc0588bede85b",
       "name": "research_dispatch",
       "service": "research",
       "type": "skill-md",
@@ -5856,7 +5988,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:6040db118c961b932fe4989a874fc0814bb8c5eff818aa93a2de37a9629187e6",
+      "digest": "sha256:6f28e8dc3d6548cf8edf309c8c21562e1093c09f562aa36f565edcf10bb41f34",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -5864,6 +5996,14 @@
       "works": [
         "data"
       ]
+    },
+    {
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:1617e9aef41001475339faa5de7b7b8fafc8d15acd1223c8af3af1769697ed1b",
+      "name": "research_scientists",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_scientists/SKILL.md"
     },
     {
       "description": "Read research standard: Returns the HIP-1400 component conformance manifest for the research, evolution, evidence, and XP plane..",
@@ -6237,7 +6377,7 @@
     },
     {
       "description": "Read social posts: Returns the org's posts — content, channel, status, scheduled time, media and timestamps — most-recently-updated first., Returns one of the org's posts by id, with its current status, scheduled time, media and — once it has published — the account and external ",
-      "digest": "sha256:efdb2107f258072b4861d34dbf78fab94f257e00e8bce57a9edac301e2e7b4c7",
+      "digest": "sha256:a34a18bcb79873ddbaa13fa4c0b56644f77d51977a2239db111cc3e2ba59df85",
       "name": "social_posts",
       "service": "social",
       "type": "skill-md",
@@ -6359,7 +6499,7 @@
     },
     {
       "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.",
-      "digest": "sha256:fb26bb6a562973b7af9891f9da72e8ec6c71c310a4378cd50709862ea4cca2c5",
+      "digest": "sha256:a8cc16e268e7b5ba6c0fa31bd50179c3ee8bfc8f25f305d820fbbf7253c9c6db",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",

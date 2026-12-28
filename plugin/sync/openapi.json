@@ -25,9 +25,20 @@
       "get": {
         "operationId": "get_sync",
         "summary": "Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.",
-        "description": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on the forge — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable.",
+        "description": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on the forge — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable. When refresh=true is passed, an on-demand, non-blocking,\ncoalesced reconcile is triggered for each active sync without polling.",
         "tags": [
           "sync"
+        ],
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Refresh triggers an on-demand, non-blocking, idempotent reconcile for\nmatching active syncs (coalesced per sync with a short cooldown).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -104,6 +115,50 @@
         "x-tool": true
       }
     },
+    "/v1/sync/webhook": {
+      "post": {
+        "operationId": "post_sync_webhook",
+        "summary": "Ingests one event-driven webhook notification for any sync kind (git, collab, ci, drive, mail, crm, cms) scoped to the validated org.",
+        "description": "Ingests one event-driven webhook notification for any sync kind (git,\ncollab, ci, drive, mail, crm, cms) scoped to the validated org. Duplicate\ndeliveries sharing a cursor position, sourceEventId, idempotencyKey, or item\ncontent hash are deduplicated durably with zero duplicate writes.",
+        "tags": [
+          "sync"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sync.syncWebhookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sync.syncWebhookOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/sync/{id}": {
       "delete": {
         "operationId": "delete_sync_by_id",
@@ -145,7 +200,7 @@
       "get": {
         "operationId": "get_sync_by_id",
         "summary": "Returns one sync by id.",
-        "description": "Returns one sync by id. It is org-scoped: an id belonging to another tenant is\nthe same 404 an unknown id gives, so a probe learns nothing about what exists.",
+        "description": "Returns one sync by id. It is org-scoped: an id belonging to another tenant is\nthe same 404 an unknown id gives, so a probe learns nothing about what exists.\nWhen refresh=true is passed, an on-demand, non-blocking, coalesced reconcile is\ntriggered for this sync when active.",
         "tags": [
           "sync"
         ],
@@ -154,11 +209,20 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the sync to act on, from the path.",
+            "description": "ID is the sync to read, from the path.",
             "schema": {
               "type": "string"
             },
             "example": "sync_1"
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Refresh triggers an on-demand, non-blocking, idempotent reconcile for\nthis sync when active (coalesced with a short cooldown).",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -337,7 +401,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "Provider is the platform: github or gitlab for a source; a target defaults to\nthe native Hanzo Git plane.",
+            "description": "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Forge / Hanzo Git plane.",
             "type": "string"
           }
         },
@@ -421,7 +485,7 @@
             "description": "Target names a new native repository, and is refused, for the same reason."
           },
           "trigger": {
-            "description": "Trigger is webhook, poll or manual. Omitted, the stored trigger stands.",
+            "description": "Trigger is webhook or manual. Omitted, the stored trigger stands.",
             "type": "string"
           }
         },
@@ -463,7 +527,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind is what is being synced. Only \"git\" today, which is also the default.",
+            "description": "Kind is what is being synced: \"git\" (default), \"collab\" (issues, PRs/MRs,\nthread comments, and CI commit statuses), \"ci\" (CI commit statuses only),\nor SaaS kinds \"drive\", \"mail\", \"crm\", \"cms\".",
             "type": "string"
           },
           "run": {
@@ -479,7 +543,7 @@
             "description": "Target is the downstream end. Optional for git: a native repository named\nafter the source is derived when it is omitted."
           },
           "trigger": {
-            "description": "Trigger is what starts a reconcile: webhook (the default), poll or manual.",
+            "description": "Trigger is what starts a reconcile: webhook (the default) or manual.",
             "type": "string"
           }
         },
@@ -511,6 +575,10 @@
             "$ref": "#/components/schemas/sync.nativeView",
             "description": "Native is the repo link's copy on the forge: where it lives and how it\nstands. Absent for an account link, and absent when the forge could not be\nread — an unread forge is not reported as a healthy one."
           },
+          "refused": {
+            "description": "Refused is why the engine would not reach one of the link's endpoints the\nlast time it tried, as \"source: \" or \"target: \" and one of a fixed set of\nreasons — a locator naming another host, a namespace that is not the\norg's — so the link moves nothing until it is fixed. Absent once a\nreconcile reaches both.",
+            "type": "string"
+          },
           "scope": {
             "description": "Scope is \"repo\" for a link to one repository, or \"account\" for a link to a\nwhole GitHub account, which declares a repo link for every repository the\naccount holds — the ones created later included.",
             "type": "string"
@@ -524,12 +592,69 @@
             "description": "Target is the side written TO on a push."
           },
           "trigger": {
-            "description": "Trigger is what starts a reconcile: \"webhook\" (the provider tells us),\n\"poll\" (we ask on a schedule), or \"manual\" (only an explicit call).",
+            "description": "Trigger is what starts a reconcile: \"webhook\" (the provider tells us) or\n\"manual\" (only an explicit /run or on-demand refresh=true call).",
             "type": "string"
           },
           "updatedAt": {
             "description": "UpdatedAt is bumped by every reconcile, so it reads as the LAST-SYNCED time\nrather than the last edit. Absent until the first one runs.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "sync.syncWebhookIn": {
+        "properties": {
+          "actor": {
+            "description": "Actor is the upstream actor who produced the change (checked against Sync.Actor loop guard).",
+            "type": "string"
+          },
+          "after": {
+            "description": "After is the monotonic cursor position or change token carried by the event.",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "IdempotencyKey is an explicit idempotency token deduplicated alongside SourceEventID.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the sync kind: git, collab, ci, drive, mail, crm, or cms.",
+            "type": "string"
+          },
+          "locator": {
+            "description": "Locator identifies the upstream resource (folder, mailbox, pipeline, space, or repo URL).",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": {},
+            "description": "Payload carries optional normalized SaaS event data (item fields or records array).",
+            "type": "object"
+          },
+          "provider": {
+            "description": "Provider is the upstream platform emitting the webhook (e.g. google-drive, gmail, hubspot, notion).",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Ref is the partition stream or full git ref (defaults to kind for SaaS webhooks).",
+            "type": "string"
+          },
+          "sourceEventId": {
+            "description": "SourceEventID is the upstream delivery identifier used for durable Layer-2 deduplication.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "sync.syncWebhookOut": {
+        "properties": {
+          "ran": {
+            "description": "Ran is how many matching syncs reconciled a new change.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Skipped is how many matching syncs were skipped by cursor, source_event_id,\nidempotency_key, loop guard, or direction=off.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"

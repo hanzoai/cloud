@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 26,
+  "skill_count": 27,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -88,7 +88,7 @@
     },
     {
       "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:05ee0467ce97e68294d126bbc0819e22404a2b8cead6ffd37d873f77b74233a5",
+      "digest": "sha256:0d98e0e2b6790187c52f54e1d7f15662d68e24a3a467586d52980e940e321021",
       "name": "research_dispatch",
       "service": "research",
       "type": "skill-md",
@@ -185,7 +185,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:1034ab0765ac499303a1297b0314c8ea7d3bbd78e52c87a5f81b341469abe86d",
+      "digest": "sha256:22cb480769a0b5958405595bfbfcb7b35f84a51f5c2e6a8188126f0a0f8941ab",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -193,6 +193,14 @@
       "works": [
         "data"
       ]
+    },
+    {
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:ad0da5b4836c1b461dde59f71fb80076dcf7f1107961d2457ff40ffb2bd83210",
+      "name": "research_scientists",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_scientists/SKILL.md"
     },
     {
       "description": "Read research standard: Returns the HIP-1400 component conformance manifest for the research, evolution, evidence, and XP plane..",

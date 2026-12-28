@@ -109,15 +109,16 @@ struct postAnalyticsOut {
 }
 
 struct postCreateIn {
-    Content    text       @0
-    Channel    text       @8
-    Channels   list<text> @16
-    AccountID  text       @24
-    AccountIDs list<text> @32
-    Group      text       @40
-    Status     text       @48
-    ScheduleAt i64        @56
-    Media      list<text> @64
+    Content        text       @0
+    Channel        text       @8
+    Channels       list<text> @16
+    AccountID      text       @24
+    AccountIDs     list<text> @32
+    Group          text       @40
+    Status         text       @48
+    ScheduleAt     i64        @56
+    Media          list<text> @64
+    IdempotencyKey text       @72
 }
 
 struct postCreateOut {
@@ -135,6 +136,7 @@ struct postCreateOut {
     CreatedAt     i64         @88
     UpdatedAt     i64         @96
     Posts         list<bytes> @104
+    Existing      list<text>  @112
 }
 
 struct postFilter {
@@ -153,12 +155,11 @@ struct postItem {
     ExternalID            text       @56
     Error                 text       @64
     Origin                text       @72
-    ExternalIDPostiz      text       @80
-    ExternalIntegrationId text       @88
-    ExternalGroup         text       @96
-    ReleaseURL            text       @104
-    CreatedAt             i64        @112
-    UpdatedAt             i64        @120
+    ExternalIntegrationId text       @80
+    ExternalGroup         text       @88
+    ReleaseURL            text       @96
+    CreatedAt             i64        @104
+    UpdatedAt             i64        @112
 }
 
 struct postList {
@@ -171,6 +172,16 @@ struct postListFilter {
     AccountID text @16
     Group     text @24
     Limit     text @32
+}
+
+struct postPatchIn {
+    ID         text       @0
+    Content    list<text> @8
+    Channel    list<text> @16
+    AccountID  list<text> @24
+    Status     list<text> @32
+    ScheduleAt list<i64>  @40
+    Media      list<text> @48
 }
 
 struct postRef {
@@ -239,20 +250,21 @@ struct socialPost {
     ExternalID            text       @64
     Error                 text       @72
     Origin                text       @80
-    ExternalIDPostiz      text       @88
-    ExternalIntegrationId text       @96
-    ExternalGroup         text       @104
-    ReleaseURL            text       @112
+    ExternalIntegrationId text       @88
+    ExternalGroup         text       @96
+    ReleaseURL            text       @104
+    IdemKey               text       @112
     CreatedAt             i64        @120
     UpdatedAt             i64        @128
 }
 
 struct socialPostBody {
-    Channel    text       @0
-    Content    text       @8
-    Media      list<text> @16
-    ScheduleAt i64        @24
-    Status     text       @32
+    Channel        text       @0
+    Content        text       @8
+    Media          list<text> @16
+    ScheduleAt     i64        @24
+    Status         text       @32
+    IdempotencyKey text       @40
 }
 
 struct socialPostWrite {
@@ -282,7 +294,7 @@ struct socialSummary {
 interface social {
     # Disconnects a social channel from the caller's organization and purges its sealed token from KMS.
     delete_channel_by_id(req: channelRef)
-    # Removes one social post record from the caller's organization.
+    # Removes one post record from the caller's organization.
     delete_post_by_id(req: postRef)
     # Removes one connected account from the org and answers 204 with no
     # body; an id that is not there is 404.
@@ -308,13 +320,16 @@ interface social {
     # Lists every supported social and publishing network along with whether
     # OAuth application credentials are ready on this deployment or sealed for the org.
     get_channel_providers() returns (rep: channelProviderList)
-    # Returns the caller organization's social posts, optionally filtered by
+    # Returns the caller organization's posts, optionally filtered by
     # status, network channel, specific channel ID (`accountId`), or employee/brand `group`.
     get_post(req: postListFilter) returns (rep: postList)
-    # Returns one social post by id for the caller's organization.
+    # Returns one post by id for the caller's organization.
     get_post_by_id(req: postRef) returns (rep: postItem)
     # Returns delivery status, release URL, and upstream engagement metrics for one post.
     get_post_by_id_analytics(req: postRef) returns (rep: postAnalyticsOut)
+    # Returns the caller organization's connected publishing channels,
+    # optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).
+    get_post_channels(req: channelListFilter) returns (rep: channelList)
     # Returns the org's connected accounts — each one's id, network,
     # handle, status and timestamps, most-recently-updated first.
     # An account's provider access token is NEVER included in any response on this
@@ -345,6 +360,9 @@ interface social {
     # scheduled, how many have published, and how many accounts are connected. It is
     # the dashboard roll-up, computed over the org's own rows in one read.
     get_social_summary() returns (rep: socialSummary)
+    # Partially updates one post's content, target channel, schedule, status, or media
+    # while preserving omitted fields.
+    patch_post_by_id(req: postPatchIn) returns (rep: postItem)
     # Stores a new draft, scheduled post, or immediate publish (`status: "now"`),
     # supporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`),
     # and employee/brand group (`group`) fanout.
@@ -376,10 +394,9 @@ interface social {
     post_social_posts_by_id_publish(req: rowRef) returns (rep: socialPost)
     # Modifies a social channel's display metadata, status, group, or disabled flag.
     put_channel_by_id(req: channelUpdateIn) returns (rep: channelItem)
-    # Assigns a channel to an employee or brand group (or clears the group when empty),
-    # keeping /v1/channel and post.hanzo.ai sidebar groups synchronized.
+    # Assigns a channel to an employee or brand group (or clears the group when empty).
     put_channel_by_id_group(req: channelSetGroupIn) returns (rep: channelItem)
-    # Replaces one social post's content, target channel, schedule, status, and media.
+    # Replaces one post's content, target channel, schedule, status, and media.
     put_post_by_id(req: postUpdateIn) returns (rep: postItem)
     # Replaces the account's network, handle and status with what the
     # body carries, and answers with the stored row.
@@ -390,6 +407,8 @@ interface social {
     # rather than coerced.
     put_social_accounts_by_id(req: socialAccountWrite) returns (rep: socialAccount)
     # Seals the apps in the body. A network left out is unchanged.
+    # Pass a JSON object with an "apps" array of provider credentials. Empty
+    # clientId clears the app; omitting clientSecret preserves the sealed secret.
     put_social_credentials(req: orgAppsWrite) returns (rep: orgApps)
     # Replaces the post's content, channel, status, scheduled time and media
     # with what the body carries, and answers with the stored row.
@@ -402,7 +421,7 @@ interface social {
 }
 
 # ---------------------------------------------------------------------
-# 30 op(s) here. What follows is what this schema does not carry.
+# 32 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (1) — the op is absent; the field has no wire form:
 #   post_channel_connect  channelConnectIn.Fields  map[string]string  (map)

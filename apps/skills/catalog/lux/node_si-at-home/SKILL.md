@@ -19,8 +19,8 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/node/si-at-home/market-rates` → `node.siAtHomeMarketRatesOut` object with fields: `bandwidth_usd_per_gb`, `chain_id`, `cpu_usd_per_core_hr`, `disk_io_usd_per_tb`, `falsification_to_discovery_ratio`, `gpu_usd_per_vram_gb_hr`, `npu_usd_per_device_hr`, `protocol`, `ram_usd_per_gb_hr`, `schema`, `storage_usd_per_gb_day`.
-- `/v1/node/si-at-home/status` → `node.siAtHomeStatusOut` object with fields: `bound_nodes`, `chain_id`, `contracts`, `evo_contributions`, `protocol`, `settled_receipts`, `subspace`, `total_reward_micro_units`.
+- `/v1/node/si-at-home/market-rates` → `compute.siAtHomeMarketRatesOut` object with fields: `bandwidth_usd_per_gb`, `chain_id`, `cpu_usd_per_core_hr`, `disk_io_usd_per_tb`, `falsification_to_discovery_ratio`, `gpu_usd_per_vram_gb_hr`, `npu_usd_per_device_hr`, `protocol`, `ram_usd_per_gb_hr`, `schema`, `storage_usd_per_gb_day`.
+- `/v1/node/si-at-home/status` → `compute.siAtHomeStatusOut` object with fields: `bound_nodes`, `chain_id`, `contracts`, `evo_contributions`, `protocol`, `settled_receipts`, `subspace`, `total_reward_micro_units`.
 
 ## Example
 

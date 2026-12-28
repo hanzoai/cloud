@@ -479,3 +479,86 @@ func TestConnectorToolProviderUsesCanonicalDispatch(t *testing.T) {
 		t.Fatalf("unknown tool want tools.ErrUnknownTool, got %v", err)
 	}
 }
+
+// TestAutopilotRulePatchRunAndProjection verifies PATCH /v1/autopilot/rules/:id,
+// POST /v1/autopilot/rules/:id/run, and direct OpenAPI/MCP projection of /v1/autopilot/*.
+func TestAutopilotRulePatchRunAndProjection(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		app := newApp(t)
+		engineFor(ctx, t, "acme")
+
+		// Verify /v1/autopilot/* rule CRUD & compile are directly projected as typed ops.
+		haveCmd := map[string]bool{}
+		for _, c := range app.Commands() {
+			haveCmd[c.Method+" "+c.Path] = true
+		}
+		for _, want := range []string{
+			"POST /v1/autopilot/compile",
+			"GET /v1/autopilot/rules",
+			"POST /v1/autopilot/rules",
+			"GET /v1/autopilot/rules/:id",
+			"PATCH /v1/autopilot/rules/:id",
+			"DELETE /v1/autopilot/rules/:id",
+			"POST /v1/autopilot/rules/:id/run",
+		} {
+			if !haveCmd[want] {
+				t.Errorf("typed op %q missing from app.Commands() (OpenAPI/MCP projection)", want)
+			}
+		}
+
+		createRes := req(t, app, http.MethodPost, "/v1/autopilot/rules", "acme", map[string]any{
+			"name":    "Initial Rule",
+			"enabled": false,
+			"if":      map[string]any{"kind": "manual"},
+			"then": []map[string]any{
+				{"provider": "core", "action": "code", "input": map[string]any{"v": 1}},
+			},
+		})
+		if createRes.Code != http.StatusCreated {
+			t.Fatalf("POST /v1/autopilot/rules want 201, got %d (%s)", createRes.Code, createRes.Body)
+		}
+		var created AutopilotRule
+		if err := json.Unmarshal(createRes.Body, &created); err != nil {
+			t.Fatalf("decode rule: %v", err)
+		}
+
+		// PATCH updates name, action, and enabled state.
+		patchRes := req(t, app, http.MethodPatch, "/v1/autopilot/rules/"+created.ID, "acme", map[string]any{
+			"name":    "Updated Rule",
+			"enabled": true,
+			"then": []map[string]any{
+				{"provider": "core", "action": "code", "input": map[string]any{"v": 2}},
+			},
+		})
+		if patchRes.Code != http.StatusOK {
+			t.Fatalf("PATCH /v1/autopilot/rules/:id want 200, got %d (%s)", patchRes.Code, patchRes.Body)
+		}
+		var patched AutopilotRule
+		if err := json.Unmarshal(patchRes.Body, &patched); err != nil {
+			t.Fatalf("decode patched rule: %v", err)
+		}
+		if patched.Name != "Updated Rule" || patched.Status != FlowEnabled || len(patched.Then) != 1 {
+			t.Fatalf("unexpected patched rule: %+v", patched)
+		}
+
+		// POST /v1/autopilot/rules/:id/run starts a durable run on demand.
+		runRes := req(t, app, http.MethodPost, "/v1/autopilot/rules/"+created.ID+"/run", "acme", nil)
+		if runRes.Code != http.StatusCreated {
+			t.Fatalf("POST /v1/autopilot/rules/:id/run want 201, got %d (%s)", runRes.Code, runRes.Body)
+		}
+		var run FlowRun
+		if err := json.Unmarshal(runRes.Body, &run); err != nil {
+			t.Fatalf("decode run: %v", err)
+		}
+		if run.ID == "" || run.FlowID != created.ID {
+			t.Fatalf("unexpected run: %+v", run)
+		}
+		final := waitRunTerminal(t, "acme", run.ID)
+		if final.Status != RunSucceeded {
+			t.Fatalf("rule run finished with %s (%+v), want SUCCEEDED", final.Status, final)
+		}
+	})
+}

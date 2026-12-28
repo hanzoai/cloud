@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on the forge — the address to clone it from, its default branch and whether it is in step.",
-      "digest": "sha256:3dc77f2f147abc26a382de0862034f8a818fc454996365c55d141d421b6abf46",
+      "digest": "sha256:d5f87e64a281244e9bb421768c15059292b71b0357aaf5697564874414ff66f4",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",

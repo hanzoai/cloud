@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read content board: Aggregates the caller org's marketing content across every publishable content type into ONE queue board — the cross-type read the framework's per-DocType list cannot give..",
@@ -26,7 +26,7 @@
     },
     {
       "description": "Read content channels: Lists the distribution channels the caller's org has connected — the social integrations a publish can target..",
-      "digest": "sha256:8fbc6891aefe4d669a9cdf6728bf3f104a9131c1155a18981ab99a778eed79de",
+      "digest": "sha256:662ecba577417fb3937f1632d83c0ac86c95b6d627873d7a6b5733f7207b381b",
       "name": "content_channels",
       "service": "content",
       "type": "skill-md",
@@ -36,8 +36,16 @@
       ]
     },
     {
+      "description": "Read content feed: Assembles a unified live Model Card for model_id (spec.Open) combining all Published cms.Paper manuscripts, Published cms.Post articles, verified citation claims, BibTeX entries, and canonical repository links., Serves the public feed of Published cms.Paper man",
+      "digest": "sha256:e807df6686bb7950132353548f280c8f2b4a4a6c67ec1c8b387d79730ee0b11f",
+      "name": "content_feed",
+      "service": "content",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/content_feed/SKILL.md"
+    },
+    {
       "description": "Read content lifecycle: Returns the ONE marketing-content state machine: the ordered lifecycle states, which state a fresh document starts in, which one is publicly live, and the legal successors of every state..",
-      "digest": "sha256:3cbe041556a16df0837213f894a180db2baa5cceaf0f1cd98fa911d44492cdf1",
+      "digest": "sha256:70d4892fe5a22ab7b39c4cfbde8e10421073bfa70363e6d42adc2e69e1da7fe2",
       "name": "content_lifecycle",
       "service": "content",
       "type": "skill-md",

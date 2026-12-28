@@ -36,6 +36,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | `org` | query | no | string | Org is the org whose runs a caller with no org of its own reads, and then only the runs that org granted public. A caller with an org reads its own, and this is not consulted. |
 | `project` | query | no | string | Project narrows to one project. Empty reads the org's whole set. |
 | `since` | query | no | string | Since bounds the listing to runs that STARTED at or after this RFC3339 instant. A run whose start is unrecorded never satisfies a bounded filter — an unknown date is not evidence of falling in a range. |
+| `sort` | query | no | string | Sort orders the returned runs: newest (default; aliases when_desc, created_at_desc, recent) orders newest-first by run timestamp with deterministic (project, id) tie-breaking; oldest (when_asc, created_at_asc) orders oldest-first; id (id_asc) orders alphabetically by (project, id); id_desc orders reverse alphabetically. |
 | `study` | query | no | string | Study narrows to the runs belonging to one study. |
 | `system` | query | no | string | System narrows to the runs of one system under test — which is also how a baseline's runs are listed, since a baseline is a system that was run. |
 | `until` | query | no | string | Until bounds the listing to runs that started at or before this RFC3339 instant, on the same terms as Since. |

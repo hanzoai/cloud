@@ -14,8 +14,17 @@ struct patchSyncIn {
     Kind      list<text> @48
 }
 
+struct syncGetIn {
+    ID      text @0
+    Refresh bool @8
+}
+
 struct syncList {
     Data list<bytes> @0
+}
+
+struct syncListIn {
+    Refresh bool @0
 }
 
 struct syncQueued {
@@ -49,6 +58,12 @@ struct syncView {
     UpdatedAt text  @64
     Scope     text  @72
     Native    bytes @80
+    Refused   text  @88
+}
+
+struct syncWebhookOut {
+    Ran     i64 @0
+    Skipped i64 @8
 }
 
 interface sync {
@@ -61,11 +76,14 @@ interface sync {
     # direction and trigger policy, the time it last reconciled, and for a repo link its
     # native copy on the forge — the address to clone it from, its default branch and
     # whether it is in step. Scoped to the caller's own org — another tenant's links are
-    # structurally unreachable.
-    get_sync() returns (rep: syncList)
+    # structurally unreachable. When refresh=true is passed, an on-demand, non-blocking,
+    # coalesced reconcile is triggered for each active sync without polling.
+    get_sync(req: syncListIn) returns (rep: syncList)
     # Returns one sync by id. It is org-scoped: an id belonging to another tenant is
     # the same 404 an unknown id gives, so a probe learns nothing about what exists.
-    get_sync_by_id(req: syncRef) returns (rep: syncView)
+    # When refresh=true is passed, an on-demand, non-blocking, coalesced reconcile is
+    # triggered for this sync when active.
+    get_sync_by_id(req: syncGetIn) returns (rep: syncView)
     # Updates one sync's mutable policy — direction, trigger and actor — in place.
     # The endpoints and the kind are immutable: re-pointing a sync is a delete and a
     # create, so a link can never silently start syncing somewhere else. A field the
@@ -94,6 +112,9 @@ interface sync {
 
 # ---------------------------------------------------------------------
 # 6 op(s) here. What follows is what this schema does not carry.
+#
+# blocked (1) — the op is absent; the field has no wire form:
+#   post_sync_webhook  syncWebhookIn.Payload  map[string]interface {}  (map)
 #
 # opaque (8) — crosses, arrives without its name:
 #   patchSyncIn.Source  sync.endpointReq

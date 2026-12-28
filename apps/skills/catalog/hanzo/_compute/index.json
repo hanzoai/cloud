@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 7,
+  "skill_count": 9,
   "skills": [
     {
       "description": "Read compute clusters: Returns the caller org's clusters from both sources: the managed clusters projected from Visor's node pools, and the BYO clusters attached to the caller's project..",
@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/compute_clusters/SKILL.md"
     },
     {
-      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's gpu-jobs render queue,",
-      "digest": "sha256:4b61b7db7449ae6c25fd2e0375b10d260c7e3426abf44c5817f9c113a5982a7b",
+      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's GPU queue (canonical \"",
+      "digest": "sha256:d358729e15736f784db75e99ddf09e014a2cdf1ed178fc27eac652c6d9fb5c0d",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",
@@ -52,12 +52,28 @@
       "url": "/.well-known/agent-skills/compute_machines/SKILL.md"
     },
     {
+      "description": "Read compute providers: Returns every BYOC cloud provider registered under the caller's org in Cloud's native Postgres compute store..",
+      "digest": "sha256:676afa97f2c11f0215018177c62d576cf2a7ac3f248dee65da142d922bbcbb5c",
+      "name": "compute_providers",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_providers/SKILL.md"
+    },
+    {
       "description": "Read compute regions: Lists the regions a machine can be launched in..",
       "digest": "sha256:29cf3079dbe3b62c7c82df132496f1a508bc244751b18a564559494b4c0332e2",
       "name": "compute_regions",
       "service": "compute",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/compute_regions/SKILL.md"
+    },
+    {
+      "description": "Read compute reservations: Returns the caller org's active fleet machine reservations (or full history when include_expired=true) alongside computed per-target availability and next_free_at timestamps..",
+      "digest": "sha256:72307856208fed601b20aabc9fa22236f0b720c0dd690fabd6771153bc460193",
+      "name": "compute_reservations",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_reservations/SKILL.md"
     },
     {
       "description": "Read compute sizes: Lists the machine sizes available to launch, with their specifications..",

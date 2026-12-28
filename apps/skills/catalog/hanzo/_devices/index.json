@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read devices accounts: Returns provider accounts with the route class each may run under: keys sealed into KMS, and logins/local AI engines reported by linked sources..",
-      "digest": "sha256:03d94dc45f5f534d4b9a1973c7492407a9d0deade6d225c4e3bbc854d86147b5",
+      "digest": "sha256:312cd140f9d523e82e99057aa44f200b52ee16b53ba78e50c9a1ee3a26bbacf9",
       "name": "devices_accounts",
       "service": "devices",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read devices devices: Returns the caller's active linked devices, newest heartbeat first., Returns one of the caller's own linked devices (including a revoked one whose state reads `revoked`)..",
-      "digest": "sha256:93944c9d74105a3f5007da7d07bf14180fcef0da5fc9b4f726c8ced84a3c8814",
+      "digest": "sha256:09ec21ae919a4a0a43572fdc7e37804b6c3c78b9a47a861d8572ea32c742f220",
       "name": "devices_devices",
       "service": "devices",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read devices usage: Totals the signed-in person's own reported usage by source, provider, model, day or user between two days, with their latest snapshot per source and provider..",
-      "digest": "sha256:1759a9e8e5a2673b501c8b00c162f413a21aaf4bc7abaccc29b4e7e710ff7f30",
+      "digest": "sha256:7049658dbe2afef62ec19ebacc336382494ef47a534c61f31b595074fd99e204",
       "name": "devices_usage",
       "service": "devices",
       "type": "skill-md",

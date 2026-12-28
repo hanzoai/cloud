@@ -29,7 +29,7 @@
     },
     {
       "description": "Read social posts: Returns the org's posts — content, channel, status, scheduled time, media and timestamps — most-recently-updated first., Returns one of the org's posts by id, with its current status, scheduled time, media and — once it has published — the account and external ",
-      "digest": "sha256:efdb2107f258072b4861d34dbf78fab94f257e00e8bce57a9edac301e2e7b4c7",
+      "digest": "sha256:a34a18bcb79873ddbaa13fa4c0b56644f77d51977a2239db111cc3e2ba59df85",
       "name": "social_posts",
       "service": "social",
       "type": "skill-md",

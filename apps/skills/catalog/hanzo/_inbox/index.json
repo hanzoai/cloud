@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.hanzo.ai",
+  "brand": "hanzo",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://hanzo.ai",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.hanzo.ai/v1/mcp"
+  },
+  "skill_count": 4,
+  "skills": [
+    {
+      "description": "Read inbox approvals: Lists org approval requests backed by automations_approvals., Retrieves one authoritative approval request by ID..",
+      "digest": "sha256:b5b13d572cae487483c43597ab1fc9b61d4b31b7289c95b3c5aeab65aba616b0",
+      "name": "inbox_approvals",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_approvals/SKILL.md"
+    },
+    {
+      "description": "Read inbox counts: Returns live unread, pending authoritative approval, and urgent counts..",
+      "digest": "sha256:fd74762a16e043aa06eef84c26b317bb710ce7f9197184963198c3d79af9d2be",
+      "name": "inbox_counts",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_counts/SKILL.md"
+    },
+    {
+      "description": "Read inbox items: Returns filtered, paginated Unified Inbox items for the caller's org., Returns a single Unified Inbox item by ID..",
+      "digest": "sha256:9a28fc8e059ba22f53f6757e928efe18575b7aa0b49a6d8257218b3d1a7b32ec",
+      "name": "inbox_items",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_items/SKILL.md"
+    },
+    {
+      "description": "Read inbox overview: Returns a single-call Hanzo Inbox overview with counts, items, and approvals..",
+      "digest": "sha256:7cc25d3985040495c18a6b753c3973b3bd90575a488798e7e6f9018a1fa8824a",
+      "name": "inbox_overview",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_overview/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

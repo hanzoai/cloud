@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hanzo Cloud API",
-    "description": "Package social is posting to every social account you own, now or on a schedule.",
+    "description": "Package social is Post (/v1/post): publishing to every channel you own, now or on a schedule.",
     "version": "v1"
   },
   "servers": [
@@ -392,8 +392,8 @@
     "/v1/channel/{id}/group": {
       "put": {
         "operationId": "put_channel_by_id_group",
-        "summary": "Assigns a channel to an employee or brand group (or clears the group when empty), keeping /v1/channel and post.hanzo.ai sidebar groups synchronized.",
-        "description": "Assigns a channel to an employee or brand group (or clears the group when empty),\nkeeping /v1/channel and post.hanzo.ai sidebar groups synchronized.",
+        "summary": "Assigns a channel to an employee or brand group (or clears the group when empty).",
+        "description": "Assigns a channel to an employee or brand group (or clears the group when empty).",
         "tags": [
           "channel"
         ],
@@ -446,8 +446,8 @@
     "/v1/post": {
       "get": {
         "operationId": "get_post",
-        "summary": "Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
-        "description": "Returns the caller organization's social posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+        "summary": "Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+        "description": "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
         "tags": [
           "post"
         ],
@@ -456,7 +456,7 @@
             "name": "status",
             "in": "query",
             "required": false,
-            "description": "Status keeps only posts in one state (draft, scheduled, published, failed, or mirrored).",
+            "description": "Status keeps only posts in one state (draft, scheduled, published, or failed).",
             "schema": {
               "type": "string"
             }
@@ -566,11 +566,74 @@
         "x-tool": true
       }
     },
+    "/v1/post/channels": {
+      "get": {
+        "operationId": "get_post_channels",
+        "summary": "Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+        "description": "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "description": "Provider keeps only channels on the named network (for example \"x\" or \"linkedin\"). Omit for all networks.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "Group keeps only channels belonging to the named employee or brand group (matching groupId or case-insensitive groupName).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of channels returned (default 200, max 1000).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/social.channelList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/post/{id}": {
       "delete": {
         "operationId": "delete_post_by_id",
-        "summary": "Removes one social post record from the caller's organization.",
-        "description": "Removes one social post record from the caller's organization.",
+        "summary": "Removes one post record from the caller's organization.",
+        "description": "Removes one post record from the caller's organization.",
         "tags": [
           "post"
         ],
@@ -605,8 +668,8 @@
       },
       "get": {
         "operationId": "get_post_by_id",
-        "summary": "Returns one social post by id for the caller's organization.",
-        "description": "Returns one social post by id for the caller's organization.",
+        "summary": "Returns one post by id for the caller's organization.",
+        "description": "Returns one post by id for the caller's organization.",
         "tags": [
           "post"
         ],
@@ -646,10 +709,62 @@
         "x-public": true,
         "x-tool": true
       },
+      "patch": {
+        "operationId": "patch_post_by_id",
+        "summary": "Partially updates one post's content, target channel, schedule, status, or media while preserving omitted fields.",
+        "description": "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/social.postPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/social.postItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
       "put": {
         "operationId": "put_post_by_id",
-        "summary": "Replaces one social post's content, target channel, schedule, status, and media.",
-        "description": "Replaces one social post's content, target channel, schedule, status, and media.",
+        "summary": "Replaces one post's content, target channel, schedule, status, and media.",
+        "description": "Replaces one post's content, target channel, schedule, status, and media.",
         "tags": [
           "post"
         ],
@@ -1054,13 +1169,27 @@
       "put": {
         "operationId": "put_social_credentials",
         "summary": "Seals the apps in the body.",
-        "description": "Seals the apps in the body. A network left out is unchanged.",
+        "description": "Seals the apps in the body. A network left out is unchanged.\n\nPass a JSON object with an \"apps\" array of provider credentials. Empty\nclientId clears the app; omitting clientSecret preserves the sealed secret.",
         "tags": [
           "social"
         ],
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "apps": [
+                  {
+                    "clientId": "1234567890",
+                    "clientSecret": "fb_secret",
+                    "provider": "facebook"
+                  },
+                  {
+                    "clientId": "1234567890",
+                    "clientSecret": "ig_secret",
+                    "provider": "instagram"
+                  }
+                ]
+              },
               "schema": {
                 "$ref": "#/components/schemas/social.orgAppsWrite"
               }
@@ -1092,27 +1221,6 @@
         },
         "x-public": true,
         "x-tool": true
-      }
-    },
-    "/v1/social/ingest/postiz/{ingestToken}": {
-      "post": {
-        "operationId": "post_social_ingest_postiz_by_ingesttoken",
-        "summary": "Adapts ingestPostiz to a zip handler: it reads the bearer-free path token, decodes the body, and delegates.",
-        "description": "Adapts ingestPostiz to a zip handler: it reads the bearer-free\npath token, decodes the body, and delegates. It runs outside Bridge auth because\nthe token IS the credential — no org, no bearer, nothing to validate upstream.",
-        "tags": [
-          "social"
-        ],
-        "parameters": [
-          {
-            "name": "ingestToken",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "x-public": true
       }
     },
     "/v1/social/posts": {
@@ -1678,7 +1786,7 @@
             "type": "boolean"
           },
           "externalId": {
-            "description": "ExternalID is the upstream platform or relay identifier bound to the sealed credential.",
+            "description": "ExternalID is the upstream platform identifier bound to the sealed credential.",
             "type": "string"
           },
           "groupId": {
@@ -1694,7 +1802,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is the unique channel identifier used across /v1/channel, /v1/post, CLI, MCP, and post.hanzo.ai.",
+            "description": "ID is the unique channel identifier used across /v1/channel, /v1/post, CLI, and MCP.",
             "type": "string"
           },
           "name": {
@@ -1983,6 +2091,10 @@
             "description": "Group fans the post out across all connected channels in the named employee or brand group (for example \"Antje Worring\" or \"Hanzo AI\").",
             "type": "string"
           },
+          "idempotencyKey": {
+            "description": "IdempotencyKey makes the create safe to repeat: the same key again returns the posts the first call made and sends nothing.",
+            "type": "string"
+          },
           "media": {
             "description": "Media attaches up to 10 image or video URLs to the post.",
             "items": {
@@ -2024,6 +2136,13 @@
           "error": {
             "description": "Error carries any publish refusal message when an immediate publish failed.",
             "type": "string"
+          },
+          "existing": {
+            "description": "Existing names the posts an earlier create with the same idempotencyKey already made; they were not sent again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "externalGroup": {
             "description": "ExternalGroup carries the employee or brand group name when targeted by group.",
@@ -2079,7 +2198,7 @@
             "type": "string"
           },
           "channel": {
-            "description": "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+            "description": "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
             "type": "string"
           },
           "content": {
@@ -2103,12 +2222,8 @@
             "description": "ExternalID is the upstream network post ID or URL returned upon publish.",
             "type": "string"
           },
-          "externalIdPostiz": {
-            "description": "ExternalIDPostiz is the upstream calendar post ID when mirrored from post.hanzo.ai.",
-            "type": "string"
-          },
           "externalIntegrationId": {
-            "description": "ExternalIntegrationId is the upstream channel integration ID when mirrored.",
+            "description": "ExternalIntegrationId is the upstream connector account ID when bound.",
             "type": "string"
           },
           "id": {
@@ -2123,7 +2238,7 @@
             "type": "array"
           },
           "origin": {
-            "description": "Origin indicates whether the post was created natively (\"native\") or mirrored (\"postiz\").",
+            "description": "Origin indicates the post's creation source (\"native\").",
             "type": "string"
           },
           "releaseUrl": {
@@ -2136,7 +2251,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the post lifecycle state: draft, scheduled, published, failed, or mirrored.",
+            "description": "Status is the post lifecycle state: draft, scheduled, submitted, published, failed, or rejected.",
             "type": "string"
           },
           "updatedAt": {
@@ -2155,6 +2270,39 @@
               "$ref": "#/components/schemas/social.postItem"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "social.postPatchIn": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID updates the pinned connected channel ID when provided.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel updates the target social network identifier when provided.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content updates the post body text when provided.",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media replaces the attached media URL list when provided.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt updates the scheduled unix timestamp in seconds when provided.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status updates the post lifecycle state (draft or scheduled) when provided.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -2186,7 +2334,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the post lifecycle state (draft, scheduled, published, or failed; defaults to draft).",
+            "description": "Status is the post lifecycle state (draft or scheduled; defaults to draft).",
             "type": "string"
           }
         },
@@ -2325,19 +2473,15 @@
             "type": "string"
           },
           "externalGroup": {
-            "description": "ExternalGroup is the Postiz group the post belongs to (optional).",
+            "description": "ExternalGroup is the employee or brand group the post belongs to (optional).",
             "type": "string"
           },
           "externalId": {
             "description": "ExternalID is the id the network returned for the published post, which is\nwhat reconciles this row against the post on the network. Absent until a\npublish succeeds.",
             "type": "string"
           },
-          "externalIdPostiz": {
-            "description": "ExternalIDPostiz is the Postiz post id, set only for origin=postiz rows.",
-            "type": "string"
-          },
           "externalIntegrationId": {
-            "description": "ExternalIntegrationId is the Postiz integration id that published it.",
+            "description": "ExternalIntegrationId is the upstream connector account id that published it, when set.",
             "type": "string"
           },
           "id": {
@@ -2352,11 +2496,11 @@
             "type": "array"
           },
           "origin": {
-            "description": "Origin is who owns the post: \"native\" (a Hanzo user created it) or\n\"postiz\" (mirrored from Postiz via ingest/poller). Mirrored posts are\nread-only — clients may not create, update, publish or schedule them.",
+            "description": "Origin records the post's creation source (\"native\").",
             "type": "string"
           },
           "releaseUrl": {
-            "description": "ReleaseURL is the live URL Postiz returned for the published post.",
+            "description": "ReleaseURL is the public permalink of the published post when returned by the network.",
             "type": "string"
           },
           "scheduleAt": {
@@ -2365,7 +2509,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the post's lifecycle state: draft, scheduled, published or failed.\nA fifth, transient publishing state exists while a publish attempt holds the\nclaim; it is never settable from a request and a caller sees it only if it\nreads a post mid-attempt.",
+            "description": "Status is the post's lifecycle state: draft or scheduled (set by the caller),\nthen submitted, published, failed or rejected (the provider's answer). A\ntransient publishing state exists while a publish attempt holds the claim;\nit is never settable from a request.",
             "type": "string"
           },
           "updatedAt": {
@@ -2386,6 +2530,10 @@
             "description": "Content is the post's text. Required — an empty body is a 400 — and bounded\nat 8192 characters, comfortably above every network's own limit.\n\nExample: \"Shipping today.\"",
             "type": "string"
           },
+          "idempotencyKey": {
+            "description": "IdempotencyKey makes the create safe to repeat: a second create with the same\nkey in this org returns the post the first one made and sends nothing.\n\nExample: \"campaign-42/x\"",
+            "type": "string"
+          },
           "media": {
             "description": "Media is the post's attached media as URLs, at most 10, each bounded at 1024\ncharacters. Blank entries are dropped. Omitting it CLEARS any stored media.",
             "items": {
@@ -2399,7 +2547,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the post's lifecycle state: draft, scheduled, published or failed.\nOmitted means draft. The transient publishing claim is never settable here —\naccepting it from a request would let a caller wedge or replay the guard that\nstops two publishers double-posting the same row.",
+            "description": "Status is draft or scheduled. Omitted means draft. Every later state —\nsubmitted, published, failed, rejected — is the provider's answer and is never\nsettable here, and neither is the transient publishing claim that stops two\npublishers double-posting the same row.",
             "type": "string"
           }
         },
@@ -2428,7 +2576,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "Status is the post's lifecycle state: draft, scheduled, published or failed.\nOmitting it RESETS the post to draft.",
+            "description": "Status is draft or scheduled; omitting it RESETS the post to draft. A post\nthat has already been sent cannot be edited (409): back on the schedule it\nwould be sent a second time.",
             "type": "string"
           }
         },

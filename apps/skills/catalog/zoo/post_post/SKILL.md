@@ -1,7 +1,7 @@
 ---
 name: post_post
 version: "8.0.0"
-description: "Read post post: Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one social post by id for the caller's organization.."
+description: "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization.."
 ---
 
 # Zoo · POST · post
@@ -14,8 +14,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/post` — Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`.
-- `GET https://api.zoo.ngo/v1/post/{id}` — Returns one social post by id for the caller's organization.
+- `GET https://api.zoo.ngo/v1/post` — Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`.
+- `GET https://api.zoo.ngo/v1/post/{id}` — Returns one post by id for the caller's organization.
 
 ## Parameters
 
@@ -26,12 +26,12 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | `channel` | query | no | string | Channel keeps only posts targeting one social network (for example "x" or "linkedin"). |
 | `group` | query | no | string | Group keeps only posts belonging to one employee or brand channel group (for example "Antje Worring" or "Zoo AI"). |
 | `limit` | query | no | string | Limit bounds the maximum number of posts returned (default 200, max 1000). |
-| `status` | query | no | string | Status keeps only posts in one state (draft, scheduled, published, failed, or mirrored). |
+| `status` | query | no | string | Status keeps only posts in one state (draft, scheduled, published, or failed). |
 
 ## Response
 
 - `/v1/post` → `social.postList` object with fields: `data`.
-- `/v1/post/{id}` → `social.postItem` object with fields: `accountId`, `channel`, `content`, `createdAt`, `error`, `externalGroup`, `externalId`, `externalIdPostiz`, `externalIntegrationId`, `id`, `media`, `origin`.
+- `/v1/post/{id}` → `social.postItem` object with fields: `accountId`, `channel`, `content`, `createdAt`, `error`, `externalGroup`, `externalId`, `externalIntegrationId`, `id`, `media`, `origin`, `releaseUrl`.
 
 ## Example
 

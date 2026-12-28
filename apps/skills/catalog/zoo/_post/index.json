@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
       "description": "Read post analytics: Returns delivery status, release URL, and upstream engagement metrics for one post..",
@@ -20,8 +20,16 @@
       "url": "/.well-known/agent-skills/post_analytics/SKILL.md"
     },
     {
-      "description": "Read post post: Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one social post by id for the caller's organization..",
-      "digest": "sha256:e9a2bec963b88ae0d6e60dd2e94d854e9df553c28b63e9f1f388bbc1c15f6916",
+      "description": "Read post channels: Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Zoo%20AI`)..",
+      "digest": "sha256:47230c86631b22e489e53e9d63353663f5821cbc9e5777a87dfb490b57ce8e4e",
+      "name": "post_channels",
+      "service": "post",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/post_channels/SKILL.md"
+    },
+    {
+      "description": "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization..",
+      "digest": "sha256:07bbb8d334e33b4a19a3f99e8239df6700a1a9ce309c4135f29e010e23c89cc0",
       "name": "post_post",
       "service": "post",
       "type": "skill-md",

@@ -10,6 +10,12 @@ struct ActionOut {
     Data   list<bytes> @16
 }
 
+struct CallPluginToolIn {
+    ID        text  @0
+    Tool      text  @8
+    Arguments bytes @16
+}
+
 struct ListIn {
     Scope text @0
 }
@@ -22,9 +28,67 @@ struct ListOut {
     Total  list<i64>   @32
 }
 
+struct ListPluginToolsIn {
+    Refresh bool @0
+}
+
+struct ListPluginToolsOut {
+    Tools list<bytes> @0
+    Total i64         @8
+}
+
+struct ListPluginsIn {
+    Kind    text @0
+    Refresh bool @8
+}
+
+struct ListPluginsOut {
+    Data  list<bytes> @0
+    Total i64         @8
+}
+
 struct NameIn {
     Name  text @0
     Scope text @8
+}
+
+struct PluginDeleteIn {
+    ID text @0
+}
+
+struct PluginRecord {
+    ID          text        @0
+    Org         text        @8
+    Name        text        @16
+    Kind        text        @24
+    Description text        @32
+    Endpoint    text        @40
+    AuthHeader  text        @48
+    AuthRef     text        @56
+    HasSecret   bool        @64
+    Tools       list<bytes> @72
+    Enabled     bool        @80
+    CreatedAt   text        @88
+    UpdatedAt   text        @96
+}
+
+struct PluginRefIn {
+    ID      text @0
+    Refresh bool @8
+}
+
+struct RegisterPluginIn {
+    ID          text        @0
+    Name        text        @8
+    Kind        text        @16
+    Description text        @24
+    Endpoint    text        @32
+    AuthHeader  text        @40
+    AuthRef     text        @48
+    AuthSecret  text        @56
+    Tools       list<bytes> @64
+    Discover    bool        @72
+    Enabled     list<bool>  @80
 }
 
 struct ReloadIn {
@@ -67,12 +131,42 @@ interface plugins {
     # Fleet scope applies it to one host at a time and STOPS at the first failure,
     # so a build that cannot come up reaches exactly one host.
     adminReloadPlugin(req: ReloadIn) returns (rep: ActionOut)
+    # Deletes one org-scoped plugin and purges any KMS secret owned by
+    # that registration so its tools immediately disappear from /v1/mcp.
+    deletePlugin(req: PluginDeleteIn)
+    # Triggers an explicit on-demand, singleflight-coalesced MCP
+    # tools/list probe for a registered kind="mcp" plugin and stores the discovered
+    # tool metadata.
+    discoverPlugin(req: PluginRefIn) returns (rep: PluginRecord)
+    # Returns one registered plugin by id for the caller's org. Passing
+    # refresh=true re-discovers remote tools for a kind="mcp" plugin on demand.
+    getPlugin(req: PluginRefIn) returns (rep: PluginRecord)
+    # Returns the projected MCP tools from every enabled
+    # kind="mcp" plugin registered by the caller's org.
+    listPluginMCPTools(req: ListPluginToolsIn) returns (rep: ListPluginToolsOut)
+    # Lists the caller org's registered plugins, optionally filtered by
+    # canonical kind (native|oauth|key|channel|mcp). Passing refresh=true triggers
+    # singleflight-coalesced on-demand MCP tool discovery for enabled kind="mcp"
+    # plugins with zero background polling.
+    listPlugins(req: ListPluginsIn) returns (rep: ListPluginsOut)
+    # Registers or updates an org-scoped plugin under one of the five
+    # canonical plugin kinds (native, oauth, key, channel, mcp). For kind="mcp", it
+    # validates the remote endpoint, seals any supplied authSecret into KMS under the
+    # org's namespace, and optionally discovers remote MCP tools on demand.
+    registerPlugin(req: RegisterPluginIn) returns (rep: PluginRecord)
 }
 
 # ---------------------------------------------------------------------
-# 4 op(s) here. What follows is what this schema does not carry.
+# 10 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (3) — crosses, arrives without its name:
+# blocked (1) — the op is absent; the field has no wire form:
+#   callPluginMCPTool  CallPluginToolOut.Result  interface {}  (any)
+#
+# opaque (7) — crosses, arrives without its name:
 #   ActionOut.Data  plugin.Result (list element)
 #   ListOut.Data  plugin.Host (list element)
 #   ListOut.Drift  plugin.Drift (list element)
+#   ListPluginToolsOut.Tools  plugin.ProjectedTool (list element)
+#   ListPluginsOut.Data  plugin.PluginRecord (list element)
+#   PluginRecord.Tools  plugin.MCPToolMeta (list element)
+#   RegisterPluginIn.Tools  plugin.MCPToolMeta (list element)

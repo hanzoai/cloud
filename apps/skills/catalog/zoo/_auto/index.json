@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 10,
   "skills": [
     {
       "description": "Read auto automations: Returns your automations — another member's are never listed., Returns one automation., Returns one automation's runs, newest first, to the person it runs as..",
@@ -28,8 +28,8 @@
       "url": "/.well-known/agent-skills/auto_events/SKILL.md"
     },
     {
-      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Returns one flow's versions, newest first..",
-      "digest": "sha256:e890a4f5d0acd778a06876152b297e59b039abad647b24a203752c236871ce23",
+      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list..",
+      "digest": "sha256:3bc86d8627033975ca8993f976bca5f1afbfeb861c6402cc26b7018179b14b03",
       "name": "auto_flows",
       "service": "auto",
       "type": "skill-md",
@@ -66,6 +66,14 @@
       "service": "auto",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/auto_provider/SKILL.md"
+    },
+    {
+      "description": "Read auto rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
+      "digest": "sha256:a5de436f200f8a5aad50cb3e62c32627342b2de186c3685f43bc95f33af988b0",
+      "name": "auto_rules",
+      "service": "auto",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/auto_rules/SKILL.md"
     },
     {
       "description": "Read auto runs: Returns your run history, newest first: the runs of the flows you hold., Returns one run..",

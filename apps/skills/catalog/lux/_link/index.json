@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read link activity: Reads the caller's own pilot counters at a fixed watermark..",
-      "digest": "sha256:5602bbb7186eb411beb37ecf1240edd09700c6bf2e1687a1b6f5c139f8edeb7f",
+      "digest": "sha256:627600e658967126d80cc2295f877a0f77a5f1c45435ca39334f578e8f382219",
       "name": "link_activity",
       "service": "link",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read link devices: Shows one machine: its accounts, usage and live sessions..",
-      "digest": "sha256:2a50c58116ec1807158caf42aaf63b9716fff36340846042aa3079ce3acf13d3",
+      "digest": "sha256:332d29c4e5a3e58118d5c69faf7b827faa9ebf2715dfc51527e531dadcc28d54",
       "name": "link_devices",
       "service": "link",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read link link: Lists your linked accounts and the devices they sit on., Reads one linked account..",
-      "digest": "sha256:86e6ecf14b7cbd571ffad89c44da7337acc9992fc7069320b8ba8f9c2b16b092",
+      "digest": "sha256:72ecef65fa705b439ca056ccaf8735cd26a45773cb6e3bf8a45256a07036dd99",
       "name": "link_link",
       "service": "link",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read link route: Gets the failover order across your linked accounts..",
-      "digest": "sha256:7926798c73360374521a70672df9f0e3f324b6d4601a4fb9f29ddf064c831d8b",
+      "digest": "sha256:b2e0a4d2bc22530cad227aa8d5f71dea9f21f32cd64a06f684da65c73f781b2a",
       "name": "link_route",
       "service": "link",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read link usage: Shows one provider account's own usage dashboard., Breaks down what the gateway routed through each of your accounts., Shows plan consumption and Lux spend side by side..",
-      "digest": "sha256:4ed64094f5ad3b24127fba58ef113fa373785f0ea4c4d929a25eac930345e832",
+      "digest": "sha256:20aacd8f7a9178a29394d29673d1095593002c38c9214cdbc60244274c5ff595",
       "name": "link_usage",
       "service": "link",
       "type": "skill-md",

@@ -162,13 +162,19 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // that the body is the document's own field data — because that sentence is the
 // whole reason an SDK user cannot read the shape off the schema.
 func init() {
+	// Register open-object request and response schemas (additionalProperties: {})
+	// for both metadata-driven document write endpoints so OpenAPI/SDKs carry full
+	// JSON object requestBody + 2XX response definitions while the routes stay raw
+	// handlers (see TestOpenObjectRefusalStillHolds for the zip bindURL constraint).
+	spec.Register("/v1/framework/:doctype", http.MethodPost, docView{}, docView{})
+	spec.Register("/v1/framework/:doctype/:name", http.MethodPut, docView{}, docView{})
+
 	spec.Describe("/v1/framework/:doctype", http.MethodPost,
 		"Create one document of a DocType, from that DocType's own fields.",
-		"The body is the DOCUMENT'S field data: a flat JSON object whose properties are the "+
-			"fieldnames the DocType declares, not a fixed envelope. That is why this operation "+
-			"publishes no request schema — the shape is metadata the DocType defines at run time, "+
-			"and no Go struct both accepts it verbatim and describes it, so nothing is asserted "+
-			"rather than something false.\n\n"+
+		"The body is the DOCUMENT'S field data: a flat open JSON object whose properties are the "+
+			"fieldnames the DocType declares at run time (schema: `additionalProperties: {}`). "+
+			"Because the concrete field schema is DocType metadata rather than a fixed Go struct, "+
+			"this endpoint stays a raw HTTP handler until zip binds URL params outside the body namespace.\n\n"+
 			"The engine validates and coerces every field against the DocType, runs the "+
 			"before_insert and before_save hooks (either may reject the write), stores the "+
 			"document, then runs the after hooks. It answers 201 with the stored document: the "+
@@ -193,8 +199,7 @@ func init() {
 		"Replace a draft document's field data wholesale.",
 		"PUT semantics: the stored field data BECOMES the body, so a field the body omits is not "+
 			"left at its previous value. The body is the document's own field data — the same "+
-			"metadata-defined open object the create takes, and the same reason this operation "+
-			"publishes no request schema.\n\n"+
+			"metadata-defined open JSON object (`additionalProperties: {}`) the create takes.\n\n"+
 			"Only a DRAFT can be edited. A document that has been submitted or cancelled is "+
 			"immutable and the write is refused as a conflict, so the submit lifecycle cannot be "+
 			"bypassed by a plain update — cancel it first, and note that a cancelled document can "+

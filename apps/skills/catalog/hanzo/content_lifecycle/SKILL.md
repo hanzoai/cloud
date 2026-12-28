@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/content/lifecycle` → `content.stateGraph` object with fields: `initial`, `live`, `states`, `transitions`.
+- `/v1/content/lifecycle` → `content.stateGraph` object with fields: `initial`, `live`, `paper`, `states`, `transitions`.
 
 ## Example
 

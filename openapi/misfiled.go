@@ -116,8 +116,12 @@ func misfiled(path, app string) (string, bool) {
 	case app == "notify" && (r == "/v1/email" || r == "/v1/tel"):
 		// /v1/email and /v1/tel are folded into notify (Wave 2).
 		return r, false
-	case app == "compute" && (r == "/v1/devices" || r == "/v1/link" || r == "/v1/node"):
-		// /v1/devices, /v1/link, and /v1/node are folded into compute (Wave 2).
+	case app == "auto" && (r == "/v1/autopilot" || r == "/v1/inbox"):
+		// /v1/autopilot (IFTTT rules) and /v1/inbox (Unified Inbox, HIP-1452) are
+		// canonical resource planes hosted by auto over its single store.
+		return r, false
+	case app == "compute" && (r == "/v1/gpus" || r == "/v1/devices" || r == "/v1/link" || r == "/v1/node"):
+		// /v1/gpus, /v1/devices, /v1/link, and /v1/node are folded into compute.
 		return r, false
 	case app == "science" && (r == "/v1/benchmark" || r == "/v1/eval" || r == "/v1/experiment" || r == "/v1/leaderboard" || (r == "/v1/admin" && second(path) == "leaderboard") || r == "/v1/zoo"):
 		// /v1/benchmark, /v1/eval, /v1/experiment, /v1/leaderboard, /v1/admin/leaderboard, and /v1/zoo are folded into science (Wave 3).

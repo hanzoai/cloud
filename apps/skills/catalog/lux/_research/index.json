@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 26,
+  "skill_count": 27,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -88,7 +88,7 @@
     },
     {
       "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:a95427e9b4eeced579480a7fbb2345ac8a5e86fd0135da14b98f04a068432ed7",
+      "digest": "sha256:03d822eba3d00104a45cf760c2c5ab412e8df1091b0f523189d6a464d81cc107",
       "name": "research_dispatch",
       "service": "research",
       "type": "skill-md",
@@ -185,7 +185,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:4af5d8b412322d8d72c8c277ea5d2f5ba4090e0da31920849bb70172ba77466f",
+      "digest": "sha256:4065c6aa0320c11a67640cedca29522064ca2b31f9eda30765f24880a4eee47a",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -193,6 +193,14 @@
       "works": [
         "data"
       ]
+    },
+    {
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:a10fb4d2daaf395df4ca0f0cf665ecb7541d64c3b53ca2a90f5c1d81abb800e6",
+      "name": "research_scientists",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_scientists/SKILL.md"
     },
     {
       "description": "Read research standard: Returns the HIP-1400 component conformance manifest for the research, evolution, evidence, and XP plane..",

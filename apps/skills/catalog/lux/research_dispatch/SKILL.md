@@ -24,7 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/research/dispatch/{id}` → `research.DispatchResponse` object with fields: `budget_micro_usd`, `deduplicated`, `id`, `ledger_receipt_id`, `ledger_receipt_sha256`, `scheduler_id`, `status`, `timeout_seconds`.
+- `/v1/research/dispatch/{id}` → `research.DispatchResponse` object with fields: `budget_micro_usd`, `deduplicated`, `hypothesis_id`, `id`, `ledger_receipt_id`, `ledger_receipt_sha256`, `lineage_id`, `scheduler_id`, `species`, `status`, `timeout_seconds`, `zoo_family`.
 
 ## Example
 

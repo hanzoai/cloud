@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.lux.network",
+  "brand": "lux",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://lux.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.lux.network/v1/mcp"
+  },
+  "skill_count": 4,
+  "skills": [
+    {
+      "description": "Read inbox approvals: Lists org approval requests backed by automations_approvals., Retrieves one authoritative approval request by ID..",
+      "digest": "sha256:bf3fd12d1944b8bb4f7027d4ec9ae8f136029fb5834872dd940124bacd1ff4e7",
+      "name": "inbox_approvals",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_approvals/SKILL.md"
+    },
+    {
+      "description": "Read inbox counts: Returns live unread, pending authoritative approval, and urgent counts..",
+      "digest": "sha256:61e6bdf3212c408d09a8ec1d46039aa4f7b83462e35cf66a096e51456070b1a3",
+      "name": "inbox_counts",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_counts/SKILL.md"
+    },
+    {
+      "description": "Read inbox items: Returns filtered, paginated Unified Inbox items for the caller's org., Returns a single Unified Inbox item by ID..",
+      "digest": "sha256:e88af94ee44596cbc135b699b001746da8d851aea447e9e7dba29e085a2faa39",
+      "name": "inbox_items",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_items/SKILL.md"
+    },
+    {
+      "description": "Read inbox overview: Returns a single-call Lux Inbox overview with counts, items, and approvals..",
+      "digest": "sha256:501e8c396bed12dcfd87632e0dc32471a30d67d3e7b833b611eae93d0bdc7890",
+      "name": "inbox_overview",
+      "service": "inbox",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/inbox_overview/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

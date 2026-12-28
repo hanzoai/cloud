@@ -2,6 +2,7 @@ package auto
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -162,6 +163,29 @@ type AutopilotRuleRef struct {
 	ID string `json:"id"`
 }
 
+// AutopilotRulePatchIn updates mutable fields on an existing IFTTT autopilot rule.
+// Omitted fields are preserved from the current rule definition.
+type AutopilotRulePatchIn struct {
+	// ID is the rule (flow) ID from the path.
+	ID string `json:"id"`
+	// Name optionally replaces the rule's display name.
+	Name *string `json:"name,omitempty"`
+	// If optionally replaces the rule's trigger definition.
+	If *AutopilotTrigger `json:"if,omitempty"`
+	// Filter optionally replaces the rule's pre-action filter.
+	Filter *AutopilotCondition `json:"filter,omitempty"`
+	// ClearFilter removes the existing filter when true.
+	ClearFilter bool `json:"clearFilter,omitempty"`
+	// Then optionally replaces the ordered list of provider actions.
+	Then []AutopilotAction `json:"then,omitempty"`
+	// Enabled optionally arms or disarms the rule's event subscription or durable schedule.
+	Enabled *bool `json:"enabled,omitempty"`
+	// FolderID optionally updates the rule's folder grouping.
+	FolderID *string `json:"folderId,omitempty"`
+	// ExternalID optionally updates the caller's external rule identifier.
+	ExternalID *string `json:"externalId,omitempty"`
+}
+
 // CompileAutopilotRule validates and compiles an IFTTT rule into a canonical
 // /v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without
 // mutating state.
@@ -312,6 +336,115 @@ func (o ops) getAutopilotRule(ctx context.Context, in *AutopilotRuleRef) (*Autop
 	return &rule, nil
 }
 
+// UpdateAutopilotRule updates mutable fields on an existing IFTTT autopilot rule,
+// compiles a new FlowVersion, and atomically re-arms or disarms its event
+// subscription or durable /v1/tasks schedule (zero polling loops).
+//
+// Example: {"id": "flow_1", "name": "Deploy Alert v2", "enabled": false}
+func (o ops) updateAutopilotRule(ctx context.Context, in *AutopilotRulePatchIn) (*AutopilotRule, error) {
+	org, err := principal.Acting(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := held(o.s, ctx, org, text.Trim(in.ID, maxField))
+	if err != nil {
+		return nil, err
+	}
+	if err := o.plain(ctx, org, f.ID); err != nil {
+		return nil, err
+	}
+	prevVer, err := runVersion(o.s, ctx, org, f)
+	if err != nil {
+		return nil, mapStoreErr(err, "rule has no version")
+	}
+	cur := presentAutopilotRule(f, prevVer)
+	merged := AutopilotRuleIn{
+		Name:    cur.Name,
+		If:      cur.If,
+		Filter:  cur.Filter,
+		Then:    cur.Then,
+		Enabled: f.Status == FlowEnabled,
+	}
+	if in.Name != nil {
+		merged.Name = *in.Name
+	}
+	if in.If != nil {
+		merged.If = *in.If
+	}
+	if in.ClearFilter {
+		merged.Filter = nil
+	} else if in.Filter != nil {
+		merged.Filter = in.Filter
+	}
+	if len(in.Then) > 0 {
+		merged.Then = in.Then
+	}
+	if in.Enabled != nil {
+		merged.Enabled = *in.Enabled
+	}
+	compiled, err := compileAutopilot(merged)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateTrigger(compiled.Trigger); err != nil {
+		return nil, zip.Errorf(http.StatusUnprocessableEntity, "%v", err)
+	}
+
+	if f.Status == FlowEnabled {
+		if err := armTrigger(o.s, ctx, org, f, prevVer, nil, false); err != nil {
+			return nil, err
+		}
+	}
+
+	now := time.Now().UnixMilli()
+	if in.FolderID != nil {
+		f.FolderID = text.Trim(*in.FolderID, maxField)
+	}
+	if in.ExternalID != nil {
+		f.ExternalID = text.Trim(*in.ExternalID, maxField)
+	}
+	if merged.Enabled {
+		f.Status = FlowEnabled
+	} else {
+		f.Status = FlowDisabled
+	}
+	f.PublishedVersionID = ""
+	f.Updated = now
+
+	savedVer, err := o.s.State.store.CreateVersion(ctx, FlowVersion{
+		ID:            mint.ID("ver"),
+		Org:           org,
+		FlowID:        f.ID,
+		DisplayName:   compiled.Name,
+		Trigger:       compiled.Trigger,
+		Valid:         true,
+		State:         VersionDraft,
+		SchemaVersion: LatestFlowSchemaVersion,
+		Created:       now,
+		Updated:       now,
+	})
+	if err != nil {
+		return nil, mapStoreErr(err, "rule not found")
+	}
+	updatedFlow, err := o.s.State.store.UpdatePlainFlow(ctx, f)
+	if errors.Is(err, errIsAutomation) {
+		return nil, errAutomation(f.ID)
+	}
+	if err != nil {
+		return nil, mapStoreErr(err, "rule not found")
+	}
+	if merged.Enabled {
+		if err := armTrigger(o.s, ctx, org, updatedFlow, savedVer, nil, true); err != nil {
+			updatedFlow.Status = FlowDisabled
+			_, _ = o.s.State.store.UpdatePlainFlow(context.WithoutCancel(ctx), updatedFlow)
+			return nil, err
+		}
+	}
+	auditHTTP(o.s, ctx, org, "autopilot.rule.update", updatedFlow.ID, "ok", http.StatusOK)
+	rule := presentAutopilotRule(updatedFlow, savedVer)
+	return &rule, nil
+}
+
 // DeleteAutopilotRule deletes one IFTTT rule, disarming its event subscription
 // and any durable /v1/tasks schedule.
 //
@@ -326,6 +459,14 @@ func (o ops) deleteAutopilotRule(ctx context.Context, in *AutopilotRuleRef) (*cl
 		return nil, err
 	}
 	return nil, o.drop(ctx, org, f)
+}
+
+// RunAutopilotRule starts one durable /v1/tasks execution of an IFTTT autopilot rule
+// immediately on demand and returns the created FlowRun.
+//
+// Example: {"id": "flow_1"}
+func (o ops) runAutopilotRule(ctx context.Context, in *AutopilotRuleRef) (*FlowRun, error) {
+	return o.runFlow(ctx, &flowRef{ID: in.ID})
 }
 
 // compileAutopilot validates an IFTTT rule and compiles it into both the durable

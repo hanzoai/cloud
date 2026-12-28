@@ -607,7 +607,7 @@ var Apps = []App{
 	// apps/auto/auto.go Mount).
 	//
 	// Lazy (Embedded in-process): shares the embedded durable tasks engine (tasks-workflow); active jobs pin external runs until completion.
-	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/inbox"}, Embedded: true},
+	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/autopilot", "/v1/inbox"}, Embedded: true},
 	{Name: "engine", Prefixes: []string{"/v1/engine"}, Embedded: true, Lazy: true},
 	{Name: "registry", Prefixes: []string{"/v1/registry"}, Embedded: true, Lazy: true},
 	// The tool plane also serves the CALLER's own tools — its connectors, skills,

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read content board: Aggregates the caller org's marketing content across every publishable content type into ONE queue board — the cross-type read the framework's per-DocType list cannot give..",
@@ -26,7 +26,7 @@
     },
     {
       "description": "Read content channels: Lists the distribution channels the caller's org has connected — the social integrations a publish can target..",
-      "digest": "sha256:fdca383f2a114a332a1d86fc95aaf10728e4eb9553a4e28c174f867f8c3d0e9f",
+      "digest": "sha256:0e646e96200a7c844b40d6283bfbe31263324c776f6cf1266f9f5f95218c81d9",
       "name": "content_channels",
       "service": "content",
       "type": "skill-md",
@@ -36,8 +36,16 @@
       ]
     },
     {
+      "description": "Read content feed: Assembles a unified live Model Card for model_id (spec.Open) combining all Published cms.Paper manuscripts, Published cms.Post articles, verified citation claims, BibTeX entries, and canonical repository links., Serves the public feed of Published cms.Paper man",
+      "digest": "sha256:e592ec946bd66050df5519f72c6ec4cf086868be291f8d9c14b03b19d3adbe24",
+      "name": "content_feed",
+      "service": "content",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/content_feed/SKILL.md"
+    },
+    {
       "description": "Read content lifecycle: Returns the ONE marketing-content state machine: the ordered lifecycle states, which state a fresh document starts in, which one is publicly live, and the legal successors of every state..",
-      "digest": "sha256:0e1316d7c947fd84995dbcaf56c35b2a1236b47a11ed92c3208257f2d8bf0a20",
+      "digest": "sha256:daf7e5a8a13d68ab1eb236d75aaefaee9c7ab53b5240aeb0aa06421f212d4cce",
       "name": "content_lifecycle",
       "service": "content",
       "type": "skill-md",

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
       "description": "Read post analytics: Returns delivery status, release URL, and upstream engagement metrics for one post..",
@@ -20,8 +20,16 @@
       "url": "/.well-known/agent-skills/post_analytics/SKILL.md"
     },
     {
-      "description": "Read post post: Returns the caller organization's social posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one social post by id for the caller's organization..",
-      "digest": "sha256:681621286370d3418a081c54977d93f029edc8c58b5d82bf982b78948dfd7546",
+      "description": "Read post channels: Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`)..",
+      "digest": "sha256:ec63b5ccee34b636b175445ce00216e37d9b994cd6c93c13aa3a9833b362d79e",
+      "name": "post_channels",
+      "service": "post",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/post_channels/SKILL.md"
+    },
+    {
+      "description": "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization..",
+      "digest": "sha256:2a2a175d24860f16e6f104e95a08a76c6dfac8bf52c9def2405a3acd4c552980",
       "name": "post_post",
       "service": "post",
       "type": "skill-md",

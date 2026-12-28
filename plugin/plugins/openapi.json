@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hanzo Cloud API",
-    "description": "Package plugin is what each host is running, and how to change it: enable, disable, reload, or pin a service to a version.",
+    "description": "Package plugin serves two orthogonal plugin surfaces under the canonical Hanzo OS model (HIP-1505):",
     "version": "v1"
   },
   "servers": [
@@ -18,6 +18,9 @@
   "tags": [
     {
       "name": "admin"
+    },
+    {
+      "name": "plugins"
     }
   ],
   "paths": {
@@ -302,6 +305,347 @@
         },
         "x-tool": true
       }
+    },
+    "/v1/plugins": {
+      "get": {
+        "operationId": "listPlugins",
+        "summary": "Lists the caller org's registered plugins, optionally filtered by canonical kind (native|oauth|key|channel|mcp).",
+        "description": "Lists the caller org's registered plugins, optionally filtered by\ncanonical kind (native|oauth|key|channel|mcp). Passing refresh=true triggers\nsingleflight-coalesced on-demand MCP tool discovery for enabled kind=\"mcp\"\nplugins with zero background polling.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Kind optionally filters the list to one canonical kind (native|oauth|key|channel|mcp).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Refresh triggers on-demand, singleflight-coalesced MCP tools/list discovery for\nenabled kind=\"mcp\" plugins without any background polling loop.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPluginsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "registerPlugin",
+        "summary": "Registers or updates an org-scoped plugin under one of the five canonical plugin kinds (native, oauth, key, channel, mcp).",
+        "description": "Registers or updates an org-scoped plugin under one of the five\ncanonical plugin kinds (native, oauth, key, channel, mcp). For kind=\"mcp\", it\nvalidates the remote endpoint, seals any supplied authSecret into KMS under the\norg's namespace, and optionally discovers remote MCP tools on demand.",
+        "tags": [
+          "plugins"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPluginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRecord"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/plugins/tools": {
+      "get": {
+        "operationId": "listPluginMCPTools",
+        "summary": "Returns the projected MCP tools from every enabled kind=\"mcp\" plugin registered by the caller's org.",
+        "description": "Returns the projected MCP tools from every enabled\nkind=\"mcp\" plugin registered by the caller's org.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Refresh optionally re-discovers tools from each enabled kind=\"mcp\" endpoint via\nsingleflight coalescing before projecting the tool list.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPluginToolsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/plugins/{id}": {
+      "delete": {
+        "operationId": "deletePlugin",
+        "summary": "Deletes one org-scoped plugin and purges any KMS secret owned by that registration so its tools immediately disappear from /v1/mcp.",
+        "description": "Deletes one org-scoped plugin and purges any KMS secret owned by\nthat registration so its tools immediately disappear from /v1/mcp.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the plugin identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "getPlugin",
+        "summary": "Returns one registered plugin by id for the caller's org.",
+        "description": "Returns one registered plugin by id for the caller's org. Passing\nrefresh=true re-discovers remote tools for a kind=\"mcp\" plugin on demand.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the plugin identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "Refresh optionally triggers an on-demand, singleflight-coalesced MCP tools/list\ndiscovery for a kind=\"mcp\" plugin before returning it.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/plugins/{id}/call": {
+      "post": {
+        "operationId": "callPluginMCPTool",
+        "summary": "Invokes a tool on a registered remote kind=\"mcp\" plugin using its KMS-resolved credential and returns the remote JSON-RPC result.",
+        "description": "Invokes a tool on a registered remote kind=\"mcp\" plugin using\nits KMS-resolved credential and returns the remote JSON-RPC result.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the kind=\"mcp\" plugin identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallPluginToolIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallPluginToolOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/plugins/{id}/discover": {
+      "post": {
+        "operationId": "discoverPlugin",
+        "summary": "Triggers an explicit on-demand, singleflight-coalesced MCP tools/list probe for a registered kind=\"mcp\" plugin and stores the discovered tool metadata.",
+        "description": "Triggers an explicit on-demand, singleflight-coalesced MCP\ntools/list probe for a registered kind=\"mcp\" plugin and stores the discovered\ntool metadata.",
+        "tags": [
+          "plugins"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the plugin identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginRefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
@@ -321,6 +665,38 @@
           },
           "status": {
             "description": "Status is \"ok\" or \"error\". A halted rollout answers HTTP 200 with \"error\",\nbecause part of the fleet HAS changed and a transport failure would throw\nthat away; so does a deployment refusing to mutate without an audit store,\nwhere nothing changed at all. Data tells the two apart.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CallPluginToolIn": {
+        "properties": {
+          "arguments": {
+            "description": "Arguments is the JSON object passed to the remote MCP server's tools/call."
+          },
+          "id": {
+            "description": "ID is the kind=\"mcp\" plugin identifier from the URL path.",
+            "type": "string"
+          },
+          "tool": {
+            "description": "Tool is the remote MCP tool name (either unqualified or \"\u003cid\u003e_\u003ctoolName\u003e\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CallPluginToolOut": {
+        "properties": {
+          "pluginId": {
+            "description": "PluginID is the kind=\"mcp\" plugin that handled the tool call.",
+            "type": "string"
+          },
+          "result": {
+            "description": "Result is the remote MCP server's JSON-RPC result payload."
+          },
+          "tool": {
+            "description": "Tool is the remote tool name invoked.",
             "type": "string"
           }
         },
@@ -421,6 +797,60 @@
         },
         "type": "object"
       },
+      "ListPluginToolsOut": {
+        "properties": {
+          "tools": {
+            "description": "Tools holds every projected tool from enabled kind=\"mcp\" plugins in the org.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectedTool"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of projected tools returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ListPluginsOut": {
+        "properties": {
+          "data": {
+            "description": "Data holds the org's registered plugins, ordered by id.",
+            "items": {
+              "$ref": "#/components/schemas/PluginRecord"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of plugins returned in Data.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MCPToolMeta": {
+        "properties": {
+          "description": {
+            "description": "Description explains what the remote MCP tool does.",
+            "type": "string"
+          },
+          "inputSchema": {
+            "description": "InputSchema is the JSON Schema object describing the tool's arguments."
+          },
+          "name": {
+            "description": "Name is the remote tool name reported by the MCP server's tools/list response.",
+            "type": "string"
+          },
+          "qualifiedName": {
+            "description": "QualifiedName is the collision-free name projected onto the host's agent MCP\nsurface: \"\u003cpluginId\u003e_\u003cname\u003e\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "NameIn": {
         "properties": {
           "name": {
@@ -430,6 +860,159 @@
           "scope": {
             "description": "Scope \"host\" applies here only; default \"fleet\" applies everywhere.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginRecord": {
+        "properties": {
+          "authHeader": {
+            "description": "AuthHeader is the HTTP header name that receives the KMS-resolved secret when\ndialing a remote kind=\"mcp\" endpoint (for example, \"Authorization\").",
+            "type": "string"
+          },
+          "authRef": {
+            "description": "AuthRef is the tenant-scoped KMS secret reference storing the plugin's\ncredential; raw secret material is never stored in SQLite or returned on wire.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the plugin was first registered, RFC 3339 in UTC.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description summarizes the capability or external service this plugin provides.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Enabled controls whether this plugin is active and whether its MCP tools are\nprojected onto the host's agent MCP surface.",
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "Endpoint is the remote JSON-RPC endpoint URL for kind=\"mcp\" plugins.",
+            "type": "string"
+          },
+          "hasSecret": {
+            "description": "HasSecret reports whether a KMS credential is configured for this plugin.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the stable plugin identifier within the org; for kind=\"mcp\" plugins it\nalso prefixes every projected tool name (\"\u003cid\u003e_\u003ctoolName\u003e\").",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the human-readable display name for this plugin.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the owning tenant org derived from the validated gateway principal.",
+            "type": "string"
+          },
+          "tools": {
+            "description": "Tools holds the discovered MCP tool metadata for kind=\"mcp\" plugins.",
+            "items": {
+              "$ref": "#/components/schemas/MCPToolMeta"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the plugin or its discovered tool metadata last changed, RFC 3339 in UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginRefIn": {
+        "properties": {
+          "id": {
+            "description": "ID is the plugin identifier from the URL path.",
+            "type": "string"
+          },
+          "refresh": {
+            "description": "Refresh optionally triggers an on-demand, singleflight-coalesced MCP tools/list\ndiscovery for a kind=\"mcp\" plugin before returning it.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectedTool": {
+        "properties": {
+          "description": {
+            "description": "Description describes what this tool does.",
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "Endpoint is the remote MCP endpoint backing this tool.",
+            "type": "string"
+          },
+          "inputSchema": {
+            "description": "InputSchema is the JSON Schema for this tool's arguments."
+          },
+          "name": {
+            "description": "Name is the qualified tool name (\"\u003cpluginId\u003e_\u003ctoolName\u003e\") projected onto the\nhost's agent MCP surface.",
+            "type": "string"
+          },
+          "pluginId": {
+            "description": "PluginID is the owning kind=\"mcp\" plugin identifier.",
+            "type": "string"
+          },
+          "toolName": {
+            "description": "ToolName is the remote server's unqualified tool name.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RegisterPluginIn": {
+        "properties": {
+          "authHeader": {
+            "description": "AuthHeader names the HTTP header injected with the KMS secret on outbound MCP\nrequests; defaults to \"Authorization\" when a credential is configured.",
+            "type": "string"
+          },
+          "authRef": {
+            "description": "AuthRef optionally references an existing KMS secret under orgs/\u003corg\u003e/... to\navoid transmitting secret bytes during registration.",
+            "type": "string"
+          },
+          "authSecret": {
+            "description": "AuthSecret optionally supplies a secret value to seal immediately into the\norg's KMS namespace; it is write-only and never returned.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description optionally describes what this plugin provides.",
+            "type": "string"
+          },
+          "discover": {
+            "description": "Discover triggers an immediate, singleflight-coalesced MCP tools/list probe\nagainst endpoint during registration for kind=\"mcp\" plugins.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Enabled sets whether the plugin starts active; defaults to true when omitted.",
+            "type": "boolean"
+          },
+          "endpoint": {
+            "description": "Endpoint is the remote MCP HTTP(S) endpoint URL (required when kind=\"mcp\").",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID optionally chooses a stable slug ([a-z0-9][a-z0-9_-]{0,63}); when omitted,\na unique plugin id is minted automatically.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the canonical plugin kind: native, oauth, key, channel, or mcp (required).",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the display name for this plugin (required).",
+            "type": "string"
+          },
+          "tools": {
+            "description": "Tools optionally seeds tool discovery metadata when registering a kind=\"mcp\"\nplugin without performing an immediate live discovery call.",
+            "items": {
+              "$ref": "#/components/schemas/MCPToolMeta"
+            },
+            "type": "array"
           }
         },
         "type": "object"

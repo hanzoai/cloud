@@ -545,6 +545,14 @@
    "doc": "Deletes one automation, its versions and its run history. It answers\nno content, and a flow of another org answers not-found."
   },
   {
+   "id": "delete_auto_rules_by_id",
+   "doc": "Deletes one IFTTT rule, disarming its event subscription\nand any durable /v1/tasks schedule."
+  },
+  {
+   "id": "delete_autopilot_rules_by_id",
+   "doc": "Deletes one IFTTT rule, disarming its event subscription\nand any durable /v1/tasks schedule."
+  },
+  {
    "id": "get_auto_automations",
    "doc": "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
    "read": true
@@ -567,6 +575,11 @@
   {
    "id": "get_auto_flows_by_id",
    "doc": "Returns one automation and its latest version. That is the flow record\nplus the step tree the builder edits; a flow of another org answers not-found.",
+   "read": true
+  },
+  {
+   "id": "get_auto_flows_by_id_compile",
+   "doc": "Compiles an existing flow into its canonical /v1/flows\n(hanzo.flow/v1) DAG graph and resolved provider step list.",
    "read": true
   },
   {
@@ -610,6 +623,16 @@
    "read": true
   },
   {
+   "id": "get_auto_rules",
+   "doc": "Returns the caller's IFTTT autopilot rules, newest first.",
+   "read": true
+  },
+  {
+   "id": "get_auto_rules_by_id",
+   "doc": "Returns one IFTTT autopilot rule and its compiled /v1/flows graph.",
+   "read": true
+  },
+  {
    "id": "get_auto_runs",
    "doc": "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
    "read": true
@@ -625,12 +648,64 @@
    "read": true
   },
   {
+   "id": "get_autopilot_rules",
+   "doc": "Returns the caller's IFTTT autopilot rules, newest first.",
+   "read": true
+  },
+  {
+   "id": "get_autopilot_rules_by_id",
+   "doc": "Returns one IFTTT autopilot rule and its compiled /v1/flows graph.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_approvals",
+   "doc": "Lists org approval requests backed by automations_approvals.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_approvals_by_id",
+   "doc": "Retrieves one authoritative approval request by ID.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_counts",
+   "doc": "Returns live unread, pending authoritative approval, and urgent counts.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_items",
+   "doc": "Returns filtered, paginated Unified Inbox items for the caller's org.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_items_by_id",
+   "doc": "Returns a single Unified Inbox item by ID.",
+   "read": true
+  },
+  {
+   "id": "get_inbox_overview",
+   "doc": "Returns a single-call Hanzo Inbox overview with counts, items, and approvals.",
+   "read": true
+  },
+  {
    "id": "patch_auto_automations_by_id",
    "doc": "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise."
   },
   {
    "id": "patch_auto_flows_by_id",
    "doc": "Updates one automation's metadata in place. Every field is optional; a\nfield the request omits is left alone. Publishing a version pins which one runs,\nand is refused unless that version belongs to this flow."
+  },
+  {
+   "id": "patch_auto_rules_by_id",
+   "doc": "Updates mutable fields on an existing IFTTT autopilot rule,\ncompiles a new FlowVersion, and atomically re-arms or disarms its event\nsubscription or durable /v1/tasks schedule (zero polling loops)."
+  },
+  {
+   "id": "patch_autopilot_rules_by_id",
+   "doc": "Updates mutable fields on an existing IFTTT autopilot rule,\ncompiles a new FlowVersion, and atomically re-arms or disarms its event\nsubscription or durable /v1/tasks schedule (zero polling loops)."
+  },
+  {
+   "id": "patch_inbox_items_by_id",
+   "doc": "Updates mutable fields on a Unified Inbox item."
   },
   {
    "id": "post_auto_automations",
@@ -643,6 +718,10 @@
   {
    "id": "post_auto_automations_by_id_runs_by_run_review",
    "doc": "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted."
+  },
+  {
+   "id": "post_auto_compile",
+   "doc": "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state."
   },
   {
    "id": "post_auto_cron",
@@ -658,7 +737,7 @@
   },
   {
    "id": "post_auto_flows_by_id_enable",
-   "doc": "Arms a flow's trigger and marks it ENABLED. A POLLING trigger gets a\ncron schedule on the durable engine; a WEBHOOK trigger gets a subscription in the\nrouting index, so an inbound event starts it; a MANUAL trigger arms nothing and\nstill runs on demand."
+   "doc": "Arms a flow's trigger and marks it ENABLED. A scheduled trigger gets\na durable cron schedule on /v1/tasks; a WEBHOOK trigger gets a subscription in the\nrouting index, so an inbound event starts it; a MANUAL trigger arms nothing and\nstill runs on demand."
   },
   {
    "id": "post_auto_flows_by_id_run",
@@ -691,6 +770,62 @@
   {
    "id": "post_auto_provider_by_id_run",
    "doc": "Executes one provider action in-process and answers the outcome. The\ncaller's resolved credential travels in `auth`, delivered to the action\nverbatim — the runtime resolves no credential itself. An action that ran and\nfailed (or an action name the provider does not have) answers ok:false with\nthe failure message, not an HTTP error; an unknown provider is 404, a known\nconnector with no program here 422, and a missing action 422."
+  },
+  {
+   "id": "post_auto_rules",
+   "doc": "Compiles an IFTTT rule, persists it on the shared durable\nflows store, and optionally arms its event subscription or durable /v1/tasks\nschedule immediately (zero polling loops)."
+  },
+  {
+   "id": "post_auto_rules_by_id_run",
+   "doc": "Starts one durable /v1/tasks execution of an IFTTT autopilot rule\nimmediately on demand and returns the created FlowRun."
+  },
+  {
+   "id": "post_autopilot_compile",
+   "doc": "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state."
+  },
+  {
+   "id": "post_autopilot_rules",
+   "doc": "Compiles an IFTTT rule, persists it on the shared durable\nflows store, and optionally arms its event subscription or durable /v1/tasks\nschedule immediately (zero polling loops)."
+  },
+  {
+   "id": "post_autopilot_rules_by_id_run",
+   "doc": "Starts one durable /v1/tasks execution of an IFTTT autopilot rule\nimmediately on demand and returns the created FlowRun."
+  },
+  {
+   "id": "post_inbox_approvals",
+   "doc": "Creates a pending HIP-1452 approval and projects it into Unified Inbox."
+  },
+  {
+   "id": "post_inbox_approvals_by_id_cancel",
+   "doc": "Cancels a pending approval request (requester or signed org admin)."
+  },
+  {
+   "id": "post_inbox_approvals_by_id_consume",
+   "doc": "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one\natomic single-use approved -\u003e consumed transaction in automations_approvals."
+  },
+  {
+   "id": "post_inbox_approvals_by_id_decide",
+   "doc": "Atomically approves or rejects a pending approval via\napps/auto's existing approveInboxCard / denyInboxCard state machine."
+  },
+  {
+   "id": "post_inbox_approvals_by_id_revise",
+   "doc": "Implements Edit \u0026 Approve safely by superseding the\nprior pending approval and opening a new policy-reviewed pending revision."
+  },
+  {
+   "id": "post_inbox_items",
+   "doc": "Ingests a new item into the caller's org Unified Inbox."
+  },
+  {
+   "id": "post_inbox_items_by_id_resolve",
+   "doc": "Marks a Unified Inbox item resolved and read."
+  },
+  {
+   "id": "post_inbox_items_by_id_snooze",
+   "doc": "Sets an inbox item's state to snoozed until the requested deadline."
+  },
+  {
+   "id": "post_inbox_requests",
+   "doc": "Creates a cross-device hardware dispatch approval\n(`kind: \"device_dispatch\"`) and projects a linked Unified Inbox item."
   }
  ],
  "base": [
@@ -1731,6 +1866,14 @@
    "doc": "Cancels a queued or running job in the caller's org, through the\nworkflow app, which lets a caller cancel what they sent, what is on a machine they\nown, and, for an org admin, anything on the org's queues. A job that is another\nperson's is 404, exactly like one in another tenant's shard or one that never\nexisted. An already-finished job is 409."
   },
   {
+   "id": "cancelGpuQueueJob",
+   "doc": "Cancels a queued or running job on the caller org's GPU queue,\nchecking canonical \"gpu\" first and falling back to legacy \"gpu-jobs\" on 404."
+  },
+  {
+   "id": "createComputeReservation",
+   "doc": "Atomically acquires a timeboxed reservation across 1 to 16\nfleet machines in the caller's org, each named by its device id. The caller must own\neach machine, or be an admin of the org for a machine of the org's fleet; a machine\nof another person is refused 403 and an id the org does not hold 400.\n\nTargets are sorted canonically before lock acquisition inside a\nsingle serialized transaction, so contending multi-node requests (the same ids in\neither order) never deadlock: one receives 201 Created and the other receives\n409 Conflict carrying blocking_reservation_ids, conflicting_targets,\nearliest_available_at, and retry_after_seconds. Expired leases auto-evict on access."
+  },
+  {
    "id": "createFleetReservation",
    "doc": "Atomically acquires a timeboxed reservation across 1 to 16\nfleet machines in the caller's org, each named by its device id. The caller must own\neach machine, or be an admin of the org for a machine of the org's fleet; a machine\nof another person is refused 403 and an id the org does not hold 400.\n\nTargets are sorted canonically before lock acquisition inside a\nsingle serialized transaction, so contending multi-node requests (the same ids in\neither order) never deadlock: one receives 201 Created and the other receives\n409 Conflict carrying blocking_reservation_ids, conflicting_targets,\nearliest_available_at, and retry_after_seconds. Expired leases auto-evict on access."
   },
@@ -1743,8 +1886,20 @@
    "doc": "Adds a node pool to one of the caller org's clusters and answers 201\nwith the created pool. Only the CreateNodePoolSpec fields are forwarded;\nowner/provider/clusterId ride in the query exactly as Visor expects them."
   },
   {
+   "id": "deleteComputeProvider",
+   "doc": "Removes a BYOC cloud provider from the caller's org in Cloud's\nnative Postgres compute store. Admin-gated. Answers 204."
+  },
+  {
+   "id": "deleteComputeReservation",
+   "doc": "Immediately releases an active fleet machine reservation.\n\nOnly the authenticated holder who acquired the reservation or a platform SuperAdmin\nmay release it; other callers receive 403 Forbidden. Releasing an already-released\nor expired reservation is idempotent."
+  },
+  {
    "id": "deleteFleetReservation",
    "doc": "Immediately releases an active fleet machine reservation.\n\nOnly the authenticated holder who acquired the reservation or a platform SuperAdmin\nmay release it; other callers receive 403 Forbidden. Releasing an already-released\nor expired reservation is idempotent."
+  },
+  {
+   "id": "deleteGpuQueueJob",
+   "doc": "Cancels a queued or running job on the caller org's GPU queue,\nchecking canonical \"gpu\" first and falling back to legacy \"gpu-jobs\" on 404."
   },
   {
    "id": "deleteKubernetesCluster",
@@ -1780,7 +1935,12 @@
   },
   {
    "id": "getFleetJob",
-   "doc": "Returns one job from the caller org's `gpu-jobs` queue by id,\nincluding its normalized status, claiming worker, `failureCause` when failed,\nand `result` JSON once completed — the poll companion to `submitFleetJob`.",
+   "doc": "Returns one job from the caller org's GPU queue by id,\nincluding its normalized status, claiming worker, `failureCause` when failed,\nand `result` JSON once completed — the poll companion to `submitFleetJob`.",
+   "read": true
+  },
+  {
+   "id": "getGpuQueueJob",
+   "doc": "Returns one job from the caller org's GPU queue by id, checking\ncanonical \"gpu\" first and falling back to legacy \"gpu-jobs\" during rolling upgrades.",
    "read": true
   },
   {
@@ -1796,6 +1956,11 @@
   {
    "id": "getMachineAgent",
    "doc": "Returns the agent binding of one of the caller org's\nmachines, or 404 when the machine runs no bot runtime.",
+   "read": true
+  },
+  {
+   "id": "getOrgGpu",
+   "doc": "Returns detailed status for one physical GPU in the caller's org,\nincluding its linked /v1/devices metadata, latest telemetry, active job,\nactive exclusive reservation, and queue depth. Accepts \"\u003cdevice_id\u003e:\u003cindex\u003e\"\nor bare \"\u003cdevice_id\u003e\" (resolving to index 0).",
    "read": true
   },
   {
@@ -1884,13 +2049,23 @@
    "read": true
   },
   {
+   "id": "listComputeProviders",
+   "doc": "Returns every BYOC cloud provider registered under the caller's\norg in Cloud's native Postgres compute store. Secret material is never returned.",
+   "read": true
+  },
+  {
+   "id": "listComputeReservations",
+   "doc": "Returns the caller org's active fleet machine reservations\n(or full history when include_expired=true) alongside computed per-target\navailability and next_free_at timestamps.",
+   "read": true
+  },
+  {
    "id": "listFleet",
    "doc": "Returns every compute unit the caller's org has, from every source, each\ncarrying its latest utilization: agent run-targets, the BYO machines that dialed\nin, attached BYO clusters and Visor-provisioned machines.\n\nA unit with a live snapshot of its own keeps it; the rest are overlaid from the\nutilization series, and only when the sample agrees about the SOURCE — two planes\ncould mint the same unit id, and a board must never show one machine's load on\nanother's row. BYO GPU units also carry their gpu-jobs queue depth. Every source\nis folded in independently: a broken one costs its own rows and nothing else.",
    "read": true
   },
   {
    "id": "listFleetJobs",
-   "doc": "Returns the caller org's gpu-jobs render queue, each row tagged with\nthe GPU it targets (empty = the shared any-GPU lane) and the node claiming it,\noptionally narrowed to one GPU's queue and/or one status.\n\nA job whose worker died — STARTED with an elapsed lease and not yet reclaimed —\nreads \"stalled\", not \"running\". Fail-soft: an unavailable tasks engine yields an\nempty queue rather than an error.",
+   "doc": "Returns the caller org's GPU queue (canonical \"gpu\" + rolling-upgrade\n\"gpu-jobs\"), each row tagged with the GPU it targets (empty = the shared any-GPU lane)\nand the node claiming it, optionally narrowed to one GPU's queue and/or one status.\n\nA job whose worker died — STARTED with an elapsed lease and not yet reclaimed —\nreads \"stalled\". An incomplete queue read returns 503.",
    "read": true
   },
   {
@@ -1911,6 +2086,11 @@
   {
    "id": "listGpuAlerts",
    "doc": "Is an HONEST empty surface: Visor exposes no GPU alert inventory, so\nthis returns [] rather than fabricating alerts. It stays a real, tenant-gated\nroute so the console's alerts fetch resolves (200 [], not a 404) — an honest\n\"no alerts\", the same discipline the rest of the surface follows.",
+   "read": true
+  },
+  {
+   "id": "listGpuQueue",
+   "doc": "Returns the caller org's unified GPU queue across canonical \"gpu\"\nand legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=.\nReturns 503 if either namespace cannot be read in full.",
    "read": true
   },
   {
@@ -1939,6 +2119,11 @@
    "read": true
   },
   {
+   "id": "listOrgGpus",
+   "doc": "Returns the caller org's physical GPUs across all devices (linked\n/v1/devices nodes, dialed-in BYO workers, and Visor-provisioned cloud GPU\nmachines), each as an independently addressable GPU object. Multi-GPU devices\nemit one entry per accelerator (index 0..N-1); legacy single-GPU devices\nsynthesize index 0; CPU-only devices emit none.\n\nSupports query filters ?device_id=, ?backend=, ?idle=true, and ?min_memory_gb=.",
+   "read": true
+  },
+  {
    "id": "patch_devices_accounts_by_id_share",
    "doc": "Updates the opt-in sharing scope (`private`, `devices`, `team`, or\n`org`) of one of the signed-in person's own KMS-sealed API key accounts. Strictly\nowner-only: another person's account answers 404. Never exposes key values. Audited."
   },
@@ -1948,7 +2133,7 @@
   },
   {
    "id": "patch_devices_by_id_share",
-   "doc": "Sets the opt-in sharing scope (`private`, `devices`, `team`, or `org`)\nof one of the signed-in person's own active devices. Strictly owner-only: another\nperson's device answers 404. Audited."
+   "doc": "Sets the opt-in sharing scope (`private`, `devices`, `team`, `org`,\nor `network`) of one of the signed-in person's own active devices. Strictly\nowner-only: another person's device answers 404. Setting `network` opts only\nthe device's public compute capability into the sandboxed community pool and\nnever exposes personal provider accounts or shell execution. Audited."
   },
   {
    "id": "patch_link_by_id_share",
@@ -2007,16 +2192,28 @@
    "doc": "Records a BYO worker's live GPU utilization into the SAME series the\nfleet board overlays. The org is the validated principal and source/kind are fixed\nserver-side, so a worker names only its own metrics — never another tenant or\nanother source. Answers 202: the warehouse write is DETACHED (its own bounded\ncontext, never in the response path), so a slow or absent warehouse cannot stall a\nheartbeat."
   },
   {
+   "id": "runGpu",
+   "doc": "Submits a workload onto the caller org's canonical \"gpu\" namespace,\ntargeting either a specific GPU/device or the shared org \"gpu\" lane. Uses the\nworkflow plane's IAM-vouched HMAC seal and org-member admission."
+  },
+  {
+   "id": "runGpuById",
+   "doc": "Submits a workload pinned to one GPU (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or\ndevice (\"\u003cdevice_id\u003e\") onto the caller org's canonical \"gpu\" namespace."
+  },
+  {
    "id": "scaleNodePool",
    "doc": "Resizes a node pool to an absolute node count and returns the pool as\nVisor reports it after the change."
   },
   {
    "id": "submitFleetJob",
-   "doc": "Enqueues a job onto the caller org's `gpu-jobs` fleet queue —\ntargeting a specific linked machine (`gpu: \"dev_…\"` → queue `gpu:dev_…`) or broadcasting\non `gpu-jobs` when `gpu` is omitted. `type` defaults to `research.bench` when\nomitted. Idempotent on `id`: re-submitting an existing job id returns that job\nwithout duplicating or resetting an active claim."
+   "doc": "Enqueues a job onto the caller org's canonical `gpu` fleet queue —\ntargeting a specific linked machine (`gpu: \"dev_…\"` → queue `gpu:dev_…`) or broadcasting\non `gpu` when `gpu` is omitted. `type` defaults to `research.bench` when\nomitted. Idempotent on `id`: re-submitting an existing job id returns that job\nwithout duplicating or resetting an active claim."
   },
   {
    "id": "unbindMachineAgent",
    "doc": "Detaches the agent runtime from one of the caller org's\nmachines. The machine stays — this halts the bot, it does not terminate the\ncompute. Answers 204."
+  },
+  {
+   "id": "upsertComputeProvider",
+   "doc": "Registers or updates a BYOC cloud provider for the caller's org\nin Cloud's native Postgres compute store. Admin-gated because provider rows\nauthorize infrastructure provisioning."
   }
  ],
  "content": [
@@ -2031,9 +2228,42 @@
    "read": true
   },
   {
+   "id": "get_content_feed_model-cards_by_model_id",
+   "doc": "Assembles a unified live Model Card for model_id (spec.Open)\ncombining all Published cms.Paper manuscripts, Published cms.Post articles,\nverified citation claims, BibTeX entries, and canonical repository links.",
+   "read": true
+  },
+  {
+   "id": "get_content_feed_papers",
+   "doc": "Serves the public feed of Published cms.Paper manuscripts\n(spec.Open). Draft, In Review, and Approved manuscripts are strictly excluded.",
+   "read": true
+  },
+  {
+   "id": "get_content_feed_papers_by_slug",
+   "doc": "Serves one Published cms.Paper by slug (spec.Open). Unpublished\nor missing manuscripts answer 404.",
+   "read": true
+  },
+  {
+   "id": "get_content_feed_posts",
+   "doc": "Serves the public feed of Published cms.Post and cms.Article\ndocuments (spec.Open). Drafts and internal fields are strictly excluded.",
+   "read": true
+  },
+  {
+   "id": "get_content_feed_posts_by_slug",
+   "doc": "Serves one Published cms.Post or cms.Article by slug (spec.Open).\nUnpublished or missing items answer 404.",
+   "read": true
+  },
+  {
    "id": "get_content_lifecycle",
    "doc": "Returns the ONE marketing-content state machine: the ordered\nlifecycle states, which state a fresh document starts in, which one is publicly\nlive, and the legal successors of every state. The console builds its board\ncolumns and its per-item action buttons from this single answer, so the UI and\nthe write-time enforcement hook can never disagree about what is legal.",
    "read": true
+  },
+  {
+   "id": "post_content_arxiv_package",
+   "doc": "Builds a clean, standalone arXiv source bundle (.tar.gz)\nseparated from hanzocover review editions, running LaTeX safety checks, arXiv\ncategory validation, required metadata checks, and the pre-publish audit gate."
+  },
+  {
+   "id": "post_content_audit",
+   "doc": "Runs the fail-closed privacy/ops leak guard, brand \u0026 taxonomy guard,\nand HIP-0311 scientific honesty guard on inline text or a stored CMS item."
   },
   {
    "id": "post_content_by_doctype_by_name_transition",
@@ -2042,6 +2272,14 @@
   {
    "id": "post_content_generate",
    "doc": "Draft a provider of marketing content and file it in the CMS as a draft.\n\nAnswers 201 with the created draft's identity — {doctype, name, status} — and the\ndocument itself lands in the CMS through the SAME validate and lifecycle-hook\npipeline an ordinary create runs. This is a WRITE, not a preview: there is no\ndry-run, and every call that succeeds leaves a document behind.\n\n`doctype` picks which of two generation planes runs, and they are the only two.\nCampaign and SocialPost are drafted as brand COPY on the platform AI plane (zen5 by\ndefault, overridable per request with `model` or per deployment); Asset is a studio\nimage render the AI plane never sees. Everything else about the call is identical.\n\nMONEY, metered in exactly one place per mode and never both. Copy rides the\nplatform's own inference meter — the org's balance is authorised before the model\ncall and debited at the exact token cost after — so content never re-bills it. A\nstudio render is invisible to that meter, so content is the sole meter for it: the\norg is gated BEFORE the GPU compute and refused 402 when out of funds or over its\nspend cap, and the debit is recorded only once the render actually returns, because\nthe billable event is the consumed compute and not the CMS row. `project` rides the\nBODY rather than a server-minted identity claim, so it attributes spend but a\nproject-scoped cap stays soft on it — the org is the value that is enforced.\n\nThe org is the caller's own, resolved once from the validated principal and never\nread from the body; a caller without one is refused 401. Status is not the\ngenerator's to choose: a generated item is ALWAYS a draft, and the storage-boundary\nhook enforces that a second time.\n\nIt fails closed rather than inventing anything. An unknown content type is 404 and a\ndeployment whose marketing module is not installed is 409 naming the install call.\nAn AI plane or studio that is unconfigured or unreachable, a graph the studio\nrejects, and a render that does not return in time all degrade to 503 — never\nfabricated copy, never a fake render. A `source_media` that fails the SSRF and\ntraversal validator is 400 raised before the billing gate and before the studio is\ncontacted, so a hostile source never costs the caller anything."
+  },
+  {
+   "id": "post_content_import",
+   "doc": "Idempotently bulk-imports Markdown/MDX blog posts (cms.Post) and\nnative LaTeX manuscripts (cms.Paper), auto-upserting cms.Author records and\nenforcing LaTeX safety validation. Items default to Draft unless publish=true\nis explicitly requested."
+  },
+  {
+   "id": "post_content_latex_render",
+   "doc": "Validates a LaTeX manuscript for safety (fail-closed 422 on\nshell-escape or filesystem-traversal primitives), extracts structured metadata\nand outline, produces a sanitized KaTeX/MathJax-ready HTML preview, and\noptionally compiles a sandboxed PDF with tectonic when installed."
   },
   {
    "id": "post_content_publish",
@@ -6208,7 +6446,39 @@
    "doc": "Replaces an app's environment variables.\n\nIt writes the app's whole environment set and answers the updated application.\nThis is the one post-create write path for env, and it REPLACES rather than\nmerges: a variable absent from the body is gone, and a secret dropped from the\nset leaves the app's Secret on its next deploy.\n\nKeys must match `^[A-Za-z_][A-Za-z0-9_]*$`. A value marked `secret: true` is\nsealed into KMS and blanked in the database, so plaintext is never persisted —\nand the write fails 503 if KMS is unavailable rather than storing one in the\nclear.\n\nThe rule worth knowing: this does not restart anything. Once the app has been\ndeployed the secret sync is re-declared immediately so the operator\nre-materialises the Secret, but RUNNING pods keep the environment they started\nwith until their next deploy or restart. Requires a validated principal; 401\nwithout one."
   }
  ],
- "plugins": [],
+ "plugins": [
+  {
+   "id": "callPluginMCPTool",
+   "doc": "Invokes a tool on a registered remote kind=\"mcp\" plugin using\nits KMS-resolved credential and returns the remote JSON-RPC result."
+  },
+  {
+   "id": "deletePlugin",
+   "doc": "Deletes one org-scoped plugin and purges any KMS secret owned by\nthat registration so its tools immediately disappear from /v1/mcp."
+  },
+  {
+   "id": "discoverPlugin",
+   "doc": "Triggers an explicit on-demand, singleflight-coalesced MCP\ntools/list probe for a registered kind=\"mcp\" plugin and stores the discovered\ntool metadata."
+  },
+  {
+   "id": "getPlugin",
+   "doc": "Returns one registered plugin by id for the caller's org. Passing\nrefresh=true re-discovers remote tools for a kind=\"mcp\" plugin on demand.",
+   "read": true
+  },
+  {
+   "id": "listPluginMCPTools",
+   "doc": "Returns the projected MCP tools from every enabled\nkind=\"mcp\" plugin registered by the caller's org.",
+   "read": true
+  },
+  {
+   "id": "listPlugins",
+   "doc": "Lists the caller org's registered plugins, optionally filtered by\ncanonical kind (native|oauth|key|channel|mcp). Passing refresh=true triggers\nsingleflight-coalesced on-demand MCP tool discovery for enabled kind=\"mcp\"\nplugins with zero background polling.",
+   "read": true
+  },
+  {
+   "id": "registerPlugin",
+   "doc": "Registers or updates an org-scoped plugin under one of the five\ncanonical plugin kinds (native, oauth, key, channel, mcp). For kind=\"mcp\", it\nvalidates the remote endpoint, seals any supplied authSecret into KMS under the\norg's namespace, and optionally discovers remote MCP tools on demand."
+  }
+ ],
  "principal": [
   {
    "id": "get_principal",
@@ -6645,7 +6915,7 @@
   },
   {
    "id": "post_provider_gitlab_projects",
-   "doc": "Creates a project on GitLab under the org's connected\nGitLab personal namespace (when group is omitted) or under a GitLab group\n(when group is set).\n\nThe credential is read from the org's KMS-custodied GitLab OAuth token\n(/v1/provider/gitlab/connect) and is never echoed in responses or logs. If a\nproject with the same path already exists in the target namespace (HTTP 400\n\"has already been taken\"), the existing project is fetched and returned\nidempotently with existing:true. When link_repo is set, the project's HTTPS\nclone URL is registered as an outbound mirror target on that Hanzo Git\nrepository; when sync_webhook is true (or link_repo is set with a configured\nsync secret), a GitLab push/tag webhook to https://git.hanzo.ai/v1/sync is\nensured idempotently."
+   "doc": "Creates a project on GitLab under the org's connected\nGitLab personal namespace (when group is omitted) or under a GitLab group\n(when group is set).\n\nThe credential is read from the org's KMS-custodied GitLab OAuth token\n(/v1/provider/gitlab/connect) and is never echoed in responses or logs. If a\nproject with the same path already exists in the target namespace (HTTP 400\n\"has already been taken\"), the existing project is fetched and returned\nidempotently with existing:true. When link_repo is set, the project's HTTPS\nclone URL is registered as an outbound mirror target on that Hanzo Git\nrepository; when sync_webhook is true (or link_repo is set with a configured\nwebhook/sync secret), a GitLab webhook for push, tag_push, issues,\nmerge_requests, note, and pipeline events to\nhttps://api.hanzo.ai/v1/provider/gitlab/webhook is ensured idempotently."
   },
   {
    "id": "post_provider_google_calendar_events",
@@ -7139,6 +7409,11 @@
    "read": true
   },
   {
+   "id": "get_research_scientists_live",
+   "doc": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active gpu-jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
+   "read": true
+  },
+  {
    "id": "get_research_standard",
    "doc": "Returns the HIP-1400 component conformance manifest for\nthe research, evolution, evidence, and XP plane.",
    "read": true
@@ -7270,6 +7545,10 @@
   {
    "id": "post_research_runs",
    "doc": "Registers an execution before it is measured: what is to run,\nagainst which task and split, under which configuration, frozen at which commit,\nover which dataset bytes.\n\nA run filed here carries no number. `measures`, `questions`, `answered`, `ended`,\n`when`, `by`, cost, duration and evidence are made by the server and refused\nwith 422 when a body sets them: a scored run has one producer, the eval service\n(POST /v1/eval/runs), which files verdicts it graded itself and stamps the times\nfrom its own clock. `when` is the server's clock at this call and `by` is the\nvalidated caller. Completion is derived, so a run filed here reads `unknown`.\nConsent is forced private: recording a run grants no training or publication\nright, which is a separate call."
+  },
+  {
+   "id": "post_research_scientists_heartbeat",
+   "doc": "Registers or refreshes a live scientist agent's\nTTL-backed presence record across machines (host, agent_id, canonical harness,\ncanonical model, model_revision, cwd, repo, study_id, active_job_id,\ntask_summary, status). Heartbeats default to a 5-minute TTL and are scoped to\nthe caller's validated organization."
   },
   {
    "id": "post_research_studies",
@@ -8405,7 +8684,7 @@
   },
   {
    "id": "delete_post_by_id",
-   "doc": "Removes one social post record from the caller's organization."
+   "doc": "Removes one post record from the caller's organization."
   },
   {
    "id": "delete_social_accounts_by_id",
@@ -8442,17 +8721,22 @@
   },
   {
    "id": "get_post",
-   "doc": "Returns the caller organization's social posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+   "doc": "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
    "read": true
   },
   {
    "id": "get_post_by_id",
-   "doc": "Returns one social post by id for the caller's organization.",
+   "doc": "Returns one post by id for the caller's organization.",
    "read": true
   },
   {
    "id": "get_post_by_id_analytics",
    "doc": "Returns delivery status, release URL, and upstream engagement metrics for one post.",
+   "read": true
+  },
+  {
+   "id": "get_post_channels",
+   "doc": "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
    "read": true
   },
   {
@@ -8491,6 +8775,10 @@
    "read": true
   },
   {
+   "id": "patch_post_by_id",
+   "doc": "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields."
+  },
+  {
    "id": "post_channel_connect",
    "doc": "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals\nand connects a credentialed social channel into Hanzo KMS, optionally assigning it to\nan employee or brand group (`group`)."
   },
@@ -8520,11 +8808,11 @@
   },
   {
    "id": "put_channel_by_id_group",
-   "doc": "Assigns a channel to an employee or brand group (or clears the group when empty),\nkeeping /v1/channel and post.hanzo.ai sidebar groups synchronized."
+   "doc": "Assigns a channel to an employee or brand group (or clears the group when empty)."
   },
   {
    "id": "put_post_by_id",
-   "doc": "Replaces one social post's content, target channel, schedule, status, and media."
+   "doc": "Replaces one post's content, target channel, schedule, status, and media."
   },
   {
    "id": "put_social_accounts_by_id",
@@ -8532,7 +8820,7 @@
   },
   {
    "id": "put_social_credentials",
-   "doc": "Seals the apps in the body. A network left out is unchanged."
+   "doc": "Seals the apps in the body. A network left out is unchanged.\n\nPass a JSON object with an \"apps\" array of provider credentials. Empty\nclientId clears the app; omitting clientSecret preserves the sealed secret."
   },
   {
    "id": "put_social_posts_by_id",
@@ -8737,12 +9025,12 @@
   },
   {
    "id": "get_sync",
-   "doc": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on the forge — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable.",
+   "doc": "Returns every sync link the caller's org has, each with its two endpoints, its\ndirection and trigger policy, the time it last reconciled, and for a repo link its\nnative copy on the forge — the address to clone it from, its default branch and\nwhether it is in step. Scoped to the caller's own org — another tenant's links are\nstructurally unreachable. When refresh=true is passed, an on-demand, non-blocking,\ncoalesced reconcile is triggered for each active sync without polling.",
    "read": true
   },
   {
    "id": "get_sync_by_id",
-   "doc": "Returns one sync by id. It is org-scoped: an id belonging to another tenant is\nthe same 404 an unknown id gives, so a probe learns nothing about what exists.",
+   "doc": "Returns one sync by id. It is org-scoped: an id belonging to another tenant is\nthe same 404 an unknown id gives, so a probe learns nothing about what exists.\nWhen refresh=true is passed, an on-demand, non-blocking, coalesced reconcile is\ntriggered for this sync when active.",
    "read": true
   },
   {
@@ -8756,6 +9044,10 @@
   {
    "id": "post_sync_by_id_run",
    "doc": "Reconciles one sync now — the manual re-sync, and the initial import for a link\ncreated without run=true. The work is handed to a bounded background worker and the\ncall answers 202 immediately, so a large mirror-in never holds the request open;\nqueued=true means accepted, not finished."
+  },
+  {
+   "id": "post_sync_webhook",
+   "doc": "Ingests one event-driven webhook notification for any sync kind (git,\ncollab, ci, drive, mail, crm, cms) scoped to the validated org. Duplicate\ndeliveries sharing a cursor position, sourceEventId, idempotencyKey, or item\ncontent hash are deduplicated durably with zero duplicate writes."
   }
  ],
  "task": [

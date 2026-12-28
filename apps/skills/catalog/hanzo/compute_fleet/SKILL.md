@@ -1,7 +1,7 @@
 ---
 name: compute_fleet
 version: "8.0.0"
-description: "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's gpu-jobs render queue,"
+description: "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's GPU queue (canonical \""
 ---
 
 # Hanzo · COMPUTE · fleet
@@ -15,8 +15,8 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.hanzo.ai/v1/compute/fleet` — Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines.
-- `GET https://api.hanzo.ai/v1/compute/fleet/jobs` — Returns the caller org's gpu-jobs render queue, each row tagged with the GPU it targets (empty = the shared any-GPU lane) and the node claiming it, optionally narrowed to one GPU's queue and/or one status.
-- `GET https://api.hanzo.ai/v1/compute/fleet/jobs/{id}` — Returns one job from the caller org's `gpu-jobs` queue by id, including its normalized status, claiming worker, `failureCause` when failed, and `result` JSON once completed — the poll companion to `submitFleetJob`.
+- `GET https://api.hanzo.ai/v1/compute/fleet/jobs` — Returns the caller org's GPU queue (canonical "gpu" + rolling-upgrade "gpu-jobs"), each row tagged with the GPU it targets (empty = the shared any-GPU lane) and the node claiming it, optionally narrowed to one GPU's queue and/or one status.
+- `GET https://api.hanzo.ai/v1/compute/fleet/jobs/{id}` — Returns one job from the caller org's GPU queue by id, including its normalized status, claiming worker, `failureCause` when failed, and `result` JSON once completed — the poll companion to `submitFleetJob`.
 - `GET https://api.hanzo.ai/v1/compute/fleet/reservations` — Returns the caller org's active fleet machine reservations (or full history when include_expired=true) alongside computed per-target availability and next_free_at timestamps.
 - `GET https://api.hanzo.ai/v1/compute/fleet/samples` — Returns the caller org's utilization series, oldest first.
 - `GET https://api.hanzo.ai/v1/compute/fleet/workers` — Returns the caller org's BYO machines — the ones that dialed in via `hanzo link` — with everything each host reported about itself.
@@ -25,7 +25,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | yes | string | ID is the job (activity) id on the gpu-jobs namespace, bound from the URL path. |
+| `id` | path | yes | string | ID is the job (activity) id on the gpu namespace, bound from the URL path. |
 | `gpu` | query | no | string | GPU selects one machine's lane: jobs TARGETED at it (gpu:<device id>) or CLAIMED by it. The literal "shared" selects the any-GPU lane — no target, no claimant. Matched case-insensitively. |
 | `include_expired` | query | no | boolean | IncludeExpired includes released and expired reservations alongside active ones when true. |
 | `range` | query | no | string | Range is the lookback window (e.g. "1h", "24h", "7d"); empty takes the warehouse default. |
@@ -36,9 +36,9 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/compute/fleet` → `compute.fleetBoard` object with fields: `units`.
+- `/v1/compute/fleet` → `compute.fleetBoard` object with fields: `degraded`, `units`.
 - `/v1/compute/fleet/jobs` → `compute.jobList` object with fields: `jobs`.
-- `/v1/compute/fleet/jobs/{id}` → `compute.gpuJob` object with fields: `attempt`, `closeTime`, `failureCause`, `gpu`, `id`, `label`, `lastHeartbeat`, `leaseExpiry`, `result`, `runId`, `startTime`, `status`.
+- `/v1/compute/fleet/jobs/{id}` → `compute.gpuJob` object with fields: `attempt`, `closeTime`, `experiment_id`, `failureCause`, `gpu`, `gpu_index`, `hypothesis_id`, `id`, `label`, `lastHeartbeat`, `leaseExpiry`, `lineage_id`.
 - `/v1/compute/fleet/reservations` → `compute.reservationList` object with fields: `availability`, `reservations`, `total`.
 - `/v1/compute/fleet/samples` → `compute.sampleList` object with fields: `samples`.
 - `/v1/compute/fleet/workers` → `compute.workerList` object with fields: `workers`.

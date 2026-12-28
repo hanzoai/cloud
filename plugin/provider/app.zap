@@ -1169,8 +1169,9 @@ interface provider {
     # idempotently with existing:true. When link_repo is set, the project's HTTPS
     # clone URL is registered as an outbound mirror target on that Hanzo Git
     # repository; when sync_webhook is true (or link_repo is set with a configured
-    # sync secret), a GitLab push/tag webhook to https://git.hanzo.ai/v1/sync is
-    # ensured idempotently.
+    # webhook/sync secret), a GitLab webhook for push, tag_push, issues,
+    # merge_requests, note, and pipeline events to
+    # https://api.hanzo.ai/v1/provider/gitlab/webhook is ensured idempotently.
     post_provider_gitlab_projects(req: gitlabCreateProjectReq) returns (rep: gitlabCreateProjectOut)
     # Creates a new event on the signed-in caller's
     # Google Calendar and records the mutation in the audit trail.

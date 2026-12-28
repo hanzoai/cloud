@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 10,
   "skills": [
     {
       "description": "Read auto automations: Returns your automations — another member's are never listed., Returns one automation., Returns one automation's runs, newest first, to the person it runs as..",
@@ -28,8 +28,8 @@
       "url": "/.well-known/agent-skills/auto_events/SKILL.md"
     },
     {
-      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Returns one flow's versions, newest first..",
-      "digest": "sha256:60143c51672afe2bcfc3792dd5c0ab3c385a7f792554128d317fbf9b02229016",
+      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list..",
+      "digest": "sha256:2a84dcb804ca193201989004263fe1a7274d9dd6d37016c614d1ea11959a7848",
       "name": "auto_flows",
       "service": "auto",
       "type": "skill-md",
@@ -66,6 +66,14 @@
       "service": "auto",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/auto_provider/SKILL.md"
+    },
+    {
+      "description": "Read auto rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
+      "digest": "sha256:1794af7692eae43ad8d1d2cc36da423bf7c9cfe1fd88b7c5a3a2d97d78d067bc",
+      "name": "auto_rules",
+      "service": "auto",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/auto_rules/SKILL.md"
     },
     {
       "description": "Read auto runs: Returns your run history, newest first: the runs of the flows you hold., Returns one run..",

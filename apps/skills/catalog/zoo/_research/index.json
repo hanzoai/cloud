@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 26,
+  "skill_count": 27,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -88,7 +88,7 @@
     },
     {
       "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
-      "digest": "sha256:5dc55fd35d8820035fc76399c40bbfc9d17ae2c51fd884d635a3847f6ecaa9be",
+      "digest": "sha256:f9f576088c066fad4094fd071745887a88e12d927477937b203bc0588bede85b",
       "name": "research_dispatch",
       "service": "research",
       "type": "skill-md",
@@ -185,7 +185,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:6040db118c961b932fe4989a874fc0814bb8c5eff818aa93a2de37a9629187e6",
+      "digest": "sha256:6f28e8dc3d6548cf8edf309c8c21562e1093c09f562aa36f565edcf10bb41f34",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -193,6 +193,14 @@
       "works": [
         "data"
       ]
+    },
+    {
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:1617e9aef41001475339faa5de7b7b8fafc8d15acd1223c8af3af1769697ed1b",
+      "name": "research_scientists",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_scientists/SKILL.md"
     },
     {
       "description": "Read research standard: Returns the HIP-1400 component conformance manifest for the research, evolution, evidence, and XP plane..",

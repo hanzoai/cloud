@@ -603,7 +603,7 @@
       "post": {
         "operationId": "post_provider_forge_webhook",
         "summary": "Forge workflow_job webhook",
-        "description": "Receives the forge's workflow_job delivery. The signature over the raw body is checked against the secret at KMS forge.WebhookRef before anything is decoded; a queued job becomes one ephemeral runner Job on the cluster, minted a registration token for exactly that job. A job of a pull request, of any action, also writes what its commit's runs say to GitHub as the commit status hanzo/ci. Every other action is answered 200 and ignored.",
+        "description": "Receives the forge's workflow_job delivery. The signature over the raw body is checked against the secret at KMS forge.WebhookRef before anything is decoded; a queued job becomes one ephemeral runner Job on the cluster, started for exactly that job: its runner takes that job and no other, under its org's own runner credential, which only the pod's broker holds. A job of a pull request, of any action, also writes what its commit's runs say to GitHub as the commit status hanzo/ci. Every other action is answered 200 and ignored.",
         "tags": [
           "provider"
         ],
@@ -2415,7 +2415,7 @@
       "post": {
         "operationId": "post_provider_gitlab_projects",
         "summary": "Creates a project on GitLab under the org's connected GitLab personal namespace (when group is omitted) or under a GitLab group (when group is set).",
-        "description": "Creates a project on GitLab under the org's connected\nGitLab personal namespace (when group is omitted) or under a GitLab group\n(when group is set).\n\nThe credential is read from the org's KMS-custodied GitLab OAuth token\n(/v1/provider/gitlab/connect) and is never echoed in responses or logs. If a\nproject with the same path already exists in the target namespace (HTTP 400\n\"has already been taken\"), the existing project is fetched and returned\nidempotently with existing:true. When link_repo is set, the project's HTTPS\nclone URL is registered as an outbound mirror target on that Hanzo Git\nrepository; when sync_webhook is true (or link_repo is set with a configured\nsync secret), a GitLab push/tag webhook to https://git.hanzo.ai/v1/sync is\nensured idempotently.",
+        "description": "Creates a project on GitLab under the org's connected\nGitLab personal namespace (when group is omitted) or under a GitLab group\n(when group is set).\n\nThe credential is read from the org's KMS-custodied GitLab OAuth token\n(/v1/provider/gitlab/connect) and is never echoed in responses or logs. If a\nproject with the same path already exists in the target namespace (HTTP 400\n\"has already been taken\"), the existing project is fetched and returned\nidempotently with existing:true. When link_repo is set, the project's HTTPS\nclone URL is registered as an outbound mirror target on that Hanzo Git\nrepository; when sync_webhook is true (or link_repo is set with a configured\nwebhook/sync secret), a GitLab webhook for push, tag_push, issues,\nmerge_requests, note, and pipeline events to\nhttps://api.hanzo.ai/v1/provider/gitlab/webhook is ensured idempotently.",
         "tags": [
           "provider"
         ],
@@ -5233,6 +5233,12 @@
           "repository": {
             "type": "object",
             "properties": {
+              "clone_url": {
+                "type": "string"
+              },
+              "html_url": {
+                "type": "string"
+              },
               "name": {
                 "type": "string"
               },
@@ -5252,6 +5258,9 @@
           "workflow_job": {
             "type": "object",
             "properties": {
+              "head_sha": {
+                "type": "string"
+              },
               "id": {
                 "type": "integer"
               },
@@ -6779,7 +6788,7 @@
             "type": "boolean"
           },
           "sync_webhook": {
-            "description": "SyncWebhook registers an idempotent GitLab push/tag webhook pointing to\nhttps://git.hanzo.ai/v1/sync when true. Also enabled automatically when\nlink_repo is set and GIT_SYNC_SECRET (or SYNC_SECRET) is configured.",
+            "description": "SyncWebhook registers an idempotent GitLab tridirectional webhook (push,\ntag_push, issues, merge_requests, note, and pipeline events) pointing to\nhttps://api.hanzo.ai/v1/provider/gitlab/webhook when true. Also enabled\nautomatically when link_repo is set and a webhook/sync secret is configured.",
             "type": "boolean"
           }
         },
@@ -7762,7 +7771,7 @@
             "type": "boolean"
           },
           "sync_webhook": {
-            "description": "SyncWebhook registers an event-driven GitLab push/tag webhook back to\nhttps://git.hanzo.ai/v1/sync when true.",
+            "description": "SyncWebhook registers an event-driven GitLab tridirectional webhook\n(push, tag_push, issues, merge_requests, note, and pipeline events) back\nto https://api.hanzo.ai/v1/provider/gitlab/webhook when true.",
             "type": "boolean"
           }
         },

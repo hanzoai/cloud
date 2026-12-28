@@ -21,7 +21,7 @@
     },
     {
       "description": "Read node node: Returns the caller org's currently connected bot nodes: what each one calls itself, the platform it runs on, its agent version, when its socket was established, and the capabilities and commands it reported..",
-      "digest": "sha256:528cab7ff7b5899d2499b26c7c9a3f3c96ddf6746453c54b0bc6e47291357efa",
+      "digest": "sha256:f78a3e3c9e628d57049a225536266f099a6745e40f3c715b039b6895e29e77a9",
       "name": "node_node",
       "service": "node",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read node si at home: Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1 7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers., Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo public relay status, canonical Hanzo Mainnet (c",
-      "digest": "sha256:bdec7908085a284014f19c61501e4d75f2ee4e0f86e0d415501fdfb4d5cd2868",
+      "digest": "sha256:08b281d7ee99068a8f4f06de49baaee9e2b9c033d971f25d7552c6560865c023",
       "name": "node_si-at-home",
       "service": "node",
       "type": "skill-md",

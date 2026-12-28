@@ -26,7 +26,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/link/activity/summary` → `link.activitySummary` object with fields: `devices`, `end`, `events`, `hasCoverage`, `sessions`, `start`, `watermark`.
+- `/v1/link/activity/summary` → `compute.activitySummary` object with fields: `devices`, `end`, `events`, `hasCoverage`, `sessions`, `start`, `watermark`.
 
 ## Example
 
