@@ -23,7 +23,7 @@ const (
 	// o11yRulerLeaderEnv enables coord-backed single-leader gating for o11y
 	// PromQL and threshold alert rule evaluation so multi-replica cloud pods
 	// never redundantly evaluate the same alert rules every minute.
-	// Explicit true/false always wins; when unset, defaults to CLOUD_STATELESS.
+	// A deployment with multiple writers must always fence evaluations.
 	o11yRulerLeaderEnv = "CLOUD_O11Y_RULER_LEADER"
 
 	// o11yRulerLeaseKey is the deployment-wide coord lease key shared by all
@@ -35,7 +35,10 @@ const (
 
 // rulerLeaderGated reports whether embedded o11y rule evaluation ticks must be
 // gated behind the "o11y:ruler" coord leader lease.
-func rulerLeaderGated() bool {
+func rulerLeaderGated(peered bool) bool {
+	if peered {
+		return true
+	}
 	if strings.TrimSpace(os.Getenv(o11yRulerLeaderEnv)) != "" {
 		return env.Bool(o11yRulerLeaderEnv, false)
 	}

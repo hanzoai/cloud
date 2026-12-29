@@ -62,15 +62,15 @@ import (
 // plaintext single-pod runs, and builds via o11yrt.New whenever:
 //   - the DSN targets a secure Datastore endpoint (swapping in the PQ mTLS 1.3
 //     TelemetryStore provider so o11y authenticates via CN=o11y), OR
-//   - ruler leader election is enabled (CLOUD_O11Y_RULER_LEADER=true or
-//     CLOUD_STATELESS=true), gating PromQL/threshold rule ticks behind the
+//   - Cloud runs with peers or the operator enables ruler leader election,
+//     gating PromQL/threshold rule ticks behind the
 //     "o11y:ruler" coord lease so strictly one pod evaluates rules.
 func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *o11yrt.O11y, error) {
 	// Pure-PQ ZAP DSNs (zap+pq://...:9996) are handled natively by o11y's
 	// datastoretelemetrystore, never by github.com/hanzo-ds/go's legacy ParseDSN.
 	needsTLS := !dsdriver.IsZAPURL(cfg.TelemetryStore.Datastore.DSN) &&
 		dsdriver.NeedsTLS(cfg.TelemetryStore.Datastore.DSN, dsdriver.TLSOptions{Role: "o11y"})
-	leaderGated := rulerLeaderGated()
+	leaderGated := rulerLeaderGated(coord.Default().Peered())
 	if !needsTLS && !leaderGated {
 		return community.NewServer(ctx, cfg)
 	}

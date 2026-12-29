@@ -61,8 +61,11 @@ func TestRulerLeaderGatedEnvParsing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(o11yRulerLeaderEnv, tc.leaderEnv)
 			t.Setenv("CLOUD_STATELESS", tc.stateless)
-			if got := rulerLeaderGated(); got != tc.want {
-				t.Fatalf("rulerLeaderGated() = %v, want %v", got, tc.want)
+			if got := rulerLeaderGated(false); got != tc.want {
+				t.Fatalf("single replica = %v, want %v", got, tc.want)
+			}
+			if !rulerLeaderGated(true) {
+				t.Fatal("multiple replicas must never evaluate the same rule independently")
 			}
 		})
 	}
