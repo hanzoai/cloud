@@ -574,7 +574,6 @@ func TestAccountClaimsNothingUnderIAM(t *testing.T) {
 	t.Setenv("IAM_URL", f.server(t).URL)
 	t.Setenv("IAM_MINT_CLIENT_ID", "hanzo-console")
 	t.Setenv("IAM_MINT_CLIENT_SECRET", "s3cr3t")
-	t.Setenv("IAM_SERVICE_TOKEN", "svc")
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)

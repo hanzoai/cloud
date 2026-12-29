@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/mint"
 )
 
@@ -95,7 +96,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &cloud.Service[state]{Base: b, State: state{
 		store:         store,
 		commerce:      newCommerceClient(),
-		forge:         newGitHubClient(env.Or("CLOUD_IAM_HTTP_URL", ""), env.Or("IAM_SERVICE_TOKEN", "")),
+		forge:         newGitHubClient(env.Or("CLOUD_IAM_HTTP_URL", iam.Base()), iam.Machine()),
 		badgeBase:     badgeBase(deps),
 		maintainerOrg: maintainerOrgFor(deps),
 		auditStore:    deps.Audit,

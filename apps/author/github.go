@@ -9,6 +9,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // Providers an author repo can live on. The provider is derived from the canonical
@@ -52,32 +55,40 @@ type forge interface {
 }
 
 // httpForge is the production identity binding. It talks to IAM (for the linked
-// account) with a service token, and to Hanzo Factory public APIs + raw hosts directly.
+// account) using cloud's Hanzo IAM MLDSA65 OAuth2 client_credentials machine
+// identity (iam.Machine()), and to Hanzo Factory public APIs + raw hosts directly.
 type httpForge struct {
-	iamBase  string // e.g. https://cloud-api.hanzo.svc:8000 (IAM linked-accounts host)
-	iamToken string // IAM service token (S2S)
-	http     *http.Client
+	iamBase   string             // e.g. http://cloud:8000 (IAM linked-accounts host)
+	iamTokens oauth2.TokenSource // cloud's own IAM MLDSA65 client_credentials token source; nil when unconfigured
+	http      *http.Client
 }
 
-func newGitHubClient(iamBase, iamToken string) *httpForge {
+func newGitHubClient(iamBase string, iamTokens oauth2.TokenSource) *httpForge {
 	return &httpForge{
-		iamBase:  strings.TrimRight(strings.TrimSpace(iamBase), "/"),
-		iamToken: strings.TrimSpace(iamToken),
-		http:     &http.Client{Timeout: 15 * time.Second},
+		iamBase:   strings.TrimRight(strings.TrimSpace(iamBase), "/"),
+		iamTokens: iamTokens,
+		http:      &http.Client{Timeout: 15 * time.Second},
 	}
 }
 
 // linkedAccount reads the caller's linked forge identity from IAM for `provider`. IAM
-// exposes the per-user linked social accounts behind the service token; we select the
-// requested provider and return its login + access token. When IAM is unconfigured OR
-// the user has no such link, ok=false steers verify to the file method (never an
-// error, so a partial deploy still verifies via hanzo.json).
+// exposes the per-user linked social accounts behind cloud's IAM OAuth2 machine
+// identity; we select the requested provider and return its login + access token.
+// When IAM is unconfigured OR the user has no such link, ok=false steers verify to
+// the file method (never an error, so a partial deploy still verifies via hanzo.json).
 func (g *httpForge) linkedAccount(ctx context.Context, provider, org, userSub string) (string, string, bool, error) {
-	if g.iamBase == "" || g.iamToken == "" || userSub == "" {
+	if g.iamBase == "" || g.iamTokens == nil || userSub == "" {
 		return "", "", false, nil
 	}
 	if provider == "" {
 		provider = ProviderGitHub
+	}
+	tok, err := iam.TokenWithin(ctx, g.iamTokens)
+	if err != nil {
+		return "", "", false, fmt.Errorf("iam mint token: %w", err)
+	}
+	if tok == nil || strings.TrimSpace(tok.AccessToken) == "" {
+		return "", "", false, fmt.Errorf("iam mint token: empty access token")
 	}
 	q := url.Values{"provider": {provider}, "user": {userSub}}
 	u := g.iamBase + "/v1/iam/linked-accounts?" + q.Encode()
@@ -86,7 +97,7 @@ func (g *httpForge) linkedAccount(ctx context.Context, provider, org, userSub st
 		return "", "", false, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+g.iamToken)
+	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	if org != "" {
 		req.Header.Set("X-Org-Id", org)
 	}
