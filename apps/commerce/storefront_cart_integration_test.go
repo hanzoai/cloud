@@ -139,6 +139,7 @@ func TestCloudPublicStorefrontCartLifecycleAndAuthBoundaries(t *testing.T) {
 	}
 	t.Cleanup(func() { resolveExistingSeller = origResolveExistingSeller })
 
+	var guestToken string
 	doReq := func(method, host, path, body string, headers map[string]string) (int, string) {
 		t.Helper()
 		var rd io.Reader
@@ -158,6 +159,9 @@ func TestCloudPublicStorefrontCartLifecycleAndAuthBoundaries(t *testing.T) {
 			t.Fatalf("%s %s%s: %v", method, host, path, err)
 		}
 		defer resp.Body.Close()
+		if method == http.MethodPost && path == "/v1/commerce/store/carts" && host == "carbon.hanzo.app" {
+			guestToken = resp.Header.Get("X-Cart-Token")
+		}
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
@@ -201,10 +205,25 @@ func TestCloudPublicStorefrontCartLifecycleAndAuthBoundaries(t *testing.T) {
 		t.Fatalf("expected currency_code=eur, got %q (body=%s)", created.Cart.CurrencyCode, createBody)
 	}
 
-	// GET /v1/commerce/store/carts/:id (both anonymous and with stale publishable token).
+	// The public storefront authorizes creation. Reading or updating the cart
+	// still requires the guest secret returned by the creation response.
+	if guestToken == "" {
+		t.Fatal("cart creation did not issue X-Cart-Token")
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		path, body := "/v1/commerce/store/carts/"+created.Cart.ID, ""
+		if method == http.MethodPost {
+			path += "/line-items"
+			body = `{"variant_id":"` + pubProd.Id() + `","quantity":1}`
+		}
+		if code, _ := doReq(method, "carbon.hanzo.app", path, body, nil); code != http.StatusNotFound {
+			t.Fatalf("%s without cart ownership returned %d, want 404", method, code)
+		}
+	}
 	for label, hdrs := range map[string]map[string]string{
-		"anon": nil,
+		"guest": {"X-Cart-Token": guestToken},
 		"stale-pub": {
+			"X-Cart-Token":          guestToken,
 			"x-publishable-api-key": stalePub,
 			"Authorization":         "Bearer " + stalePub,
 		},
@@ -228,7 +247,7 @@ func TestCloudPublicStorefrontCartLifecycleAndAuthBoundaries(t *testing.T) {
 		"carbon.hanzo.app",
 		"/v1/commerce/store/carts/"+created.Cart.ID+"/line-items",
 		`{"variant_id":"`+pubProd.Id()+`","quantity":2}`,
-		nil,
+		map[string]string{"X-Cart-Token": guestToken},
 	)
 	if code != http.StatusOK && code != http.StatusCreated {
 		t.Fatalf("anon@carbon.hanzo.app POST /v1/commerce/store/carts/%s/line-items = %d %s, want 200 or 201", created.Cart.ID, code, addBody)
