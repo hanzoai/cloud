@@ -2746,6 +2746,8 @@ hanzo.ai/o11y v1.5.115-0.20261228200237-2d65cd141ffc h1:zzX9rnV5E8ls5Z1bajr9lor4
 hanzo.ai/o11y v1.5.115-0.20261228200237-2d65cd141ffc/go.mod h1:soeCEzV3iBQD16VeM33qCq2mKL7mlz1wBLYyAYtZjdU=
 hanzo.ai/o11y v1.5.115-0.20261229025427-27fe4d6aad1c h1:uUaRDS5D1mC5jbE6bsHo9uTzFvNviWymowB5+n/qBTg=
 hanzo.ai/o11y v1.5.115-0.20261229025427-27fe4d6aad1c/go.mod h1:soeCEzV3iBQD16VeM33qCq2mKL7mlz1wBLYyAYtZjdU=
+hanzo.ai/o11y v1.5.115-0.20261229031624-d5989d2b1a1b h1:yKrnB96K2IYxcbmI0oTIP9PTloRjRFwNY4RgiYZmjuc=
+hanzo.ai/o11y v1.5.115-0.20261229031624-d5989d2b1a1b/go.mod h1:soeCEzV3iBQD16VeM33qCq2mKL7mlz1wBLYyAYtZjdU=
 hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916 h1:qBx7pSlVAQgECqow/Oaj2uD915Sllj3mn/41IiNVTdA=
 hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916/go.mod h1:BYNCO/I7TK9OQ7DbuBtqkjMjjOTce4AfGO0/VWG66/I=
 hanzo.ai/outbound v1.0.1 h1:+Oe2Xzx9DQxgdd1xfg7w/FasRtaPhKZW01tgZ1Jwct4=
@@ -2901,6 +2903,8 @@ lux.network/tls v1.1.3 h1:qKUqja3fKixElgrUGonTEInmqe51i15Fyu6UxIhRRLk=
 lux.network/tls v1.1.3/go.mod h1:A+4Ru49zvxuisAHM8zTQulCN/lozNWcw+n+fpee2MiY=
 lux.network/trace v1.4.1 h1:2klA4xBTlQf201YQdiHDcJwb5VPlyvQhREEROdXwiVU=
 lux.network/trace v1.4.1/go.mod h1:9V+ClR4F8mZZFUxFQQOHXEt9mH0dEBF5HRKzvuKqT5g=
+lux.network/trace v1.4.3-0.20261229031000-1fa60cbdbbfd h1:XtJ4Kf2EtZLOTNE+SKyr4OBvkmCER27G1AZ/odqsl2c=
+lux.network/trace v1.4.3-0.20261229031000-1fa60cbdbbfd/go.mod h1:40U2clhM13jK6YEgQ9HLVWV+oue9hm33plhzS///4u0=
 lux.network/util v1.3.7 h1:NcKlJZ72SBv9DN8iueGc10kR364rTCPzi75GIpMzfQU=
 lux.network/util v1.3.7/go.mod h1:eVHbv5XyIpMymfloFJ5C8GbN3NV8zt/Ujn2bxrErzwE=
 lux.network/validators v1.3.6 h1:hSodNyPY0sSiGL8XREZbd4OE6aymPyeohiDdDHfirHs=

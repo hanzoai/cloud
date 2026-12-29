@@ -56,31 +56,65 @@ package host
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
-	"hanzo.ai/cloud/sdk"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
-	"zap-proto.io/zip"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/o11y/pkg/zappqtls"
 	luxlog "lux.network/log"
 	luxtrace "lux.network/trace"
 	"lux.network/zap"
+	"zap-proto.io/zip"
 )
 
 // defaultZapEndpoint is the collector's ZAP-native OTLP receiver (zapreceiver),
 // used as the wire fallback when a legacy OTLP endpoint (intent to ship
 // remotely) is set but no explicit ZAP endpoint is.
-const defaultZapEndpoint = "o11y-ingest.zt:4319"
+const defaultZapEndpoint = "o11y-ingest.zt:4317"
+
+// Sibling plugins use the pod's private Unix sockets. Every TCP destination,
+// including loopback, must have a verified peer and a client identity.
+func telemetryTLS(addr string) (*tls.Config, error) {
+	if zap.Network(addr) == "unix" {
+		return nil, nil
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || host == "" || port == "" {
+		return nil, fmt.Errorf("ZAP telemetry: expected host:port, got %q", addr)
+	}
+	ca, cert, key, _ := zappqtls.ResolveEnvPaths("", "", "")
+	identity, err := zappqtls.LoadClientConfig(ca, cert, key, host)
+	if err != nil {
+		return nil, fmt.Errorf("ZAP telemetry: Pure-PQ identity: %w", err)
+	}
+	return identity, nil
+}
+
+func traceExporter(addr, service, pod string) (sdktrace.SpanExporter, error) {
+	identity, err := telemetryTLS(addr)
+	if err != nil {
+		return nil, err
+	}
+	nodeIdentity := fmt.Sprintf("%s-%s-%d", service, pod, os.Getpid())
+	return luxtrace.NewZAPExporter(luxtrace.ExporterConfig{
+		Type: luxtrace.ZAP, Endpoint: addr, Binary: true,
+		TLS: identity, RequirePurePQ: identity != nil,
+	}, nodeIdentity, "")
+}
 
 // PlaneSpanSocket is the name of the plane ingest's span socket in the run directory.
 // Processes of this pod send there, where the kernel names the peer and the sink keeps
@@ -326,11 +360,8 @@ func InstallTelemetry(ctx context.Context, log luxlog.Logger, serviceName string
 		// were only ever the same string by accident.
 		//
 		// Metrics already worked for this reason: their node ids are per-app.
-		nodeIdentity := fmt.Sprintf("%s-%d", serviceName, os.Getpid())
-		w, err := luxtrace.NewZAPExporter(
-			luxtrace.ExporterConfig{Type: luxtrace.ZAP, Endpoint: wireEndpoint},
-			nodeIdentity, "",
-		)
+		// PIDs repeat across pod namespaces. Include the pod for shared receivers.
+		w, err := traceExporter(wireEndpoint, serviceName, coord.PodID())
 		if err != nil {
 			log.Warn("ZAP wire exporter unavailable; co-resident sink only", "endpoint", wireEndpoint, "err", err)
 		} else {

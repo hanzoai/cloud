@@ -232,7 +232,7 @@ func TestWireEndpointFor(t *testing.T) {
 		want   string
 	}{
 		{"explicit ZAP endpoint wins", "o11y.hanzo.svc:4317", "http://otel:4318", true, "o11y.hanzo.svc:4317"},
-		{"legacy OTLP means ship remotely", "", "http://otel:4318", true, defaultZapEndpoint},
+		{"legacy OTLP selects the span service", "", "http://otel:4318", true, "o11y-ingest.zt:4317"},
 		{"sink in a sibling process -> pod loopback", "", "", true, localPlaneEndpoint()},
 		{"no destination at all -> in-process only", "", "", false, ""},
 	} {

@@ -131,11 +131,16 @@ func (p Periods) set() Periods {
 	}
 }
 
+// PodID also works during bootstrap before the coordination backend is ready.
+func PodID() string {
+	return cmp.Or(env.Or("CLOUD_POD_NAME", ""), env.Or("POD_NAME", ""), Hostname("cloud-0"))
+}
+
 // Env is this process's place in its deployment as the environment states it: the
 // one reading the pod's root and every process it spawns make, so they all name the
 // pod alike. Root is false; the root says so itself.
 func Env() Config {
-	id := cmp.Or(env.Or("CLOUD_POD_NAME", ""), env.Or("POD_NAME", ""), Hostname("cloud-0"))
+	id := PodID()
 	addr := net.JoinHostPort(podHost(), portOf(env.Or(PeerListenEnv, DefaultPeerListen)))
 	declared := 0
 	for p := range strings.SplitSeq(env.Or("CLOUD_PEERS", ""), ",") {

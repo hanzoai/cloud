@@ -94,7 +94,7 @@ require (
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
-	hanzo.ai/o11y v1.5.115-0.20261229025427-27fe4d6aad1c
+	hanzo.ai/o11y v1.5.115-0.20261229031624-d5989d2b1a1b
 	hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/pubsub v1.5.10-0.20261227102835-8a696ee44441
@@ -116,7 +116,7 @@ require (
 	lux.network/kms v1.12.30-0.20261227074043-4002c5c5b322
 	lux.network/log v1.6.5
 	lux.network/metric v1.11.6-0.20261229025407-68577ce1dd96
-	lux.network/trace v1.4.1
+	lux.network/trace v1.4.3-0.20261229031000-1fa60cbdbbfd
 	lux.network/zap v1.2.15-0.20261227074439-9babd1952550
 	lux.network/zapdb v1.10.10-0.20261227105029-ff2dd90b4b08
 	rsc.io/pdf v0.1.1

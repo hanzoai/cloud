@@ -191,10 +191,11 @@ func (ps *planeSink) listenTCP(log luxlog.Logger, spanAddr, logAddr string, tlsC
 	}
 	if spanAddr != "" {
 		rcv, err := zapreceiver.New(zapreceiver.Config{
-			Listen: spanAddr,
-			NodeID: "cloud-o11y-plane",
-			TLS:    tlsCfg,
-			Logger: slog.Default(),
+			Listen:        spanAddr,
+			RequirePurePQ: true,
+			NodeID:        "cloud-o11y-plane",
+			TLS:           tlsCfg,
+			Logger:        slog.Default(),
 			OnBatch: spanHandler(who, id, func(ctx context.Context, rows [][]any) error {
 				return ps.insertSpans(ctx, log, rows)
 			}),
@@ -208,11 +209,12 @@ func (ps *planeSink) listenTCP(log luxlog.Logger, spanAddr, logAddr string, tlsC
 	}
 	if logAddr != "" {
 		rcv, err := zaplogreceiver.New(zaplogreceiver.Config{
-			Listen:  logAddr,
-			NodeID:  "cloud-o11y-plane",
-			TLS:     tlsCfg,
-			Logger:  slog.Default(),
-			OnBatch: ps.logHandler(log, who, id),
+			Listen:        logAddr,
+			RequirePurePQ: true,
+			NodeID:        "cloud-o11y-plane",
+			TLS:           tlsCfg,
+			Logger:        slog.Default(),
+			OnBatch:       ps.logHandler(log, who, id),
 		})
 		if err != nil {
 			log.Warn("plane ingest failed to listen", "wire", "logs", "listen", logAddr, "pq_mtls", tlsCfg != nil, "err", err)
