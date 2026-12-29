@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/session"
+	"hanzo.ai/cloud/sdk/session"
 	"zap-proto.io/zip"
 )
 

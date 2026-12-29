@@ -10,8 +10,8 @@ import (
 	"sync"
 
 	"hanzo.ai/cloud/internal/driver/oidc"
-	"hanzo.ai/cloud/internal/session"
 	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/session"
 )
 
 // OpenSession is an [Open] over the child's session connection.

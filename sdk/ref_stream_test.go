@@ -14,8 +14,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/internal/session"
 	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/session"
 	"zap-proto.io/zip"
 )
 

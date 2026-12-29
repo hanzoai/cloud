@@ -14,10 +14,10 @@ import (
 	"unsafe"
 
 	"github.com/valyala/fasthttp"
-	"hanzo.ai/cloud/internal/session"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/session"
 	"zap-proto.io/zip"
 )
 
