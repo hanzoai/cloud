@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS zoo_weight_audits (
 	hf_revision      TEXT NOT NULL DEFAULT '',
 	weight_sha256    TEXT NOT NULL DEFAULT '',
 	hf_sha256_match  INTEGER NOT NULL DEFAULT 0,
-	sha_verified     INTEGER NOT NULL DEFAULT 1,
+	sha_verified     INTEGER NOT NULL DEFAULT 0,
 	decode_tok_s     REAL,
 	ttft_ms          REAL,
 	peak_vram_gib    REAL,

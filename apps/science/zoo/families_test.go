@@ -526,3 +526,98 @@ func TestEventDrivenZAPStreamAndDashboard(t *testing.T) {
 		t.Fatal("timed out waiting for public ZAP status_update")
 	}
 }
+
+func TestCatalogHonestyAndUnauditedReleaseIndexDefaults(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	// 1. Fresh /v1/zoo/release-index MUST NOT default unaudited artifacts to gates_passed=12, hf_sha256_match=true, or sha_verified=true.
+	st, _, rawIdx := doRequest(t, app, http.MethodGet, "/v1/zoo/release-index", nil, nil)
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/release-index status = %d: %s", st, rawIdx)
+	}
+	var idx ReleaseIndexOut
+	if err := json.Unmarshal(rawIdx, &idx); err != nil {
+		t.Fatalf("unmarshal release-index: %v", err)
+	}
+	if idx.Total == 0 {
+		t.Fatal("release-index returned 0 artifacts")
+	}
+	foundZen6NanoMLX := false
+	for _, e := range idx.Data {
+		a := e.Audit
+		if a.WeightSHA256 == "" {
+			if a.GatesPassed != 0 || a.HFSHA256Match || a.SHAVerified || a.Confirmed || a.Status != "pending" {
+				t.Errorf("unaudited artifact %s/%s/%s defaulted dishonestly: gates=%d hf_match=%v sha_v=%v conf=%v status=%q",
+					e.Family, e.Generation, a.ArtifactKey, a.GatesPassed, a.HFSHA256Match, a.SHAVerified, a.Confirmed, a.Status)
+			}
+		}
+		if e.Generation == "zen6" && a.HFRepo == "zenlm/zen6-nano-mlx" && a.Format == "MLX 8-bit" {
+			foundZen6NanoMLX = true
+		}
+		if a.HFRepo == "zenlm" {
+			t.Errorf("bare org slug zenlm in release-index entry %s/%s", e.Family, e.Generation)
+		}
+	}
+	if !foundZen6NanoMLX {
+		t.Errorf("zen6 missing zenlm/zen6-nano-mlx (MLX 8-bit) in release-index")
+	}
+
+	// 2. Fresh /v1/zoo/families MUST have 0 certified generations without audit overrides,
+	//    zen5-gguf marked empty-doc-shell / 0 GB, and zero broken 404/307 HF slugs.
+	st, _, rawFam := doRequest(t, app, http.MethodGet, "/v1/zoo/families", nil, nil)
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/families status = %d: %s", st, rawFam)
+	}
+	var famOut FamiliesOut
+	if err := json.Unmarshal(rawFam, &famOut); err != nil {
+		t.Fatalf("unmarshal families: %v", err)
+	}
+	if famOut.Summary.CertifiedDual12 != 0 {
+		t.Errorf("fresh catalog claimed %d certified_dual_12 generations without persisted receipts", famOut.Summary.CertifiedDual12)
+	}
+	body := string(rawFam)
+	for _, broken := range []string{
+		"zenlm/zen-aligner-0.6b",
+		"zenlm/zen-asr-1.7b",
+		"zenlm/zen-designer-235b-a22b-gguf",
+		"zenlm/zen-voice-design-1.7b",
+		"zenlm/zen-guard-5.8b",
+		"zenlm/zen-guard-stream-0.6b",
+		"zenlm/zen-router-0.6b",
+		"zenlm/zen-blog-8b",
+		"zenlm/zen7-35b-a3b-coder",
+		"zenlm/zen-embedding-0.6b",
+		"zenlm/zen-reranker-0.6b",
+		`"hf_repo":"zenlm"`,
+		`"size":"21.4 GB"`,
+	} {
+		if strings.Contains(body, broken) {
+			t.Errorf("public /v1/zoo/families still contains broken catalog token %q", broken)
+		}
+	}
+	foundZen5Shell := false
+	for _, f := range famOut.Data {
+		for _, g := range f.Generations {
+			if g.Gate.Certified || len(g.Gate.ReceiptRefs) != 0 {
+				t.Errorf("uncertified seed generation %s/%s has certified=%v receipt_refs=%v", f.ID, g.ID, g.Gate.Certified, g.Gate.ReceiptRefs)
+			}
+			for _, fv := range g.Formats {
+				if fv.HFRepo == "zenlm/zen5-gguf" {
+					foundZen5Shell = true
+					if fv.Status != "empty-doc-shell" || fv.Size != "0 GB" {
+						t.Errorf("zenlm/zen5-gguf format = status:%q size:%q, want empty-doc-shell / 0 GB", fv.Status, fv.Size)
+					}
+				}
+			}
+		}
+	}
+	if !foundZen5Shell {
+		t.Error("expected zenlm/zen5-gguf format entry in zen5")
+	}
+}

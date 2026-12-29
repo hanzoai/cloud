@@ -239,7 +239,7 @@ func computeAuditStatus(a WeightAudit) string {
 		a.Checks.ChecksumProvenance,
 	}
 	hasFail := false
-	hasStale := !a.SHAVerified
+	hasStale := a.WeightSHA256 != "" && !a.SHAVerified
 	allPass := true
 	for _, c := range checks {
 		switch c.Status {
@@ -640,10 +640,6 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 }
 
 func baselineAuditFromFormat(f FamilySummary, g GenerationRecord, fv FormatVariant, artKey string) WeightAudit {
-	gatePassed := g.Gate.QuantGatesPassed
-	if strings.EqualFold(fv.Format, "bf16") || strings.EqualFold(fv.Precision, "bf16") {
-		gatePassed = g.Gate.BF16GatesPassed
-	}
 	gateTotal := g.Gate.GateTotal
 	if gateTotal <= 0 {
 		gateTotal = 12
@@ -657,10 +653,10 @@ func baselineAuditFromFormat(f FamilySummary, g GenerationRecord, fv FormatVaria
 		Format:        fv.Format,
 		HFRepo:        fv.HFRepo,
 		HFURL:         firstNonBlank(fv.HFURL, hfURL(fv.HFRepo)),
-		HFSHA256Match: fv.SHA256Ready,
-		SHAVerified:   true,
+		HFSHA256Match: false,
+		SHAVerified:   false,
 		GateProgram:   g.Gate.Program,
-		GatesPassed:   gatePassed,
+		GatesPassed:   0,
 		GatesTotal:    gateTotal,
 		Visibility:    g.Visibility,
 		Checks: WeightAuditChecks{
