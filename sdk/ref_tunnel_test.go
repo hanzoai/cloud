@@ -48,6 +48,10 @@ func newTunnelRig(t *testing.T, ctx context.Context, table *session.RefTable) *t
 			select {
 			case <-done:
 			case <-rg.release:
+				// fasthttp recycles its hijack wrapper on return. Interrupt the
+				// pending read and join it before the wrapper leaves this handler.
+				_ = conn.SetReadDeadline(time.Now())
+				<-done
 			}
 		})
 		return nil
