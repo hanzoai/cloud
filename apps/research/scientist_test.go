@@ -296,6 +296,7 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 					{ID: "isis", Hostname: "isis", Status: "offline", GPUs: []string{"AMD Radeon 8060S"}},
 				}, []LiveQueueJob{
 					{ID: "gpu-job-42", Source: "gpu-jobs", Type: "research.bench", Status: "running", Worker: "dgx", StudyID: "zen7-qual", StartedAt: baseTime.Format(time.RFC3339)},
+					{ID: "gpu-job-43", Source: "gpu-jobs", Type: "research.bench", Status: "queued", StudyID: "cloud-tracking", StartedAt: baseTime.Format(time.RFC3339)},
 				}
 		}
 		t.Cleanup(func() { liveFleetFetcher = origFetcher })
@@ -350,7 +351,7 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("live get: %d %v", code, live)
 		}
-		if int(live["total_scientists"].(float64)) != 2 || int(live["online_workers"].(float64)) != 1 || int(live["total_active_jobs"].(float64)) != 1 {
+		if int(live["total_scientists"].(float64)) != 2 || int(live["online_workers"].(float64)) != 1 || int(live["total_active_jobs"].(float64)) != 2 {
 			t.Fatalf("unexpected live counts: scientists=%v online_workers=%v active_jobs=%v",
 				live["total_scientists"], live["online_workers"], live["total_active_jobs"])
 		}
@@ -365,8 +366,12 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 
 		// 4. Filter by ?study_id=zen7-qual narrows scientists, active_jobs, and recent_runs.
 		code, filtered := do(t, app, http.MethodGet, "/v1/research/scientists/live?study_id=zen7-qual", "hanzo", "science", nil)
-		if code != http.StatusOK || int(filtered["total_scientists"].(float64)) != 1 || int(filtered["total_active_jobs"].(float64)) != 2 {
+		if code != http.StatusOK || int(filtered["total_scientists"].(float64)) != 1 || int(filtered["total_active_jobs"].(float64)) != 1 {
 			t.Fatalf("study-filtered live: %d %v", code, filtered)
+		}
+		jobs := filtered["active_jobs"].([]any)
+		if len(jobs) != 1 || jobs[0].(map[string]any)["id"] != "gpu-job-42" {
+			t.Fatalf("study filter returned the wrong jobs: %v", jobs)
 		}
 
 		// 5. Org isolation: other org sees zero hanzo scientists.
