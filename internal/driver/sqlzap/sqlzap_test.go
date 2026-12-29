@@ -287,10 +287,11 @@ type mockSQLZAPServer struct {
 	addr string
 	ln   net.Listener
 
-	mu      sync.Mutex
-	seenOps []uint16
-	lastReq *decodedReq
-	handler func(req *decodedReq) []byte
+	mu       sync.Mutex
+	seenOps  []uint16
+	accepted int
+	lastReq  *decodedReq
+	handler  func(req *decodedReq) []byte
 }
 
 func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedReq) []byte) *mockSQLZAPServer {
@@ -318,6 +319,9 @@ func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedR
 			if err != nil {
 				return
 			}
+			srv.mu.Lock()
+			srv.accepted++
+			srv.mu.Unlock()
 			go func(conn net.Conn) {
 				defer conn.Close()
 				for {
@@ -330,6 +334,9 @@ func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedR
 					srv.lastReq = req
 					srv.mu.Unlock()
 					reply := srv.handler(req)
+					if reply == nil {
+						return
+					}
 					if _, err := conn.Write(reply); err != nil {
 						return
 					}
