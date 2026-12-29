@@ -43,7 +43,11 @@ test:
       export GOPROXY=off
       # Ten packages at a time: one build of the tree holds every linked plugin in
       # /tmp at once, which is more than the runner's disk.
-      go list ./... | xargs -n 10 go build -p 2 -mod=readonly
+      # Explicit package arguments to go build must contain production files.
+      # The app import contract lives in a test-only package.
+      go test -p 2 -count=1 -mod=readonly ./apps
+      go list -p 2 -mod=readonly -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... |
+        xargs -n 10 go build -p 2 -mod=readonly
       go vet -p 2 -mod=readonly ./...
   - name: observability
     run: |

@@ -13,6 +13,9 @@ with its address and a sentence on what it is for (`MountSpec.Description`).
 
 ## Build, Run & Test
 
+Hanzo Factory runs the app import contract with `go test ./apps`. Build batches
+include only packages with Go or cgo source for the selected target.
+
 Hanzo Factory sizes standard Linux runners by owner, labels and architecture.
 Cold jobs ask for 3 GiB. Three complete runs can lower that to 1 GiB. A larger
 peak raises the next budget immediately. Use the existing heavy or xl class
