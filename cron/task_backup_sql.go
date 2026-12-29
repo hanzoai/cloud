@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -16,7 +17,9 @@ import (
 	"time"
 
 	"github.com/hanzoai/pgx/v5"
+	"github.com/hanzoai/pgx/v5/stdlib"
 	"hanzo.ai/cloud/internal/driver/pq"
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/object"
 )
@@ -138,11 +141,11 @@ func runSQLBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 	return fmt.Sprintf("sql-backup ok: %s (%dB, sha256=%s)", key, written, shortSHA(shaHex)), nil
 }
 
-func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) (*sqlBackupManifest, error) {
-	if cfg.DSN == "" {
-		return nil, fmt.Errorf("sql-backup: CLOUD_SQL_ADMIN_DSN / CLOUD_SQL_DSN not configured")
+func openBackupSQLDB(dsn string) (*sql.DB, error) {
+	if sqlzap.IsZAPDSN(dsn) {
+		return sqlzap.Open(dsn)
 	}
-	pgCfg, err := pgx.ParseConfig(cfg.DSN)
+	pgCfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse SQL DSN: %w", err)
 	}
@@ -153,14 +156,21 @@ func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) 
 		}
 		pgCfg.TLSConfig = tlsCfg
 	}
-	conn, err := pgx.ConnectConfig(ctx, pgCfg)
+	return stdlib.OpenDB(*pgCfg), nil
+}
+
+func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) (*sqlBackupManifest, error) {
+	if cfg.DSN == "" {
+		return nil, fmt.Errorf("sql-backup: CLOUD_SQL_ADMIN_DSN / CLOUD_SQL_DSN not configured")
+	}
+	conn, err := openBackupSQLDB(cfg.DSN)
 	if err != nil {
 		return nil, fmt.Errorf("connect SQL primary: %w", err)
 	}
-	defer conn.Close(ctx)
+	defer conn.Close()
 
 	var inRecovery bool
-	if err := conn.QueryRow(ctx, "SELECT pg_is_in_recovery()").Scan(&inRecovery); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT pg_is_in_recovery()").Scan(&inRecovery); err != nil {
 		return nil, fmt.Errorf("check pg_is_in_recovery: %w", err)
 	}
 	if inRecovery {
@@ -168,7 +178,7 @@ func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) 
 	}
 
 	var sysID string
-	if err := conn.QueryRow(ctx, "SELECT system_identifier::text FROM pg_control_system()").Scan(&sysID); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").Scan(&sysID); err != nil {
 		return nil, fmt.Errorf("read system_identifier: %w", err)
 	}
 	if sysID == "" || sysID == "0" {
@@ -176,23 +186,23 @@ func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) 
 	}
 
 	var currentLSN string
-	if err := conn.QueryRow(ctx, "SELECT pg_current_wal_lsn()::text").Scan(&currentLSN); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT pg_current_wal_lsn()::text").Scan(&currentLSN); err != nil {
 		return nil, fmt.Errorf("read pg_current_wal_lsn: %w", err)
 	}
 
 	var archCmd string
-	_ = conn.QueryRow(ctx, "SHOW archive_command").Scan(&archCmd)
+	_ = conn.QueryRowContext(ctx, "SHOW archive_command").Scan(&archCmd)
 	walPrefix := parseArchivePrefix(archCmd)
 
 	// Switch WAL so recent transactions are flushed to the WAL archiver.
 	var switchedWAL string
-	if err := conn.QueryRow(ctx, "SELECT pg_walfile_name(pg_switch_wal())").Scan(&switchedWAL); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT pg_walfile_name(pg_switch_wal())").Scan(&switchedWAL); err != nil {
 		return nil, fmt.Errorf("pg_switch_wal: %w", err)
 	}
 
 	// Verify primary identity did not change across WAL switch.
 	var sysIDAfter string
-	if err := conn.QueryRow(ctx, "SELECT system_identifier::text FROM pg_control_system()").Scan(&sysIDAfter); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT system_identifier::text FROM pg_control_system()").Scan(&sysIDAfter); err != nil {
 		return nil, fmt.Errorf("re-verify system_identifier: %w", err)
 	}
 	if sysIDAfter != sysID {
@@ -201,10 +211,10 @@ func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) 
 
 	var archivedCount, failedCount int64
 	var lastArchived string
-	_ = conn.QueryRow(ctx, "SELECT archived_count, failed_count, coalesce(last_archived_wal, '') FROM pg_stat_archiver").
+	_ = conn.QueryRowContext(ctx, "SELECT archived_count, failed_count, coalesce(last_archived_wal, '') FROM pg_stat_archiver").
 		Scan(&archivedCount, &failedCount, &lastArchived)
 
-	rows, err := conn.Query(ctx, "SELECT datname, pg_database_size(datname) FROM pg_database WHERE datistemplate = false ORDER BY datname")
+	rows, err := conn.QueryContext(ctx, "SELECT datname, pg_database_size(datname) FROM pg_database WHERE datistemplate = false ORDER BY datname")
 	if err != nil {
 		return nil, fmt.Errorf("list databases: %w", err)
 	}

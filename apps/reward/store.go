@@ -9,6 +9,7 @@ import (
 	"hanzo.ai/namespace"
 	"hanzo.ai/orm"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"
@@ -31,7 +32,20 @@ const sqlAddrEnv = "IAM_SQL_ADDR"
 // deployment already sets for its shared identity store, not by a second knob.
 func openStore(dir string) (orm.DB, func() error, error) {
 	if backend := env.Or(cloud.IAMStoreEnv, ""); backend == "sql" {
-		db, err := store.Connect(backend, "", env.Or(sqlAddrEnv, ""))
+		addr := env.Or(sqlAddrEnv, "")
+		if sqlzap.IsZAPDSN(addr) {
+			raw, err := sqlzap.Open(addr)
+			if err != nil {
+				return nil, nil, fmt.Errorf("open hanzo-sql zap: %w", err)
+			}
+			db, err := orm.AdaptSQL(raw)
+			if err != nil {
+				_ = raw.Close()
+				return nil, nil, fmt.Errorf("adapt hanzo-sql zap: %w", err)
+			}
+			return &pool{DB: db, raw: raw}, raw.Close, nil
+		}
+		db, err := store.Connect(backend, "", addr)
 		if err != nil {
 			return nil, nil, fmt.Errorf("open hanzo-sql: %w", err)
 		}

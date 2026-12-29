@@ -543,9 +543,9 @@ func bind(ctx context.Context, c *sql.Conn, quoted string) error {
 		if sc.path == quoted {
 			return nil
 		}
-		// Run on the pgx connection itself, so the harness's statement observer does not
-		// see the broker's own plumbing.
-		if _, err := sc.Conn.Conn().Exec(ctx, "SET search_path = "+quoted); err != nil {
+		// Run directly on the underlying connection so the harness's statement observer
+		// does not see the broker's own plumbing.
+		if err := sc.execInternal(ctx, "SET search_path = "+quoted); err != nil {
 			return err
 		}
 		sc.path = quoted

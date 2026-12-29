@@ -190,7 +190,11 @@ func run(addr, zapAddr string) (runErr error) {
 	if err != nil {
 		return err
 	}
-	applyCoreEmbeddedDefaults(selectedProfile, selectedApps, addr)
+	httpAddr := addr
+	if env.ZAPOnly() {
+		httpAddr = ""
+	}
+	applyCoreEmbeddedDefaults(selectedProfile, selectedApps, httpAddr)
 	applyAutoMemoryDefaults()
 	// The shipped cmd/cloud router is not cloud.Listen. Resolve the role here,
 	// BEFORE the runtime directory, pod writer lease or child processes: a
@@ -586,7 +590,7 @@ func run(addr, zapAddr string) (runErr error) {
 		emb, err = inthost.MountEmbedded(embeddedPlugins, inthost.EmbeddedOptions{
 			Coord:  co,
 			Logger: app.Logger(),
-			Hold:   addr,
+			Hold:   httpAddr,
 		})
 		if err != nil {
 			return fmt.Errorf("embedded: %w", err)
@@ -667,6 +671,14 @@ func run(addr, zapAddr string) (runErr error) {
 		}
 	}()
 
+	listenAddrs, waitAddr, err := hostListenAddrs(addr, zapAddr, peers)
+	if err != nil {
+		return err
+	}
+	if env.ZAPOnly() {
+		app.Logger().Info("ZAP-only mode active: legacy plaintext HTTP listener disabled", "zap", zapAddr, "disabled_http", addr)
+	}
+
 	// THE PORT FIRST, THEN THE CHILDREN. Listen binds below; boot waits for the
 	// bind and then starts the pinned children, the vital ones first and all at
 	// once, then the rest all at once. /readyz turns 200 when the vital ones run
@@ -675,7 +687,7 @@ func run(addr, zapAddr string) (runErr error) {
 	listenStart := time.Now()
 	booted := make(chan error, 1)
 	go func() {
-		err := bootWithRuntime(hostCtx, app, addr, selectedApps, consoleSrc, embeddedSet, rt, emb, bootStart, hostSetupDur, listenStart)
+		err := bootWithRuntime(hostCtx, app, waitAddr, selectedApps, consoleSrc, embeddedSet, rt, emb, bootStart, hostSetupDur, listenStart)
 		if err == nil {
 			// Building the router and composing the embedded subsystems allocated
 			// several times what they keep, once. Return those pages now so the
@@ -692,9 +704,9 @@ func run(addr, zapAddr string) (runErr error) {
 	// Both transports, same router — the pair cloud.Listen listens on. A bare
 	// address is ZAP (zip's default scheme); HTTP has to be spelled out, and
 	// omitting it is why a curl against the host answers with a frame-size error
-	// instead of JSON.
-	// The peer listener rides beside them when this pod has peers to reach it.
-	if err := app.Listen(append([]string{zapAddr, "http://" + addr}, peers...)...); err != nil {
+	// instead of JSON. When CLOUD_ZAP_ONLY=true / HANZO_ZAP_ONLY=true, only the
+	// Pure-PQ ZAP listener (and optional mTLS peer listener) is bound.
+	if err := app.Listen(listenAddrs...); err != nil {
 		returnReason = "listener_error"
 		return err
 	}
@@ -708,6 +720,27 @@ func run(addr, zapAddr string) (runErr error) {
 	default:
 		return nil
 	}
+}
+
+// hostListenAddrs computes the listener addresses and boot readiness wait
+// address for the light-host router. When CLOUD_ZAP_ONLY=true or
+// HANZO_ZAP_ONLY=true, the legacy plaintext HTTP listener (:8080/:8000) is
+// omitted so ONLY Pure-PQ ZAP (:9653) (plus optional mTLS peer) binds.
+func hostListenAddrs(httpAddr, zapAddr string, peers []string) (addrs []string, waitAddr string, err error) {
+	z := strings.TrimSpace(zapAddr)
+	if env.ZAPOnly() {
+		if z == "" || env.DisabledValue(z) {
+			return nil, "", fmt.Errorf("cloud: %s/%s=true requires a non-empty ZAP listen address (CLOUD_ZAP_LISTEN)", env.CloudZAPOnlyEnv, env.HanzoZAPOnlyEnv)
+		}
+		return append([]string{z}, peers...), z, nil
+	}
+	if strings.TrimSpace(httpAddr) == "" || env.DisabledValue(httpAddr) {
+		if z == "" {
+			return nil, "", fmt.Errorf("cloud: both HTTP and ZAP listen addresses are empty")
+		}
+		return append([]string{z}, peers...), z, nil
+	}
+	return append([]string{z, "http://" + httpAddr}, peers...), httpAddr, nil
 }
 
 // hasChildPlugins reports whether any non-coresident selected app will be

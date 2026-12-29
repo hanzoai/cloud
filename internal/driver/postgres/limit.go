@@ -33,6 +33,7 @@ import (
 
 	"github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -222,16 +223,18 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 		l.release()
 		return nil, err
 	}
-	conn := &slotConn{Conn: dc.(*stdlib.Conn), lim: l}
+	pgxConn, _ := dc.(*stdlib.Conn)
+	zapConn, _ := dc.(*sqlzap.Conn)
+	conn := &slotConn{inner: dc, pgx: pgxConn, zap: zapConn, lim: l}
 	l.track(conn)
 	if c.schema != "" {
 		// search_path is a startup parameter the server could ignore or a proxy could
 		// drop, and a connection that resolves tables anywhere else is one tenant's
 		// SQL running in another's schema.
-		var got string
 		check, cancel := context.WithTimeout(ctx, opTimeout)
 		defer cancel()
-		if err := conn.Conn.Conn().QueryRow(check, `SELECT current_schema()`).Scan(&got); err != nil {
+		got, err := conn.queryCurrentSchema(check)
+		if err != nil {
 			_ = conn.Close()
 			return nil, err
 		}
@@ -245,19 +248,16 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 
 func (c connector) Driver() driver.Driver { return c.inner.Driver() }
 
-// slotConn is a pgx connection that gives its slot back when it closes, and that
-// knows whether it is idle. It embeds the pgx connection so every optional interface
-// database/sql looks for (CheckNamedValue, Ping, the context-taking Exec and Query)
-// is still the pgx one; IsValid and ResetSession are the two it wraps.
+// slotConn is a database/sql/driver.Conn (pgx or sqlzap) that gives its slot
+// back when it closes and tracks idleness for budget reclamation.
 type slotConn struct {
-	*stdlib.Conn
-	lim  *limiter
-	once sync.Once
+	inner driver.Conn
+	pgx   *stdlib.Conn
+	zap   *sqlzap.Conn
+	lim   *limiter
+	once  sync.Once
 
-	// shut closes the pgx connection exactly once, whoever asks first. A connection
-	// the limiter has closed is later closed again by database/sql, when it finds the
-	// dead one in its free list and turns it away; pgx does not tolerate two closes at
-	// once, and the race detector says so.
+	// shut closes the underlying connection exactly once, whoever asks first.
 	shut    sync.Once
 	shutErr error
 
@@ -284,7 +284,13 @@ func (c *slotConn) IsValid() bool {
 		return false
 	}
 	c.since = time.Now()
-	return !c.Conn.Conn().IsClosed()
+	if c.pgx != nil {
+		return !c.pgx.Conn().IsClosed()
+	}
+	if v, ok := c.inner.(driver.Validator); ok {
+		return v.IsValid()
+	}
+	return true
 }
 
 // ResetSession is asked by database/sql before it hands an idle connection out again.
@@ -307,8 +313,10 @@ func (c *slotConn) ResetSession(ctx context.Context) error {
 	c.mu.Unlock()
 	ping, cancel := context.WithTimeout(ctx, pingWithin)
 	defer cancel()
-	if err := c.Conn.ResetSession(ping); err != nil {
-		return err
+	if sr, ok := c.inner.(driver.SessionResetter); ok {
+		if err := sr.ResetSession(ping); err != nil {
+			return err
+		}
 	}
 	if needResetSchema {
 		if err := c.resetSharedSchema(ctx); err != nil {
@@ -319,13 +327,84 @@ func (c *slotConn) ResetSession(ctx context.Context) error {
 }
 
 func (c *slotConn) isBackendHealthy() bool {
-	pgxConn := c.Conn.Conn()
-	return !pgxConn.IsClosed() && pgxConn.PgConn().TxStatus() == 'I'
+	if c.pgx != nil {
+		pgxConn := c.pgx.Conn()
+		return !pgxConn.IsClosed() && pgxConn.PgConn().TxStatus() == 'I'
+	}
+	if c.zap != nil {
+		return c.zap.IsHealthy()
+	}
+	return true
 }
 
 func (c *slotConn) execInternal(ctx context.Context, query string) error {
-	_, err := c.Conn.Conn().Exec(ctx, query)
-	return err
+	if c.pgx != nil {
+		_, err := c.pgx.Conn().Exec(ctx, query)
+		return err
+	}
+	if c.zap != nil {
+		return c.zap.ExecInternal(ctx, query)
+	}
+	if ex, ok := c.inner.(driver.ExecerContext); ok {
+		_, err := ex.ExecContext(ctx, query, nil)
+		return err
+	}
+	return fmt.Errorf("postgres: inner connection %T cannot execute internal query", c.inner)
+}
+
+func (c *slotConn) queryCurrentSchema(ctx context.Context) (string, error) {
+	if c.pgx != nil {
+		var got string
+		err := c.pgx.Conn().QueryRow(ctx, `SELECT current_schema()`).Scan(&got)
+		return got, err
+	}
+	qc, ok := c.inner.(driver.QueryerContext)
+	if !ok {
+		return "", fmt.Errorf("postgres: inner connection %T does not support QueryContext", c.inner)
+	}
+	rows, err := qc.QueryContext(ctx, `SELECT current_schema()`, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = rows.Close() }()
+	dest := make([]driver.Value, 1)
+	if err := rows.Next(dest); err != nil {
+		return "", err
+	}
+	if dest[0] == nil {
+		return "", nil
+	}
+	switch v := dest[0].(type) {
+	case string:
+		return v, nil
+	case []byte:
+		return string(v), nil
+	default:
+		return fmt.Sprint(v), nil
+	}
+}
+
+func (c *slotConn) Prepare(query string) (driver.Stmt, error) {
+	watch(query)
+	return c.inner.Prepare(query)
+}
+
+func (c *slotConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
+
+func (c *slotConn) Ping(ctx context.Context) error {
+	if p, ok := c.inner.(driver.Pinger); ok {
+		return p.Ping(ctx)
+	}
+	return nil
+}
+
+func (c *slotConn) CheckNamedValue(nv *driver.NamedValue) error {
+	if chk, ok := c.inner.(driver.NamedValueChecker); ok {
+		return chk.CheckNamedValue(nv)
+	}
+	return driver.ErrSkip
 }
 
 func (c *slotConn) currentSharedSchema() string {
@@ -400,7 +479,7 @@ func (c *slotConn) Close() error {
 }
 
 func (c *slotConn) shutdown() error {
-	c.shut.Do(func() { c.shutErr = c.Conn.Close() })
+	c.shut.Do(func() { c.shutErr = c.inner.Close() })
 	return c.shutErr
 }
 
@@ -432,15 +511,24 @@ func watch(query string) {
 
 func (c *slotConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	watch(query)
-	return c.Conn.ExecContext(ctx, query, args)
+	if ex, ok := c.inner.(driver.ExecerContext); ok {
+		return ex.ExecContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
 }
 
 func (c *slotConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	watch(query)
-	return c.Conn.QueryContext(ctx, query, args)
+	if qc, ok := c.inner.(driver.QueryerContext); ok {
+		return qc.QueryContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
 }
 
 func (c *slotConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	watch(query)
-	return c.Conn.PrepareContext(ctx, query)
+	if pc, ok := c.inner.(driver.ConnPrepareContext); ok {
+		return pc.PrepareContext(ctx, query)
+	}
+	return c.inner.Prepare(query)
 }

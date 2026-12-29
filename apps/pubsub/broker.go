@@ -25,6 +25,7 @@ import (
 	psembed "hanzo.ai/pubsub/embed"
 	"hanzo.ai/pubsub/quasarha"
 	"hanzo.ai/pubsub/server"
+	"zap-proto.io/go/transport"
 )
 
 const (
@@ -125,7 +126,7 @@ func needsClusterBroker() bool {
 	if strings.TrimSpace(env.Or("CLOUD_PUBSUB_ROUTES", "")) != "" {
 		return true
 	}
-	if strings.TrimSpace(env.Or("CLOUD_PUBSUB_HTTP_PORT", "")) != "" {
+	if !env.ZAPOnly() && !env.DisabledValue(env.Or("CLOUD_PUBSUB_HTTP_PORT", "")) {
 		return true
 	}
 	if env.Bool("CLOUD_PUBSUB_PQ_TLS", false) || env.Bool("PUBSUB_PQ_TLS", false) {
@@ -210,12 +211,23 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		opts.MaxPayload = psembed.DefaultMaxPayload
 	}
 
-	if v := strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_HTTP_PORT")); v != "" {
-		hp, err := strconv.Atoi(v)
-		if err != nil {
-			return nil, fmt.Errorf("bad CLOUD_PUBSUB_HTTP_PORT %q: %w", v, err)
+	if env.ZAPOnly() {
+		// Kill switch: disable legacy plaintext PubSub HTTP monitor (:8222)
+		// even if set via CLOUD_PUBSUB_HTTP_PORT or server.conf.
+		opts.HTTPPort = 0
+		opts.HTTPSPort = 0
+		opts.HTTPHost = ""
+	} else if v := strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_HTTP_PORT")); v != "" {
+		if env.DisabledValue(v) {
+			opts.HTTPPort = 0
+			opts.HTTPHost = ""
+		} else {
+			hp, err := strconv.Atoi(v)
+			if err != nil {
+				return nil, fmt.Errorf("bad CLOUD_PUBSUB_HTTP_PORT %q: %w", v, err)
+			}
+			opts.HTTPPort = hp
 		}
-		opts.HTTPPort = hp
 	}
 	if opts.HTTPPort > 0 && opts.HTTPHost == "" {
 		opts.HTTPHost = env.Or("CLOUD_PUBSUB_HTTP_HOST", "0.0.0.0")
@@ -559,19 +571,52 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	setPodRole("standby")
 	go sup.Run(haCtx)
 
-	if probeAddr := strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_HA_PROBE_ADDR")); probeAddr != "" {
-		ln, err := net.Listen("tcp", probeAddr)
-		if err != nil {
-			haCancel()
-			sup.Close()
-			store.Close()
-			return nil, fmt.Errorf("bind Quasar HA probe %s: %w", probeAddr, err)
-		}
-		go func() {
-			if err := sup.ServeProbes(haCtx, ln, nil); err != nil {
-				log.Warn("pubsub quasarha probe server stopped", "error", err)
+	if probeAddr := strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_HA_PROBE_ADDR")); !env.DisabledValue(probeAddr) {
+		lowerProbe := strings.ToLower(probeAddr)
+		isPQProbe := strings.HasPrefix(lowerProbe, "zap+pq://") || strings.HasPrefix(lowerProbe, "zap+purepq://")
+		switch {
+		case isPQProbe:
+			bindAddr := probeAddr[strings.Index(probeAddr, "://")+3:]
+			pqCfg := opts.TLSConfig
+			if pqCfg == nil {
+				loaded, err := quasarha.LoadPQTLSConfig(resolveBrokerTLSFiles())
+				if err != nil {
+					haCancel()
+					sup.Close()
+					store.Close()
+					return nil, fmt.Errorf("load Pure-PQ TLS for Quasar HA probe %s: %w", probeAddr, err)
+				}
+				pqCfg = quasarha.PurePQTLSConfig(loaded)
 			}
-		}()
+			rawLn, err := net.Listen("tcp", bindAddr)
+			if err != nil {
+				haCancel()
+				sup.Close()
+				store.Close()
+				return nil, fmt.Errorf("bind Pure-PQ Quasar HA probe %s: %w", bindAddr, err)
+			}
+			pqLn := transport.WrapPurePQListener(rawLn, pqCfg)
+			go func() {
+				if err := sup.ServeProbes(haCtx, pqLn, nil); err != nil {
+					log.Warn("pubsub quasarha PQ probe server stopped", "error", err)
+				}
+			}()
+		case env.ZAPOnly():
+			log.Info("pubsub quasarha plaintext HTTP probe disabled under ZAP-only mode", "disabled_addr", probeAddr)
+		default:
+			ln, err := net.Listen("tcp", probeAddr)
+			if err != nil {
+				haCancel()
+				sup.Close()
+				store.Close()
+				return nil, fmt.Errorf("bind Quasar HA probe %s: %w", probeAddr, err)
+			}
+			go func() {
+				if err := sup.ServeProbes(haCtx, ln, nil); err != nil {
+					log.Warn("pubsub quasarha probe server stopped", "error", err)
+				}
+			}()
+		}
 	}
 
 	return func() {

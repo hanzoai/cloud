@@ -357,6 +357,9 @@ func Shutdown(ctx context.Context) error {
 // callback is left alone — cloud leaves one nil exactly when that subsystem
 // isn't co-resident, and the module's own fallback applies.
 func Use(app cloud.Router, deps cloud.Deps) error {
+	if err := ValidatePQEndpoints(); err != nil {
+		return err
+	}
 	// Gated on the provider actually being installed: adopting the global NO-OP
 	// provider would latch ai "telemetry ready" against something that discards
 	// every span AND suppress ai's own standalone fallback. This lives here, beside

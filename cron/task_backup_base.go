@@ -15,8 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/pgx/v5"
-	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -223,24 +221,13 @@ func buildBaseArchive(w io.Writer, stamp string, schemas []baseSchemaSummary, da
 }
 
 func collectBaseSchemas(ctx context.Context, dsn string) ([]baseSchemaSummary, error) {
-	pgCfg, err := pgx.ParseConfig(dsn)
-	if err != nil {
-		return nil, fmt.Errorf("parse SQL DSN: %w", err)
-	}
-	if pgCfg.TLSConfig != nil {
-		tlsCfg, terr := pq.EnforceTLS(pgCfg.TLSConfig)
-		if terr != nil {
-			return nil, terr
-		}
-		pgCfg.TLSConfig = tlsCfg
-	}
-	conn, err := pgx.ConnectConfig(ctx, pgCfg)
+	conn, err := openBackupSQLDB(dsn)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close(ctx)
+	defer conn.Close()
 
-	rows, err := conn.Query(ctx, `
+	rows, err := conn.QueryContext(ctx, `
 		SELECT table_schema, table_name,
 		       coalesce(pg_total_relation_size(quote_ident(table_schema) || '.' || quote_ident(table_name)), 0)
 		FROM information_schema.tables

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/kit"
 	"zap-proto.io/zip"
 )
@@ -72,4 +73,24 @@ func TestListenOn_StandaloneBindsTheConfiguredPorts(t *testing.T) {
 
 func testListenCfg() *cloud.Config {
 	return &cloud.Config{ListenAddr: ":8080", ZAPListenAddr: ":9653", HealthListenAddr: ":9090"}
+}
+
+func TestListenOn_ZAPOnlyDisablesHTTPAndOps(t *testing.T) {
+	t.Setenv(zip.AddrEnv, "")
+	for _, envKey := range []string{env.CloudZAPOnlyEnv, env.HanzoZAPOnlyEnv} {
+		t.Run(envKey, func(t *testing.T) {
+			t.Setenv(env.CloudZAPOnlyEnv, "")
+			t.Setenv(env.HanzoZAPOnlyEnv, "")
+			t.Setenv(envKey, "true")
+
+			addrs, ops := listenOn(testListenCfg())
+			want := []string{":9653"}
+			if !reflect.DeepEqual(addrs, want) {
+				t.Fatalf("addrs = %q, want %q", addrs, want)
+			}
+			if ops != "" {
+				t.Fatalf("ops = %q, want empty (plaintext HTTP ops disabled in ZAP-only mode)", ops)
+			}
+		})
+	}
 }

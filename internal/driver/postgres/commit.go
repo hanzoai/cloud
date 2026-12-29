@@ -12,6 +12,8 @@ import (
 
 	"github.com/hanzoai/pgx/v5"
 	"github.com/hanzoai/pgx/v5/pgconn"
+
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 )
 
 // commitWithin bounds the wait for a COMMIT's answer. A synchronous standby that
@@ -38,21 +40,31 @@ func (unconfirmed) SQLState() string { return "08007" }
 // sends it with the commit already written.
 func outcome(err error) error {
 	var reply *pgconn.PgError
+	var zapErr *sqlzap.ZAPError
 	switch {
 	case err == nil,
 		errors.Is(err, pgx.ErrTxCommitRollback),
 		errors.As(err, &reply) && reply.SeverityUnlocalized == "ERROR",
+		errors.As(err, &zapErr) && zapErr.Status != 0,
 		pgconn.SafeToRetry(err):
 		return err
 	}
 	return unconfirmed{err}
 }
 
-// BeginTx starts a transaction whose Commit is bounded. The pgx connection
-// commits under the context it began with, so that is the one the bound ends.
+// BeginTx starts a transaction whose Commit is bounded. The underlying driver
+// connection commits under the context it began with, so that is the one the bound ends.
 func (c *slotConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	tx, err := c.Conn.BeginTx(ctx, o)
+	var (
+		tx  driver.Tx
+		err error
+	)
+	if bt, ok := c.inner.(driver.ConnBeginTx); ok {
+		tx, err = bt.BeginTx(ctx, o)
+	} else {
+		tx, err = c.inner.Begin()
+	}
 	if err != nil {
 		cancel()
 		return nil, err

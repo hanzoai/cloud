@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hkdf"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	// The one PostgreSQL driver, registered as "pgx" — the one orm/tenant speaks.
 	"github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"
 )
@@ -111,13 +113,22 @@ func ProvisionTenant(ctx context.Context, name string) error {
 	return err
 }
 
-// adminURL reads the administrator's DSN as the URL pgx dials. The estate keeps
-// one PostgreSQL credential per cluster and spells its scheme for whichever
-// client reads it — postgres://, postgresql://, or a SQLAlchemy dialect such as
-// postgresql+asyncpg:// — so every spelling of that one URL is read, and
+// adminURL reads the administrator's DSN as the URL pgx or sqlzap dials. The estate
+// keeps one PostgreSQL credential per cluster and spells its scheme for whichever
+// client reads it — postgres://, postgresql://, a SQLAlchemy dialect such as
+// postgresql+asyncpg://, or Pure-PQ binary ZAP (sql+pq://, sql+purepq://,
+// sql+pq+zt://, zap+pq://) — so every spelling of that one URL is read, and
 // anything else is refused rather than guessed at.
 func adminURL(admin string) (*url.URL, bool) {
-	norm, _ := prepareZTDSN(strings.TrimSpace(admin))
+	trimmed := strings.TrimSpace(admin)
+	if sqlzap.IsZAPDSN(trimmed) {
+		u, err := url.Parse(trimmed)
+		if err != nil || u.Host == "" {
+			return nil, false
+		}
+		return u, true
+	}
+	norm, _ := prepareZTDSN(trimmed)
 	u, err := url.Parse(norm)
 	if err != nil || u.Host == "" || u.User == nil {
 		return nil, false
@@ -142,15 +153,23 @@ func provision(ctx context.Context, admin, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cfg, err := pgx.ParseConfig(admin)
-	if err != nil {
-		return "", fmt.Errorf("%s: parse %s: %w", name, AdminEnv, err)
+	var super *sql.DB
+	if sqlzap.IsZAPDSN(admin) {
+		super, err = sqlzap.Open(admin)
+		if err != nil {
+			return "", fmt.Errorf("%s: open %s: %w", name, AdminEnv, err)
+		}
+	} else {
+		cfg, err := pgx.ParseConfig(admin)
+		if err != nil {
+			return "", fmt.Errorf("%s: parse %s: %w", name, AdminEnv, err)
+		}
+		if err := requireTLS(cfg); err != nil {
+			return "", err
+		}
+		configureZTDial(cfg)
+		super = stdlib.OpenDB(*cfg)
 	}
-	if err := requireTLS(cfg); err != nil {
-		return "", err
-	}
-	configureZTDial(cfg)
-	super := stdlib.OpenDB(*cfg)
 	super.SetMaxOpenConns(1)
 	super.SetMaxIdleConns(0)
 	defer func() { _ = super.Close() }()

@@ -98,7 +98,10 @@ func (s *session) pgx(f func(*pgx.Conn) error) error {
 		if !ok {
 			return fmt.Errorf("postgres: a connection of type %T is not one this package dialled", driverConn)
 		}
-		return f(c.Conn.Conn())
+		if c.pgx == nil {
+			return errors.New("postgres: COPY requires a pgx connection")
+		}
+		return f(c.pgx.Conn())
 	})
 }
 

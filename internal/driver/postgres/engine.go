@@ -9,6 +9,7 @@ import (
 	"github.com/hanzoai/pgx/v5"
 	"github.com/hanzoai/pgx/v5/pgconn"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/manifest"
 
 	luxlog "lux.network/log"
@@ -45,7 +46,15 @@ func (engine) Address() (string, string, bool) {
 	if inSession() {
 		return "", "", false
 	}
-	cfg, err := pgx.ParseConfig(DSN())
+	dsn := DSN()
+	if sqlzap.IsZAPDSN(dsn) {
+		opts, err := sqlzap.ParseDSN(dsn)
+		if err != nil || opts.Addr == "" {
+			return "", "", false
+		}
+		return "tcp", opts.Addr, true
+	}
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return "", "", false
 	}

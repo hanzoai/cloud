@@ -38,6 +38,7 @@ import (
 	"github.com/hanzoai/pgx/v5/stdlib"
 
 	"hanzo.ai/cloud/internal/driver/pq"
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/env"
@@ -85,6 +86,7 @@ func markSchemaPopulated(db *sql.DB) {
 // of its own: this is the one that opens server handles, so it names itself.
 func init() {
 	dialect.Server(stdlib.GetDefaultDriver())
+	dialect.Server(sqlzap.Driver{})
 	dialect.Server(schemaDriver{})
 	dialect.SetBootMigratedHooks(isSchemaPopulated, markSchemaPopulated)
 }
@@ -139,8 +141,9 @@ func Schema(ns namespace.Namespace, subsystem string) (string, error) {
 // server is one hanzo-sql this process has proven it may use: it connects as a role
 // that is not a superuser, it is bound to this deployment, and the registry is there.
 type server struct {
-	cfg    *pgx.ConnConfig
-	admin  *sql.DB              // provisioning, leases and registry reads; idle-closing like every pool here
+	cfg     *pgx.ConnConfig
+	zapOpts *sqlzap.Options
+	admin   *sql.DB              // provisioning, leases and registry reads; idle-closing like every pool here
 	shared *ormpool.ManagedPool // ONE bounded shared pool for all tenant/subsystem stores on this server
 	made   sync.Map             // schema -> struct{}: provisioned by this process, so the round trip is paid once
 	moved  sync.Map             // schema -> struct{}: registered as moved, which never reverses while this process lives
@@ -261,6 +264,9 @@ func dial(dsn string) (*server, error) {
 	if inSession() {
 		return &server{remote: true, mover: make(chan struct{}, 1)}, nil
 	}
+	if sqlzap.IsZAPDSN(dsn) {
+		return dialZAP(dsn)
+	}
 	normDSN, _ := prepareZTDSN(dsn)
 	u, err := url.Parse(normDSN)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || (u.Host == "" && u.Query().Get("host") == "") {
@@ -375,6 +381,63 @@ func pool(cfg *pgx.ConnConfig, schema string) *sql.DB {
 	db.SetConnMaxIdleTime(sharedIdleTime())
 	db.SetConnMaxLifetime(poolLife)
 	return db
+}
+
+// poolZap is a database/sql pool backed by Pure-PQ binary SQL ZAP (zero PG wire :5435).
+func poolZap(opts sqlzap.Options, schema string) (*sql.DB, error) {
+	if schema != "" && opts.SearchPath == "" {
+		opts.SearchPath = schema
+	}
+	zapConn, err := sqlzap.NewConnector(opts)
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(connector{inner: zapConn, lim: limit(), schema: schema})
+	db.SetMaxOpenConns(poolMax)
+	db.SetMaxIdleConns(min(poolIdle, bootstrapMaxIdle()))
+	db.SetConnMaxIdleTime(sharedIdleTime())
+	db.SetConnMaxLifetime(poolLife)
+	return db, nil
+}
+
+func dialZAP(dsn string) (*server, error) {
+	opts, err := sqlzap.ParseDSN(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a valid sql+pq DSN: %w", Env, err)
+	}
+	if env.Or("CLOUD_ENV", "") == "" {
+		return nil, errors.New("CLOUD_ENV is not set: a database is bound to the deployment that first opens it, and one bound to an unnamed environment is bound to every copy of this manifest")
+	}
+	admin, err := poolZap(opts, "")
+	if err != nil {
+		return nil, fmt.Errorf("configure Pure-PQ SQL ZAP %s: %w", opts.Redacted(), err)
+	}
+	if isPluginSubprocess() {
+		admin.SetMaxIdleConns(0)
+		admin.SetConnMaxIdleTime(pluginSharedIdleFor)
+	} else {
+		admin.SetConnMaxIdleTime(sharedIdleFor)
+	}
+	optsCopy := opts
+	s := &server{zapOpts: &optsCopy, admin: admin, mover: make(chan struct{}, 1)}
+	reach, cancel := context.WithTimeout(context.Background(), dialBound())
+	err = s.admin.PingContext(reach)
+	cancel()
+	if err != nil {
+		_ = s.admin.Close()
+		return nil, fmt.Errorf("reach hanzo-sql %s: %w", opts.Redacted(), err)
+	}
+	if err := s.prove(opts.Redacted()); err != nil {
+		_ = s.admin.Close()
+		return nil, err
+	}
+	sharedPool, err := openSharedZAPPool(dsn, isolationShared, opts)
+	if err != nil {
+		_ = s.admin.Close()
+		return nil, err
+	}
+	s.shared = sharedPool
+	return s, nil
 }
 
 // deployment is who this process is, as the database records it: the id the pods of a
@@ -612,10 +675,19 @@ func Locks() (*sql.DB, error) {
 			s.locks.db.SetMaxIdleConns(0)
 			return
 		}
-		s.locks.db = pool(s.cfg, "")
-		s.locks.db.SetMaxOpenConns(lockMax)
-		s.locks.db.SetMaxIdleConns(min(lockMax, bootstrapMaxIdle()))
-		s.locks.db.SetConnMaxIdleTime(sharedIdleTime())
+		if s.zapOpts != nil {
+			db, zerr := poolZap(*s.zapOpts, "")
+			if zerr == nil {
+				s.locks.db = db
+			}
+		} else {
+			s.locks.db = pool(s.cfg, "")
+		}
+		if s.locks.db != nil {
+			s.locks.db.SetMaxOpenConns(lockMax)
+			s.locks.db.SetMaxIdleConns(min(lockMax, bootstrapMaxIdle()))
+			s.locks.db.SetConnMaxIdleTime(sharedIdleTime())
+		}
 	})
 	return s.locks.db, nil
 }

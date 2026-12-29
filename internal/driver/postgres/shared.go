@@ -27,8 +27,10 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -44,6 +46,7 @@ import (
 	"github.com/hanzoai/pgx/v5"
 	"github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/namespace"
 	ormpool "hanzo.ai/orm/pool"
@@ -151,8 +154,9 @@ var (
 	sharedRegOnce sync.Once
 	sharedReg     *ormpool.Registry
 
-	sharedCfgsMu sync.Mutex
-	sharedCfgs   = map[ormpool.Key]*pgx.ConnConfig{}
+	sharedCfgsMu  sync.Mutex
+	sharedCfgs    = map[ormpool.Key]*pgx.ConnConfig{}
+	sharedZAPCfgs = map[ormpool.Key]*sqlzap.Options{}
 )
 
 func isPluginSubprocess() bool {
@@ -236,8 +240,16 @@ func poolRegistry() *ormpool.Registry {
 			LeakThreshold:     60 * time.Second,
 			Open: func(k ormpool.Key) (*sql.DB, error) {
 				sharedCfgsMu.Lock()
+				zapOpts := sharedZAPCfgs[k]
 				cfg := sharedCfgs[k]
 				sharedCfgsMu.Unlock()
+				if zapOpts != nil {
+					zc, err := sqlzap.NewConnector(*zapOpts)
+					if err != nil {
+						return nil, err
+					}
+					return sql.OpenDB(connector{inner: zc, lim: limit()}), nil
+				}
 				if cfg == nil {
 					return nil, fmt.Errorf("postgres: missing conn config for shared pool %s", k)
 				}
@@ -277,10 +289,55 @@ func openSharedPool(dsn, isolationClass string, base *pgx.ConnConfig, execMode p
 	return poolRegistry().Get(key)
 }
 
+func zapPoolKey(dsn, isolationClass string, opts sqlzap.Options) ormpool.Key {
+	if strings.TrimSpace(isolationClass) == "" {
+		isolationClass = ormpool.DefaultIsolationClass
+	}
+	endpoint := opts.Addr
+	if opts.Database != "" {
+		endpoint = opts.Addr + "/" + opts.Database
+	}
+	sum := sha256.Sum256([]byte(strings.TrimSpace(dsn)))
+	return ormpool.Key{
+		Endpoint:       endpoint,
+		Role:           opts.User,
+		IsolationClass: isolationClass,
+		CredHash:       hex.EncodeToString(sum[:]),
+	}
+}
+
+// openSharedZAPPool registers and lazily returns the bounded ormpool.ManagedPool
+// backed by Pure-PQ binary SQL ZAP (zero PG wire :5435).
+func openSharedZAPPool(dsn, isolationClass string, opts sqlzap.Options) (*ormpool.ManagedPool, error) {
+	optsCopy := opts
+	optsCopy.SearchPath = ""
+	key := zapPoolKey(dsn, isolationClass, optsCopy)
+	sharedCfgsMu.Lock()
+	if _, exists := sharedZAPCfgs[key]; !exists {
+		sharedZAPCfgs[key] = &optsCopy
+	}
+	sharedCfgsMu.Unlock()
+	return poolRegistry().Get(key)
+}
+
 // openTenantPool registers (if needed) and returns the single bounded
 // ormpool.ManagedPool for an app's dedicated RLS database (tenants.go), obeying
 // the process-wide connection budget limiter and reporting in SharedMetrics.
 func openTenantPool(dsn, appName string) (*ormpool.ManagedPool, error) {
+	if sqlzap.IsZAPDSN(dsn) {
+		opts, err := sqlzap.ParseDSN(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: parse store sql+pq DSN: %w", appName, err)
+		}
+		mp, err := openSharedZAPPool(dsn, "tenant:"+appName, opts)
+		if err != nil {
+			return nil, err
+		}
+		mp.DB().SetMaxOpenConns(min(16, Budget()))
+		mp.DB().SetMaxIdleConns(min(1, sharedMaxIdle()))
+		mp.DB().SetConnMaxIdleTime(sharedIdleTime())
+		return mp, nil
+	}
 	normDSN, _ := prepareZTDSN(dsn)
 	cfg, err := pgx.ParseConfig(normDSN)
 	if err != nil {
@@ -464,8 +521,8 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 			return fmt.Errorf("postgres: shared pool conn has unexpected type %T", driverConn)
 		}
 		backend = b
-		if sc, ok := b.(*slotConn); ok {
-			pgxConn = sc.Conn.Conn()
+		if sc, ok := b.(*slotConn); ok && sc.pgx != nil {
+			pgxConn = sc.pgx.Conn()
 		}
 		if !b.isBackendHealthy() {
 			_ = b.Close()

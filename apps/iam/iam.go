@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/spec"
@@ -723,7 +724,15 @@ func openSQLWithRetry(ctx context.Context, open func(string, string) (orm.DB, er
 // after iamstore.ReadTimeout; a test stands in for the server. Stateless serving
 // replicas with CLOUD_SKIP_BOOT_MIGRATE set connect directly, without running
 // DDL/nameKey Prepare scans on every boot.
+//
+// When backend == "sql" and IAM_SQL_ADDR uses a Pure-PQ binary ZAP scheme
+// (sql+pq://, sql+purepq://, sql+pq+zt://, zap+pq://), this opens directly over
+// native binary SQL ZAP opcodes (0x10..0x15 -> 0x1F, zero JSON) instead of
+// legacy JSON-in-ZAP frames.
 var openSQL = func(backend, addr string) (orm.DB, error) {
+	if backend == "sql" && sqlzap.IsZAPDSN(addr) {
+		return openBinarySQLZAP(addr, iamstore.ReadTimeout, !locus.BootMigrateDisabled())
+	}
 	if locus.BootMigrateDisabled() {
 		return iamstore.ConnectServing(backend, "", addr)
 	}
@@ -732,6 +741,9 @@ var openSQL = func(backend, addr string) (orm.DB, error) {
 
 // openCopy opens the shared identity store to move the identities into it.
 var openCopy = func(backend, addr string) (orm.DB, error) {
+	if backend == "sql" && sqlzap.IsZAPDSN(addr) {
+		return openBinarySQLZAP(addr, 0, true)
+	}
 	return iamstore.Open(backend, "", addr)
 }
 

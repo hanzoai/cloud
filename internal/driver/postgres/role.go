@@ -45,6 +45,7 @@ import (
 	"github.com/hanzoai/pgx/v5"
 	"github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/internal/driver/sqlzap"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"
 )
@@ -191,6 +192,28 @@ func (s *server) administrator() (*sql.DB, error) {
 	dsn := strings.TrimSpace(env.Or(AdminEnv, ""))
 	if dsn == "" {
 		return nil, fmt.Errorf("postgres: %s is not set: without an administrator the host cannot make a login for a store, and a child's statements are not run on the host's own", AdminEnv)
+	}
+	if sqlzap.IsZAPDSN(dsn) {
+		opts, err := sqlzap.ParseDSN(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("postgres: parse %s: %w", AdminEnv, err)
+		}
+		if s.zapOpts != nil && s.zapOpts.Database != "" {
+			opts.Database = s.zapOpts.Database
+		} else if s.cfg != nil && s.cfg.Database != "" {
+			opts.Database = s.cfg.Database
+		}
+		zc, err := sqlzap.NewConnector(opts)
+		if err != nil {
+			return nil, fmt.Errorf("postgres: configure Pure-PQ SQL ZAP %s: %w", AdminEnv, err)
+		}
+		db := sql.OpenDB(zc)
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(bootstrapMaxIdle())
+		db.SetConnMaxIdleTime(sharedIdleTime())
+		db.SetConnMaxLifetime(poolLife)
+		r.admin = db
+		return db, nil
 	}
 	u, ok := adminURL(dsn)
 	if !ok {
@@ -417,12 +440,23 @@ func (s *server) rolePool(schema string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := s.cfg.Copy()
-	cfg.User, cfg.Password = roleOf(schema), password
-	cfg.RuntimeParams["search_path"] = schema
-	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
-	boundConnCaches(cfg)
-	db := pool(cfg, schema)
+	var db *sql.DB
+	if s.zapOpts != nil {
+		opts := *s.zapOpts
+		opts.User, opts.Password = roleOf(schema), password
+		opts.SearchPath = schema
+		db, err = poolZap(opts, schema)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		cfg := s.cfg.Copy()
+		cfg.User, cfg.Password = roleOf(schema), password
+		cfg.RuntimeParams["search_path"] = schema
+		cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+		boundConnCaches(cfg)
+		db = pool(cfg, schema)
+	}
 	db.SetMaxOpenConns(brokerOpen())
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxIdleTime(poolIdleFor)
