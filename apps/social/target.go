@@ -48,6 +48,7 @@ func recordTarget(ctx context.Context, in *client.SocialTargetIn) (*client.Socia
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "record account: %v", err)
 	}
+	mirrorChannelAsync(ctx, org, saved)
 	return &client.SocialTargetOut{ID: saved.ID}, nil
 }
 

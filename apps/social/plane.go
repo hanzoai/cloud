@@ -212,6 +212,7 @@ func planeChannelsConnect(ctx context.Context, in *client.PlaneChannelConnectIn)
 		if cerr != nil {
 			return nil, mapErr(cerr, "")
 		}
+		mirrorChannelAsync(ctx, org, saved)
 		ch := toPlaneChannel(saved)
 		return &client.PlaneChannelConnectOut{
 			Connected: true,

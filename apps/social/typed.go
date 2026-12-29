@@ -323,6 +323,7 @@ func (o ops) createAccount(ctx context.Context, in *socialAccountBody) (*socialA
 	if err != nil {
 		return nil, mapErr(err, "")
 	}
+	mirrorChannelAsync(ctx, org, saved)
 	return &saved, nil
 }
 

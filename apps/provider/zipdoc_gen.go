@@ -699,6 +699,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Answers Meta's subscription challenge.\n\nMeta sends a GET with a mode, the verify token we gave it, and a challenge to\necho. Answering the challenge without checking the token would let anyone\npoint their own app at this endpoint and have it confirm the subscription, so\nthe token is compared before the echo — and in constant time, because it is a\nsecret and a timing oracle on it is a way to learn it.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/x/dm/webhook", zip.Doc{
+		Description: "Answers X Account Activity API CRC verification challenges using HMAC-SHA256.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PATCH /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
 		Description: "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
 		Fields: map[string]string{
@@ -1684,6 +1687,41 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Takes one delivery from Meta.\n\nIt answers 200 for anything it cannot act on. Meta retries a non-2xx with\nbackoff and eventually disables the subscription, so a status callback or an\nunbound number must not read as a delivery failure. It refuses an unconfigured\nendpoint and a bad signature, which are ours to fix rather than Meta's to\nretry, and a message it could not take, which is exactly what a redelivery\nrepairs.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm", zip.Doc{
+		Description: "Sends a direct message over the caller organization's connected X\n(Twitter) account and captures the outbound interaction into CRM.",
+		Fields: map[string]string{
+			"xDMSendIn.account_id":       "AccountID selects the org's connected X account ID or @username when more than one is connected.",
+			"xDMSendIn.recipient_id":     "RecipientID is the recipient's X numeric user ID (or conversation participant ID).",
+			"xDMSendIn.text":             "Text is the direct message body delivered to the recipient.",
+			"xDMSendOut.account_id":      "AccountID is the connected X account external ID that sent the message.",
+			"xDMSendOut.conversation_id": "ConversationID is the X dm_conversation_id returned on delivery.",
+			"xDMSendOut.message_id":      "MessageID is the X dm_event_id returned on delivery.",
+			"xDMSendOut.provider":        "Provider identifies the messaging network (\"x\").",
+			"xDMSendOut.recipient_id":    "RecipientID is the recipient's X user ID.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm/sync", zip.Doc{
+		Description: "Synchronizes recent X direct messages into the caller organization's\nCRM timeline.",
+		Fields: map[string]string{
+			"xDMEventItem.conversation_id":     "ConversationID identifies the X DM thread.",
+			"xDMEventItem.counterparty_handle": "CounterpartyHandle is the resolved @username of the other participant when expanded.",
+			"xDMEventItem.counterparty_name":   "CounterpartyName is the resolved display name of the other participant when expanded.",
+			"xDMEventItem.created_at":          "CreatedAt is the RFC3339 timestamp of the DM event.",
+			"xDMEventItem.direction":           "Direction is \"in\" for inbound messages and \"out\" for outbound messages.",
+			"xDMEventItem.event_id":            "EventID is the unique X DM event identifier.",
+			"xDMEventItem.sender_id":           "SenderID is the X user ID of the sender.",
+			"xDMEventItem.text":                "Text is the plain-text DM message body.",
+			"xDMSyncIn.account_id":             "AccountID selects which connected X account to sync when multiple accounts exist.",
+			"xDMSyncIn.max_results":            "MaxResults bounds how many recent DM events are fetched from X API v2 (1..100).",
+			"xDMSyncOut.account_id":            "AccountID is the connected X account external ID that was synced.",
+			"xDMSyncOut.events":                "Events holds the synchronized DM summaries.",
+			"xDMSyncOut.provider":              "Provider identifies the messaging network (\"x\").",
+			"xDMSyncOut.synced":                "Synced is the number of DM events forwarded to CRM during this sync.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm/webhook", zip.Doc{
+		Description: "Verifies X Account Activity signatures and captures inbound/outbound\nX DM events into CRM.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PUT /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Sets or clears the custom domain (cname) and updates HTTPS\nenforcement, build type, or source. ONLY the provided fields are sent to GitHub,\nso an update never resets a setting the caller did not mention.",

@@ -442,6 +442,7 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 	}
 	// Snapshot peer call hooks on the caller goroutine to avoid data races with test cleanups.
 	eventFn := crmEventCaptureFn
+	baseMirrorFn := crmBaseMirrorFn
 	fwInstalledFn := crmFwInstalledFn
 	fwFindFn := crmFwFindFn
 	fwIngestFn := crmFwIngestFn
@@ -456,6 +457,10 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 
 		ctx, cancel := context.WithTimeout(cloud.For(context.Background(), p.org), crmCaptureBudget)
 		defer cancel()
+
+		if baseMirrorFn != nil {
+			baseMirrorFn(ctx, p)
+		}
 
 		if eventFn != nil {
 			if _, err := eventFn(ctx, &client.EventIn{

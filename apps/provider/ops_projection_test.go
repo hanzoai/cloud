@@ -102,6 +102,8 @@ var typedOps = []string{
 	"POST /v1/provider/meta/messaging/send",
 	"POST /v1/provider/facebook/dm",
 	"POST /v1/provider/instagram/dm",
+	"POST /v1/provider/x/dm",
+	"POST /v1/provider/x/dm/sync",
 	"PUT /v1/provider/github/repos/:repo/pages",
 }
 
@@ -153,6 +155,8 @@ var rawRoutes = map[string]string{
 	"POST /v1/provider/whatsapp/webhook":      "X-Hub-Signature-256 over the raw body",
 	"GET /v1/provider/meta/messaging/webhook":  "verify token, echoed challenge",
 	"POST /v1/provider/meta/messaging/webhook": "X-Hub-Signature-256 over the raw body",
+	"GET /v1/provider/x/dm/webhook":            "CRC challenge response token (HMAC-SHA256 base64)",
+	"POST /v1/provider/x/dm/webhook":           "X-Twitter-Webhooks-Signature HMAC over the raw body",
 	"GET /v1/provider/slack/file":             "the file's own bytes, never JSON",
 	"GET /v1/provider/:provider/logo":         "an image's own bytes, never JSON",
 }

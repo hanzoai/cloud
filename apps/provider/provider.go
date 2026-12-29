@@ -1364,6 +1364,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/meta/messaging/send", o.metaDMSend)
 	g.Post("/facebook/dm", o.facebookDMSend)
 	g.Post("/instagram/dm", o.instagramDMSend)
+	// X (Twitter) Direct Messaging (x_dm.go). Literal, so matched before /:provider.
+	g.Raw(http.MethodGet, "/x/dm/webhook", cloud.Handle(s, xDMCRC))
+	g.Raw(http.MethodPost, "/x/dm/webhook", cloud.Terminal(cloud.Handle(s, xDMWebhook)))
+	g.Post("/x/dm", o.xDMSend)
+	g.Post("/x/dm/sync", o.xDMSync)
 	g.Raw(http.MethodGet, "/telegram/link", cloud.Handle(s, telegramLink))
 	g.Raw(http.MethodGet, "/telegram/link/auth", cloud.Handle(s, telegramLinkAuth))
 	g.Raw(http.MethodGet, "/telegram/link/callback", cloud.Handle(s, telegramLinkCallback))

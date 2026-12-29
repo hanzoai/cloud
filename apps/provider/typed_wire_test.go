@@ -75,6 +75,10 @@ var untypedByDesign = map[string]string{
 		"`hub.challenge` is echoed as bare text — a typed Out would wrap it in JSON and the subscription would never verify.",
 	"POST /v1/provider/meta/messaging/webhook": "Meta's HMAC (X-Hub-Signature-256) covers the RAW received bytes, and it " +
 		"answers 200 to echoes or unbound accounts so Meta does not retry-storm.",
+	"GET /v1/provider/x/dm/webhook": "X Account Activity CRC challenge: HMAC-SHA256(crc_token) echoed as " +
+		"`response_token` from query params.",
+	"POST /v1/provider/x/dm/webhook": "X Account Activity webhook: X-Twitter-Webhooks-Signature HMAC covers the RAW " +
+		"request bytes and ignores unknown user deliveries cleanly.",
 	"POST /v1/provider/openrouter/webhook": "the credential is read from the destination's own Headers map BEFORE the " +
 		"body is touched, so a caller with no key never buys a decode — an order zip's pre-handler unmarshal inverts.",
 

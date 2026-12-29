@@ -354,6 +354,7 @@ func publishPost(ctx context.Context, s *cloud.Service[state], org, id string) (
 		saved, err := s.State.store.GetPost(ctx, org, id)
 		if err == nil && saved.Status == statusPublished {
 			emitPublished(ctx, s, org, id)
+			mirrorPostAsync(ctx, org, saved, bestRcpt.ID)
 		}
 		return saved, err
 	}
