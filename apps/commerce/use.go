@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/commerce/transport"
-	"hanzo.ai/cloud/cron"
+	"hanzo.ai/cloud/cron/task"
 	financeclient "hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/funds"
 	"hanzo.ai/cloud/sdk"
@@ -603,7 +603,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		transport.SetZipApp(host) // the app requests arrive on, whichever mounted the routes
 		PublishEmbedded(embedded)
 
-		cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
+		task.Register("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
 			m, err := commercebilling.MigrateRetired(ctx)
 			if err != nil {
 				return "", err
@@ -661,7 +661,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
 
 		app.OnShutdown(func(ctx context.Context) error {
-			cron.UnregisterTask("commerce-migrate-retired")
+			task.Unregister("commerce-migrate-retired")
 			bgCancel()
 			checkoutRelease.stop()
 			transport.SetHandler(nil)
