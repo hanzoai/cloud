@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"time"
 
@@ -105,14 +106,36 @@ func capacityChanged(resource schema.GroupVersionResource, old, cur *unstructure
 	}
 }
 
+const initialQueueRetry = 5 * time.Second
+
+// A transient settings read failure during acquisition used to leave the
+// entire lease without watches. Never guess the namespace on a failed read.
+func queueNamespace(ctx context.Context, wake <-chan struct{}, resolve func() (string, error)) (string, error) {
+	for delay := initialQueueRetry; ; delay = min(2*delay, time.Minute) {
+		ns, err := resolve()
+		if err == nil || errors.Is(err, errRunnerLocalMode) {
+			return ns, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-wake:
+		case <-time.After(delay):
+		}
+	}
+}
+
 func runQueue(s *cloud.Service[state], ctx context.Context) {
 	whenLeader(ctx, s, queueLease, func(ctx context.Context) {
 		k := s.State.k8s
-		ns, err := runnerNamespace(ctx, s)
-		if err != nil || k.ready() != nil {
+		if k.ready() != nil {
 			return
 		}
 		wake := s.State.queueWake
+		ns, err := queueNamespace(ctx, wake, func() (string, error) { return runnerNamespace(ctx, s) })
+		if err != nil {
+			return
+		}
 		for _, resource := range []schema.GroupVersionResource{
 			k8s.Pods, k8s.Nodes, k8s.RuntimeClasses, jobsGVR, resourceQuotasGVR, limitRangesGVR,
 		} {
@@ -140,12 +163,41 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 			}
 		}
 		coord.Wake(wake)
-		coord.RunAsLeader(ctx, s.Coord, queueLease, wake, 0, func(ctx context.Context) {
-			if s.State.pending.ready(s, ctx) {
+		runPendingQueue(s, ctx, time.After)
+	})
+}
+
+// A failed snapshot read, a metrics change or a runner crossing its startup
+// deadline need not produce another capacity event. Retry while the snapshot
+// is unknown or work remains. A confirmed empty queue has no timer.
+func runPendingQueue(s *cloud.Service[state], ctx context.Context, after func(time.Duration) <-chan time.Time) {
+	var retry <-chan time.Time
+	delay := initialQueueRetry
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.State.queueWake:
+		case <-retry:
+		}
+		err := s.Coord.Lead(queueLease).Do(ctx, func(ctx context.Context) {
+			q := &s.State.pending
+			ready, err := q.readyToDrain(s, ctx)
+			if ready {
 				drain(s, ctx)
 			}
+			if err != nil || q.len() != 0 {
+				retry = after(delay)
+				delay = min(2*delay, time.Minute)
+			} else {
+				retry = nil
+				delay = initialQueueRetry
+			}
 		})
-	})
+		if err != nil {
+			return
+		}
+	}
 }
 
 // Only deferred Hanzo Factory jobs are dispatched. No remote delivery history

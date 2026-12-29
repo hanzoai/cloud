@@ -158,7 +158,9 @@ restores the error from the 422, and the Factory webhook answers 200 `ignored`, 
 job later and a delivery sent again is refused again. A repository or owner named `.` or `..` is no
 coordinate (`safeSegment`).
 
-Capacity events wake the queue leader. It checks the next candidate's completion
+Capacity events wake the queue leader. Pending work, an unreadable queue snapshot or a failed
+namespace settings read at startup schedules a retry after 5 seconds, backing off to one minute.
+A confirmed empty queue has no timer. The leader checks the next candidate's completion
 by ID. A claim or completion removes only the indexed attempts of that job.
 Only the replica holding `platform:queue` writes the pending snapshot. Other replicas
 record completions and forward evictions to the leader.
