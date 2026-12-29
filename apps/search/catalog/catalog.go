@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/index"
-	"hanzo.ai/cloud/apps/projects"
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/livecatalog"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 
@@ -23,7 +23,6 @@ import (
 	// because the app package this file also imports is the SAME word: one is the
 	// index in this process, the other is how to reach it in another.
 	indexpeer "hanzo.ai/cloud/client/index"
-	projectspeer "hanzo.ai/cloud/client/project"
 	"zap-proto.io/zip"
 )
 
@@ -521,38 +520,5 @@ var (
 	}
 	// The corpus's two sources, one client each: what we BUILT and what is LIVE.
 	fromOrgs  = orgRepos
-	liveSites = serving
+	liveSites = livecatalog.Sites
 )
-
-// serving is what is LIVE, wherever the projects store happens to be — the same
-// two legs as lexical and write, for the third source that was reaching for an
-// in-process global across a process boundary.
-//
-// This one failed the most quietly of the three. projects.LiveSites reports nil
-// when its package is unmounted, because a deployment that hosts no sites is not
-// an error — true of a deployment, and false of a PROCESS. In the catalog process
-// it meant "you asked the wrong half of the fleet", and nil and empty are the
-// same answer, so the corpus simply had no sites in it and nothing anywhere said
-// so. That is the whole `site` kind, every demo URL, and the deployed starters
-// the template lane is mostly made of.
-func serving(ctx context.Context) ([]projects.LiveSite, error) {
-	if projects.Ready() {
-		return projects.LiveSites(ctx)
-	}
-	out, err := projectspeer.SitesLive(ctx, &client.LiveSitesIn{})
-	if err != nil {
-		return nil, err
-	}
-	if out == nil {
-		return nil, nil
-	}
-	live := make([]projects.LiveSite, 0, len(out.Sites))
-	for _, s := range out.Sites {
-		live = append(live, projects.LiveSite{
-			Org: s.Org, Slug: s.Slug, Name: s.Name, URL: s.URL,
-			Repo: s.Repo, ForkedFrom: s.ForkedFrom, UpdatedAt: s.UpdatedAt,
-			Upstream: s.Upstream, License: s.License,
-		})
-	}
-	return live, nil
-}
