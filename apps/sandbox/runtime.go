@@ -197,6 +197,14 @@ type runtime struct {
 	// and later calls reuse the client. mu guards it.
 	mu     sync.Mutex
 	remote map[string]*runtime
+
+	// Namespace-scoped Watch hubs for Pods and PVCs (one stream each per
+	// runtime), lazily started on first wait and stopped cleanly by close().
+	watchMu      sync.Mutex
+	podW         *resourceWatch
+	pvcW         *resourceWatch
+	watchClosed  bool
+	fallbackPoll time.Duration // optional override for fallback poll interval in tests
 }
 
 // Only the control plane may resolve an attached cluster, for placement.
@@ -330,7 +338,8 @@ func (r *runtime) at(ctx context.Context, org, cluster string) (*runtime, error)
 	rt := &runtime{
 		ns: r.ns, image: r.image, tag: r.tag, brand: r.brand,
 		startTimeout: r.startTimeout, pullTimeout: r.pullTimeout, execTimeout: r.execTimeout,
-		bound: r.bound, dyn: dyn, str: &spdy{cfg: cfg},
+		settle: r.settle,
+		bound:  r.bound, dyn: dyn, str: &spdy{cfg: cfg},
 		s3Native: r.s3Native, s3Bucket: r.s3Bucket, s3: r.s3,
 	}
 	// Startup inventory is only logged for the home cluster. Defer remote
@@ -931,21 +940,8 @@ const annNode = "volume.kubernetes.io/selected-node"
 // answers AlreadyExists for an object that is on its way out.
 func (r *runtime) gone(ctx context.Context, name string) error {
 	vols := r.dyn.Resource(k8s.Volumes).Namespace(r.ns)
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		_, err := vols.Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("stranded volume %s is still being released", name)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
+	return waitDeleted(ctx, r.pvcWatch(), vols, name, 30*time.Second,
+		fmt.Sprintf("stranded volume %s is still being released", name))
 }
 
 // reaper is PID 1 of a class with no screen: it sleeps, as `sleep infinity` did,
@@ -1312,55 +1308,217 @@ func (r *runtime) podSpecWith(m Sandbox, cr cred, mountLegacyPVC bool) *unstruct
 	}}
 }
 
-// waitRunning polls until the pod is running or the deadline passes. Polling and
-// not a Watch: this is one object for a bounded wait, and a watch would be a
-// long-lived connection per in-flight create for no better answer.
+// checkRunningPod evaluates whether a pod has reached a terminal wait outcome
+// (Running with verified runtimeClassName, or Failed/Succeeded).
+func checkRunningPod(m Sandbox, obj *unstructured.Unstructured) (bool, error) {
+	phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
+	switch phase {
+	case "Running":
+		// Never deliver credentials to a pre-existing or mutated pod on
+		// a weaker runtime, even when its name and phase match.
+		required := resolvedLeaseClass(m)
+		if name, _, _ := unstructured.NestedString(obj.Object, "spec", "runtimeClassName"); name != required {
+			return true, fmt.Errorf("sandbox pod %s is missing required runtime %s", m.Pod, required)
+		}
+		return true, nil
+	case "Failed", "Succeeded":
+		return true, fmt.Errorf("pod %s is %s: %s", m.Pod, phase, podMessage(obj))
+	}
+	return false, nil
+}
+
+// waitRunning waits on the runtime's shared namespace Pod Watch until the pod
+// is running or the deadline passes. Falls back to low-frequency polling only
+// if Watch is unavailable.
 //
 // The deadline is startTimeout, or pullTimeout while the pod's container is
 // being created (see creating).
 func (r *runtime) waitRunning(ctx context.Context, m Sandbox) error {
 	began := time.Now()
-	var asked time.Time
-	for {
-		obj, err := r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
-		if err != nil {
-			return fmt.Errorf("get pod: %w", err)
-		}
-		phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
-		switch phase {
-		case "Running":
-			// Never deliver credentials to a pre-existing or mutated pod on
-			// a weaker runtime, even when its name and phase match.
-			required := resolvedLeaseClass(m)
-			if name, _, _ := unstructured.NestedString(obj.Object, "spec", "runtimeClassName"); name != required {
-				return fmt.Errorf("sandbox pod %s is missing required runtime %s", m.Pod, required)
-			}
-			return nil
-		case "Failed", "Succeeded":
-			return fmt.Errorf("pod %s is %s: %s", m.Pod, phase, podMessage(obj))
-		}
-		// Asked every two seconds, not every poll: it reads the disk and the node.
-		if time.Since(asked) >= 2*time.Second {
-			asked = time.Now()
-			if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
-				return err
-			}
-		}
+	limitFor := func(obj *unstructured.Unstructured) time.Duration {
 		limit := r.startTimeout
 		if creating(obj) {
 			limit = max(limit, r.pullTimeout)
 		}
-		if time.Since(began) > limit {
+		return limit
+	}
+
+	pw := r.podWatch()
+	var (
+		ch    <-chan watchEvent
+		unsub func()
+	)
+	if pw.isStarted() {
+		ch, unsub = pw.subscribe(ctx, m.Pod)
+		defer unsub()
+	}
+
+	obj, err := r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("get pod: %w", err)
+	}
+	if done, err := checkRunningPod(m, obj); done {
+		return err
+	}
+	// Asked immediately on first observation, then every two seconds while Pending.
+	if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
+		return err
+	}
+	asked := time.Now()
+	_, wasDiskHeld := diskHeld(obj)
+	if limit := limitFor(obj); time.Since(began) > limit {
+		return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
+	}
+
+	if unsub == nil {
+		ch, unsub = pw.subscribe(ctx, m.Pod)
+		defer unsub()
+		// Re-fetch after subscribing so no state transition racing the Watch
+		// handshake can ever be missed.
+		obj, err = r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
+		if err != nil {
+			return fmt.Errorf("get pod: %w", err)
+		}
+		if done, err := checkRunningPod(m, obj); done {
+			return err
+		}
+		_, isDiskHeld := diskHeld(obj)
+		if !wasDiskHeld && isDiskHeld {
+			asked = time.Now()
+			wasDiskHeld = true
+			if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
+				return err
+			}
+		}
+		if limit := limitFor(obj); time.Since(began) > limit {
 			return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
 		}
-		poll := 150 * time.Millisecond
-		if time.Since(began) < 5*time.Second {
-			poll = 50 * time.Millisecond
+	}
+
+	heldTimer := time.NewTimer(2 * time.Second)
+	defer heldTimer.Stop()
+
+	deadlineTimer := time.NewTimer(max(limitFor(obj)-time.Since(began), time.Nanosecond))
+	defer deadlineTimer.Stop()
+
+	var (
+		fallbackTimer *time.Timer
+		fallbackC     <-chan time.Time
+	)
+	syncFallback := func() {
+		if pw.isActive() {
+			if fallbackTimer != nil {
+				fallbackTimer.Stop()
+				fallbackTimer = nil
+				fallbackC = nil
+			}
+			return
 		}
+		if fallbackTimer == nil {
+			fallbackTimer = time.NewTimer(pw.fallbackInterval())
+			fallbackC = fallbackTimer.C
+		}
+	}
+	defer func() {
+		if fallbackTimer != nil {
+			fallbackTimer.Stop()
+		}
+	}()
+	syncFallback()
+
+	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(poll):
+		case <-deadlineTimer.C:
+			limit := limitFor(obj)
+			if rem := limit - time.Since(began); rem > 0 {
+				resetTimer(deadlineTimer, rem)
+				continue
+			}
+			if !pw.isActive() {
+				if latest, gerr := r.pods().Get(ctx, m.Pod, metav1.GetOptions{}); gerr == nil {
+					obj = latest
+					if done, perr := checkRunningPod(m, obj); done {
+						return perr
+					}
+					if newLimit := limitFor(obj); newLimit > limit {
+						if rem := newLimit - time.Since(began); rem > 0 {
+							resetTimer(deadlineTimer, rem)
+							continue
+						}
+					}
+				}
+			}
+			return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
+		case <-heldTimer.C:
+			asked = time.Now()
+			if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
+				return err
+			}
+			resetTimer(heldTimer, 2*time.Second)
+		case <-fallbackC:
+			obj, err = r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
+			if err != nil {
+				return fmt.Errorf("get pod: %w", err)
+			}
+			if done, err := checkRunningPod(m, obj); done {
+				return err
+			}
+			_, isDiskHeld := diskHeld(obj)
+			if (!wasDiskHeld && isDiskHeld) || time.Since(asked) >= 2*time.Second {
+				asked = time.Now()
+				wasDiskHeld = isDiskHeld
+				if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
+					return err
+				}
+				resetTimer(heldTimer, 2*time.Second)
+			} else if !isDiskHeld {
+				wasDiskHeld = false
+			}
+			limit := limitFor(obj)
+			if rem := limit - time.Since(began); rem <= 0 {
+				return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
+			} else {
+				resetTimer(deadlineTimer, rem)
+			}
+			if pw.isActive() {
+				fallbackTimer.Stop()
+				fallbackTimer = nil
+				fallbackC = nil
+			} else {
+				fallbackTimer.Reset(pw.fallbackInterval())
+			}
+		case ev := <-ch:
+			if ev.resync || ev.deleted || ev.obj == nil {
+				obj, err = r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
+				if err != nil {
+					return fmt.Errorf("get pod: %w", err)
+				}
+			} else {
+				obj = ev.obj
+			}
+			if done, err := checkRunningPod(m, obj); done {
+				return err
+			}
+			_, isDiskHeld := diskHeld(obj)
+			if !wasDiskHeld && isDiskHeld {
+				asked = time.Now()
+				wasDiskHeld = true
+				if err := r.held(ctx, m, obj, time.Since(began)); err != nil {
+					return err
+				}
+				resetTimer(heldTimer, 2*time.Second)
+			} else if !isDiskHeld {
+				wasDiskHeld = false
+			}
+			limit := limitFor(obj)
+			rem := limit - time.Since(began)
+			if rem <= 0 {
+				return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
+			}
+			resetTimer(deadlineTimer, rem)
+			syncFallback()
 		}
 	}
 }
@@ -1511,6 +1669,17 @@ func (r *runtime) stop(ctx context.Context, m Sandbox) error {
 	return err
 }
 
+func podLost(obj *unstructured.Unstructured) (string, bool) {
+	if obj.GetDeletionTimestamp() != nil {
+		return "being deleted", true
+	}
+	phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
+	if phase == "Failed" || phase == "Succeeded" {
+		return ended(obj), true
+	}
+	return "", false
+}
+
 // lost reports whether m's pod can never answer an exec again, and why: it is
 // not there, it is being deleted, or it ended. The pod's restartPolicy is Never,
 // so an ended container is an ended pod — evicted for filling its working
@@ -1534,31 +1703,134 @@ func (r *runtime) lost(ctx context.Context, m Sandbox) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if obj.GetDeletionTimestamp() != nil {
-		return "being deleted", true
-	}
-	phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
-	if phase == "Failed" || phase == "Succeeded" {
-		return ended(obj), true
-	}
-	return "", false
+	return podLost(obj)
 }
 
 // settled is lost for a call whose exec already failed. An exec that races an
 // eviction fails while the pod still reads Running — the kubelet kills the
 // container first and writes the phase after — so a pod that reads alive is
-// asked again for up to settle before the failure is taken as the channel's.
+// watched for up to settle before the failure is taken as the channel's.
 func (r *runtime) settled(ctx context.Context, m Sandbox) (string, bool) {
+	r, err := r.on(ctx, m)
+	if err != nil {
+		return "", false
+	}
+	if m.Runtime == hanzoVMClass && r.vm != nil {
+		until := time.Now().Add(r.settle)
+		for {
+			why, gone := r.vm.LostSandbox(ctx, m)
+			if gone || !time.Now().Before(until) {
+				return why, gone
+			}
+			select {
+			case <-ctx.Done():
+				return "", false
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+	}
+
+	checkPod := func() (string, bool) {
+		obj, err := r.pods().Get(ctx, m.Pod, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return "deleted", true
+		}
+		if err != nil {
+			return "", false
+		}
+		return podLost(obj)
+	}
+
+	if r.settle <= 0 {
+		return checkPod()
+	}
+
 	until := time.Now().Add(r.settle)
-	for {
-		why, gone := r.lost(ctx, m)
-		if gone || !time.Now().Before(until) {
+	pw := r.podWatch()
+
+	var (
+		ch    <-chan watchEvent
+		unsub func()
+	)
+	if pw.isStarted() {
+		ch, unsub = pw.subscribe(ctx, m.Pod)
+		defer unsub()
+	}
+
+	if why, gone := checkPod(); gone || !time.Now().Before(until) {
+		return why, gone
+	}
+
+	if unsub == nil {
+		ch, unsub = pw.subscribe(ctx, m.Pod)
+		defer unsub()
+		// Re-check after subscribing so an eviction/delete racing the Watch
+		// handshake is never missed.
+		if why, gone := checkPod(); gone || !time.Now().Before(until) {
 			return why, gone
 		}
+	}
+
+	deadlineTimer := time.NewTimer(max(time.Until(until), time.Nanosecond))
+	defer deadlineTimer.Stop()
+
+	var (
+		fallbackTimer *time.Timer
+		fallbackC     <-chan time.Time
+	)
+	syncFallback := func() {
+		if pw.isActive() {
+			if fallbackTimer != nil {
+				fallbackTimer.Stop()
+				fallbackTimer = nil
+				fallbackC = nil
+			}
+			return
+		}
+		if fallbackTimer == nil {
+			fallbackTimer = time.NewTimer(pw.fallbackInterval())
+			fallbackC = fallbackTimer.C
+		}
+	}
+	defer func() {
+		if fallbackTimer != nil {
+			fallbackTimer.Stop()
+		}
+	}()
+	syncFallback()
+
+	for {
 		select {
 		case <-ctx.Done():
 			return "", false
-		case <-time.After(250 * time.Millisecond):
+		case <-deadlineTimer.C:
+			if !pw.isActive() {
+				return checkPod()
+			}
+			return "", false
+		case <-fallbackC:
+			if why, gone := checkPod(); gone {
+				return why, true
+			}
+			if pw.isActive() {
+				fallbackTimer.Stop()
+				fallbackTimer = nil
+				fallbackC = nil
+			} else {
+				fallbackTimer.Reset(pw.fallbackInterval())
+			}
+		case ev := <-ch:
+			if ev.deleted {
+				return "deleted", true
+			}
+			if ev.resync || ev.obj == nil {
+				if why, gone := checkPod(); gone {
+					return why, true
+				}
+			} else if why, gone := podLost(ev.obj); gone {
+				return why, true
+			}
+			syncFallback()
 		}
 	}
 }

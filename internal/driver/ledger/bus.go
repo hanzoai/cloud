@@ -37,18 +37,28 @@ import (
 	"hanzo.ai/cloud/internal/driver/pubsub/stream"
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/meter"
 )
 
 const (
-	usageStream   = "USAGE"
-	usageSubject  = "usage.debit"
-	ledgerDurable = "ledger"
-	sigHeader     = "Hanzo-Sig"
-	postTimeout   = 2 * time.Second
-	drainBatch    = 256
+	usageStream           = "USAGE"
+	usageSubject          = "usage.debit"
+	ledgerDurable         = "ledger"
+	sigHeader             = "Hanzo-Sig"
+	postTimeout           = 2 * time.Second
+	drainBatch            = 256
+	idleReconcileInterval = 5 * time.Minute
 )
+
+// openUsageBus opens this pod's JetStream handle for USAGE stream shifting.
+// Overridable in tests (e.g. nil to simulate a pod without JetStream).
+var openUsageBus = usageBus
+
+// retryDelay computes the backoff duration for a failed queued debit's attempt count.
+// Overridable in tests to exercise retry wakeup deadlines deterministically.
+var retryDelay = nakDelayForDelivery
 
 // usageStreamConfig is a hand-off queue with one reader, the ledger: an acked debit
 // leaves it, and a full stream refuses new ones rather than drop an unposted one.
@@ -467,38 +477,161 @@ func decode(data []byte) (meter.Usage, error) {
 	}, nil
 }
 
-// drainQueue posts the shared queue's debits to the ledger until ctx ends. Before each
-// pass it moves into the queue whatever this pod's own bus still holds, so a debit
-// left there by an earlier run (or by a process that posts to the bus) is not lost to
-// this pod's disk.
+// drainQueue posts the shared queue's debits to the ledger until ctx ends.
+//
+// In parallel it runs a persistent JetStream consumer on this pod's USAGE stream
+// (when configured) so debits left on the pod's bus are shifted into the shared
+// queue as they arrive. When the queue has no ready rows it parks on its wake
+// channel (signaled by local enqueues, shifted bus messages, or peer pods via
+// coord) and a single timer set to either the earliest deferred retry deadline
+// or idleReconcileInterval (5m) when empty — never polling on a 1s tick.
 func (c *books) drainQueue(ctx context.Context, q *queue, logf func(string, ...any)) error {
+	wake := q.wakeCh()
+
+	if coordBus := coord.Default(); coordBus != nil && coordBus.Shared() {
+		unsub := coordBus.Subscribe(usageWakeSubject, func(string, []byte) {
+			q.signalWake()
+		}, func() {
+			q.signalWake()
+		})
+		defer unsub()
+	}
+
+	shiftCtx, stopShift := context.WithCancel(ctx)
+	shiftDone := make(chan struct{})
+	go func() {
+		defer close(shiftDone)
+		runShift(shiftCtx, q, logf)
+	}()
+	defer func() {
+		stopShift()
+		<-shiftDone
+	}()
+
 	for ctx.Err() == nil {
-		if err := shift(ctx, q, logf); err != nil && ctx.Err() == nil {
-			logf("metering: this pod's usage bus could not be moved to the shared queue", "err", err)
+		// Drain any coalesced wake token before claiming so rows committed prior
+		// to this claim are picked up now without scheduling a redundant pass.
+		select {
+		case <-wake:
+		default:
 		}
+
 		rows, err := q.claim(ctx, drainBatch)
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Second):
-			}
+		if len(rows) > 0 {
+			c.postQueued(ctx, q, rows, logf)
 			continue
 		}
-		c.postQueued(ctx, q, rows, logf)
+
+		wait, readyNow, err := q.nextWait(ctx, idleReconcileInterval)
+		if err != nil {
+			return err
+		}
+		if readyNow {
+			continue
+		}
+
+		q.parks.Add(1)
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			stopTimer(timer)
+			return ctx.Err()
+		case <-wake:
+			stopTimer(timer)
+		case <-timer.C:
+		}
 	}
 	return ctx.Err()
 }
 
-// shift moves the debits on this pod's bus into the shared queue, acking each once the
-// queue holds it. A pod with no bus, or none with debits, moves nothing.
-func shift(ctx context.Context, q *queue, logf func(string, ...any)) error {
-	js, err := usageBus(ctx)
-	if err != nil {
-		return nil // no bus on this pod, so nothing waits on it
+func stopTimer(t *time.Timer) {
+	if !t.Stop() {
+		select {
+		case <-t.C:
+		default:
+		}
 	}
+}
+
+func sleepContext(ctx context.Context, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	t := time.NewTimer(d)
+	defer stopTimer(t)
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+// runShift maintains a persistent JetStream consumer on this pod's USAGE stream
+// until ctx ends, moving debits into the shared queue and waking the drainer
+// immediately. When JetStream is not configured on this pod it exits cleanly;
+// transient stream errors back off exponentially and reconnect.
+func runShift(ctx context.Context, q *queue, logf func(string, ...any)) {
+	if openUsageBus == nil {
+		return
+	}
+	const (
+		minBackoff  = time.Second
+		maxBackoff  = idleReconcileInterval
+		logInterval = time.Minute
+	)
+	step := backoff.NewStepper(backoff.Policy{
+		Initial: minBackoff,
+		Max:     maxBackoff,
+		Factor:  2,
+		Jitter:  0.1,
+	})
+	var lastLog time.Time
+	var suppressed uint64
+	for ctx.Err() == nil {
+		start := time.Now()
+		js, err := openUsageBus(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			// No bus reachable on this pod (or transient dial failure): back off
+			// quietly so a pod without a local bus does not spin or spam logs.
+			sleepContext(ctx, max(step.Next(), minBackoff))
+			continue
+		}
+		if js == nil {
+			return
+		}
+
+		err = shiftConsume(ctx, js, q, logf)
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(start) > 10*time.Second {
+			step.Reset()
+		}
+		wait := max(step.Next(), minBackoff)
+		if err != nil {
+			now := time.Now()
+			if lastLog.IsZero() || now.Sub(lastLog) >= logInterval {
+				logf("metering: this pod's usage bus consumer stopped, reconnecting",
+					"err", err, "retry_in", wait.String(), "suppressed", suppressed)
+				lastLog = now
+				suppressed = 0
+			} else {
+				suppressed++
+			}
+		}
+		sleepContext(ctx, wait)
+	}
+}
+
+// shiftConsume subscribes to this pod's USAGE stream with a persistent JetStream
+// pull consumer, moving each verified debit into the shared queue and waking the
+// drainer immediately.
+func shiftConsume(ctx context.Context, js jetstream.JetStream, q *queue, logf func(string, ...any)) error {
 	cons, err := js.CreateOrUpdateConsumer(ctx, usageStream, jetstream.ConsumerConfig{
 		Durable:       ledgerDurable,
 		AckPolicy:     jetstream.AckExplicitPolicy,
@@ -507,41 +640,63 @@ func shift(ctx context.Context, q *queue, logf func(string, ...any)) error {
 		MaxAckPending: 4 * drainBatch,
 	})
 	if err != nil {
+		ensured.Store(false)
 		return fmt.Errorf("consumer %s: %w", ledgerDurable, err)
 	}
-	for ctx.Err() == nil {
-		batch, err := cons.Fetch(drainBatch, jetstream.FetchMaxWait(250*time.Millisecond))
+	var cbErr atomic.Pointer[error]
+	cc, err := cons.Consume(func(m jetstream.Msg) {
+		if !signed(m) {
+			logf("metering: a usage message no cloud process signed was set aside", "data", string(m.Data()))
+			_ = m.Term()
+			return
+		}
+		u, err := decode(m.Data())
 		if err != nil {
-			return err
+			logf("metering: a usage message that is not a debit was set aside", "err", err, "data", string(m.Data()))
+			_ = m.Term()
+			return
 		}
-		n := 0
-		for m := range batch.Messages() {
-			n++
-			if !signed(m) {
-				logf("metering: a usage message no cloud process signed was set aside", "data", string(m.Data()))
-				_ = m.Term()
-				continue
+		eqCtx, cancel := context.WithTimeout(ctx, postTimeout)
+		err = q.enqueue(eqCtx, u.Ref, u.Org, m.Data())
+		cancel()
+		if err != nil {
+			if ctx.Err() != nil {
+				_ = m.Nak()
+				return
 			}
-			u, err := decode(m.Data())
-			if err != nil {
-				logf("metering: a usage message that is not a debit was set aside", "err", err, "data", string(m.Data()))
-				_ = m.Term()
-				continue
-			}
-			if err := q.enqueue(ctx, u.Ref, u.Org, m.Data()); err != nil {
-				_ = m.NakWithDelay(nakDelay(m))
-				return err
-			}
-			_ = m.Ack()
+			_ = m.NakWithDelay(nakDelay(m))
+			logf("metering: failed to enqueue usage message from bus, retrying", "ref", u.Ref, "err", err)
+			return
 		}
-		if err := batch.Error(); err != nil && !errors.Is(err, jetstream.ErrNoMessages) && !errors.Is(err, context.DeadlineExceeded) {
-			return err
+		q.signalWake()
+		_ = m.Ack()
+	}, jetstream.ConsumeErrHandler(func(cc jetstream.ConsumeContext, err error) {
+		if errors.Is(err, nats.ErrNoResponders) ||
+			errors.Is(err, jetstream.ErrConsumerDeleted) ||
+			errors.Is(err, jetstream.ErrConsumerNotFound) ||
+			errors.Is(err, jetstream.ErrStreamNotFound) ||
+			errors.Is(err, nats.ErrConnectionClosed) {
+			e := err
+			cbErr.CompareAndSwap(nil, &e)
+			cc.Stop()
 		}
-		if n == 0 {
-			return nil
-		}
+	}))
+	if err != nil {
+		ensured.Store(false)
+		return err
 	}
-	return ctx.Err()
+	select {
+	case <-ctx.Done():
+		cc.Stop()
+		<-cc.Closed()
+		return ctx.Err()
+	case <-cc.Closed():
+		ensured.Store(false)
+		if ep := cbErr.Load(); ep != nil {
+			return *ep
+		}
+		return errors.New("usage stream consumer closed")
+	}
 }
 
 // postQueued posts claimed rows to the ledger, deleting each once the ledger holds it.
@@ -561,7 +716,7 @@ func (c *books) postQueued(ctx context.Context, q *queue, rows []queued, logf fu
 		books[u.Org] = append(books[u.Org], posting{u: u,
 			ack:   func() { _ = q.done(r.ref) },
 			term:  func() { _ = q.done(r.ref) },
-			retry: func() { _ = q.later(r.ref, nakDelayForDelivery(uint64(r.attempts))) },
+			retry: func() { _ = q.later(r.ref, retryDelay(uint64(r.attempts))) },
 		})
 	}
 	c.settle(ctx, books, order, logf)

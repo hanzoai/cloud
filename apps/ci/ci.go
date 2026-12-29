@@ -18,6 +18,7 @@ import (
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -28,6 +29,9 @@ import (
 type state struct {
 	h      http.Handler
 	stores *cloud.OrgStore[*eventStore]
+	coord  *coord.Coord
+	wake   chan struct{}
+	cold   *coldGate
 	kms    forge.Secrets
 	log    *slog.Logger
 	now    func() time.Time
@@ -40,6 +44,31 @@ type state struct {
 	fetchReleases releaseFetcher
 	// webhookSecret overrides KMS forge.WebhookRef lookup in tests.
 	webhookSecret func(ctx context.Context) (string, error)
+	// onRecoveryPass is an optional test hook invoked on each leader event-recovery pass.
+	onRecoveryPass func()
+}
+
+// coldGate coordinates concurrent callers during cold boot so they wake
+// immediately when the first upstream snapshot lands instead of 100ms busy-polling.
+type coldGate struct {
+	once  sync.Once
+	ready chan struct{}
+}
+
+func newColdGate() *coldGate { return &coldGate{ready: make(chan struct{})} }
+
+func (g *coldGate) markReady() {
+	if g == nil {
+		return
+	}
+	g.once.Do(func() { close(g.ready) })
+}
+
+func (g *coldGate) done() <-chan struct{} {
+	if g == nil {
+		return nil
+	}
+	return g.ready
 }
 
 // stop ends the pollers and durable recovery goroutine. Package-level because
@@ -77,6 +106,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 func build(b cloud.Base) (state, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	st := state{
+		coord:         b.Coord,
+		wake:          make(chan struct{}, 1),
+		cold:          newColdGate(),
 		kms:           cloud.KMSPeer{},
 		log:           slog.Default(),
 		now:           time.Now,
@@ -164,9 +196,9 @@ var estateNamespaces = map[string][]string{
 	"zoo":   {"zoo", "zooai"},
 }
 
-// coldWait bounds how long a first request after lazy plugin startup waits for
-// the background poller's initial fetch to populate the run cache.
-const coldWait = 8 * time.Second
+// coldWait bounds how long a concurrent request during cold boot waits for the
+// first upstream snapshot to land. Package var so tests can shorten it.
+var coldWait = 8 * time.Second
 
 // RunsQuery narrows GET /v1/ci/runs.
 type RunsQuery struct {
@@ -264,93 +296,113 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 		namespaces = []string{wantOrg}
 	}
 
-	deadline := time.Now().Add(coldWait)
-	for {
-		var merged *upstream.Executions
-		seen := map[string]bool{}
-		orgSet := map[string]bool{}
-		var sourceErr string
-		for _, ns := range namespaces {
-			q := wantOrg
-			if org != authz.AdminOrg {
-				q = ""
-			}
-			part, err := callAs[upstream.Executions](ctx, o.s.State.h, "/v1/ci/runs", ns, q)
-			if err != nil {
-				return nil, err
-			}
-			if merged == nil {
-				merged = &upstream.Executions{
-					Executions: []upstream.Execution{},
-					Repos:      part.Repos,
-					FetchedAt:  part.FetchedAt,
-					Stale:      part.Stale,
-				}
-			} else {
-				if part.Repos > merged.Repos {
-					merged.Repos = part.Repos
-				}
-				if part.FetchedAt.After(merged.FetchedAt) {
-					merged.FetchedAt = part.FetchedAt
-				}
-				merged.Stale = merged.Stale || part.Stale
-			}
-			if part.SourceErr != "" && sourceErr == "" {
-				sourceErr = part.SourceErr
-			}
-			for _, oName := range part.Orgs {
-				if oName != "" {
-					orgSet[oName] = true
-				}
-			}
-			for _, ex := range part.Executions {
-				key := fmt.Sprintf("%s/%s#%d", ex.Org, ex.Repo, ex.ID)
-				if !seen[key] {
-					seen[key] = true
-					if matchesRunFilter(ex, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion) {
-						merged.Executions = append(merged.Executions, ex)
-					}
-					if ex.Org != "" {
-						orgSet[ex.Org] = true
-					}
-				}
-			}
-		}
+	merged, orgSet, sourceErr, err := o.fetchRuns(ctx, namespaces, org, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion)
+	if err != nil {
+		return nil, err
+	}
 
-		// Explicit upstream error propagation: NEVER return a false empty [] when
-		// the upstream Forge poller failed (403/5xx/unreachable) and has no runs.
-		if sourceErr != "" && (merged == nil || len(merged.Executions) == 0) {
-			return nil, upstreamSourceErr(sourceErr)
-		}
-
-		if merged != nil && (!merged.FetchedAt.IsZero() || time.Now().After(deadline) || ctx.Err() != nil) {
-			if sourceErr != "" {
-				merged.SourceErr = sourceErr
-				merged.Stale = true
-			}
-			if len(orgSet) > 0 {
-				orgs := make([]string, 0, len(orgSet))
-				for k := range orgSet {
-					orgs = append(orgs, k)
+	// Cold boot: a concurrent caller can observe the empty initial snapshot while
+	// the first upstream fetch is still in flight. Wait once on the one-shot ready
+	// channel instead of 100ms busy-polling.
+	if merged != nil && merged.FetchedAt.IsZero() && sourceErr == "" && ctx.Err() == nil {
+		if ready := o.s.State.cold.done(); ready != nil {
+			timer := time.NewTimer(coldWait)
+			select {
+			case <-ready:
+				timer.Stop()
+				merged, orgSet, sourceErr, err = o.fetchRuns(ctx, namespaces, org, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion)
+				if err != nil {
+					return nil, err
 				}
-				sort.Strings(orgs)
-				merged.Orgs = orgs
+			case <-ctx.Done():
+				timer.Stop()
+			case <-timer.C:
 			}
-			sortExecutions(merged.Executions)
-			if limit > 0 && len(merged.Executions) > limit {
-				merged.Executions = merged.Executions[:limit]
-			}
-			return merged, nil
-		}
-		select {
-		case <-ctx.Done():
-			if sourceErr != "" && (merged == nil || len(merged.Executions) == 0) {
-				return nil, upstreamSourceErr(sourceErr)
-			}
-			return merged, nil
-		case <-time.After(100 * time.Millisecond):
 		}
 	}
+
+	// Explicit upstream error propagation: NEVER return a false empty [] when
+	// the upstream Forge poller failed (403/5xx/unreachable) and has no runs.
+	if sourceErr != "" && (merged == nil || len(merged.Executions) == 0) {
+		return nil, upstreamSourceErr(sourceErr)
+	}
+	if merged == nil {
+		return nil, nil
+	}
+	if sourceErr != "" {
+		merged.SourceErr = sourceErr
+		merged.Stale = true
+	}
+	if len(orgSet) > 0 {
+		orgs := make([]string, 0, len(orgSet))
+		for k := range orgSet {
+			orgs = append(orgs, k)
+		}
+		sort.Strings(orgs)
+		merged.Orgs = orgs
+	}
+	sortExecutions(merged.Executions)
+	if limit > 0 && len(merged.Executions) > limit {
+		merged.Executions = merged.Executions[:limit]
+	}
+	return merged, nil
+}
+
+func (o ops) fetchRuns(ctx context.Context, namespaces []string, org, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion string) (*upstream.Executions, map[string]bool, string, error) {
+	var merged *upstream.Executions
+	seen := map[string]bool{}
+	orgSet := map[string]bool{}
+	var sourceErr string
+	for _, ns := range namespaces {
+		q := wantOrg
+		if org != authz.AdminOrg {
+			q = ""
+		}
+		part, err := callAs[upstream.Executions](ctx, o.s.State.h, "/v1/ci/runs", ns, q)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if !part.FetchedAt.IsZero() || part.SourceErr != "" {
+			o.s.State.cold.markReady()
+		}
+		if merged == nil {
+			merged = &upstream.Executions{
+				Executions: []upstream.Execution{},
+				Repos:      part.Repos,
+				FetchedAt:  part.FetchedAt,
+				Stale:      part.Stale,
+			}
+		} else {
+			if part.Repos > merged.Repos {
+				merged.Repos = part.Repos
+			}
+			if part.FetchedAt.After(merged.FetchedAt) {
+				merged.FetchedAt = part.FetchedAt
+			}
+			merged.Stale = merged.Stale || part.Stale
+		}
+		if part.SourceErr != "" && sourceErr == "" {
+			sourceErr = part.SourceErr
+		}
+		for _, oName := range part.Orgs {
+			if oName != "" {
+				orgSet[oName] = true
+			}
+		}
+		for _, ex := range part.Executions {
+			key := fmt.Sprintf("%s/%s#%d", ex.Org, ex.Repo, ex.ID)
+			if !seen[key] {
+				seen[key] = true
+				if matchesRunFilter(ex, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion) {
+					merged.Executions = append(merged.Executions, ex)
+				}
+				if ex.Org != "" {
+					orgSet[ex.Org] = true
+				}
+			}
+		}
+	}
+	return merged, orgSet, sourceErr, nil
 }
 
 func sortExecutions(runs []upstream.Execution) {

@@ -141,6 +141,7 @@ func TestTheTurnAnswersWithItsRunsPullRequest(t *testing.T) {
 			if _, err := sto.End(context.Background(), "acme", "sess_code", StatusDone, time.Now().Unix()); err != nil {
 				t.Fatal(err)
 			}
+			l.s.State.bus.publish(streamUpdate{Org: "acme", Type: "session"})
 		})
 
 		if want := "On it — started a run on hanzo.ai.\n\nOpened a pull request for `agent/abc`: https://git.hanzo.ai/hanzoai/hanzo.ai/pulls/7"; answer != want {
@@ -232,6 +233,7 @@ func TestTheTurnFollowsAFollowUp(t *testing.T) {
 			if _, err := sto.End(context.Background(), "acme", "sess_next", StatusDone, time.Now().Unix()); err != nil {
 				t.Fatal(err)
 			}
+			l.s.State.bus.publish(streamUpdate{Org: "acme", Type: "session"})
 		})
 
 		if !strings.Contains(answer, "https://git.example/pulls/8") {
@@ -337,4 +339,37 @@ func TestATurnReadsARunThatCouldNotRenewItsCredentialAsThatAndNotAsTime(t *testi
 	if time := narrate(Event{Kind: KindStatus, Payload: `{"status":"stopped","timeUp":true,"changed":true,"branch":"agent/abc"}`}); !strings.Contains(time.end, "used its time") {
 		t.Fatalf("a run out of time reads %q", time.end)
 	}
+}
+
+func TestFollowWakesInstantlyOnBusEvent(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		if followBusPoll < 30*time.Second {
+			t.Fatalf("followBusPoll = %v, want >= 30s", followBusPoll)
+		}
+		l, sto := following(t)
+		l.runs = []string{"sess_code"}
+
+		done := make(chan string, 1)
+		go func() { done <- l.conclude(context.Background(), "Started.") }()
+		time.Sleep(30 * time.Millisecond)
+
+		start := time.Now()
+		logged(t, sto, "sess_code", KindStatus, map[string]any{"status": "done", "changed": false})
+		if _, err := sto.End(context.Background(), "acme", "sess_code", StatusDone, time.Now().Unix()); err != nil {
+			t.Fatal(err)
+		}
+		l.s.State.bus.publish(streamUpdate{Org: "acme", Type: "session"})
+
+		select {
+		case got := <-done:
+			if !strings.Contains(got, "nothing needed to change") {
+				t.Fatalf("unexpected conclude answer: %q", got)
+			}
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("follow took %v after bus event, want immediate wake (fallback is %v)", elapsed, followBusPoll)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("follow did not wake immediately on bus event (fallback is %v)", followBusPoll)
+		}
+	})
 }

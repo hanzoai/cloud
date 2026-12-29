@@ -213,19 +213,6 @@ func (r *runtime) diskNode(ctx context.Context, m Sandbox) string {
 // used again. Only a pod that never reached a node is deleted this way, and the
 // apiserver removes one of those at once — no kubelet has to agree.
 func (r *runtime) podGone(ctx context.Context, name string) error {
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		_, err := r.pods().Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("pod %s is still being deleted", name)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
+	return waitDeleted(ctx, r.podWatch(), r.pods(), name, 30*time.Second,
+		fmt.Sprintf("pod %s is still being deleted", name))
 }

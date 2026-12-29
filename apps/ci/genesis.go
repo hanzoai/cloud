@@ -550,8 +550,13 @@ func (s *state) inflightCommits(ctx context.Context, repo string) (map[string]bo
 // is empty), durably records newly satisfied (dep, commit) pairs, and delivers
 // any owed ci.dependency.satisfied events to Hanzo Auto.
 func (s *state) settleDependencies(ctx context.Context, st *eventStore, repo string) int {
+	delivered, _, _ := s.settleDependenciesStats(ctx, st, repo)
+	return delivered
+}
+
+func (s *state) settleDependenciesStats(ctx context.Context, st *eventStore, repo string) (delivered, remaining int, more bool) {
 	if st == nil {
-		return 0
+		return 0, 0, false
 	}
 	nowFn := s.now
 	if nowFn == nil {
@@ -606,11 +611,17 @@ func (s *state) settleDependencies(ctx context.Context, st *eventStore, repo str
 			}
 		}
 	}
-	pending, err := st.listPendingSatisfactions(ctx, 50)
-	if err != nil || len(pending) == 0 {
-		return 0
+	const batchLimit = 50
+	pending, err := st.listPendingSatisfactions(ctx, batchLimit)
+	if err != nil {
+		return 0, 1, false
 	}
-	delivered := 0
+	if len(pending) == 0 {
+		return 0, 0, false
+	}
+	if len(pending) == batchLimit {
+		more = true
+	}
 	for _, sat := range pending {
 		payload, _ := json.Marshal(map[string]any{
 			"event":         EventNameDependencySatisfied,
@@ -623,13 +634,16 @@ func (s *state) settleDependencies(ctx context.Context, st *eventStore, repo str
 		_, derr := s.deliverEventToAuto(ctx, sat.Org, EventNameDependencySatisfied, sat.Key, payload)
 		if derr != nil {
 			_ = st.markSatisfactionFailed(ctx, sat.Dep, sat.Commit, derr.Error())
+			remaining++
 			continue
 		}
 		if err := st.markSatisfactionDelivered(ctx, sat.Dep, sat.Commit, nowFn().UTC()); err == nil {
 			delivered++
+		} else {
+			remaining++
 		}
 	}
-	return delivered
+	return delivered, remaining, more
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -775,7 +789,9 @@ func (o ops) declareDependency(ctx context.Context, in *DependencyIn) (*Dependen
 		}
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: dependency could not be persisted: %v", err)
 	}
-	o.s.State.settleDependencies(ctx, st, upstreamRepo)
+	if _, rem, _ := o.s.State.settleDependenciesStats(ctx, st, upstreamRepo); rem > 0 {
+		o.s.State.wakeEvents()
+	}
 	return &d, nil
 }
 

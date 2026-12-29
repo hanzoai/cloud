@@ -21,9 +21,10 @@ import (
 // (e.g. Cloudflare's 100s HTTP 524 ceiling) without forcing agents to burn
 // tight immediate polling loops.
 var (
-	waitSessionDefault      = 50 * time.Second
-	waitSessionMax          = 55 * time.Second
-	waitSessionPollInterval = 500 * time.Millisecond
+	waitSessionDefault             = 50 * time.Second
+	waitSessionMax                 = 55 * time.Second
+	waitSessionPollInterval        = 500 * time.Millisecond
+	waitSessionBusFallbackInterval = 30 * time.Second
 )
 
 // waitSessionIn waits for a session to reach a terminal status or a bounded timeout.
@@ -99,12 +100,14 @@ func (o sessionOps) wait(ctx context.Context, in *waitSessionIn) (*sessionWaitOu
 	defer timer.Stop()
 
 	var updates <-chan streamUpdate
+	pollInterval := waitSessionPollInterval
 	if s != nil && s.State.bus != nil {
 		ch, unsub := s.State.bus.subscribe(org)
 		defer unsub()
 		updates = ch
+		pollInterval = waitSessionBusFallbackInterval
 	}
-	ticker := time.NewTicker(waitSessionPollInterval)
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
 	for {
@@ -133,7 +136,8 @@ func (o sessionOps) wait(ctx context.Context, in *waitSessionIn) (*sessionWaitOu
 			return buildWaitOut(ctx, sto, org, x, !isTerminalWaitStatus(x.Status)), nil
 		case _, ok := <-updates:
 			if !ok {
-				updates = nil // bus dropped subscriber; ticker continues polling
+				updates = nil // bus dropped subscriber; fall back to fast polling
+				ticker.Reset(waitSessionPollInterval)
 			}
 		case <-ticker.C:
 		}

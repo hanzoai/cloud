@@ -39,6 +39,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/mint"
@@ -179,16 +180,48 @@ func (s *Store) resolve(ctx context.Context, org, id, status, answer, by string,
 // The plane calls a question makes, as values so a test can stand in for them.
 var postQuestion = plane.Call[client.ChatSendIn, client.ChatSendOut]
 
-// waiters holds, per question, the channel its asker waits on in this process. An
-// answer closes it; a poll of the row is the fallback for one given elsewhere.
+// waiters holds, per question, the wakeup channel its asker waits on in this
+// process. Local answers and cross-replica coord notifications nudge it; a DB
+// fallback poll catches any notice missed across a transport gap.
 var waiters = struct {
 	sync.Mutex
 	m map[string]chan struct{}
 }{m: map[string]chan struct{}{}}
 
-// askPoll is how often a waiting asker reads its question back, for an answer
-// this process was not told about.
-var askPoll = 2 * time.Second
+// askPoll is the DB fallback poll interval when no Coord is configured;
+// askPollCoord is the relaxed safety poll interval when Coord event delivery
+// is active.
+var (
+	askPoll      = 2 * time.Second
+	askPollCoord = 30 * time.Second
+)
+
+func questionSubject(org, id string) string { return "agents:question:" + org + ":" + id }
+
+func questionCoord() *coord.Coord {
+	if mounted == nil {
+		return nil
+	}
+	return mounted.Coord
+}
+
+func notifyWaiter(id string) {
+	waiters.Lock()
+	ch := waiters.m[id]
+	waiters.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func publishQuestionResolved(c *coord.Coord, org, id string) {
+	if c != nil && c.Shared() {
+		_ = c.Publish(questionSubject(org, id), nil)
+	}
+}
 
 // Ask puts a question to the person session runs for, in the conversation to, and
 // waits up to wait for their answer. It answers the run: their answer, or a
@@ -224,10 +257,7 @@ func Ask(ctx context.Context, org, session string, to client.Reply, in client.As
 		ID: mint.ID("qst"), Org: org, Session: session, Actor: x.Actor, To: to,
 		Text: strings.TrimSpace(in.Question), Options: in.Options, Status: questionOpen, CreatedAt: now,
 	}
-	if err := sto.putQuestion(ctx, q); err != nil {
-		return "", fmt.Errorf("agents: ask: %w", err)
-	}
-	ch := make(chan struct{})
+	ch := make(chan struct{}, 1)
 	waiters.Lock()
 	waiters.m[q.ID] = ch
 	waiters.Unlock()
@@ -236,6 +266,25 @@ func Ask(ctx context.Context, org, session string, to client.Reply, in client.As
 		delete(waiters.m, q.ID)
 		waiters.Unlock()
 	}()
+
+	// Subscribe before persisting so a cross-replica resolution can never race
+	// ahead of the subscription.
+	pollInterval := askPoll
+	if c := questionCoord(); c != nil {
+		pollInterval = askPollCoord
+		if c.Shared() {
+			unsub := c.Subscribe(questionSubject(org, q.ID), func(string, []byte) {
+				notifyWaiter(q.ID)
+			}, func() {
+				notifyWaiter(q.ID)
+			})
+			defer unsub()
+		}
+	}
+
+	if err := sto.putQuestion(ctx, q); err != nil {
+		return "", fmt.Errorf("agents: ask: %w", err)
+	}
 
 	if !app {
 		out, err := postQuestion(cloud.For(context.WithoutCancel(ctx), org), manifest.Provider, client.ChatSend, &client.ChatSendIn{
@@ -255,7 +304,7 @@ func Ask(ctx context.Context, org, session string, to client.Reply, in client.As
 
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	poll := time.NewTicker(askPoll)
+	poll := time.NewTicker(pollInterval)
 	defer poll.Stop()
 	for {
 		select {
@@ -291,6 +340,10 @@ func halted(ctx context.Context) string {
 func closeQuestion(ctx context.Context, sto *Store, q question, shown, told string) (string, error) {
 	ctx = context.WithoutCancel(ctx)
 	closed, err := sto.resolve(ctx, q.Org, q.ID, questionClosed, "", "", time.Now().Unix())
+	if err == nil && closed {
+		notifyWaiter(q.ID)
+		publishQuestionResolved(questionCoord(), q.Org, q.ID)
+	}
 	if err == nil && !closed {
 		if got, gerr := sto.getQuestion(ctx, q.Org, q.ID); gerr == nil && got.Status == questionAnswered {
 			return answerFor(got), nil
@@ -454,12 +507,8 @@ func answer(ctx context.Context, org, subject string, in *client.AnswerIn) (*cli
 	if !ok {
 		return nil, zip.Errorf(http.StatusConflict, "that question is no longer open")
 	}
-	waiters.Lock()
-	if ch := waiters.m[q.ID]; ch != nil {
-		close(ch)
-		delete(waiters.m, q.ID)
-	}
-	waiters.Unlock()
+	notifyWaiter(q.ID)
+	publishQuestionResolved(questionCoord(), org, q.ID)
 
 	how := "answered"
 	if in.Chosen {

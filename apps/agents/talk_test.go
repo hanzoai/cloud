@@ -415,6 +415,7 @@ func TestACodingRunCarriesOnTheConversation(t *testing.T) {
 			if _, err := sto.End(context.Background(), "acme", run, StatusDone, time.Now().Unix()); err != nil {
 				t.Fatal(err)
 			}
+			publishSession(mounted, reload(t, sto, run), 0, 0)
 		}
 
 		id := talkTo(t, app, map[string]any{"input": "build me a page", "repo": "site", "base": "main", "mode": "plan", "effort": "high", "model": "zen6"})
@@ -944,6 +945,7 @@ func TestAConversationsCodeIsWhatItsPersonLastChose(t *testing.T) {
 			if _, err := sto.End(context.Background(), "acme", run, StatusDone, time.Now().Unix()); err != nil {
 				t.Fatal(err)
 			}
+			publishSession(mounted, reload(t, sto, run), 0, 0)
 		}
 
 		id := talkTo(t, app, map[string]any{"input": "plan the page", "repo": "site", "base": "main", "mode": "plan", "target": "tgt_1"})

@@ -523,3 +523,99 @@ func TestEstateOrgCallerSeesOwnedForgeNamespacesAndNeverOtherTenants(t *testing.
 		t.Fatalf("acme caller saw %+v, want only acme/app", acmeOut.Executions)
 	}
 }
+
+func TestColdStartRunsWakesImmediatelyWithoutBusyPolling(t *testing.T) {
+	firstEntered := make(chan struct{})
+	release := make(chan struct{})
+	var (
+		inflight   atomic.Bool
+		populated  atomic.Bool
+		coldProbes atomic.Int32
+	)
+	mockUpstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if populated.Load() {
+			_ = json.NewEncoder(w).Encode(upstream.Executions{
+				Executions: []upstream.Execution{{
+					ID: 77, Org: "acme", Repo: "app", Status: "completed", Conclusion: "success",
+					Branch: "main", SHA: "abcdef1234567890",
+				}},
+				Repos:     1,
+				Orgs:      []string{"acme"},
+				FetchedAt: time.Now().UTC(),
+			})
+			return
+		}
+		if inflight.CompareAndSwap(false, true) {
+			close(firstEntered)
+			<-release
+			populated.Store(true)
+			_ = json.NewEncoder(w).Encode(upstream.Executions{
+				Executions: []upstream.Execution{{
+					ID: 77, Org: "acme", Repo: "app", Status: "completed", Conclusion: "success",
+					Branch: "main", SHA: "abcdef1234567890",
+				}},
+				Repos:     1,
+				Orgs:      []string{"acme"},
+				FetchedAt: time.Now().UTC(),
+			})
+			return
+		}
+		// Concurrent caller while first fetch is still in flight sees empty cold snapshot.
+		coldProbes.Add(1)
+		_ = json.NewEncoder(w).Encode(upstream.Executions{Executions: []upstream.Execution{}})
+	})
+
+	st := state{h: mockUpstream, cold: newColdGate(), now: time.Now}
+	app := testCIApp(t, st)
+	hdrs := map[string]string{"X-User-Id": "u-acme", "X-Org-Id": "acme"}
+
+	type res struct {
+		code int
+		body string
+	}
+	ch1 := make(chan res, 1)
+	go func() {
+		code, body := get(t, app, "/v1/ci/runs", hdrs)
+		ch1 <- res{code, body}
+	}()
+	<-firstEntered
+
+	ch2 := make(chan res, 1)
+	go func() {
+		code, body := get(t, app, "/v1/ci/runs", hdrs)
+		ch2 <- res{code, body}
+	}()
+
+	// Wait for caller 2 to perform its single initial cold probe, then confirm
+	// zero 100ms busy-polling occurs over 250ms while caller 1 is still in flight.
+	until(t, "caller 2 cold probe", func() bool { return coldProbes.Load() >= 1 })
+	time.Sleep(250 * time.Millisecond)
+	if probes := coldProbes.Load(); probes != 1 {
+		t.Fatalf("cold caller made %d upstream probes while waiting; want 1 (zero 100ms busy-polling)", probes)
+	}
+
+	// Land the first snapshot and assert both callers wake and return immediately.
+	start := time.Now()
+	close(release)
+	for i, ch := range []chan res{ch1, ch2} {
+		select {
+		case r := <-ch:
+			if r.code != http.StatusOK {
+				t.Fatalf("caller %d status = %d: %s", i+1, r.code, r.body)
+			}
+			var out upstream.Executions
+			if err := json.Unmarshal([]byte(r.body), &out); err != nil {
+				t.Fatalf("caller %d decode: %v", i+1, err)
+			}
+			if len(out.Executions) != 1 || out.Executions[0].ID != 77 {
+				t.Fatalf("caller %d got %+v, want run 77", i+1, out.Executions)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("caller %d did not wake immediately after first fetch landed", i+1)
+		}
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("cold wake took %v, want immediate wakeup", elapsed)
+	}
+}

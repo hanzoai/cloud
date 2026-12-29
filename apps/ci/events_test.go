@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/namespace"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -727,4 +728,131 @@ func BenchmarkObserveCompletedRunsSteadyState(b *testing.B) {
 			b.Fatalf("steady state emitted %d, want 0", n)
 		}
 	}
+}
+
+func TestEventLoopParksWhenEmptyAndWakesOnInsert(t *testing.T) {
+	if eventIdleSafety < 5*time.Minute {
+		t.Fatalf("eventIdleSafety = %v, want >= 5m", eventIdleSafety)
+	}
+	origTick, origMax := eventRecoveryTick, eventRecoveryMax
+	eventRecoveryTick = 20 * time.Millisecond
+	eventRecoveryMax = 80 * time.Millisecond
+	t.Cleanup(func() {
+		eventRecoveryTick, eventRecoveryMax = origTick, origMax
+	})
+
+	dir := t.TempDir()
+	base := cloud.Base{DataDir: dir, Log: luxlog.New("test")}
+	stores := cloud.NewOrgStore[*eventStore](base, "ci", openEventStore)
+	t.Cleanup(func() { _ = stores.CloseAll() })
+
+	pod := coordtest.Replicas(t, 2)
+	coordA := pod("ci-a")
+	coordB := pod("ci-b")
+
+	var (
+		passesA   atomic.Int32
+		passesB   atomic.Int32
+		delivered atomic.Int32
+		failEmit  atomic.Bool
+	)
+	emit := func(_ context.Context, ev *client.ProductEvent) (*client.ProductEventDelivered, error) {
+		if failEmit.Load() {
+			return nil, errors.New("auto temporarily down")
+		}
+		delivered.Add(1)
+		return &client.ProductEventDelivered{Matched: 1}, nil
+	}
+
+	stA := &state{
+		stores:         stores,
+		coord:          coordA,
+		wake:           make(chan struct{}, 1),
+		now:            time.Now,
+		emitEvent:      emit,
+		onRecoveryPass: func() { passesA.Add(1) },
+	}
+	stB := &state{
+		stores:         stores,
+		coord:          coordB,
+		wake:           make(chan struct{}, 1),
+		now:            time.Now,
+		emitEvent:      emit,
+		onRecoveryPass: func() { passesB.Add(1) },
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); stA.runEventLoop(ctx) }()
+	// Let stA claim leadership first, then start follower stB.
+	until(t, "leader initial pass", func() bool { return passesA.Load() >= 1 })
+	go func() { defer wg.Done(); stB.runEventLoop(ctx) }()
+
+	// With 0 pending rows, the leader must park on the 5m safety timer (zero periodic polling)
+	// and the non-leader follower must perform 0 DB recovery passes.
+	time.Sleep(150 * time.Millisecond)
+	if n := passesA.Load(); n != 1 {
+		cancel()
+		wg.Wait()
+		t.Fatalf("idle leader ran %d passes over 150ms, want 1 (parked on %v safety timer)", n, eventIdleSafety)
+	}
+	if n := passesB.Load(); n != 0 {
+		cancel()
+		wg.Wait()
+		t.Fatalf("non-leader follower ran %d passes, want 0 (fenced by coord.Lead)", n)
+	}
+
+	// Insert a pending row directly into the store and trigger wake from peer replica B;
+	// leader A must wake immediately via Coord and deliver without waiting for the 5m timer.
+	es, err := stB.storeFor("hanzo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	sha := "1111111111111111111111111111111111111111"
+	key := idempotencyKeyFor(90001, 1, sha)
+	if _, _, _, err := es.record(ctx, RunEventRecord{
+		IdempotencyKey: key, Event: EventNameRunCompleted, Org: "hanzo", Repo: "hanzoai/cloud",
+		RunID: 90001, Attempt: 1, SHA: sha, Ref: "main", Conclusion: "success",
+		Provenance: "webhook:hmac", CreatedAt: now,
+	}, `{"event":"ci.run.completed"}`); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	stB.wakeEvents()
+	until(t, "leader wakes and delivers inserted event", func() bool { return delivered.Load() == 1 })
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("cross-replica wake took %v, want immediate wake", elapsed)
+	}
+
+	// After draining back to 0 pending rows, leader parks again with zero active polling.
+	settledPasses := passesA.Load()
+	time.Sleep(150 * time.Millisecond)
+	if n := passesA.Load(); n != settledPasses {
+		cancel()
+		wg.Wait()
+		t.Fatalf("leader ran extra idle passes (%d -> %d) after draining to empty", settledPasses, n)
+	}
+
+	// Failed delivery triggers wake + exponential backoff retry until Auto recovers.
+	failEmit.Store(true)
+	receipt, err := stB.publishRunCompleted(ctx, "hanzo", "webhook:hmac", RunCompletedEventIn{
+		RunID: 90002, Attempt: 1, Org: "hanzoai", Repo: "hanzoai/cloud",
+		Ref: "main", SHA: "2222222222222222222222222222222222222222", Conclusion: "success",
+	})
+	if err != nil || receipt.DeliveryState != "pending" {
+		t.Fatalf("publishRunCompleted while down: receipt=%+v err=%v", receipt, err)
+	}
+	// Let backoff retry run, then heal Auto and verify recovery completes.
+	time.Sleep(80 * time.Millisecond)
+	failEmit.Store(false)
+	until(t, "failed delivery recovers via backoff", func() bool { return delivered.Load() == 2 })
+
+	if n := passesB.Load(); n != 0 {
+		t.Fatalf("non-leader follower ran %d passes, want 0", n)
+	}
+	cancel()
+	wg.Wait()
 }

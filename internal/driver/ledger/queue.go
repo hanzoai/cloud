@@ -18,10 +18,12 @@ import (
 	"database/sql"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/namespace"
 
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 )
@@ -29,11 +31,36 @@ import (
 // queueSubsystem is the store's name in the system namespace.
 const queueSubsystem = "usage-queue"
 
+// usageWakeSubject is the cross-pod coord bus subject published whenever a debit
+// is inserted into usage_queue so peer drainers wake immediately without polling.
+const usageWakeSubject = "ledger:usage:wake"
+
 // claimFor is how long a drain holds the rows it claimed. One that dies leaves its
 // rows to be claimed again after this.
 const claimFor = time.Minute
 
-type queue struct{ db *sql.DB }
+type queue struct {
+	db       *sql.DB
+	wakeOnce sync.Once
+	wake     chan struct{}
+	claims   atomic.Int64 // number of claim queries executed
+	parks    atomic.Int64 // number of times drainQueue parked waiting for work
+}
+
+func (q *queue) wakeCh() chan struct{} {
+	q.wakeOnce.Do(func() {
+		q.wake = make(chan struct{}, 1)
+	})
+	return q.wake
+}
+
+// signalWake nudges any local drainer without blocking.
+func (q *queue) signalWake() {
+	if q == nil {
+		return
+	}
+	coord.Wake(q.wakeCh())
+}
 
 // queued is one claimed row.
 type queued struct {
@@ -51,13 +78,13 @@ var shared struct {
 // sharedQueue is the deployment's usage queue, or nil when it keeps no hanzo-sql. A
 // store that cannot be opened now is an error, tried again by the next caller.
 func sharedQueue() (*queue, error) {
-	if locus.DSN() == "" {
-		return nil, nil
-	}
 	shared.mu.Lock()
 	defer shared.mu.Unlock()
 	if shared.q != nil {
 		return shared.q, nil
+	}
+	if locus.DSN() == "" {
+		return nil, nil
 	}
 	db, err := locus.Open(namespace.System(), queueSubsystem, "")
 	if err != nil {
@@ -65,7 +92,16 @@ func sharedQueue() (*queue, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	err = dialect.Of(db).Migrate(ctx, db, func(tx *sql.Tx) error {
+	if err := migrateQueue(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("usage queue: %w", err)
+	}
+	shared.q = &queue{db: db}
+	return shared.q, nil
+}
+
+func migrateQueue(ctx context.Context, db *sql.DB) error {
+	return dialect.Of(db).Migrate(ctx, db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS usage_queue (
   ref           TEXT   PRIMARY KEY NOT NULL,
   org           TEXT   NOT NULL,
@@ -76,12 +112,6 @@ func sharedQueue() (*queue, error) {
 )`)
 		return err
 	})
-	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("usage queue: %w", err)
-	}
-	shared.q = &queue{db: db}
-	return shared.q, nil
 }
 
 // resetQueue closes the queue and forgets it, for a test that points the process at
@@ -96,18 +126,29 @@ func resetQueue() {
 }
 
 // enqueue holds a debit until it is posted. The Ref is the key: a debit already
-// queued is left as it is.
+// queued is left as it is. Inserting a new row wakes the local drainer immediately
+// and notifies peer pods over the shared coord bus when configured.
 func (q *queue) enqueue(ctx context.Context, ref, org string, body []byte) error {
-	_, err := q.db.ExecContext(ctx,
+	res, err := q.db.ExecContext(ctx,
 		`INSERT INTO usage_queue (ref, org, body, enqueued_at) VALUES ($1, $2, $3, $4) ON CONFLICT (ref) DO NOTHING`,
 		ref, org, string(body), time.Now().UnixMilli())
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		q.signalWake()
+		if c := coord.Default(); c != nil && c.Shared() {
+			_ = c.Publish(usageWakeSubject, nil)
+		}
+	}
+	return nil
 }
 
 // claim takes up to n rows no other drain holds, oldest first. Each is held for
 // claimFor. The row's claim is re-read by the outer condition, so two drains racing
 // for one row cannot both take it.
 func (q *queue) claim(ctx context.Context, n int) ([]queued, error) {
+	q.claims.Add(1)
 	now := time.Now().UnixMilli()
 	rows, err := q.db.QueryContext(ctx,
 		`UPDATE usage_queue SET claimed_until = $1, attempts = attempts + 1
@@ -144,6 +185,29 @@ func (q *queue) later(ref string, d time.Duration) error {
 	_, err := q.db.ExecContext(context.Background(),
 		`UPDATE usage_queue SET claimed_until = $1 WHERE ref = $2`, time.Now().Add(d).UnixMilli(), ref)
 	return err
+}
+
+// nextWait returns how long the drainer should park before the earliest deferred
+// row becomes claimable, or fallback when the queue is completely empty.
+// readyNow is true when a row is already claimable at the current time.
+func (q *queue) nextWait(ctx context.Context, fallback time.Duration) (time.Duration, bool, error) {
+	var earliest sql.NullInt64
+	if err := q.db.QueryRowContext(ctx, `SELECT MIN(claimed_until) FROM usage_queue`).Scan(&earliest); err != nil {
+		return 0, false, err
+	}
+	if !earliest.Valid {
+		return fallback, false, nil
+	}
+	now := time.Now()
+	if earliest.Int64 <= now.UnixMilli() {
+		return 0, true, nil
+	}
+	// Add 1ms slack so the timer fires at or after earliest.Int64 in UnixMilli().
+	wait := time.UnixMilli(earliest.Int64).Sub(now) + time.Millisecond
+	if wait > fallback {
+		wait = fallback
+	}
+	return wait, false, nil
 }
 
 // depth is how many debits wait.

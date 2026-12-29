@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/cloud/sdk/infer"
 	"zap-proto.io/zip"
 )
@@ -258,5 +259,64 @@ func TestATurnAsksItsPersonThroughItsLoop(t *testing.T) {
 			t.Fatalf("the model was handed %q", result)
 		}
 
+	})
+}
+
+func TestAskCrossReplicaResolutionWakesInstantlyViaCoord(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		if askPollCoord < 30*time.Second {
+			t.Fatalf("askPollCoord = %v, want >= 30s", askPollCoord)
+		}
+		mountInproc(t)
+		pod := coordtest.Memory(t)
+		coordA := pod("agents-a")
+		coordB := pod("agents-b")
+		mounted.Coord = coordA
+
+		sto := storeOf(t, &mounted.State, "acme")
+		turnSession(t, sto, "sess_xr", "acme/alice", "run_xr")
+
+		// Override postQuestion only — leave askPollCoord at its production 30s default.
+		s := &shown{}
+		prevPost := postQuestion
+		postQuestion = func(_ context.Context, _, _ string, in *client.ChatSendIn) (*client.ChatSendOut, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.sent = append(s.sent, *in)
+			return &client.ChatSendOut{MessageID: "m1"}, nil
+		}
+		t.Cleanup(func() { postQuestion = prevPost })
+
+		got := make(chan string, 1)
+		go func() {
+			out, err := Ask(context.Background(), "acme", "sess_xr", slack,
+				client.AskIn{Question: "Which engine?", Options: options("Postgres", "SQLite")}, 15*time.Second)
+			if err != nil {
+				out = "error: " + err.Error()
+			}
+			got <- out
+		}()
+		id := posed(t, s)
+
+		// Simulate replica B resolving the question in the shared DB and publishing
+		// over coordB (without touching replica A's in-process waiters map).
+		start := time.Now()
+		ok, err := sto.resolve(context.Background(), "acme", id, questionAnswered, "Postgres", "UALICE", time.Now().Unix())
+		if err != nil || !ok {
+			t.Fatalf("replica B resolve: ok=%v err=%v", ok, err)
+		}
+		publishQuestionResolved(coordB, "acme", id)
+
+		select {
+		case out := <-got:
+			if out != "The person chose: Postgres" {
+				t.Fatalf("Ask returned %q, want Postgres choice", out)
+			}
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("cross-replica Ask wake took %v, want immediate wake (fallback is %v)", elapsed, askPollCoord)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("Ask did not wake immediately on cross-replica Coord resolution (fallback is %v)", askPollCoord)
+		}
 	})
 }

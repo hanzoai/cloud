@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/account"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
@@ -66,18 +67,24 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		plane(ops{s: s})
 		life, stop := context.WithCancel(context.Background())
 		closeStores := shutdown
-		shutdown = func() error { stop(); return closeStores() }
+		shutdown = func() error {
+			stop()
+			s.State.bell.close()
+			return closeStores()
+		}
 		go run(s, life)
 	})
 }
 
 func build(b cloud.Base, rec *audit.Recorder, master []byte) (state, error) {
+	bll := newBell()
+	bll.link(b.Coord)
 	return state{
 		stores:  cloud.NewOrgStoreAt(b, subsystem, openStore(master)),
 		objects: newBucket(),
 		seal:    newKeys(b.KMS).seal,
 		engine:  newEngine(),
-		bell:    newBell(),
+		bell:    bll,
 		audit:   rec,
 		afford: func(ctx context.Context, payer account.Account, project string, validated bool, micros int64) error {
 			return b.Bill.Authorize(ctx, payer, project, validated, "compute", centsUp(micros))
@@ -202,13 +209,60 @@ func caller(ctx context.Context) string {
 
 func project(ctx context.Context) string { return principal.ProjectFrom(ctx) }
 
-// bell wakes long polls waiting on an org when its jobs change.
+const bellSubject = "train:bell"
+
+// Poll fallback intervals. Package vars so tests can shorten them.
+var (
+	pollIntervalLocal = time.Second
+	pollIntervalCoord = 30 * time.Second
+)
+
+// bell wakes long polls waiting on an org when its jobs change, locally and
+// across peer replicas via Coord.
 type bell struct {
-	mu sync.Mutex
-	ch map[string]chan struct{}
+	mu    sync.Mutex
+	ch    map[string]chan struct{}
+	coord *coord.Coord
+	unsub func()
 }
 
 func newBell() *bell { return &bell{ch: map[string]chan struct{}{}} }
+
+// link wires cross-replica bell wakes once per process on c.
+func (b *bell) link(c *coord.Coord) {
+	if b == nil || c == nil || !c.Shared() {
+		return
+	}
+	unsub := c.Subscribe(bellSubject, func(_ string, payload []byte) {
+		if org := string(payload); org != "" {
+			b.ringLocal(org)
+		}
+	}, func() {
+		b.ringAll()
+	})
+	b.mu.Lock()
+	prev := b.unsub
+	b.coord = c
+	b.unsub = unsub
+	b.mu.Unlock()
+	if prev != nil {
+		prev()
+	}
+}
+
+func (b *bell) close() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	unsub := b.unsub
+	b.unsub = nil
+	b.coord = nil
+	b.mu.Unlock()
+	if unsub != nil {
+		unsub()
+	}
+}
 
 func (b *bell) wait(org string) <-chan struct{} {
 	b.mu.Lock()
@@ -221,7 +275,7 @@ func (b *bell) wait(org string) <-chan struct{} {
 	return c
 }
 
-func (b *bell) ring(org string) {
+func (b *bell) ringLocal(org string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if c, ok := b.ch[org]; ok {
@@ -230,10 +284,32 @@ func (b *bell) ring(org string) {
 	}
 }
 
-// poll calls try until it reports done, the org's bell rings between tries, or
-// wait elapses; a second between tries bounds what a bell on another replica
-// costs.
+func (b *bell) ringAll() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for org, c := range b.ch {
+		close(c)
+		delete(b.ch, org)
+	}
+}
+
+func (b *bell) ring(org string) {
+	b.ringLocal(org)
+	b.mu.Lock()
+	c := b.coord
+	b.mu.Unlock()
+	if c != nil && c.Shared() {
+		_ = c.Publish(bellSubject, []byte(org))
+	}
+}
+
+// poll calls try until it reports done, the org's bell rings between tries
+// (locally or from another replica via Coord), or wait elapses.
 func (o ops) poll(ctx context.Context, org string, wait time.Duration, try func() (bool, error)) error {
+	interval := pollIntervalLocal
+	if o.s != nil && o.s.Coord != nil {
+		interval = pollIntervalCoord
+	}
 	deadline := time.Now().Add(wait)
 	for {
 		ring := o.s.State.bell.wait(org)
@@ -245,7 +321,7 @@ func (o ops) poll(ctx context.Context, org string, wait time.Duration, try func(
 		if left <= 0 {
 			return nil
 		}
-		t := time.NewTimer(min(left, time.Second))
+		t := time.NewTimer(min(left, interval))
 		select {
 		case <-ctx.Done():
 			t.Stop()

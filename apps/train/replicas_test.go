@@ -7,14 +7,18 @@ package train
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/cloud/sdk/dialect"
 	"zap-proto.io/zip"
 )
@@ -124,4 +128,64 @@ func TestTwoReplicasHoldOneWalletsWindowOnce(t *testing.T) {
 			t.Fatalf("%d claims were answered (%v), holding %d µ$ of one wallet against a balance of %d", claimed, codes, held, first.books.balance)
 		}
 	})
+}
+
+func TestCrossReplicaBellWakesPollInstantly(t *testing.T) {
+	if pollIntervalCoord < 30*time.Second {
+		t.Fatalf("pollIntervalCoord = %v, want >= 30s", pollIntervalCoord)
+	}
+	pod := coordtest.Memory(t)
+	coordA := pod("train-a")
+	coordB := pod("train-b")
+
+	bellA := newBell()
+	bellA.link(coordA)
+	t.Cleanup(bellA.close)
+
+	bellB := newBell()
+	bellB.link(coordB)
+	t.Cleanup(bellB.close)
+
+	oA := ops{s: &cloud.Service[state]{
+		Base:  cloud.Base{Coord: coordA},
+		State: state{bell: bellA},
+	}}
+
+	entered := make(chan struct{})
+	var (
+		ready    atomic.Bool
+		attempts atomic.Int32
+	)
+	done := make(chan error, 1)
+	go func() {
+		done <- oA.poll(context.Background(), "acme", 20*time.Second, func() (bool, error) {
+			if attempts.Add(1) == 1 {
+				close(entered)
+			}
+			return ready.Load(), nil
+		})
+	}()
+
+	<-entered
+	time.Sleep(30 * time.Millisecond)
+
+	// Ring on replica B: replica A must wake immediately via Coord without waiting for the 30s fallback.
+	start := time.Now()
+	ready.Store(true)
+	bellB.ring("acme")
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("poll returned error: %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > time.Second {
+			t.Fatalf("poll took %v after cross-replica bell ring, want immediate wake (fallback is %v)", elapsed, pollIntervalCoord)
+		}
+		if n := attempts.Load(); n != 2 {
+			t.Fatalf("poll ran %d attempts, want 2 (1 initial + 1 on cross-replica wake)", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("poll did not wake immediately on cross-replica bell ring (fallback is %v)", pollIntervalCoord)
+	}
 }

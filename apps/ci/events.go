@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
@@ -50,9 +51,17 @@ const (
 	forgeRead = 5 * time.Second
 )
 
-// eventRecoveryTick bounds how quickly pending events recover after transient
-// peer failure or process restart (<5s SLO). Package var so tests can shorten it.
-var eventRecoveryTick = 2 * time.Second
+const eventWakeSubject = "ci:events:wake"
+
+// Event recovery loop intervals. Package vars so tests can shorten them.
+var (
+	// eventRecoveryTick is the initial retry backoff when failed deliveries remain.
+	eventRecoveryTick = 2 * time.Second
+	// eventRecoveryMax caps exponential retry backoff when deliveries keep failing.
+	eventRecoveryMax = 30 * time.Second
+	// eventIdleSafety parks the recovery worker when 0 pending/retryable rows exist.
+	eventIdleSafety = 5 * time.Minute
+)
 
 var webhookSigHeaders = []string{"X-Git-Signature", "X-Hub-Signature-256"}
 
@@ -849,7 +858,9 @@ func (s *state) publishRunCompleted(ctx context.Context, iamOrg, provenance stri
 	}
 	if saved.DeliveryState == "delivered" {
 		if !duplicate {
-			s.settleDependencies(ctx, st, in.Repo)
+			if _, rem, _ := s.settleDependenciesStats(ctx, st, in.Repo); rem > 0 {
+				s.wakeEvents()
+			}
 		}
 		return receipt, nil
 	}
@@ -861,6 +872,7 @@ func (s *state) publishRunCompleted(ctx context.Context, iamOrg, provenance stri
 		st.forgetDelivered(in.RunID, in.SHA)
 		receipt.DeliveryState = "pending"
 		receipt.LastError = derr.Error()
+		s.wakeEvents()
 	} else {
 		_ = st.markDelivered(ctx, key, matched, nowFn().UTC())
 		st.rememberDelivered(in.RunID, in.SHA, in.Conclusion)
@@ -869,7 +881,9 @@ func (s *state) publishRunCompleted(ctx context.Context, iamOrg, provenance stri
 		receipt.LastError = ""
 	}
 	if !duplicate {
-		s.settleDependencies(ctx, st, in.Repo)
+		if _, rem, _ := s.settleDependenciesStats(ctx, st, in.Repo); rem > 0 {
+			s.wakeEvents()
+		}
 	}
 	return receipt, nil
 }
@@ -910,33 +924,50 @@ func (s *state) deliverEventToAuto(ctx context.Context, iamOrg, eventName, key s
 // ci.dependency.satisfied event for the given org, surviving transient peer
 // restarts or process restarts.
 func (s *state) recoverPending(ctx context.Context, iamOrg string) int {
+	recovered, _, _ := s.recoverPendingStats(ctx, iamOrg)
+	return recovered
+}
+
+func (s *state) recoverPendingStats(ctx context.Context, iamOrg string) (recovered, remaining int, more bool) {
 	if s.stores == nil {
-		return 0
+		return 0, 0, false
 	}
 	st, err := s.storeFor(iamOrg)
 	if err != nil || st == nil {
-		return 0
+		return 0, 0, false
 	}
 	nowFn := s.now
 	if nowFn == nil {
 		nowFn = time.Now
 	}
-	recovered := 0
-	if pending, err := st.listPending(ctx, 50); err == nil {
+	const batchLimit = 50
+	pending, err := st.listPending(ctx, batchLimit)
+	if err != nil {
+		remaining++
+	} else {
+		if len(pending) == batchLimit {
+			more = true
+		}
 		for _, item := range pending {
 			matched, derr := s.deliverToAuto(ctx, item.rec.Org, item.rec.IdempotencyKey, []byte(item.payload))
 			if derr != nil {
 				_ = st.markAttemptFailed(ctx, item.rec.IdempotencyKey, derr.Error())
+				remaining++
 				continue
 			}
 			if err := st.markDelivered(ctx, item.rec.IdempotencyKey, matched, nowFn().UTC()); err == nil {
 				st.rememberDelivered(item.rec.RunID, item.rec.SHA, item.rec.Conclusion)
 				recovered++
+			} else {
+				remaining++
 			}
 		}
 	}
-	recovered += s.settleDependencies(ctx, st, "")
-	return recovered
+	depRecovered, depRemaining, depMore := s.settleDependenciesStats(ctx, st, "")
+	recovered += depRecovered
+	remaining += depRemaining
+	more = more || depMore
+	return recovered, remaining, more
 }
 
 type observedCandidate struct {
@@ -958,6 +989,9 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 	snap, err := callAs[upstream.Executions](ctx, s.h, "/v1/ci/runs", authz.AdminOrg, "")
 	if err != nil || snap == nil {
 		return 0
+	}
+	if !snap.FetchedAt.IsZero() || snap.SourceErr != "" {
+		s.cold.markReady()
 	}
 	var (
 		orgOrder  []string
@@ -1058,21 +1092,132 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 	return emitted
 }
 
-func (s *state) runEventLoop(ctx context.Context) {
-	// Immediately flush pending events left over from a prior process lifecycle.
-	for _, org := range []string{"hanzo", "lux", "zoo"} {
-		s.recoverPending(ctx, org)
+func (s *state) wakeLocal() {
+	if s == nil || s.wake == nil {
+		return
 	}
-	ticker := time.NewTicker(eventRecoveryTick)
-	defer ticker.Stop()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// wakeEvents signals the event recovery loop locally and across peer replicas.
+func (s *state) wakeEvents() {
+	if s == nil {
+		return
+	}
+	s.wakeLocal()
+	if s.coord != nil && s.coord.Shared() {
+		_ = s.coord.Publish(eventWakeSubject, nil)
+	}
+}
+
+func (s *state) runEventLoop(ctx context.Context) {
+	wakeCh := s.wake
+	if wakeCh == nil {
+		wakeCh = make(chan struct{}, 1)
+	}
+	nudge := func() {
+		select {
+		case wakeCh <- struct{}{}:
+		default:
+		}
+	}
+	var (
+		lead  *coord.Leader
+		unsub func()
+		unacq func()
+	)
+	if s.coord != nil {
+		lead = s.coord.Lead("ci:events")
+		unacq = lead.OnAcquire(wakeCh)
+		if s.coord.Shared() {
+			unsub = s.coord.Subscribe(eventWakeSubject, func(string, []byte) {
+				nudge()
+			}, func() {
+				nudge()
+			})
+		}
+	}
+	defer func() {
+		if unsub != nil {
+			unsub()
+		}
+		if unacq != nil {
+			unacq()
+		}
+	}()
+	// Drain the initial Wake sent by OnAcquire since we run an initial pass immediately.
+	select {
+	case <-wakeCh:
+	default:
+	}
+
+	pass := func() (remaining int, more bool, leadErr error) {
+		run := func(rctx context.Context) {
+			if s.onRecoveryPass != nil {
+				s.onRecoveryPass()
+			}
+			for _, org := range []string{"hanzo", "lux", "zoo"} {
+				if rctx.Err() != nil {
+					return
+				}
+				_, rem, hasMore := s.recoverPendingStats(rctx, org)
+				remaining += rem
+				more = more || hasMore
+			}
+		}
+		if lead != nil {
+			leadErr = lead.Do(ctx, run)
+		} else {
+			run(ctx)
+		}
+		return remaining, more, leadErr
+	}
+
+	var retryBackoff time.Duration
 	for {
+		if ctx.Err() != nil {
+			return
+		}
+		remaining, more, leadErr := pass()
+		if leadErr == nil && more && remaining == 0 && ctx.Err() == nil {
+			retryBackoff = 0
+			continue
+		}
+
+		var wait time.Duration
+		switch {
+		case leadErr != nil:
+			// Not currently leader; park on safety timer until leadership is acquired.
+			retryBackoff = 0
+			wait = eventIdleSafety
+		case remaining > 0:
+			// Exponential backoff (2s -> 30s) while failed deliveries remain.
+			if retryBackoff <= 0 {
+				retryBackoff = eventRecoveryTick
+			} else {
+				retryBackoff = min(retryBackoff*2, eventRecoveryMax)
+			}
+			wait = retryBackoff
+		default:
+			// Zero pending/retryable rows: park on 5m safety timer (zero active polling).
+			retryBackoff = 0
+			wait = eventIdleSafety
+		}
+
+		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
-		case <-ticker.C:
-			for _, org := range []string{"hanzo", "lux", "zoo"} {
-				s.recoverPending(ctx, org)
+		case <-wakeCh:
+			t.Stop()
+			if remaining == 0 {
+				retryBackoff = 0
 			}
+		case <-t.C:
 		}
 	}
 }

@@ -305,6 +305,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	shutdownStores = func() error {
 		stopReap()
 		<-reapDone
+		rt.close()
 		return s.State.stores.CloseAll()
 	}
 	expose()

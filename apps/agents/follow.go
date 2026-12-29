@@ -39,10 +39,13 @@ import (
 // is still going and names the session to read it by, and the run carries on.
 const followWait = 35 * time.Minute
 
-// followPoll is the longest a turn goes without reading its run again. The bus
-// wakes it on every event the run appends; this is for the one a bus dropped, so
-// a lost notice costs seconds and never the outcome.
-const followPoll = 2 * time.Second
+// followPoll is the fallback poll interval when no bus subscription is active;
+// followBusPoll is the safety timer when subscribed to s.State.bus (which relays
+// session/event updates locally and across pods via s.Coord).
+var (
+	followPoll    = 2 * time.Second
+	followBusPoll = 30 * time.Second
+)
 
 // maxOutcome bounds how much of a run's own account of its failure is put into
 // the answer — its first line is the part that names the fault.
@@ -140,6 +143,7 @@ func (l *live) await(ctx context.Context, id string) string {
 		after   int64
 		handed  bool // stopped for a follow-up, which will name itself
 		updates <-chan streamUpdate
+		poll    = followPoll
 	)
 read:
 	for {
@@ -187,21 +191,27 @@ read:
 		if updates == nil {
 			if l.s == nil || l.s.State.bus == nil {
 				updates = tick()
+				poll = followPoll
 			} else {
 				ch, unsub := l.s.State.bus.subscribe(l.x.Org)
 				defer unsub()
 				updates = ch
+				poll = followBusPoll
 			}
 			continue // read once more now that nothing can be missed
 		}
+		t := time.NewTimer(poll)
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return l.stopped(ctx, id)
 		case _, ok := <-updates:
+			t.Stop()
 			if !ok {
 				updates = tick()
+				poll = followPoll
 			}
-		case <-time.After(followPoll):
+		case <-t.C:
 		}
 	}
 }
