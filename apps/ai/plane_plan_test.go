@@ -116,7 +116,7 @@ func runStream(t *testing.T, ctx context.Context, body string) (*http.Response, 
 	near, far := net.Pipe()
 	go func() {
 		defer func() { _ = far.Close() }()
-		_ = buyStreamed(ctx, far, &client.ChatIn{Request: []byte(body)})
+		_ = buyStreamed(ctx, infer.NewStreamWriter(far), &client.ChatIn{Request: []byte(body)})
 	}()
 	rctx, bill := infer.WithBill(context.Background())
 	r, _ := http.NewRequestWithContext(rctx, http.MethodPost, "http://ai/v1/chat/completions", nil)

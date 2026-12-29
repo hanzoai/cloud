@@ -62,10 +62,15 @@ type planeAI struct {
 	link    infer.Client // the same client, its completions, embeddings, reranks and transcriptions crossing to ai
 }
 
+// chatModeKey carries the choice the typed caller already made. The plane
+// does not have to parse every prompt to recover a single boolean.
+type chatModeKey struct{}
+
 // ChatStream answers over the plane as ChatCompletion does, a delta at a time; the
 // model list stays on the gateway, whose catalog it is.
 func (p *planeAI) ChatStream(ctx context.Context, req *infer.ChatRequest, emit func(delta string) error) (*infer.ChatResponse, error) {
-	resp, err := p.link.(infer.StreamCompleter).ChatStream(stated(ctx, req.Org, req.Project, req.Actor, req.Payer), req, emit)
+	call := context.WithValue(stated(ctx, req.Org, req.Project, req.Actor, req.Payer), chatModeKey{}, true)
+	resp, err := p.link.(infer.StreamCompleter).ChatStream(call, req, emit)
 	if errors.Is(err, plane.ErrNoPeer) {
 		return p.gateway.(infer.StreamCompleter).ChatStream(ctx, req, emit)
 	}
@@ -79,7 +84,8 @@ func (p *planeAI) Models(ctx context.Context) ([]string, error) {
 // ChatCompletion answers over the plane: the same request, route walk, span and
 // reading as the gateway's, with the caller stated on the hop.
 func (p *planeAI) ChatCompletion(ctx context.Context, req *infer.ChatRequest) (*infer.ChatResponse, error) {
-	resp, err := p.link.ChatCompletion(stated(ctx, req.Org, req.Project, req.Actor, req.Payer), req)
+	call := context.WithValue(stated(ctx, req.Org, req.Project, req.Actor, req.Payer), chatModeKey{}, false)
+	resp, err := p.link.ChatCompletion(call, req)
 	if errors.Is(err, plane.ErrNoPeer) {
 		return p.gateway.ChatCompletion(ctx, req)
 	}
@@ -176,10 +182,23 @@ func planeOp(path string) string {
 // meter that made the call charges it.
 type planeTrip struct{}
 
+// readPlaneBody keeps the OpenAI or multipart payload verbatim. These
+// requests usually come from a sized bytes.Reader. Allocate once for that
+// length and leave a little room to observe EOF on the following Read.
+// An incorrect length is only a hint: it cannot truncate or pad the payload.
+func readPlaneBody(r io.Reader, size int64) ([]byte, error) {
+	if size < 512 || size > 16<<20 {
+		return io.ReadAll(r)
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, int(size)+bytes.MinRead))
+	_, err := buf.ReadFrom(r)
+	return buf.Bytes(), err
+}
+
 func (planeTrip) RoundTrip(r *http.Request) (*http.Response, error) {
 	var body []byte
 	if r.Body != nil {
-		b, err := io.ReadAll(r.Body)
+		b, err := readPlaneBody(r.Body, r.ContentLength)
 		_ = r.Body.Close()
 		if err != nil {
 			return nil, err
@@ -191,8 +210,11 @@ func (planeTrip) RoundTrip(r *http.Request) (*http.Response, error) {
 		in.ContentType = ct
 	}
 	op := planeOp(r.URL.Path)
-	if op == client.AIChat && infer.IsStream(body) {
-		return streamTrip(r, in)
+	if op == client.AIChat {
+		stream, stated := r.Context().Value(chatModeKey{}).(bool)
+		if stream || (!stated && infer.IsStream(body)) {
+			return streamTrip(r, in)
+		}
 	}
 	out, err := plane.Call[client.ChatIn, client.Chat](r.Context(), cloud.AIApp, op, in)
 	if err != nil {
@@ -223,14 +245,19 @@ func (planeTrip) RoundTrip(r *http.Request) (*http.Response, error) {
 	}, nil
 }
 
-// streamTrip carries a completion asked for streamed: ai answers the socket its
-// answer is framed onto, and the response reads it as it arrives. The price the
-// trailer carries is told to the call's Bill when the body is read to its end, or
-// closed (infer.StreamResponse), so the meter that made the call charges it once.
+// streamTrip takes the direct reply when AI runs in this process. A split
+// deployment or older peer answers with its one-shot Unix socket.
 func streamTrip(r *http.Request, in *client.ChatIn) (*http.Response, error) {
-	out, err := plane.Call[client.ChatIn, client.Streamed](r.Context(), cloud.AIApp, client.AIChatStream, in)
+	in.StreamFormat = infer.StreamFormatZAP
+	ctx, local := infer.WithLocalStream(r.Context())
+	out, err := plane.Call[client.ChatIn, client.Streamed](ctx, cloud.AIApp, client.AIChatStream, in)
 	if err != nil {
 		return nil, err
+	}
+	if out != nil && out.Socket == "" {
+		if resp, err := local.Open(r); resp != nil || err != nil {
+			return resp, err
+		}
 	}
 	if out == nil || out.Socket == "" {
 		return nil, fmt.Errorf("cloud: %s answered no stream for %s", cloud.AIApp, r.URL.Path)

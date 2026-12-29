@@ -622,10 +622,8 @@ const (
 	// authenticates to its own model API as this deployment (apps/ai/chat_rpc.go).
 	AIChat = "ai_chat"
 	// AIChatStream buys one chat completion asked for with "stream": true, exactly
-	// as AIChat buys one, and answers a unix socket (Streamed) the model API's
-	// answer is framed onto as it is produced, its price last (sdk/infer
-	// planestream.go). A typed op is one request and one reply, so a streamed
-	// answer cannot ride AIChat and still arrive a delta at a time.
+	// as AIChat buys one. The local caller receives a direct reply and another
+	// process receives a one-shot unix socket, with the price last in both cases.
 	AIChatStream = "ai_chat_stream"
 	// AIEmbed buys embeddings of a sibling's inputs and AIRerank orders its
 	// documents against a query, both for the caller, exactly as AIChat buys a
@@ -3450,8 +3448,11 @@ type IndexReconcileOut struct {
 // model API; a struct here would be a second copy of it. There is no org and no
 // person in it: both ride the caller. ContentType is the body's own, "" for JSON.
 type ChatIn struct {
-	Request     []byte `json:"request" validate:"required"`
-	ContentType string `json:"contentType,omitempty"`
+	Request     []byte `json:"request" validate:"required" zap:"@0"`
+	ContentType string `json:"contentType,omitempty" zap:"@8"`
+	// StreamFormat offers a metadata format on AIChatStream only. Older
+	// producers ignore this appended slot. Only an exact match opts in.
+	StreamFormat uint32 `json:"streamFormat,omitempty" zap:"@16"`
 }
 
 // Chat is the model API's answer, relayed verbatim so a 402 stays a 402 and the
@@ -6203,9 +6204,9 @@ type Streamed struct {
 	// Socket is a unix socket path. Connect once, within ExpiresIn seconds; what
 	// is written to it reaches the port and what the port writes is read from it,
 	// untouched. It closes when either end does, or when the sandbox's lease ends.
-	Socket string `json:"socket"`
+	Socket string `json:"socket" zap:"@0"`
 	// ExpiresIn is how long the socket waits for its one connection, in seconds.
-	ExpiresIn int `json:"expiresIn"`
+	ExpiresIn int `json:"expiresIn" zap:"@8"`
 }
 
 // Attached is the sandbox the presence landed on, or an empty id when the project

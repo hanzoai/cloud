@@ -183,17 +183,11 @@ func TestForwardShadowFeedbackDispatchesAndEnforcesTenantScope(t *testing.T) {
 }
 
 func TestWorldsPrefixRegisteredInManifest(t *testing.T) {
-	found := false
-	for _, app := range manifest.Apps {
-		if app.Name == "worlds" {
-			for _, p := range app.Prefixes {
-				if p == "/v1/worlds" {
-					found = true
-				}
-			}
+	// The World app owns the singular prefix and the router normalizes
+	// its plural alias before the model API's catch-all route is chosen.
+	for _, path := range []string{"/v1/world", "/v1/worlds", "/v1/worlds/news"} {
+		if got := manifest.OwnerOf(path); got != "world" {
+			t.Errorf("%s owned by %q, want world", path, got)
 		}
-	}
-	if !found {
-		t.Fatal("expected /v1/worlds prefix to be registered under manifest.Apps['worlds']")
 	}
 }

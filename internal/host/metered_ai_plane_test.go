@@ -1,15 +1,18 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	cloud "hanzo.ai/cloud/sdk"
@@ -23,6 +26,39 @@ import (
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
+
+func TestReadPlaneBodyPreservesEveryByte(t *testing.T) {
+	want := bytes.Repeat([]byte("prompt\x00"), 2123)
+	for _, hint := range []int64{0, -1, 512, int64(len(want)), int64(len(want) + 100), 1 << 40} {
+		got, err := readPlaneBody(iotest.HalfReader(bytes.NewReader(want)), hint)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("hint %d got %d bytes: %v", hint, len(got), err)
+		}
+	}
+	_, err := readPlaneBody(io.MultiReader(bytes.NewReader(want), iotest.ErrReader(io.ErrUnexpectedEOF)), int64(len(want)))
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("lost source error: %v", err)
+	}
+}
+
+func BenchmarkReadPlaneBody(b *testing.B) {
+	prompt := bytes.Repeat([]byte("x"), 128<<10)
+	for _, tc := range []struct {
+		name string
+		size int64
+	}{{"Unknown", -1}, {"Sized", int64(len(prompt))}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(prompt)))
+			for b.Loop() {
+				got, err := readPlaneBody(bytes.NewReader(prompt), tc.size)
+				if err != nil || len(got) != len(prompt) {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 // pricedPlane serves the model ops as app "ai" beside the fake commerce, each
 // answer carrying the price the model API told for it, and records what crossed.
@@ -270,5 +306,45 @@ func TestMeteredAIOverPlaneHonorsPlanAllowance(t *testing.T) {
 	d, _ := fc.debits.last()
 	if !d.In.Usage.Cash || microsOf(d.In.Amount) != 900 {
 		t.Fatalf("third-party debit = cash:%v micros:%d, want cash:true micros:900", d.In.Usage.Cash, microsOf(d.In.Amount))
+	}
+}
+
+// A real typed dispatch should reach the registered op with the caller intact,
+// use its local reply, and deliver the price exactly once, without a socket.
+func TestChatStreamUsesLocalPlaneReply(t *testing.T) {
+	app := zip.New(zip.Config{AppName: "ai", Logger: luxlog.NewNoOpLogger()})
+	var calls int
+	app.Post("/ai/chat/stream", func(ctx context.Context, in *client.ChatIn) (*client.Streamed, error) {
+		calls++
+		if zip.CallerOf(ctx).Org != "acme" || !infer.IsStream(in.Request) || in.StreamFormat != infer.StreamFormatZAP {
+			return nil, errors.New("wrong caller or body")
+		}
+		if !infer.OfferLocalStream(ctx, func(producer context.Context, w *infer.StreamWriter) error {
+			if zip.CallerOf(producer).Org != "acme" {
+				return errors.New("producer lost caller")
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			if _, err := io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"ok"}}]}`+"\n\ndata: [DONE]\n\n"); err != nil {
+				return err
+			}
+			return w.EndBilled(341, true, true)
+		}) {
+			return nil, errors.New("expected a direct call")
+		}
+		return &client.Streamed{}, nil
+	}, zip.WithOperationID(client.AIChatStream))
+	planetest.Bind(t, "ai", app)
+	ctx, bill := infer.WithBill(t.Context())
+	c := overPlane(infer.HTTPAt("http://ai.plane", "", infer.FixedModel("m")))
+	var got string
+	resp, err := c.(infer.StreamCompleter).ChatStream(ctx, &infer.ChatRequest{Org: "acme", Prompt: "hi"}, func(d string) error { got += d; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Content != "ok" || got != "ok" || calls != 1 {
+		t.Fatalf("answer=%q delta=%q calls=%d", resp.Content, got, calls)
+	}
+	if n, told := bill.Nanos(); n != 341 || !told || !bill.Cash() {
+		t.Fatalf("incorrect price %d", n)
 	}
 }

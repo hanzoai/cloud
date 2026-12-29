@@ -4,16 +4,19 @@ package infer
 //
 // A plane op is one request and one reply, so a completion asked for with
 // "stream": true cannot ride ai_chat and still arrive a delta at a time. Its op,
-// ai_chat_stream, authorises like ai_chat and answers a unix socket instead (the
-// shape of sandbox_stream); the model API's answer is written to that socket as it
-// is produced, and the caller reads it as the HTTP response go-openai expects.
+// ai_chat_stream, authorises like ai_chat and offers a direct stream in the
+// same process or a one-shot unix socket for another process. Both paths
+// present the HTTP response go-openai expects.
 //
 // The socket carries frames, [u32 LE length][kind][data], so the price can follow
 // the body without being mistaken for it:
 //
-//	h  {"status":N,"contentType":"…"}   once, first
+//	H  ZAP streamHead                    once, first
 //	b  bytes of the body, as written     any number
-//	t  {"billed":N} or {}               once, last
+//	T  ZAP streamPrice                   once, last
+//
+// For rolling upgrades, peers without the ZAP offer use lowercase h and t
+// with the original JSON metadata. No frame re-encodes the body.
 //
 // THE PRICE IS TOLD ONCE, AT THE END. The trailer carries what the model API told
 // the call's Bill, and the reading side tells it to the caller's Bill (BillOf) when
@@ -28,12 +31,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sync"
 	"time"
+
+	zap "zap-proto.io/go"
 )
 
 const (
+	// StreamFormatZAP is the explicit AIChatStream offer ("ZAP" + version
+	// one, little endian). A legacy request's variable JSON body can occupy
+	// the new trailing slot, so a nonzero value alone is never sufficient.
+	StreamFormatZAP uint32 = 0x0150415a
+
+	zapHead    = 'H'
+	zapTrail   = 'T'
 	frameHead  = 'h'
 	frameBody  = 'b'
 	frameTrail = 't'
@@ -45,39 +58,67 @@ const (
 // drainFor is how long Close waits for the trailer of a stream its reader left.
 var drainFor = 2 * time.Minute
 
-func writeFrame(w io.Writer, kind byte, data []byte) error {
-	var head [5]byte
-	binary.LittleEndian.PutUint32(head[:4], uint32(len(data)+1))
-	head[4] = kind
-	if _, err := w.Write(head[:]); err != nil {
-		return err
+// Reuse the framing bytes across deltas. A fresh array passed through an
+// io.Reader or io.Writer interface would escape on every call.
+type frameHeader [5]byte
+
+// Send header and body in one writev on Unix. WriteTo consumes the slice
+// descriptors, so rebuild those in place without retaining a caller's bytes.
+type frameWriter struct {
+	head  frameHeader
+	parts [2][]byte
+	bufs  net.Buffers
+}
+
+func (f *frameWriter) write(w io.Writer, kind byte, data []byte) error {
+	if len(data) >= maxFrame {
+		return fmt.Errorf("infer: plane stream frame of %d bytes", len(data)+1)
 	}
-	if len(data) == 0 {
-		return nil
+	binary.LittleEndian.PutUint32(f.head[:4], uint32(len(data)+1))
+	f.head[4] = kind
+	f.parts[0], f.parts[1] = f.head[:], data
+	f.bufs = f.parts[:]
+	n, err := f.bufs.WriteTo(w)
+	f.parts[1], f.bufs = nil, nil
+	if n != int64(len(f.head)+len(data)) && err == nil {
+		return io.ErrShortWrite
 	}
-	_, err := w.Write(data)
 	return err
 }
 
-func readFrame(r io.Reader) (byte, []byte, error) {
-	var head [5]byte
+func (head *frameHeader) read(r io.Reader) (byte, int, error) {
 	if _, err := io.ReadFull(r, head[:]); err != nil {
-		return 0, nil, err
+		return 0, 0, err
 	}
 	n := binary.LittleEndian.Uint32(head[:4])
 	if n == 0 || n > maxFrame {
-		return 0, nil, fmt.Errorf("infer: plane stream frame of %d bytes", n)
+		return 0, 0, fmt.Errorf("infer: plane stream frame of %d bytes", n)
 	}
-	data := make([]byte, n-1)
-	if _, err := io.ReadFull(r, data); err != nil {
-		return 0, nil, err
+	return head[4], int(n) - 1, nil
+}
+
+func readMetadata(r io.Reader, size int) ([]byte, error) {
+	// Only the status, content type and price ever require buffering.
+	if size > 64<<10 {
+		return nil, fmt.Errorf("infer: plane stream metadata of %d bytes", size)
 	}
-	return head[4], data, nil
+	data := make([]byte, size)
+	_, err := io.ReadFull(r, data)
+	return data, err
 }
 
 type streamHead struct {
-	Status      int    `json:"status"`
-	ContentType string `json:"contentType,omitempty"`
+	Status      int    `json:"status" zap:"@0"`
+	ContentType string `json:"contentType,omitempty" zap:"@8"`
+}
+
+// A zero price and an unpriced response have different billing semantics.
+// Keep presence explicit on the native wire, including for a free completion.
+type streamPrice struct {
+	Nanos   int64 `zap:"@0"`
+	Told    bool  `zap:"@8"`
+	Covered bool  `zap:"@9"`
+	Cash    bool  `zap:"@10"`
 }
 
 type streamTrail struct {
@@ -98,17 +139,25 @@ func IsStream(body []byte) bool {
 // into: each write leaves as a frame at once, so Flush has nothing to do. End
 // writes the trailer.
 type StreamWriter struct {
+	local  *localBody
+	native bool
 	w      io.Writer
 	header http.Header
+	frame  frameWriter
 
 	mu    sync.Mutex
 	wrote bool
 	err   error
 }
 
-// NewStreamWriter frames a plane stream's answer onto w.
+// NewStreamWriter preserves the original socket contract for existing callers.
 func NewStreamWriter(w io.Writer) *StreamWriter {
-	return &StreamWriter{w: w, header: http.Header{}}
+	return NewPlaneStreamWriter(w, 0)
+}
+
+// NewPlaneStreamWriter uses the metadata format the reader offered.
+func NewPlaneStreamWriter(w io.Writer, format uint32) *StreamWriter {
+	return &StreamWriter{w: w, native: format == StreamFormatZAP, header: http.Header{}}
 }
 
 func (s *StreamWriter) Header() http.Header { return s.header }
@@ -125,8 +174,21 @@ func (s *StreamWriter) head(code int) {
 		return
 	}
 	s.wrote = true
-	b, _ := json.Marshal(streamHead{Status: code, ContentType: s.header.Get("Content-Type")})
-	s.fail(writeFrame(s.w, frameHead, b))
+	h := streamHead{Status: code, ContentType: s.header.Get("Content-Type")}
+	if s.local != nil {
+		s.local.head <- h
+		return
+	}
+	if s.native {
+		data, err := h.MarshalZAP()
+		if err == nil {
+			err = s.frame.write(s.w, zapHead, data)
+		}
+		s.fail(err)
+		return
+	}
+	b, _ := json.Marshal(h)
+	s.fail(s.frame.write(s.w, frameHead, b))
 }
 
 func (s *StreamWriter) Write(p []byte) (int, error) {
@@ -136,13 +198,24 @@ func (s *StreamWriter) Write(p []byte) (int, error) {
 	if s.err != nil {
 		return 0, s.err
 	}
-	if len(p) > 0 {
-		s.fail(writeFrame(s.w, frameBody, p))
+	if len(p) == 0 {
+		return 0, nil
 	}
-	if s.err != nil {
-		return 0, s.err
+	if s.local != nil {
+		n, err := s.w.Write(p)
+		s.fail(err)
+		return n, err
 	}
-	return len(p), nil
+	written := 0
+	for written < len(p) {
+		n := min(len(p)-written, maxFrame-1)
+		if err := s.frame.write(s.w, frameBody, p[written:written+n]); err != nil {
+			s.fail(err)
+			return written, err
+		}
+		written += n
+	}
+	return written, nil
 }
 
 // Flush is a no-op: every write is already on the socket.
@@ -174,8 +247,27 @@ func (s *StreamWriter) end(t streamTrail) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.head(http.StatusOK)
+	if s.err != nil {
+		return s.err
+	}
+	if s.local != nil {
+		s.local.trail = &t
+		return s.err
+	}
+	if s.native {
+		p := streamPrice{Covered: t.Covered, Cash: t.Cash, Told: t.Billed != nil}
+		if p.Told {
+			p.Nanos = *t.Billed
+		}
+		data, err := p.MarshalZAP()
+		if err == nil {
+			err = s.frame.write(s.w, zapTrail, data)
+		}
+		s.fail(err)
+		return s.err
+	}
 	b, _ := json.Marshal(t)
-	s.fail(writeFrame(s.w, frameTrail, b))
+	s.fail(s.frame.write(s.w, frameTrail, b))
 	return s.err
 }
 
@@ -196,18 +288,69 @@ func (s *StreamWriter) fail(err error) {
 // body yields the model API's bytes as they arrive; the trailer's price is told to
 // the Bill r's context carries, once.
 func StreamResponse(rc io.ReadCloser, r *http.Request) (*http.Response, error) {
-	kind, data, err := readFrame(rc)
-	if err == nil && kind != frameHead {
+	body := &streamBody{rc: rc, bill: BillOf(r.Context())}
+	kind, size, err := body.frame.read(rc)
+	body.native = kind == zapHead
+	if err == nil && !body.native && kind != frameHead {
 		err = fmt.Errorf("infer: a plane stream began with frame %q", kind)
 	}
 	var h streamHead
 	if err == nil {
-		err = json.Unmarshal(data, &h)
+		var data []byte
+		data, err = readMetadata(rc, size)
+		if err == nil && body.native {
+			err = parseHead(data, &h)
+		} else if err == nil {
+			err = json.Unmarshal(data, &h)
+		}
 	}
 	if err != nil {
 		_ = rc.Close()
 		return nil, fmt.Errorf("infer: read the head of a plane stream: %w", err)
 	}
+	return streamHTTPResponse(r, h, body), nil
+}
+
+// The generated accessors zero-fill absent fields to support evolving
+// schemas. A truncated price must never be accepted as an unpriced call.
+func validRoot(data []byte, fixed int) bool {
+	return len(data) >= zap.HeaderSize+fixed &&
+		binary.LittleEndian.Uint32(data[8:]) == zap.HeaderSize &&
+		int(binary.LittleEndian.Uint32(data[12:])) == len(data)
+}
+
+func parseHead(data []byte, h *streamHead) error {
+	if !validRoot(data, streamHeadSize) {
+		return errors.New("infer: incomplete ZAP stream header")
+	}
+	if err := h.UnmarshalZAP(data); err != nil {
+		return err
+	}
+	if h.Status < 100 || h.Status > 999 || len(data) != zap.HeaderSize+streamHeadSize+len(h.ContentType) {
+		return errors.New("infer: invalid ZAP stream header")
+	}
+	return nil
+}
+
+func parsePrice(data []byte, t *streamTrail) error {
+	if !validRoot(data, streamPriceSize) || len(data) != zap.HeaderSize+streamPriceSize {
+		return errors.New("infer: incomplete ZAP stream price")
+	}
+	var p streamPrice
+	if err := p.UnmarshalZAP(data); err != nil {
+		return err
+	}
+	if (p.Told && p.Covered) || (!p.Told && (p.Nanos != 0 || p.Cash)) {
+		return errors.New("infer: conflicting ZAP billing flags")
+	}
+	t.Covered, t.Cash = p.Covered, p.Cash
+	if p.Told {
+		t.Billed = &p.Nanos
+	}
+	return nil
+}
+
+func streamHTTPResponse(r *http.Request, h streamHead, body io.ReadCloser) *http.Response {
 	ct := h.ContentType
 	if ct == "" {
 		ct = "application/json"
@@ -219,10 +362,10 @@ func StreamResponse(rc io.ReadCloser, r *http.Request) (*http.Response, error) {
 		ProtoMajor:    1,
 		ProtoMinor:    1,
 		Header:        http.Header{"Content-Type": {ct}},
-		Body:          &streamBody{rc: rc, bill: BillOf(r.Context())},
+		Body:          body,
 		ContentLength: -1,
 		Request:       r,
-	}, nil
+	}
 }
 
 // streamBody is a plane stream's body frames, read as one body.
@@ -230,70 +373,83 @@ type streamBody struct {
 	rc   io.ReadCloser
 	bill *Bill
 
-	buf    []byte
-	ended  bool
-	err    error
-	closed bool
+	frame     frameHeader
+	native    bool
+	remaining int
+	err       error
+	mu        sync.Mutex
+	close     sync.Once
 }
 
 func (b *streamBody) Read(p []byte) (int, error) {
-	for len(b.buf) == 0 {
-		if b.ended {
-			return 0, io.EOF
-		}
-		if b.err != nil {
-			return 0, b.err
-		}
-		b.next()
+	if len(p) == 0 {
+		return 0, nil
 	}
-	n := copy(p, b.buf)
-	b.buf = b.buf[n:]
-	return n, nil
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for b.remaining == 0 && b.err == nil {
+		b.err = b.next()
+	}
+	if b.err != nil {
+		return 0, b.err
+	}
+	// Read straight into the consumer's buffer, stopping at the next header.
+	n, err := b.rc.Read(p[:min(len(p), b.remaining)])
+	b.remaining -= n
+	b.err = beforeTrailer(err)
+	return n, b.err
 }
 
-// next reads one frame: a body frame fills buf, the trailer tells the price and
-// ends the body.
-func (b *streamBody) next() {
-	kind, data, err := readFrame(b.rc)
-	switch {
-	case err != nil:
-		if errors.Is(err, io.EOF) {
-			err = io.ErrUnexpectedEOF // the answer ended before its trailer
+func beforeTrailer(err error) error {
+	if errors.Is(err, io.EOF) {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+func (b *streamBody) next() error {
+	kind, size, err := b.frame.read(b.rc)
+	if err != nil {
+		return beforeTrailer(err)
+	}
+	switch kind {
+	case frameBody:
+		b.remaining = size
+		return nil
+	case frameTrail, zapTrail:
+		if (kind == zapTrail) != b.native {
+			return errors.New("infer: plane stream changed metadata format")
 		}
-		b.err = err
-	case kind == frameBody:
-		b.buf = data
-	case kind == frameTrail:
-		b.ended = true
+		data, err := readMetadata(b.rc, size)
+		if err != nil {
+			return beforeTrailer(err)
+		}
 		var t streamTrail
-		if json.Unmarshal(data, &t) == nil {
-			if t.Covered {
-				b.bill.Cover()
-			} else if t.Billed != nil {
-				b.bill.Tell(*t.Billed)
-				if t.Cash {
-					b.bill.SetCash()
-				}
-			}
+		if b.native {
+			err = parsePrice(data, &t)
+		} else {
+			err = json.Unmarshal(data, &t)
 		}
+		if err != nil {
+			return fmt.Errorf("infer: invalid stream trailer: %w", err)
+		}
+		t.apply(b.bill)
+		return io.EOF
 	default:
-		b.err = fmt.Errorf("infer: unexpected plane stream frame %q", kind)
+		return fmt.Errorf("infer: unexpected plane stream frame %q", kind)
 	}
 }
 
 // Close reads a stream its reader left to its trailer, so what the call cost is
 // told, and closes the socket.
 func (b *streamBody) Close() error {
-	if b.closed {
-		return nil
-	}
-	b.closed = true
-	if d, ok := b.rc.(interface{ SetReadDeadline(time.Time) error }); ok && !b.ended {
-		_ = d.SetReadDeadline(time.Now().Add(drainFor))
-	}
-	for !b.ended && b.err == nil {
-		b.buf = nil
-		b.next()
-	}
-	return b.rc.Close()
+	var err error
+	b.close.Do(func() {
+		if d, ok := b.rc.(interface{ SetReadDeadline(time.Time) error }); ok {
+			_ = d.SetReadDeadline(time.Now().Add(drainFor))
+		}
+		_, _ = io.Copy(io.Discard, b)
+		err = b.rc.Close()
+	})
+	return err
 }

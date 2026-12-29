@@ -5,11 +5,9 @@ package ai
 // chat_stream_rpc.go — a completion a sibling buys streamed: ai_chat_stream.
 //
 // ai_chat answers once the model has finished, so a caller that shows a reply as it
-// is written (Hanzo Dev's chat) saw it all at the end. This op is ai_chat with the
-// answer delivered as the model produces it: the op authorises, binds a unix socket
-// beside the plane's own (as sandbox_stream does) and answers its path, and the
-// completion is bought on the first connection, framed onto the socket by
-// infer.StreamWriter with the price last.
+// is written (Hanzo Dev's chat) saw it all at the end. This op starts the
+// purchase when the reader opens the stream. Co-resident callers get a
+// typed reply. Other processes get a single-use socket. Both get the price last.
 //
 // THE CUSTOMER IS STILL CHARGED ONCE, BY THE CALLER, AT THE MODEL API'S PRICE.
 // Everything buy does is done here in the same order (pace, entitlement, screen,
@@ -39,9 +37,14 @@ import (
 // streamWait is how long a stream's socket waits for its one connection.
 const streamWait = 30 * time.Second
 
-// planeChatStream binds the socket a streamed completion is answered on and buys
-// the completion when the caller connects.
+// planeChatStream defers one purchase until the caller consumes the reply.
+// Local calls pass the writer directly. Remote calls connect to a private socket.
 func planeChatStream(ctx context.Context, in *client.ChatIn) (*client.Streamed, error) {
+	if infer.OfferLocalStream(ctx, func(producer context.Context, sw *infer.StreamWriter) error {
+		return buyStreamed(producer, sw, in)
+	}) {
+		return &client.Streamed{}, nil
+	}
 	var id [12]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, zip.ErrInternal("ai: stream: " + err.Error())
@@ -71,14 +74,13 @@ func streamOn(ctx context.Context, ln net.Listener, in *client.ChatIn) {
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	_ = buyStreamed(ctx, conn, in)
+	_ = buyStreamed(ctx, infer.NewPlaneStreamWriter(conn, in.StreamFormat), in)
 }
 
 // buyStreamed is buy, with the answer written to sw as it is produced and the
 // price (or plan-covered marker) written after it.
-func buyStreamed(ctx context.Context, conn net.Conn, in *client.ChatIn) error {
+func buyStreamed(ctx context.Context, sw *infer.StreamWriter, in *client.ChatIn) error {
 	const path = "/v1/chat/completions"
-	sw := infer.NewStreamWriter(conn)
 	whole := func(out *client.Chat, nanos int64, told, covered, cash bool) error {
 		sw.Header().Set("Content-Type", "application/json")
 		sw.WriteHeader(out.Status)
@@ -123,7 +125,7 @@ func buyStreamed(ctx context.Context, conn net.Conn, in *client.ChatIn) error {
 	// cancelled with it.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	stop := context.AfterFunc(ctx, sw.Interrupt)
 	defer stop()
 	rw := &cancelOnFail{StreamWriter: sw, cancel: cancel}
 	if err := enter(ctx, rw, http.MethodPost, path, in.Request, in.ContentType, bill); err != nil {

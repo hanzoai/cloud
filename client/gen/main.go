@@ -54,8 +54,10 @@ func run() error {
 		return err
 	}
 	cfg := &packages.Config{
+		// Only app syntax is inspected. Imported types are resolved from
+		// export data without retaining the AST of every transitive module.
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
-			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedDeps | packages.NeedImports,
+			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports,
 		Dir: root,
 		// The FTS5 tag the image ships. A package that does not build under the
 		// shipped tags is a package this must not silently describe as empty.

@@ -1,6 +1,6 @@
 package main
 
-// codec.go emits zap_gen.go beside each package that declares a wire (client, sdk/plane): the ZAP codec for every plane type that has
+// codec.go emits zap_gen.go beside each package that declares a wire: the ZAP codec for every plane type that has
 // DECLARED its wire with `zap:` tags.
 //
 // # Why generated and not derived
@@ -58,12 +58,12 @@ import (
 // and where its codec goes.
 type target struct{ pattern, pkg, dir string }
 
-// targets are the packages that declare wire types. The contract (client) holds
-// every op's types; sdk/plane holds the one handshake the mechanism itself speaks
-// (the router's wake), so its codec is emitted beside it.
+// targets hold the op contracts, the router's wake handshake and the
+// inference stream metadata exchanged after the initial op reply.
 var targets = []target{
 	{"./client", "client", "client"},
 	{"./sdk/plane", "plane", "sdk/plane"},
+	{"./sdk/infer", "infer", "sdk/infer"},
 }
 
 // codecs emits the codec of every target. It returns the type names it wrote.

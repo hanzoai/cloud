@@ -53,46 +53,67 @@ func TestAStreamedCompletionCrossesAsWrittenAndCarriesItsPrice(t *testing.T) {
 	}
 	t.Cleanup(func() { modelAPI = was })
 
-	buy := func() (*http.Response, string, *infer.Bill) {
-		t.Helper()
-		near, far := net.Pipe()
-		ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "u-7"})
-		go func() {
-			defer func() { _ = far.Close() }()
-			_ = buyStreamed(ctx, far, &client.ChatIn{Request: []byte(`{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)})
-		}()
-		rctx, bill := infer.WithBill(context.Background())
-		r, _ := http.NewRequestWithContext(rctx, http.MethodPost, "http://ai/v1/chat/completions", nil)
-		resp, err := infer.StreamResponse(near, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		return resp, string(body), bill
-	}
+	for _, mode := range []string{"socket", "native", "direct"} {
+		t.Run(mode, func(t *testing.T) {
+			refuse = false
+			asked = aiobject.Caller{}
+			buy := func() (*http.Response, string, *infer.Bill) {
+				t.Helper()
+				ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "u-7"})
+				rctx, bill := infer.WithBill(context.Background())
+				r, _ := http.NewRequestWithContext(rctx, http.MethodPost, "http://ai/v1/chat/completions", nil)
+				in := &client.ChatIn{Request: []byte(`{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)}
+				var resp *http.Response
+				var err error
+				if mode == "direct" {
+					c, slot := infer.WithLocalStream(ctx)
+					out, callErr := planeChatStream(c, in)
+					if callErr != nil || out == nil || out.Socket != "" {
+						t.Fatalf("expected direct reply, got %+v: %v", out, callErr)
+					}
+					resp, err = slot.Open(r)
+				} else {
+					if mode == "native" {
+						in.StreamFormat = infer.StreamFormatZAP
+					}
+					near, far := net.Pipe()
+					go func() {
+						defer far.Close()
+						_ = buyStreamed(ctx, infer.NewPlaneStreamWriter(far, in.StreamFormat), in)
+					}()
+					resp, err = infer.StreamResponse(near, r)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(resp.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = resp.Body.Close()
+				return resp, string(body), bill
+			}
 
-	resp, body, bill := buy()
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" ||
-		strings.Count(body, "data: ") != 2 || !strings.Contains(body, `"Hel"`) || !strings.Contains(body, `"lo"`) {
-		t.Errorf("answer %d %s %q, want the model API's stream", resp.StatusCode, resp.Header.Get("Content-Type"), body)
-	}
-	if n, told := bill.Nanos(); !told || n != 4200 {
-		t.Errorf("price %d (%v), want the 4200 the model API told, once", n, told)
-	}
-	if asked.Org != "acme" || asked.Person != "acme/u-7" {
-		t.Errorf("the model API was asked for %+v, want acme and acme/u-7", asked)
-	}
+			resp, body, bill := buy()
+			if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" ||
+				strings.Count(body, "data: ") != 2 || !strings.Contains(body, `"Hel"`) || !strings.Contains(body, `"lo"`) {
+				t.Errorf("answer %d %s %q, want the model API's stream", resp.StatusCode, resp.Header.Get("Content-Type"), body)
+			}
+			if n, told := bill.Nanos(); !told || n != 4200 {
+				t.Errorf("price %d (%v), want the 4200 the model API told, once", n, told)
+			}
+			if asked.Org != "acme" || asked.Person != "acme/u-7" {
+				t.Errorf("the model API was asked for %+v, want acme and acme/u-7", asked)
+			}
 
-	refuse = true
-	resp, body, bill = buy()
-	if resp.StatusCode != http.StatusPaymentRequired || !strings.Contains(body, "insufficient_balance") {
-		t.Errorf("a refusal crossed as %d %q, want the 402 and its body", resp.StatusCode, body)
-	}
-	if _, told := bill.Nanos(); told {
-		t.Error("a refusal was priced")
+			refuse = true
+			resp, body, bill = buy()
+			if resp.StatusCode != http.StatusPaymentRequired || !strings.Contains(body, "insufficient_balance") {
+				t.Errorf("a refusal crossed as %d %q, want the 402 and its body", resp.StatusCode, body)
+			}
+			if _, told := bill.Nanos(); told {
+				t.Error("a refusal was priced")
+			}
+		})
 	}
 }
