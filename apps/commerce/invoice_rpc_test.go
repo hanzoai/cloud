@@ -59,6 +59,7 @@ func invoicing(t *testing.T) {
 		defer cancel()
 		_ = emb.Stop(ctx)
 	})
+	seedTestPlans(t)
 	funded(t)
 	prev := commercesecrets.Get()
 	commercesecrets.Set(bank{

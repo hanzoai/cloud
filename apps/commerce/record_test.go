@@ -39,13 +39,25 @@ func bootRecord(t *testing.T) money.FinanceClient {
 	fin := finance.New(finance.Local(t.TempDir(), testMaster))
 	finance.Publish(fin)
 	t.Cleanup(func() { finance.Publish(nil) })
-	if err := Use(zip.New(zip.Config{Logger: luxlog.New("record")}), cloud.Deps{}); err != nil {
+	app := zip.New(zip.Config{Logger: luxlog.New("record")})
+	t.Cleanup(func() { _ = app.Shutdown() })
+	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("Use: %v", err)
 	}
 	if currentEmbedded() == nil {
 		t.Fatal("the commerce embed did not boot; nothing here measures the served path")
 	}
+	seedTestPlans(t)
 	return fin
+}
+
+// A new test database has no catalog. Production provisioning imports these
+// rows explicitly and pod startup must never change an operator's prices.
+func seedTestPlans(t *testing.T) {
+	t.Helper()
+	if _, _, err := commercebilling.SeedPlans(t.Context()); err != nil {
+		t.Fatalf("seed test plans: %v", err)
+	}
 }
 
 // caller states who a plane call acts for: the tenant, and whether it is a SuperAdmin.

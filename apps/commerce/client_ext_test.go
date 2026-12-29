@@ -58,6 +58,9 @@ func bootCommerce(t *testing.T) *commercemod.Embedded {
 		defer cancel()
 		_ = emb.Stop(ctx)
 	})
+	if _, _, err := commercebilling.SeedPlans(t.Context()); err != nil {
+		t.Fatalf("seed test plans: %v", err)
+	}
 	return emb
 }
 
