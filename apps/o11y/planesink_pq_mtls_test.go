@@ -7,18 +7,11 @@ package o11y
 
 import (
 	"context"
-	"crypto/mldsa"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
-	"math/big"
+	"hanzo.ai/cloud/internal/pqtest"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -30,69 +23,6 @@ import (
 	luxlog "lux.network/log"
 	"lux.network/zap"
 )
-
-func generateTestPQTLSBundle(t *testing.T, cn string, dnsNames []string) (dir, caPath, certPath, keyPath string) {
-	t.Helper()
-	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-	caTmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "hanzo-test-pq-ca"},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(24 * time.Hour),
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	caParsed, err := x509.ParseCertificate(caDER)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	leafKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-	leafTmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2),
-		Subject:      pkix.Name{CommonName: cn},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
-		DNSNames:     dnsNames,
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
-	}
-	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caParsed, leafKey.Public(), caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(leafKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	dir = t.TempDir()
-	caPath = filepath.Join(dir, "ca.crt")
-	certPath = filepath.Join(dir, "tls.crt")
-	keyPath = filepath.Join(dir, "tls.key")
-	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir, caPath, certPath, keyPath
-}
 
 func freeTCPAddr(t *testing.T) string {
 	t.Helper()
@@ -153,7 +83,7 @@ func sendZAPJSON(t *testing.T, addr string, msgType uint16, nodeID string, tlsCf
 //   - invalid IAM tokens are refused even over Pure-PQ mTLS
 //   - classical P-256 TLS clients and untrusted ML-DSA clients are rejected
 func TestPlaneIngestAllThreeSignalsPurePQMTLS(t *testing.T) {
-	dir, caPath, certPath, keyPath := generateTestPQTLSBundle(
+	dir, caPath, certPath, keyPath := pqtest.Bundle(
 		t,
 		"hanzo-pq-zap.internal",
 		[]string{"hanzo-pq-zap.internal", "o11y-ingest.hanzo.svc.cluster.local", "localhost"},
@@ -348,7 +278,7 @@ func TestPlaneIngestAllThreeSignalsPurePQMTLS(t *testing.T) {
 	// 6. Negative security proofs on ALL 3 listeners (spans, logs, metrics):
 	//    (a) Classical P-256 TLS client rejected with TLS handshake failure.
 	//    (b) Untrusted ML-DSA client cert (different CA) rejected by mTLS.
-	_, badCA, badCert, badKey := generateTestPQTLSBundle(t, "untrusted-agent", []string{"untrusted"})
+	_, badCA, badCert, badKey := pqtest.Bundle(t, "untrusted-agent", []string{"untrusted"})
 	untrustedTLS, err := zappqtls.LoadClientConfig(caPath, badCert, badKey, "hanzo-pq-zap.internal")
 	if err != nil {
 		t.Fatalf("LoadClientConfig(untrusted): %v", err)

@@ -26,16 +26,40 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
+	"hanzo.ai/cloud/internal/pqtest"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/o11y/pkg/zappqtls"
 	luxlog "lux.network/log"
 	luxmetric "lux.network/metric"
 )
 
+func metricIdentity(t *testing.T) {
+	t.Helper()
+	dir, ca, cert, key := pqtest.Bundle(t, "localhost", []string{"localhost"})
+	t.Setenv(zappqtls.EnvPQTLSDIR, dir)
+	t.Setenv(zappqtls.EnvZAPTLSCA, ca)
+	t.Setenv(zappqtls.EnvZAPTLSCert, cert)
+	t.Setenv(zappqtls.EnvZAPTLSKey, key)
+	t.Setenv(zappqtls.EnvZAPRequirePQ, "true")
+}
+
+func TestMetricExporterRefusesMissingIdentity(t *testing.T) {
+	t.Setenv(zappqtls.EnvPQTLSDIR, t.TempDir())
+	for _, key := range []string{zappqtls.EnvZAPTLSCA, zappqtls.EnvZAPTLSCert, zappqtls.EnvZAPTLSKey} {
+		t.Setenv(key, "")
+	}
+	if exp, err := metricExporter("127.0.0.1:4319", "workflow", "unknown"); err == nil {
+		_ = exp.Shutdown(t.Context())
+		t.Fatal("created TCP exporter without a client identity")
+	}
+}
+
 // A gauge recorded in this process reaches the o11y metrics receiver whole:
 // name, labels and value, in one batch over ZAP.
 func TestPushMetricsReachesTheReceiver(t *testing.T) {
+	metricIdentity(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +70,10 @@ func TestPushMetricsReachesTheReceiver(t *testing.T) {
 	var mu sync.Mutex
 	got := map[string]float64{}
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
-		Listen: "127.0.0.1:" + strconv.Itoa(port),
-		NodeID: "test-metrics",
+		RequirePurePQ: true,
+		BinaryOnly:    true,
+		Listen:        "127.0.0.1:" + strconv.Itoa(port),
+		NodeID:        "test-metrics",
 		OnBatch: func(_ context.Context, b *zapmetricreceiver.MetricBatch) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -71,7 +97,7 @@ func TestPushMetricsReachesTheReceiver(t *testing.T) {
 
 	measure(t, "test_push_last_action_timestamp_seconds", 1790776417, attribute.String("entry", "cron-sql-backup"))
 
-	exp, err := luxmetric.NewZAPExporter(luxmetric.ZAPExporterConfig{Endpoint: "127.0.0.1:" + strconv.Itoa(port), AppName: "cloud"})
+	exp, err := metricExporter("127.0.0.1:"+strconv.Itoa(port), "workflow", "cloud-0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +133,7 @@ func TestPushMetricsReachesTheReceiver(t *testing.T) {
 // MUTATION: name the exporter "cloud-"+service again and the receiver hears one pod
 // at a time, never all three.
 func TestEveryPodPushesUnderItsOwnName(t *testing.T) {
+	metricIdentity(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -119,8 +146,10 @@ func TestEveryPodPushesUnderItsOwnName(t *testing.T) {
 	var mu sync.Mutex
 	heard := map[string]bool{}
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
-		Listen: addr,
-		NodeID: "test-metrics",
+		RequirePurePQ: true,
+		BinaryOnly:    true,
+		Listen:        addr,
+		NodeID:        "test-metrics",
 		OnBatch: func(_ context.Context, b *zapmetricreceiver.MetricBatch) error {
 			for _, f := range b.Families {
 				if f.Name != "test_pods_gauge" {

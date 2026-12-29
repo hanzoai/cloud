@@ -26,6 +26,7 @@ import (
 	"hanzo.ai/o11y/pkg/telemetrystore"
 	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 	luxlog "lux.network/log"
+	"lux.network/zap"
 )
 
 const nativeMetricsProbeName = "o11y-metrics"
@@ -203,10 +204,12 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	}, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
 
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
-		Listen:  listen,
-		NodeID:  "cloud-o11y-metrics",
-		OnBatch: buf.add,
-		Logger:  slog.Default(),
+		// Accept both batch formats while older senders are rolling out.
+		RequirePurePQ: zap.Network(listen) == "tcp",
+		Listen:        listen,
+		NodeID:        "cloud-o11y-metrics",
+		OnBatch:       buf.add,
+		Logger:        slog.Default(),
 	})
 	if err != nil {
 		buf.Close()

@@ -17,12 +17,16 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"time"
 
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/o11y/pkg/zappqtls"
 	luxlog "lux.network/log"
 	luxmetric "lux.network/metric"
+	"lux.network/zap"
 )
 
 // metricsPushEvery is how often PushMetrics ships this process's measurements.
@@ -53,11 +57,7 @@ func PushMetrics(ctx context.Context, log luxlog.Logger, service string) {
 	// The exporter's ZAP node identity is metric-<AppName>, and the receiver admits
 	// one connection per identity, so each pushing process names itself.
 	pod := coord.Default().Self()
-	exp, err := luxmetric.NewZAPExporter(luxmetric.ZAPExporterConfig{
-		Endpoint: addr,
-		AppName:  "cloud-" + service + "-" + pod,
-		Resource: map[string]string{"service.name": service, "service.instance.id": pod},
-	})
+	exp, err := metricExporter(addr, service, pod)
 	if err != nil {
 		log.Warn("metrics push unavailable; this process publishes no metrics", "addr", addr, "err", err)
 		return
@@ -78,6 +78,31 @@ func PushMetrics(ctx context.Context, log luxlog.Logger, service string) {
 		}
 	}()
 	log.Info("metrics push to o11y", "addr", addr, "every", metricsPushEvery, "service", service)
+}
+
+// metricExporter keeps the batch typed all the way to the receiver. Local
+// plugin sockets use filesystem isolation. TCP, including loopback, must
+// establish an authenticated Pure-PQ session before sending any batch.
+func metricExporter(addr, service, pod string) (*luxmetric.ZAPExporter, error) {
+	cfg := luxmetric.ZAPExporterConfig{
+		Endpoint: addr,
+		AppName:  "cloud-" + service + "-" + pod,
+		Resource: map[string]string{"service.name": service, "service.instance.id": pod},
+		Binary:   true,
+	}
+	if zap.Network(addr) == "tcp" {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || host == "" {
+			return nil, fmt.Errorf("metrics push: expected host:port, got %q", addr)
+		}
+		ca, cert, key, _ := zappqtls.ResolveEnvPaths("", "", "")
+		cfg.TLS, err = zappqtls.LoadClientConfig(ca, cert, key, host)
+		if err != nil {
+			return nil, fmt.Errorf("metrics push: Pure-PQ identity: %w", err)
+		}
+		cfg.RequirePurePQ = true
+	}
+	return luxmetric.NewZAPExporter(cfg)
 }
 
 // pushMetricsOnce reads this process's measurements and ships them as one batch. A

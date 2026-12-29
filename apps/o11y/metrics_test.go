@@ -2,6 +2,7 @@ package o11y
 
 import (
 	"context"
+	"hanzo.ai/cloud/internal/pqtest"
 	"net"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func clearMetricsEnv(t *testing.T) {
 	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
 	// Never let the receiver discover the runner's mounted certificate bundle.
-	dir, _, _, _ := generateTestPQTLSBundle(t, "localhost", []string{"localhost"})
+	dir, _, _, _ := pqtest.Bundle(t, "localhost", []string{"localhost"})
 	t.Setenv("HANZO_PQ_TLS_DIR", dir)
 }
 
