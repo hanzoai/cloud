@@ -7,7 +7,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/cloud/apps/event"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 	psembed "hanzo.ai/pubsub/embed"
 )
 

@@ -17,10 +17,10 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )

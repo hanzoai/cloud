@@ -52,10 +52,10 @@ import (
 	"hanzo.ai/outbound"
 
 	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/commerce/events"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 )
 

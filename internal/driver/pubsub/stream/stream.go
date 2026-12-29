@@ -16,11 +16,16 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"zap-proto.io/zip"
 
+	native "hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/internal/driver/pubsub"
 	"hanzo.ai/cloud/sdk/bus"
+	api "hanzo.ai/cloud/sdk/bus/pubsub"
 )
 
-func init() { bus.Register(bus.Driver{Err: mapErr}) }
+func init() {
+	api.Register(native.Open)
+	bus.Register(bus.Driver{Err: mapErr})
+}
 
 // Bus returns the live JetStream handle and connection on THE one plane. It answers
 // 503 rather than an error the caller has to translate.

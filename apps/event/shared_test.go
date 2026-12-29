@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 )
 
 // TestAConsumerSharedByTwoReplicasHandlesEachMessageOnce is the property the shared

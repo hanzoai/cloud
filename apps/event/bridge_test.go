@@ -28,7 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 	luxlog "lux.network/log"
 )
 

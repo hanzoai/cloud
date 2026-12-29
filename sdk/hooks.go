@@ -53,6 +53,8 @@ type Hooks struct {
 	Ceiling func() zip.Authorizer
 	// Toll is the op-invoke authorizer that charges.
 	Toll func(m *meter.Client, commerce CommerceClient) zip.Authorizer
+	// OwnerOf names the app the host routes a request path to.
+	OwnerOf func(path string) string
 	// IsDoor reports whether a path is a door: an address that reaches an operation
 	// without naming it.
 	IsDoor func(path string) bool

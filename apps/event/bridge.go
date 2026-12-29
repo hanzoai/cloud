@@ -51,7 +51,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 )
 
 // bridgeTopic is the plugin-server's ingestion topic (KAFKA_EVENTS_PLUGIN_INGESTION

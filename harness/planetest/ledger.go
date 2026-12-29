@@ -14,6 +14,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	// Money exercises the actual billing client against a synthetic plane.
+	// Register only the ledger it needs, without linking the full pod.
+	_ "hanzo.ai/cloud/internal/driver/ledger"
 	"hanzo.ai/cloud/sdk/meter"
 )
 
