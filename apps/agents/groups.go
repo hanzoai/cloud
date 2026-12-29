@@ -1241,6 +1241,10 @@ func runGroupForOrg(
 	var firstGateErr error
 	var gateMu sync.Mutex
 
+	// fasthttp header lookups use mutable scratch. Resolve request identity
+	// once, before any proposal or ballot starts reading it in parallel.
+	workerCtx, releaseWorkers := cloud.ForConcurrentWork(ctx)
+	defer releaseWorkers()
 	for i, m := range sampled {
 		wg.Add(1)
 		go func(idx int, bot Agent) {
@@ -1249,7 +1253,7 @@ func runGroupForOrg(
 			if pol.Kind == PolicyKai {
 				prompt = input + "\n\n(Include your confidence in [0,1] as JSON `{\"confidence\": 0.9}` at the very end if uncertain.)"
 			}
-			r, gerr := runAgent(s, deeper(ctx), bot, prompt, nil, payer, actor, requestID, clientIP)
+			r, gerr := runAgent(s, deeper(workerCtx), bot, prompt, nil, payer, actor, requestID, clientIP)
 			if gerr != nil {
 				gateMu.Lock()
 				if firstGateErr == nil {
@@ -1471,7 +1475,7 @@ func runGroupForOrg(
 					voter := bot
 					voter.Tools = nil
 					voter.Instructions = "You are casting a consensus ballot. Reply strictly with JSON: {\"choice\": <int>, \"confidence\": <0..1>}."
-					r, gerr := runAgent(s, deeper(ctx), voter, ballotPrompt, nil, payer, actor, requestID, clientIP)
+					r, gerr := runAgent(s, deeper(workerCtx), voter, ballotPrompt, nil, payer, actor, requestID, clientIP)
 					if gerr != nil || r.Status != "ok" {
 						return
 					}

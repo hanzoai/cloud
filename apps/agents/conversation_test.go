@@ -2,16 +2,17 @@ package agents
 
 import (
 	"context"
-	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"path/filepath"
 	"testing"
 
 	hz "hanzo.ai/agent"
-	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"hanzo.ai/orm"
 	ormdb "hanzo.ai/orm/db"
 	luxlog "lux.network/log"
@@ -29,7 +30,7 @@ func TestAConversationChangeIsAuditedOnTheConversation(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = rec.Close() })
 		iss := iamtest.New(t)
-		app := zip.New(zip.Config{Logger: luxlog.New("test")})
+		app := zip.New(zip.Config{ReadBufferSize: edge.ReadBufferSize(), Logger: luxlog.New("test")})
 		cloud.Identify(app, &cloud.Config{IAMIssuer: iamtest.Issuer, Discovery: oidctest.Discovery(iamtest.Issuer), DiscoveryClient: oidctest.Client(iamtest.Issuer, iss.URL)})
 		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 		if err := Use(app, cloud.Deps{AI: &fakeAI{content: "x"}, Audit: rec}); err != nil {
@@ -125,7 +126,7 @@ func TestAnUnattestedCallerKeysNoConversation(t *testing.T) {
 func TestACustomerSeesNoOtherCustomersConversation(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		iss := iamtest.New(t)
-		app := zip.New(zip.Config{Logger: luxlog.New("test")})
+		app := zip.New(zip.Config{ReadBufferSize: edge.ReadBufferSize(), Logger: luxlog.New("test")})
 		cloud.Identify(app, &cloud.Config{IAMIssuer: iamtest.Issuer, Discovery: oidctest.Discovery(iamtest.Issuer), DiscoveryClient: oidctest.Client(iamtest.Issuer, iss.URL)})
 		dir := t.TempDir()
 		t.Setenv("CLOUD_DATA_DIR", dir)
