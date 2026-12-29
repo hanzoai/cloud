@@ -21,6 +21,7 @@ import (
 
 	datastore "github.com/hanzo-ds/go"
 	"hanzo.ai/cloud/internal/driver/pq"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 const (
@@ -450,7 +451,7 @@ func NewHTTPClient(addr string, opts TLSOptions, timeout time.Duration) (*http.C
 	if err != nil {
 		return nil, "", err
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := cloudzt.HTTPTransport(nil)
 	tr.TLSClientConfig = tlsCfg
 	return &http.Client{
 		Timeout:   timeout,

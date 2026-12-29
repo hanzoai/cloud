@@ -287,11 +287,10 @@ func probeHTTPTransport() http.RoundTripper {
 		dsTrRT http.RoundTripper
 		newZAP *dsdriver.ZAPClient
 	)
-	if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
-		if tlsCfg, _, berr := dsdriver.BuildTLSConfig(datastoreMTLSProbeURL, dsdriver.TLSOptions{Role: "o11y"}); berr == nil {
-			dsTr := http.DefaultTransport.(*http.Transport).Clone()
-			dsTr.TLSClientConfig = tlsCfg
-			dsTrRT = cloudzt.HTTPTransport(dsTr)
+	opts := dsdriver.TLSOptions{Role: "o11y"}
+	if _, ok, err := dsdriver.ResolveTLSFiles(opts); err == nil && ok {
+		if client, _, err := dsdriver.NewHTTPClient(datastoreMTLSProbeURL, opts, 0); err == nil {
+			dsTrRT = client.Transport
 		}
 	}
 	if zapDSN != "" {
