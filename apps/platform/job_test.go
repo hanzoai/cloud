@@ -1429,12 +1429,12 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	if _, err := launch(s, ctx, ev); err != nil {
 		t.Fatalf("a runner of a workload with no history: %v", err)
 	}
-	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 0 || r[0].shape.lim.mem != baselineMem {
-		t.Fatalf("runners %+v, want one on van at baselineMem", r)
+	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 0 || r[0].shape.lim.mem != baselineMem+128*mi {
+		t.Fatalf("runners %+v, want one on van at baselineMem plus its broker", r)
 	}
 	fitsVan(s)
 	ev.ID = 11
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 22Gi asked, 12029Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 22656Mi asked, 11901Mi free") {
 		t.Fatalf("a second such runner on van: %v, want van's refusal for its room", err)
 	}
 	if n := len(jobs(s)); n != 1 {

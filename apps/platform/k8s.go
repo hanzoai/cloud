@@ -147,9 +147,8 @@ const defaultBuildNamespace = "hanzo-build"
 // fails closed with initErr.
 type k8sClient struct {
 	dyn dynamic.Interface
-	// clientset is the TYPED client, held ONLY for the pod-log subresource
-	// (Pods().GetLogs streams a raw body the dynamic client cannot express). All CR
-	// reads/writes stay on dyn; this is the one typed capability platform needs.
+	// clientset streams raw pod logs and lists typed pods for capacity scans.
+	// Custom resources stay on dyn.
 	// nil when the cluster is unresolved (logs then fall back to the recorded
 	// timeline, like every other cluster op here degrades).
 	clientset   kubernetes.Interface
@@ -199,7 +198,7 @@ func newK8sClient(imagePrefix, buildNS string) *k8sClient {
 		return c
 	}
 	c.dyn = dyn
-	// Typed client for the pod-log subresource ONLY (deployment logs). Best-effort:
+	// Typed client for deployment logs and pod resource accounting. Best-effort:
 	// a failure here leaves clientset nil so logs fall back to the recorded timeline,
 	// but it never disables the CR control plane (which is all on dyn). From the SAME
 	// rest.Config, so it authenticates as the same cloud-api service account.

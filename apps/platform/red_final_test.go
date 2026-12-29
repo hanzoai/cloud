@@ -32,8 +32,8 @@ func memLimit(t *testing.T, s *cloud.Service[state], name string) string {
 // reason. Existing measured history may have a peak just below the limit
 // the guest died at. Sized from that peak with
 // half its headroom, the next runner needs more than that limit: on van, which
-// gives a runner 28413Mi, it is refused (errOutgrown) rather than booted again at
-// 28413Mi to die the same way.
+// gives a runner 28285Mi, it is refused (errOutgrown) rather than booted again at
+// 28285Mi to die the same way.
 func TestAGuestKillAtTheLimitIsNotRetriedAtTheSameLimit(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
 	ctx := context.Background()
@@ -50,8 +50,8 @@ func TestAGuestKillAtTheLimitIsNotRetriedAtTheSameLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	died := memLimit(t, s, first)
-	if died != "28413Mi" {
-		t.Fatalf("first runner %s, want 28413Mi, all van gives beside its serving pod", died)
+	if died != "28285Mi" {
+		t.Fatalf("first runner %s, want 28285Mi, all van gives beside its serving pod", died)
 	}
 
 	// Its guest kernel kills it at the limit: exit 137, no OOMKilled reason.
@@ -61,7 +61,7 @@ func TestAGuestKillAtTheLimitIsNotRetriedAtTheSameLimit(t *testing.T) {
 		"status": map[string]any{"containerStatuses": []any{map[string]any{"name": "runner",
 			"state": map[string]any{"terminated": map[string]any{"exitCode": int64(137), "reason": "Error"}}}}},
 	}
-	lim := 28413 * mi
+	lim := 28285 * mi
 	if got, _ := killedAt(pod); got.mem != 0 {
 		t.Fatalf("exit 137 alone was counted as OOM at %d", got.mem)
 	}

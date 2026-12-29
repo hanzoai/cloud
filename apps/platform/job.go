@@ -592,8 +592,11 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 				container["env"] = append(container["env"].([]any), envVar(key, workers))
 			}
 		}
+		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem
 		if broker != nil {
-			broker["resources"] = brokerShape(v.bounds).resources()
+			sidecar := brokerShape(v.bounds)
+			broker["resources"] = sidecar.resources()
+			memoryMax += sidecar.lim.mem
 		}
 		pin(pod, pick.node)
 		k8s.AvoidPressure(pod)
@@ -638,7 +641,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			"workload", work, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
 			"cpu", milli(pick.shape.req.cpu), "memory", binary(pick.shape.req.mem),
 			"cpu_limit", milli(pick.shape.lim.cpu), "memory_limit", binary(pick.shape.lim.mem),
-			"memory_max", binary(pick.shape.lim.mem+v.runtime.overhead.mem),
+			"memory_max", binary(memoryMax),
 			"sized_by_runs", pick.runs, "score", fmt.Sprintf("%.3f", pick.score), "metrics", v.metrics,
 			"limit_clamped_by", pick.clamped)
 		return nil

@@ -18,7 +18,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 )
 
-// van gives one runner 28413Mi at most beside its 10Gi serving pod, which no
+// van gives one runner 28285Mi at most beside its 10Gi serving pod, which no
 // runner finishing frees: 80% of its 54.68Gi, less the serving pod, less the 6Gi
 // overhead. A workload that peaked at 24Gi, whose headroom (30Gi) does not fit
 // there but half of it (27Gi) does, is sized toward its peak and starts. One that
@@ -56,12 +56,12 @@ func TestAJobTooBigForVanBesideItsServingPodIsRefused(t *testing.T) {
 				}
 				containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 				lim, _, _ := unstructured.NestedString(containers[0].(map[string]any), "resources", "limits", "memory")
-				if lim != "28413Mi" {
-					t.Errorf("a 24Gi peak beside van's serving pod has a %s limit, want 28413Mi: above the peak, within what van gives", lim)
+				if lim != "28285Mi" {
+					t.Errorf("a 24Gi peak beside van's serving pod has a %s limit, want 28285Mi: above the peak, within what van gives", lim)
 				}
 				return
 			}
-			want := "van: no room above its largest peak: 34560Mi needed, 28413Mi at most"
+			want := "van: no room above its largest peak: 34560Mi needed, 28285Mi at most"
 			if !errors.Is(err, errOutgrown) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("a 30Gi peak launched or failed some other way: %v, want errOutgrown naming %q", err, want)
 			}
@@ -112,7 +112,8 @@ func TestAServingPodsUseAboveItsRequestIsCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev.ID = 3
-	if name, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "dgx: no room for memory limits: 22Gi asked, 10393Mi free") {
+	// Each bound broker holds another 128 MiB. Admission includes the next broker too.
+	if name, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "dgx: no room for memory limits: 22656Mi asked, 10137Mi free") {
 		t.Fatalf("third 22Gi microVM %q beside a serving pod using 40Gi: %v", name, err)
 	}
 }

@@ -39,10 +39,12 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk/coord"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -396,30 +398,75 @@ func scanSlice(obj map[string]any, keys ...string) []any {
 	return s
 }
 
-// podRequest is what the scheduler holds on a node for a pod: its containers'
-// requests (restartable init containers among them), or its largest ordinary
-// init container's if that is more, plus the runtime's overhead.
-func podRequest(spec map[string]any) amount {
-	requests := func(c any) amount {
-		m, _ := c.(map[string]any)
-		r := scanMap(m, "resources", "requests")
-		return read(r, 0)
+// capacityPods uses the typed client's protobuf preference for the largest
+// response on every placement scan. Keep a single accounting implementation
+// for installations with only the dynamic client. A failed typed request is
+// returned as-is, never retried against a second, newer inventory.
+func (k *k8sClient) capacityPods(ctx context.Context, ns string, opts metav1.ListOptions) (*corev1.PodList, error) {
+	if k.clientset != nil {
+		return k.clientset.CoreV1().Pods(ns).List(ctx, opts)
 	}
-	var sum, init amount
-	containers := scanSlice(spec, "containers")
-	for _, c := range containers {
-		sum = sum.add(requests(c))
+	raw, err := k.dyn.Resource(k8s.Pods).Namespace(ns).List(ctx, opts)
+	if err != nil {
+		return nil, err
 	}
-	inits := scanSlice(spec, "initContainers")
-	for _, c := range inits {
-		if m, _ := c.(map[string]any); m["restartPolicy"] == "Always" {
-			sum = sum.add(requests(c))
-		} else {
-			init = init.max(requests(c))
+	out := &corev1.PodList{Items: make([]corev1.Pod, len(raw.Items))}
+	for i := range raw.Items {
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw.Items[i].Object, &out.Items[i]); err != nil {
+			return nil, fmt.Errorf("decode pod %s: %w", raw.Items[i].GetName(), err)
 		}
 	}
-	overhead := scanMap(spec, "overhead")
-	return sum.max(init).add(read(overhead, 0))
+	return out, nil
+}
+
+func podAmount(list corev1.ResourceList) amount {
+	cpu := list[corev1.ResourceCPU]
+	mem := list[corev1.ResourceMemory]
+	scratch := list[corev1.ResourceEphemeralStorage]
+	return amount{cpu.MilliValue(), mem.Value(), scratch.Value()}
+}
+
+func containerShape(c *corev1.Container) shape {
+	req, lim := podAmount(c.Resources.Requests), podAmount(c.Resources.Limits)
+	// For a resource without a limit, charge its request.
+	return shape{req: req, lim: amount{cmp.Or(lim.cpu, req.cpu), cmp.Or(lim.mem, req.mem), cmp.Or(lim.disk, req.disk)}}
+}
+
+// podShape accounts for requests and limits in one pass. Restartable init
+// containers live alongside later init containers and all app containers.
+// For each resource the larger of the startup peak and steady usage wins.
+func podShape(spec *corev1.PodSpec) shape {
+	var running, peak shape
+	for i := range spec.InitContainers {
+		c := &spec.InitContainers[i]
+		s := containerShape(c)
+		s.req, s.lim = s.req.add(running.req), s.lim.add(running.lim)
+		if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
+			running = s
+		}
+		peak.req, peak.lim = peak.req.max(s.req), peak.lim.max(s.lim)
+	}
+	for i := range spec.Containers {
+		s := containerShape(&spec.Containers[i])
+		running.req, running.lim = running.req.add(s.req), running.lim.add(s.lim)
+	}
+	req, lim := running.req.max(peak.req), running.lim.max(peak.lim)
+	if pod := spec.Resources; pod != nil {
+		if q, ok := pod.Requests[corev1.ResourceCPU]; ok {
+			req.cpu = q.MilliValue()
+		}
+		if q, ok := pod.Requests[corev1.ResourceMemory]; ok {
+			req.mem = q.Value()
+		}
+		if q, ok := pod.Limits[corev1.ResourceCPU]; ok {
+			lim.cpu = q.MilliValue()
+		}
+		if q, ok := pod.Limits[corev1.ResourceMemory]; ok {
+			lim.mem = q.Value()
+		}
+	}
+	overhead := podAmount(spec.Overhead)
+	return shape{req: req.add(overhead), lim: lim.add(overhead)}
 }
 
 // bounds is what the namespace's LimitRanges hold one runner to: the tightest of
@@ -738,7 +785,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	// which runner Jobs have a pod, so a runner pod is charged to its node by its
 	// own requests or by its Job's pin and never by neither: a pod bound after
 	// this list is unbound in both readings.
-	pods, err := k.dyn.Resource(k8s.Pods).List(ctx, metav1.ListOptions{})
+	pods, err := k.capacityPods(ctx, metav1.NamespaceAll, metav1.ListOptions{})
 	if err != nil {
 		return v, fmt.Errorf("pods: %w", err)
 	}
@@ -753,16 +800,15 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	waiting, started := map[types.UID]time.Time{}, map[types.UID]time.Time{}
 	for i := range pods.Items {
 		p := &pods.Items[i]
-		spec := scanMap(p.Object, "spec")
-		on, _ := spec["nodeName"].(string)
-		phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
-		ran := phase == "Succeeded" || phase == "Failed"
+		on := p.Spec.NodeName
+		ran := p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed
 		l := p.GetLabels()
 		isRunner := p.GetNamespace() == ns && l["hanzo.ai/runner"] != ""
 		// Every pod that has not ended holds its requests on its node, a serving
 		// workload's as much as a runner's.
 		if j, ok := at[on]; ok && !ran {
-			req := podRequest(spec)
+			resources := podShape(&p.Spec)
+			req := resources.req
 			v.nodes[j].held = v.nodes[j].held.add(req)
 			if !isRunner {
 				v.nodes[j].otherCPU += req.cpu
@@ -770,8 +816,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			// A microVM — a runner's, a build's, a sandbox's — boots at its limit and
 			// keeps what its guest touches, so it holds its memory.max of the node
 			// whatever it uses.
-			if class, _ := spec["runtimeClassName"].(string); isRunner || vm[class] {
-				limit := podLimit(spec).mem
+			if class := p.Spec.RuntimeClassName; isRunner || (class != nil && vm[*class]) {
+				limit := resources.lim.mem
 				v.nodes[j].limits += limit
 				vms[on] += limit
 			} else {
@@ -796,10 +842,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		born[uid] = true
 		bound[uid] = bound[uid] || on != "" || ran
 		start := p.GetCreationTimestamp().Time
-		if st, _, _ := unstructured.NestedString(p.Object, "status", "startTime"); st != "" {
-			if t, err := time.Parse(time.RFC3339, st); err == nil && t.After(start) {
-				start = t
-			}
+		if st := p.Status.StartTime; st != nil && st.After(start) {
+			start = st.Time
 		}
 		if start.After(started[uid]) {
 			started[uid] = start
@@ -905,27 +949,25 @@ type startupBlock struct {
 // runnerStartup distinguishes a slow cold pull from an explicit startup failure.
 // Only the broker may be running during startup. Never interrupt a runner that
 // has executed, even if another container is now waiting.
-func runnerStartup(p *unstructured.Unstructured) startupBlock {
-	phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
-	if phase != "Pending" || p.GetDeletionTimestamp() != nil {
+func runnerStartup(p *corev1.Pod) startupBlock {
+	if p.Status.Phase != corev1.PodPending || p.GetDeletionTimestamp() != nil {
 		return startupBlock{}
 	}
 	var block startupBlock
-	for _, key := range []string{"containerStatuses", "initContainerStatuses"} {
-		statuses, _, _ := unstructured.NestedSlice(p.Object, "status", key)
-		for _, st := range statuses {
-			m, _ := st.(map[string]any)
-			state, _ := m["state"].(map[string]any)
-			if key == "containerStatuses" {
-				restarts, _, _ := unstructured.NestedInt64(m, "restartCount")
-				_, ended, _ := unstructured.NestedFieldNoCopy(m, "lastState", "terminated")
-				if state["waiting"] == nil || state["running"] != nil || state["terminated"] != nil || restarts > 0 || ended {
+	for group, statuses := range [][]corev1.ContainerStatus{p.Status.ContainerStatuses, p.Status.InitContainerStatuses} {
+		for i := range statuses {
+			st := &statuses[i]
+			if group == 0 {
+				if st.State.Waiting == nil || st.State.Running != nil || st.State.Terminated != nil || st.RestartCount > 0 || st.LastTerminationState.Terminated != nil {
 					return startupBlock{}
 				}
-			} else if state["running"] != nil && m["name"] != "broker" {
+			} else if st.State.Running != nil && st.Name != "broker" {
 				return startupBlock{}
 			}
-			reason, _, _ := unstructured.NestedString(state, "waiting", "reason")
+			if st.State.Waiting == nil {
+				continue
+			}
+			reason := st.State.Waiting.Reason
 			switch reason {
 			case "CreateContainerConfigError", "ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull":
 				block = startupBlock{p.GetUID(), p.GetResourceVersion(), reason, strandGrace}
@@ -937,31 +979,6 @@ func runnerStartup(p *unstructured.Unstructured) startupBlock {
 		}
 	}
 	return block
-}
-
-// podLimit is what a pod may hold at once: per resource, its containers'
-// limits, or an init container's when that is more, and the runtime's overhead.
-// A container with no limit counts what it requests. A microVM boots with its
-// memory.
-func podLimit(spec map[string]any) amount {
-	of := func(c any) amount {
-		m, _ := c.(map[string]any)
-		l := scanMap(m, "resources", "limits")
-		r := scanMap(m, "resources", "requests")
-		lim, req := read(l, 0), read(r, 0)
-		return amount{cmp.Or(lim.cpu, req.cpu), cmp.Or(lim.mem, req.mem), cmp.Or(lim.disk, req.disk)}
-	}
-	var sum, init amount
-	containers := scanSlice(spec, "containers")
-	for _, c := range containers {
-		sum = sum.add(of(c))
-	}
-	inits := scanSlice(spec, "initContainers")
-	for _, c := range inits {
-		init = init.max(of(c))
-	}
-	overhead := scanMap(spec, "overhead")
-	return sum.max(init).add(read(overhead, 0))
 }
 
 // readRunner reads a runner Job: its org and uid, and its template's provider,
@@ -980,6 +997,15 @@ func readRunner(j *unstructured.Unstructured) runner {
 		req := scanMap(c, "resources", "requests")
 		lim := scanMap(c, "resources", "limits")
 		r.shape = shape{req: read(req, 0), lim: read(lim, 0)}
+	}
+	// Before the pod is bound it is the Job template that holds the
+	// broker's resources. Use the actual template, including older jobs.
+	for _, init := range scanSlice(spec, "initContainers") {
+		c, _ := init.(map[string]any)
+		if c["restartPolicy"] == "Always" {
+			r.shape.req = r.shape.req.add(read(scanMap(c, "resources", "requests"), 0))
+			r.shape.lim = r.shape.lim.add(read(scanMap(c, "resources", "limits"), 0))
+		}
 	}
 	return r
 }
@@ -1116,6 +1142,7 @@ type placement struct {
 	selector map[string]string // labels a node must carry: the microVM label and the runtime class's selector
 	tolerate []toleration      // the runner's tolerations and the runtime class's
 	overhead amount            // the runtime class's overhead, which the scheduler and the quota add to the pod
+	broker   shape             // runs for the lifetime of a Factory job
 	bounds   bounds
 	quotas   []quota          // the namespace's quotas that count this runner
 	runs     map[string][]run // the workload's finished runs by arch, newest first
@@ -1123,6 +1150,16 @@ type placement struct {
 }
 
 func (pl placement) baseCPU() int64 { return baselineCPU }
+
+// The broker has its own limits even when neither container reserves CPU or
+// memory. Include it in the pod's cost without inflating the main container.
+func (pl placement) cost(sh shape) charge {
+	return charge{
+		pods: 1,
+		req:  sh.req.add(pl.overhead).add(pl.broker.req),
+		lim:  sh.lim.add(pl.overhead).add(pl.broker.lim),
+	}
+}
 
 // A runner can claim another repository's job in the same pool. Only use
 // the small budget for the standard labels. Keep heavy, xl, deploy, GPU
@@ -1230,23 +1267,24 @@ func (pl placement) cpuRoom(n node) int64 { return pl.room(n).cpu - n.otherCPU }
 // size bounds the workload estimate by node capacity and namespace limits.
 // fits refuses a quota clamp below the workload floor.
 func (pl placement) size(n node) (shape, amount, string, int) {
-	top := shape{req: pl.room(n).sub(pl.overhead), lim: n.alloc.min(pl.bounds.pod.sub(pl.overhead))}
-	top.req.cpu = max(0, pl.cpuRoom(n)-pl.overhead.cpu)
-	top.req.mem = max(0, pl.limitRoom(n)-pl.overhead.mem)
+	extra := pl.cost(shape{})
+	top := shape{req: pl.room(n).sub(extra.req), lim: n.alloc.min(pl.bounds.pod.sub(extra.lim))}
+	top.req.cpu = max(0, pl.cpuRoom(n)-extra.req.cpu)
+	top.req.mem = max(0, pl.limitRoom(n)-extra.lim.mem)
 	top.req = top.req.min(top.lim)
 	for _, q := range pl.quotas {
 		halfDisk := q.hard.req.disk - q.hard.req.disk/2
 		// Compute budgets size limits. Only disk has a fixed request.
 		// fits checks the actual charge including required namespace minima.
-		top.req.disk = min(top.req.disk, halfDisk-pl.overhead.disk)
-		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
+		top.req.disk = min(top.req.disk, halfDisk-extra.req.disk)
+		top.lim = top.lim.min(q.hard.lim.sub(extra.lim))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
 	base, least := pl.memory(n)
 	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
 	clamped := ""
 	for _, q := range pl.quotas {
-		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)
+		left := q.hard.lim.sub(q.used.lim).sub(extra.lim)
 		if r := sh.lim.over(left); r != "" && clamped == "" {
 			clamped = q.name + " limits." + r
 		}
@@ -1266,13 +1304,14 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 // because the microVM boots at it. Every quota that counts the runner must hold
 // it too.
 func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
-	pod := sh.req.add(pl.overhead)
+	budget := pl.cost(sh)
+	pod := budget.req
 	free := pl.room(n).sub(n.held)
 	free.mem = min(free.mem, pl.room(n).mem-n.used.mem)
 	if r := pod.over(free); r != "" {
 		return "no room for " + r + ": " + gap(r, pod, free), false
 	}
-	vm := sh.lim.mem + pl.overhead.mem
+	vm := budget.lim.mem
 	if left := pl.limitRoom(n) - n.limits; vm > left {
 		return "no room for memory limits: " + gap("memory", amount{mem: vm}, amount{mem: left}), false
 	}
@@ -1283,7 +1322,7 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	if r := floor.over(sh.lim); r != "" {
 		return "no quota left for limits." + r, true
 	}
-	c := charge{pods: 1, req: sh.scheduled(pl.bounds).req.add(pl.overhead), lim: sh.lim.add(pl.overhead)}
+	c := pl.cost(sh.scheduled(pl.bounds))
 	for _, q := range pl.quotas {
 		if r := q.overflows(c); r != "" {
 			return "quota " + q.name + " " + r + ": " + q.gap(r, c), true
@@ -1318,9 +1357,10 @@ func (q quota) gap(r string, c charge) string {
 // whichever is more; more for the accelerator the job asks for, less for one it
 // would leave idle or a soft taint.
 func (pl placement) score(n node, sh shape) float64 {
-	left := pl.room(n).sub(n.held.max(n.used)).sub(sh.req.add(pl.overhead))
+	budget := pl.cost(sh)
+	left := pl.room(n).sub(n.held.max(n.used)).sub(budget.req)
 	// Account for guests already pinned here before their memory usage appears.
-	left.mem = min(left.mem, pl.limitRoom(n)-n.limits-sh.lim.mem-pl.overhead.mem)
+	left.mem = min(left.mem, pl.limitRoom(n)-n.limits-budget.lim.mem)
 	share := func(left, all int64) float64 {
 		if all <= 0 {
 			return 0
@@ -1934,7 +1974,7 @@ func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v vie
 			if r.uid == "" || r.startup.pod == "" {
 				continue
 			}
-			pods, err := s.State.k8s.dyn.Resource(k8s.Pods).Namespace(ns).List(ctx, metav1.ListOptions{
+			pods, err := s.State.k8s.capacityPods(ctx, ns, metav1.ListOptions{
 				LabelSelector: "batch.kubernetes.io/controller-uid=" + string(r.uid),
 			})
 			if err != nil {
@@ -2024,13 +2064,16 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		}
 	}
 	pl := v.placement(nd, priority, p, runs)
+	if forgeProvider(ev.Provider) {
+		pl.broker = brokerShape(v.bounds)
+	}
 	pl.standard = standardPool(ev)
 	c, err := pl.place(v.nodes)
 	if err != nil {
 		return c, v, err
 	}
 	c.shape = c.shape.scheduled(v.bounds)
-	charged := charge{pods: 1, req: c.shape.req.add(v.runtime.overhead), lim: c.shape.lim.add(v.runtime.overhead)}
+	charged := pl.cost(c.shape)
 	if err := v.share(ev.Org, ev.Provider, priority, c.arch, charged, p); err != nil {
 		return choice{}, v, err
 	}
