@@ -426,7 +426,6 @@ apps/tax money
 apps/search/taxonomy harness/sqltest
 apps/team apps/agents
 apps/team apps/kms
-apps/team apps/search
 apps/team harness/planetest
 apps/team harness/sqltest
 apps/team internal/iamtest

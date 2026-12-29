@@ -4,9 +4,8 @@ package team
 //
 // It used to return a hardcoded empty result — the client's search box worked,
 // asked, and was told "no matches" forever. The answer now comes from the ONE
-// retrieval composition (clients/search), called IN-PROCESS: the transactor and
-// the search surface are the same binary, so a second HTTP hop would add latency
-// and a second failure mode to reach a package already linked in.
+// retrieval composition (client/search), called IN-PROCESS: the transactor asks
+// the same typed peers as the search surface without mounting its HTTP routes.
 //
 // TENANT. The org is s.org — the transactor token's VERIFIED extra.org, never a
 // client field — so a space can only ever search its own org's knowledge.
@@ -16,7 +15,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"hanzo.ai/cloud/apps/search"
+	"hanzo.ai/cloud/client/search"
 )
 
 // maxFulltextLimit bounds what one RPC can pull back, mirroring the surface's own
