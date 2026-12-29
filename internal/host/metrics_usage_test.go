@@ -191,7 +191,7 @@ func TestAnUnbilledDebitIsNotAFailedOne(t *testing.T) {
 // to fix, unknown is the operator's. Folded into one "denied" counter, a commerce
 // outage looks exactly like a fleet of broke customers.
 func TestAGateVerdictNamesWhoseProblemItIs(t *testing.T) {
-	capped := func(reason string) *httptest.Server {
+	capped := func(t *testing.T, reason string) *httptest.Server {
 		planetest.Serve(t).Cap(client.CapVerdict{Allow: false, Reason: reason})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
@@ -216,7 +216,7 @@ func TestAGateVerdictNamesWhoseProblemItIs(t *testing.T) {
 			return meterFor(t, (&recCommerce{balanceAvailable: 0}).server(t).URL, "mainnet")
 		}},
 		{"over cap", "verdict=cap-spent", func(t *testing.T) *cloud.Meter {
-			return meterFor(t, capped("spend_cap").URL, "mainnet")
+			return meterFor(t, capped(t, "spend_cap").URL, "mainnet")
 		}},
 		{"commerce down", "verdict=unknown", func(t *testing.T) *cloud.Meter {
 			return meterFor(t, (&recCommerce{balanceStatus: 500}).server(t).URL, "mainnet")

@@ -185,10 +185,19 @@ func listen(t *testing.T, app *zip.App, name string) {
 	if len(path) >= 104 {
 		t.Fatalf("planetest: socket path is %d bytes, over the sockaddr_un limit: %s", len(path), path)
 	}
-	go func() { _ = app.Listen(path) }()
-	t.Cleanup(func() { _ = app.Shutdown() })
+	// Build routes synchronously. A pre-existing listener at this address
+	// could accept a dial while a background Listen was still registering
+	// routes, racing Shutdown on a short-lived test.
+	host, err := zip.Serve(app, path)
+	if err != nil {
+		t.Fatalf("planetest: start %s peer: %v", name, err)
+	}
+	t.Cleanup(func() {
+		_ = host.Close()
+		_ = host.Wait()
+	})
 
-	// Wait for the socket to ACCEPT. Listen runs in a goroutine, so without this the
+	// Wait for the socket to ACCEPT. Serve binds asynchronously, so without this the
 	// first call races the bind and the failure reads as "the peer did not answer".
 	for range 400 {
 		if conn, err := net.Dial("unix", path); err == nil {
