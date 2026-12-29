@@ -597,9 +597,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			return err
 		}
 		annotations[archAnnotation] = pick.arch
-		// The CPU request is what the workload used before and its limit what the
-		// namespace and the node allow; the memory request is the limit, the
-		// microVM's whole size (capacity.go size).
+		// Placement supplies the final requests and history-sized limits.
 		container["resources"] = pick.shape.resources()
 		// The guest sees the host's cores. Bound default compiler fan-out by
 		// the admitted VM, including when its memory shrank after light runs.

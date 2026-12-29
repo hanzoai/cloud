@@ -132,7 +132,7 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 		t.Fatalf("second 8Gi runner on van (24Gi used of 43.75Gi room, 14Gi more needed): %v", err)
 	}
 	ev.ID = 3
-	if _, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "van: no room for memory: 14Gi asked, 5885Mi free") {
+	if _, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "van: no room for memory limits: 14Gi asked, 5885Mi free") {
 		t.Fatalf("third 8Gi runner on van (38Gi held of 43.75Gi room): %v", err)
 	}
 }

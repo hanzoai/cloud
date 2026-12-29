@@ -17,13 +17,9 @@ package platform
 // with errTooManyRunners, and the queue loop starts it once room frees; a runner
 // no node of this cluster can ever take is refused with errNoNode.
 //
-// The microVM boots at its container's memory limit and holds what its guest
-// touches until it exits, so a runner's memory request is its limit: the
-// scheduler, the quota and placement each charge the pod's whole memory.max —
-// the limit and the runtime's overhead — and no node is promised memory a
-// microVM already holds. The limit is sized from the workload's history, never
-// below the largest peak the workload is known to have reached, and the runners
-// pinned to one node may not hold more memory than the node has room for.
+// Placement budgets each microVM at its history-sized limit plus runtime
+// overhead. Kubernetes charges only mandatory requests for compute resources.
+// Keep disk requests so eviction pressure cannot starve neighboring jobs.
 
 import (
 	"cmp"
@@ -1037,33 +1033,22 @@ type run struct{ cpu, peak, mem int64 }
 // shape is a runner container's requests and limits.
 type shape struct{ req, lim amount }
 
+// scheduled converts the placement budget to Kubernetes requests. Explicit
+// zeroes prevent Kubernetes from defaulting a missing request to its limit.
+// Honor namespace minimums and limit-to-request ratios for both containers.
+func (sh shape) scheduled(b bounds) shape {
+	sh.req = amount{disk: sh.req.disk}.max(b.min).max(b.least(sh.lim))
+	return sh
+}
+
 func (sh shape) resources() map[string]any {
 	return map[string]any{"requests": sh.req.list(), "limits": sh.lim.list()}
 }
 
-// size answers a runner's requests and limits from its workload's finished runs,
-// newest first, under top — the most a request and a limit may be on the node
-// being weighed — and the namespace's LimitRange, and the least its limits may
-// be (floor): what a quota short of limits may take them down to, and no lower.
-//
-// CPU is shared by time. A workload with no runs asks the baseline and may
-// burst to the baseline limit. One with runs asks the p90 of its runs' mean CPU
-// with headroom, because a parallel build's peak is only the idle cores it
-// found — sized by its peak, every build would ratchet up to the whole node —
-// and may burst to four times that, or the p90 of its peaks with headroom,
-// whichever is more, and never below the baseline limit.
-//
-// Memory is one figure, the request and the limit alike: the microVM boots at
-// it and holds what it touches, so whatever charged less than the limit would
-// promise a node memory the guest already holds. A workload with no runs takes
-// baselineMem; one with runs, the largest peak of its window with headroom, and
-// no less than floorMem: a workload whose label is shared by heavy and light jobs
-// takes what its heaviest job took. It is held to the LimitRange's min and max
-// and to the node's room for a request, and it is its own floor: a quota short of
-// limits refuses the runner rather than boot it smaller. Its floor is the
-// largest peak with half the headroom, and above the peak at none, so a node
-// that cannot give it that refuses it (place). A confirmed memory kill
-// establishes a lower bound even if no other measurements exist.
+// size computes the placement budget, burst limits and minimum viable limits.
+// CPU follows p90 mean usage with burst capacity for observed peaks. Memory
+// follows the largest recent peak with headroom. A confirmed OOM raises the
+// floor. Convert to Kubernetes requests with scheduled after placement.
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem, 0)
 }
@@ -1221,23 +1206,18 @@ func (pl placement) limitRoom(n node) int64 { return pl.room(n).mem - n.other }
 // non-runner pod on it holds.
 func (pl placement) cpuRoom(n node) int64 { return pl.room(n).cpu - n.otherCPU }
 
-// size is the runner's shape on n, the least its limits may be, and the quota
-// limit that took them below what it would take. A request is held to half of
-// each quota's requests, so a runner the halves (view.share) leave room for
-// always fits, and no request waits for more than the quota can ever give it. A
-// limit is held to what each quota's limits have left, down to the floor; fits
-// refuses one held below it. CPU and memory requests are held to what the
-// node's room leaves beside its non-runner/other pods (cpuRoom, limitRoom),
-// which runners finishing never free: a workload whose headroom does not fit
-// there is sized to what remains (down to floorCPU / its peak) instead.
+// size bounds the workload estimate by node capacity and namespace limits.
+// fits refuses a quota clamp below the workload floor.
 func (pl placement) size(n node) (shape, amount, string, int) {
 	top := shape{req: pl.room(n).sub(pl.overhead), lim: n.alloc.min(pl.bounds.pod.sub(pl.overhead))}
 	top.req.cpu = max(0, pl.cpuRoom(n)-pl.overhead.cpu)
 	top.req.mem = max(0, pl.limitRoom(n)-pl.overhead.mem)
 	top.req = top.req.min(top.lim)
 	for _, q := range pl.quotas {
-		half := q.hard.req.sub(amount{q.hard.req.cpu / 2, q.hard.req.mem / 2, q.hard.req.disk / 2})
-		top.req = top.req.min(half.sub(pl.overhead))
+		halfDisk := q.hard.req.disk - q.hard.req.disk/2
+		// Compute budgets size limits. Only disk has a fixed request.
+		// fits checks the actual charge including required namespace minima.
+		top.req.disk = min(top.req.disk, halfDisk-pl.overhead.disk)
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
@@ -1282,7 +1262,7 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	if r := floor.over(sh.lim); r != "" {
 		return "no quota left for limits." + r, true
 	}
-	c := charge{pods: 1, req: pod, lim: sh.lim.add(pl.overhead)}
+	c := charge{pods: 1, req: sh.scheduled(pl.bounds).req.add(pl.overhead), lim: sh.lim.add(pl.overhead)}
 	for _, q := range pl.quotas {
 		if r := q.overflows(c); r != "" {
 			return "quota " + q.name + " " + r + ": " + q.gap(r, c), true
@@ -1318,6 +1298,8 @@ func (q quota) gap(r string, c charge) string {
 // would leave idle or a soft taint.
 func (pl placement) score(n node, sh shape) float64 {
 	left := pl.room(n).sub(n.held.max(n.used)).sub(sh.req.add(pl.overhead))
+	// Account for guests already pinned here before their memory usage appears.
+	left.mem = min(left.mem, pl.limitRoom(n)-n.limits-sh.lim.mem-pl.overhead.mem)
 	share := func(left, all int64) float64 {
 		if all <= 0 {
 			return 0
@@ -1820,8 +1802,14 @@ func (v view) room(p policy) (int, string) {
 	mem := max(standardMin, v.bounds.min.mem)
 	sh := shape{req: amount{pl.baseCPU(), mem, runnerDisk}, lim: amount{baselineCPULimit, mem, runnerDiskLimit}.min(v.bounds.max)}
 	pod, lim := sh.req.add(v.runtime.overhead), sh.lim.add(v.runtime.overhead)
+	slots := func(free, each int64) int64 {
+		if each == 0 {
+			return unbounded
+		}
+		return free / each
+	}
 	count := func(free, each amount) int64 {
-		return max(0, min(free.cpu/max(each.cpu, 1), free.mem/max(each.mem, 1), free.disk/max(each.disk, 1)))
+		return max(0, min(slots(free.cpu, each.cpu), slots(free.mem, each.mem), slots(free.disk, each.disk)))
 	}
 	var n int64
 	var why []string
@@ -1845,6 +1833,7 @@ func (v view) room(p policy) (int, string) {
 	if n == 0 && why == nil {
 		why = append(why, "no node of the microVM runtime")
 	}
+	pod = sh.scheduled(v.bounds).req.add(v.runtime.overhead)
 	c := charge{pods: 1, req: pod, lim: lim}
 	for _, q := range pl.quotas {
 		k := min(max(0, q.hard.pods-q.used.pods), count(q.hard.req.sub(q.used.req), pod), count(q.hard.lim.sub(q.used.lim), lim))
@@ -2019,6 +2008,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 	if err != nil {
 		return c, v, err
 	}
+	c.shape = c.shape.scheduled(v.bounds)
 	charged := charge{pods: 1, req: c.shape.req.add(v.runtime.overhead), lim: c.shape.lim.add(v.runtime.overhead)}
 	if err := v.share(ev.Org, ev.Provider, priority, c.arch, charged, p); err != nil {
 		return choice{}, v, err

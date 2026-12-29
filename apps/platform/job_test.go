@@ -16,7 +16,6 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -388,16 +387,9 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if res["limits"].(map[string]any)["ephemeral-storage"] == nil {
 		t.Fatal("no ephemeral-storage limit: one runaway job evicts every neighbour")
 	}
-	// The CPU request is what a job uses, p50 1.12 cores: under it the scheduler
-	// packs runners past the node's cores and all starve. Memory is not shared by
-	// time: the microVM boots at its limit and holds what its guest touches, so
-	// the request is the limit, and the scheduler and the quota charge all of it.
 	req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
-	if cpu := resource.MustParse(req["cpu"].(string)); cpu.MilliValue() < 1500 {
-		t.Fatalf("cpu request %s is below what a job uses", req["cpu"])
-	}
-	if req["memory"] != lim["memory"] || lim["memory"] != "16Gi" {
-		t.Fatalf("memory request %v, limit %v: want both the baseline, 16Gi", req["memory"], lim["memory"])
+	if req["cpu"] != "0" || req["memory"] != "0" || lim["memory"] != "16Gi" {
+		t.Fatalf("expected zero compute requests with the 16Gi baseline limit, got %v", res)
 	}
 }
 
@@ -730,10 +722,7 @@ func TestADeployJobOutranksTheOtherRunners(t *testing.T) {
 	}
 }
 
-// A runner is sized by what its workload used before, and a workload with no
-// history asks the baseline. Its memory is one figure, request and limit — the
-// microVM boots at it — the largest peak the workload reached with headroom,
-// never below floorMem, and held to the LimitRange's max and the node's room.
+// The workload's history changes its limits while compute requests stay zero.
 func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 	ctx := context.Background()
 	release, lint, test := []string{"linux-amd64", "release"}, []string{"linux-amd64", "lint"}, []string{"linux-amd64", "test"}
@@ -750,27 +739,26 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 	for i, c := range []struct {
 		labels             []string
 		runs               []run
-		cpu, mem           string
 		cpuLimit, memLimit string
 	}{
 		// A release build, 11-12.5 cores on average, all 32 at its peak, 20-30Gi: the
 		// p90 of the mean CPU (12.5 cores) with 25% headroom, a CPU limit four times
 		// it held to evo's 29 cores; its memory its largest peak (30Gi) with headroom.
-		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "15625m", "38400Mi", "29", "38400Mi"},
+		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi"},
 		// A lint job, under a core and 900Mi: its CPU request is its use with
 		// headroom, its CPU limit the baseline limit, its memory the floor.
-		{lint, []run{{800, 3000, 900 << 20}}, "1", "8Gi", "6", "8Gi"},
+		{lint, []run{{800, 3000, 900 << 20}}, "6", "8Gi"},
 		// The suite's CPU is what most runs use; its memory its largest peak with
 		// headroom, not what the newest run used.
-		{test, suite, "1", "38400Mi", "6", "38400Mi"},
-		{[]string{"linux-amd64"}, nil, "1500m", "3Gi", "6", "3Gi"},
-		{[]string{"linux-arm64"}, nil, "1500m", "3Gi", "6", "3Gi"},
-		{[]string{"heavy-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
-		{[]string{"xl-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "1", "3Gi", "6", "3Gi"},
-		{[]string{"ubuntu-latest"}, nil, "1500m", "3Gi", "6", "3Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "1", "1Gi", "6", "1Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "1", "5Gi", "6", "5Gi"},
+		{test, suite, "6", "38400Mi"},
+		{[]string{"linux-amd64"}, nil, "6", "3Gi"},
+		{[]string{"linux-arm64"}, nil, "6", "3Gi"},
+		{[]string{"heavy-linux-amd64"}, nil, "6", "16Gi"},
+		{[]string{"xl-linux-amd64"}, nil, "6", "16Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "6", "3Gi"},
+		{[]string{"ubuntu-latest"}, nil, "6", "3Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "6", "1Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "6", "5Gi"},
 	} {
 		t.Setenv(runnerRuntimeEnv, "")
 		s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), liveLimits())...)
@@ -795,11 +783,11 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 		res := containers[0].(map[string]any)["resources"].(map[string]any)
 		req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
-		if req["cpu"] != c.cpu || req["memory"] != c.mem || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
-			t.Errorf("%v: %v up to %v, want cpu %s memory %s up to %s / %s", c.labels, req, lim, c.cpu, c.mem, c.cpuLimit, c.memLimit)
+		if req["cpu"] != "0" || req["memory"] != "0" || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
+			t.Errorf("%v: %v up to %v, want zero requests up to %s / %s", c.labels, req, lim, c.cpuLimit, c.memLimit)
 		}
 		workers := "2"
-		if c.mem == "1Gi" {
+		if c.memLimit == "1Gi" {
 			workers = "1"
 		}
 		env := map[string]any{}
@@ -1111,7 +1099,7 @@ func TestTheLiveQuotaHoldsSixRunners(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := readRunner(job)
-		if r.shape != (shape{amount{1500, 16 * gi, 10 * gi}, amount{6000, 16 * gi, 80 * gi}}) {
+		if r.shape != (shape{amount{0, 0, 10 * gi}, amount{6000, 16 * gi, 80 * gi}}) {
 			t.Fatalf("runner %d: %+v, want the baseline", i+1, r.shape)
 		}
 		limits = limits.add(r.shape.lim).add(amount{1000, 32 * mi, 0})
@@ -1175,10 +1163,8 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Its CPU request is its history with headroom, held to half the quota's
-	// requests less the microVM's overhead, and its CPU limit evo's cores; its
-	// memory its peak with headroom, request and limit.
-	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{11000, 38400 * mi, 10 * gi}) || r.shape.lim != (amount{29000, 38400 * mi, 80 * gi}) {
+	// The CPU limit follows node capacity. The memory limit includes headroom.
+	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{0, 0, 10 * gi}) || r.shape.lim != (amount{29000, 38400 * mi, 80 * gi}) {
 		t.Fatalf("release runner on %s sized %+v", r.node, r.shape)
 	}
 	bind(t, s, name, "evo")
@@ -1190,11 +1176,10 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 		}
 	}
 	ev.ID = 4
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory: 16416Mi asked, 9017Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16416Mi asked, 9017Mi free") {
 		t.Fatalf("a third amd64 runner beside a 37.5Gi microVM and two 16Gi ones: %v, want evo's refusal for memory", err)
 	}
-	// hanzo holds 17 of the quota's 24 cores. With acme's runner in the cluster,
-	// hanzo's next is past half of them; acme's next fits.
+	// Once acme contends, the next Hanzo job would exceed half the pod quota.
 	acme := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-arm64"}, ID: 3}
 	if _, err := launch(s, ctx, acme); err != nil {
 		t.Fatalf("acme's arm64 runner: %v", err)
@@ -1209,10 +1194,7 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 	}
 }
 
-// A node holds runners by the sum of their memory limits — the microVM boots at
-// its limit — and a runner's request is that limit, so the scheduler's ledger and
-// placement's agree. evo has 98Gi, 80% of it for runners, and a baseline microVM
-// is 16Gi and 32Mi of overhead, so it holds four, bound or still pinned.
+// Count full VM limits and overhead for both bound and pending runners.
 func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
@@ -1228,7 +1210,7 @@ func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 199, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory: 16416Mi asked, 14617Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16416Mi asked, 14617Mi free") {
 		t.Fatalf("a fifth 16Gi microVM on evo: %v, want evo's refusal for memory", err)
 	}
 }
@@ -1237,7 +1219,7 @@ func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 // runners once took 23.9 of the quota's 24 cores while holding two of its six
 // pods, and GitHub, waiting, got none.
 func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
-	s := liveService(t)
+	s := quotaService(t, runnerQuota(map[string]any{"pods": "6", "limits.cpu": "90"}))
 	ctx := context.Background()
 	s.State.rivals.wait("github", "", time.Now())
 	for i, c := range []struct {
@@ -1255,7 +1237,7 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 		t.Fatalf("the first Factory runner: %v", err)
 	}
 	forge.Repo, forge.ID, forge.Labels = "hanzo-inc/b", 21, []string{"linux-amd64"}
-	if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "Hanzo Factory would hold more than half of quota hanzo-ci-quota requests.cpu") {
+	if _, err := launch(s, ctx, forge); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "Hanzo Factory would hold more than half of quota hanzo-ci-quota limits.cpu") {
 		t.Fatalf("Hanzo Factory runner taking Hanzo Factory past half the quota's cores: %v, want Hanzo Factory half's refusal", err)
 	}
 	for i, l := range []string{"linux-amd64", "linux-arm64"} {
@@ -1265,15 +1247,7 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 	}
 }
 
-// Hanzo Factory's half binds only while another provider contends for the quota.
-// On the measured LAN with hanzo-ci-quota as universe declares it (5 pods, 16
-// cores and 44Gi of requests, 18 cores and 66Gi of limits), a heavy runner
-// asks 8Gi and up to 6 cores: 14Gi of requests and 7 cores of limits with the
-// microVM's overhead. Hanzo Factory alone runs two of them, one per architecture,
-// past half of both figures, and the quota itself refuses a third (21 of 18
-// cores of limits).
-// While a GitHub job waits for room, or a GitHub runner holds the quota, the
-// forge's second runner is past its half.
+// Enforce provider shares on CPU limits when another provider contends.
 func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 	declared := map[string]any{"pods": "5", "requests.cpu": "16", "requests.memory": "44Gi", "limits.cpu": "18", "limits.memory": "66Gi"}
 	for _, c := range []struct {
@@ -1283,8 +1257,8 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 		want   string         // Hanzo Factory's second runner's refusal, "" for none
 	}{
 		{name: "Hanzo Factory alone takes the quota"},
-		{name: "a waiting GitHub job holds Hanzo Factory to half the requests", github: "waits",
-			want: "Hanzo Factory would hold more than half of quota hanzo-ci-quota requests.memory"},
+		{name: "a waiting GitHub job holds Hanzo Factory to half the CPU limits", github: "waits",
+			want: "Hanzo Factory would hold more than half of quota hanzo-ci-quota limits.cpu"},
 		{name: "a GitHub runner holds Hanzo Factory to half the limits", github: "holds",
 			quota: map[string]any{"requests.memory": "192Gi", "limits.cpu": "26"},
 			want:  "Hanzo Factory would hold more than half of quota hanzo-ci-quota limits.cpu"},
@@ -1377,15 +1351,8 @@ func measuredLAN() []runtime.Object {
 	}
 }
 
-// On the LAN as measured, a runner's pod asks the scheduler for its whole
-// microVM — memory request and limit one figure, and 6Gi of overhead beside it —
-// so every Job admission makes is a pod the scheduler binds at once: van's
-// runners and its serving pod ask no more than van has. van has 33.75Gi of room
-// for runners after its serving pod: two 8Gi runners of a light workload (14Gi
-// each with the overhead), or one runner of a workload nothing is known of
-// (16Gi, 22Gi with it). A runner that fits no node of its architecture makes no
-// Job and says why; a runner of either architecture goes to dgx, and evo, with
-// no microVM label, takes none.
+// Van has space for two light guests or one cold guest including VM overhead.
+// Admission enforces the memory ceiling even with zero compute requests.
 func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
 	ctx := context.Background()
@@ -1401,17 +1368,16 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 		}
 		return out
 	}
-	// What the scheduler charges van — every pod's requests and the runtime's
-	// overhead — is within van's allocatable, so no runner pinned to it pends.
+	// Check worst-case memory independently of scheduler requests.
 	fitsVan := func(s *cloud.Service[state]) {
 		t.Helper()
 		asked := 10 * gi
 		for _, r := range jobs(s) {
-			if r.shape.req.mem != r.shape.lim.mem {
-				t.Fatalf("%s asks %d of memory up to %d: the request must be the limit", r.name, r.shape.req.mem, r.shape.lim.mem)
+			if r.shape.req.mem != 0 || r.shape.req.cpu != 0 {
+				t.Fatalf("%s asks %d of memory up to %d: compute requests must be zero", r.name, r.shape.req.mem, r.shape.lim.mem)
 			}
 			if r.node == "van" {
-				asked += r.shape.req.mem + 6*gi
+				asked += r.shape.lim.mem + 6*gi
 			}
 		}
 		if allocatable := int64(57341064) << 10; asked > allocatable {
@@ -1450,14 +1416,14 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 		}
 	}
 	for _, r := range jobs(s) {
-		if r.node != "van" || r.shape.req.mem != floorMem || r.shape.lim.mem != floorMem {
+		if r.node != "van" || r.shape.req.mem != 0 || r.shape.lim.mem != floorMem {
 			t.Fatalf("light runner %s on %s sized %+v, want van and floorMem", r.name, r.node, r.shape)
 		}
 	}
 	fitsVan(s)
 	ev.ID = 3
 	_, err := launch(s, ctx, ev)
-	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory: 14Gi asked, 5885Mi free") ||
+	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 14Gi asked, 5885Mi free") ||
 		strings.Contains(err.Error(), "evo") || strings.Contains(err.Error(), "dgx") {
 		t.Fatalf("a third light runner on van: %v, want van's refusal for its room, naming no other node", err)
 	}
@@ -1479,12 +1445,12 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	if _, err := launch(s, ctx, ev); err != nil {
 		t.Fatalf("a runner of a workload with no history: %v", err)
 	}
-	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != baselineMem || r[0].shape.lim.mem != baselineMem {
+	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 0 || r[0].shape.lim.mem != baselineMem {
 		t.Fatalf("runners %+v, want one on van at baselineMem", r)
 	}
 	fitsVan(s)
 	ev.ID = 11
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory: 22Gi asked, 12029Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 22Gi asked, 12029Mi free") {
 		t.Fatalf("a second such runner on van: %v, want van's refusal for its room", err)
 	}
 	if n := len(jobs(s)); n != 1 {
@@ -1724,7 +1690,7 @@ func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 999, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for memory: 16Gi asked, 14499Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for memory limits: 16Gi asked, 14499Mi free") {
 		t.Fatalf("a sixth arm64 runner on a full dgx must be refused for room, got %v", err)
 	}
 	ev.ID, ev.Labels = 1000, []string{"linux-amd64"}

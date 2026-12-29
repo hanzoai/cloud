@@ -203,8 +203,8 @@ func TestPlaceSizesPerArchitectureUnderTheQuota(t *testing.T) {
 		t.Fatalf("arm64: %+v, %v", c, err)
 	}
 	pl.quotas = []quota{{name: "q", hard: charge{pods: unbounded, req: amount{8000, unbounded, unbounded}, lim: boundless}}}
-	if c, err = pl.place(amd); err != nil || c.shape.req.cpu != 3500 {
-		t.Fatalf("under a quota of 8 cores with 0.5 of overhead: %+v, %v; want half of it less the overhead, 3.5 cores", c, err)
+	if c, err = pl.place(amd); err != nil || c.shape.req.cpu != 12000 {
+		t.Fatalf("under a quota of 8 cores with 0.5 of overhead: %+v, %v; want unchanged 12-core sizing budget", c, err)
 	}
 	// 28 of the quota's cores of limits left: the 32-core limit is held to them
 	// less the overhead, above its 12-core floor, and says so.
@@ -981,5 +981,26 @@ func TestOtherPodsCPUClampsRunnerRequestOnEvoSizedNode(t *testing.T) {
 	}
 	if len(v.nodes) != 1 || v.nodes[0].otherCPU != 3961 {
 		t.Fatalf("readCluster otherCPU = %+v, want 3961m (excluding runner pod)", v.nodes)
+	}
+}
+
+func TestScheduledComputeRequests(t *testing.T) {
+	original := shape{req: amount{1500, 3 * gi, runnerDisk}, lim: amount{6000, 3 * gi, runnerDiskLimit}}
+	for _, sh := range []shape{original.scheduled(open), brokerShape(open)} {
+		req := sh.resources()["requests"].(map[string]any)
+		if req["cpu"] != "0" || req["memory"] != "0" || sh.req.disk == 0 || sh.lim.cpu == 0 || sh.lim.mem == 0 {
+			t.Fatalf("missing explicit zero requests or resource bounds: %+v", sh)
+		}
+	}
+	b := open
+	b.min.cpu = 200
+	b.ratio.mem = 4000
+	for _, sh := range []shape{original.scheduled(b), brokerShape(b)} {
+		if sh.req.cpu != 200 || sh.req.mem != sh.lim.mem/4 {
+			t.Fatalf("namespace constraints ignored: %+v", sh)
+		}
+	}
+	if got := original.scheduled(open); got.lim != original.lim || got.req.disk != original.req.disk {
+		t.Fatal("scheduling changed the limits or disk request")
 	}
 }
