@@ -23,13 +23,14 @@ import (
 type rig struct {
 	mu       sync.Mutex
 	rows     [][]any
+	changed  chan struct{}
 	tcp      string // the network sender's address
 	hostPath string // the host sender's socket
 }
 
 func newRig(t *testing.T, admitHostConn func(net.Conn) bool, id Identify) *rig {
 	t.Helper()
-	r := &rig{}
+	r := &rig{changed: make(chan struct{})}
 	dir, err := os.MkdirTemp("", "ps")
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,8 @@ func newRig(t *testing.T, admitHostConn func(net.Conn) bool, id Identify) *rig {
 	write := func(_ context.Context, rows [][]any) error {
 		r.mu.Lock()
 		r.rows = append(r.rows, rows...)
+		close(r.changed)
+		r.changed = make(chan struct{})
 		r.mu.Unlock()
 		return nil
 	}
@@ -106,17 +109,21 @@ func knownTokens(token string) (string, error) {
 
 func (r *rig) wait(t *testing.T, n int) [][]any {
 	t.Helper()
-	for range 200 {
-		r.mu.Lock()
-		got := len(r.rows)
-		r.mu.Unlock()
-		if got >= n {
-			break
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	for len(r.rows) < n {
+		changed := r.changed
+		r.mu.Unlock()
+		select {
+		case <-changed:
+			r.mu.Lock()
+		case <-deadline.C:
+			r.mu.Lock()
+			t.Fatalf("received %d rows, want %d", len(r.rows), n)
+		}
+	}
 	return append([][]any(nil), r.rows...)
 }
 
@@ -142,9 +149,10 @@ func TestSenders(t *testing.T) {
 	// The node agent's token makes its rows the platform's own, and another cluster's
 	// its own org, whatever either states in the batch; the token itself is not stored.
 	emit(t, r.tcp, "otel-agent", "victim", "agent-token")
+	r.wait(t, 2) // The two exporters deliver independently.
 	emit(t, r.tcp, "other-cluster", "", "lux-agent-token")
 	rows = r.wait(t, 3)
-	if rows[1][0] != "hanzo" || rows[2][0] != "lux" {
+	if len(rows) != 3 || rows[1][0] != "hanzo" || rows[2][0] != "lux" {
 		t.Fatalf("proven network rows: %v %v", rows[1][0], rows[2][0])
 	}
 	for _, row := range rows {
