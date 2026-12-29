@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"hanzo.ai/cloud/internal/driver/oidc"
 	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/egress/oidc"
 	"hanzo.ai/cloud/sdk/session"
 )
 
