@@ -60,6 +60,22 @@ func isRedactedBaseModel(s string) bool {
 	return baseModelPattern.MatchString(strings.ToLower(s))
 }
 
+var zen8Pattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(zen[-_/\s]?8|zen8loop|adaptive_zen8)([^a-z0-9]|$)`)
+
+// isZen8Text reports whether s references the private Zen 8 research generation.
+func isZen8Text(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	if low == "" {
+		return false
+	}
+	return strings.HasPrefix(low, "zen8") || strings.HasPrefix(low, "zen-8") || strings.HasPrefix(low, "zen/8") || zen8Pattern.MatchString(low)
+}
+
+// isPrivateModelID reports whether a model slug belongs to a private research track (Zen 8).
+func isPrivateModelID(id string) bool {
+	return isZen8Text(id)
+}
+
 var (
 	privateIPPattern      = regexp.MustCompile(`\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.\d{1,3})(?::\d{1,5})?\b`)
 	internalHostPattern   = regexp.MustCompile(`\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:local|svc|svc\.cluster\.local|internal|lan)(?::\d{1,5})?\b`)
@@ -179,7 +195,8 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if r.Visibility != "public" {
 			continue
 		}
-		if isRedactedBaseModel(r.System) || isRedactedBaseModel(r.ID) || isRedactedBaseModel(r.Benchmark) {
+		if isRedactedBaseModel(r.System) || isRedactedBaseModel(r.ID) || isRedactedBaseModel(r.Benchmark) ||
+			isZen8Text(r.System) || isZen8Text(r.ID) || isZen8Text(r.Study) || isZen8Text(r.Project) {
 			continue
 		}
 		r.By = sanitizePublicCreator(r.By, "hanzo-research")
@@ -196,13 +213,17 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if e.Visibility != "public" {
 			continue
 		}
-		if isRedactedBaseModel(e.Subject) || isRedactedBaseModel(e.Task) || isRedactedBaseModel(e.ID) {
+		if isRedactedBaseModel(e.Subject) || isRedactedBaseModel(e.Task) || isRedactedBaseModel(e.ID) ||
+			isZen8Text(e.Subject) || isZen8Text(e.Task) || isZen8Text(e.ID) || isZen8Text(e.Project) {
 			continue
 		}
 		out.Experiments = append(out.Experiments, e)
 	}
 	for _, st := range in.Studies {
 		if !pubStudyIDs[st.ID] {
+			continue
+		}
+		if isZen8Text(st.ID) || isZen8Text(st.Project) || isZen8Text(st.Title) {
 			continue
 		}
 		st.Title = sanitizePublicText(st.Title)
@@ -214,11 +235,17 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if !pubBenchIDs[b.ID] {
 			continue
 		}
+		if isZen8Text(b.ID) || isZen8Text(b.Project) || isZen8Text(b.Title) {
+			continue
+		}
 		b.Notes = sanitizePublicText(b.Notes)
 		out.Benchmarks = append(out.Benchmarks, b)
 	}
 	for _, a := range in.Artifacts {
 		if a.Visibility != "public" {
+			continue
+		}
+		if isZen8Text(a.Project) || isZen8Text(a.RunID) || isZen8Text(a.ArtifactID) || isZen8Text(a.Ref) {
 			continue
 		}
 		out.Artifacts = append(out.Artifacts, a)

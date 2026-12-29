@@ -34,12 +34,14 @@ type Options struct {
 }
 
 type state struct {
-	research ResearchSource
-	models   ModelSource
-	chain    ChainSource
-	store    *zooStore
-	tracker  *zooTracker
-	mux      *zap.Mux
+	research   ResearchSource
+	models     ModelSource
+	chain      ChainSource
+	store      *zooStore
+	tracker    *zooTracker
+	mux        *zap.Mux
+	streamStop chan struct{}
+	stopOnce   sync.Once
 	// public is each org's public research, and catalog the model list: neither
 	// varies by who asks, and both cost a second or more to read.
 	public  coord.Cached[ResearchData]
@@ -73,14 +75,15 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 		mux = zap.Default()
 	}
 	st := &state{
-		research: opt.Research,
-		models:   opt.Models,
-		chain:    opt.Chain,
-		store:    zs,
-		tracker:  newZooTracker(b, opt),
-		mux:      mux,
-		public:   coord.Cached[ResearchData]{Name: "zoo.research", Fresh: 30 * time.Second, Keep: publicKeep},
-		catalog:  coord.Cached[[]CatalogModelEntry]{Name: "zoo.catalog", Fresh: time.Minute, Keep: time.Hour},
+		research:   opt.Research,
+		models:     opt.Models,
+		chain:      opt.Chain,
+		store:      zs,
+		tracker:    newZooTracker(b, opt),
+		mux:        mux,
+		streamStop: make(chan struct{}),
+		public:     coord.Cached[ResearchData]{Name: "zoo.research", Fresh: 30 * time.Second, Keep: publicKeep},
+		catalog:    coord.Cached[[]CatalogModelEntry]{Name: "zoo.catalog", Fresh: time.Minute, Keep: time.Hour},
 	}
 	if st.research == nil {
 		st.research = planeResearchSource{}
@@ -111,6 +114,9 @@ func Shutdown() error {
 
 	var firstErr error
 	for _, st := range list {
+		if st.streamStop != nil {
+			st.stopOnce.Do(func() { close(st.streamStop) })
+		}
 		if st.store != nil {
 			if err := st.store.close(); err != nil && firstErr == nil {
 				firstErr = err
@@ -153,18 +159,36 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Post("/updates", o.postZooUpdate, zip.WithStatus(http.StatusCreated))
 	g.Get("/models", o.listModels)
 	g.Get("/models/:id", o.getModel)
+	g.Get("/models/:id/lineage", o.getModelLineage)
+	g.Get("/models/:id/artifacts", o.getModelArtifacts)
 	g.Post("/models/:id/status", o.updateModelStatus)
 	g.Post("/models/:id/gates", o.updateModelGates)
 	g.Post("/models/:id/publish", o.publishModelClaims)
 	g.Delete("/models/:id/publish/:claim_id", o.retractPublishedClaim)
-	g.Get("/datasets", o.listDatasets)
+	g.Get("/hypotheses", o.listHypotheses)
+	g.Get("/experiments", o.listExperiments)
 	g.Get("/runs", o.listRuns)
-	g.Get("/federated", o.federated)
-	g.Get("/chain", o.chain)
+	g.Get("/evaluations", o.listEvaluations)
+	g.Get("/benchmarks", o.listBenchmarks)
+	g.Get("/datasets", o.listDatasets)
 	g.Get("/memory-banks", o.listMemoryBanks)
 	g.Get("/memory-banks/:id", o.getMemoryBank)
+	g.Get("/papers", o.listPapers)
+	g.Get("/claims", o.listClaims)
+	g.Get("/replications", o.listReplications)
+	g.Get("/optimizations", o.listOptimizations)
+	g.Get("/releases", o.listReleases)
+	g.Get("/receipts", o.listReceipts)
+	g.Raw(http.MethodGet, "/stream", o.streamEvents)
+	g.Get("/network", o.networkSummary)
 	g.Get("/commons", o.listCommons)
 	g.Get("/commons/:id", o.getCommonsArtifact)
+	g.Get("/federated", o.federated)
+	g.Get("/contributions", o.listContributions)
+	g.Get("/challenges", o.listChallenges)
+	g.Get("/verifications", o.listVerifications)
+	g.Get("/rewards", o.listRewards)
+	g.Get("/chain", o.chain)
 	g.Get("/fleet", o.getFleet)
 	g.Post("/agents/heartbeat", o.postAgentHeartbeat)
 	g.Delete("/agents/:agent_id", o.deleteAgentHeartbeat)

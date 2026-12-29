@@ -434,10 +434,10 @@ func TestEventDrivenZAPStreamAndDashboard(t *testing.T) {
 		}
 	}
 
-	// 2. Legacy /v1/zoo/stream SSE endpoint is removed (404).
+	// 2. Canonical /v1/zoo/stream SSE endpoint refuses unauthenticated ?include_private=true (403).
 	st, _, _ = doRequest(t, app, http.MethodGet, "/v1/zoo/stream?include_private=true", nil, nil)
-	if st != http.StatusNotFound {
-		t.Fatalf("legacy /v1/zoo/stream status = %d, want 404", st)
+	if st != http.StatusForbidden {
+		t.Fatalf("anonymous /v1/zoo/stream?include_private=true status = %d, want 403", st)
 	}
 
 	// 3. Real TCP binary ZAP /v1/ws test: live push on PUT and POST + strict Zen 8 private isolation!

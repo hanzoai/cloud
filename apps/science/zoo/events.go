@@ -13,13 +13,27 @@ package zoo
 //       zap : (org, "zoo.public")  -> /v1/zap + /v1/ws (readable without auth)
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/spec"
 	"hanzo.ai/cloud/sdk/zap"
+	"zap-proto.io/zip"
 )
+
+func init() {
+	spec.Register("/v1/zoo/stream", http.MethodGet, nil, spec.Bytes{Type: "text/event-stream"})
+	spec.Describe("/v1/zoo/stream", http.MethodGet,
+		"Stream live Zoo events as Server-Sent Events",
+		"Streams sanitized public Zoo events (updates, gate milestones, releases) over text/event-stream backed directly by sdk/bus. "+
+			"Private research events (including Zen 8, internal hostnames, LAN IPs, and fleet heartbeats) are never emitted on the public stream. "+
+			"Passing ?include_private=true requires an authenticated organization member or SuperAdmin caller (403 otherwise).")
+}
 
 const (
 	// ZooTopicPublic is the sanitized public-safe ZAP event topic for Zoo.
@@ -131,13 +145,15 @@ func isPublicZooEvent(ev ZooEvent) bool {
 	if isPrivateVisibility(ev.Visibility) || ev.Event == "agent_heartbeat" || ev.Event == "agent_deregistered" {
 		return false
 	}
-	if ev.Event != "publication_updated" {
-		if strings.EqualFold(ev.Generation, "zen8") || strings.EqualFold(ev.Generation, "ttt") {
-			return false
-		}
-		if isRedactedBaseModel(ev.Generation) || isRedactedBaseModel(ev.Family) {
-			return false
-		}
+	if strings.EqualFold(ev.Generation, "ttt") ||
+		isZen8Text(ev.Generation) || isZen8Text(ev.Family) || isZen8Text(ev.Species) {
+		return false
+	}
+	if isRedactedBaseModel(ev.Generation) || isRedactedBaseModel(ev.Family) {
+		return false
+	}
+	if len(ev.Data) > 0 && isZen8Text(string(ev.Data)) {
+		return false
 	}
 	return true
 }
@@ -198,4 +214,107 @@ func firstNonBlank(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// streamEvents serves GET /v1/zoo/stream as Server-Sent Events backed directly
+// by sdk/bus (zero per-service hub, zero idle goroutines). Public callers
+// subscribe exclusively to zoo.public with defense-in-depth Zen 8 and internal
+// text redaction; ?include_private=true fails closed with 403 unless authorized.
+func (o ops) streamEvents(c *zip.Ctx) error {
+	reqOrg := strings.TrimSpace(c.Query("org"))
+	rawPriv := strings.ToLower(strings.TrimSpace(c.Query("include_private")))
+	wantPriv := rawPriv == "true" || rawPriv == "1"
+
+	org, allowPrivate, err := authorizeScope(c.Context(), reqOrg, wantPriv)
+	if err != nil {
+		return err
+	}
+
+	subject := zooPublicSubject(org)
+	if allowPrivate {
+		subject = zooPrivateSubject(org)
+	}
+	msgs := make(chan bus.Message, 128)
+	sub, err := bus.Subscribe(subject, msgs)
+	if err != nil {
+		return bus.Err(err)
+	}
+
+	vis := visibilityLabel(allowPrivate)
+	var stopCh <-chan struct{}
+	if o.s != nil && o.s.State != nil {
+		stopCh = o.s.State.streamStop
+	}
+
+	c.SetHeader("Content-Type", "text/event-stream; charset=utf-8")
+	c.SetHeader("Cache-Control", "no-cache, no-transform")
+	c.SetHeader("Connection", "keep-alive")
+	c.SetHeader("X-Accel-Buffering", "no")
+
+	return c.SendStreamWriter(func(w *bufio.Writer) {
+		defer func() { _ = sub.Unsubscribe() }()
+
+		hello, _ := json.Marshal(map[string]string{
+			"visibility": vis,
+			"org":        org,
+			"subject":    subject,
+		})
+		if _, err := fmt.Fprintf(w, "event: connected\ndata: %s\n\n", hello); err != nil {
+			return
+		}
+		if err := w.Flush(); err != nil {
+			return
+		}
+
+		ticker := time.NewTicker(25 * time.Second)
+		defer ticker.Stop()
+
+		var seq uint64
+		for {
+			select {
+			case <-stopCh:
+				return
+			case msg, ok := <-msgs:
+				if !ok {
+					return
+				}
+				var ev ZooEvent
+				if err := json.Unmarshal(msg.Data, &ev); err != nil {
+					continue
+				}
+				if !allowPrivate {
+					if !isPublicZooEvent(ev) {
+						continue
+					}
+					ev = sanitizePublicZooEvent(ev)
+					ev.Visibility = "public"
+				}
+				payload, err := json.Marshal(ev)
+				if err != nil {
+					continue
+				}
+				if !allowPrivate && isZen8Text(string(payload)) {
+					continue
+				}
+				seq++
+				evName := strings.TrimSpace(ev.Event)
+				if evName == "" {
+					evName = "message"
+				}
+				if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", seq, evName, payload); err != nil {
+					return
+				}
+				if err := w.Flush(); err != nil {
+					return
+				}
+			case <-ticker.C:
+				if _, err := w.WriteString(": ping\n\n"); err != nil {
+					return
+				}
+				if err := w.Flush(); err != nil {
+					return
+				}
+			}
+		}
+	})
 }

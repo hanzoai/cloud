@@ -1,5 +1,7 @@
 package zoo
 
+import "encoding/json"
+
 // frontier_types.go — typed contracts for the Zen 1..8 Frontier LLM Model Zoo
 // 12-gate dual-format certification and live tracking plane (/v1/zoo,
 // /v1/zoo/generations*, /v1/zoo/models/:id/{status,gates}, POST /v1/zoo/updates).
@@ -13,14 +15,16 @@ type ZooGateSpec struct {
 
 // ZooGateResult records the status of one one-gate check (G1..G12) on a format.
 type ZooGateResult struct {
-	Gate        string   `json:"gate"`
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	Status      string   `json:"status"` // pass | fail | running | pending | blocked
-	Score       *float64 `json:"score,omitempty"`
-	ReceiptRef  string   `json:"receipt_ref,omitempty"`
-	Detail      string   `json:"detail,omitempty"`
-	UpdatedAt   string   `json:"updated_at,omitempty"`
+	Gate             string   `json:"gate"`
+	Name             string   `json:"name"`
+	Description      string   `json:"description,omitempty"`
+	Status           string   `json:"status"` // pass | fail | running | pending | blocked | stale
+	Score            *float64 `json:"score,omitempty"`
+	ReceiptRef       string   `json:"receipt_ref,omitempty"`
+	MeasuredSHA256   string   `json:"measured_sha256,omitempty"`
+	ArtifactRevision string   `json:"artifact_revision,omitempty"`
+	Detail           string   `json:"detail,omitempty"`
+	UpdatedAt        string   `json:"updated_at,omitempty"`
 }
 
 // ZooModelFormat tracks one master or quantized serving format with its 12-gate breakdown.
@@ -30,6 +34,7 @@ type ZooModelFormat struct {
 	Role             string          `json:"role"` // master | quantized | specialist
 	RequiredForCert  bool            `json:"required_for_cert"`
 	HFRepo           string          `json:"hf_repo,omitempty"`
+	ArtifactRevision string          `json:"artifact_revision,omitempty"`
 	CheckpointSHA256 string          `json:"checkpoint_sha256,omitempty"`
 	GateBinary       string          `json:"gate_binary,omitempty"`
 	HardwareClass    string          `json:"hardware_class,omitempty"`
@@ -169,6 +174,27 @@ type ZooGenerationSummary struct {
 	OpenBlockers    int      `json:"open_blockers"`
 	Blockers        []string `json:"blockers,omitempty"`
 	ETA             string   `json:"eta,omitempty"`
+	redacted        bool
+}
+
+// MarshalJSON strictly limits public wire output for private research
+// generations (Zen 8) to {id, name, status, availability}.
+func (s ZooGenerationSummary) MarshalJSON() ([]byte, error) {
+	if s.redacted {
+		return json.Marshal(struct {
+			ID           string `json:"id"`
+			Name         string `json:"name"`
+			Status       string `json:"status"`
+			Availability string `json:"availability"`
+		}{
+			ID:           s.ID,
+			Name:         s.Name,
+			Status:       "private_research",
+			Availability: "Private research",
+		})
+	}
+	type alias ZooGenerationSummary
+	return json.Marshal(alias(s))
 }
 
 // ZooGenerationsOut is returned by GET /v1/zoo/generations.
@@ -257,9 +283,11 @@ type ZooUpdatePostIn struct {
 }
 
 // ZooStatusUpdateIn updates release status, owner, ETA, blockers, active job, or notes.
+// Direct certified mutations are forbidden and rejected with 422.
 type ZooStatusUpdateIn struct {
 	ID            string    `json:"id" path:"id"`
 	Status        string    `json:"status,omitempty"`
+	Certified     *bool     `json:"certified,omitempty"`
 	Owner         string    `json:"owner,omitempty"`
 	ETA           string    `json:"eta,omitempty"`
 	Blockers      *[]string `json:"blockers,omitempty"`
@@ -271,23 +299,29 @@ type ZooStatusUpdateIn struct {
 
 // ZooGatePatch updates one one-gate check (G1..G12) for a specific format.
 type ZooGatePatch struct {
-	Gate       string   `json:"gate"`
-	Status     string   `json:"status"` // pass | fail | running | pending | blocked
-	Score      *float64 `json:"score,omitempty"`
-	ReceiptRef string   `json:"receipt_ref,omitempty"`
-	Detail     string   `json:"detail,omitempty"`
+	Gate             string   `json:"gate"`
+	Status           string   `json:"status"` // pass | fail | running | pending | blocked
+	Score            *float64 `json:"score,omitempty"`
+	ReceiptRef       string   `json:"receipt_ref,omitempty"`
+	MeasuredSHA256   string   `json:"measured_sha256,omitempty"`
+	ArtifactRevision string   `json:"artifact_revision,omitempty"`
+	Detail           string   `json:"detail,omitempty"`
+	Certified        *bool    `json:"certified,omitempty"`
 }
 
 // ZooGateUpdateIn upserts one or more one-gate results via POST /v1/zoo/models/:id/gates.
+// Direct certified mutations are forbidden and rejected with 422.
 type ZooGateUpdateIn struct {
 	ID               string         `json:"id" path:"id"`
 	Format           string         `json:"format"`
 	Label            string         `json:"label,omitempty"`
 	Role             string         `json:"role,omitempty"`
 	GateBinary       string         `json:"gate_binary,omitempty"`
+	ArtifactRevision string         `json:"artifact_revision,omitempty"`
 	CheckpointSHA256 string         `json:"checkpoint_sha256,omitempty"`
 	HardwareClass    string         `json:"hardware_class,omitempty"`
 	HFRepo           string         `json:"hf_repo,omitempty"`
+	Certified        *bool          `json:"certified,omitempty"`
 	Gates            []ZooGatePatch `json:"gates"`
 	Note             string         `json:"note,omitempty"`
 }

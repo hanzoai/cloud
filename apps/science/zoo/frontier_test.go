@@ -116,14 +116,16 @@ func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
 		}
 	}
 
-	// 4. Verify Zen 8 curated SOTA preview + strict internal redaction on public reads.
+	// 4. Verify strict Zen 8 public redaction across public reads:
+	//    zen8 exposes ONLY {id, name, status: "private_research", availability: "Private research"}
+	//    with zero internal hostnames, LAN IPs, private metrics, claims, or formats.
 	for _, p := range []string{"/v1/zoo", "/v1/zoo/generations", "/v1/zoo/generations/zen8", "/v1/zoo/models/zen8-adaptive-moe"} {
 		st, body := doGET(t, app, p)
 		if st != http.StatusOK {
 			t.Fatalf("GET %s status = %d", p, st)
 		}
 		s := string(body)
-		for _, secret := range []string{"sealed holdout", "TBD (Research Track)", "hanzo-engine Qwen3.5 GDN/mask", "BF16-teacher QAT recovery"} {
+		for _, secret := range []string{"sealed holdout", "TBD (Research Track)", "hanzo-engine Qwen3.5 GDN/mask", "BF16-teacher QAT recovery", "Zen8Loop", "0.0 GiB VRAM", ".plebank", "HIP-0311"} {
 			if strings.Contains(s, secret) {
 				t.Errorf("public %s leaked internal detail %q", p, secret)
 			}
@@ -132,30 +134,22 @@ func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
 	st, rawPub8 := doGET(t, app, "/v1/zoo/models/zen8-adaptive-moe")
 	var pub8 ModelDetailOut
 	_ = json.Unmarshal(rawPub8, &pub8)
-	wantAvail := "Private research — weights private; curated SOTA preview published"
-	if pub8.Model.Status != "private_research" || pub8.Model.Availability != wantAvail ||
+	if pub8.Model.Status != "private_research" || pub8.Model.Availability != "Private research" ||
 		len(pub8.Model.Formats) != 0 || len(pub8.Model.Blockers) != 0 ||
 		pub8.Model.Owner != "" || pub8.Model.ETA != "" || pub8.Model.ActiveJobID != "" ||
-		pub8.Model.Notes != "" || len(pub8.Model.HFRepos) != 0 || len(pub8.Updates) != 0 {
-		t.Fatalf("public zen8-adaptive-moe leaked internals or wrong availability: %+v", pub8.Model)
+		pub8.Model.Notes != "" || len(pub8.Model.HFRepos) != 0 || len(pub8.Updates) != 0 ||
+		pub8.Model.PublishedSummary != "" || len(pub8.Model.PublishedClaims) != 0 || pub8.Provenance != nil {
+		t.Fatalf("public zen8-adaptive-moe leaked internals or wrong redaction: %+v", pub8.Model)
 	}
-	if pub8.Model.PublishedSummary == "" || len(pub8.Model.PublishedClaims) != 4 {
-		t.Fatalf("public zen8-adaptive-moe missing curated SOTA preview: summary=%q claims=%d", pub8.Model.PublishedSummary, len(pub8.Model.PublishedClaims))
+	var pub8Env struct {
+		Model map[string]any `json:"model"`
 	}
-	wantClaimIDs := map[string]string{
-		"zen8-adaptive-continual-learning": "adaptive_zen8",
-		"zen8-zero-vram-plebank":           "efficiency",
-		"zen8-shared-backbone":             "architecture",
-		"zen8-release-gate":                "safety",
+	if err := json.Unmarshal(rawPub8, &pub8Env); err != nil {
+		t.Fatalf("unmarshal pub8 map: %v", err)
 	}
-	for _, c := range pub8.Model.PublishedClaims {
-		if wantTrack, ok := wantClaimIDs[c.ID]; !ok || c.Track != wantTrack {
-			t.Errorf("unexpected zen8 published claim: %+v", c)
-		}
-		delete(wantClaimIDs, c.ID)
-	}
-	if len(wantClaimIDs) != 0 {
-		t.Errorf("missing expected zen8 curated claims: %+v", wantClaimIDs)
+	if len(pub8Env.Model) != 4 || pub8Env.Model["id"] != "zen8-adaptive-moe" || pub8Env.Model["name"] != "Zen 8 Adaptive MoE" ||
+		pub8Env.Model["status"] != "private_research" || pub8Env.Model["availability"] != "Private research" {
+		t.Fatalf("public zen8-adaptive-moe JSON keys must be strictly {id,name,status,availability}, got: %+v", pub8Env.Model)
 	}
 
 	// SuperAdmin with ?include_private=true sees full Zen 8 internals AND published_claims.

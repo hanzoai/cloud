@@ -14,7 +14,7 @@ func init() {
 		Description: "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
 		},
@@ -34,8 +34,25 @@ func init() {
 			"ZooUpdateEntry.kind":         "milestone | gate | status | blocker | release | note",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/benchmarks", zip.Doc{
+		Description: "Returns canonical benchmark specifications and live observed\nrun coverage from the Science Ledger.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/chain", zip.Doc{
 		Description: "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), the newest Proof-of-AI claims the\nHanzo chain settled, and ZIP links.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/challenges", zip.Doc{
+		Description: "Returns open scientific challenges and benchmark tracks\ngrounded in live Science Ledger studies and benchmarks.",
+		Fields: map[string]string{
+			"ZooChallenge.kind":   "study | benchmark",
+			"ZooChallenge.status": "open | answered | active",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/claims", zip.Doc{
+		Description: "Returns curated editorial claims (excluding private Zen 8 on\npublic reads) and verified scientific discovery claims from the Science Ledger.",
+		Fields: map[string]string{
+			"ClaimsIn.kind":      "editorial | confirmed_improvement | falsified",
+			"ZooClaimEntry.kind": "editorial | confirmed_improvement | falsified",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/commons", zip.Doc{
 		Description: "Returns the unified zoo.network Open Network Social Commons feed\nacross all shareable AI artifact kinds (weight, mem, agent, dataset, policy,\nsystem, study). Accepts ?kind=hmem as a backwards-compatible alias for mem.",
@@ -43,8 +60,21 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/commons/:id", zip.Doc{
 		Description: "Returns one Open Network Social Commons artifact by ID.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/contributions", zip.Doc{
+		Description: "Returns verified scientific, commons, and on-chain PoAI contributions.",
+		Fields: map[string]string{
+			"ContributionsIn.kind": "run | commons | poai_anchor",
+			"ZooContribution.kind": "run | commons | poai_anchor",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/datasets", zip.Doc{
 		Description: "Indexes training & evaluation datasets referenced across visible\nresearch studies, benchmarks, runs, and artifacts.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/evaluations", zip.Doc{
+		Description: "Returns visible benchmark evaluation records from the Science Ledger.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/experiments", zip.Doc{
+		Description: "Returns visible experiment records from the Science Ledger.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/families", zip.Doc{
 		Description: "Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin,\nSatori, Zoo, Search, Guard, Agents) with generation counts, release readiness,\nformat coverage, and 12/12 hanzo-gate dual-format status.",
@@ -88,7 +118,7 @@ func init() {
 		Description: "Returns full generation or specialist family detail\nincluding every model, paired format 12/12 gate breakdown (G1..G12), blockers,\nETA, and updates (strictly redacting Zen 8 internals on public reads).",
 		Fields: map[string]string{
 			"PublishedClaim.track":      "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status":      "pass | fail | running | pending | blocked",
+			"ZooGateResult.status":      "pass | fail | running | pending | blocked | stale",
 			"ZooGenerationSummary.kind": "core | specialist",
 			"ZooModelFormat.role":       "master | quantized | specialist",
 			"ZooUpdateEntry.kind":       "milestone | gate | status | blocker | release | note",
@@ -105,6 +135,12 @@ func init() {
 			"UpstreamStatus.status":     "Status is ready, degraded, or unavailable.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/hypotheses", zip.Doc{
+		Description: "Returns registered research hypotheses/studies from the Science\nLedger with linked run, confirmation, falsification, and replication counts.",
+		Fields: map[string]string{
+			"ZooHypothesis.status": "confirmed | falsified | testing | recorded",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/memory-banks", zip.Doc{
 		Description: "Returns cross-model Shared Memory Banks mountable across\ncompatible Zoo models and monetizable on zoo.network.",
 	})
@@ -115,7 +151,7 @@ func init() {
 		Description: "Returns every model in the Model Zoo with real benchmark scores,\nstrictly measured 0..100 radar axes (null when unmeasured), telemetry, and\ncompatible shared memory banks.",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 		},
 	})
@@ -123,9 +159,31 @@ func init() {
 		Description: "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, shared memory banks, 12-gate format status, provenance,\nand chronological updates (strictly redacting Zen 8 internals on public reads).",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models/:id/artifacts", zip.Doc{
+		Description: "Returns verified formats, weight audits, HF repositories,\nand linked Science Ledger artifacts for one model ID. Strictly redacts\nprivate Zen 8 on public reads.",
+		Fields: map[string]string{
+			"ModelArtifactEntry.kind": "format | weight_audit | research_artifact | hf_repo",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models/:id/lineage", zip.Doc{
+		Description: "Returns provenance, upstream ancestors, and downstream\ndescendants for one model ID. Strictly redacts private Zen 8 on public reads.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/network", zip.Doc{
+		Description: "Returns the unified Open Intelligence Network overview across\ncommons, federated DSO rounds, contributions, challenges, verifications,\nPoAI rewards, and live chain state.",
+		Fields: map[string]string{
+			"ScopeIn.include_private": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/optimizations", zip.Doc{
+		Description: "Returns recorded model, quantization, evolution, and\ninference optimization runs/experiments from the Science Ledger.",
+		Fields: map[string]string{
+			"ZooOptimization.kind": "run | experiment",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/overview", zip.Doc{
@@ -141,10 +199,38 @@ func init() {
 			"ZooRealtimeSubjects.public":  "Public is the sanitized public-safe subject (bus.Phys(org, \"zoo.public\")).",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/papers", zip.Doc{
+		Description: "Returns recorded papers, manuscript artifacts, and benchmark\ncitations from the Science Ledger (returns empty list when none are recorded).",
+		Fields: map[string]string{
+			"ZooPaper.kind": "artifact | study_report | benchmark_citation",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/receipts", zip.Doc{
+		Description: "Returns verifiable gate receipts (publicly gated behind\ndual-format certification + publish_gate_receipts), weight audit digests,\nScience Ledger evidence/artifact digests, and on-chain PoAI anchors.",
+		Fields: map[string]string{
+			"ReceiptsIn.kind": "gate | weight_audit | evidence | artifact | poai_anchor",
+			"ZooReceipt.kind": "gate | weight_audit | evidence | artifact | poai_anchor",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/release-index", zip.Doc{
 		Description: "Returns the complete flat and lineage-indexed Release Audit\nMatrix across every visible AI species and generation (Zen 1–8 + specialist\nspecies), combining catalog weights, per-weight audit checks, active leases,\nand confirmation sign-offs while strictly enforcing privacy isolation.",
 		Fields: map[string]string{
 			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/releases", zip.Doc{
+		Description: "Returns model release certification records derived strictly\nfrom paired G1-G12 gates, matching artifact revision, and publication policy.\nStrictly excludes private Zen 8 on public reads.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/replications", zip.Doc{
+		Description: "Returns independent replication runs from the Science Ledger.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/rewards", zip.Doc{
+		Description: "Returns settled on-chain PoAI rewards and Science Ledger\nscientific credit entries (crediting both confirmed improvements and\nfalsifications without fabricating token payouts).",
+		Fields: map[string]string{
+			"RewardsIn.kind":                   "poai_anchor | confirmed_improvement | falsification",
+			"RewardsIn.status":                 "settled_on_chain | ledger_recorded",
+			"ZooRewardEntry.kind":              "poai_anchor | confirmed_improvement | falsification",
+			"ZooRewardEntry.settlement_status": "settled_on_chain | ledger_recorded",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/runs", zip.Doc{
@@ -175,8 +261,19 @@ func init() {
 			"ZooDescendantsIn.relation":        "Relation optionally filters descendants by derivation relation: finetune, adapter, merge, or quantized.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/stream", zip.Doc{
+		Description: "Serves GET /v1/zoo/stream as Server-Sent Events backed directly\nby sdk/bus (zero per-service hub, zero idle goroutines). Public callers\nsubscribe exclusively to zoo.public with defense-in-depth Zen 8 and internal\ntext redaction; ?include_private=true fails closed with 403 unless authorized.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/updates", zip.Doc{
 		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/verifications", zip.Doc{
+		Description: "Returns independent weight audit, provenance, replication,\nand on-chain PoAI verification records.",
+		Fields: map[string]string{
+			"VerificationsIn.kind":   "weight_audit | run_provenance | replication | poai_anchor",
+			"ZooVerification.kind":   "weight_audit | run_provenance | replication | poai_anchor",
+			"ZooVerification.status": "verified | pending | failed | stale | falsified",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/agents/heartbeat", zip.Doc{
 		Description: "Upserts an autonomous agent heartbeat into OrgStore and\nbroadcasts an internal-only agent_heartbeat SSE event.",
@@ -230,7 +327,7 @@ func init() {
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGatePatch.status":  "pass | fail | running | pending | blocked",
-			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
 		},
@@ -239,7 +336,7 @@ func init() {
 		Description: "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated event via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track":    "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status":    "pass | fail | running | pending | blocked",
+			"ZooGateResult.status":    "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":     "master | quantized | specialist",
 			"ZooPublishClaimIn.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooUpdateEntry.kind":     "milestone | gate | status | blocker | release | note",
@@ -249,7 +346,7 @@ func init() {
 		Description: "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated event via /v1/zap and /v1/ws.",
 		Fields: map[string]string{
 			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
-			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked | stale",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
 		},

@@ -1,0 +1,860 @@
+package zoo
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func richSurfaceFixtureResearch() ResearchData {
+	d := fixtureResearch()
+	// Add replication run, paper artifact, benchmark citation, optimization experiment,
+	// AND adversarial private + mistakenly-tagged Zen 8 records with LAN IPs & internal hostnames.
+	d.Benchmarks = append(d.Benchmarks, researchBenchmark{
+		Project:  "default",
+		ID:       "gpqa_diamond",
+		Title:    "GPQA Diamond",
+		Version:  "1.0",
+		Dataset:  "gpqa_diamond_v1",
+		License:  "CC-BY-4.0",
+		Origin:   "Rein et al.",
+		Metric:   "accuracy",
+		Metrics:  []string{"accuracy"},
+		Citation: "Rein et al., GPQA: A Graduate-Level Google-Proof Q&A Benchmark (2023)",
+		Notes:    "Clean benchmark verified on dgx.local 10.0.0.19",
+		When:     "2026-12-18T00:00:00Z",
+	})
+	d.Runs = append(d.Runs,
+		researchRun{
+			Project:         "default",
+			ID:              "gpqa-zen7-replication-1",
+			Benchmark:       "gpqa_diamond",
+			Split:           "test",
+			System:          "zen7-pro",
+			Study:           "zen7-frontier-eval",
+			DatasetDigest:   "sha256:aaaa1111",
+			ReplicatedFrom:  "gpqa-zen7-public",
+			Questions:       intPtr(198),
+			Answered:        intPtr(198),
+			When:            "2026-12-20T12:00:00Z",
+			Ended:           "2026-12-20T12:14:00Z",
+			By:              "independent-verifier@zoo.ngo",
+			EvidenceRefs:    []string{"sha256:rep01"},
+			ProvenanceClean: boolPtr(true),
+			HoldoutBlind:    boolPtr(true),
+			DiscoveryKind:   "confirmed_improvement",
+			Completion:      "complete",
+			Visibility:      "public",
+			Notes:           "Independent replication run",
+			Measures:        []ZooMeasure{{Category: "all", Metric: "accuracy", Value: 0.784}},
+		},
+		researchRun{
+			Project:       "default",
+			ID:            "zen7-qat-speedup-opt",
+			Benchmark:     "decode_bench",
+			System:        "zen7-pro",
+			Study:         "zen7-frontier-eval",
+			Commit:        "deadbeef1234",
+			When:          "2026-12-20T13:00:00Z",
+			By:            "hanzo-research",
+			DiscoveryKind: "confirmed_improvement",
+			Completion:    "complete",
+			Visibility:    "public",
+			Notes:         "Kernel decode optimization",
+			Measures:      []ZooMeasure{{Category: "all", Metric: "tok_per_sec", Value: 155.0}},
+		},
+		researchRun{
+			Project:       "zen8",
+			ID:            "zen8-sealed-holdout-eval",
+			Benchmark:     "sealed_holdout_v1",
+			System:        "zen8-adaptive-moe",
+			Study:         "zen8-private-study",
+			When:          "2026-12-21T01:00:00Z",
+			By:            "internal-researcher@hanzo.ai",
+			EvidenceRefs:  []string{"sha256:zen8secretref"},
+			DiscoveryKind: "confirmed_improvement",
+			Completion:    "complete",
+			Visibility:    "public", // even if mistagged public, Zen 8 MUST NEVER leak!
+			Notes:         "Zen8Loop 99.4% sealed holdout on dgx.local 192.168.1.42",
+			Measures:      []ZooMeasure{{Category: "all", Metric: "accuracy", Value: 0.994}},
+		},
+	)
+	d.Studies = append(d.Studies, researchStudy{
+		Project:  "zen8",
+		ID:       "zen8-private-study",
+		Title:    "Zen 8 Sealed Holdout Study",
+		Question: "Does Zen8Loop reach 99.4% on dgx.local?",
+		Finding:  "Private metric 99.4% on 192.168.1.42",
+		When:     "2026-12-21T00:00:00Z",
+	})
+	d.Artifacts = append(d.Artifacts,
+		researchArtifact{
+			SHA256:           "sha256:paperpdf0001",
+			ContentSHA256:    "sha256:paperpdf0001",
+			ArtifactID:       "zen7-tech-report-pdf",
+			MediaType:        "application/pdf",
+			UncompressedSize: 2048000,
+			Kind:             "paper",
+			Ref:              "papers/zen7-flagship-report.pdf",
+			RunID:            "gpqa-zen7-public",
+			Project:          "default",
+			Visibility:       "public",
+			ReceivedAt:       1798000000,
+		},
+		researchArtifact{
+			SHA256:           "sha256:zen8plebanksecret",
+			ContentSHA256:    "sha256:zen8plebanksecret",
+			ArtifactID:       "zen8-plebank-ckpt",
+			MediaType:        "application/octet-stream",
+			UncompressedSize: 999999,
+			Kind:             "paper",
+			Ref:              "internal/zen8-dgx.local.pdf",
+			RunID:            "zen8-sealed-holdout-eval",
+			Project:          "zen8",
+			Visibility:       "public", // mistagged public: MUST still be filtered!
+			ReceivedAt:       1798000100,
+		},
+	)
+	d.Experiments = append(d.Experiments,
+		researchExperiment{
+			Project:    "default",
+			ID:         "exp-zen7-qat-opt",
+			Status:     "complete",
+			Visibility: "public",
+			Kind:       "quantization_optimization",
+			Subject:    "zen7-pro",
+			Task:       "ptq1_0_kl_recovery",
+			Metric:     "kl_divergence",
+			Value:      0.012,
+			N:          100,
+			NTotal:     100,
+			Tags:       []string{"qat", "optimization"},
+			TS:         1798000200,
+		},
+		researchExperiment{
+			Project:    "zen8",
+			ID:         "exp-zen8-secret",
+			Status:     "complete",
+			Visibility: "public", // mistagged public: MUST still be filtered!
+			Kind:       "adaptive_zen8",
+			Subject:    "zen8-adaptive-moe",
+			Task:       "zen8loop_dgx.local",
+			Metric:     "accuracy",
+			Value:      0.994,
+			TS:         1798000300,
+		},
+	)
+	return d
+}
+
+func richSurfaceFixtureChain() ChainSnapshot {
+	snap := fixtureChain()
+	snap.Anchors = []PoAIAnchor{
+		{
+			Claim:       "0xabc123poaiclaim",
+			ChainID:     hanzoChainID,
+			Block:       42,
+			Tx:          "0xdeadbeefpoaitx",
+			User:        "0x1111111111111111111111111111111111111111",
+			Provider:    "0x2222222222222222222222222222222222222222",
+			UserWei:     "850000000000000000",
+			ProviderWei: "150000000000000000",
+			SettledAt:   "2026-12-21T02:00:00Z",
+		},
+	}
+	return snap
+}
+
+func TestCanonicalSurfaceEndpointsAndHonestEmptyState(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: richSurfaceFixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: richSurfaceFixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	// 1. Model subresources: /v1/zoo/models/:id/lineage and /v1/zoo/models/:id/artifacts
+	st, rawLin := doGET(t, app, "/v1/zoo/models/zen7-35b-a3b/lineage")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/models/zen7-35b-a3b/lineage = %d: %s", st, rawLin)
+	}
+	var lin ModelLineageOut
+	if err := json.Unmarshal(rawLin, &lin); err != nil || lin.ID != "zen7-35b-a3b" || lin.Provenance == nil {
+		t.Fatalf("unexpected model lineage: err=%v out=%+v", err, lin)
+	}
+	if st, _ := doGET(t, app, "/v1/zoo/models/nonexistent-xyz/lineage"); st != http.StatusNotFound {
+		t.Fatalf("missing model lineage = %d, want 404", st)
+	}
+
+	st, rawArt := doGET(t, app, "/v1/zoo/models/zen7-35b-a3b/artifacts")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/models/zen7-35b-a3b/artifacts = %d: %s", st, rawArt)
+	}
+	var arts ModelArtifactsOut
+	if err := json.Unmarshal(rawArt, &arts); err != nil || arts.ID != "zen7-35b-a3b" || arts.Total == 0 {
+		t.Fatalf("unexpected model artifacts: err=%v out=%+v", err, arts)
+	}
+	if st, _ := doGET(t, app, "/v1/zoo/models/nonexistent-xyz/artifacts"); st != http.StatusNotFound {
+		t.Fatalf("missing model artifacts = %d, want 404", st)
+	}
+
+	// 2. Research endpoints
+	st, rawHyp := doGET(t, app, "/v1/zoo/hypotheses")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/hypotheses = %d: %s", st, rawHyp)
+	}
+	var hyps HypothesesOut
+	if err := json.Unmarshal(rawHyp, &hyps); err != nil || hyps.Total == 0 {
+		t.Fatalf("unexpected hypotheses: err=%v out=%+v", err, hyps)
+	}
+
+	st, rawExp := doGET(t, app, "/v1/zoo/experiments")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/experiments = %d: %s", st, rawExp)
+	}
+	var exps ExperimentsOut
+	if err := json.Unmarshal(rawExp, &exps); err != nil || exps.Total == 0 {
+		t.Fatalf("unexpected experiments: err=%v out=%+v", err, exps)
+	}
+
+	st, rawEval := doGET(t, app, "/v1/zoo/evaluations?benchmark=gpqa_diamond")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/evaluations = %d: %s", st, rawEval)
+	}
+	var evals EvaluationsOut
+	if err := json.Unmarshal(rawEval, &evals); err != nil || evals.Total == 0 {
+		t.Fatalf("unexpected evaluations: err=%v out=%+v", err, evals)
+	}
+
+	st, rawBench := doGET(t, app, "/v1/zoo/benchmarks")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/benchmarks = %d: %s", st, rawBench)
+	}
+	var benches BenchmarksOut
+	if err := json.Unmarshal(rawBench, &benches); err != nil || benches.Total == 0 {
+		t.Fatalf("unexpected benchmarks: err=%v out=%+v", err, benches)
+	}
+
+	st, rawPap := doGET(t, app, "/v1/zoo/papers")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/papers = %d: %s", st, rawPap)
+	}
+	var paps PapersOut
+	if err := json.Unmarshal(rawPap, &paps); err != nil || paps.Total < 2 {
+		t.Fatalf("unexpected papers: err=%v out=%+v", err, paps)
+	}
+
+	st, rawClaims := doGET(t, app, "/v1/zoo/claims")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/claims = %d: %s", st, rawClaims)
+	}
+	var claims ClaimsOut
+	if err := json.Unmarshal(rawClaims, &claims); err != nil || claims.Total == 0 {
+		t.Fatalf("unexpected claims: err=%v out=%+v", err, claims)
+	}
+
+	st, rawRep := doGET(t, app, "/v1/zoo/replications")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/replications = %d: %s", st, rawRep)
+	}
+	var reps ReplicationsOut
+	if err := json.Unmarshal(rawRep, &reps); err != nil || reps.Total != 1 || reps.Data[0].ReplicatedFrom != "gpqa-zen7-public" {
+		t.Fatalf("unexpected replications: err=%v out=%+v", err, reps)
+	}
+
+	// 3. Operations endpoints
+	st, rawOpt := doGET(t, app, "/v1/zoo/optimizations")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/optimizations = %d: %s", st, rawOpt)
+	}
+	var opts OptimizationsOut
+	if err := json.Unmarshal(rawOpt, &opts); err != nil || opts.Total == 0 {
+		t.Fatalf("unexpected optimizations: err=%v out=%+v", err, opts)
+	}
+
+	st, rawRel := doGET(t, app, "/v1/zoo/releases")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/releases = %d: %s", st, rawRel)
+	}
+	var rels ReleasesOut
+	if err := json.Unmarshal(rawRel, &rels); err != nil || rels.Total == 0 || rels.Summary.Certified != 0 {
+		t.Fatalf("unexpected releases at seed: err=%v summary=%+v total=%d", err, rels.Summary, rels.Total)
+	}
+
+	st, rawRcpt := doGET(t, app, "/v1/zoo/receipts")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/receipts = %d: %s", st, rawRcpt)
+	}
+	var rcpts ReceiptsOut
+	if err := json.Unmarshal(rawRcpt, &rcpts); err != nil || rcpts.Total == 0 {
+		t.Fatalf("unexpected receipts: err=%v out=%+v", err, rcpts)
+	}
+
+	// 4. Open Network endpoints
+	st, rawNet := doGET(t, app, "/v1/zoo/network")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/network = %d: %s", st, rawNet)
+	}
+	var netOut NetworkOut
+	if err := json.Unmarshal(rawNet, &netOut); err != nil || netOut.Network != ScopeZooNetwork || netOut.ChainID != zooChainID || netOut.Endpoints.Rewards != "/v1/zoo/rewards" {
+		t.Fatalf("unexpected network summary: err=%v out=%+v", err, netOut)
+	}
+
+	st, rawContrib := doGET(t, app, "/v1/zoo/contributions")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/contributions = %d: %s", st, rawContrib)
+	}
+	var contribs ContributionsOut
+	if err := json.Unmarshal(rawContrib, &contribs); err != nil || contribs.Total == 0 {
+		t.Fatalf("unexpected contributions: err=%v out=%+v", err, contribs)
+	}
+
+	st, rawChal := doGET(t, app, "/v1/zoo/challenges")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/challenges = %d: %s", st, rawChal)
+	}
+	var chals ChallengesOut
+	if err := json.Unmarshal(rawChal, &chals); err != nil || chals.Total == 0 {
+		t.Fatalf("unexpected challenges: err=%v out=%+v", err, chals)
+	}
+
+	st, rawVer := doGET(t, app, "/v1/zoo/verifications")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/verifications = %d: %s", st, rawVer)
+	}
+	var vers VerificationsOut
+	if err := json.Unmarshal(rawVer, &vers); err != nil || vers.Total == 0 {
+		t.Fatalf("unexpected verifications: err=%v out=%+v", err, vers)
+	}
+
+	st, rawRew := doGET(t, app, "/v1/zoo/rewards")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/rewards = %d: %s", st, rawRew)
+	}
+	var rews RewardsOut
+	if err := json.Unmarshal(rawRew, &rews); err != nil || rews.SettledOnChain != 1 || rews.LedgerRecorded == 0 {
+		t.Fatalf("unexpected rewards: err=%v out=%+v", err, rews)
+	}
+
+	// 5. Honest empty-state check: zero backend runs/studies/anchors -> zero invented records!
+	_ = Shutdown()
+	emptyApp := mountTestApp(t, Options{
+		Research:   stubResearch{data: ResearchData{Org: "hanzo"}},
+		Models:     stubModels{rows: nil},
+		Chain:      stubChain{snap: ChainSnapshot{}},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	for _, ep := range []string{
+		"/v1/zoo/hypotheses",
+		"/v1/zoo/experiments",
+		"/v1/zoo/runs",
+		"/v1/zoo/evaluations",
+		"/v1/zoo/benchmarks",
+		"/v1/zoo/datasets",
+		"/v1/zoo/papers",
+		"/v1/zoo/claims",
+		"/v1/zoo/replications",
+		"/v1/zoo/optimizations",
+		"/v1/zoo/receipts",
+		"/v1/zoo/challenges",
+		"/v1/zoo/verifications",
+		"/v1/zoo/rewards",
+	} {
+		st, raw := doGET(t, emptyApp, ep)
+		if st != http.StatusOK {
+			t.Fatalf("empty GET %s = %d: %s", ep, st, raw)
+		}
+		var env struct {
+			Total int `json:"total"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil || env.Total != 0 {
+			t.Fatalf("empty GET %s fabricated records: total=%d body=%s", ep, env.Total, raw)
+		}
+	}
+}
+
+func TestDerivedCertificationOnlyInvariant(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "operator-1", "X-User-Owner": "hanzo"}
+	trueVal := true
+
+	// 1. Direct certified:true on POST /status MUST fail closed with 422.
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/status", writerHdrs, map[string]any{
+		"certified": true,
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /status with certified:true = %d, want 422: %s", st, body)
+	}
+
+	// 2. Setting status="certified" directly before passing paired G1-G12 MUST fail with 422.
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/status", writerHdrs, map[string]any{
+		"status": "certified",
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /status with status=certified before gates = %d, want 422: %s", st, body)
+	}
+
+	// 3. Direct certified:true on POST /gates (top-level or per-gate) MUST fail with 422.
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:    "bf16",
+		Certified: &trueVal,
+		Gates:     []ZooGatePatch{{Gate: "G7", Status: "pass"}},
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /gates with certified:true = %d, want 422: %s", st, body)
+	}
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format: "bf16",
+		Gates:  []ZooGatePatch{{Gate: "G7", Status: "pass", Certified: &trueVal}},
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /gates with gate.certified:true = %d, want 422: %s", st, body)
+	}
+
+	all12 := func(sha, rev string) []ZooGatePatch {
+		out := make([]ZooGatePatch, 0, len(CanonicalOneGates))
+		for _, gs := range CanonicalOneGates {
+			out = append(out, ZooGatePatch{
+				Gate:             gs.ID,
+				Status:           "pass",
+				ReceiptRef:       "sha256:rcpt-" + gs.ID,
+				MeasuredSHA256:   sha,
+				ArtifactRevision: rev,
+			})
+		}
+		return out
+	}
+
+	// 4. Pass all 12/12 on BF16 master ONLY -> certified MUST remain false.
+	st, raw := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "bf16",
+		CheckpointSHA256: "sha256:bf16-rev1",
+		ArtifactRevision: "rev-1",
+		Gates:            all12("sha256:bf16-rev1", "rev-1"),
+	})
+	if st != http.StatusOK {
+		t.Fatalf("BF16 12/12 = %d: %s", st, raw)
+	}
+	var det ModelDetailOut
+	_ = json.Unmarshal(raw, &det)
+	if det.Model.Certified {
+		t.Fatalf("model certified with only 1 of 2 required paired formats")
+	}
+
+	// 5. Pass 12/12 on paired mlx-4bit BUT with mismatched measured_sha256 -> stale -> certified MUST remain false!
+	badGates := all12("sha256:mlx-rev1", "rev-1")
+	badGates[10].MeasuredSHA256 = "sha256:stale-old-weights"
+	st, raw = doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "mlx-4bit",
+		CheckpointSHA256: "sha256:mlx-rev1",
+		ArtifactRevision: "rev-1",
+		Gates:            badGates,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("MLX mismatched SHA gates = %d: %s", st, raw)
+	}
+	_ = json.Unmarshal(raw, &det)
+	if det.Model.Certified || det.Model.GatesSummary.QuantPassed != 11 {
+		t.Fatalf("expected stale mismatch to block certification (quant=11), got cert=%v summary=%+v", det.Model.Certified, det.Model.GatesSummary)
+	}
+
+	// 6. Pass 12/12 on paired mlx-4bit with mismatched artifact_revision -> stale -> certified MUST remain false!
+	badRevGates := all12("sha256:mlx-rev1", "rev-1")
+	badRevGates[11].ArtifactRevision = "rev-0-stale"
+	st, raw = doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "mlx-4bit",
+		CheckpointSHA256: "sha256:mlx-rev1",
+		ArtifactRevision: "rev-1",
+		Gates:            badRevGates,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("MLX mismatched rev gates = %d: %s", st, raw)
+	}
+	_ = json.Unmarshal(raw, &det)
+	if det.Model.Certified || det.Model.GatesSummary.QuantPassed != 11 {
+		t.Fatalf("expected artifact_revision mismatch to block certification, got cert=%v summary=%+v", det.Model.Certified, det.Model.GatesSummary)
+	}
+
+	// 7. Pass 12/12 on paired mlx-4bit with matching SHA256 + artifact_revision -> certified derives TRUE!
+	st, raw = doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "mlx-4bit",
+		CheckpointSHA256: "sha256:mlx-rev1",
+		ArtifactRevision: "rev-1",
+		Gates:            all12("sha256:mlx-rev1", "rev-1"),
+	})
+	if st != http.StatusOK {
+		t.Fatalf("MLX matching 12/12 = %d: %s", st, raw)
+	}
+	_ = json.Unmarshal(raw, &det)
+	if !det.Model.Certified || det.Model.Status != "certified" {
+		t.Fatalf("expected derived certified=true, got cert=%v status=%q", det.Model.Certified, det.Model.Status)
+	}
+
+	// Verify GET /v1/zoo/releases?certified=true includes zen1-7b.
+	st, rawRel := doGET(t, app, "/v1/zoo/releases?certified=true")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/releases?certified=true = %d", st)
+	}
+	var rels ReleasesOut
+	_ = json.Unmarshal(rawRel, &rels)
+	if rels.Total != 1 || rels.Data[0].ID != "zen1-7b" || !rels.Data[0].Certified {
+		t.Fatalf("expected zen1-7b certified in /v1/zoo/releases, got %+v", rels)
+	}
+
+	// 8. Rebuilding BF16 weights to a NEW checkpoint_sha256 invalidates previous revision gates -> certified drops FALSE!
+	st, raw = doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "bf16",
+		CheckpointSHA256: "sha256:bf16-rev2-rebuilt",
+		ArtifactRevision: "rev-2",
+		Gates:            []ZooGatePatch{{Gate: "G1", Status: "pass", MeasuredSHA256: "sha256:bf16-rev2-rebuilt", ArtifactRevision: "rev-2"}},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("BF16 rev2 partial = %d: %s", st, raw)
+	}
+	_ = json.Unmarshal(raw, &det)
+	if det.Model.Certified || det.Model.GatesSummary.MasterPassed != 1 {
+		t.Fatalf("expected revision bump to invalidate old gates (master=1, cert=false), got cert=%v summary=%+v", det.Model.Certified, det.Model.GatesSummary)
+	}
+
+	// 9. Re-verify all 12 on BF16 rev2 -> certified=true, then place on status="hold" -> publication policy revokes certified=false!
+	st, _ = doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+		Format:           "bf16",
+		CheckpointSHA256: "sha256:bf16-rev2-rebuilt",
+		ArtifactRevision: "rev-2",
+		Gates:            all12("sha256:bf16-rev2-rebuilt", "rev-2"),
+	})
+	if st != http.StatusOK {
+		t.Fatalf("BF16 rev2 full = %d", st)
+	}
+	st, rawHold := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/status", writerHdrs, ZooStatusUpdateIn{
+		Status: "hold",
+	})
+	if st != http.StatusOK {
+		t.Fatalf("status=hold = %d: %s", st, rawHold)
+	}
+	_ = json.Unmarshal(rawHold, &det)
+	if det.Model.Certified {
+		t.Fatalf("expected publication policy (status=hold) to revoke certified, got certified=true")
+	}
+
+	// 10. Private Zen 8 passing all 12/12 on both paired formats MUST still stay certified=false under publication policy!
+	for _, fmtName := range []string{"bf16", "nvfp4"} {
+		st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen8-adaptive-moe/gates", superAdminHeaders(), ZooGateUpdateIn{
+			Format:           fmtName,
+			CheckpointSHA256: "sha256:zen8-" + fmtName,
+			ArtifactRevision: "priv-1",
+			Gates:            all12("sha256:zen8-"+fmtName, "priv-1"),
+		})
+		if st != http.StatusOK {
+			t.Fatalf("zen8 %s gates = %d: %s", fmtName, st, body)
+		}
+		_ = json.Unmarshal(body, &det)
+		if det.Model.Certified {
+			t.Fatalf("private Zen 8 must NEVER derive public release certified=true")
+		}
+	}
+}
+
+func assertStrictZen8RedactedObject(t *testing.T, label string, obj map[string]any, wantID, wantName string) {
+	t.Helper()
+	if len(obj) != 4 {
+		t.Fatalf("%s: expected strictly 4 keys {id,name,status,availability}, got %d keys: %+v", label, len(obj), obj)
+	}
+	if obj["id"] != wantID || obj["name"] != wantName || obj["status"] != "private_research" || obj["availability"] != "Private research" {
+		t.Fatalf("%s: unexpected redacted payload: %+v", label, obj)
+	}
+}
+
+func TestStrictZen8PublicRedactionAcrossAllEndpointsAndSSE(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: richSurfaceFixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: richSurfaceFixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	// Seed a private Zen 8 weight audit and Zen 8 update via SuperAdmin so we verify
+	// none of them ever leak on public receipts, releases, lineage, artifacts, or updates.
+	st, _, rawAud := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/audits", map[string]any{
+		"artifact_key":  "bf16:zenlm/zen8-secret-dgx",
+		"format":        "bf16",
+		"hf_repo":       "zenlm/zen8-secret-dgx",
+		"weight_sha256": "deadbeef0008",
+		"visibility":    "public", // forced private
+	}, superAdminHeaders())
+	if st != http.StatusOK {
+		t.Fatalf("seed zen8 audit = %d: %s", st, rawAud)
+	}
+	st, _, rawUpd := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{
+		"kind":       "training",
+		"title":      "Zen 8 private wave on dgx.local 192.168.1.42",
+		"body":       "Zen8Loop reached 99.4% sealed holdout",
+		"visibility": "public", // forced private
+	}, superAdminHeaders())
+	if st != http.StatusOK {
+		t.Fatalf("seed zen8 update = %d: %s", st, rawUpd)
+	}
+
+	// 1. Direct Zen 8 endpoints MUST return strictly {id, name, status: "private_research", availability: "Private research"}.
+	{
+		st, raw := doGET(t, app, "/v1/zoo")
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo = %d", st)
+		}
+		var homeMap struct {
+			Generations []map[string]any `json:"generations"`
+		}
+		_ = json.Unmarshal(raw, &homeMap)
+		found := false
+		for _, g := range homeMap.Generations {
+			if g["id"] == "zen8" {
+				found = true
+				assertStrictZen8RedactedObject(t, "GET /v1/zoo generations[zen8]", g, "zen8", FamilyZen8)
+			}
+		}
+		if !found {
+			t.Fatalf("GET /v1/zoo missing redacted zen8 generation")
+		}
+	}
+	{
+		st, raw := doGET(t, app, "/v1/zoo/generations")
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo/generations = %d", st)
+		}
+		var gensMap struct {
+			Core []map[string]any `json:"core"`
+		}
+		_ = json.Unmarshal(raw, &gensMap)
+		for _, g := range gensMap.Core {
+			if g["id"] == "zen8" {
+				assertStrictZen8RedactedObject(t, "GET /v1/zoo/generations core[zen8]", g, "zen8", FamilyZen8)
+			}
+		}
+	}
+	{
+		st, raw := doGET(t, app, "/v1/zoo/generations/zen8")
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo/generations/zen8 = %d", st)
+		}
+		var gdMap struct {
+			Generation map[string]any   `json:"generation"`
+			Models     []map[string]any `json:"models"`
+			Updates    []any            `json:"updates"`
+		}
+		_ = json.Unmarshal(raw, &gdMap)
+		assertStrictZen8RedactedObject(t, "GET /v1/zoo/generations/zen8 generation", gdMap.Generation, "zen8", FamilyZen8)
+		if len(gdMap.Models) != 1 || len(gdMap.Updates) != 0 {
+			t.Fatalf("GET /v1/zoo/generations/zen8 models=%d updates=%d", len(gdMap.Models), len(gdMap.Updates))
+		}
+		assertStrictZen8RedactedObject(t, "GET /v1/zoo/generations/zen8 models[0]", gdMap.Models[0], "zen8-adaptive-moe", "Zen 8 Adaptive MoE")
+	}
+	{
+		st, raw := doGET(t, app, "/v1/zoo/models/zen8-adaptive-moe")
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo/models/zen8-adaptive-moe = %d", st)
+		}
+		var mMap struct {
+			Model map[string]any `json:"model"`
+		}
+		_ = json.Unmarshal(raw, &mMap)
+		assertStrictZen8RedactedObject(t, "GET /v1/zoo/models/zen8-adaptive-moe", mMap.Model, "zen8-adaptive-moe", "Zen 8 Adaptive MoE")
+	}
+	for _, sub := range []string{"lineage", "artifacts"} {
+		st, raw := doGET(t, app, "/v1/zoo/models/zen8-adaptive-moe/"+sub)
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo/models/zen8-adaptive-moe/%s = %d: %s", sub, st, raw)
+		}
+		var obj map[string]any
+		_ = json.Unmarshal(raw, &obj)
+		assertStrictZen8RedactedObject(t, "GET /v1/zoo/models/zen8-adaptive-moe/"+sub, obj, "zen8-adaptive-moe", "Zen 8 Adaptive MoE")
+	}
+
+	// 2. Sweep ALL remaining public read endpoints: ZERO Zen 8, ZERO internal hostnames, ZERO LAN IPs, ZERO private metrics!
+	forbiddenTokens := []string{
+		"zen8", "zen-8", "zen8loop", "zen8-plebank-ckpt", "sealed holdout", "99.4%",
+		"dgx.local", "internal.local", "10.0.0.19", "192.168.1.42",
+		"deadbeef0008", "zen8secretref", "zen8plebanksecret",
+	}
+	publicEndpoints := []string{
+		"/v1/zoo/families",
+		"/v1/zoo/models",
+		"/v1/zoo/hypotheses",
+		"/v1/zoo/experiments",
+		"/v1/zoo/runs",
+		"/v1/zoo/evaluations",
+		"/v1/zoo/benchmarks",
+		"/v1/zoo/datasets",
+		"/v1/zoo/memory-banks",
+		"/v1/zoo/papers",
+		"/v1/zoo/claims",
+		"/v1/zoo/replications",
+		"/v1/zoo/optimizations",
+		"/v1/zoo/releases",
+		"/v1/zoo/release-index",
+		"/v1/zoo/receipts",
+		"/v1/zoo/updates",
+		"/v1/zoo/network",
+		"/v1/zoo/commons",
+		"/v1/zoo/federated",
+		"/v1/zoo/contributions",
+		"/v1/zoo/challenges",
+		"/v1/zoo/verifications",
+		"/v1/zoo/rewards",
+		"/v1/zoo/chain",
+		"/v1/zoo/health",
+	}
+	for _, ep := range publicEndpoints {
+		st, raw := doGET(t, app, ep)
+		if st != http.StatusOK {
+			t.Fatalf("public GET %s = %d: %s", ep, st, raw)
+		}
+		low := strings.ToLower(string(raw))
+		for _, bad := range forbiddenTokens {
+			if strings.Contains(low, bad) {
+				t.Errorf("SECURITY VIOLATION: public GET %s leaked %q in body: %s", ep, bad, raw)
+			}
+		}
+	}
+
+	// 3. Live TCP SSE /v1/zoo/stream test: verify public redaction + private auth gate!
+	st, _ = doGET(t, app, "/v1/zoo/stream?include_private=true")
+	if st != http.StatusForbidden {
+		t.Fatalf("anonymous GET /v1/zoo/stream?include_private=true = %d, want 403", st)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	if err := app.Build(); err != nil {
+		t.Fatalf("app.Build: %v", err)
+	}
+	addr := ln.Addr().String()
+	go func() { _ = app.Fiber().Listener(ln) }()
+	defer func() {
+		_ = Shutdown()
+		shutCtx, shutCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer shutCancel()
+		_ = app.ShutdownWithContext(shutCtx)
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+
+	openSSE := func(path string, hdrs map[string]string) (<-chan string, func()) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
+		for k, v := range hdrs {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+			_ = resp.Body.Close()
+			t.Fatalf("GET %s status=%d ct=%q", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		ch := make(chan string, 32)
+		go func() {
+			defer close(ch)
+			defer resp.Body.Close()
+			sc := bufio.NewScanner(resp.Body)
+			var frame strings.Builder
+			for sc.Scan() {
+				line := sc.Text()
+				if line == "" {
+					if frame.Len() > 0 {
+						select {
+						case ch <- frame.String():
+						case <-ctx.Done():
+							return
+						}
+						frame.Reset()
+					}
+					continue
+				}
+				frame.WriteString(line)
+				frame.WriteByte('\n')
+			}
+		}()
+		// Wait for initial "event: connected" frame so subscription is active before publishing.
+		select {
+		case first := <-ch:
+			if !strings.Contains(first, "event: connected") {
+				t.Fatalf("SSE %s first frame = %q, want event: connected", path, first)
+			}
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for SSE connected frame on %s", path)
+		}
+		return ch, func() { _ = resp.Body.Close() }
+	}
+
+	pubSSE, closePub := openSSE("/v1/zoo/stream", nil)
+	defer closePub()
+	privSSE, closePriv := openSSE("/v1/zoo/stream?include_private=true", superAdminHeaders())
+	defer closePriv()
+
+	// Emit private Zen 8 update + private Zen 8 publish FIRST, then a public Zen 6 update!
+	st, _, rawZ8 := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{
+		"kind": "training", "title": "Zen 8 SSE secret dgx.local 192.168.1.42", "visibility": "public",
+	}, superAdminHeaders())
+	if st != http.StatusOK {
+		t.Fatalf("POST zen8 SSE update = %d: %s", st, rawZ8)
+	}
+	st, rawPub8 := doFrontierPOST(t, app, "/v1/zoo/models/zen8-adaptive-moe/publish", superAdminHeaders(), ZooPublishUpdateIn{
+		PublishedClaims: []ZooPublishClaimIn{{ID: "z8-sse-test", Label: "Test", Value: "99.4% dgx.local", Track: "adaptive_zen8"}},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("POST zen8 publish = %d: %s", st, rawPub8)
+	}
+	st, _, rawZ6 := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen6/updates", map[string]any{
+		"kind": "release", "title": "Zen 6 SSE release verified on 10.0.0.19 dgx.local", "visibility": "public",
+	}, hanzoMemberHeaders())
+	if st != http.StatusOK {
+		t.Fatalf("POST zen6 SSE update = %d: %s", st, rawZ6)
+	}
+
+	// Public SSE MUST receive ONLY the sanitized Zen 6 update and NEVER Zen 8 / dgx.local / 10.0.0.19!
+	select {
+	case frame := <-pubSSE:
+		low := strings.ToLower(frame)
+		if !strings.Contains(frame, "Zen 6 SSE release verified") {
+			t.Fatalf("public SSE expected Zen 6 update first (skipping Zen 8), got: %s", frame)
+		}
+		for _, bad := range []string{"zen8", "zen 8", "dgx.local", "10.0.0.19", "192.168.1.42", "99.4%"} {
+			if strings.Contains(low, bad) {
+				t.Fatalf("SECURITY VIOLATION: public SSE leaked %q in frame: %s", bad, frame)
+			}
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for public SSE event")
+	}
+
+	// Private SuperAdmin SSE MUST receive the private Zen 8 update!
+	gotPrivZ8 := false
+	for i := 0; i < 4 && !gotPrivZ8; i++ {
+		select {
+		case frame := <-privSSE:
+			if strings.Contains(frame, "Zen 8 SSE secret") {
+				gotPrivZ8 = true
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for private SSE Zen 8 event")
+		}
+	}
+	if !gotPrivZ8 {
+		t.Fatal("SuperAdmin private SSE did not receive private Zen 8 update")
+	}
+}

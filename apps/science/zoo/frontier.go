@@ -36,15 +36,36 @@ func init() {
 		"/v1/zoo/generations/:gen",
 		"/v1/zoo/models",
 		"/v1/zoo/models/:id",
-		"/v1/zoo/updates",
-		"/v1/zoo/datasets",
+		"/v1/zoo/models/:id/lineage",
+		"/v1/zoo/models/:id/artifacts",
+		"/v1/zoo/specimens/:id",
+		"/v1/zoo/specimens/:id/ancestors",
+		"/v1/zoo/specimens/:id/descendants",
+		"/v1/zoo/hypotheses",
+		"/v1/zoo/experiments",
 		"/v1/zoo/runs",
-		"/v1/zoo/federated",
-		"/v1/zoo/chain",
+		"/v1/zoo/evaluations",
+		"/v1/zoo/benchmarks",
+		"/v1/zoo/datasets",
 		"/v1/zoo/memory-banks",
 		"/v1/zoo/memory-banks/:id",
+		"/v1/zoo/papers",
+		"/v1/zoo/claims",
+		"/v1/zoo/replications",
+		"/v1/zoo/optimizations",
+		"/v1/zoo/releases",
+		"/v1/zoo/receipts",
+		"/v1/zoo/updates",
+		"/v1/zoo/stream",
+		"/v1/zoo/network",
 		"/v1/zoo/commons",
 		"/v1/zoo/commons/:id",
+		"/v1/zoo/federated",
+		"/v1/zoo/contributions",
+		"/v1/zoo/challenges",
+		"/v1/zoo/verifications",
+		"/v1/zoo/rewards",
+		"/v1/zoo/chain",
 	} {
 		spec.Open(p, http.MethodGet)
 	}
@@ -97,7 +118,17 @@ func recomputeFormatCertification(f *ZooModelFormat) {
 			g.Status = normalizeGateStatus(g.Status)
 		}
 		if g.Status == "pass" {
-			passed++
+			// Finding 17 / matching artifact revision guard: any gate receipt
+			// measured against a different checkpoint SHA-256 or artifact
+			// revision is automatically downgraded to "stale" and never counts
+			// toward certification.
+			shaMismatch := f.CheckpointSHA256 != "" && g.MeasuredSHA256 != "" && !strings.EqualFold(strings.TrimSpace(f.CheckpointSHA256), strings.TrimSpace(g.MeasuredSHA256))
+			revMismatch := f.ArtifactRevision != "" && g.ArtifactRevision != "" && !strings.EqualFold(strings.TrimSpace(f.ArtifactRevision), strings.TrimSpace(g.ArtifactRevision))
+			if shaMismatch || revMismatch {
+				g.Status = "stale"
+			} else {
+				passed++
+			}
 		}
 		norm = append(norm, g)
 	}
@@ -117,6 +148,8 @@ func normalizeGateStatus(st string) string {
 		return "running"
 	case "blocked":
 		return "blocked"
+	case "stale":
+		return "stale"
 	default:
 		return "pending"
 	}
@@ -171,17 +204,22 @@ func recomputeModelCertification(m *ZooModelRecord) {
 		}
 	}
 
+	allPaired := false
 	if m.PairedRequired {
-		m.Certified = hasMasterCert && hasQuantCert && allRequiredCert && reqCount >= 2
+		allPaired = hasMasterCert && hasQuantCert && allRequiredCert && reqCount >= 2
 	} else {
-		m.Certified = allRequiredCert && (reqCount > 0 || summary.FormatsCertified > 0)
+		allPaired = allRequiredCert && (reqCount > 0 || summary.FormatsCertified > 0)
 	}
+	// Publication policy: private research models (e.g. Zen 8) and models on
+	// hold cannot be derived as publicly certified releases.
+	pubPolicyOK := !isPrivateRecord(*m) && !strings.EqualFold(strings.TrimSpace(m.Status), "hold")
+	m.Certified = allPaired && pubPolicyOK
 	summary.PairedCertified = m.Certified
 	m.GatesSummary = &summary
 }
 
 func isPrivateRecord(m ZooModelRecord) bool {
-	return strings.EqualFold(m.Visibility, "private") || strings.EqualFold(m.FamilySlug, "zen8")
+	return strings.EqualFold(m.Visibility, "private") || strings.EqualFold(m.FamilySlug, "zen8") || isPrivateModelID(m.ID)
 }
 
 // toPublicSafeZooModel projects a ZooModelRecord into the unified ZooModel
@@ -189,34 +227,23 @@ func isPrivateRecord(m ZooModelRecord) bool {
 // models (zen1..zen8 and specialists):
 //   - Public reads NEVER leak Blockers, Owner, ETA, ActiveJobID, Notes, or
 //     unpublished / WIP / failing per-gate scores.
-//   - Public reads of zen8-adaptive-moe expose ONLY its curated PublishedSummary
-//     and PublishedClaims while keeping weights, HF repos, formats, and internals private.
+//   - Public reads of Zen 8 / private records expose ONLY {id, name,
+//     status: "private_research", availability: "Private research"} with zero
+//     internal hostnames, LAN IPs, private metrics, claims, or formats.
 //   - Authenticated internal reads return complete workspace state + publication state.
 func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
 	if publicOnly {
-		pubSummary := sanitizePublicText(m.Publication.PublishedSummary)
-		pubClaims := sanitizePublicClaims(m.Publication.PublishedClaims)
 		if isPrivateRecord(m) {
-			avail := "Private research"
-			if len(pubClaims) > 0 || pubSummary != "" {
-				avail = "Private research — weights private; curated SOTA preview published"
-			}
 			return ZooModel{
-				ID:               m.ID,
-				Name:             m.Name,
-				Family:           m.Family,
-				FamilySlug:       m.FamilySlug,
-				Generation:       m.Generation,
-				Tier:             m.Tier,
-				Visibility:       "private",
-				Status:           "private_research",
-				Availability:     avail,
-				PublishedSummary: pubSummary,
-				PublishedClaims:  pubClaims,
-				Benchmarks:       map[string]BenchmarkScore{},
-				RecentRuns:       []RunRef{},
+				ID:           m.ID,
+				Name:         m.Name,
+				Status:       "private_research",
+				Availability: "Private research",
+				redacted:     true,
 			}
 		}
+		pubSummary := sanitizePublicText(m.Publication.PublishedSummary)
+		pubClaims := sanitizePublicClaims(m.Publication.PublishedClaims)
 		fmts, gs := certifiedPublicFormats(m)
 		pubGateReceipts := m.Certified && m.Publication.PublishGateReceipts && len(fmts) > 0
 		pubStatus := m.Status
@@ -365,19 +392,12 @@ func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []Zoo
 			ModelsTotal: len(recs),
 		}
 		if publicOnly && meta.Visibility == "private" {
-			sum.Status = "private_research"
-			sum.Availability = "Private research"
-			sum.Description = "Private research generation."
-			for _, r := range recs {
-				if len(r.Publication.PublishedClaims) > 0 || strings.TrimSpace(r.Publication.PublishedSummary) != "" {
-					sum.Availability = "Private research — weights private; curated SOTA preview published"
-					if s := sanitizePublicText(r.Publication.PublishedSummary); s != "" {
-						sum.Description = s
-					} else {
-						sum.Description = "Private research generation — curated SOTA preview published."
-					}
-					break
-				}
+			sum = ZooGenerationSummary{
+				ID:           meta.Slug,
+				Name:         meta.Name,
+				Status:       "private_research",
+				Availability: "Private research",
+				redacted:     true,
 			}
 			if meta.Kind == "core" {
 				core = append(core, sum)
@@ -665,6 +685,10 @@ func (o ops) updateModelStatus(ctx context.Context, in *ZooStatusUpdateIn) (*Mod
 	if in == nil || strings.TrimSpace(in.ID) == "" {
 		return nil, zip.ErrBadRequest("model slug is required")
 	}
+	if in.Certified != nil {
+		return nil, zip.Errorf(http.StatusUnprocessableEntity,
+			"certified cannot be set directly; certification is derived from required paired G1-G12 gates, matching artifact revision, and publication policy")
+	}
 	slug := strings.ToLower(strings.TrimSpace(in.ID))
 	if decoded, derr := url.PathUnescape(slug); derr == nil && decoded != "" {
 		slug = strings.ToLower(strings.TrimSpace(decoded))
@@ -677,8 +701,13 @@ func (o ops) updateModelStatus(ctx context.Context, in *ZooStatusUpdateIn) (*Mod
 		return nil, zip.ErrNotFound("model not found in Zoo catalog")
 	}
 
+	recomputeModelCertification(&rec)
 	var changes []string
 	if st := strings.TrimSpace(in.Status); st != "" {
+		if strings.EqualFold(st, "certified") && !rec.Certified {
+			return nil, zip.Errorf(http.StatusUnprocessableEntity,
+				"cannot set status=certified directly; model %q has not derived paired G1-G12 certification", rec.ID)
+		}
 		rec.Status = st
 		changes = append(changes, "status="+st)
 	}
@@ -720,6 +749,7 @@ func (o ops) updateModelStatus(ctx context.Context, in *ZooStatusUpdateIn) (*Mod
 		changes = append(changes, "notes updated")
 	}
 	rec.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	recomputeModelCertification(&rec)
 
 	if err := o.s.State.tracker.saveModel(ctx, rec); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "save model: %v", err)
@@ -764,12 +794,22 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 	if in == nil || strings.TrimSpace(in.ID) == "" {
 		return nil, zip.ErrBadRequest("model slug is required")
 	}
+	if in.Certified != nil {
+		return nil, zip.Errorf(http.StatusUnprocessableEntity,
+			"certified cannot be set directly; certification is derived from required paired G1-G12 gates, matching artifact revision, and publication policy")
+	}
 	fmtCode := strings.ToLower(strings.TrimSpace(in.Format))
 	if fmtCode == "" {
 		return nil, zip.ErrBadRequest("format is required (e.g. bf16, nvfp4, mlx-4bit, gguf-ptq1_0)")
 	}
 	if len(in.Gates) == 0 {
 		return nil, zip.ErrBadRequest("at least one gate result (G1..G12) is required")
+	}
+	for _, p := range in.Gates {
+		if p.Certified != nil {
+			return nil, zip.Errorf(http.StatusUnprocessableEntity,
+				"certified cannot be set directly on gate patches; certification is derived from G1-G12 results")
+		}
 	}
 	slug := strings.ToLower(strings.TrimSpace(in.ID))
 	if decoded, derr := url.PathUnescape(slug); derr == nil && decoded != "" {
@@ -818,8 +858,13 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 	if gb := strings.TrimSpace(in.GateBinary); gb != "" {
 		f.GateBinary = gb
 	}
+	prevSHA := strings.TrimSpace(f.CheckpointSHA256)
+	prevRev := strings.TrimSpace(f.ArtifactRevision)
 	if sha := strings.TrimSpace(in.CheckpointSHA256); sha != "" {
 		f.CheckpointSHA256 = sha
+	}
+	if rev := strings.TrimSpace(in.ArtifactRevision); rev != "" {
+		f.ArtifactRevision = rev
 	}
 	if hw := strings.TrimSpace(in.HardwareClass); hw != "" {
 		f.HardwareClass = hw
@@ -828,6 +873,18 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 		f.HFRepo = repo
 		if !slices.Contains(rec.HFRepos, repo) {
 			rec.HFRepos = append(rec.HFRepos, repo)
+		}
+	}
+
+	// If an already-pinned artifact SHA or revision changed to a different value,
+	// previously passed gates from the old artifact are stale until re-verified.
+	shaChanged := prevSHA != "" && f.CheckpointSHA256 != "" && !strings.EqualFold(prevSHA, f.CheckpointSHA256)
+	revChanged := prevRev != "" && f.ArtifactRevision != "" && !strings.EqualFold(prevRev, f.ArtifactRevision)
+	if shaChanged || revChanged {
+		for i := range f.Gates {
+			if f.Gates[i].Status == "pass" {
+				f.Gates[i].Status = "stale"
+			}
 		}
 	}
 
@@ -857,6 +914,16 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 				firstReceipt = ref
 			}
 		}
+		if msha := strings.TrimSpace(p.MeasuredSHA256); msha != "" {
+			f.Gates[gi].MeasuredSHA256 = msha
+		} else if f.Gates[gi].Status == "pass" && f.CheckpointSHA256 != "" {
+			f.Gates[gi].MeasuredSHA256 = f.CheckpointSHA256
+		}
+		if arev := strings.TrimSpace(p.ArtifactRevision); arev != "" {
+			f.Gates[gi].ArtifactRevision = arev
+		} else if f.Gates[gi].Status == "pass" && f.ArtifactRevision != "" {
+			f.Gates[gi].ArtifactRevision = f.ArtifactRevision
+		}
 		if det := strings.TrimSpace(p.Detail); det != "" {
 			if !isPrivateRecord(rec) {
 				det = sanitizePublicText(det)
@@ -870,6 +937,8 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 	recomputeModelCertification(&rec)
 	if rec.Certified && !isPrivateRecord(rec) && rec.Status != "released" {
 		rec.Status = "certified"
+	} else if !rec.Certified && rec.Status == "certified" {
+		rec.Status = "in_gate"
 	}
 	if err := o.s.State.tracker.saveModel(ctx, rec); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "save gate results: %v", err)
