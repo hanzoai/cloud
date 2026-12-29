@@ -8,6 +8,7 @@ package o11y
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -62,6 +63,31 @@ func stopEmbeddedRuntime() {
 	}
 }
 
+var errRuntimeConfig = errors.New("o11y configuration invalid")
+
+// The public health response must never contain a raw DSN, path or SQL error.
+func startupCause(err error) error {
+	var sqlErr interface{ SQLState() string }
+	switch {
+	case errors.Is(err, errControlStore):
+		return errControlStore
+	case errors.Is(err, errRuntimeConfig):
+		return errRuntimeConfig
+	case errors.Is(err, datastoretelemetrystore.ErrPurePQRequired):
+		return errors.New("o11y datastore TLS unavailable")
+	case errors.As(err, &sqlErr):
+		return errors.New("o11y SQL initialization failed")
+	case errors.Is(err, os.ErrNotExist):
+		return errors.New("o11y startup file missing")
+	case errors.Is(err, os.ErrPermission):
+		return errors.New("o11y startup permission denied")
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New("o11y startup timed out")
+	default:
+		return errors.New("embedded o11y startup failed")
+	}
+}
+
 func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 	return buildEmbeddedHandlerCtx(context.Background(), deps)
 }
@@ -101,7 +127,7 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 		return nil, fmt.Errorf("%w: %w", errControlStore, err)
 	}
 	if !onServer && env.Stateless() {
-		return nil, fmt.Errorf("o11y: %s=true requires CLOUD_SQL_DSN for the control-plane store", env.StatelessKey)
+		return nil, fmt.Errorf("%w: %s=true requires CLOUD_SQL_DSN for the control-plane store", errRuntimeConfig, env.StatelessKey)
 	}
 	applyEmbedEnvDefaults(dataDir)
 	if onServer {
@@ -110,7 +136,7 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 
 	cfg, err := embeddedConfig(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errRuntimeConfig, err)
 	}
 
 	server, runtime, err := buildEmbeddedServer(ctx, cfg)
@@ -170,6 +196,9 @@ func embeddedConfig(ctx context.Context) (o11yrt.Config, error) {
 	if err != nil {
 		return cfg, err
 	}
+	// Platform serves the console. The API must start on a node without
+	// standalone web assets, even if it inherits a standalone configuration.
+	cfg.Web.Enabled = false
 	if host, port, err := net.SplitHostPort(cfg.PProf.Address); err != nil {
 		cfg.PProf.Address = "127.0.0.1:6060"
 	} else if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {

@@ -505,10 +505,9 @@ func startRuntime(build func(context.Context) (http.Handler, error)) http.Handle
 				return
 			}
 
-			cause := errors.New("embedded o11y startup failed")
+			cause := startupCause(err)
 			var retry func()
-			if errors.Is(err, errControlStore) {
-				cause = errControlStore
+			if cause == errControlStore {
 				retry = sync.OnceFunc(start)
 			}
 			luxlog.Default().Error("embedded o11y startup failed", "err", readiness.SanitizeError(err))

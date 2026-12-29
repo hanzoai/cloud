@@ -3,6 +3,7 @@ package o11y
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -11,7 +12,50 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/o11y/pkg/factory"
+	o11yrt "hanzo.ai/o11y/pkg/o11y"
+	"hanzo.ai/o11y/pkg/telemetrystore/datastoretelemetrystore"
 )
+
+func TestEmbeddedAPIStartsWithoutConsoleFiles(t *testing.T) {
+	t.Setenv("CLOUD_STATELESS", "true")
+	t.Setenv("O11Y_WEB_ENABLED", "true")
+	t.Setenv("O11Y_WEB_DIRECTORY", t.TempDir())
+	t.Setenv("O11Y_SQLSTORE_PROVIDER", "postgres")
+	t.Setenv("O11Y_PROMETHEUS_ACTIVE__QUERY__TRACKER_ENABLED", "")
+	applyEmbedEnvDefaults("")
+	cfg, err := embeddedConfig(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SQLStore.Provider != "postgres" || cfg.Prometheus.ActiveQueryTrackerConfig.Enabled {
+		t.Fatal("stateless startup requires Hanzo SQL and no disk query tracker")
+	}
+	web, err := factory.NewProviderFromNamedMap(t.Context(), providerSettings(), cfg.Web,
+		o11yrt.NewWebProviderFactories(cfg.Global), cfg.Web.Provider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	web.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("standalone console served by Cloud: %d", rec.Code)
+	}
+}
+
+func TestStartupCauseKeepsDetailsPrivate(t *testing.T) {
+	for cause, want := range map[error]string{
+		errControlStore:  "o11y control store unavailable",
+		errRuntimeConfig: "o11y configuration invalid",
+		datastoretelemetrystore.ErrPurePQRequired: "o11y datastore TLS unavailable",
+		context.DeadlineExceeded:                  "o11y startup timed out",
+		errors.New("unknown"):                     "embedded o11y startup failed",
+	} {
+		if got := startupCause(fmt.Errorf("private details: %w", cause)).Error(); got != want {
+			t.Fatalf("public cause = %q, want %q", got, want)
+		}
+	}
+}
 
 // The embedded runtime starts no profile listener of its own, and one an
 // operator turns on stays on loopback.

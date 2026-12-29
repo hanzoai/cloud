@@ -3,6 +3,10 @@
 cloud embeds the o11y subsystem in-process against the shared Datastore
 `datastore` (cluster `insights`). Three planes, one datastore.
 
+Platform serves the dashboard. Cloud mounts the API with the standalone web
+provider disabled, so startup needs no local dashboard files. Public health
+reports a fixed failure category. Detailed errors stay in the operator log.
+
 Each replica starts its registry during mount. Only `/v1/o11y/livez` answers
 successfully while the registry is being built. Failed startup marks
 `o11y-runtime` degraded. If the control store failed to open, the first
