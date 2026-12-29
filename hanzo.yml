@@ -41,18 +41,13 @@ test:
       # the full module graph also fetches retired dependencies of unused packages.
       go list -p 2 -mod=readonly -deps -test ./... >/dev/null
       export GOPROXY=off
-      # Ten packages at a time: one build of the tree holds every linked plugin in
-      # /tmp at once, which is more than the runner's disk.
-      # Explicit package arguments to go build must contain production files.
-      # The app import contract lives in a test-only package.
-      go test -p 2 -count=1 -mod=readonly ./apps
+      # Check startup before linking the full fleet. The apps import contract
+      # lives in a test-only package that cannot be an explicit go build target.
+      go test -p 2 -count=1 -mod=readonly ./apps ./apps/o11y
+      # Keep at most ten linked plugins on the runner's disk at once.
       go list -p 2 -mod=readonly -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... |
         xargs -n 10 go build -p 2 -mod=readonly
       go vet -p 2 -mod=readonly ./...
-  - name: observability
-    run: |
-      set -euo pipefail
-      GOWORK=off CGO_ENABLED=0 go test -mod=readonly -p 2 -count=1 ./apps/o11y
   - name: runner-queue
     run: |
       set -euo pipefail
