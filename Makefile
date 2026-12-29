@@ -391,10 +391,14 @@ zipdoc-check: ## Verify lifted handler doc comments match source.
 	@sh mk/zipdoc.sh check
 	@echo ">> zipdoc: every lifted file matches its source"
 
-test: ## Run unit + integration tests across the OSS module.
+.PHONY: closure-check
+closure-check: ## Check the inputs to each generated app document without rewriting it.
+	@$(GO) run ./cmd/closure -describable="$(DESCRIBABLE)"
+
+test: closure-check ## Run unit + integration tests across the OSS module.
 	$(TEST_ENV) CGO_ENABLED=$(CGO_ENABLED) $(GO) test -tags "$(TEST_TAGS)" ./...
 
-test-fast: ## Run unit tests in short mode.
+test-fast: closure-check ## Run unit tests in short mode.
 	$(TEST_ENV) CGO_ENABLED=$(CGO_ENABLED) $(GO) test -short -tags "$(TEST_TAGS)" ./...
 
 vet: ## Run go vet across the OSS module.
