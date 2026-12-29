@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk/secret"
 	"hanzo.ai/cloud/internal/kmstest"
 )
 
@@ -109,7 +109,7 @@ func TestThePathRefusesWhatCouldNameAnother(t *testing.T) {
 			t.Errorf("Ref(%q, %q, %q) = %q, want a refusal", c.org, c.record, c.field, ref)
 		}
 	}
-	want := strings.TrimPrefix(kms.OrgPath("Acme", "social", "wh_1"), "/") + "/secret@default"
+	want := strings.TrimPrefix(secret.OrgPath("Acme", "social", "wh_1"), "/") + "/secret@default"
 	if ref, err := e.Ref("Acme", "wh_1", "secret"); err != nil || ref != want || strings.HasPrefix(ref, "orgs/Acme/") {
 		t.Errorf("an org folds as every app's does: %q, %v, want %q", ref, err, want)
 	}

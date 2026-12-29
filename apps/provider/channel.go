@@ -13,7 +13,6 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/secret"
 
-	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/client"
 	agentspeer "hanzo.ai/cloud/client/agent"
 	iampeer "hanzo.ai/cloud/client/iam"
@@ -510,7 +509,7 @@ type userLink struct {
 }
 
 func putUserLink(s *cloud.Service[state], org, provider, extUser string, link userLink) error {
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return fmt.Errorf("channel: org names no store")
 	}
 	blob, err := json.Marshal(link)
@@ -524,11 +523,11 @@ func putUserLink(s *cloud.Service[state], org, provider, extUser string, link us
 // error) when the user has not linked (no secret). Fails closed on invalid org /
 // KMS-down.
 func getUserLink(s *cloud.Service[state], org, provider, extUser string) (userLink, bool, error) {
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return userLink{}, false, fmt.Errorf("channel: org names no store")
 	}
 	if !kmsReady(s) {
-		return userLink{}, false, kms.ErrMasterKeyMissing
+		return userLink{}, false, secret.ErrMasterKeyMissing
 	}
 	raw, err := kmsGet(s, kmsPath(org, provider), userSecretName(extUser))
 	if errors.Is(err, secret.ErrNone) {

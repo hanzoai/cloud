@@ -37,7 +37,7 @@ var ErrKeyNonExportable = signer.ErrKeyNonExportable
 // ErrMasterKeyMissing is the fail-closed error every secret op returns when no
 // master key is configured. It is honest (mirrors the DisabledKMS pattern): the
 // caller knows the operator must inject CLOUD_KMS_MASTER_KEY_REF.
-var ErrMasterKeyMissing = errors.New("kms: master key not configured (operator must inject CLOUD_KMS_MASTER_KEY_REF)")
+var ErrMasterKeyMissing = secret.ErrMasterKeyMissing
 
 // ErrSignUnavailable is the fail-closed error Sign returns when the MPC backend
 // is not configured. Signing is threshold-MPC-backed; cloud never fabricates a
@@ -56,9 +56,8 @@ var ErrInvalidKey = errors.New("kms: invalid secret coordinate (name/env must be
 // chars keeps one key = one secret and rules out any future backend that treats
 // '/' structurally.
 const (
-	maxNameLen    = 253
-	maxEnvLen     = 63
-	maxSubpathLen = 253
+	maxNameLen = 253
+	maxEnvLen  = 63
 )
 
 // Client is the in-process cloud.Store backed by the embedded hanzo.ai/kms
@@ -608,30 +607,8 @@ func ValidSegment(s string, max int) bool {
 	return true
 }
 
-// ValidSubpath reports whether p is a valid store subpath: '/'-separated
-// non-empty segments, none of which is "." or ".." or contains a control char,
-// within the length bound. An empty/"/"-only path is valid (the org/collection
-// root). Exported so the HTTP subsystem reuses the exact same rule.
-func ValidSubpath(p string) bool {
-	if len(p) > maxSubpathLen || !utf8.ValidString(p) {
-		return false
-	}
-	p = strings.Trim(p, "/")
-	if p == "" {
-		return true
-	}
-	for seg := range strings.SplitSeq(p, "/") {
-		if seg == "" || seg == "." || seg == ".." {
-			return false
-		}
-		for _, r := range seg {
-			if r == 0 || r < 0x20 || r == 0x7f {
-				return false
-			}
-		}
-	}
-	return true
-}
+// ValidSubpath applies the shared secret store path validation.
+func ValidSubpath(p string) bool { return secret.ValidSubpath(p) }
 
 // MaxSegmentLens exposes the name/env bounds so the HTTP subsystem can produce
 // specific 400 messages using the same limits the store methods enforce.

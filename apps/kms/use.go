@@ -43,7 +43,6 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/tenure"
-	"hanzo.ai/namespace"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -283,44 +282,15 @@ func firstNonEmpty(get func(string) string, keys ...string) string {
 
 // ── path helpers ───────────────────────────────────────────────────────────────
 
-// The key-shape validators live in ONE place — this package — so the HTTP
+// The key-shape validators are shared so the HTTP
 // boundary and the in-process store methods enforce identically (DRY). The REST
 // handlers reuse ValidSegment / ValidSubpath here to return a specific 400 early,
 // before the request reaches the store.
 func validName(s string) bool { return ValidSegment(s, MaxNameLen) }
 func validEnv(s string) bool  { return ValidSegment(s, MaxEnvLen) }
 
-// OrgPath renders the path an org's secrets live under — /orgs/<slug>, plus any
-// sub-segments — and "" for an org that names nothing. It is the ONE spelling of
-// that path; integrations, destinations and the reseal inventory ask here rather
-// than each concatenating its own.
-//
-// The org SEGMENT IS DERIVED, not validated. namespace.Sanitize is this estate's
-// fold from an identity's org to a name that can key storage, and its answer is
-// always [a-z0-9-]: "../../etc/passwd" keys "etc-passwd-3754d6cb3a38e118", so no
-// org can name a path outside its own subtree and the tenant boundary holds by
-// construction. A clean lowercase label up to 32 characters is returned unchanged,
-// which is every real org, so the path is the one it always was.
-//
-// The empty answer is the refusal, and it agrees with the identity boundary for
-// free: OrgHasUnsafeRune is Sanitize's "" under another name, so an org that gets
-// no scope at the edge names no store here. Stated as two predicates instead, the
-// two drifted — the edge granted a scope to an org 64 characters long or bearing a
-// '.', and four subsystems then answered it 403.
-func OrgPath(org string, sub ...string) string {
-	slug := namespace.Sanitize(org)
-	if slug == "" {
-		return ""
-	}
-	var p strings.Builder
-	p.WriteString("/orgs/" + slug)
-	for _, s := range sub {
-		if s = strings.Trim(strings.TrimSpace(s), "/"); s != "" {
-			p.WriteString("/" + s)
-		}
-	}
-	return p.String()
-}
+// OrgPath uses the same tenant path as callers of the secret store.
+func OrgPath(org string, sub ...string) string { return secret.OrgPath(org, sub...) }
 
 // split parses a secret's coordinate (sub-path + name) into its sub-path and
 // name: the last segment is the name, the rest is the sub-path beneath the org

@@ -13,7 +13,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 
-	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk/secret"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/fiber/v3"
 	"zap-proto.io/zip"
@@ -300,7 +300,7 @@ type slackUserLink struct {
 }
 
 func putSlackUserLink(s *cloud.Service[state], org, slackUser string, link slackUserLink) error {
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return fmt.Errorf("slack: org names no store")
 	}
 	blob, err := json.Marshal(link)
