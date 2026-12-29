@@ -12,8 +12,8 @@ import (
 
 	"hanzo.ai/cloud/sdk/kit"
 
+	"hanzo.ai/cloud/client/project/deployobserver"
 	"hanzo.ai/cloud/harness/sqltest"
-	"hanzo.ai/cloud/internal/deployobserver"
 )
 
 // ---- the binding: git states it, we only parse it ----

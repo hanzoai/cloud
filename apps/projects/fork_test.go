@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/template"
+	"hanzo.ai/cloud/client/project/livecatalog"
 	"hanzo.ai/cloud/harness/sqltest"
-	"hanzo.ai/cloud/internal/livecatalog"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"

@@ -14,7 +14,7 @@ import (
 
 	"hanzo.ai/cloud/apps/index"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/livecatalog"
+	"hanzo.ai/cloud/client/project/livecatalog"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 

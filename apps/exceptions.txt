@@ -16,11 +16,9 @@ apps/affiliate apps/flags
 apps/affiliate harness/sqltest
 apps/affiliate payout
 apps/agents apps/graph
-apps/agents apps/projects
 apps/agents apps/security/detect
 apps/agents apps/tools
 apps/agents apps/transport
-apps/agents cron
 apps/agents forge
 apps/agents harness/planetest
 apps/agents harness/sqltest

@@ -3,7 +3,7 @@ package projects
 import (
 	"context"
 
-	"hanzo.ai/cloud/internal/deployobserver"
+	"hanzo.ai/cloud/client/project/deployobserver"
 )
 
 // DeployObserver receives one notification whenever a site goes live. It is the

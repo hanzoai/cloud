@@ -38,7 +38,7 @@ import (
 	"hanzo.ai/cloud/sdk/text"
 
 	"hanzo.ai/cloud/apps/security/detect"
-	"hanzo.ai/cloud/internal/deployobserver"
+	"hanzo.ai/cloud/client/project/deployobserver"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"zap-proto.io/zip"

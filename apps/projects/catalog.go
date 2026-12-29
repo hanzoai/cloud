@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"hanzo.ai/cloud/internal/livecatalog"
+	"hanzo.ai/cloud/client/project/livecatalog"
 	"hanzo.ai/cloud/internal/remote"
 )
 
@@ -55,7 +55,7 @@ type LiveSite struct {
 // a process that simply is not the host. The catalog read it as the former for
 // as long as the two apps have been split, and published a corpus with no sites
 // in it. A caller that can ask this question first can take the other leg
-// (internal/livecatalog.Sites).
+// (client/project/livecatalog.Sites).
 func Ready() bool { return mounted != nil && mounted.State.store != nil }
 
 // LiveSites returns every project currently serving at its site host, newest
