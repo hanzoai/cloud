@@ -88,6 +88,11 @@ func TestFreeSurfaceBuysNothing(t *testing.T) {
 			if !ok {
 				creds = costlyIn(pkg)
 				named[pkg] = creds
+				for marker, reason := range retiredSpendMarkers {
+					if _, found := creds[marker]; found {
+						t.Errorf("%s names retired marker %s (%s). Reassess the route and restore the active registry entry.", pkg, marker, reason)
+					}
+				}
 			}
 			for cred, why := range creds {
 				// Recorded from EVERY root, not only the free ones. A credential
@@ -104,9 +109,8 @@ func TestFreeSurfaceBuysNothing(t *testing.T) {
 				}
 				findings++
 				t.Errorf("plugin/%s declares Price: cloud.Free, but %s names %s (%s).\n"+
-					"A free surface that buys from a vendor is money leaving with nothing "+
-					"authorized and nothing recorded — the edge charges nothing, Billable "+
-					"requires no standing, and no meter downstream debits anybody.\n"+
+					"The import walk cannot prove which operations are called or metered. "+
+					"Check the route, authorization and debit before treating it as free.\n"+
 					"Either declare it cloud.Metered and debit the paid path through a "+
 					"Meter (apps/websearch/meter.go is the worked example), or, if "+
 					"the credential reaches nothing billable from here, say so in "+
@@ -131,7 +135,7 @@ func TestFreeSurfaceBuysNothing(t *testing.T) {
 	}
 	sort.Strings(unseen)
 	if len(unseen) > 0 {
-		t.Errorf("paidVendor names %v, which no composition root reaches at all.\n"+
+		t.Errorf("cost registry names %v, which no composition root reaches at all.\n"+
 			"A credential nothing links to cannot fail this test, so the entry asserts "+
 			"nothing: delete it, or fix the spelling it has drifted from.", unseen)
 	}
@@ -187,7 +191,6 @@ var paidVendor = map[string]string{
 	"DO_API_TOKEN":          "DigitalOcean — droplets, clusters and volumes billed by the hour",
 	"NAMECOM_TOKEN":         "Name.com — domain registrations and renewals, billed per name",
 	"CLOUD_IDV_KEY_REF":     "Persona/Onfido/Stripe identity checks — a few dollars per inquiry, on the deployment's key",
-	"CLOUD_PLAID_SECRET":    "Plaid — per bank connection and per data pull, on the deployment's key",
 	"TEL_CARRIER_KEY":       "telephony carrier — numbers, and per-message and per-minute charges",
 
 	// Capacity we run ourselves, bought by the node-hour rather than by invoice.
@@ -199,9 +202,9 @@ var paidVendor = map[string]string{
 	// and this walk finds cost by finding credentials. What keeps exec honest is
 	// its meter (cloud.NewMeter(deps, "exec")), which prices the run directly
 	// rather than inferring the price from a secret lying nearby. Same for
-	// apps/share: it now authenticates to the share controller with cloud's IAM
+	// apps/network: share now authenticates to the share controller with cloud's IAM
 	// machine identity rather than a static admin token, so its marker lives in
-	// capacity below ("zrok-controller.hanzo-zt.svc").
+	// capacity below ("zrok-controller.zt").
 
 	// NOT S3_ADMIN_*, and it is the useful counter-example. Object storage costs
 	// real money, but that credential builds the SHARED client every subsystem
@@ -234,12 +237,12 @@ var paidVendor = map[string]string{
 // A LITERAL PREFIX, matched inside any string, so a URL built by concatenation or
 // carried on an env default is caught the same way as a bare constant.
 var capacity = map[string]string{
-	"crawl.hanzo.svc":              "the render pod — a headless browser per page",
-	"zrok-controller.hanzo-zt.svc": "the share fabric — a public ingress tunnel held open per share",
+	"crawl.zt":           "the render pod — a headless browser per page",
+	"zrok-controller.zt": "the share fabric — a public ingress tunnel held open per share",
 	// A peer reached over the plane BY NAME has no address literal; the import of
-	// its typed client is the literal. client/auto's one op runs a connector
-	// action in auto's runtime.
-	"hanzo.ai/cloud/client/auto": "auto's runtime over the plane — a connector action run per call",
+	// its typed client is the literal. client/auto now groups paid connector
+	// runs with approvals and events. An import triggers review of the call site.
+	"hanzo.ai/cloud/client/auto": "auto plane client — includes paid connector actions",
 	// The ring has no address literal to match: its nodes arrive entirely through
 	// this env, so the ENV NAME is the marker. Same evidence, one step earlier.
 	"CLOUD_WALLETS_MPC_ADDR": "the MPC ring — a CGGMP21 round, and a Safe deploy is on-chain gas",
@@ -337,23 +340,6 @@ var freeOfVendor = map[string]string{
 	// built by apps/admin alone, which team does not link.
 	"team:DO_API_TOKEN": "links apps/admin/core for Admit and its envelope; the DO client is built only by apps/admin",
 
-	// THE SAME TWO LINKS, A SECOND VENDOR — and the claim is narrower than the
-	// one above rather than a repeat of it. The renderer arrived with
-	// apps/projects/shot.go, whose every function is UNEXPORTED: capture is
-	// reachable only from shotOf, and shotOf is registered exactly once, at
-	// apps/projects/projects.go's `GET /v1/project/:slug/shot`, by projects'
-	// own Mount. Neither of these two calls projects.Use, so there is no way
-	// into the renderer from either — not a nil client this time, but no
-	// callable symbol at all.
-	"billing:crawl.hanzo.svc": "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-	"billing:CRAWL_API_TOKEN": "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-	"catalog:crawl.hanzo.svc": "reaches apps/projects for Ready/LiveSites; the renderer is unexported behind a route projects alone mounts",
-	"catalog:CRAWL_API_TOKEN": "reaches apps/projects for Ready/LiveSites; the renderer is unexported behind a route projects alone mounts",
-	"link:crawl.hanzo.svc":    "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-	"link:CRAWL_API_TOKEN":    "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-	"team:crawl.hanzo.svc":    "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-	"team:CRAWL_API_TOKEN":    "reaches apps/projects for SetDeployObserver; the renderer is unexported behind a route projects alone mounts",
-
 	// The import is a TYPE, not a client: apps/admin/core.State declares a
 	// *digitalocean.Client field, and apps/plugin uses core only for Admit,
 	// CallerCreds and the OK/Err helpers. It never builds a State and never reads
@@ -416,19 +402,6 @@ var freeOfVendor = map[string]string{
 	// hand in a manifest, and the Job count tracks the cron cadence rather than
 	// request volume. Nothing here scales with a tenant.
 	"workflow:InClusterConfig()": "apps/cron mounts no routes; its Jobs come from operator ConfigMaps in one platform namespace",
-
-	// ARMED, NOT FIRING. apps/books holds a complete Plaid client, and the
-	// credential is the deployment's — so if a tenant could reach it, this would be
-	// the compliance leak again. Nothing can: the two routes that would seal a link
-	// (bank_api.go's token and exchange handlers) return 501 unconditionally after
-	// the org check, so no item is ever stored, and the sync short-circuits on an
-	// empty item list BEFORE it resolves credentials. No link, no call, no invoice.
-	//
-	// It is an exemption rather than a meter precisely because it is unreachable:
-	// pricing a path nobody can take would put a fee in the diff and no behaviour
-	// behind it. The day those handlers do something, this entry must fail — which
-	// is the point of naming the pair rather than the plugin.
-	"finance:CLOUD_PLAID_SECRET": "the link handlers 501 unconditionally, so no item is stored and the sync short-circuits before it reads credentials",
 
 	// REACHABLE, AND STILL CORRECTLY FREE — platform sudo, so there is no tenant
 	// to bill. deploy's every cluster WRITE (dashSync, engineReconcile) is wrapped
@@ -505,6 +478,11 @@ func costlyIn(dir string) map[string]string {
 			v, err := strconv.Unquote(lit.Value)
 			if err != nil {
 				return true
+			}
+			for marker, why := range retiredSpendMarkers {
+				if strings.Contains(v, marker) {
+					found[marker] = why
+				}
 			}
 			for marker, why := range costly {
 				if strings.Contains(v, marker) {
@@ -622,4 +600,48 @@ func links(t *testing.T, root string) map[string]bool {
 	}
 	walk(root)
 	return seen
+}
+
+// These names disappeared when the services moved to ZT and the Plaid
+// client moved out of this module. Any return, even in a metered plugin,
+// must be reviewed before it becomes an active marker again.
+var retiredSpendMarkers = map[string]string{
+	"crawl.hanzo.svc":              "legacy render pod",
+	"zrok-controller.hanzo-zt.svc": "legacy share fabric",
+	"CLOUD_PLAID_SECRET":           "Plaid bank connection or data pull",
+}
+
+func TestSpendMarkerServiceDefaults(t *testing.T) {
+	for dir, marker := range map[string]string{
+		"apps/crawl":     "crawl.zt",
+		"apps/websearch": "crawl.zt",
+		"apps/projects":  "crawl.zt",
+		"apps/network":   "zrok-controller.zt",
+	} {
+		if capacity[marker] == "" || costlyIn(dir)[marker] == "" {
+			t.Errorf("%s default address no longer matches active capacity marker %q", dir, marker)
+		}
+	}
+}
+
+func TestRetiredSpendMarkers(t *testing.T) {
+	dir := t.TempDir()
+	const source = `package fixture
+		const legacyRender = "http://crawl.hanzo.svc:11235"
+		const legacyShare = "http://zrok-controller.hanzo-zt.svc:18080"
+		const legacyBank = "CLOUD_PLAID_SECRET"
+		// http://crawl.zt:11235
+	`
+	if err := os.WriteFile(filepath.Join(dir, "client.go"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	found := costlyIn(dir)
+	for _, marker := range []string{"crawl.hanzo.svc", "zrok-controller.hanzo-zt.svc", "CLOUD_PLAID_SECRET"} {
+		if retiredSpendMarkers[marker] == "" || found[marker] == "" {
+			t.Errorf("missed retired spend marker %q", marker)
+		}
+	}
+	if _, ok := found["crawl.zt"]; ok {
+		t.Error("comment counted as active use")
+	}
 }
