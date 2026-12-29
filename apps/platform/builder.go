@@ -106,12 +106,8 @@ func builderAddr(name, ns string) string {
 	return "tcp://" + name + "." + ns + ".zt:" + builderPort
 }
 
-// builderIdle is how long a builder stays awake after it woke and after its
-// last client Job was made. Its state is an emptyDir, so a builder that sleeps
-// wakes cold: an hour keeps a working day's commits warm and releases the node
-// overnight. A client Job outlives it (ttlSecondsAfterFinished is twice
-// buildDeadline), so the Jobs are the record of use.
-const builderIdle = time.Hour
+// A cold builder gets the same grace period as a recently used one.
+const builderIdle = 15 * time.Minute
 
 // builderFor is the builder that runs one build, or "" for a private daemon.
 //
@@ -250,7 +246,7 @@ func (k *k8sClient) scaleBuilder(ctx context.Context, name string, replicas int)
 }
 
 // sleepBuilders puts back to zero replicas every awake builder whose pods are
-// older than builderIdle and that has no client Job running or made within
+// older than builderIdle and that has no client Job running or finished within
 // builderIdle, so its node goes back to the autoscaler. The reconciler calls it
 // each tick and logs what it could not put to sleep.
 func (k *k8sClient) sleepBuilders(ctx context.Context) error {
@@ -308,7 +304,11 @@ func (k *k8sClient) sleepBuilder(ctx context.Context, name string) error {
 
 // lately is an object made within builderIdle.
 func lately(ctx context.Context, name string, o metav1.Object) bool {
-	until := o.GetCreationTimestamp().Add(builderIdle)
+	return builderWarm(ctx, name, o.GetCreationTimestamp().Time)
+}
+
+func builderWarm(ctx context.Context, name string, last time.Time) bool {
+	until := last.Add(builderIdle)
 	if !time.Now().Before(until) {
 		return false
 	}
@@ -316,14 +316,44 @@ func lately(ctx context.Context, name string, o metav1.Object) bool {
 	return true
 }
 
-// builderUsed reports whether builder has a client Job running or made within
-// builderIdle.
+// A long build starts its idle window on completion. Failed Jobs may
+// have only a terminal condition timestamp.
+func builderLastUse(j *unstructured.Unstructured) time.Time {
+	last := j.GetCreationTimestamp().Time
+	consider := func(raw string) {
+		if t, err := time.Parse(time.RFC3339, raw); err == nil && t.After(last) {
+			last = t
+		}
+	}
+	raw, _, _ := unstructured.NestedString(j.Object, "status", "completionTime")
+	consider(raw)
+	conditions, _, _ := unstructured.NestedSlice(j.Object, "status", "conditions")
+	for _, v := range conditions {
+		c, _ := v.(map[string]any)
+		if c["status"] == "True" && (c["type"] == "Complete" || c["type"] == "Failed") {
+			ts, _ := c["lastTransitionTime"].(string)
+			consider(ts)
+		}
+	}
+	return last
+}
+
 func (k *k8sClient) builderUsed(ctx context.Context, name string) (bool, error) {
 	jobs, err := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).List(ctx, metav1.ListOptions{LabelSelector: builderLabel + "=" + name})
 	if err != nil {
 		return false, fmt.Errorf("list its clients: %w", err)
 	}
-	return slices.ContainsFunc(jobs.Items, func(j unstructured.Unstructured) bool { return !jobFinished(&j) || lately(ctx, name, &j) }), nil
+	var last time.Time
+	for i := range jobs.Items {
+		j := &jobs.Items[i]
+		if active, _ := nestedInt(mustStatus(j), "active"); active > 0 || !jobFinished(j) {
+			return true, nil
+		}
+		if t := builderLastUse(j); t.After(last) {
+			last = t
+		}
+	}
+	return builderWarm(ctx, name, last), nil
 }
 
 // builderPods is a builder's pods that are not being deleted.

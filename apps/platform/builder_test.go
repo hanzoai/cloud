@@ -261,13 +261,17 @@ func TestABuilderWakesForABuildAndSleepsWhenIdle(t *testing.T) {
 // age is the record of the wake.
 func TestAJustWokenBuilderIsNotPutToSleep(t *testing.T) {
 	k := withBuilder(t, 1, "True")
-	if err := k.sleepBuilders(context.Background()); err != nil || replicas(t, k) != 1 {
-		t.Fatalf("a builder whose pod is %s old was put to sleep (%v)", 2*builderWake, err)
-	}
 	pods := k.dyn.Resource(k8s.Pods).Namespace(k.buildNS)
 	p, err := pods.Get(context.Background(), "builder-hanzo-inc-cloud-0", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	p.SetCreationTimestamp(metav1.NewTime(time.Now().Add(-14 * time.Minute)))
+	if _, err := pods.Update(context.Background(), p, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.sleepBuilders(context.Background()); err != nil || replicas(t, k) != 1 {
+		t.Fatalf("a builder whose pod is %s old was put to sleep (%v)", 14*time.Minute, err)
 	}
 	p.SetCreationTimestamp(metav1.NewTime(time.Now().Add(-2 * builderIdle)))
 	if _, err := pods.Update(context.Background(), p, metav1.UpdateOptions{}); err != nil {
@@ -423,6 +427,33 @@ func TestOnBuilderStripsEqualsCacheFlags(t *testing.T) {
 		s, _ := a.(string)
 		if strings.Contains(s, "--import-cache") || strings.Contains(s, "--export-cache") || strings.Contains(s, "buildcache") {
 			t.Fatalf("warm builder argv leaked cache flag %q: %v", s, on)
+		}
+	}
+}
+
+func TestBuilderIdleAfterLastUse(t *testing.T) {
+	if builderIdle != 15*time.Minute {
+		t.Fatalf("unexpected idle window %v", builderIdle)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, tc := range []struct {
+		age          time.Duration
+		failed, warm bool
+	}{
+		{14 * time.Minute, false, true}, {16 * time.Minute, false, false}, {14 * time.Minute, true, true}, {16 * time.Minute, true, false},
+	} {
+		j := &unstructured.Unstructured{Object: map[string]any{}}
+		j.SetCreationTimestamp(metav1.NewTime(now.Add(-2 * time.Hour)))
+		stamp := now.Add(-tc.age).Format(time.RFC3339)
+		if tc.failed {
+			if err := unstructured.SetNestedSlice(j.Object, []any{map[string]any{"type": "Failed", "status": "True", "lastTransitionTime": stamp}}, "status", "conditions"); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := unstructured.SetNestedField(j.Object, stamp, "status", "completionTime"); err != nil {
+			t.Fatal(err)
+		}
+		if got := builderWarm(context.Background(), "builder", builderLastUse(j)); got != tc.warm {
+			t.Errorf("%+v: warm=%v", tc, got)
 		}
 	}
 }
