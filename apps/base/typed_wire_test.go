@@ -3,6 +3,7 @@
 package base
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"testing"
@@ -80,6 +81,7 @@ func TestEveryUntypedRouteNamesItsReason(t *testing.T) {
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
+	t.Cleanup(func() { _ = Shutdown(context.Background()) })
 	doc, err := spec.Of(app, spec.Info{Title: "base", Version: "v1"})
 	if err != nil {
 		t.Fatalf("spec: %v", err)

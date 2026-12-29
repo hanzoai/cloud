@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/client"
@@ -35,6 +36,7 @@ const (
 
 var (
 	crmCaptureSem = make(chan struct{}, 32)
+	crmCaptureMu  sync.Mutex
 
 	// Package-level peer call variables so standalone unit tests can inspect
 	// outbound CRM & Event plane captures without standing up child sockets.
@@ -476,8 +478,10 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 			return
 		}
 
+		crmCaptureMu.Lock()
 		contactName, err := ensureCRMContact(ctx, fwFindFn, fwIngestFn, p)
 		if err != nil || contactName == "" {
+			crmCaptureMu.Unlock()
 			if s != nil && err != nil {
 				s.Log.Debug("crm capture: ensure contact skipped", "err", err)
 			}
@@ -491,11 +495,13 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 				Value:   p.externalID,
 			})
 			if err == nil && existing != nil && existing.Name != "" {
+				crmCaptureMu.Unlock()
 				return
 			}
 		}
 
 		convName, _ := ensureCRMConversation(ctx, fwFindFn, fwIngestFn, contactName, p)
+		crmCaptureMu.Unlock()
 		payload := map[string]any{
 			"subject":     p.interTitle,
 			"contact":     contactName,
