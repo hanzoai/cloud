@@ -820,3 +820,35 @@ func TestConfinedScienceDispatchRequiresResearchAndWorkflowGPUScopes(t *testing.
 		}
 	}
 }
+
+func TestConfinedFineGrainedGrantScopes(t *testing.T) {
+	// research:read allows GET/HEAD on /v1/research/* but refuses POST writes and /v1/research/grants.
+	if err := confinedAllowed("ai:inference research:read", "/v1/research/runs", http.MethodGet); err != nil {
+		t.Fatalf("research:read GET /v1/research/runs = %v, want nil", err)
+	}
+	if err := confinedAllowed("ai:inference research:read", "/v1/research/runs", http.MethodPost); err == nil {
+		t.Fatalf("research:read POST /v1/research/runs = nil, want 403")
+	}
+	if err := confinedAllowed("ai:inference research:write", "/v1/research/runs", http.MethodPost); err != nil {
+		t.Fatalf("research:write POST /v1/research/runs = %v, want nil", err)
+	}
+	if err := confinedAllowed("ai:inference research:write", "/v1/research/grants", http.MethodPost); err == nil {
+		t.Fatalf("research:write POST /v1/research/grants = nil, want 403")
+	}
+
+	// workflow:gpu-jobs:submit allows gpu-jobs namespace only; other namespaces stay 403.
+	if err := confinedAllowed("ai:inference workflow:gpu-jobs:submit", "/v1/workflow/namespaces/gpu-jobs/workflows", http.MethodPost); err != nil {
+		t.Fatalf("workflow:gpu-jobs:submit POST gpu-jobs = %v, want nil", err)
+	}
+	if err := confinedAllowed("ai:inference workflow:gpu-jobs:read", "/v1/workflow/namespaces/gpu-jobs/workflows", http.MethodPost); err == nil {
+		t.Fatalf("workflow:gpu-jobs:read POST gpu-jobs = nil, want 403")
+	}
+	if err := confinedAllowed("ai:inference workflow:gpu-jobs:submit", "/v1/workflow/namespaces/default/workflows", http.MethodPost); err == nil {
+		t.Fatalf("workflow:gpu-jobs:submit POST default namespace = nil, want 403")
+	}
+
+	// Combined research:write + workflow:gpu-jobs:submit unlocks /v1/research/dispatch.
+	if err := confinedAllowed("ai:inference research:write workflow:gpu-jobs:submit", "/v1/research/dispatch", http.MethodPost); err != nil {
+		t.Fatalf("combined fine-grained scopes POST /v1/research/dispatch = %v, want nil", err)
+	}
+}
