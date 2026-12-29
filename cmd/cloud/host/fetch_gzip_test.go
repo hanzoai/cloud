@@ -461,3 +461,66 @@ func TestGzipFetchTransport_RoutesExternalVsInternalHosts(t *testing.T) {
 		t.Fatalf("after external call internal=%d plain=%d, want 4 internal and 1 plain", sawInternal.Load(), sawPlain.Load())
 	}
 }
+
+func TestParsePrivateHostsAliases(t *testing.T) {
+	raw := `
+# Kubernetes-managed hosts file
+127.0.0.1	localhost hanzo.local
+::1	localhost ip6-localhost
+10.43.10.193	hanzo.ai hanzo.id # cluster ingress hostAliases
+fe80::1	link.local
+fd00::10	Mesh.Internal.
+8.8.8.8	dns.google
+`
+	got := parsePrivateHostsAliases(strings.NewReader(raw))
+	for _, want := range []string{"hanzo.ai", "hanzo.id", "link.local", "mesh.internal"} {
+		if _, ok := got[want]; !ok {
+			t.Fatalf("parsePrivateHostsAliases missing %q (got=%v)", want, got)
+		}
+	}
+	for _, skip := range []string{"localhost", "hanzo.local", "ip6-localhost", "dns.google"} {
+		if _, ok := got[skip]; ok {
+			t.Fatalf("parsePrivateHostsAliases unexpectedly included %q (got=%v)", skip, got)
+		}
+	}
+}
+
+func TestGzipFetchTransport_RoutesPrivateHostsAliasesToInternal(t *testing.T) {
+	var baseHits, internalHits atomic.Int32
+	baseRT := rtFunc(func(r *http.Request) (*http.Response, error) {
+		baseHits.Add(1)
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})
+	internalRT := rtFunc(func(r *http.Request) (*http.Response, error) {
+		internalHits.Add(1)
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})
+
+	rt := newGzipFetchTransportWithInternal(baseRT, internalRT)
+	rt.hostsAliases = parsePrivateHostsAliases(strings.NewReader("10.43.10.193 hanzo.ai hanzo.id\n127.0.0.1 localhost\n"))
+
+	req, _ := http.NewRequest(http.MethodGet, "https://hanzo.ai/.well-known/openid-configuration", nil)
+	resp, err := rt.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip(https://hanzo.ai): %v", err)
+	}
+	_ = resp.Body.Close()
+
+	extReq, _ := http.NewRequest(http.MethodGet, "https://api.github.com/repos/hanzoai/cloud", nil)
+	extResp, err := rt.RoundTrip(extReq)
+	if err != nil {
+		t.Fatalf("RoundTrip(https://api.github.com): %v", err)
+	}
+	_ = extResp.Body.Close()
+
+	localReq, _ := http.NewRequest(http.MethodGet, "http://localhost:8080/health", nil)
+	localResp, err := rt.RoundTrip(localReq)
+	if err != nil {
+		t.Fatalf("RoundTrip(http://localhost): %v", err)
+	}
+	_ = localResp.Body.Close()
+
+	if internalHits.Load() != 1 || baseHits.Load() != 2 {
+		t.Fatalf("routing counts = internal=%d base=%d, want internal=1 base=2", internalHits.Load(), baseHits.Load())
+	}
+}

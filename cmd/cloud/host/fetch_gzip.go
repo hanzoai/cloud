@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/egress"
@@ -69,6 +71,7 @@ type gzipFetchTransport struct {
 	base            http.RoundTripper
 	internal        http.RoundTripper
 	fetchRT         http.RoundTripper
+	hostsAliases    map[string]struct{}
 	tempDir         string
 	maxAttempts     int
 	retryBaseDelay  time.Duration
@@ -166,7 +169,65 @@ func newGzipFetchTransportWithInternal(base, internal http.RoundTripper) *gzipFe
 	}
 }
 
+var (
+	privateHostsAliasesOnce sync.Once
+	privateHostsAliases     map[string]struct{}
+)
+
+func defaultPrivateHostsAliases() map[string]struct{} {
+	privateHostsAliasesOnce.Do(func() {
+		f, err := os.Open("/etc/hosts")
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		privateHostsAliases = parsePrivateHostsAliases(f)
+	})
+	return privateHostsAliases
+}
+
+func parsePrivateHostsAliases(r io.Reader) map[string]struct{} {
+	var aliases map[string]struct{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line, _, _ := strings.Cut(sc.Text(), "#")
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		addr, err := netip.ParseAddr(fields[0])
+		if err != nil {
+			continue
+		}
+		addr = addr.Unmap()
+		if addr.IsLoopback() || (!addr.IsPrivate() && !addr.IsLinkLocalUnicast()) {
+			continue
+		}
+		if aliases == nil {
+			aliases = make(map[string]struct{})
+		}
+		for _, h := range fields[1:] {
+			norm := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(h), "."))
+			if norm != "" {
+				aliases[norm] = struct{}{}
+			}
+		}
+	}
+	return aliases
+}
+
+func (t *gzipFetchTransport) internalAliases() map[string]struct{} {
+	if t != nil && t.hostsAliases != nil {
+		return t.hostsAliases
+	}
+	return defaultPrivateHostsAliases()
+}
+
 func isInternalHTTPTarget(req *http.Request) bool {
+	return isInternalHTTPTargetWithAliases(req, defaultPrivateHostsAliases())
+}
+
+func isInternalHTTPTargetWithAliases(req *http.Request, aliases map[string]struct{}) bool {
 	if req == nil || req.URL == nil {
 		return false
 	}
@@ -180,6 +241,9 @@ func isInternalHTTPTarget(req *http.Request) bool {
 	if cloudzt.IsHost(host) {
 		return true
 	}
+	if _, ok := aliases[host]; ok {
+		return true
+	}
 	return strings.HasSuffix(host, ".svc") ||
 		strings.HasSuffix(host, ".svc.cluster.local") ||
 		strings.HasSuffix(host, ".internal")
@@ -187,7 +251,7 @@ func isInternalHTTPTarget(req *http.Request) bool {
 
 func (t *gzipFetchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.Method != http.MethodGet || req.URL == nil || !strings.HasSuffix(req.URL.Path, ".gz") {
-		if t.internal != nil && isInternalHTTPTarget(req) {
+		if t.internal != nil && isInternalHTTPTargetWithAliases(req, t.internalAliases()) {
 			return t.internal.RoundTrip(req)
 		}
 		return t.base.RoundTrip(req)
