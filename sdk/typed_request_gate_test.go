@@ -33,10 +33,6 @@ var allowedRequestUses = map[string]string{
 	"apps/compute/device/usage.go": "an identity gate reading more than the org — only an org admin acting in their own " +
 		"home org (principal.IsOrgAdmin and principal.Owner) may read per-person usage totals, and a SuperAdmin " +
 		"acting in another org is not one; both are the validated identity's, never a value the op could take on its In.",
-	"apps/patent/record.go": "author — §115 asks which natural person conceived, and only the verified " +
-		"token knows: the human subject (UserName/User) is read off the request once principal.Org has " +
-		"vouched for it, and an unauthenticated request answers empty. A subject taken from the body " +
-		"would let any caller attribute a conception to someone else.",
 	"apps/referral/referrals.go": "answered — a claim marks the referrer's beta invite sent to the " +
 		"referee's VERIFIED address (UserEmail), which the principal does not carry; an address taken " +
 		"from the body would let any caller mark a stranger's invite as joined.",
@@ -182,13 +178,6 @@ var allowedRequestUses = map[string]string{
 		"relaying their hanzo.ai bearer token unchanged (cloud.CallerBearer), which principal.OrgFrom " +
 		"does not carry. The tenant itself comes from principal.Acting, and a request carrying no " +
 		"relayable bearer fails closed with 403 before the runtime is asked.",
-	"apps/cloudflare/cloudflare.go": "authWrite / resolveAccount / the acting-org stamp. A mutation on the " +
-		"org's Cloudflare account requires ORG ADMIN (X-User-IsOrgAdmin), which principal.OrgFrom does not " +
-		"carry; every served response stamps X-Hanzo-Org with the org whose token was used, so a per-org " +
-		"caller can prove no tenant comingling; and the ?account= override is read off the URL rather than " +
-		"modeled as an In field, because zip binds an In field from the BODY too and this route has never " +
-		"accepted an account there. authWrite fails closed off the HTTP path: no request, no attested " +
-		"caller, no mutation.",
 	"apps/reference/reference.go": "actor / the refresh gate — two facts beyond the org, both identity. " +
 		"An override is an adverse-action input (it is why a signup was refused), so the row records the " +
 		"validated user id who wrote it, which principal.OrgFrom does not carry; and refreshing the shared " +
@@ -427,14 +416,6 @@ var allowedRequestUses = map[string]string{
 		"principal.ValidatedFrom, the bit Bridge parks beside the org. Concentrated in one file so the " +
 		"escape hatch is one pin with one justification rather than the same call in three handlers; it " +
 		"fails closed off the HTTP path.",
-	"apps/books/typed.go": "sandboxFrom — the ledger selector for the books ops whose In is their " +
-		"request BODY. It is not identity: it picks between two of the CALLER'S OWN books, and every " +
-		"bodyless read beside them names it as an In field. A body-carrying op cannot — zip's binder " +
-		"fills an In field from the BODY as well as the URL and the document publishes it as a body " +
-		"property, so naming it would start accepting a selector these routes have never taken there. " +
-		"TestTheLedgerSelectorStaysOnTheURLForBodyWrites (apps/books/wire_test.go) is that measurement " +
-		"and goes red the day it moves. ONE function, which every body-carrying op asks, reading " +
-		"through the same sandboxQuery the untyped handlers beside them use; LIVE off the HTTP path.",
 	"apps/search/catalog/catalog.go": "browse — the published corpus is read as PublicOrg by everyone, " +
 		"signed in or not, so the tenant is re-pointed for the index Ask while the caller's authority " +
 		"travels whole. cloud.As needs the request to do that; cloud.For alone drops the caller and the " +
@@ -604,18 +585,6 @@ var allowedRequestUses = map[string]string{
 		"same read marks itself no-store, which is a RESPONSE header a typed op's signature drops. It may " +
 		"never be an In field: a subject a caller states is someone else's allowance. ONE call site; it " +
 		"fails closed off the HTTP path, where there is no principal and so no `own` count to answer.",
-	"apps/pref/prefs.go": "subjectFrom — the preference OWNER, and it is not the org. The isolation " +
-		"key is the canonical `<owner>/<name>` identity, so it needs the validated USER claim " +
-		"(X-User-Id) and validated-ness itself alongside the org; principal.OrgFrom carries only the " +
-		"owner half, and keying on that alone would hand every member of an org the same document. ONE " +
-		"function, delegating to the same subject() the untyped PATCH beside it uses; fails closed off " +
-		"the HTTP path, where there is no principal and therefore no `own` document to serve.",
-	"apps/admission/waitlist.go": "requestHost — the ?host= default. This route resolves ONE host to " +
-		"its waitlist mode, and when the query is omitted the host it has always answered for is the " +
-		"one the REQUEST was addressed to (the Host header). That is a property of the request and of " +
-		"nothing else — it is not identity, and modeling it as a second In field would let a caller set " +
-		"the fallback, which is the one thing a fallback must not be. Empty off the HTTP path, which " +
-		"resolves to known=false: the same fail-open answer an unregistered host gets.",
 	"apps/edge/gateway/gateway.go": "caller / target — the edge config plane's identity client. The PLATFORM " +
 		"scope (CORS allowlist, pre-auth per-IP cap) is SuperAdmin-only, which is X-User-IsAdmin, and every " +
 		"write is stamped with the validated user id (X-User-Id) — neither is what principal.OrgFrom carries. " +
@@ -838,23 +807,21 @@ var allowedRequestUses = map[string]string{
 	"apps/ai/jin_shadow.go":           "a relay: it forwards the caller's request, headers and all",
 	"apps/auto/inbox_http.go":         "who decided or raised an inbox card (the attested person or agent), and the request its audit record names",
 	"apps/auto/inbox_v1_approvals.go": "deriveUnifiedActor / decideUnifiedApproval — reads the attested minted principal (agent/app/user) beyond the org and checks SuperAdmin authority on super_admin-scoped approvals",
-	"apps/books/agentic.go":           "the signed-in user an agentic entry is stamped with",
 	"apps/ci/events.go":               "what the caller may see is read off its whole identity (viewer), not the tenant alone",
 	"apps/ci/factory.go":              "what the caller may see is read off its whole identity (viewer), not the tenant alone",
 	"apps/ci/genesis.go":              "what the caller may see is read off its whole identity (viewer), not the tenant alone",
 	"apps/compute/fleet.go":           "a sibling call made as the caller (cloud.As forwards its identity)",
 	"apps/edge/edge.go":               "the provider named by query or header on a body-carrying route, the response header, and org admin on a write",
-	"apps/esign/store.go":             "the address and agent a signature is recorded with",
-	"apps/workflow/flow/dag.go":                "the caller's user, project and bearer, which a step runs as",
-	"apps/workflow/flow/gate.go":               "the signed-in subject an approval is consumed by",
-	"apps/workflow/flow/identity.go":           "the signed-in person a schedule is stamped to run as, read from the identity boundary",
-	"apps/workflow/flow/runs.go":               "a sibling call made as the caller, and the headers an async run keeps",
+	"apps/workflow/flow/dag.go":       "the caller's user, project and bearer, which a step runs as",
+	"apps/workflow/flow/gate.go":      "the signed-in subject an approval is consumed by",
+	"apps/workflow/flow/identity.go":  "the signed-in person a schedule is stamped to run as, read from the identity boundary",
+	"apps/workflow/flow/runs.go":      "a sibling call made as the caller, and the headers an async run keeps",
 	"apps/functions/fleet.go":         "a sibling call made as the caller (cloud.As forwards its identity)",
 	"apps/git/exchange.go":            "the signed principal whose token is exchanged for Hanzo Factory",
 	"apps/iam/setup.go":               "the setup token, which arrives in a header",
 	"apps/kms/sign_ops.go":            "the minted principal that holds a signing key",
 	"apps/knowledge/memory_api.go":    "the actor's email, an attribution",
-	"apps/compute/link/activity.go":           "the raw body, decoded strictly and bounded",
+	"apps/compute/link/activity.go":   "the raw body, decoded strictly and bounded",
 	"apps/platform/settings.go":       "SuperAdmin at home in the admin org",
 	"apps/plugin/admin_gate.go":       "SuperAdmin",
 	"apps/research/candidate.go":      "every identity the minted principal answers to",

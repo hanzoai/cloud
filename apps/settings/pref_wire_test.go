@@ -10,6 +10,7 @@ package settings
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -215,4 +216,11 @@ func TestPrefPatchKeepsTheWireThatKeepsItUntyped(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestPrefReadRequiresHTTPRequest(t *testing.T) {
+	ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "alice"})
+	if _, ok := (&prefService{}).subjectFrom(ctx); ok {
+		t.Fatal("a stated caller must not replace the HTTP identity on the preferences route")
+	}
 }

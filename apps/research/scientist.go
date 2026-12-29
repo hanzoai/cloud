@@ -456,15 +456,11 @@ func normalizeScientistAttribution(in scientistInput) normalizedScientist {
 }
 
 func scientistHeadersFromContext(ctx context.Context) (model, modelRev, harness, host, mcpClient string) {
-	c, ok := cloud.Request(ctx)
-	if !ok {
-		return "", "", "", "", ""
-	}
-	harness = firstAttribution(c.Header("X-Agent-Harness"), c.Header("X-Scientist-Harness"))
-	model = firstAttribution(c.Header("X-Agent-Model"), c.Header("X-Scientist-Model"))
-	modelRev = firstAttribution(c.Header("X-Agent-Model-Revision"), c.Header("X-Scientist-Model-Revision"))
-	host = firstAttribution(c.Header("X-Scientist-Host"), c.Header("X-Agent-Host"))
-	mcpClient = strings.TrimSpace(c.Header("X-MCP-Client"))
+	harness = firstAttribution(zip.Header(ctx, "X-Agent-Harness"), zip.Header(ctx, "X-Scientist-Harness"))
+	model = firstAttribution(zip.Header(ctx, "X-Agent-Model"), zip.Header(ctx, "X-Scientist-Model"))
+	modelRev = firstAttribution(zip.Header(ctx, "X-Agent-Model-Revision"), zip.Header(ctx, "X-Scientist-Model-Revision"))
+	host = firstAttribution(zip.Header(ctx, "X-Scientist-Host"), zip.Header(ctx, "X-Agent-Host"))
+	mcpClient = strings.TrimSpace(zip.Header(ctx, "X-MCP-Client"))
 	return model, modelRev, harness, host, mcpClient
 }
 
@@ -1171,19 +1167,12 @@ type wfActivityRow struct {
 	Details              json.RawMessage `json:"details,omitempty"`
 }
 
-func researchAsCaller(ctx context.Context, org string) context.Context {
-	if c, ok := cloud.Request(ctx); ok {
-		return cloud.As(c, org)
-	}
-	return cloud.For(ctx, org)
-}
-
 func listWorkflowNamespace(ctx context.Context, org, ns string) []wfActivityRow {
 	var out []wfActivityRow
 	cursor := ""
 	seen := map[string]bool{}
 	for range liveFleetMaxPages {
-		page, err := workflow.WorkflowActivities(researchAsCaller(ctx, org),
+		page, err := workflow.WorkflowActivities(cloud.For(ctx, org),
 			&client.ActivitiesIn{Namespace: ns, Cursor: cursor, Size: liveFleetPageSize})
 		if err != nil || page == nil {
 			return out

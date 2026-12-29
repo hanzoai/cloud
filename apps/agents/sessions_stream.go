@@ -203,12 +203,11 @@ func (o sessionOps) stream(ctx context.Context, in *sessionsStreamIn) (*sessions
 		root = trimField(in.Root)
 		rawAfter = strings.TrimSpace(in.After)
 	}
-	if c, ok := cloud.Request(ctx); ok {
-		ctx = principal.WithSubject(ctx, c)
-		if rawAfter == "" {
-			rawAfter = strings.TrimSpace(c.Header("Last-Event-ID"))
-		}
+	if rawAfter == "" {
+		rawAfter = strings.TrimSpace(zip.Header(ctx, "Last-Event-ID"))
 	}
+	// Bridge has already bound the minted subject. Keep its stable-ID
+	// decision when filtering replay for this reader.
 	who := readerOf(ctx, org)
 
 	var (
