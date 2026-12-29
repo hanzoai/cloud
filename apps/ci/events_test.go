@@ -730,6 +730,33 @@ func BenchmarkObserveCompletedRunsSteadyState(b *testing.B) {
 	}
 }
 
+func TestEventLoopKeepsWakeDuringRecovery(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	st := &state{wake: make(chan struct{}, 1)}
+	passes := 0
+	st.onRecoveryPass = func() {
+		passes++
+		if passes == 1 {
+			st.wakeLocal()
+		} else {
+			cancel()
+		}
+	}
+	st.wakeLocal() // Coalesces with startup.
+	go func() { defer close(done); st.runEventLoop(ctx) }()
+	select {
+	case <-done:
+		if passes != 2 {
+			t.Fatalf("got %d passes, want startup and one wake during recovery", passes)
+		}
+	case <-time.After(2 * time.Second):
+		cancel()
+		<-done
+		t.Fatal("lost wake during recovery")
+	}
+}
+
 func TestEventLoopParksWhenEmptyAndWakesOnInsert(t *testing.T) {
 	if eventIdleSafety < 5*time.Minute {
 		t.Fatalf("eventIdleSafety = %v, want >= 5m", eventIdleSafety)
@@ -783,10 +810,12 @@ func TestEventLoopParksWhenEmptyAndWakesOnInsert(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	wg.Add(2)
+	defer func() { cancel(); wg.Wait() }()
+	wg.Add(1)
 	go func() { defer wg.Done(); stA.runEventLoop(ctx) }()
 	// Let stA claim leadership first, then start follower stB.
 	until(t, "leader initial pass", func() bool { return passesA.Load() >= 1 })
+	wg.Add(1)
 	go func() { defer wg.Done(); stB.runEventLoop(ctx) }()
 
 	// With 0 pending rows, the leader must park on the 5m safety timer (zero periodic polling)

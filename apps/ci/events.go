@@ -21,8 +21,8 @@ import (
 	"hanzo.ai/cloud/client"
 	autoclient "hanzo.ai/cloud/client/auto"
 	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/plane"
@@ -1148,14 +1148,16 @@ func (s *state) runEventLoop(ctx context.Context) {
 			unacq()
 		}
 	}()
-	// Drain the initial Wake sent by OnAcquire since we run an initial pass immediately.
-	select {
-	case <-wakeCh:
-	default:
-	}
-
 	pass := func() (remaining int, more bool, leadErr error) {
 		run := func(rctx context.Context) {
+			// Do waits for the first lease claim. That claim can signal
+			// OnAcquire again after registration. Coalesce any pending
+			// wake here, just before scanning all orgs. A wake during a
+			// scan must remain queued for the next pass.
+			select {
+			case <-wakeCh:
+			default:
+			}
 			if s.onRecoveryPass != nil {
 				s.onRecoveryPass()
 			}
