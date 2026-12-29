@@ -136,14 +136,15 @@ type cachedPQTLS struct {
 // Security is unconditional: classical TLS, hybrid downgrade, non-ML-DSA
 // certificates, and plaintext are always rejected fail-closed.
 type PurePQZAPTransport struct {
-	mu           sync.RWMutex
-	pools        map[string]*zapPoolEntry
-	lanes        int
-	maxIdleConns int
-	tlsConfig    *tls.Config
-	certEnvs     []string
-	keyEnvs      []string
-	caEnvs       []string
+	mu              sync.RWMutex
+	pools           map[string]*zapPoolEntry
+	lanes           int
+	maxIdleConns    int
+	tlsConfig       *tls.Config
+	certEnvs        []string
+	keyEnvs         []string
+	caEnvs          []string
+	probeServerName string
 
 	tlsMu       sync.RWMutex
 	tlsCache    map[string]*cachedPQTLS
@@ -664,11 +665,15 @@ func (z *PurePQZAPTransport) loadClientTLS(addr string) (*tls.Config, error) {
 		return z.hardenInjectedTLS(addr)
 	}
 
+	serverNameHint := z.probeServerName
+	if serverNameHint == "" {
+		serverNameHint = env.First("FORGE_ZAP_TLS_SERVER_NAME", "HANZO_ZAP_TLS_SERVER_NAME")
+	}
 	resolved, err := cloudzt.ResolvePQTLSFiles(cloudzt.PQTLSFiles{
 		CertFile:   env.First(z.certEnvs...),
 		KeyFile:    env.First(z.keyEnvs...),
 		CAFile:     env.First(z.caEnvs...),
-		ServerName: env.First("FORGE_ZAP_TLS_SERVER_NAME", "HANZO_ZAP_TLS_SERVER_NAME"),
+		ServerName: serverNameHint,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: forge zap: %w", transport.ErrPurePQRequired, err)
@@ -961,4 +966,17 @@ func isStaleZAPConnErr(err error) bool {
 		strings.Contains(msg, "broken pipe") ||
 		strings.Contains(msg, "connection reset") ||
 		strings.Contains(msg, "use of closed network connection")
+}
+
+// NewZAPProbeTransport makes a single-lane Pure-PQ client for a local
+// readiness check. Use only the workload's identity and peer name, never
+// the credentials or server name selected for an external Factory target.
+func NewZAPProbeTransport() *PurePQZAPTransport {
+	z := NewPurePQZAPTransport()
+	z.lanes = 1
+	z.certEnvs = []string{"HANZO_ZAP_TLS_CERT"}
+	z.keyEnvs = []string{"HANZO_ZAP_TLS_KEY"}
+	z.caEnvs = []string{"HANZO_ZAP_TLS_CA"}
+	z.probeServerName = env.Or("HANZO_ZAP_TLS_SERVER_NAME", cloudzt.DefaultPQTLSServerName)
+	return z
 }

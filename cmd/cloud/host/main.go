@@ -1261,7 +1261,7 @@ func health(app *zip.App) {
 	// adapters bind later once all sub-apps (emb.Routes, object, console) are mounted.
 	zap.Default().Mount(app)
 
-	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
+	app.With(nativeReadiness(app)).Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what
 		// it is still able to serve. drain.go describes this contract for the
 		// root package's ops listener; the HOST is a different process with its
