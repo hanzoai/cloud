@@ -23,20 +23,26 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	datastore "github.com/hanzo-ds/go"
+	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/audit"
 	luxlog "lux.network/log"
 )
 
 // mirror is the audit table in the datastore.
 type mirror struct {
-	conn  datastore.Conn
-	zap   *ZAPClient // set when conn speaks ZAP, whose selects go through the client
-	table string     // db.table
-	made  atomic.Bool
+	mu          sync.Mutex
+	conn        datastore.Conn
+	zap         *ZAPClient // set when conn speaks ZAP, whose selects go through the client
+	rawAddr     string
+	db          string
+	canFallback bool
+	table       string // db.table
+	made        atomic.Bool
 }
 
 // tokenHolds is how long after its first try a batch is still recognised by its token
@@ -70,14 +76,21 @@ func auditEnvOr(suffix, def string) string {
 //	CLOUD_AUDIT_DATASTORE_USER      user
 //	CLOUD_AUDIT_DATASTORE_PASSWORD  password (KMS-backed secret)
 func New(log luxlog.Logger) (audit.Mirror, error) {
-	addr, useZAP := ResolveAuditEndpoint(auditEnv("ADDR"))
+	rawAddr := auditEnv("ADDR")
+	addr, useZAP := ResolveAuditEndpoint(rawAddr)
 	if addr == "" {
 		return nil, nil // no datastore configured — local chain only.
 	}
 	db := auditEnvOr("DB", "hanzo")
 	table := auditEnvOr("TABLE", "audit_log")
+	explicitZAP := strings.TrimSpace(auditEnv("ZAP_ADDR")) != "" || IsZAPURL(rawAddr)
 
-	m := &mirror{table: db + "." + table}
+	m := &mirror{
+		rawAddr:     rawAddr,
+		db:          db,
+		canFallback: useZAP && !explicitZAP && !pq.RequirePQ(),
+		table:       db + "." + table,
+	}
 	if useZAP {
 		opts, parseErr := ParseZAPURL(addr)
 		if parseErr != nil {
@@ -173,6 +186,38 @@ func buildAuditMirrorOptions(addr, db string) (*datastore.Options, error) {
 // = insert-only (mutations rejected at parse time). Partitioned by month and
 // ordered for the (org, time) query pattern; seq + hash are carried so the OLAP
 // copy is cross-checkable against the local chain.
+func (m *mirror) clients() (datastore.Conn, *ZAPClient) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.conn, m.zap
+}
+
+func (m *mirror) fallbackIfQueryIDEmpty(err error) bool {
+	if !IsQueryIDEmptyErr(err) {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.canFallback {
+		return false
+	}
+	opts, oerr := buildAuditMirrorOptions(m.rawAddr, m.db)
+	if oerr != nil {
+		return false
+	}
+	conn, cerr := datastore.Open(opts)
+	if cerr != nil {
+		return false
+	}
+	if m.zap != nil {
+		_ = m.zap.Close()
+		m.zap = nil
+	}
+	m.conn = conn
+	m.canFallback = false
+	return true
+}
+
 func (m *mirror) ensureTable(ctx context.Context) error {
 	ddl := fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS %s (
@@ -199,7 +244,8 @@ CREATE TABLE IF NOT EXISTS %s (
 ) ENGINE = MergeTree
 PARTITION BY toYYYYMM(ts)
 ORDER BY (actor_org, ts, seq)`, m.table)
-	if err := m.conn.Exec(ctx, ddl); err != nil {
+	conn, _ := m.clients()
+	if err := conn.Exec(ctx, ddl); err != nil {
 		return fmt.Errorf("audit mirror: ensure table: %w", err)
 	}
 	return nil
@@ -216,16 +262,22 @@ ORDER BY (actor_org, ts, seq)`, m.table)
 func (m *mirror) Store(ctx context.Context, b audit.Batch) error {
 	if !m.made.Load() {
 		if err := m.ensureTable(ctx); err != nil {
-			return err
+			if !m.fallbackIfQueryIDEmpty(err) {
+				return err
+			}
+			if retryErr := m.ensureTable(ctx); retryErr != nil {
+				return retryErr
+			}
 		}
 		m.made.Store(true)
 	}
+	_, zc := m.clients()
 	if b.Tries > 1 {
 		copies, replicated, err := m.copies(ctx)
 		if err != nil {
 			return err
 		}
-		if !replicated || m.zap != nil || time.Since(b.First) > tokenHolds {
+		if !replicated || zc != nil || time.Since(b.First) > tokenHolds {
 			missing, err := m.missing(ctx, copies, b.Records)
 			if err != nil || len(missing) == 0 {
 				return err
@@ -247,7 +299,8 @@ func (m *mirror) insert(ctx context.Context, b audit.Batch) error {
 		"insert_deduplication_token": b.Token,
 		"deduplicate_blocks_in_dependent_materialized_views": 1,
 	}))
-	batch, err := m.conn.PrepareBatch(ctx, "INSERT INTO "+m.table+` (
+	conn, _ := m.clients()
+	batch, err := conn.PrepareBatch(ctx, "INSERT INTO "+m.table+` (
   seq, ts, actor_org, actor_sub, actor_email, action, res_type, res_id,
   auth_method, is_admin, result, status, reason, source_ip, user_agent,
   request_id, method, path, prev_hash, hash)`)
@@ -319,14 +372,15 @@ func (m *mirror) missing(ctx context.Context, copies string, recs []audit.Record
 
 // pairs runs a select of two text columns, a and b, on either connection.
 func (m *mirror) pairs(ctx context.Context, query string, args ...any) (out [][2]string, err error) {
-	if m.zap != nil {
-		rows, err := m.zap.Query(ctx, query, args...)
+	conn, zc := m.clients()
+	if zc != nil {
+		rows, err := zc.Query(ctx, query, args...)
 		for _, row := range rows {
 			out = append(out, [2]string{fmt.Sprint(row["a"]), fmt.Sprint(row["b"])})
 		}
 		return out, err
 	}
-	rows, err := m.conn.Query(ctx, query, args...)
+	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +396,10 @@ func (m *mirror) pairs(ctx context.Context, query string, args ...any) (out [][2
 }
 
 // Close closes the connection to the datastore.
-func (m *mirror) Close() error { return m.conn.Close() }
+func (m *mirror) Close() error {
+	conn, _ := m.clients()
+	return conn.Close()
+}
 
 // Checkpoint persists a head-digest checkpoint to an INDEPENDENT digest table in
 // the datastore — the AU-9 tail-truncation anchor. Because this lives in a store
@@ -353,9 +410,15 @@ func (m *mirror) Close() error { return m.conn.Close() }
 // audit.CheckpointSink.
 func (m *mirror) Checkpoint(ctx context.Context, cp audit.Checkpoint) error {
 	if err := m.ensureCheckpointTable(ctx); err != nil {
-		return err
+		if !m.fallbackIfQueryIDEmpty(err) {
+			return err
+		}
+		if retryErr := m.ensureCheckpointTable(ctx); retryErr != nil {
+			return retryErr
+		}
 	}
-	batch, err := m.conn.PrepareBatch(ctx, "INSERT INTO "+m.table+"_checkpoints (ts, count, head)")
+	conn, _ := m.clients()
+	batch, err := conn.PrepareBatch(ctx, "INSERT INTO "+m.table+"_checkpoints (ts, count, head)")
 	if err != nil {
 		return fmt.Errorf("audit mirror: checkpoint prepare: %w", err)
 	}
@@ -377,7 +440,8 @@ CREATE TABLE IF NOT EXISTS %s_checkpoints (
   head  String
 ) ENGINE = MergeTree
 ORDER BY ts`, m.table)
-	if err := m.conn.Exec(ctx, ddl); err != nil {
+	conn, _ := m.clients()
+	if err := conn.Exec(ctx, ddl); err != nil {
 		return fmt.Errorf("audit mirror: ensure checkpoint table: %w", err)
 	}
 	return nil

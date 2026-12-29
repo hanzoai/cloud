@@ -32,6 +32,11 @@ const (
 	selfMintFailoverTimeout = 5 * time.Second
 
 	algMLDSA65 = "MLDSA65"
+
+	// Platform service clients (admin/<client_id>) belong to the "admin" home
+	// org and carry TokenType "application" (matching authz.AdminOrg and authz.Program).
+	selfMintAdminOrg  = "admin"
+	selfMintTokenType = "application"
 )
 
 type selfMintHeader struct {
@@ -89,7 +94,6 @@ func selfMintMachineToken(clientID, resource string, nowFn func() time.Time) (*o
 	now := nowFn().UTC()
 	exp := now.Add(selfMintTTL)
 
-	org := selfMintOrg()
 	aud := strings.TrimSpace(resource)
 	if aud == "" {
 		aud = clientID
@@ -109,18 +113,18 @@ func selfMintMachineToken(clientID, resource string, nowFn func() time.Time) (*o
 	}
 	claimsBytes, err := json.Marshal(selfMintClaims{
 		Issuer:            Issuer(),
-		Subject:           "admin/" + clientID,
+		Subject:           selfMintAdminOrg + "/" + clientID,
 		Audience:          []string{aud},
 		ExpiresAt:         exp.Unix(),
 		NotBefore:         now.Unix(),
 		IssuedAt:          now.Unix(),
 		ID:                hex.EncodeToString(jtiBuf[:]),
 		Scope:             MachineScope,
-		Owner:             org,
-		Organization:      org,
+		Owner:             selfMintAdminOrg,
+		Organization:      selfMintAdminOrg,
 		Name:              clientID,
 		PreferredUsername: clientID,
-		Type:              "program",
+		Type:              selfMintTokenType,
 		Azp:               clientID,
 		TokenType:         "access-token",
 	})

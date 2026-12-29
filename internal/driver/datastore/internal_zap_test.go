@@ -111,3 +111,19 @@ func TestMirrorNewPromotesInternalDatastoreToPurePQZAP(t *testing.T) {
 		wg.Wait()
 	})
 }
+
+func TestIsQueryIDEmptyErr(t *testing.T) {
+	if !IsQueryIDEmptyErr(errMsg("datastore zap: e.what() = Query id cannot be empty")) {
+		t.Fatal("expected IsQueryIDEmptyErr to match Code 49 query_id message")
+	}
+	if IsQueryIDEmptyErr(errMsg("connection refused")) {
+		t.Fatal("unexpected match on unrelated error")
+	}
+	if IsQueryIDEmptyErr(nil) {
+		t.Fatal("unexpected match on nil error")
+	}
+}
+
+type errMsg string
+
+func (e errMsg) Error() string { return string(e) }

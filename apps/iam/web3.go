@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"strings"
 
+	"golang.org/x/crypto/sha3"
 	"hanzo.ai/iam/pkg/schema"
 	"hanzo.ai/orm"
 	"zap-proto.io/zip"
@@ -199,39 +200,99 @@ func canonicalizeEVMWalletRows(ctx context.Context, db orm.DB, address string) {
 	if db == nil {
 		return
 	}
-	want := strings.ToLower(strings.TrimSpace(address))
+	raw := strings.TrimSpace(address)
+	want := strings.ToLower(raw)
 	if want == "" {
 		return
 	}
-	rows, err := orm.TypedQuery[schema.Wallet](db).Filter("Chain=", "evm").GetAll(ctx)
-	if err != nil {
+	// Probe only exact non-canonical spellings via idx_wallets_address instead of
+	// scanning every EVM wallet row in _entities on every verify request.
+	candidates := evmAliasCandidates(want, raw, eip55Checksum(want), "0x"+strings.ToUpper(strings.TrimPrefix(want, "0x")))
+	if len(candidates) == 0 {
 		return
 	}
-	for _, w := range rows {
-		if w == nil {
+	seen := make(map[string]struct{}, 2)
+	for _, cand := range candidates {
+		rows, err := orm.TypedQuery[schema.Wallet](db).
+			Filter("Chain=", "evm").
+			Filter("Address=", cand).
+			GetAll(ctx)
+		if err != nil {
 			continue
 		}
-		trimmed := strings.TrimSpace(w.Address)
-		if !strings.EqualFold(trimmed, want) || w.Address == want {
-			continue
-		}
-		_ = db.RunInTransaction(ctx, func(tx orm.DB) error {
-			old := orm.New[schema.Wallet](tx)
-			old.SetId(w.Id())
-			_ = old.DeleteCtx(ctx)
+		for _, w := range rows {
+			if w == nil {
+				continue
+			}
+			if _, ok := seen[w.Id()]; ok {
+				continue
+			}
+			seen[w.Id()] = struct{}{}
+			trimmed := strings.TrimSpace(w.Address)
+			if !strings.EqualFold(trimmed, want) || w.Address == want {
+				continue
+			}
+			_ = db.RunInTransaction(ctx, func(tx orm.DB) error {
+				old := orm.New[schema.Wallet](tx)
+				old.SetId(w.Id())
+				_ = old.DeleteCtx(ctx)
 
-			fresh := orm.New[schema.Wallet](tx)
-			fresh.Owner = w.Owner
-			fresh.User = w.User
-			fresh.Chain = "evm"
-			fresh.Address = want
-			fresh.Scheme = w.Scheme
-			fresh.PublicKey = w.PublicKey
-			fresh.CreatedTime = w.CreatedTime
-			fresh.SetId(w.Owner + "/" + w.User + "/evm/" + want)
-			return fresh.CreateCtx(ctx)
-		})
+				fresh := orm.New[schema.Wallet](tx)
+				fresh.Owner = w.Owner
+				fresh.User = w.User
+				fresh.Chain = "evm"
+				fresh.Address = want
+				fresh.Scheme = w.Scheme
+				fresh.PublicKey = w.PublicKey
+				fresh.CreatedTime = w.CreatedTime
+				fresh.SetId(w.Owner + "/" + w.User + "/evm/" + want)
+				return fresh.CreateCtx(ctx)
+			})
+		}
 	}
+}
+
+func evmAliasCandidates(want string, aliases ...string) []string {
+	out := make([]string, 0, len(aliases))
+	seen := make(map[string]struct{}, len(aliases))
+	for _, a := range aliases {
+		if a == "" || a == want {
+			continue
+		}
+		if _, ok := seen[a]; ok {
+			continue
+		}
+		seen[a] = struct{}{}
+		out = append(out, a)
+	}
+	return out
+}
+
+func eip55Checksum(lower string) string {
+	if len(lower) != 42 || !strings.HasPrefix(lower, "0x") {
+		return ""
+	}
+	hexPart := lower[2:]
+	h := sha3.NewLegacyKeccak256()
+	_, _ = h.Write([]byte(hexPart))
+	sum := h.Sum(nil)
+
+	buf := make([]byte, 42)
+	buf[0], buf[1] = '0', 'x'
+	for i := 0; i < 40; i++ {
+		c := hexPart[i]
+		if c >= 'a' && c <= 'f' {
+			nibble := (sum[i/2] >> 4) & 0xf
+			if i%2 == 1 {
+				nibble = sum[i/2] & 0xf
+			}
+			if nibble >= 8 {
+				c = c - 'a' + 'A'
+			}
+		}
+		buf[i+2] = c
+	}
+	return string(buf)
 }
 
 func enrichVerifyResponse(c *zip.Ctx, meta verifyMeta) {

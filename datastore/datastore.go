@@ -58,9 +58,13 @@ func open() warehouseClient {
 }
 
 func openForConfig(cfg ormds.Config) warehouseClient {
+	origCfg := cfg
 	if zapAddr, ok := dsdriver.InternalZAPEndpoint(cfg.Addr); ok {
 		cfg.Addr = zapAddr
-		return openZAPWarehouse(cfg)
+		if dsdriver.IsZAPURL(origCfg.Addr) {
+			return openZAPWarehouse(cfg)
+		}
+		return openZAPWarehouseWithFallback(cfg, origCfg)
 	}
 	if dsdriver.NeedsTLS(cfg.Addr, dsdriver.TLSOptions{Role: "cloud"}) {
 		return openMTLSWarehouse(cfg)
@@ -121,28 +125,35 @@ func Wait(ctx context.Context) error { return open().Wait(ctx) }
 // ---------------------------------------------------------------------------
 
 type zapWarehouse struct {
-	opts     dsdriver.ZAPOptions
-	database string
-	log      *slog.Logger
-	disabled bool
+	opts        dsdriver.ZAPOptions
+	fallbackCfg ormds.Config
+	database    string
+	log         *slog.Logger
+	disabled    bool
 
-	mu     sync.RWMutex
-	client *dsdriver.ZAPClient
-	closed bool
+	mu       sync.RWMutex
+	client   *dsdriver.ZAPClient
+	fallback warehouseClient
+	closed   bool
 
 	ready chan struct{}
 	stop  chan struct{}
 }
 
 func openZAPWarehouse(cfg ormds.Config) *zapWarehouse {
+	return openZAPWarehouseWithFallback(cfg, ormds.Config{})
+}
+
+func openZAPWarehouseWithFallback(cfg, fallbackCfg ormds.Config) *zapWarehouse {
 	log := cfg.Log
 	if log == nil {
 		log = slog.Default()
 	}
 	w := &zapWarehouse{
-		log:   log,
-		ready: make(chan struct{}),
-		stop:  make(chan struct{}),
+		fallbackCfg: fallbackCfg,
+		log:         log,
+		ready:       make(chan struct{}),
+		stop:        make(chan struct{}),
 	}
 	opts, err := dsdriver.ParseZAPURL(cfg.Addr)
 	if err != nil {
@@ -191,19 +202,25 @@ func identSQL(s string) bool {
 	return true
 }
 
-func (w *zapWarehouse) live() *dsdriver.ZAPClient {
+func (w *zapWarehouse) live() (*dsdriver.ZAPClient, warehouseClient) {
 	if w == nil {
-		return nil
+		return nil, nil
 	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if w.closed {
-		return nil
+		return nil, nil
 	}
-	return w.client
+	return w.client, w.fallback
 }
 
-func (w *zapWarehouse) Ready() bool { return w.live() != nil }
+func (w *zapWarehouse) Ready() bool {
+	c, fb := w.live()
+	if c != nil {
+		return true
+	}
+	return fb != nil && fb.Ready()
+}
 
 func (w *zapWarehouse) Wait(ctx context.Context) error {
 	if w == nil || w.disabled {
@@ -223,19 +240,32 @@ func (w *zapWarehouse) Wait(ctx context.Context) error {
 }
 
 func (w *zapWarehouse) Query(ctx context.Context, query string, args ...any) ([]map[string]any, error) {
-	c := w.live()
-	if c == nil {
-		return nil, ormds.ErrUnavailable
+	c, fb := w.live()
+	if c != nil {
+		return c.Query(ctx, query, args...)
 	}
-	return c.Query(ctx, query, args...)
+	if fb != nil {
+		return fb.Query(ctx, query, args...)
+	}
+	return nil, ormds.ErrUnavailable
 }
 
 func (w *zapWarehouse) Exec(ctx context.Context, stmt string, args ...any) error {
-	c := w.live()
-	if c == nil {
-		return ormds.ErrUnavailable
+	c, fb := w.live()
+	if c != nil {
+		return c.Exec(ctx, stmt, args...)
 	}
-	return c.Exec(ctx, stmt, args...)
+	if fb != nil {
+		return fb.Exec(ctx, stmt, args...)
+	}
+	return ormds.ErrUnavailable
+}
+
+func closeOptional(w warehouseClient) error {
+	if c, ok := w.(interface{ Close() error }); ok {
+		return c.Close()
+	}
+	return nil
 }
 
 func (w *zapWarehouse) Close() error {
@@ -249,13 +279,28 @@ func (w *zapWarehouse) Close() error {
 	}
 	w.closed = true
 	c := w.client
+	fb := w.fallback
 	w.client = nil
+	w.fallback = nil
 	w.mu.Unlock()
 	close(w.stop)
+	var cerr error
 	if c != nil {
-		return c.Close()
+		cerr = c.Close()
 	}
-	return nil
+	if fb != nil {
+		if ferr := closeOptional(fb); ferr != nil && cerr == nil {
+			cerr = ferr
+		}
+	}
+	return cerr
+}
+
+func (w *zapWarehouse) openFallback() warehouseClient {
+	if dsdriver.NeedsTLS(w.fallbackCfg.Addr, dsdriver.TLSOptions{Role: "cloud"}) {
+		return openMTLSWarehouse(w.fallbackCfg)
+	}
+	return ormds.Open(w.fallbackCfg)
 }
 
 func (w *zapWarehouse) connect() {
@@ -284,6 +329,31 @@ func (w *zapWarehouse) connect() {
 			close(w.ready)
 			w.log.Info("datastore zap connected (Pure-PQ mTLS 1.3)", "addr", w.opts.Addr, "database", w.database)
 			return
+		}
+		if dsdriver.IsQueryIDEmptyErr(err) && w.fallbackCfg.Addr != "" && !pq.RequirePQ() {
+			fb := w.openFallback()
+			fbCtx, fbCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			fbErr := fb.Wait(fbCtx)
+			fbCancel()
+			if fbErr == nil {
+				pctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				if perr := fb.Exec(pctx, "CREATE DATABASE IF NOT EXISTS "+w.database); perr != nil {
+					w.log.Warn("datastore native fallback ensure database", "database", w.database, "err", perr)
+				}
+				cancel()
+				w.mu.Lock()
+				if w.closed {
+					w.mu.Unlock()
+					_ = closeOptional(fb)
+					return
+				}
+				w.fallback = fb
+				w.mu.Unlock()
+				close(w.ready)
+				w.log.Warn("datastore zap server rejected empty query_id; using native datastore fallback", "zap_addr", w.opts.Addr, "fallback_addr", w.fallbackCfg.Addr, "database", w.database)
+				return
+			}
+			_ = closeOptional(fb)
 		}
 		delay := step.Next()
 		w.log.Warn("datastore zap connect failed", "addr", w.opts.Addr, "retry_in", delay, "err", err)

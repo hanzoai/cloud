@@ -649,6 +649,10 @@ func run(addr, zapAddr string) (runErr error) {
 	if err := webui.Use(app, release.FS(consoleSrc), servesConsole); err != nil {
 		return fmt.Errorf("console: %w", err)
 	}
+	// Bind local host adapters only after all sub-apps (emb.Routes, object,
+	// agent, webui) are mounted; calling app.Fiber().Handler() earlier freezes
+	// Fiber's subAppsRoutesAdded sync.Once before emb.Routes registers /v1/iam/oauth/token.
+	zap.Default().BindHostAdapters(app)
 
 	// The wire ports, for the same reason and in the same place: after the mount
 	// loops, because a connection starts an app from the finished plugin table, and
@@ -1253,11 +1257,9 @@ func health(app *zip.App) {
 		return c.JSON(http.StatusOK, body)
 	})
 
-	// Mount all explicit ZAP transport adapters (/v1/zap, /v1/ws, /v1/sse) and bind
-	// MethodGraphQL (0x0020) + MethodMCP (0x0021) directly into the host's /v1/graphql
-	// and /v1/mcp engines so all five adapters project off one singular ZAP surface.
+	// Mount explicit ZAP transport adapters (/v1/zap, /v1/ws, /v1/sse); local host
+	// adapters bind later once all sub-apps (emb.Routes, object, console) are mounted.
 	zap.Default().Mount(app)
-	zap.Default().BindHostAdapters(app)
 
 	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what

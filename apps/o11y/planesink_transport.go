@@ -26,6 +26,7 @@ import (
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 type datastoreSink struct {
@@ -49,7 +50,10 @@ func planeSinkDSN() string {
 // ZAP (:9996) by default; loopback/dev DSNs keep github.com/hanzo-ds/go (and
 // fail closed when HANZO_ZAP_REQUIRE_PQ=true without TLS).
 func newDatastoreSink(ctx context.Context, dsn string) (*datastoreSink, error) {
+	origDSN := dsn
+	explicitZAP := dsdriver.IsZAPURL(dsn)
 	if z := strings.TrimSpace(env.Or("O11Y_DATASTORE_ZAP_DSN", "")); z != "" {
+		explicitZAP = true
 		if promoted, ok := dsdriver.InternalZAPEndpoint(z); ok {
 			dsn = promoted
 		} else {
@@ -63,9 +67,13 @@ func newDatastoreSink(ctx context.Context, dsn string) (*datastoreSink, error) {
 		}
 		if err := zc.Ping(ctx); err != nil {
 			_ = zc.Close()
-			return nil, fmt.Errorf("ping datastore zap: %w", err)
+			if !dsdriver.IsQueryIDEmptyErr(err) || explicitZAP || cloudzt.RequirePQ() {
+				return nil, fmt.Errorf("ping datastore zap: %w", err)
+			}
+			dsn = origDSN
+		} else {
+			return &datastoreSink{conn: zc.DriverConn(), zap: zc}, nil
 		}
-		return &datastoreSink{conn: zc.DriverConn(), zap: zc}, nil
 	}
 	opt, err := dsdriver.ParseDSN(dsn)
 	if err != nil {

@@ -280,29 +280,36 @@ func probeHTTPTransport() http.RoundTripper {
 	probeTransportMu.Unlock()
 
 	defTr := cloudzt.HTTPTransport(nil)
+	explicitZAP := strings.TrimSpace(env.Or("O11Y_DATASTORE_ZAP_DSN", "")) != "" ||
+		dsdriver.IsZAPURL(env.First("DATASTORE_ZAP_ADDR", "DATASTORE_ZAP_URL"))
 	var (
-		tr     http.RoundTripper = &datastoreProbeTransport{def: defTr}
+		tr     http.RoundTripper = &datastoreProbeTransport{def: defTr, explicitZAP: explicitZAP}
+		dsTrRT http.RoundTripper
 		newZAP *dsdriver.ZAPClient
 	)
+	if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
+		if tlsCfg, _, berr := dsdriver.BuildTLSConfig(datastoreMTLSProbeURL, dsdriver.TLSOptions{Role: "o11y"}); berr == nil {
+			dsTr := http.DefaultTransport.(*http.Transport).Clone()
+			dsTr.TLSClientConfig = tlsCfg
+			dsTrRT = cloudzt.HTTPTransport(dsTr)
+		}
+	}
 	if zapDSN != "" {
 		if zc, err := dsdriver.OpenZAP(zapDSN); err == nil {
 			newZAP = zc
 			tr = &datastoreProbeTransport{
-				def: defTr,
-				zap: zc,
+				def:         defTr,
+				ds:          dsTrRT,
+				zap:         zc,
+				explicitZAP: explicitZAP,
 			}
 		}
 	}
-	if newZAP == nil {
-		if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
-			if tlsCfg, _, berr := dsdriver.BuildTLSConfig(datastoreMTLSProbeURL, dsdriver.TLSOptions{Role: "o11y"}); berr == nil {
-				dsTr := http.DefaultTransport.(*http.Transport).Clone()
-				dsTr.TLSClientConfig = tlsCfg
-				tr = &datastoreProbeTransport{
-					def: defTr,
-					ds:  cloudzt.HTTPTransport(dsTr),
-				}
-			}
+	if newZAP == nil && dsTrRT != nil {
+		tr = &datastoreProbeTransport{
+			def:         defTr,
+			ds:          dsTrRT,
+			explicitZAP: explicitZAP,
 		}
 	}
 
@@ -327,9 +334,10 @@ func probeHTTPTransport() http.RoundTripper {
 }
 
 type datastoreProbeTransport struct {
-	def http.RoundTripper
-	ds  http.RoundTripper
-	zap *dsdriver.ZAPClient
+	def         http.RoundTripper
+	ds          http.RoundTripper
+	zap         *dsdriver.ZAPClient
+	explicitZAP bool
 }
 
 func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -344,19 +352,22 @@ func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, 
 		}
 		if strings.HasPrefix(req.URL.Hostname(), "datastore") {
 			if t.zap != nil {
-				if err := t.zap.Ping(req.Context()); err != nil {
+				err := t.zap.Ping(req.Context())
+				if err == nil {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Status:     "200 OK",
+						Proto:      "ZAP/1.0",
+						ProtoMajor: 1,
+						ProtoMinor: 0,
+						Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Hanzo-Transport": {"zap+pq"}},
+						Body:       io.NopCloser(strings.NewReader("Ok.\n")),
+						Request:    req,
+					}, nil
+				}
+				if !dsdriver.IsQueryIDEmptyErr(err) || t.explicitZAP || cloudzt.RequirePQ() {
 					return nil, err
 				}
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Status:     "200 OK",
-					Proto:      "ZAP/1.0",
-					ProtoMajor: 1,
-					ProtoMinor: 0,
-					Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Hanzo-Transport": {"zap+pq"}},
-					Body:       io.NopCloser(strings.NewReader("Ok.\n")),
-					Request:    req,
-				}, nil
 			}
 			if t.ds != nil && req.URL.Scheme == "https" {
 				return t.ds.RoundTrip(req)

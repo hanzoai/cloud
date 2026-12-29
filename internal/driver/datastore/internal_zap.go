@@ -158,3 +158,9 @@ func ExplicitZAPAddr() string {
 	}
 	return ""
 }
+
+// IsQueryIDEmptyErr reports whether a Datastore ZAP server rejected an RPC
+// because its Cap'n Proto executor omitted a ClickHouse query_id (Code 49).
+func IsQueryIDEmptyErr(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "Query id cannot be empty")
+}

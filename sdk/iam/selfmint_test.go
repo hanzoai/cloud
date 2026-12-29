@@ -109,10 +109,10 @@ func TestMachineSelfMintsMLDSA65WhenIAMUnreachable(t *testing.T) {
 	if claims.Subject != "admin/hanzo-cloud" {
 		t.Fatalf("sub = %q; want admin/hanzo-cloud", claims.Subject)
 	}
-	if claims.Owner != "hanzo" || claims.Organization != "hanzo" {
-		t.Fatalf("owner/org = %q/%q; want hanzo/hanzo", claims.Owner, claims.Organization)
+	if claims.Owner != "admin" || claims.Organization != "admin" {
+		t.Fatalf("owner/org = %q/%q; want admin/admin", claims.Owner, claims.Organization)
 	}
-	if claims.Scope != MachineScope || claims.Azp != "hanzo-cloud" || claims.Type != "program" {
+	if claims.Scope != MachineScope || claims.Azp != "hanzo-cloud" || claims.Type != "application" {
 		t.Fatalf("scope/azp/type = %q/%q/%q", claims.Scope, claims.Azp, claims.Type)
 	}
 	if len(claims.Audience) != 1 || claims.Audience[0] != "hanzo-cloud" {
