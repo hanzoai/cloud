@@ -1,8 +1,6 @@
 package cloud
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,39 +8,22 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/pgx/v5/pgconn"
-	_ "github.com/hanzoai/pgx/v5/stdlib"
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/harness/sqltest"
 )
 
-// refusedWrite is what the store's own driver returns for a write the database
-// takes none of. CLOUD_TEST_SQL_DSN names the server.
-func refusedWrite(t *testing.T) error {
-	db, err := sql.Open("pgx", sqltest.Server(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	_, err = tx.Exec("CREATE TABLE refused (id int)")
-	if err == nil {
-		t.Fatal("a read-only transaction took a write")
-	}
-	return err
+func TestAWriteTheDatabaseRefusesIs503WithRetryAfter(t *testing.T) {
+	assertWriteRefusal(t, sqltest.RefusedWrite(t))
 }
 
-func TestAWriteTheDatabaseRefusesIs503WithRetryAfter(t *testing.T) {
-	refused := refusedWrite(t)
-	var reply *pgconn.PgError
-	if !errors.As(refused, &reply) {
-		t.Fatalf("%T is not a reply from the store's driver", refused)
-	}
+// Exercise both the SQLState interface and the text-only path without a server.
+func TestReadOnlyReplyIsRetryable(t *testing.T) {
+	assertWriteRefusal(t, fmt.Errorf("SQLSTATE 25006: %w", stated("25006")))
+}
+
+func assertWriteRefusal(t *testing.T, refused error) {
+	t.Helper()
 	// The code is read off the error itself, not only off its text.
 	if codes := SQLStates(errors.Join(errors.New("first address"), fmt.Errorf("save: %w", refused))); !slices.Equal(codes, []string{"25006"}) {
 		t.Fatalf("SQLStates = %v", codes)
