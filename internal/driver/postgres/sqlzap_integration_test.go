@@ -208,6 +208,8 @@ func TestCloudSQLDSN_PurePQBinaryZAP_EndToEnd(t *testing.T) {
 			return sqlzap.EncodeResponse(0, 0, 1, "", nil, nil)
 		case sqlzap.OpSQLQuery:
 			switch {
+			case strings.Contains(sqlText, "AS zap_identity"):
+				return testEncodeSingleRow(sqlzap.OIDBool, "zap_identity", "t")
 			case strings.Contains(sqlText, "SELECT rolsuper"):
 				return testEncodeSingleRow(sqlzap.OIDBool, "rolsuper", "f")
 			case strings.Contains(sqlText, "SELECT identity FROM public.cloud_deployment"):

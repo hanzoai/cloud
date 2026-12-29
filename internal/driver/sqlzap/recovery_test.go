@@ -26,6 +26,9 @@ func recoveryStore(t *testing.T, handle func(*decodedReq) []byte) (*sql.DB, orm.
 	t.Setenv("SQL_ZAP_TLS_KEY", pki.keyPath)
 	t.Setenv("SQL_ZAP_TLS_CA", pki.caPath)
 	srv := startMockSQLZAPServer(t, pki, func(req *decodedReq) []byte {
+		if req.sql == identitySQL {
+			return identityResult("t")
+		}
 		if strings.HasPrefix(req.sql, "SELECT data FROM ") || req.sql == "UPDATE recovery" {
 			return handle(req)
 		}

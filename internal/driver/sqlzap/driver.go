@@ -140,7 +140,46 @@ func (c *Connector) dialPurePQ(ctx context.Context) (*tls.Conn, error) {
 		_ = tc.Close()
 		return nil, err
 	}
+	if err := c.checkIdentity(dialCtx, tc); err != nil {
+		_ = tc.NetConn().Close()
+		return nil, err
+	}
 	return tc, nil
+}
+
+// A ZAP listener is authenticated by mTLS. A DSN cannot select a PostgreSQL
+// role or database on a fixed worker pool. Assert both before using any new
+// socket, including transaction and reconnect sockets. Check before BEGIN so
+// the probe cannot establish a transaction snapshot. Never transmit a password
+// or interpolate a tenant identifier into SQL.
+const identitySQL = `SELECT
+    ($1 = '' OR (session_user::pg_catalog.text COLLATE "C" = $1
+                AND current_user::pg_catalog.text COLLATE "C" = $1))
+    AND ($2 = '' OR pg_catalog.current_database()::pg_catalog.text COLLATE "C" = $2)
+    AS zap_identity`
+
+func (c *Connector) checkIdentity(ctx context.Context, tc *tls.Conn) error {
+	if c.opts.User == "" && c.opts.Database == "" {
+		return nil
+	}
+	req := EncodeRequest(OpSQLQuery, FlagReadOnly, identitySQL, "", []Arg{
+		{OID: OIDText, Value: []byte(c.opts.User)},
+		{OID: OIDText, Value: []byte(c.opts.Database)},
+	})
+	probe := Conn{connector: c}
+	reply, err := probe.exchangeOn(ctx, tc, req)
+	if err != nil {
+		return fmt.Errorf("sql zap: verify worker identity: %w", err)
+	}
+	rs, err := DecodeResultSet(reply)
+	if err != nil {
+		return fmt.Errorf("sql zap: verify worker identity: %w", err)
+	}
+	if len(rs.Columns) != 1 || rs.Columns[0].Name != "zap_identity" || rs.Columns[0].OID != OIDBool ||
+		len(rs.Rows) != 1 || len(rs.Rows[0]) != 1 || rs.Rows[0][0].Null || string(rs.Rows[0][0].Value) != "t" {
+		return errors.New("sql zap: listener does not match the requested login and database")
+	}
+	return nil
 }
 
 // Conn is one pooled database/sql/driver.Conn speaking native binary SQL ZAP
