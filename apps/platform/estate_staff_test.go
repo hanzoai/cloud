@@ -36,6 +36,7 @@ func TestOnlyTheOrgsOwnCIBuildsItsOwnRepositoriesOnTheEstateLane(t *testing.T) {
 		}{
 			{"hanzo's CI, its own repository", ci, own, published, estate},
 			{"hanzo's CI, hanzo-inc's repository", ci, "https://github.com/hanzo-inc/app", published, estate},
+			{"hanzo's CI, hanzo-apps's repository", ci, "https://github.com/hanzo-apps/console", published, estate},
 			{"hanzo's CI, its own repository at a pull request's ref", ci, own, "refs/pull/7/head", customer},
 			{"hanzo's CI, its own repository at a commit only a fork holds", ci, own, forked, customer},
 			{"hanzo's CI, its own repository at an unprotected branch", ci, own, "feature", customer},

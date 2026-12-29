@@ -473,7 +473,7 @@ func TestRunnerBuild_EachOrgsCIBuildsOnlyItsOwn(t *testing.T) {
 			org          string
 			owned, other []string
 		}{
-			{"hanzo", []string{"ghcr.io/hanzoai/app:v1", "ghcr.io/hanzo-inc/app:v1"}, []string{"ghcr.io/luxfi/node:v1", "ghcr.io/zooai/node:v1"}},
+			{"hanzo", []string{"ghcr.io/hanzoai/app:v1", "ghcr.io/hanzo-inc/app:v1", "ghcr.io/hanzo-apps/app:v1"}, []string{"ghcr.io/luxfi/node:v1", "ghcr.io/zooai/node:v1"}},
 			{"lux", []string{"ghcr.io/luxfi/node:v1", "ghcr.io/lux-cpp/node:v1", "ghcr.io/lux-gpu/kernels:v1"}, []string{"ghcr.io/hanzoai/app:v1", "ghcr.io/zooai/node:v1"}},
 			{"zoo", []string{"ghcr.io/zooai/node:v1"}, []string{"ghcr.io/hanzoai/app:v1", "ghcr.io/luxfi/node:v1", "ghcr.io/lux-cpp/node:v1"}},
 		} {

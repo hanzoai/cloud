@@ -247,7 +247,7 @@ var ownedRegistryHosts = []string{"oci.hanzo.ai", "ghcr.io"}
 
 // orgRegistryNamespaces maps an IAM org (the validated `owner` claim) to the
 // registry namespace(s) that org OWNS. Only the brands that own a registry appear
-// (hanzo→hanzoai/hanzo-inc, lux→luxfi/lux-cpp/lux-gpu, zoo→zooai,
+// (hanzo→hanzoai/hanzo-inc/hanzo-apps, lux→luxfi/lux-cpp/lux-gpu, zoo→zooai,
 // adnexus→adnexustech); lux-cpp and lux-gpu are Lux's own C++ and GPU orgs, and
 // zood (zooai/node) builds on lux-cpp/node's image. An org
 // absent here owns NO push
@@ -264,7 +264,7 @@ var ownedRegistryHosts = []string{"oci.hanzo.ai", "ghcr.io"}
 // check any org-admin could overwrite another brand's production image via the
 // shared push credential.
 var orgRegistryNamespaces = map[string][]string{
-	"hanzo":   {"hanzoai", "hanzo-inc"},
+	"hanzo":   {"hanzoai", "hanzo-inc", "hanzo-apps"},
 	"lux":     {"luxfi", "lux-cpp", "lux-gpu"},
 	"zoo":     {"zooai"},
 	"adnexus": {"adnexustech"},
