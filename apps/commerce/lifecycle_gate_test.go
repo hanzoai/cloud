@@ -145,12 +145,12 @@ var gateCode = regexp.MustCompile(`\d{6}`)
 
 func TestFullCommercialLifecycleReleaseGate(t *testing.T) {
 	ctx := context.Background()
-	sent := &gateOutbox{}
-	iamserver.BindSender(sent)
-	t.Cleanup(func() { iamserver.BindSender(nil) })
 
 	// Stand up real IAM + real Commerce (with deposit watcher + finance ledger) + real Billing HTTP app.
 	iamApp := mountLifecycleIAM(t)
+	sent := &gateOutbox{}
+	iamserver.BindSender(sent)
+	t.Cleanup(func() { iamserver.BindSender(nil) })
 	funder, ch, svc := setupHardenedCryptoEnv(t, baseUSDC)
 	fin := finance.Current()
 	if fin == nil {
