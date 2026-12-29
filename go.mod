@@ -94,7 +94,7 @@ require (
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
-	hanzo.ai/o11y v1.5.115-0.20261229222659-af4f2951257b
+	hanzo.ai/o11y v1.5.115-0.20261229223721-8ba4f4050571
 	hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/pubsub v1.5.10
