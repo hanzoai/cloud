@@ -5,6 +5,7 @@ package base
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -69,6 +70,7 @@ type subsystem struct {
 	pool     *pool
 	stopBus  context.CancelFunc
 	realtime *realtimeRouter
+	grants   *realtimeGrantAuthority
 
 	platformMu      sync.RWMutex
 	platform        *baseapp.Base
@@ -209,6 +211,7 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 		pool:          p,
 		stopBus:       stopBus,
 		realtime:      newRealtimeRouter(co, p, selfURL),
+		grants:        newRealtimeGrantAuthority(deps, co),
 		platformReady: make(chan struct{}),
 		platformDone:  make(chan struct{}),
 	}
@@ -251,8 +254,30 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 		if handled, err := s.maybeProxyRealtime(c); handled {
 			return err
 		}
+		cleanPath := strings.TrimRight(c.Path(), "/")
 		org, ok := principal.Org(c)
 		if !ok {
+			if c.Method() == http.MethodGet && cleanPath == apiPrefix+"/realtime" {
+				tok := strings.TrimSpace(c.Query("token"))
+				if strings.HasPrefix(tok, realtimeGrantPrefix) {
+					if s.grants == nil {
+						return principal.Refused(c)
+					}
+					claims, valid := s.grants.verify(tok)
+					if !valid || !s.grants.spendOnce(claims.JTI, claims.Exp) {
+						return principal.Refused(c)
+					}
+					if _, localOK := s.realtime.localGrant(claims.JTI); localOK {
+						setQueryToken(c, claims.JTI)
+					} else {
+						// Base's spendGrant middleware returns 401 when ?token= is unknown
+						// locally; clearing it after HMAC + single-use verification lets Base
+						// open the SSE connection cleanly and upgrade auth on POST /realtime.
+						setQueryToken(c, "")
+					}
+					return p.serve(claims.Org, c)
+				}
+			}
 			// A realtime stream is opened by EventSource, which sends no
 			// header, so it carries a grant instead of a credential. The grant
 			// was minted by the org's own Base, and names it.
@@ -263,6 +288,42 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 					}
 				}
 				return principal.Refused(c)
+			}
+			return p.serve(org, c)
+		}
+		if c.Method() == http.MethodPost && cleanPath == apiPrefix+"/realtime/token" {
+			if err := p.serve(org, c); err != nil {
+				return err
+			}
+			resp := c.Fiber().Response()
+			if resp.StatusCode() == http.StatusOK && s.grants != nil {
+				var out struct {
+					Token string `json:"token"`
+				}
+				if json.Unmarshal(resp.Body(), &out) == nil && out.Token != "" {
+					signed, err := s.grants.issue(out.Token, org, c.User())
+					if err != nil {
+						return zip.Errorf(http.StatusInternalServerError, "base realtime grant: %v", err)
+					}
+					if body, err := json.Marshal(map[string]string{"token": signed}); err == nil {
+						resp.SetBody(body)
+						resp.Header.SetContentLength(len(body))
+					}
+				}
+			}
+			return nil
+		}
+		if c.Method() == http.MethodGet && cleanPath == apiPrefix+"/realtime" {
+			if tok := strings.TrimSpace(c.Query("token")); strings.HasPrefix(tok, realtimeGrantPrefix) {
+				claims, valid := s.grants.verify(tok)
+				if !valid || claims.Org != org {
+					return principal.Refused(c)
+				}
+				if _, localOK := s.realtime.localGrant(claims.JTI); localOK {
+					setQueryToken(c, claims.JTI)
+				} else {
+					setQueryToken(c, "")
+				}
 			}
 		}
 		return p.serve(org, c)

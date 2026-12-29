@@ -7,6 +7,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
@@ -17,6 +21,7 @@ import (
 	"time"
 
 	"hanzo.ai/base/apis"
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/env"
@@ -31,7 +36,183 @@ const (
 	realtimePeerCallTimeout   = 2 * time.Second
 	realtimePostTimeout       = 15 * time.Second
 	realtimeStreamBufBytes    = 4096
+
+	realtimeGrantPrefix     = "rtg1."
+	realtimeGrantTTL        = 30 * time.Second
+	realtimeGrantSkew       = 5 * time.Second
+	realtimeGrantOnceBucket = "base:rt:grant"
 )
+
+type realtimeGrantClaims struct {
+	V   int    `json:"v"`
+	JTI string `json:"jti"`
+	Org string `json:"org"`
+	Sub string `json:"sub"`
+	Exp int64  `json:"exp"`
+}
+
+// realtimeGrantAuthority signs and verifies cluster-safe HMAC-SHA256 realtime
+// stream grants so any replica can authenticate EventSource GET /v1/base/realtime
+// minted on another pod, with strict TTL, org, subject, and single-use binding.
+type realtimeGrantAuthority struct {
+	key   []byte
+	coord *coord.Coord
+	now   func() time.Time
+
+	mu    sync.Mutex
+	spent map[string]int64
+}
+
+func resolveRealtimeGrantKey(deps cloud.Deps, co *coord.Coord) []byte {
+	derive := func(secret []byte) []byte {
+		mac := hmac.New(sha256.New, secret)
+		mac.Write([]byte("hanzo base realtime grant v1"))
+		return mac.Sum(nil)
+	}
+	if len(deps.MasterKey) > 0 {
+		return derive(deps.MasterKey)
+	}
+	if raw := strings.TrimSpace(os.Getenv("CLOUD_KMS_MASTER_KEY_REF")); raw != "" {
+		if k, err := base64.StdEncoding.DecodeString(raw); err == nil && len(k) > 0 {
+			return derive(k)
+		}
+	}
+	if co != nil && co.Shared() {
+		return co.DeriveKey("hanzo base realtime grant v1")
+	}
+	ephemeral := make([]byte, 32)
+	_, _ = rand.Read(ephemeral)
+	return ephemeral
+}
+
+func newRealtimeGrantAuthority(deps cloud.Deps, co *coord.Coord) *realtimeGrantAuthority {
+	return &realtimeGrantAuthority{
+		key:   resolveRealtimeGrantKey(deps, co),
+		coord: co,
+		now:   time.Now,
+		spent: make(map[string]int64),
+	}
+}
+
+func (a *realtimeGrantAuthority) mac(signingInput string) []byte {
+	m := hmac.New(sha256.New, a.key)
+	m.Write([]byte(signingInput))
+	return m.Sum(nil)
+}
+
+func (a *realtimeGrantAuthority) issue(jti, org, sub string) (string, error) {
+	jti = strings.TrimSpace(jti)
+	org = strings.TrimSpace(org)
+	sub = strings.TrimSpace(sub)
+	if jti == "" || org == "" || principal.OrgHasUnsafeRune(org) || sub == "" {
+		return "", zip.ErrBadRequest("base: invalid realtime grant claims")
+	}
+	exp := a.now().Add(realtimeGrantTTL).UnixMilli()
+	payload, err := json.Marshal(realtimeGrantClaims{
+		V:   1,
+		JTI: jti,
+		Org: org,
+		Sub: sub,
+		Exp: exp,
+	})
+	if err != nil {
+		return "", err
+	}
+	signingInput := realtimeGrantPrefix + base64.RawURLEncoding.EncodeToString(payload)
+	sig := base64.RawURLEncoding.EncodeToString(a.mac(signingInput))
+	return signingInput + "." + sig, nil
+}
+
+func (a *realtimeGrantAuthority) verify(token string) (realtimeGrantClaims, bool) {
+	if a == nil || !strings.HasPrefix(token, realtimeGrantPrefix) {
+		return realtimeGrantClaims{}, false
+	}
+	rest := strings.TrimPrefix(token, realtimeGrantPrefix)
+	payloadB64, sigB64, ok := strings.Cut(rest, ".")
+	if !ok || payloadB64 == "" || sigB64 == "" || strings.Contains(sigB64, ".") {
+		return realtimeGrantClaims{}, false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(sigB64)
+	if err != nil || len(sig) != sha256.Size {
+		return realtimeGrantClaims{}, false
+	}
+	expected := a.mac(realtimeGrantPrefix + payloadB64)
+	if !hmac.Equal(sig, expected) {
+		return realtimeGrantClaims{}, false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(payloadB64)
+	if err != nil {
+		return realtimeGrantClaims{}, false
+	}
+	var claims realtimeGrantClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return realtimeGrantClaims{}, false
+	}
+	if claims.V != 1 || claims.JTI == "" || claims.Org == "" || principal.OrgHasUnsafeRune(claims.Org) || claims.Sub == "" {
+		return realtimeGrantClaims{}, false
+	}
+	nowMs := a.now().UnixMilli()
+	maxExpMs := nowMs + int64((realtimeGrantTTL+realtimeGrantSkew)/time.Millisecond)
+	if claims.Exp <= nowMs || claims.Exp > maxExpMs {
+		return realtimeGrantClaims{}, false
+	}
+	return claims, true
+}
+
+func (a *realtimeGrantAuthority) spendOnce(jti string, expMs int64) bool {
+	if a == nil || jti == "" {
+		return false
+	}
+	nowMs := a.now().UnixMilli()
+	if expMs <= nowMs {
+		return false
+	}
+	if a.coord != nil && a.coord.Shared() {
+		ttl := time.Duration(expMs-nowMs)*time.Millisecond + realtimeGrantSkew
+		ctx, cancel := context.WithTimeout(context.Background(), realtimePeerCallTimeout)
+		defer cancel()
+		first, err := a.coord.Once(ctx, realtimeGrantOnceBucket, jti, ttl)
+		if err == nil {
+			return first
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, exp := range a.spent {
+		if exp <= nowMs {
+			delete(a.spent, k)
+		}
+	}
+	if _, used := a.spent[jti]; used {
+		return false
+	}
+	a.spent[jti] = expMs
+	return true
+}
+
+func setQueryToken(c *zip.Ctx, tok string) {
+	req := c.Fiber().Request()
+	u := req.URI()
+	qa := u.QueryArgs()
+	if tok == "" {
+		qa.Del("token")
+	} else {
+		qa.Set("token", tok)
+	}
+	qs := string(qa.QueryString())
+	baseURI := string(req.Header.RequestURI())
+	if i := strings.IndexByte(baseURI, '?'); i >= 0 {
+		baseURI = baseURI[:i]
+	}
+	if baseURI == "" {
+		baseURI = string(u.Path())
+	}
+	if qs != "" {
+		req.SetRequestURI(baseURI + "?" + qs)
+	} else {
+		req.SetRequestURI(baseURI)
+	}
+}
 
 type clientProbe struct {
 	Org      string `json:"org"`
@@ -57,10 +238,10 @@ func resolveRealtimeSelfURL() string {
 	if ip == "" {
 		return ""
 	}
-	listen := strings.TrimSpace(env.Or("CLOUD_LISTEN", ":8000"))
+	listen := strings.TrimSpace(env.Or("CLOUD_LISTEN", ":8080"))
 	_, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" {
-		port = "8000"
+		port = "8080"
 	}
 	return "http://" + net.JoinHostPort(ip, port)
 }
@@ -282,10 +463,21 @@ func (s *subsystem) maybeProxyRealtime(c *zip.Ctx) (handled bool, err error) {
 		if tok == "" {
 			return false, nil
 		}
-		if _, ok := s.realtime.localGrant(tok); ok {
+		lookupTok := tok
+		if strings.HasPrefix(tok, realtimeGrantPrefix) {
+			if s.grants == nil {
+				return true, principal.Refused(c)
+			}
+			claims, ok := s.grants.verify(tok)
+			if !ok {
+				return true, principal.Refused(c)
+			}
+			lookupTok = claims.JTI
+		}
+		if _, ok := s.realtime.localGrant(lookupTok); ok {
 			return false, nil
 		}
-		if peerURL, ok := s.realtime.findGrantOwner(c.Context(), tok); ok {
+		if peerURL, ok := s.realtime.findGrantOwner(c.Context(), lookupTok); ok {
 			return s.realtime.proxyStream(c, peerURL)
 		}
 	case http.MethodPost:

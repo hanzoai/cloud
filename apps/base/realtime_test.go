@@ -351,6 +351,180 @@ func TestMultiReplicaRealtimeGrantAndSubscribe(t *testing.T) {
 	}
 }
 
+// TestStatelessRealtimeGrantAcrossPodsWithoutPeerProxy verifies that HMAC-SHA256
+// cluster-signed stream grants minted on Pod A authenticate EventSource GET
+// /v1/base/realtime on Pod B even when peer proxying (POD_IP / Coord) is absent,
+// enforce single-use across pods, and reject tampered, wrong-key, or expired tokens.
+func TestStatelessRealtimeGrantAcrossPodsWithoutPeerProxy(t *testing.T) {
+	i := newIAM(t)
+	master := bytes.Repeat([]byte{0x42}, 32)
+	mem := coord.NewMemory()
+	leases := coord.NewLeases()
+	t.Setenv("CLOUD_BASE_EMBED", "1")
+	t.Setenv("BASE_API_PREFIX", apiPrefix)
+	t.Setenv("POD_IP", "")
+
+	startStatelessPod := func(name string, co *coord.Coord, key []byte) (*subsystem, string) {
+		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen(%s): %v", name, err)
+		}
+		baseURL := "http://" + ln.Addr().String()
+		app := zip.New(zip.Config{Logger: luxlog.New("test"), ReadBufferSize: 32 << 10})
+		// selfURL == "" forces s.realtime == nil (no peer proxy at all).
+		s, err := use(app, cloud.Deps{Discovery: i.issuer + cloud.WellKnown, MasterKey: key}, co, "")
+		if err != nil {
+			_ = ln.Close()
+			t.Fatalf("use(%s): %v", name, err)
+		}
+		s.pool.changes = nil
+		f := app.Fiber()
+		go func() { _ = f.Listener(ln) }()
+		t.Cleanup(func() {
+			_ = f.ShutdownWithTimeout(2 * time.Second)
+			_ = s.shutdown()
+		})
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if c, derr := net.DialTimeout("tcp", ln.Addr().String(), 200*time.Millisecond); derr == nil {
+				_ = c.Close()
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return s, baseURL
+	}
+
+	coA := mem.Replica("cloud-0", 3, leases)
+	coB := mem.Replica("cloud-1", 3, leases)
+	t.Cleanup(func() {
+		coA.Close(context.Background())
+		coB.Close(context.Background())
+	})
+
+	podA, urlA := startStatelessPod("pod-a", coA, master)
+	podB, urlB := startStatelessPod("pod-b", coB, master)
+	if podA.realtime != nil || podB.realtime != nil {
+		t.Fatalf("expected nil realtimeRouter when selfURL is empty")
+	}
+
+	setupNotes := func(s *subsystem) *core.Collection {
+		app, err := s.pool.appFor("acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		notes := core.NewBaseCollection("notes")
+		member := `@request.auth.id != ""`
+		notes.ListRule, notes.ViewRule = &member, &member
+		notes.Fields.Add(&core.TextField{Name: "title"})
+		if err := app.Save(notes); err != nil {
+			t.Fatal(err)
+		}
+		return notes
+	}
+	_ = setupNotes(podA)
+	notesB := setupNotes(podB)
+	appB, _ := podB.pool.appFor("acme")
+
+	token := i.token(t, "ann", "acme", "member")
+	code, body := call(t, http.MethodPost, urlA+"/v1/base/realtime/token", "acme", token, nil)
+	if code != http.StatusOK {
+		t.Fatalf("mint grant on podA: %d %s", code, body)
+	}
+	var grant struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(body, &grant)
+	if !strings.HasPrefix(grant.Token, realtimeGrantPrefix) {
+		t.Fatalf("expected %s token, got %q", realtimeGrantPrefix, grant.Token)
+	}
+
+	// Pod B never saw the mint request and has no peer proxy, yet validates and
+	// opens the SSE stream directly without Base's spendGrant returning 401.
+	stream, code := openStream(t, urlB+"/v1/base/realtime?token="+grant.Token)
+	if code != http.StatusOK {
+		t.Fatalf("stateless stream on podB did not open: %d", code)
+	}
+	var connect struct {
+		ClientId string `json:"clientId"`
+	}
+	_ = json.Unmarshal([]byte(stream.next(t, "CONNECT")), &connect)
+	if connect.ClientId == "" {
+		t.Fatal("expected non-empty clientId in CONNECT event")
+	}
+
+	code, body = call(t, http.MethodPost, urlB+"/v1/base/realtime", "acme", token,
+		map[string]any{"clientId": connect.ClientId, "subscriptions": []string{"notes/*"}})
+	if code != http.StatusNoContent {
+		t.Fatalf("subscribe on podB: %d %s", code, body)
+	}
+
+	r := core.NewRecord(notesB)
+	r.Set("title", "stateless-live")
+	if err := appB.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	ev := stream.next(t, "notes/*")
+	if !strings.Contains(ev, `"action":"create"`) || !strings.Contains(ev, `"title":"stateless-live"`) {
+		t.Fatalf("stateless event: %s", ev)
+	}
+
+	// Replay protection across pods (same token rejected on both Pod B and Pod A).
+	if _, code := openStream(t, urlB+"/v1/base/realtime?token="+grant.Token); code != http.StatusUnauthorized {
+		t.Fatalf("replayed grant on podB = %d, want 401", code)
+	}
+	if _, code := openStream(t, urlA+"/v1/base/realtime?token="+grant.Token); code != http.StatusUnauthorized {
+		t.Fatalf("replayed grant on podA = %d, want 401", code)
+	}
+
+	// Tampered signature, wrong master key, and expired grant all fail closed (401).
+	code, body = call(t, http.MethodPost, urlA+"/v1/base/realtime/token", "acme", token, nil)
+	if code != http.StatusOK {
+		t.Fatalf("second mint: %d %s", code, body)
+	}
+	var grant2 struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(body, &grant2)
+	tampered := grant2.Token[:len(grant2.Token)-1]
+	if grant2.Token[len(grant2.Token)-1] == 'a' {
+		tampered += "b"
+	} else {
+		tampered += "a"
+	}
+	if _, code := openStream(t, urlB+"/v1/base/realtime?token="+tampered); code != http.StatusUnauthorized {
+		t.Fatalf("tampered grant = %d, want 401", code)
+	}
+
+	// Expired token generated 31s in the past -> 401.
+	now := time.Now().Add(-31 * time.Second)
+	podA.grants.now = func() time.Time { return now }
+	expiredTok, err := podA.grants.issue("expired-jti", "acme", "ann")
+	podA.grants.now = time.Now
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, code := openStream(t, urlB+"/v1/base/realtime?token="+expiredTok); code != http.StatusUnauthorized {
+		t.Fatalf("expired grant = %d, want 401", code)
+	}
+
+	// Isolated Pod C with a different MasterKey and coord.Alone() rejects Pod A's grant (401),
+	// whereas Pod D with the same MasterKey and coord.Alone() (no shared KV) accepts a fresh grant!
+	_, urlWrongKey := startStatelessPod("pod-wrong-key", coord.Alone(), bytes.Repeat([]byte{0x99}, 32))
+	if _, code := openStream(t, urlWrongKey+"/v1/base/realtime?token="+grant2.Token); code != http.StatusUnauthorized {
+		t.Fatalf("wrong-key grant = %d, want 401", code)
+	}
+	podIsolatedMatch, urlIsolatedMatch := startStatelessPod("pod-isolated-match", coord.Alone(), master)
+	_ = setupNotes(podIsolatedMatch)
+	if _, code := openStream(t, urlIsolatedMatch+"/v1/base/realtime?token="+grant2.Token); code != http.StatusOK {
+		t.Fatalf("isolated pod with matching MasterKey = %d, want 200", code)
+	}
+	if _, code := openStream(t, urlIsolatedMatch+"/v1/base/realtime?token="+grant2.Token); code != http.StatusUnauthorized {
+		t.Fatalf("replayed grant on isolated pod = %d, want 401", code)
+	}
+}
+
 // listen serves app on a loopback port and returns its address once it accepts.
 // zip runs on fasthttp, which httptest.Server cannot serve.
 func listen(t *testing.T, app *zip.App) string {
