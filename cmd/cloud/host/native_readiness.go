@@ -20,14 +20,18 @@ func nativeReadiness(app *zip.App) zip.Middleware {
 				return err
 			}
 			ready := result != nil && result.Status == "ok" && len(result.Starting) == 0 && len(result.Unhealthy) == 0 && len(unfit(result.Absent)) == 0
-			code := http.StatusServiceUnavailable
-			if ready {
-				code = http.StatusOK
-			}
-			c.SetHeader("Vary", "Accept")
-			c.SetHeader("Cache-Control", "no-store")
-			c.SetHeader("Content-Type", readiness.VerdictMedia)
-			return c.Bytes(code, readiness.Verdict(ready))
+			return sendVerdict(c, ready)
 		}
 	}
+}
+
+func sendVerdict(c *zip.Ctx, ready bool) error {
+	code := http.StatusServiceUnavailable
+	if ready {
+		code = http.StatusOK
+	}
+	c.SetHeader("Vary", "Accept")
+	c.SetHeader("Cache-Control", "no-store")
+	c.SetHeader("Content-Type", readiness.VerdictMedia)
+	return c.Bytes(code, readiness.Verdict(ready))
 }

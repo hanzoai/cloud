@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,9 +18,9 @@ import (
 func TestNativeReadinessNegotiation(t *testing.T) {
 	app := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true})
 	health(app)
-	check := func(ready bool) {
+	checkPath := func(path string, ready bool) {
 		t.Helper()
-		req, err := http.NewRequest(http.MethodGet, "http://cloud/readyz", nil)
+		req, err := http.NewRequest(http.MethodGet, "http://cloud"+path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +46,18 @@ func TestNativeReadinessNegotiation(t *testing.T) {
 			t.Fatalf("invalid native frame: %v", err)
 		}
 	}
+	check := func(ok bool) { checkPath("/readyz", ok) }
 	check(true)
+	checkPath("/v1/health", true)
+	readiness.Degraded("synthetic-check", errors.New("offline"))
+	defer readiness.Clear("synthetic-check")
+	checkPath("/v1/health", false)
+	check(true)
+	if code, _, body := do(t, app, "/v1/health"); code != 200 || !strings.Contains(body, `"status":"degraded"`) {
+		t.Fatalf("public health changed %d %s", code, body)
+	}
+	readiness.Clear("synthetic-check")
+	checkPath("/v1/health", true)
 	draining.Store(true)
 	t.Cleanup(func() { draining.Store(false); readiness.UnregisterVitalProbe("iam") })
 	check(false)

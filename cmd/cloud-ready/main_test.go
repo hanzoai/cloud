@@ -80,6 +80,9 @@ func TestNativeCanary(t *testing.T) {
 			if calls >= len(paths) || req.Method != "GET" || req.URL.String() != target+paths[calls] {
 				t.Errorf("unexpected call %s %s", req.Method, req.URL)
 			}
+			if (req.Header.Get("Accept") == readiness.VerdictMedia) != (calls < 2) {
+				t.Error("wrong media request")
+			}
 			code := 200
 			if calls == fail {
 				code = 503
@@ -93,5 +96,16 @@ func TestNativeCanary(t *testing.T) {
 		if fail >= 0 && (err == nil || calls != fail+1) {
 			t.Errorf("failure %d: calls=%d err=%v", fail, calls, err)
 		}
+	}
+}
+
+func TestCanaryRejectsFalseHealthVerdictWithOKStatus(t *testing.T) {
+	calls := 0
+	err := checkReady(t.Context(), probeReply(func(req *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {readiness.VerdictMedia}}, Body: io.NopCloser(strings.NewReader(string(readiness.Verdict(calls != 2))))}, nil
+	}), true)
+	if err == nil || calls != 2 {
+		t.Fatalf("calls %d error %v", calls, err)
 	}
 }

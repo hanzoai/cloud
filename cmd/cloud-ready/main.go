@@ -46,7 +46,29 @@ func checkReady(ctx context.Context, tr http.RoundTripper, canary bool) error {
 const target = "zap://127.0.0.1:9653"
 
 func readReady(ctx context.Context, tr http.RoundTripper, canary bool) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target+"/readyz", nil)
+	if err := readVerdict(ctx, tr, "/readyz"); err != nil || !canary {
+		return err
+	}
+	if err := readVerdict(ctx, tr, "/v1/health"); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target+"/v1/zoo/health", nil)
+	if err != nil {
+		return err
+	}
+	reply, err := tr.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer reply.Body.Close()
+	if reply.StatusCode != http.StatusOK {
+		return errors.New("canary route failed")
+	}
+	return ctx.Err()
+}
+
+func readVerdict(ctx context.Context, tr http.RoundTripper, path string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target+path, nil)
 	if err != nil {
 		return err
 	}
@@ -66,24 +88,6 @@ func readReady(ctx context.Context, tr http.RoundTripper, canary bool) error {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(len(want)+1)))
 	if err != nil || !bytes.Equal(body, want) {
 		return errors.New("invalid or unready host")
-	}
-	if canary {
-		// Rollout-only route checks reuse the authenticated transport. No
-		// redirects and no parsing of the public response documents.
-		for _, path := range []string{"/v1/health", "/v1/zoo/health"} {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, target+path, nil)
-			if err != nil {
-				return err
-			}
-			reply, err := tr.RoundTrip(req)
-			if err != nil {
-				return err
-			}
-			_ = reply.Body.Close()
-			if reply.StatusCode != http.StatusOK {
-				return errors.New("canary route failed")
-			}
-		}
 	}
 	return ctx.Err()
 }

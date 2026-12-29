@@ -1249,8 +1249,12 @@ func health(app *zip.App) {
 	// app.Raw (matching internal/host/serve.go) so it never collides with
 	// /health's derived "get_health" OpenAPI operation ID.
 	app.Raw(http.MethodGet, "/v1/health", func(c *zip.Ctx) error {
+		d := readiness.Degradations()
+		if c.Header("Accept") == readiness.VerdictMedia {
+			return sendVerdict(c, len(d) == 0)
+		}
 		body := map[string]any{"revision": env.Revision(), "status": "ok"}
-		if d := readiness.Degradations(); len(d) > 0 {
+		if len(d) > 0 {
 			body["status"] = "degraded"
 			body["degraded"] = d
 		}
