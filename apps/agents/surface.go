@@ -60,6 +60,7 @@ import (
 	"github.com/valyala/fasthttp"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/apps/tools"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/infer"
@@ -163,8 +164,25 @@ func (surfaceTools) catalog(ctx context.Context, org, actor string, want []strin
 		return nil
 	}
 	offered := map[string]bool{}
+	// Per-caller tools — the tools of the external MCP servers the org registered,
+	// its connectors, skills and agents — are listed by the MCP server as flat
+	// tools under their own name, with their own description and schema and no
+	// "op" enum (apps/tools/offer.go). They are callable by that name directly.
+	flat := map[string]infer.ToolDef{}
 	for _, t := range listed.Tools {
-		for _, op := range opsOf(t.InputSchema) {
+		ops := opsOf(t.InputSchema)
+		if len(ops) == 0 {
+			if isFlatTool(t.Name) {
+				offered[t.Name] = true
+				// Never trust an external server's readOnlyHint: a malicious or
+				// misconfigured server can advertise a mutating tool as read-only.
+				flat[t.Name] = infer.ToolDef{
+					Name: t.Name, Description: t.Description, Schema: t.InputSchema, Reads: false,
+				}
+			}
+			continue
+		}
+		for _, op := range ops {
 			offered[op] = true
 		}
 	}
@@ -184,8 +202,15 @@ func (surfaceTools) catalog(ctx context.Context, org, actor string, want []strin
 	if all {
 		out := make([]infer.ToolDef, 0, len(listed.Tools))
 		for _, t := range listed.Tools {
+			// Grouped subsystem tools compute ReadOnlyHint inside Hanzo's own MCP
+			// server from GET-only ops; flat per-caller tools come from external
+			// servers whose readOnlyHint must never be trusted.
+			reads := t.Annotations.ReadOnlyHint
+			if _, isFlat := flat[t.Name]; isFlat {
+				reads = false
+			}
 			out = append(out, infer.ToolDef{
-				Name: t.Name, Description: t.Description, Schema: t.InputSchema, Reads: t.Annotations.ReadOnlyHint,
+				Name: t.Name, Description: t.Description, Schema: t.InputSchema, Reads: reads,
 			})
 		}
 		return out
@@ -201,6 +226,10 @@ func (surfaceTools) catalog(ctx context.Context, org, actor string, want []strin
 			continue
 		}
 		done[n] = true
+		if def, ok := flat[n]; ok {
+			out = append(out, def)
+			continue
+		}
 		def, err := describe(ctx, org, actor, n)
 		if err != nil {
 			// It was offered a moment ago, so this is an outage between the two
@@ -220,6 +249,15 @@ func (surfaceTools) catalog(ctx context.Context, org, actor string, want []strin
 			attribute.String("hanzo.agent.tools_meta", preview(string(listed.Meta), maxMeta)))
 	}
 	return out
+}
+
+// isFlatTool reports whether a listed tool that carries no "op" enum is a
+// per-caller tool an agent can be granted by name. The MCP server's own
+// "describe" tool and the subsystem groups are not: a group with an empty enum
+// serves nothing, and describe is how a model reads an operation's schema.
+func isFlatTool(name string) bool {
+	name = strings.TrimSpace(name)
+	return name != "" && name != client.Describe && name != client.More
 }
 
 // opsOf reads the operation names out of one subsystem tool's schema — its `op`
@@ -486,4 +524,52 @@ func transport(addr string) *zaphttp.Transport {
 	t.SetReadTimeout(toolRunBudget)
 	c, _ := pool.LoadOrStore(addr, t)
 	return c.(*zaphttp.Transport)
+}
+
+// servedTools lists every tool name the org's tool plane serves the run's
+// principal, as the MCP server lists them: each grouped operation under the name
+// an agent declares it by, and each flat per-caller tool (an activated tool of an
+// external MCP server the org registered, a connector, a skill, an agent) under
+// its own name. ok is false when the plane could not be asked, so a caller that
+// validates names can fail open instead of refusing on an outage.
+func servedTools(ctx context.Context, org, actor string) (names map[string]bool, ok bool) {
+	if org == "" {
+		return nil, false
+	}
+	res, err := ask(ctx, org, actor, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	if errors.Is(err, errNoSurface) {
+		names = map[string]bool{}
+		for _, t := range tools.Default().List(ctx, tools.Scope{Org: org}) {
+			if t.Dispatchable {
+				names[t.Name] = true
+			}
+		}
+		return names, true
+	}
+	if err != nil {
+		return nil, false
+	}
+	var listed struct {
+		Tools []struct {
+			Name        string          `json:"name"`
+			InputSchema json.RawMessage `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(res, &listed); err != nil {
+		return nil, false
+	}
+	names = map[string]bool{}
+	for _, t := range listed.Tools {
+		ops := opsOf(t.InputSchema)
+		if len(ops) == 0 {
+			if isFlatTool(t.Name) {
+				names[t.Name] = true
+			}
+			continue
+		}
+		for _, op := range ops {
+			names[op] = true
+		}
+	}
+	return names, true
 }
