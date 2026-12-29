@@ -52,7 +52,7 @@ import (
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/apps/agents/coding"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/cron/task"
+	"hanzo.ai/cloud/client/schedule"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/coord"
@@ -126,7 +126,7 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 	// Boot stays read-only/stateless: abandoned Factory run keys are swept on
 	// next run or via scheduled hanzoai/tasks maintenance, never by every
 	// serving replica on boot.
-	task.Register("coding-sweep", func(ctx context.Context, _ json.RawMessage) (string, error) {
+	schedule.CodingSweep.Register(func(ctx context.Context) (string, error) {
 		n, err := coding.Sweep(cloud.For(ctx, forgeOrg), forgeOrg)
 		if err != nil {
 			return "", err
@@ -134,7 +134,7 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 		pinned, _ := coding.Pinned()
 		return fmt.Sprintf("coding-sweep ok: withdrew %d abandoned run keys (pinned=%t)", n, pinned), nil
 	})
-	stopSweep = func() { task.Unregister("coding-sweep") }
+	stopSweep = schedule.CodingSweep.Unregister
 	return nil
 }
 

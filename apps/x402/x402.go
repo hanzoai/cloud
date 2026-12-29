@@ -40,7 +40,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/apps/wallet"
-	"hanzo.ai/cloud/cron/task"
+	"hanzo.ai/cloud/client/schedule"
 	"hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/money"
@@ -200,7 +200,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	live = s
 	routes(app, s)
 	expose(s)
-	task.Register("x402-reconcile", func(ctx context.Context, raw json.RawMessage) (string, error) {
+	schedule.X402Reconcile.Register(func(ctx context.Context, raw json.RawMessage) (string, error) {
 		olderThan := 2 * time.Minute
 		if len(raw) > 0 {
 			var cfg struct {
@@ -1238,7 +1238,7 @@ func mustJSON(v any) json.RawMessage {
 
 // Shutdown stops the drainer and closes the settlement store. Idempotent.
 func Shutdown() error {
-	task.Unregister("x402-reconcile")
+	schedule.X402Reconcile.Unregister()
 	if live == nil || live.State.store == nil {
 		return nil
 	}
