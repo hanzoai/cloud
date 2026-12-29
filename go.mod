@@ -1,6 +1,6 @@
 module hanzo.ai/cloud
 
-go 1.27.1
+go 1.27.5
 
 // Dependencies will be added as subsystems are mounted per HIP-0106.
 

@@ -9,7 +9,7 @@
 // the cloud root skips it.
 module github.com/hanzoai/platform-design
 
-go 1.27.1
+go 1.27.5
 
 require goa.design/goa/v3 v3.28.0
 
