@@ -50,9 +50,10 @@ func (c *Client) Queued(ctx context.Context) ([]Job, error) {
 	for page := 1; page <= maxPages; page++ {
 		var out struct {
 			Jobs []struct {
-				ID     int64    `json:"id"`
-				URL    string   `json:"url"`
-				Labels []string `json:"labels"`
+				ID               int64    `json:"id"`
+				URL              string   `json:"url"`
+				Labels           []string `json:"labels"`
+				IsReusableCaller bool     `json:"is_reusable_caller"`
 			} `json:"jobs"`
 			Total int `json:"total_count"`
 		}
@@ -64,6 +65,11 @@ func (c *Client) Queued(ctx context.Context) ([]Job, error) {
 			return nil, err
 		}
 		for _, j := range out.Jobs {
+			// A reusable caller tracks its children and never takes a runner.
+			// Labels alone cannot distinguish it from an unlabelled job.
+			if j.IsReusableCaller {
+				continue
+			}
 			owner, repo, ok := jobRepo(j.URL, j.ID)
 			if !ok {
 				return nil, fmt.Errorf("forge: job %d names no repository in %q", j.ID, j.URL)

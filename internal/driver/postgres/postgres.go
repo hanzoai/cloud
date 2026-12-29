@@ -335,31 +335,40 @@ func requireTLS(cfg *pgx.ConnConfig) error {
 	if !local(cfg.Host) && cfg.TLSConfig == nil {
 		return fmt.Errorf("%s names %s without sslmode=require: tenant data and money would cross the network in the clear. Turn ssl on at that server and say sslmode=require (encrypts), or sslmode=verify-full with the server's CA (encrypts and proves the server is the one named)", Env, cfg.Host)
 	}
-	mlkem, err := pureMLKEM(cfg.TLSConfig)
-	if err != nil {
+	if err := pureMLKEM(cfg.TLSConfig); err != nil {
 		return fmt.Errorf("%s names %s without TLS: %w", Env, cfg.Host, err)
 	}
-	cfg.TLSConfig = mlkem
 	for _, f := range cfg.Fallbacks {
 		if !local(f.Host) && f.TLSConfig == nil {
 			return fmt.Errorf("%s names %s without sslmode=require: tenant data and money would cross the network in the clear. Turn ssl on at that server and say sslmode=require (encrypts), or sslmode=verify-full with the server's CA (encrypts and proves the server is the one named)", Env, f.Host)
 		}
-		fp, err := pureMLKEM(f.TLSConfig)
-		if err != nil {
+		if err := pureMLKEM(f.TLSConfig); err != nil {
 			return fmt.Errorf("%s names %s without TLS: %w", Env, f.Host, err)
 		}
-		f.TLSConfig = fp
 	}
 	return nil
 }
 
 // pureMLKEM offers the SQL server one key exchange, ML-KEM-1024 alone: its listener
 // takes no hybrid group, so a client that offered one would only be asking for it.
-func pureMLKEM(c *tls.Config) (*tls.Config, error) {
-	if c != nil {
-		c.CurvePreferences = []tls.CurveID{tls.MLKEM1024}
+//
+// Apply policy to the original, freshly parsed config before its first use.
+// pgx indexes sslcert/sslkey reloaders by *tls.Config, including fallbacks.
+// Replacing that pointer with the policy clone drops the client identity.
+func pureMLKEM(c *tls.Config) error {
+	if c == nil {
+		_, err := pq.EnforceTLS(nil)
+		return err
 	}
-	return pq.EnforceTLS(c)
+	c.CurvePreferences = []tls.CurveID{tls.MLKEM1024}
+	pinned, err := pq.EnforceTLS(c)
+	if err != nil {
+		return err
+	}
+	c.MinVersion = pinned.MinVersion
+	c.VerifyConnection = pinned.VerifyConnection
+	c.GetConfigForClient = pinned.GetConfigForClient
+	return nil
 }
 
 // local reports whether a host is this machine: a unix socket directory, localhost

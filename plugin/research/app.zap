@@ -346,6 +346,7 @@ struct claimsIn {
     ID           text @8
     HypothesisID text @16
     Status       text @24
+    EvidenceID   text @32
 }
 
 struct claimsOut {

@@ -19,8 +19,8 @@ import (
 	"testing"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 )
 

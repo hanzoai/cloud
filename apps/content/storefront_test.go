@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"

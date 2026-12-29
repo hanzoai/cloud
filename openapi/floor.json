@@ -1,12 +1,12 @@
 {
-  "paths": 2412,
-  "operations": 3306,
+  "paths": 2408,
+  "operations": 3302,
   "products": {
     "account": 11,
     "ad": 7,
     "affiliate": 19,
     "agent": 90,
-    "ai": 343,
+    "ai": 339,
     "allowance": 1,
     "analytics": 6,
     "audit": 1,

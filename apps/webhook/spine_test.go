@@ -18,13 +18,13 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/event"
-	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/kmstest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/commerce/events"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	psembed "hanzo.ai/pubsub/embed"
 	luxlog "lux.network/log"
 )

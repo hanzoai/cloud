@@ -18,8 +18,10 @@ package cloud
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,5 +117,63 @@ func TestDetachStatesTheClaimForThePlane(t *testing.T) {
 	}
 	if stated.Account != "person:acme/bob" {
 		t.Fatalf("the stated caller carries claim %q, want the request's", stated.Account)
+	}
+}
+
+func TestForConcurrentWorkPreservesRequestScope(t *testing.T) {
+	type depthKey struct{}
+	app := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	app.Use(Bridge())
+	app.Raw(http.MethodPost, "/worker", func(c *zip.Ctx) error {
+		parent, cancel := context.WithTimeout(context.WithValue(c.Forward(), depthKey{}, 3), time.Minute)
+		defer cancel()
+		if _, ok := Request(parent); !ok || zip.Header(parent, "X-Probe") != "live" {
+			t.Error("probe did not bind a request")
+		}
+		parent, stop := context.WithCancelCause(parent)
+		defer stop(nil)
+		worker, release := ForConcurrentWork(parent)
+		defer release()
+		if _, ok := Request(worker); ok || zip.Header(worker, "X-Probe") != "" {
+			t.Error("worker can still reach live request headers")
+		}
+		want, _ := parent.Deadline()
+		if deadline, ok := worker.Deadline(); !ok || !deadline.Equal(want) || worker.Value(depthKey{}) != 3 {
+			t.Error("worker lost deadline or scoped value")
+		}
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				who := zip.CallerOf(worker)
+				if who.User != "bob" || who.Org != "acme" || PayerOf(worker).Wallet.Subject() != "acme/bob" {
+					t.Error("worker lost caller or claimed wallet")
+				}
+			})
+		}
+		wg.Wait()
+		stopped := errors.New("worker stopped")
+		stop(stopped)
+		select {
+		case <-worker.Done():
+			if worker.Err() != context.Canceled || context.Cause(worker) != stopped {
+				t.Error("unexpected worker cancellation")
+			}
+		case <-time.After(time.Second):
+			t.Error("worker did not cancel with parent")
+		}
+		return c.JSON(http.StatusOK, true)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/worker", nil)
+	req.Header.Set("X-Org-Id", "acme")
+	req.Header.Set("X-User-Id", "bob")
+	req.Header.Set("X-Billing-Account-Id", "person:acme/bob")
+	req.Header.Set("X-Probe", "live")
+	res, err := app.Test(req, zip.TestConfig{Timeout: 5 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("probe status %d", res.StatusCode)
 	}
 }

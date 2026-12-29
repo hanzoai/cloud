@@ -10,8 +10,6 @@ import (
 
 	"hanzo.ai/orm"
 
-	"hanzo.ai/cloud/sdk"
-
 	"zap-proto.io/zip"
 )
 
@@ -407,6 +405,8 @@ type claimsIn struct {
 	HypothesisID string `json:"hypothesis_id"`
 	// Status narrows to unreplicated, replicated, or retracted.
 	Status string `json:"status"`
+	// EvidenceID narrows to claims citing this evidence record.
+	EvidenceID string `json:"evidence_id"`
 }
 
 // claimsOut is a canonical listing of ResearchClaims.
@@ -431,10 +431,7 @@ func (o ops) listClaims(ctx context.Context, in *claimsIn) (*claimsOut, error) {
 	wantID := strings.TrimSpace(in.ID)
 	wantHyp := strings.TrimSpace(in.HypothesisID)
 	wantStatus := strings.TrimSpace(strings.ToLower(in.Status))
-	wantEvidence := ""
-	if c, ok := cloud.Request(ctx); ok {
-		wantEvidence = strings.TrimSpace(c.Query("evidence_id"))
-	}
+	wantEvidence := strings.TrimSpace(in.EvidenceID)
 	out := []ResearchClaim{}
 	for _, r := range recs {
 		if wantProj != "" && r.Project != wantProj {

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/event"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 	psembed "hanzo.ai/pubsub/embed"
 )
 

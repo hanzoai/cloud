@@ -2,7 +2,6 @@ package agents
 
 import (
 	"encoding/json"
-	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,9 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/oidctest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -30,7 +31,7 @@ type sharePeople struct {
 func sharingApp(t *testing.T) sharePeople {
 	t.Helper()
 	iss := iamtest.New(t)
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: edge.ReadBufferSize(), Logger: luxlog.New("test")})
 	cloud.Identify(app, &cloud.Config{IAMIssuer: iamtest.Issuer, Discovery: oidctest.Discovery(iamtest.Issuer), DiscoveryClient: oidctest.Client(iamtest.Issuer, iss.URL)})
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	if err := Use(app, cloud.Deps{AI: &fakeAI{content: "x"}}); err != nil {
@@ -98,7 +99,7 @@ func shareOne(t *testing.T, app *zip.App, bearer string) (token, id string) {
 func TestOnlyAPersonsOwnAccessTokenOpensAShare(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		iss := iamtest.New(t)
-		app := zip.New(zip.Config{Logger: luxlog.New("test")})
+		app := zip.New(zip.Config{ReadBufferSize: edge.ReadBufferSize(), Logger: luxlog.New("test")})
 		cloud.Identify(app, &cloud.Config{IAMIssuer: iamtest.Issuer, Discovery: oidctest.Discovery(iamtest.Issuer), DiscoveryClient: oidctest.Client(iamtest.Issuer, iss.URL)})
 		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 		if err := Use(app, cloud.Deps{AI: &fakeAI{content: "x"}}); err != nil {

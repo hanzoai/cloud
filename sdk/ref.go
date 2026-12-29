@@ -14,10 +14,9 @@ import (
 	"unsafe"
 
 	"github.com/valyala/fasthttp"
-	"hanzo.ai/cloud/internal/session"
-	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/session"
 	"zap-proto.io/zip"
 )
 
@@ -40,10 +39,14 @@ const refTTL = 2 * time.Minute
 // the response is done. An anonymous request, a public route, and a credential that
 // validates to nobody get no reference.
 func IssueRefs(ctx context.Context, v *Boundary, refs *session.RefTable) (zip.Component, zip.Component) {
+	ownerOf := hooks().OwnerOf
+	if ownerOf == nil {
+		panic("cloud: IssueRefs requires the host route owner")
+	}
 	san := SanitizeIdentity(v)
 	gate := func(c *zip.Ctx) error {
 		c.Fiber().Request().Header.Del(HeaderRef)
-		if manifest.OwnerOf(c.Path()) == "" || CallerToken(c) == "" {
+		if ownerOf(c.Path()) == "" || CallerToken(c) == "" {
 			return c.Next()
 		}
 		c.Fiber().Locals(refGate{}, true)
@@ -57,7 +60,7 @@ func IssueRefs(ctx context.Context, v *Boundary, refs *session.RefTable) (zip.Co
 		if !ok || p.Org == "" {
 			return c.Next()
 		}
-		app := manifest.OwnerOf(c.Path())
+		app := ownerOf(c.Path())
 		who := session.Caller{Org: p.Org, User: p.User, Super: superOf(c, p)}
 		if upgrading(c) {
 			return tunnel(ctx, c, v, refs, app, who)

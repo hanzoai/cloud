@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/event"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
+	"hanzo.ai/cloud/client/pubsub"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/pubsub/server"
 	luxlog "lux.network/log"

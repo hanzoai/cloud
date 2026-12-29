@@ -91,7 +91,7 @@ func run() error {
 	for _, n := range names {
 		c := byApp[n]
 		sort.Slice(c.Ops, func(i, j int) bool { return c.Ops[i].Name < c.Ops[j].Name })
-		src, err := c.render()
+		src, err := c.render(n)
 		if err != nil {
 			return err
 		}
@@ -109,6 +109,9 @@ func run() error {
 		if err := writeIfChanged(filepath.Join(dir, "doc.go"), doc); err != nil {
 			return err
 		}
+	}
+	if err := emitApproval(root, byApp["auto"]); err != nil {
+		return err
 	}
 	if err := removeMoved(root, byApp); err != nil {
 		return err
@@ -491,9 +494,9 @@ package %s
 	return format.Source([]byte(b.String()))
 }
 
-func (c *client) render() ([]byte, error) {
+func (c *client) render(pkg string) ([]byte, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\npackage %s\n\n", header, c.App)
+	fmt.Fprintf(&b, "%s\n\npackage %s\n\n", header, pkg)
 
 	// The import block is written before the wrappers that need it, so the
 	// mechanism's name is claimed first.
@@ -516,7 +519,8 @@ const App = %q
 
 `, c.App)
 
-	b.WriteString(`// Ops is every op this peer answers, in the spelling the wire uses.
+	if pkg == c.App {
+		b.WriteString(`// Ops is every op this peer answers, in the spelling the wire uses.
 //
 // It exists so a test can hold this generated surface against the LIVE plane
 // registry and fail when they disagree — which is what lets this be generated
@@ -524,10 +528,11 @@ const App = %q
 // plane_registry_test.go.
 var Ops = []string{
 `)
-	for _, o := range c.Ops {
-		fmt.Fprintf(&b, "\t%s,\n", o.Ref)
+		for _, o := range c.Ops {
+			fmt.Fprintf(&b, "\t%s,\n", o.Ref)
+		}
+		b.WriteString("}\n\n")
 	}
-	b.WriteString("}\n\n")
 
 	for _, o := range c.Ops {
 		if o.Summary != "" {
@@ -589,4 +594,28 @@ func repoRoot() (string, error) {
 		}
 		d = p
 	}
+}
+
+// emitApproval projects just the receipt operation. Consumers of a human
+// approval need no connector execution or automation trigger client. Keep the
+// full auto peer intact for callers and the plane registry.
+func emitApproval(root string, peer *client) error {
+	if peer != nil {
+		for _, operation := range peer.Ops {
+			if operation.Ref != "client.AutoApprovalConsume" {
+				continue
+			}
+			leaf := client{App: peer.App, Ops: []op{operation}, Imports: map[string]string{contractPkg: "client"}}
+			src, err := leaf.render("approval")
+			if err != nil {
+				return err
+			}
+			dir := filepath.Join(root, "client", "approval")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
+			}
+			return writeIfChanged(filepath.Join(dir, "consume.go"), src)
+		}
+	}
+	return fmt.Errorf("auto no longer declares AutoApprovalConsume")
 }

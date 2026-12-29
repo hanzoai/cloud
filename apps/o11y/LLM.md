@@ -3,8 +3,18 @@
 cloud embeds the o11y subsystem in-process against the shared Datastore
 `datastore` (cluster `insights`). Three planes, one datastore.
 
-Each replica starts its registry once during mount. Only `/v1/o11y/livez`
-answers successfully while the registry is being built. The `o11y:ruler` lease
+Platform serves the dashboard. Cloud mounts the API with the standalone web
+provider disabled, so startup needs no local dashboard files. Public health
+reports a fixed failure category. Detailed errors stay in the operator log.
+Hanzo Factory runs the package tests before linking the plugins in `hanzo.yml`.
+
+Each replica starts its registry during mount. Only `/v1/o11y/livez` answers
+successfully while the registry is being built. Failed startup marks
+`o11y-runtime` degraded. If the control store failed to open, the first
+authenticated runtime request after 30 seconds starts one new attempt.
+There is no timer. Failures after the store opens require a fresh mount.
+
+The `o11y:ruler` lease
 controls rule evaluation and shared webhook repairs. A lease acquisition,
 a successful channel write, or a bus gap wakes reconciliation. Losing the
 lease leaves the replica's telemetry services running.

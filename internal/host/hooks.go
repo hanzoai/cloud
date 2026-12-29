@@ -3,7 +3,9 @@ package host
 import (
 	"time"
 
+	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/meter"
 )
 
@@ -12,6 +14,7 @@ import (
 // Every plugin main and cmd/cloud links this package, so the framework always has
 // them (sdk/hooks.go).
 func init() {
+	egress.SetRuntimePolicy(manifest.Gated, manifest.Direct)
 	cloud.SetHooks(cloud.Hooks{
 		App:       buildApp,
 		Listen:    listenAll,
@@ -29,6 +32,7 @@ func init() {
 		ReportFault:     reportFault,
 		Ceiling:         Ceiling,
 		Toll:            Toll,
+		OwnerOf:         manifest.OwnerOf,
 		IsDoor:          isDoor,
 		Nobody:          nobody,
 		ObserveRequest:  func(product, org string, status int, d time.Duration) { observeRequest(product, org, status, d) },

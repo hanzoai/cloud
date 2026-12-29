@@ -12,6 +12,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/kit"
 
+	"hanzo.ai/cloud/client/project/deployobserver"
 	"hanzo.ai/cloud/harness/sqltest"
 )
 
@@ -347,7 +348,7 @@ func TestDeployBecomesTheLastTurn(t *testing.T) {
 		}
 
 		// Exactly what projects.notifyDeploy calls.
-		deployWriter{s: mounted}.OnDeploy(context.Background(), "acme", "shop",
+		deployobserver.Notify(context.Background(), "acme", "shop",
 			"https://shop.hanzo.app", "dep_123")
 
 		code, b := doNoUser(t, app, http.MethodGet, "/v1/agent/builds/acme/shop", "", nil)
@@ -374,7 +375,7 @@ func TestDeployWithoutABuildSessionIsSilent(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t, &fakeAI{content: "x"})
 		_ = app
-		deployWriter{s: mounted}.OnDeploy(context.Background(), "acme", "never-built",
+		deployobserver.Notify(context.Background(), "acme", "never-built",
 			"https://never-built.hanzo.app", "dep_1")
 		code, b := doNoUser(t, app, http.MethodGet, "/v1/agent/builds/acme/never-built", "", nil)
 		if code != http.StatusNotFound {

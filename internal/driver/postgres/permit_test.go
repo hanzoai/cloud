@@ -13,7 +13,8 @@ func TestPermitHoldsARequiredAppToItsRequestOrGrant(t *testing.T) {
 	t.Cleanup(func() { refs = old })
 	table := link.NewRefTable()
 	refs = table
-	const app = "experiment"
+	// Experiments now belong to science, which holds platform and migration grants.
+	const app = "science"
 	if !manifest.SQLRefRequired(app) {
 		t.Fatalf("%s is the app required to present a reference", app)
 	}
@@ -45,5 +46,8 @@ func TestPermitHoldsARequiredAppToItsRequestOrGrant(t *testing.T) {
 	}
 	if err := permit("flag", "system", ""); err != nil {
 		t.Errorf("an app not yet required keeps working: %v", err)
+	}
+	if err := permit("experiment", "org/acme", "system:migrate"); err == nil {
+		t.Error("the retired experiment app inherited a science migration grant")
 	}
 }

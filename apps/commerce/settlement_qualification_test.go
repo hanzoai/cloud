@@ -240,6 +240,7 @@ func TestCloudAccounting_ReversalChargebackAndEntitlementFlow(t *testing.T) {
 		_ = emb.Stop(stop)
 	})
 
+	seedTestPlans(t)
 	fin := funded(t)
 	funder, ok := fin.(finance.Funder)
 	if !ok {

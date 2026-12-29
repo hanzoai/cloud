@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
-	"hanzo.ai/cloud/internal/driver/oidc"
-	"hanzo.ai/cloud/internal/session"
-	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/egress/oidc"
+	"hanzo.ai/cloud/sdk/session"
 )
 
 // OpenSession is an [Open] over the child's session connection.
@@ -25,6 +25,20 @@ func OpenSession(c *session.Conn) Open {
 	}
 }
 
+type runtimePolicy struct {
+	gated, direct func(string) bool
+}
+
+var policy atomic.Pointer[runtimePolicy]
+
+// SetRuntimePolicy installs the host's app policy before plugin startup.
+func SetRuntimePolicy(gated, direct func(string) bool) {
+	if gated == nil || direct == nil {
+		panic("egress: missing runtime policy")
+	}
+	policy.Store(&runtimePolicy{gated, direct})
+}
+
 // InstallRuntime points this process's default transport at the host, when every
 // app it serves has an egress policy and it is a child with a host to reach: the
 // runtime directory names one and the host's session socket is there. A process
@@ -34,20 +48,26 @@ func InstallRuntime(apps ...string) bool {
 	if len(apps) == 0 {
 		return false
 	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("ZIP_RUNTIME_DIR"), session.SocketName)); err != nil {
+		return false
+	}
+	p := policy.Load()
+	if p == nil {
+		// A child with a session must never send requests directly because
+		// its host omitted policy registration.
+		panic("egress: child session without host runtime policy")
+	}
 	gated := true
 	confined := false
 	for _, a := range apps {
-		if !manifest.Gated(a) {
+		if !p.gated(a) {
 			gated = false
 		}
-		if !manifest.Direct(a) {
+		if !p.direct(a) {
 			confined = true
 		}
 	}
 	if !gated && !confined {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(os.Getenv("ZIP_RUNTIME_DIR"), session.SocketName)); err != nil {
 		return false
 	}
 	c, err := session.DialRuntime()

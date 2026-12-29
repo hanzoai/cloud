@@ -2,10 +2,12 @@ package o11y
 
 import (
 	"context"
+	"errors"
 	"hanzo.ai/cloud/internal/pqtest"
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	datastore "github.com/hanzo-ds/go"
 	"hanzo.ai/cloud/sdk"
@@ -17,10 +19,12 @@ import (
 )
 
 type stubMetricsConn struct {
+	pingErr error
 	datastore.Conn
 }
 
-func (stubMetricsConn) Close() error { return nil }
+func (c stubMetricsConn) Ping(context.Context) error { return c.pingErr }
+func (stubMetricsConn) Close() error                 { return nil }
 
 type stubMetricsTelemetryStore struct {
 	telemetrystore.TelemetryStore
@@ -152,5 +156,86 @@ func TestO11yUseFailsClosedWhenRequiredMetricsIngestCannotBind(t *testing.T) {
 	err := Use(app, cloud.Deps{})
 	if err == nil || !strings.Contains(err.Error(), "O11Y_METRICS_ZAP_LISTEN") {
 		t.Fatalf("Use with O11Y_METRICS_ZAP_REQUIRED=true err = %v, want fail-closed error", err)
+	}
+}
+
+func TestNativeMetricsRequiresResponsiveWriter(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	t.Cleanup(stopNativeMetricsIngest)
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", freeLoopbackAddr(t))
+	t.Setenv("O11Y_DATASTORE_DSN", "tcp://127.0.0.1:9440")
+	log := luxlog.New("test")
+	if err := startNativeMetricsIngest(nil, log); err != nil {
+		t.Fatal(err)
+	}
+	if reason := readiness.CheckVitalProbe(t.Context(), nativeMetricsProbeName); !strings.Contains(reason, "writer not ready") {
+		t.Fatalf("listener without writer returned %q", reason)
+	}
+	failure := errors.New("remote error: tls: handshake failure")
+	markNativeMetricsStoreUnavailable(failure)
+	if err := checkNativeMetricsIngest(t.Context()); !errors.Is(err, failure) {
+		t.Fatalf("init failure = %v", err)
+	}
+	store := &stubMetricsTelemetryStore{conn: stubMetricsConn{pingErr: failure}}
+	if err := startNativeMetricsIngest(store, log); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNativeMetricsIngest(t.Context()); !errors.Is(err, failure) {
+		t.Fatalf("failed datastore ping = %v", err)
+	}
+	store.conn = stubMetricsConn{}
+	if err := startNativeMetricsIngest(store, log); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNativeMetricsIngest(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type waitingMetricsConn struct {
+	datastore.Conn
+	started chan struct{}
+	release chan struct{}
+}
+
+func (c *waitingMetricsConn) Ping(ctx context.Context) error {
+	close(c.started)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.release:
+		return nil
+	}
+}
+
+func TestNativeMetricsRejectsStalePing(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	t.Cleanup(stopNativeMetricsIngest)
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", freeLoopbackAddr(t))
+	log := luxlog.New("test")
+	waiting := &waitingMetricsConn{started: make(chan struct{}), release: make(chan struct{})}
+	if err := startNativeMetricsIngest(&stubMetricsTelemetryStore{conn: waiting}, log); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- checkNativeMetricsIngest(ctx) }()
+	select {
+	case <-waiting.started:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := startNativeMetricsIngest(&stubMetricsTelemetryStore{conn: stubMetricsConn{}}, log); err != nil {
+		t.Fatal(err)
+	}
+	close(waiting.release)
+	if err := <-result; err == nil || !strings.Contains(err.Error(), "writer changed") {
+		t.Fatalf("stale result returned %v", err)
+	}
+	if err := checkNativeMetricsIngest(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

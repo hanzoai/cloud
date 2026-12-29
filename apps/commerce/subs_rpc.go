@@ -10,7 +10,7 @@ package commerce
 // points at commerce.hanzo.svc:8001 — a Service selecting
 // `app.kubernetes.io/name: cloud` on targetPort 8000, this pod's own public
 // edge. The request left the process and came back through that edge, which
-// is the re-entry apps/commerce/transport's maxDepth counter exists to survive.
+// is the re-entry client/commerce/transport's maxDepth counter exists to survive.
 //
 // A call by name cannot express that mistake, which is the whole argument for
 // the plane over any URL.

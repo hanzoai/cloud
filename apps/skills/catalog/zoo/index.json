@@ -1063,8 +1063,8 @@
       "url": "/.well-known/agent-skills/ai_rag/SKILL.md"
     },
     {
-      "description": "Read ai records: List records, Query (record), Query Second (record).",
-      "digest": "sha256:60c70ee9d1c33da311c1515e6e5ddfa15276aa30010cea005a7ccd62c8901f6e",
+      "description": "Read ai records: List records, Retrieve a record.",
+      "digest": "sha256:601a2072c45e72d2f427ae363691097ad565abe33368a6357b03533f6c56c522",
       "name": "ai_records",
       "service": "ai",
       "type": "skill-md",

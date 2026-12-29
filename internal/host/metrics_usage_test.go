@@ -104,7 +104,7 @@ func TestADebitIsVisibleToAnAlert(t *testing.T) {
 		Model:            "gpt-5",
 		AmountMicros:     1234, // $0.001234 — sub-cent on purpose
 		PromptTokens:     120,
-		CompletionTokens: 30,
+		CompletionTokens: 29,
 	})
 	// A second act, priced in CENTS — the other of the two amount sources. Both are
 	// asserted from ONE series so the two cannot drift in scale: Money().Micros()
@@ -112,13 +112,20 @@ func TestADebitIsVisibleToAnAlert(t *testing.T) {
 	// the raw coefficient instead would put this charge in at 0.00025 rather than
 	// 2.50 and nothing would notice.
 	rm.Record(account.PayerOf("", "acme"), "chat", meter.Usage{
-		Model:       "gpt-5",
-		AmountCents: 250,
+		Model:            "gpt-5",
+		AmountCents:      250,
+		CompletionTokens: 1,
 	})
-	// The ledger answers before the meter observes the answer, so wait on the
-	// measurement itself, not on the ledger having been called.
-	posted := func() bool { return read()["hanzo_usage_debits_total"]["outcome=posted"] == 2 }
-	if !waitFor(func() bool { return fc.usages() == 2 && posted() }, 10*time.Second) {
+	// Both asynchronous observers increment posted before reading the charge
+	// and token instruments. Give each a share of the 30 completions and wait
+	// for both final token writes before collecting totals or resetting them.
+	who := "org=acme,product=provisioning"
+	settled := func() bool {
+		got := read()
+		return fc.usages() == 2 && got["hanzo_usage_debits_total"]["outcome=posted"] == 2 &&
+			got["hanzo_usage_tokens_total"]["direction=completion,"+who] == 30
+	}
+	if !waitFor(settled, 10*time.Second) {
 		t.Fatalf("usage records = %d, debits = %v, want 2 posted", fc.usages(), read()["hanzo_usage_debits_total"])
 	}
 
@@ -139,7 +146,6 @@ func TestADebitIsVisibleToAnAlert(t *testing.T) {
 		}
 	}
 
-	who := "org=acme,product=provisioning"
 	if usd := got["hanzo_usage_charged_usd_total"][who]; usd != 2.501234 {
 		t.Fatalf("charged = %v USD, want 2.501234 ($0.001234 + $2.50) — a sub-cent charge "+
 			"rounded away is exactly the amount the rollup exists to show, and a cent amount "+
@@ -185,7 +191,7 @@ func TestAnUnbilledDebitIsNotAFailedOne(t *testing.T) {
 // to fix, unknown is the operator's. Folded into one "denied" counter, a commerce
 // outage looks exactly like a fleet of broke customers.
 func TestAGateVerdictNamesWhoseProblemItIs(t *testing.T) {
-	capped := func(reason string) *httptest.Server {
+	capped := func(t *testing.T, reason string) *httptest.Server {
 		planetest.Serve(t).Cap(client.CapVerdict{Allow: false, Reason: reason})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
@@ -210,7 +216,7 @@ func TestAGateVerdictNamesWhoseProblemItIs(t *testing.T) {
 			return meterFor(t, (&recCommerce{balanceAvailable: 0}).server(t).URL, "mainnet")
 		}},
 		{"over cap", "verdict=cap-spent", func(t *testing.T) *cloud.Meter {
-			return meterFor(t, capped("spend_cap").URL, "mainnet")
+			return meterFor(t, capped(t, "spend_cap").URL, "mainnet")
 		}},
 		{"commerce down", "verdict=unknown", func(t *testing.T) *cloud.Meter {
 			return meterFor(t, (&recCommerce{balanceStatus: 500}).server(t).URL, "mainnet")

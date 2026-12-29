@@ -138,3 +138,128 @@ func TestQueueResumesOnDeletion(t *testing.T) {
 		t.Fatal("deletion did not release the waiting job")
 	}
 }
+
+// Startup sees an unreadable snapshot. KV then recovers, but the first
+// capacity read fails too. No capacity watch event or redelivery follows.
+func TestQueueRetriesOnlyUntilDeferredJobDispatched(t *testing.T) {
+	s := oneSlotCluster(t)
+	kv := newValuedMem()
+	s.Coord = queueReplicas(t, kv, 1)("cloud-0")
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/ci", ID: 201, Labels: []string{"linux-amd64"}}
+	if err := s.Coord.Lead(queueLease).Do(ctx, func(ctx context.Context) {
+		if err := s.State.pending.enqueue(s, ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.State.pending = forgeQueue{}
+	kv.getErr = coord.ErrUnavailable
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+	failed := false
+	dyn.PrependReactor("list", "nodes", func(clienttesting.Action) (bool, runtime.Object, error) {
+		if !failed {
+			failed = true
+			return true, nil, coord.ErrUnavailable
+		}
+		return false, nil, nil
+	})
+	created := make(chan string, 2)
+	dyn.PrependReactor("create", "jobs", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		created <- a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured).GetName()
+		return false, nil, nil
+	})
+	s.State.queueWake = make(chan struct{})
+	delays := make(chan time.Duration, 4)
+	fire := make(chan time.Time, 1)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		runPendingQueue(s, ctx, func(delay time.Duration) <-chan time.Time {
+			delays <- delay
+			return fire
+		})
+	}()
+	defer func() { cancel(); <-stopped }()
+	wake := func() {
+		t.Helper()
+		select {
+		case s.State.queueWake <- struct{}{}:
+		case <-ctx.Done():
+			t.Fatal("queue did not accept wake")
+		}
+	}
+	wake()
+	for _, want := range []time.Duration{5 * time.Second, 10 * time.Second} {
+		select {
+		case got := <-delays:
+			if got != want {
+				t.Fatalf("retry in %s, want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal("accepted work stranded without a retry")
+		}
+		kv.mu.Lock()
+		kv.getErr = nil
+		kv.mu.Unlock()
+		fire <- time.Now()
+	}
+	select {
+	case got := <-created:
+		if got != cloud.RunnerName(ev.Provider, "ci", ev.ID, 0) {
+			t.Fatalf("unexpected runner %s", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("no runner after capacity recovered")
+	}
+	// Synchronize with the end of the dispatch, then an idle capacity
+	// notification. Neither should schedule another retry.
+	wake()
+	before := len(dyn.Actions())
+	wake()
+	if !failed || s.State.pending.len() != 0 || len(created) != 0 || len(delays) != 0 || len(dyn.Actions()) != before {
+		t.Fatal("idle queue scheduled a retry, reread capacity or created extra runners")
+	}
+}
+
+func TestQueueExpiresBeforeCapacityRead(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/ci", ID: 202, Labels: []string{"linux-amd64"}}
+	q := &s.State.pending
+	if err := q.enqueueAt(s, ctx, ev, time.Now().Add(-pendingForgeTTL-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if ready, err := q.readyToDrain(s, ctx); err != nil || ready || q.len() != 0 {
+		t.Fatalf("expired entry still drives retries: ready=%t, err=%v", ready, err)
+	}
+}
+
+func TestQueueNamespaceWaitsForSettingsRecovery(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	wake := make(chan struct{}, 1)
+	coord.Wake(wake)
+	calls := 0
+	ns, err := queueNamespace(ctx, wake, func() (string, error) {
+		calls++
+		if calls == 1 {
+			return "", coord.ErrUnavailable
+		}
+		return "ci", nil
+	})
+	if err != nil || ns != "ci" || calls != 2 {
+		t.Fatalf("namespace %q after %d reads: %v", ns, calls, err)
+	}
+	_, err = queueNamespace(ctx, wake, func() (string, error) { return "", errRunnerLocalMode })
+	if err != errRunnerLocalMode {
+		t.Fatalf("local mode should stay stopped: %v", err)
+	}
+	cancel()
+	_, err = queueNamespace(ctx, wake, func() (string, error) { return "", coord.ErrUnavailable })
+	if err != context.Canceled {
+		t.Fatalf("retry outlived the lease: %v", err)
+	}
+}

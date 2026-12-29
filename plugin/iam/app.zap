@@ -465,6 +465,18 @@ struct UpdateSessionIn {
     SessionId   list<text> @24
 }
 
+struct Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_ {
+    Body bytes @0
+}
+
+struct Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_ {
+    Body bytes @0
+}
+
+struct Verbatim_string_ {
+    Body bytes @0
+}
+
 struct WebauthnCredential {
     Model             bytes      @0
     Owner             text       @8
@@ -647,6 +659,10 @@ struct invitations_Ref {
     Name  text @8
 }
 
+struct issueInput {
+    IssueRequest bytes @0
+}
+
 struct keys_Ref {
     Owner text @0
     Name  text @8
@@ -823,6 +839,10 @@ struct roles_ListOutput {
 struct roles_Ref {
     Owner text @0
     Name  text @8
+}
+
+struct runnerCredentialInput {
+    Organization text @0
 }
 
 struct screen {
@@ -1138,6 +1158,7 @@ interface iam {
     # Filtering and partial updates are supported. Bulk operations, sorting and
     # entity tags are not — an IdP that reads this will not attempt them.
     get_iam_scim_v2_serviceproviderconfig() returns (rep: config)
+    get_iam_ssh_ca() returns (rep: Verbatim_string_)
     # Returns your organization's teams, newest first — each a named set of
     # people that roles and permissions are granted to.
     # Name no organization and it is yours, from your credentials. Name one you
@@ -1254,7 +1275,10 @@ interface iam {
     # your team changes: add someone to the role and they inherit everything it can
     # do. A name already used in your organization is refused.
     post_iam_roles(req: roles_Input) returns (rep: Role)
+    post_iam_service_accounts_runner(req: runnerCredentialInput) returns (rep: Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_)
     post_iam_setup(req: setupRequest) returns (rep: setupResponse)
+    post_iam_ssh_ca(req: issueInput) returns (rep: Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_)
+    post_iam_ssh_certificate(req: issueInput) returns (rep: Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_)
     # Makes a team — a named set of people that roles and permissions grant
     # to. Granting to a team rather than to each person keeps access correct as
     # people come and go: add someone and they inherit what the team can do. A name
@@ -1371,7 +1395,7 @@ interface iam {
 }
 
 # ---------------------------------------------------------------------
-# 79 op(s) here. What follows is what this schema does not carry.
+# 83 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (38) — the op is absent; the field has no wire form:
 #   addProvider  Provider.HttpHeaders  map[string]string  (map)
@@ -1413,7 +1437,7 @@ interface iam {
 #   upsertApplication  reply.Data  interface {}  (any)
 #   upsertUser  reply  bootstrap.reply  (reaches one)
 #
-# opaque (43) — crosses, arrives without its name:
+# opaque (47) — crosses, arrives without its name:
 #   AuditLog.Model  orm.Model[hanzo.ai/iam/pkg/schema.AuditLog]
 #   Cert.Model  orm.Model[hanzo.ai/iam/pkg/schema.Cert]
 #   CreateOrganizationInput.Organization  schema.Organization
@@ -1435,6 +1459,9 @@ interface iam {
 #   Token.Model  orm.Model[hanzo.ai/iam/pkg/schema.Token]
 #   Tombstone.Model  orm.Model[hanzo.ai/iam/pkg/schema.Tombstone]
 #   UpdateOrganizationInput.Organization  schema.Organization
+#   Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_.Body  zip.Body
+#   Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_.Body  zip.Body
+#   Verbatim_string_.Body  zip.Body
 #   WebauthnCredential.Model  orm.Model[hanzo.ai/iam/pkg/schema.WebauthnCredential]
 #   Workspace.Model  orm.Model[hanzo.ai/iam/pkg/schema.Workspace]
 #   certs_ListOutput.Certs  schema.Cert (list element)
@@ -1446,6 +1473,7 @@ interface iam {
 #   config.Schemes  scim.scheme (list element)
 #   config.Sort  scim.toggle
 #   invitations_ListOutput.Invitations  schema.Invitation (list element)
+#   issueInput.IssueRequest  sshca.IssueRequest
 #   listTokensOut.Tokens  schema.Token (list element)
 #   listWebauthnCredentialsOut.WebauthnCredentials  schema.WebauthnCredential (list element)
 #   permission_ListResponse.Permissions  schema.Permission (list element)
@@ -1458,9 +1486,10 @@ interface iam {
 #   webauthnCredentialResult.WebauthnCredential  schema.WebauthnCredential
 #   workspaces_ListOutput.Workspaces  schema.Workspace (list element)
 #
-# renamed (5) — spelled differently here than on every other surface:
+# renamed (6) — spelled differently here than on every other surface:
 #   delete_iam_audit-logs_by_owner_by_name  ->  delete_iam_audit_logs_by_owner_by_name
 #   get_iam_audit-logs  ->  get_iam_audit_logs
 #   get_iam_audit-logs_by_owner_by_name  ->  get_iam_audit_logs_by_owner_by_name
 #   post_iam_audit-logs  ->  post_iam_audit_logs
+#   post_iam_service-accounts_runner  ->  post_iam_service_accounts_runner
 #   put_iam_audit-logs_by_owner_by_name  ->  put_iam_audit_logs_by_owner_by_name

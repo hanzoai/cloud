@@ -9,12 +9,8 @@ sdk/tenure_test internal/driver/s3
 sdk/tenure_test harness/sqltest
 # Tests of the framework that run it against this repository: the identity boundary and
 # the gates in front of the apps and the host (sdk_test), which need their kits.
-sdk_test apps/auditlog
-sdk_test apps/catalog
-sdk_test apps/commerce
 sdk_test apps/event
 sdk_test apps/edge/policy
-sdk_test apps/zen
 sdk_test client
 sdk_test client/commerce
 sdk_test finance
@@ -29,4 +25,3 @@ sdk_test internal/sqlcheck
 sdk_test harness/sqltest
 sdk_test manifest
 sdk_test money
-sdk_test internal/driver

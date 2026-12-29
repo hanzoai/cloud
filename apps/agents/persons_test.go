@@ -3,7 +3,6 @@ package agents
 import (
 	"context"
 	"encoding/json"
-	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/oidctest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -31,7 +32,7 @@ type cast struct {
 func castApp(t *testing.T) cast {
 	t.Helper()
 	iss := iamtest.New(t)
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app := zip.New(zip.Config{ReadBufferSize: edge.ReadBufferSize(), Logger: luxlog.New("test")})
 	cloud.Identify(app, &cloud.Config{IAMIssuer: iamtest.Issuer, Discovery: oidctest.Discovery(iamtest.Issuer), DiscoveryClient: oidctest.Client(iamtest.Issuer, iss.URL)})
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	if err := Use(app, cloud.Deps{AI: &fakeAI{content: "the answer"}}); err != nil {
@@ -285,4 +286,32 @@ func sendAsIn(t *testing.T, app *zip.App, org, method, path, bearer string, body
 	raw, _ := io.ReadAll(resp.Body)
 	_ = json.Unmarshal(raw, &out)
 	return resp.StatusCode, out
+}
+
+func TestSessionStreamUsesMintedSubject(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		p := castApp(t)
+		store := storeOf(t, &mounted.State, "hanzo")
+		session := Session{ID: "s_private", RootID: "s_private", Org: "hanzo", Agent: "dev",
+			Actor: "hanzo/" + p.firstSub, Status: StatusRunning, StartedAt: 1, CreatedAt: 1, UpdatedAt: 1}
+		if err := store.CreateSession(t.Context(), session); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.AppendEvent(t.Context(), Event{
+			ID: "ev_private", SessionID: session.ID, Org: session.Org, Actor: session.Actor,
+			Kind: KindLog, Payload: "{}", CreatedAt: 2,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name, bearer string
+			want         int
+		}{{"owner", p.first, 1}, {"another customer", p.second, 0}, {"org admin", p.staff, 0}} {
+			code, out := p.in(t, session.Org, http.MethodGet, "/v1/agent/sessions/stream?after=0", tc.bearer, nil)
+			events := listOf(out, "events")
+			if code != http.StatusOK || len(events) != tc.want {
+				t.Fatalf("%s got status %d and %d events, want 200 and %d", tc.name, code, len(events), tc.want)
+			}
+		}
+	})
 }

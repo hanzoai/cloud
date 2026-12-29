@@ -54,8 +54,8 @@ type forgeQueue struct {
 	mu          sync.Mutex
 	items       map[string]pendingForgeJob
 	attempts    map[string]map[string]struct{} // repo/job → pending attempt keys
-	pools       map[string][]string // ordered job keys per workload
-	heads       []string            // oldest key of each pool, in FIFO order
+	pools       map[string][]string            // ordered job keys per workload
+	heads       []string                       // oldest key of each pool, in FIFO order
 	loaded      bool
 	loadedRound uint64
 }
@@ -171,6 +171,30 @@ func (q *forgeQueue) ready(s *cloud.Service[state], ctx context.Context) bool {
 	return q.loadLocked(s, ctx) == nil && len(q.heads) != 0
 }
 
+// A full cluster never reaches next. Retire expired work before reading
+// capacity so a permanently blocked entry cannot keep retrying forever.
+func (q *forgeQueue) readyToDrain(s *cloud.Service[state], ctx context.Context) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err := q.loadLocked(s, ctx); err != nil {
+		return false, err
+	}
+	if q.expireLocked(time.Now()) {
+		if err := q.saveLocked(s, ctx); err != nil {
+			return false, err
+		}
+	}
+	return len(q.heads) != 0, nil
+}
+
+func (q *forgeQueue) expireLocked(now time.Time) bool {
+	before := len(q.items)
+	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
+		q.indexLocked(q.heads[0], false)
+	}
+	return len(q.items) != before
+}
+
 func forgePool(ev cloud.JobEvent) string {
 	return ev.Org + "/" + workload(ev.Provider, ev.Repo, ev.Labels)
 }
@@ -255,9 +279,7 @@ func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev 
 	} else if done {
 		return errors.New("Factory job already claimed or completed")
 	}
-	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
-		q.indexLocked(q.heads[0], false)
-	}
+	q.expireLocked(now)
 	if len(q.items) >= pendingForgeMax {
 		return errors.New("Factory runner queue full")
 	}

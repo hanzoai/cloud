@@ -14,7 +14,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/client"
 	commercepeer "hanzo.ai/cloud/client/commerce"

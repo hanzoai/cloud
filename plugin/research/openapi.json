@@ -982,6 +982,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "evidence_id",
+            "in": "query",
+            "required": false,
+            "description": "EvidenceID narrows to claims citing this evidence record.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

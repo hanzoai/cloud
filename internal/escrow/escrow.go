@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/secret"
 )
@@ -55,7 +54,7 @@ func (e *Escrow) Ref(org, record, field string) (string, error) {
 	if !segment.MatchString(record) || !segment.MatchString(field) {
 		return "", fmt.Errorf("escrow: %q and %q are not path segments", record, field)
 	}
-	path := kms.OrgPath(org, e.app, record)
+	path := secret.OrgPath(org, e.app, record)
 	if path == "" {
 		return "", fmt.Errorf("escrow: %q is not an org a secret can be kept for", org)
 	}

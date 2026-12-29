@@ -12,9 +12,9 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 )
 
 // bus.go is where destinations reads the events it forwards: a durable consumer

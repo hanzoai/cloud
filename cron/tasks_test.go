@@ -5,12 +5,14 @@ package cron
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/cron/task"
 	"hanzo.ai/cloud/sdk/object"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -60,8 +62,7 @@ func TestTaskWorkflowEndToEnd(t *testing.T) {
 	t.Cleanup(func() { openBackupStore = oldStore })
 
 	var calls atomic.Int32
-	taskRegMu.Lock()
-	nativeTasks["test-inproc-backup"] = func(ctx context.Context, raw json.RawMessage) (string, error) {
+	task.Register("test-inproc-backup", func(ctx context.Context, raw json.RawMessage) (string, error) {
 		calls.Add(1)
 		sha, sz, err := putBytesVerified(ctx, store, "hanzo-kv-backups", "snapshots/test.gz", []byte("backup-payload"), "application/gzip")
 		if err != nil {
@@ -71,13 +72,8 @@ func TestTaskWorkflowEndToEnd(t *testing.T) {
 			return "", err
 		}
 		return "test-inproc-backup ok", nil
-	}
-	taskRegMu.Unlock()
-	t.Cleanup(func() {
-		taskRegMu.Lock()
-		delete(nativeTasks, "test-inproc-backup")
-		taskRegMu.Unlock()
 	})
+	t.Cleanup(func() { task.Unregister("test-inproc-backup") })
 
 	fk := &fakeKube{entries: map[string]entry{
 		"test-inproc-backup": {
@@ -132,20 +128,14 @@ func TestTaskForbidConcurrency(t *testing.T) {
 	release := make(chan struct{})
 	var runs atomic.Int32
 
-	taskRegMu.Lock()
-	nativeTasks["test-slow"] = func(ctx context.Context, _ json.RawMessage) (string, error) {
+	task.Register("test-slow", func(ctx context.Context, _ json.RawMessage) (string, error) {
 		if runs.Add(1) == 1 {
 			close(started)
 			<-release
 		}
 		return "slow-done", nil
-	}
-	taskRegMu.Unlock()
-	t.Cleanup(func() {
-		taskRegMu.Lock()
-		delete(nativeTasks, "test-slow")
-		taskRegMu.Unlock()
 	})
+	t.Cleanup(func() { task.Unregister("test-slow") })
 
 	fk := &fakeKube{entries: map[string]entry{
 		"slow": {Name: "slow", Schedule: "0 1 * * *", Kind: kindTask, Task: taskSpec{Task: "test-slow"}},
@@ -296,5 +286,33 @@ func TestCloudMigrateTaskSkipsWithoutAdminDSN(t *testing.T) {
 	}
 	if !strings.Contains(summary, "skipped") || !strings.Contains(summary, "library,studio") {
 		t.Fatalf("unexpected summary: %q", summary)
+	}
+}
+
+// App callbacks and the scheduler's compatibility API must share one registry.
+func TestTaskRegistrationShared(t *testing.T) {
+	const name = "test-shared-registry"
+	t.Cleanup(func() { UnregisterTask(name) })
+	before := RegisteredTasks()
+	if fn, ok := lookupTask("sql-backup"); !ok || fn == nil {
+		t.Fatal("built-in task not registered")
+	}
+	task.Register("  "+name+" ", func(context.Context, json.RawMessage) (string, error) { return "app", nil })
+	check := func(want string) {
+		t.Helper()
+		fn, ok := lookupTask(name)
+		if !ok {
+			t.Fatal("missing task")
+		}
+		if got, err := fn(t.Context(), nil); err != nil || got != want {
+			t.Fatalf("got %q, %v, want %q", got, err, want)
+		}
+	}
+	check("app")
+	RegisterTask(name, func(context.Context, json.RawMessage) (string, error) { return "host", nil })
+	check("host")
+	task.Unregister(" " + name + " ")
+	if !slices.Equal(before, RegisteredTasks()) {
+		t.Fatal("unregister did not restore the original task list")
 	}
 }

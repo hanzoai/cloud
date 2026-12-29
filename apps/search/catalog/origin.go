@@ -45,8 +45,8 @@ package catalog
 import (
 	"strings"
 
-	"hanzo.ai/cloud/apps/projects"
 	"hanzo.ai/cloud/apps/template"
+	"hanzo.ai/cloud/client"
 )
 
 // The four origins. A row always has exactly one: "nobody said" is the state
@@ -99,7 +99,7 @@ func starters() map[string]bool {
 // lineage is proof somebody built it from something, and a curated slug is the
 // gallery's own demo. What is left is an app on the platform — which is what
 // the community lane IS.
-func siteOrigin(s projects.LiveSite, starter map[string]bool) string {
+func siteOrigin(s client.LiveSite, starter map[string]bool) string {
 	switch {
 	case s.Upstream != "":
 		return OriginThirdParty

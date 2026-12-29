@@ -203,17 +203,14 @@ func prefKey(org, user string) (string, bool) {
 	return owner + "/" + name, true
 }
 
-// subjectFrom resolves the preference OWNER for a typed op. It IS subject — the
-// same two validated claims, read through the request cloud.Bridge parked, because
-// the key is `<owner>/<name>` and principal.OrgFrom carries only the owner half.
-// Fails closed off the HTTP path, where there is no principal and so no "own"
-// document to serve.
+// Use the same validated org and user as PATCH, including the org-less
+// first-run key. An org alone never identifies a preference document.
 func (s *prefService) subjectFrom(ctx context.Context) (string, bool) {
-	c, ok := cloud.Request(ctx)
-	if !ok {
+	if zip.Local(ctx) || !principal.ValidatedFrom(ctx) {
 		return "", false
 	}
-	return s.subject(c)
+	who := cloud.Who(ctx)
+	return prefKey(who.Org, who.User)
 }
 
 // GetPrefs returns the signed-in caller's OWN preference document — the theme,

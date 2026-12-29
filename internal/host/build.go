@@ -21,7 +21,7 @@ import (
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/secret"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/internal/aimodel"
 	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/coord"

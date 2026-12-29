@@ -125,6 +125,7 @@ func TestUse_StandalonePluginFailsFastInsteadOfZombie(t *testing.T) {
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	t.Cleanup(func() { _ = app.Shutdown() })
 	err := Use(app, cloud.Deps{})
 	if err == nil {
 		t.Fatal("standalone plugin Use returned nil on persistent openLinks failure; would wedge as permanent fail-closed zombie")
@@ -185,6 +186,7 @@ func TestUseRecoversAfterTransientStorageFailures(t *testing.T) {
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	t.Cleanup(func() { _ = app.Shutdown() })
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("Use failed after transient openLinks errors: %v", err)
 	}
@@ -230,6 +232,9 @@ func TestUse_FusedHostRemainsFailClosedOnPersistentOpenLinksFailure(t *testing.T
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	// Stop and join the reconnect supervisor before restoring its opener
+	// and retry policy. Otherwise the next boot can inherit this retry.
+	t.Cleanup(func() { _ = app.Shutdown() })
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("fused host Use returned error %v, want nil (fail-closed so cloud stays up)", err)
 	}

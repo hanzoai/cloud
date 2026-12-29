@@ -113,7 +113,6 @@ var crossAppGlobals = map[string]string{
 	"content.Transition":          "called by auto — moves one through its workflow; refused.",
 	"destination.Connect":         "called by auto — connects a destination; refused.",
 	"provider.TokenFor":           "called by content, destination, projects — fetches a customer's connector credential; refused with 'integrations: not mounted' — every feature spending a customer's OAuth token from another app.",
-	"search.ForOrg":               "called by team — the fused query; degrades to whichever legs happen to be reachable rather than refusing.",
 	"settings.Privacy":            "called by ai — the org's zero-data-retention switch and data residency the model gate reads; answers false and \"\" where settings is not mounted in the same process. The same defect ZDREnabled was excused for: the call moved, the read did not (#801).",
 	"wallet.Live":                 "called by x402 — checks the wallet plane; false.",
 	"wallet.ResolvePaymentTarget": "called by x402 — resolves where a payment settles; unresolved, so settlement has no target.",

@@ -24,7 +24,6 @@ import (
 	"hanzo.ai/cloud/sdk/secret"
 	"hanzo.ai/cloud/sdk/text"
 
-	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/piece"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
@@ -2607,7 +2606,7 @@ func connOwner(p *Provider, res *ExchangeResult) string {
 // adds the account key, so a second account cannot overwrite the first token.
 func custodyPath(p *Provider, org, label string) string {
 	if p != nil && p.PerTarget && label != "" {
-		if path := kms.OrgPath(org, "integrations", p.ID, label); path != "" {
+		if path := secret.OrgPath(org, "integrations", p.ID, label); path != "" {
 			return path
 		}
 	}
@@ -2620,10 +2619,10 @@ func custodyPath(p *Provider, org, label string) string {
 
 // kmsPath is the per-org, per-provider KMS namespace: /orgs/{slug}/integrations/
 // {provider}, and "" for an org that names no store. The org segment is derived by
-// kms.OrgPath, so it cannot smuggle path structure whatever it is called; provider
+// secret.OrgPath, so it cannot smuggle path structure whatever it is called; provider
 // is a fixed registry slug.
 func kmsPath(org, provider string) string {
-	return kms.OrgPath(org, "integrations", provider)
+	return secret.OrgPath(org, "integrations", provider)
 }
 
 // credsFor is the app a connect or a refresh uses. An organization's own sealed
@@ -2648,7 +2647,7 @@ func orgApp(k secret.Store, org, provider string) (OAuthConfig, bool) {
 	if k == nil || org == "" || provider == "" {
 		return OAuthConfig{}, false
 	}
-	path := kms.OrgPath(org, "social", "apps", provider)
+	path := secret.OrgPath(org, "social", "apps", provider)
 	if path == "" {
 		return OAuthConfig{}, false
 	}
@@ -2670,11 +2669,11 @@ func orgApp(k secret.Store, org, provider string) (OAuthConfig, bool) {
 // /orgs/{slug}/users/{user}/connectors/{provider}/{label}. Segments are
 // pre-validated (validUser/registry slug/validLabel) but the COMBINED path can
 // exceed the KMS 253-byte cap (a 128-char user + 64-char label overflows), so the
-// full path is checked with kms.ValidSubpath — failure is a ready-made 400
+// full path is checked with secret.ValidSubpath — failure is a ready-made 400
 // *zip.HTTPError (client input, never a 503).
 func userPath(org, user, provider, label string) (string, error) {
-	p := kms.OrgPath(org, "users", user, "connectors", provider, label)
-	if p == "" || !kms.ValidSubpath(p) {
+	p := secret.OrgPath(org, "users", user, "connectors", provider, label)
+	if p == "" || !secret.ValidSubpath(p) {
 		return "", zip.ErrBadRequest("user and label combine into a custody path that is too long")
 	}
 	return p, nil
@@ -2800,7 +2799,7 @@ func Connected(ctx context.Context, org, provider string) bool {
 	if s == nil || s.State.store == nil {
 		return false
 	}
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return false
 	}
 	if _, ok := s.State.providers[provider]; !ok {
@@ -2811,7 +2810,7 @@ func Connected(ctx context.Context, org, provider string) bool {
 }
 
 func tokenFor(s *cloud.Service[state], ctx context.Context, org, provider, name string) ([]byte, error) {
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return nil, fmt.Errorf("integrations: org names no store")
 	}
 	if _, ok := s.State.providers[provider]; !ok {
@@ -2825,7 +2824,7 @@ func tokenFor(s *cloud.Service[state], ctx context.Context, org, provider, name 
 		return nil, fmt.Errorf("integrations: %s not connected for org", provider)
 	}
 	if !kmsReady(s) {
-		return nil, kms.ErrMasterKeyMissing
+		return nil, secret.ErrMasterKeyMissing
 	}
 	p := s.State.providers[provider]
 	conn := conns[0]
@@ -2847,7 +2846,7 @@ func tokenFor(s *cloud.Service[state], ctx context.Context, org, provider, name 
 // network's only connection. Several connections and no name is a refusal:
 // posting must not guess the first row.
 func tokenForTarget(s *cloud.Service[state], ctx context.Context, org, provider, account, name string) ([]byte, error) {
-	if kms.OrgPath(org) == "" {
+	if secret.OrgPath(org) == "" {
 		return nil, fmt.Errorf("integrations: org names no store")
 	}
 	p, ok := s.State.providers[provider]
@@ -2862,7 +2861,7 @@ func tokenForTarget(s *cloud.Service[state], ctx context.Context, org, provider,
 		return nil, fmt.Errorf("integrations: %s not connected for org", provider)
 	}
 	if !kmsReady(s) {
-		return nil, kms.ErrMasterKeyMissing
+		return nil, secret.ErrMasterKeyMissing
 	}
 	conn, err := pickConn(conns, account)
 	if err != nil {
@@ -3062,7 +3061,7 @@ func consoleURL() string {
 	return defaultConsoleURL
 }
 
-// validUser mirrors the kms.ValidSubpath per-segment rule: the user id is a
+// validUser mirrors the secret.ValidSubpath per-segment rule: the user id is a
 // platform identity fact keyed verbatim (clients/link parity) — gateway
 // usernames, emails ("z@zoo.ngo"), and bearer UUIDs all pass. Bounded at
 // principal.MaxOrgLen (the same IAM identity cap).

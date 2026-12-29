@@ -29,7 +29,7 @@ import (
 	"zap-proto.io/go/transport"
 )
 
-func startLoopbackSQLZAP(t *testing.T, handler func(op uint16, sqlText, searchPath string) []byte) (addr, certPath, keyPath, caPath string) {
+func sqlTestIdentities(t *testing.T) (srvPair tls.Certificate, caPool *x509.CertPool, certPath, keyPath, caPath string) {
 	t.Helper()
 	dir := t.TempDir()
 	now := time.Now()
@@ -55,7 +55,7 @@ func startLoopbackSQLZAP(t *testing.T, handler func(op uint16, sqlText, searchPa
 	if err != nil {
 		t.Fatal(err)
 	}
-	caPool := x509.NewCertPool()
+	caPool = x509.NewCertPool()
 	caPool.AddCert(caCert)
 	caPath = filepath.Join(dir, "ca.crt")
 	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
@@ -98,9 +98,15 @@ func startLoopbackSQLZAP(t *testing.T, handler func(op uint16, sqlText, searchPa
 		return pair, cp, kp
 	}
 
-	srvPair, _, _ := makePair("hanzo-pq-zap.internal", 2, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth})
+	srvPair, _, _ = makePair("hanzo-pq-zap.internal", 2, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth})
 	_, certPath, keyPath = makePair("cloud-client", 3, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth})
 
+	return
+}
+
+func startLoopbackSQLZAP(t *testing.T, handler func(op uint16, sqlText, searchPath string) []byte) (addr, certPath, keyPath, caPath string) {
+	t.Helper()
+	srvPair, caPool, certPath, keyPath, caPath := sqlTestIdentities(t)
 	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -202,6 +208,8 @@ func TestCloudSQLDSN_PurePQBinaryZAP_EndToEnd(t *testing.T) {
 			return sqlzap.EncodeResponse(0, 0, 1, "", nil, nil)
 		case sqlzap.OpSQLQuery:
 			switch {
+			case strings.Contains(sqlText, "AS zap_identity"):
+				return testEncodeSingleRow(sqlzap.OIDBool, "zap_identity", "t")
 			case strings.Contains(sqlText, "SELECT rolsuper"):
 				return testEncodeSingleRow(sqlzap.OIDBool, "rolsuper", "f")
 			case strings.Contains(sqlText, "SELECT identity FROM public.cloud_deployment"):

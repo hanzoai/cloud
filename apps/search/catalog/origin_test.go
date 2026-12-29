@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"hanzo.ai/cloud/apps/projects"
 	"hanzo.ai/cloud/apps/template"
+	"hanzo.ai/cloud/client"
 )
 
 // TestOriginSeparatesTheNouns is the bug this field exists for: a curated
@@ -17,7 +17,7 @@ func TestOriginSeparatesTheNouns(t *testing.T) {
 	t.Setenv(platformOrgEnv, "hanzo")
 	t.Setenv(sourceOrgsEnv, "-")
 	gallery(t, []template.StarterKit{{Slug: "folio", Title: "Folio"}})
-	restore(t, []projects.LiveSite{
+	restore(t, []client.LiveSite{
 		// the curated starter's own demo
 		{Org: "hanzo", Slug: "folio", Name: "Folio", URL: "https://folio.hanzo.app"},
 		// one of our seeded examples: built ON the platform, in our own org
@@ -74,11 +74,11 @@ func TestStartersAreReadFromTheGallery(t *testing.T) {
 func TestLineageOutranksTheGallery(t *testing.T) {
 	gallery(t, []template.StarterKit{{Slug: "folio", Title: "Folio"}})
 	s := starters()
-	remix := projects.LiveSite{Org: "acme", Slug: "folio", ForkedFrom: "folio"}
+	remix := client.LiveSite{Org: "acme", Slug: "folio", ForkedFrom: "folio"}
 	if got := siteOrigin(remix, s); got != OriginCommunity {
 		t.Errorf("a remix of folio is community, got %q", got)
 	}
-	if got := siteOrigin(projects.LiveSite{Org: "hanzo", Slug: "folio"}, s); got != OriginTemplate {
+	if got := siteOrigin(client.LiveSite{Org: "hanzo", Slug: "folio"}, s); got != OriginTemplate {
 		t.Errorf("the starter's own demo is the templates lane, got %q", got)
 	}
 }

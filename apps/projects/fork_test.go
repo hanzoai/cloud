@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/template"
+	"hanzo.ai/cloud/client/project/livecatalog"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
@@ -594,6 +595,10 @@ func TestPrivateAndModeratedProjectsLeaveNoCatalogRow(t *testing.T) {
 		sites, err := LiveSites(ctx)
 		if err != nil {
 			t.Fatalf("LiveSites: %v", err)
+		}
+		published, err := livecatalog.Sites(ctx)
+		if err != nil || len(published) != 1 || published[0].Slug != "shown" || published[0].Org != "acme" {
+			t.Fatalf("published site catalog = %+v, err = %v", published, err)
 		}
 		got := map[string]bool{}
 		for _, s := range sites {

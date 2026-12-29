@@ -393,7 +393,7 @@ func TestPeerLifecycleForPlatform(t *testing.T) {
 	ctx := plane.For(t.Context(), "maxpower")
 
 	// Apply
-	applied, err := o.planeApply(ctx, &client.DeployApplyIn{
+	applied, err := o.planeApply(ctx, &client.DeployApplyPeerIn{
 		App:     "api",
 		Project: "web",
 		Kind:    KindImage,

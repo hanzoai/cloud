@@ -242,15 +242,16 @@ func TestTalkAcceptsDeveloperInstructionsSeparateFromInput(t *testing.T) {
 
 		// Wait briefly for the async turn to invoke fakeAI and record its messages.
 		for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			if len(ai.gotMsgs) > 0 {
+			if len(ai.messages()) > 0 {
 				break
 			}
 		}
-		if len(ai.gotMsgs) < 2 {
-			t.Fatalf("expected prefix instructions + clean user message, got %d msgs: %+v", len(ai.gotMsgs), ai.gotMsgs)
+		msgs := ai.messages()
+		if len(msgs) < 2 {
+			t.Fatalf("expected prefix instructions + clean user message, got %d msgs: %+v", len(msgs), msgs)
 		}
-		prefix := ai.gotMsgs[0].Content
-		userText := ai.gotMsgs[len(ai.gotMsgs)-1].Content
+		prefix := msgs[0].Content
+		userText := msgs[len(msgs)-1].Content
 		if !strings.Contains(prefix, "Active Skills") || !strings.Contains(prefix, "Prefer .ts") {
 			t.Fatalf("prefix instructions missing developerInstructions: %q", prefix)
 		}

@@ -257,7 +257,8 @@ func installDegradedSlotWithPending(app *zip.App, spec Plugin, deps Deps, prefix
 
 	logger.Warn("subsystem degraded at boot; starting circuit-broken reconnect supervisor",
 		"name", spec.Name, "err", msg, "prefixes", prefixes)
-	go slot.supervise(ctx)
+	// Use the same retry policy the circuit breaker saw at registration.
+	go slot.supervise(ctx, base, maxBackoff)
 }
 
 func (s *degradedSlot) reason() string {
@@ -342,17 +343,8 @@ func (s *degradedSlot) recordFailure(err error, wait time.Duration) {
 		"consecutive_failures", s.breaker.Failures(), "next_backoff", wait)
 }
 
-func (s *degradedSlot) supervise(ctx context.Context) {
+func (s *degradedSlot) supervise(ctx context.Context, base, maxBackoff time.Duration) {
 	defer close(s.done)
-
-	base := PluginRetryInitial
-	if base <= 0 {
-		base = 2 * time.Second
-	}
-	maxBackoff := PluginRetryMax
-	if maxBackoff < base {
-		maxBackoff = base
-	}
 
 	step := backoff.NewStepper(backoff.Policy{
 		Initial: base,

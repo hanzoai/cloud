@@ -114,13 +114,8 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 }
 
 func (c *Connector) dialPurePQ(ctx context.Context) (*tls.Conn, error) {
-	dialCtx := ctx
-	var cancel context.CancelFunc
-	if _, has := ctx.Deadline(); !has {
-		dialCtx, cancel = context.WithTimeout(ctx, c.opts.DialTimeout)
-		defer cancel()
-	}
-
+	dialCtx, cancel := context.WithTimeout(ctx, c.opts.DialTimeout)
+	defer cancel()
 	var raw net.Conn
 	var err error
 	if c.opts.ZTService != "" {
@@ -145,7 +140,46 @@ func (c *Connector) dialPurePQ(ctx context.Context) (*tls.Conn, error) {
 		_ = tc.Close()
 		return nil, err
 	}
+	if err := c.checkIdentity(dialCtx, tc); err != nil {
+		_ = tc.NetConn().Close()
+		return nil, err
+	}
 	return tc, nil
+}
+
+// A ZAP listener is authenticated by mTLS. A DSN cannot select a PostgreSQL
+// role or database on a fixed worker pool. Assert both before using any new
+// socket, including transaction and reconnect sockets. Check before BEGIN so
+// the probe cannot establish a transaction snapshot. Never transmit a password
+// or interpolate a tenant identifier into SQL.
+const identitySQL = `SELECT
+    ($1 = '' OR (session_user::pg_catalog.text COLLATE "C" = $1
+                AND current_user::pg_catalog.text COLLATE "C" = $1))
+    AND ($2 = '' OR pg_catalog.current_database()::pg_catalog.text COLLATE "C" = $2)
+    AS zap_identity`
+
+func (c *Connector) checkIdentity(ctx context.Context, tc *tls.Conn) error {
+	if c.opts.User == "" && c.opts.Database == "" {
+		return nil
+	}
+	req := EncodeRequest(OpSQLQuery, FlagReadOnly, identitySQL, "", []Arg{
+		{OID: OIDText, Value: []byte(c.opts.User)},
+		{OID: OIDText, Value: []byte(c.opts.Database)},
+	})
+	probe := Conn{connector: c}
+	reply, err := probe.exchangeOn(ctx, tc, req)
+	if err != nil {
+		return fmt.Errorf("sql zap: verify worker identity: %w", err)
+	}
+	rs, err := DecodeResultSet(reply)
+	if err != nil {
+		return fmt.Errorf("sql zap: verify worker identity: %w", err)
+	}
+	if len(rs.Columns) != 1 || rs.Columns[0].Name != "zap_identity" || rs.Columns[0].OID != OIDBool ||
+		len(rs.Rows) != 1 || len(rs.Rows[0]) != 1 || rs.Rows[0][0].Null || string(rs.Rows[0][0].Value) != "t" {
+		return errors.New("sql zap: listener does not match the requested login and database")
+	}
+	return nil
 }
 
 // Conn is one pooled database/sql/driver.Conn speaking native binary SQL ZAP
@@ -180,14 +214,14 @@ var (
 func (c *Conn) IsValid() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return !c.closed && !c.inTx
+	return !c.closed && !c.inTx && c.stmtConn != nil
 }
 
 // IsHealthy reports whether the connection is open and not stuck in an open transaction.
 func (c *Conn) IsHealthy() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return !c.closed && !c.inTx
+	return !c.closed && !c.inTx && c.stmtConn != nil
 }
 
 // SearchPath returns the active session search_path carried in binary ZAP frames.
@@ -207,7 +241,7 @@ func (c *Conn) SetSearchPath(sp string) {
 // ResetSession implements driver.SessionResetter.
 func (c *Conn) ResetSession(ctx context.Context) error {
 	c.mu.Lock()
-	closed := c.closed
+	closed := c.closed || c.stmtConn == nil
 	inTx := c.inTx
 	c.mu.Unlock()
 	if closed || inTx {
@@ -278,7 +312,7 @@ func (c *Conn) Ping(ctx context.Context) error {
 	frame := EncodeRequest(OpSQLPing, 0, "", "", nil)
 	resp, err := c.exchange(ctx, frame, true)
 	if err != nil {
-		return driver.ErrBadConn
+		return err
 	}
 	if resp.Status != 0 {
 		return &ZAPError{Status: resp.Status, State: resp.SQLState, Message: string(resp.Meta)}
@@ -397,6 +431,15 @@ func (c *Conn) execRaw(ctx context.Context, query string, args []driver.NamedVal
 	return sqlResult{affected: int64(resp.Rows)}, nil
 }
 
+type readProbeKey struct{}
+
+// WithReadOnlyProbe permits one reconnect for a side-effect-free readiness
+// query. Never use it for application queries (including INSERT ... RETURNING).
+// Exec and transaction requests never opt into retry.
+func WithReadOnlyProbe(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readProbeKey{}, true)
+}
+
 // QueryContext implements driver.QueryerContext via OpSQLQuery (0x10).
 func (c *Conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	binArgs, err := encodeNamedValues(args)
@@ -412,7 +455,8 @@ func (c *Conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	c.mu.Unlock()
 
 	frame := EncodeRequest(OpSQLQuery, flags, query, sp, binArgs)
-	resp, err := c.exchange(ctx, frame, false)
+	probe, _ := ctx.Value(readProbeKey{}).(bool)
+	resp, err := c.exchange(ctx, frame, probe)
 	if err != nil {
 		return nil, err
 	}
@@ -493,95 +537,115 @@ func mapIsolation(lvl sql.IsolationLevel) (Isolation, error) {
 }
 
 func (c *Conn) exchange(ctx context.Context, frame []byte, retrySafe bool) (*RawResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
 		return nil, driver.ErrBadConn
 	}
 	if c.inTx {
-		txConn := c.txConn
+		tx := c.txConn
 		c.mu.Unlock()
-		if txConn == nil {
+		if tx == nil {
 			return nil, driver.ErrBadConn
 		}
-		return c.exchangeOn(ctx, txConn, frame)
-	}
-	stmtConn := c.stmtConn
-	c.mu.Unlock()
-
-	if stmtConn == nil {
-		var err error
-		stmtConn, err = c.connector.dialPurePQ(ctx)
+		resp, err := c.exchangeOn(ctx, tx, frame)
 		if err != nil {
-			return nil, err
-		}
-		c.mu.Lock()
-		if c.closed {
+			// A late reply must never be consumed as a subsequent statement's
+			// result or as a COMMIT acknowledgement. Do not retry inside a tx.
+			c.mu.Lock()
+			if c.txConn == tx {
+				c.txConn = nil
+			}
 			c.mu.Unlock()
-			_ = stmtConn.Close()
-			return nil, driver.ErrBadConn
+			_ = tx.NetConn().Close()
 		}
-		c.stmtConn = stmtConn
-		c.mu.Unlock()
+		return resp, err
+	}
+	tc := c.stmtConn
+	c.mu.Unlock()
+	if tc == nil {
+		return nil, driver.ErrBadConn
 	}
 
-	resp, err := c.exchangeOn(ctx, stmtConn, frame)
+	// Leave a third of a bounded probe's remaining time for one fresh
+	// handshake and read. Application statements get their full budget.
+	first := ctx
+	if deadline, ok := ctx.Deadline(); retrySafe && ok {
+		var cancel context.CancelFunc
+		first, cancel = context.WithDeadline(ctx, deadline.Add(-time.Until(deadline)/3))
+		defer cancel()
+	}
+	resp, err := c.exchangeOn(first, tc, frame)
 	if err == nil {
 		return resp, nil
 	}
-	if isConnBroken(err) {
-		c.dropStmtConn(stmtConn)
-		if retrySafe && ctx.Err() == nil {
-			fresh, derr := c.connector.dialPurePQ(ctx)
-			if derr != nil {
-				return nil, driver.ErrBadConn
-			}
-			c.mu.Lock()
-			if c.closed {
-				c.mu.Unlock()
-				_ = fresh.Close()
-				return nil, driver.ErrBadConn
-			}
-			c.stmtConn = fresh
-			c.mu.Unlock()
-			resp2, err2 := c.exchangeOn(ctx, fresh, frame)
-			if err2 == nil {
-				return resp2, nil
-			}
-			c.dropStmtConn(fresh)
-		}
-		return nil, driver.ErrBadConn
+	c.dropStmtConn(tc)
+	// database/sql replays ErrBadConn. Never return it for a statement
+	// that may have reached the server, even on EOF or a partial frame.
+	if !retrySafe || ctx.Err() != nil || !(isConnBroken(err) || errors.Is(err, context.DeadlineExceeded)) {
+		return nil, err
 	}
-	return nil, err
+	fresh, dialErr := c.connector.dialPurePQ(ctx)
+	if dialErr != nil {
+		return nil, fmt.Errorf("sql zap: %w; reconnect: %w", err, dialErr)
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		_ = fresh.Close()
+		return nil, net.ErrClosed
+	}
+	c.stmtConn = fresh
+	c.mu.Unlock()
+	resp, retryErr := c.exchangeOn(ctx, fresh, frame)
+	if retryErr != nil {
+		c.dropStmtConn(fresh)
+		return nil, fmt.Errorf("sql zap: %w; retry: %w", err, retryErr)
+	}
+	return resp, nil
 }
 
 func (c *Conn) dropStmtConn(tc *tls.Conn) {
 	c.mu.Lock()
-	if c.stmtConn == tc {
-		c.stmtConn = nil
+	if c.stmtConn != tc {
+		c.mu.Unlock()
+		return
 	}
+	c.stmtConn = nil
 	c.mu.Unlock()
-	if tc != nil {
-		_ = tc.Close()
-	}
+	// The stream is out of sync. TLS close_notify can itself block on a
+	// stalled peer, so discard the transport directly.
+	_ = tc.NetConn().Close()
 }
 
 func (c *Conn) exchangeOn(ctx context.Context, tc *tls.Conn, frame []byte) (*RawResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	deadline, has := ctx.Deadline()
-	if !has {
-		deadline = time.Now().Add(c.connector.opts.OpTimeout)
+	deadline := time.Now().Add(c.connector.opts.OpTimeout)
+	if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
+		deadline = end
 	}
 	if err := tc.SetDeadline(deadline); err != nil {
 		return nil, err
 	}
 	// If ctx cancels while blocked in read/write, interrupt via deadline.
-	stopCancel := context.AfterFunc(ctx, func() {
-		_ = tc.SetDeadline(time.Now())
-	})
-	defer stopCancel()
+	if ctx.Done() != nil {
+		interrupted := make(chan struct{})
+		stopCancel := context.AfterFunc(ctx, func() {
+			_ = tc.SetDeadline(time.Now())
+			close(interrupted)
+		})
+		// A racing callback must finish before the next owner sets its deadline.
+		defer func() {
+			if !stopCancel() {
+				<-interrupted
+			}
+		}()
+	}
 
 	if _, err := tc.Write(frame); err != nil {
 		if ctx.Err() != nil {

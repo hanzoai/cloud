@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -260,7 +260,7 @@ func canonical(a, b Entry) bool {
 // from the project, never inferred: the platform already records what a site was
 // built from and what it was forked from, and a catalog that guessed either
 // would be guessing about authorship.
-func fromSite(s projects.LiveSite, starter map[string]bool) Entry {
+func fromSite(s client.LiveSite, starter map[string]bool) Entry {
 	e := Entry{
 		ID: s.Org + "/" + s.Slug, Org: s.Org, Name: s.Slug, Title: s.Name,
 		Kind: "site", Archetype: "site", URL: s.URL,

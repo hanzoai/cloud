@@ -53,9 +53,9 @@ func IsZAPDSN(raw string) bool {
 // plaintext, hybrid, or classical TLS fallback.
 type Options struct {
 	Addr        string
-	User        string
-	Password    string
-	Database    string
+	User        string // Expected PostgreSQL session and current user, verified on dial.
+	Password    string // DSN compatibility only. mTLS authenticates ZAP clients.
+	Database    string // Expected PostgreSQL database, verified on dial.
 	SearchPath  string
 	ZTService   string
 	TLSConfig   *tls.Config

@@ -89,7 +89,7 @@ require (
 	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.3.2-0.20261227084348-d58af0d03da3
-	hanzo.ai/iam v1.34.255-0.20261227220741-84a59a8e220f
+	hanzo.ai/iam v1.34.256-0.20261229045736-5bb11305c4b1
 	hanzo.ai/kafka v1.3.8
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6

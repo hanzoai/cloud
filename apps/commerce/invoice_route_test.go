@@ -11,7 +11,6 @@ package commerce
 import (
 	"context"
 	"encoding/json"
-	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +30,8 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/sdk"
+	edgecfg "hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/oidctest"
 )
 
 // stood stands commerce's invoice ops on commerce's socket, as its own process
@@ -67,7 +68,8 @@ func edge(t *testing.T, identify bool) (*zip.App, *iamtest.Issuer0) {
 	t.Helper()
 	t.Setenv(account.KeyEnv, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 	t.Setenv("CLOUD_BRAND", "hanzo")
-	app := zip.New(zip.Config{Logger: luxlog.NewNoOpLogger(), ErrorHandler: cloud.ErrorHandler})
+	app := zip.New(zip.Config{ReadBufferSize: edgecfg.ReadBufferSize(), Logger: luxlog.NewNoOpLogger(), ErrorHandler: cloud.ErrorHandler})
+	t.Cleanup(func() { _ = app.Shutdown() })
 	var iss *iamtest.Issuer0
 	if identify {
 		iss = iamtest.New(t)

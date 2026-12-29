@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"hanzo.ai/cloud/internal/pqtest"
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/object"
@@ -30,6 +31,14 @@ func TestTheHostLinksTheDriversForItsSharedServices(t *testing.T) {
 // object store a deployment configures; with the driver unlinked, S3_ADMIN_* would
 // refuse (object.ErrNoDriver) and every upload link would fail.
 func TestTheHostLinksTheObjectStoreDriver(t *testing.T) {
+	// Exercise the production Pure-PQ driver without a mounted cluster identity.
+	_, ca, cert, key := pqtest.Bundle(t, "localhost", []string{"localhost"})
+	t.Setenv("S3_ADMIN_ENDPOINT", "zap+pq://127.0.0.1:1")
+	t.Setenv("S3_ZAP_ENDPOINT", "zap+pq://127.0.0.1:1")
+	t.Setenv("S3_ZAP_TLS_CA", ca)
+	t.Setenv("S3_ZAP_TLS_CERT", cert)
+	t.Setenv("S3_ZAP_TLS_KEY", key)
+	t.Setenv("S3_ZAP_TLS_SERVER_NAME", "localhost")
 	t.Setenv("S3_ADMIN_ACCESS_KEY", "AKIATEST")
 	t.Setenv("S3_ADMIN_SECRET_KEY", "secrettest")
 	s, err := object.Open(&object.Local{Dir: t.TempDir()})

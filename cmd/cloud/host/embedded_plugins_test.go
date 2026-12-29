@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	inthost "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/internal/pqtest"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/inflight"
@@ -106,6 +108,31 @@ func TestActiveEmbeddedDNSAndSkillsDefaultAndOverrides(t *testing.T) {
 }
 
 func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
+	// This test expects an unreachable DNS plane. Accept and immediately close
+	// local connections instead of resolving the cluster or racing a free port.
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialed := make(chan struct{}, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			select {
+			case dialed <- struct{}{}:
+			default:
+			}
+			_ = c.Close()
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close(); <-done })
+	t.Setenv("HANZO_DNS_ZAP_ADDR", "zap+pq://"+ln.Addr().String())
+	t.Setenv("HANZO_DNS_URL", "")
 	for _, envVar := range []string{
 		"CLOUD_COMMERCE_ADDR", "CLOUD_COMMERCE_BIN",
 		"CLOUD_DNS_ADDR", "CLOUD_DNS_BIN",
@@ -203,33 +230,47 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		}
 	}
 
-	// 3. The embedded dns handler answers for itself. Health reports the DNS plane, which
-	// is not running here: 502 in dns's own envelope, never console HTML. A zone read with
-	// forged identity headers is 401: the headers name nobody.
-	for path, want := range map[string]struct {
-		status int
-		code   string
-	}{
-		"/v1/dns/health": {http.StatusBadGateway, `"bad_gateway"`},
-		"/v1/dns/zones":  {http.StatusUnauthorized, `"unauthorized"`},
-	} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("X-Org-Id", "forged-org")
-		req.Header.Set("X-User-Id", "forged-user")
-		resp, err := app.Test(req)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
+	t.Run("DNS", func(t *testing.T) {
+		// Supply only the test client for the DNS call, after host startup.
+		_, ca, cert, key := pqtest.Bundle(t, "localhost", []string{"localhost"})
+		t.Setenv("HANZO_ZAP_TLS_CA", ca)
+		t.Setenv("HANZO_ZAP_TLS_CERT", cert)
+		t.Setenv("HANZO_ZAP_TLS_KEY", key)
+		t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "localhost")
+		// 3. The embedded dns handler answers for itself. Health reports the DNS plane, which
+		// is not running here: 502 in dns's own envelope, never console HTML. A zone read with
+		// forged identity headers is 401: the headers name nobody.
+		for path, want := range map[string]struct {
+			status int
+			code   string
+		}{
+			"/v1/dns/health": {http.StatusBadGateway, `"bad_gateway"`},
+			"/v1/dns/zones":  {http.StatusUnauthorized, `"unauthorized"`},
+		} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("X-Org-Id", "forged-org")
+			req.Header.Set("X-User-Id", "forged-user")
+			resp, err := app.Test(req, deadline)
+			if err != nil {
+				t.Fatalf("GET %s: %v", path, err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != want.status || !strings.Contains(string(body), want.code) {
+				t.Fatalf("GET %s = %d %s, want %d %s", path, resp.StatusCode, body, want.status, want.code)
+			}
 		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != want.status || !strings.Contains(string(body), want.code) {
-			t.Fatalf("GET %s = %d %s, want %d %s", path, resp.StatusCode, body, want.status, want.code)
+
+		select {
+		case <-dialed:
+		default:
+			t.Fatal("DNS health did not reach the test plane")
 		}
-	}
+	})
 
 	// 4. GET /.well-known/agent-skills/index.json answers 200 JSON from embedded skills.
 	skillsReq := httptest.NewRequest(http.MethodGet, "/.well-known/agent-skills/index.json", nil)
-	skillsResp, err := app.Test(skillsReq)
+	skillsResp, err := app.Test(skillsReq, deadline)
 	if err != nil {
 		t.Fatalf("GET /.well-known/agent-skills/index.json: %v", err)
 	}
@@ -251,7 +292,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 	}
 
 	// 5. GET /.well-known/agent-skills/:skill/SKILL.md serves markdown verbatim.
-	mdResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/.well-known/agent-skills/"+idx.Skills[0].Name+"/SKILL.md", nil))
+	mdResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/.well-known/agent-skills/"+idx.Skills[0].Name+"/SKILL.md", nil), deadline)
 	if err != nil {
 		t.Fatalf("GET SKILL.md: %v", err)
 	}
@@ -308,7 +349,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		{http.MethodGet, "/v1/train/health", map[int]bool{http.StatusOK: true}},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, deadline)
 		if err != nil {
 			t.Fatalf("%s %s: %v", tc.method, tc.path, err)
 		}

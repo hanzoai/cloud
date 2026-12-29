@@ -46,6 +46,7 @@ package cloud
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -117,6 +118,49 @@ func Request(ctx context.Context) (*zip.Ctx, bool) {
 		return nil, false
 	}
 	return b.req, true
+}
+
+// ForConcurrentWork snapshots the caller and payer on the request goroutine.
+// Use it for joined workers only. The work still has the original deadline,
+// cancellation, session reference and scoped values, but cannot reach the
+// mutable ZIP request through Request or CallerOf.
+// Call release after all workers have joined.
+func ForConcurrentWork(ctx context.Context) (worker context.Context, release context.CancelFunc) {
+	payer := PayerOf(ctx)
+	snapshot := WithPayer(zip.Detach(ctx), payer)
+	snapshot = context.WithValue(snapshot, boundKey{}, struct{}{})
+	if ctx.Done() == nil {
+		return snapshot, func() {}
+	}
+	// zip.Detach cuts cancellation. Relay the original cause so a stopped
+	// or paused run stays distinguishable from ordinary cancellation.
+	child, cancel := context.WithCancelCause(snapshot)
+	propagate := func() { cancel(context.Cause(ctx)) }
+	stop := context.AfterFunc(ctx, propagate)
+	if ctx.Err() != nil {
+		propagate()
+	}
+	return workerContext{Context: child, parent: ctx}, func() {
+		stop()
+		cancel(context.Canceled)
+	}
+}
+
+type workerContext struct {
+	context.Context
+	parent context.Context
+}
+
+func (w workerContext) Deadline() (time.Time, bool) { return w.parent.Deadline() }
+
+func (w workerContext) Err() error {
+	if err := w.Context.Err(); err != nil {
+		if parentErr := w.parent.Err(); parentErr != nil {
+			return parentErr
+		}
+		return err
+	}
+	return nil
 }
 
 // Created marks the response 201 Created and Accepted marks it 202 Accepted.

@@ -1,7 +1,7 @@
 ---
 name: ai_records
 version: "8.0.0"
-description: "Read ai records: List records, Query (record), Query Second (record)."
+description: "Read ai records: List records, Retrieve a record."
 ---
 
 # Hanzo · AI · records
@@ -15,8 +15,6 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.hanzo.ai/v1/ai/records` — List records
-- `GET https://api.hanzo.ai/v1/ai/records/query` — Query (record)
-- `GET https://api.hanzo.ai/v1/ai/records/query-second` — Query Second (record)
 - `GET https://api.hanzo.ai/v1/ai/records/{owner}/{name}` — Retrieve a record
 
 ## Parameters
@@ -29,8 +27,6 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Response
 
 - `/v1/ai/records` → JSON object.
-- `/v1/ai/records/query` → `Envelope` object with fields: `data`, `data2`, `msg`, `status`.
-- `/v1/ai/records/query-second` → `Envelope` object with fields: `data`, `data2`, `msg`, `status`.
 - `/v1/ai/records/{owner}/{name}` → JSON object.
 
 ## Example

@@ -40993,6 +40993,26 @@ components:
         username:
           type: string
       type: object
+    iam.IssueResponse:
+      properties:
+        audience:
+          type: string
+        ca_fingerprint:
+          type: string
+        certificate:
+          type: string
+        expires:
+          type: string
+        key_fingerprint:
+          type: string
+        principal:
+          type: string
+        serial:
+          format: uint64
+          type: integer
+        valid_after:
+          type: string
+      type: object
     iam.JwtItem:
       properties:
         category:
@@ -43141,6 +43161,17 @@ components:
           format: int64
           type: integer
       type: object
+    iam.issueInput:
+      properties:
+        audience:
+          type: string
+        public_key:
+          type: string
+        source_address:
+          type: string
+        ttl:
+          type: string
+      type: object
     iam.keys.DeleteResponse:
       properties:
         deleted:
@@ -43420,6 +43451,22 @@ components:
         total:
           format: int64
           type: integer
+      type: object
+    iam.runnerCredentialInput:
+      properties:
+        organization:
+          type: string
+      type: object
+    iam.runnerCredentialOutput:
+      properties:
+        credential:
+          type: string
+        expires:
+          type: string
+        id:
+          type: string
+        subject:
+          type: string
       type: object
     iam.scheme:
       properties:
@@ -114955,98 +115002,6 @@ paths:
       - ai
       x-app: ai
       x-public: true
-  /v1/ai/records/commit:
-    post:
-      operationId: post_ai_records_commit
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-          description: Envelope. `status` is "ok" or "error" — check it; a handled
-            failure is still HTTP 200.
-        "401":
-          description: No credential, or one this service does not accept.
-        "403":
-          description: A valid credential that may not do this.
-      summary: Commit (record)
-      tags:
-      - ai
-      x-app: ai
-      x-public: true
-  /v1/ai/records/commit-second:
-    post:
-      operationId: post_ai_records_commit-second
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-          description: Envelope. `status` is "ok" or "error" — check it; a handled
-            failure is still HTTP 200.
-        "401":
-          description: No credential, or one this service does not accept.
-        "403":
-          description: A valid credential that may not do this.
-      summary: Commit Second (record)
-      tags:
-      - ai
-      x-app: ai
-      x-public: true
-  /v1/ai/records/query:
-    get:
-      operationId: get_ai_records_query
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-          description: Envelope. `status` is "ok" or "error" — check it; a handled
-            failure is still HTTP 200.
-        "401":
-          description: No credential, or one this service does not accept.
-        "403":
-          description: A valid credential that may not do this.
-      summary: Query (record)
-      tags:
-      - ai
-      x-app: ai
-      x-public: true
-  /v1/ai/records/query-second:
-    get:
-      operationId: get_ai_records_query-second
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-          description: Envelope. `status` is "ok" or "error" — check it; a handled
-            failure is still HTTP 200.
-        "401":
-          description: No credential, or one this service does not accept.
-        "403":
-          description: A valid credential that may not do this.
-      summary: Query Second (record)
-      tags:
-      - ai
-      x-app: ai
-      x-public: true
   /v1/ai/remote-connections:
     get:
       description: List the caller's remote-connections.
@@ -166292,16 +166247,40 @@ paths:
       x-public: true
   /v1/iam/service-accounts/runner:
     post:
-      description: |-
-        Mints the credential for the organization the body names, to
-        that organization's administrator presenting their own sign-in.
       operationId: post_iam_service-accounts_runner
-      summary: Mints the credential for the organization the body names, to that organization's
-        administrator presenting their own sign-in.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.runnerCredentialInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.runnerCredentialOutput'
+          description: ok
+          headers:
+            Content-Disposition:
+              description: Set by POST /v1/iam/service-accounts/runner.
+              schema:
+                type: string
+        default:
+          content:
+            '*/*':
+              schema: {}
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused, by this service or by the upstream, whose refusal
+            is relayed as it was sent
+      summary: Mint a runner credential for an organization
       tags:
       - iam
       x-app: iam
       x-public: true
+      x-tool: true
   /v1/iam/sessions:
     get:
       description: |-
@@ -166614,34 +166593,105 @@ paths:
       x-public: true
   /v1/iam/ssh/ca:
     get:
-      description: |-
-        Handles GET /v1/iam/ssh/ca, returning one OpenSSH
-        authorized_keys line per configured CA public key. Fails closed (503) when
-        unconfigured.
       operationId: get_iam_ssh_ca
-      summary: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line
-        per configured CA public key.
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: ok
+          headers:
+            Content-Disposition:
+              description: Set by GET /v1/iam/ssh/ca.
+              schema:
+                type: string
+        default:
+          content:
+            '*/*':
+              schema: {}
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused, by this service or by the upstream, whose refusal
+            is relayed as it was sent
+      summary: Get the SSH certificate authority public keys
       tags:
       - iam
       x-app: iam
       x-public: true
+      x-tool: true
     post:
-      description: Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.
       operationId: post_iam_ssh_ca
-      summary: Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.issueInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.IssueResponse'
+          description: ok
+          headers:
+            Content-Disposition:
+              description: Set by POST /v1/iam/ssh/ca.
+              schema:
+                type: string
+        default:
+          content:
+            '*/*':
+              schema: {}
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused, by this service or by the upstream, whose refusal
+            is relayed as it was sent
+      summary: Issue a short-lived SSH user certificate (CA alias)
       tags:
       - iam
       x-app: iam
       x-public: true
+      x-tool: true
   /v1/iam/ssh/certificate:
     post:
-      description: Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.
       operationId: post_iam_ssh_certificate
-      summary: Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.issueInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.IssueResponse'
+          description: ok
+          headers:
+            Content-Disposition:
+              description: Set by POST /v1/iam/ssh/certificate.
+              schema:
+                type: string
+        default:
+          content:
+            '*/*':
+              schema: {}
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused, by this service or by the upstream, whose refusal
+            is relayed as it was sent
+      summary: Issue a short-lived SSH user certificate
       tags:
       - iam
       x-app: iam
       x-public: true
+      x-tool: true
   /v1/iam/stats:
     get:
       description: |-
@@ -207133,6 +207183,12 @@ paths:
         required: false
         schema:
           type: string
+      - description: EvidenceID narrows to claims citing this evidence record.
+        in: query
+        name: evidence_id
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -226307,7 +226363,8 @@ paths:
     get:
       description: |-
         Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL
-        cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+        cached, graceful degradation on timeout), the newest Proof-of-AI claims the
+        Hanzo chain settled, and ZIP links.
       operationId: get_zoo_chain
       responses:
         "200":
@@ -226324,8 +226381,8 @@ paths:
           description: refused
       security: []
       summary: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s
-        TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP
-        links.
+        TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims
+        the Hanzo chain settled, and ZIP links.
       tags:
       - science
       x-app: science

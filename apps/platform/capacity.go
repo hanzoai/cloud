@@ -1283,6 +1283,17 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 	base, least := pl.memory(n)
 	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
 	clamped := ""
+	// A colocated guest can leave enough room for a learned standard
+	// runner above its measured floor, but short of full headroom. Apply
+	// the same safety test as for a smaller node. If it fails, keep the
+	// original shape so fits reports temporary pressure, not errOutgrown.
+	if left := pl.limitRoom(n) - n.limits - extra.lim.mem; pl.standard && len(runs) >= 3 && n.limits > 0 && left >= least && left < sh.lim.mem {
+		top.req.mem = min(top.req.mem, left)
+		fit, minFit := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
+		if fit.req.mem >= max(least, pl.bounds.min.mem, minFit.mem) {
+			sh, floor, clamped = fit, minFit, "node limits.memory"
+		}
+	}
 	for _, q := range pl.quotas {
 		left := q.hard.lim.sub(q.used.lim).sub(extra.lim)
 		if r := sh.lim.over(left); r != "" && clamped == "" {

@@ -124,12 +124,16 @@ func toDeployImage(im Image) client.DeployImage {
 
 // planeApply compiles a front-door workload (image, fn, compose, chart, or k8s)
 // into a /v1/cd release scoped strictly to the attested peer-plane tenant.
-func (o ops) planeApply(ctx context.Context, in *client.DeployApplyIn) (*client.DeployApplyOut, error) {
+func (o ops) planeApply(ctx context.Context, in *client.DeployApplyPeerIn) (*client.DeployApplyOut, error) {
 	sc, actor, err := peerScope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return o.applyUnified(ctx, sc, "platform:"+actor, in)
+	request, err := in.ApplyRequest()
+	if err != nil {
+		return nil, zip.ErrBadRequest(err.Error())
+	}
+	return o.applyUnified(ctx, sc, "platform:"+actor, request)
 }
 
 // planeScale queues a new release with updated replica count on the calling

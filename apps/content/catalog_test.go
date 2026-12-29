@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/sdk"
 )

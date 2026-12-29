@@ -6,6 +6,7 @@
 package iam
 
 import (
+	"bytes"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
@@ -107,8 +108,9 @@ func TestIAMSQLAddr_PurePQBinaryZAP_ZeroJSON(t *testing.T) {
 	t.Cleanup(func() { _ = ln.Close() })
 
 	var (
-		mu      sync.Mutex
-		seenOps []uint16
+		mu          sync.Mutex
+		seenOps     []uint16
+		sawIdentity bool
 	)
 	go func() {
 		for {
@@ -124,12 +126,21 @@ func TestIAMSQLAddr_PurePQBinaryZAP_ZeroJSON(t *testing.T) {
 						return
 					}
 					n := binary.BigEndian.Uint32(lb[:])
+					if n < sqlzap.RootOffset+sqlzap.BinReqSlotSize || n > 1<<20 {
+						return
+					}
 					f := make([]byte, n)
 					if _, err := io.ReadFull(conn, f); err != nil {
 						return
 					}
 					op := binary.LittleEndian.Uint16(f[6:8]) >> 8
+					identity := op == sqlzap.OpSQLQuery && bytes.Contains(f, []byte("AS zap_identity"))
+					if identity && (binary.LittleEndian.Uint32(f[sqlzap.RootOffset:]) != sqlzap.FlagReadOnly ||
+						binary.LittleEndian.Uint32(f[sqlzap.RootOffset+4:]) != 2 || !bytes.HasSuffix(f, []byte("iam"))) {
+						return
+					}
 					mu.Lock()
+					sawIdentity = sawIdentity || identity
 					seenOps = append(seenOps, op)
 					mu.Unlock()
 
@@ -138,9 +149,13 @@ func TestIAMSQLAddr_PurePQBinaryZAP_ZeroJSON(t *testing.T) {
 						var meta []byte
 						var hdr [6]byte
 						binary.LittleEndian.PutUint32(hdr[0:4], sqlzap.OIDBool)
-						binary.LittleEndian.PutUint16(hdr[4:6], uint16(len("exists")))
+						column := "exists"
+						if identity {
+							column = "zap_identity"
+						}
+						binary.LittleEndian.PutUint16(hdr[4:6], uint16(len(column)))
 						meta = append(meta, hdr[:]...)
-						meta = append(meta, "exists"...)
+						meta = append(meta, column...)
 						var data []byte
 						data = append(data, 0)
 						var vlb [4]byte
@@ -173,6 +188,9 @@ func TestIAMSQLAddr_PurePQBinaryZAP_ZeroJSON(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if !sawIdentity || len(seenOps) == 0 || seenOps[0] != sqlzap.OpSQLQuery {
+		t.Fatal("expected a read-only identity query before IAM schema access")
+	}
 	if len(seenOps) == 0 {
 		t.Fatal("expected native binary SQL ZAP frames when opening IAM_SQL_ADDR=sql+pq://...")
 	}

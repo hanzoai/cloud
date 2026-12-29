@@ -33,9 +33,9 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/env"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 
 	"hanzo.ai/o11y/pkg/modules/sentry"

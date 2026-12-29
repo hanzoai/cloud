@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/client"
 )
 
 // The source orgs these tests read repos as: our own software, and the org whose
@@ -22,7 +22,7 @@ var (
 func TestSyncRoutesSitesByOrg(t *testing.T) {
 	t.Setenv(platformOrgEnv, "hanzo")
 	t.Setenv(sourceOrgsEnv, "-") // no GitHub in this test; a bogus org fails its fetch
-	restore(t, []projects.LiveSite{
+	restore(t, []client.LiveSite{
 		{Org: "hanzo", Slug: "gallery", Name: "Gallery", URL: "https://gallery.hanzo.app",
 			Repo: "https://github.com/hanzo-apps/gallery"},
 		{Org: "acme", Slug: "crm", Name: "CRM", URL: "https://crm.hanzo.app"},
@@ -107,7 +107,7 @@ func TestSourceOrgsOverride(t *testing.T) {
 func TestSiteCarriesItsSource(t *testing.T) {
 	t.Setenv(platformOrgEnv, "hanzo")
 	t.Setenv(sourceOrgsEnv, "-")
-	restore(t, []projects.LiveSite{
+	restore(t, []client.LiveSite{
 		// declares nothing; the repo of the same name is the only source there is
 		{Org: "hanzo", Slug: "kart-racer", Name: "Kart Racer", URL: "https://kart-racer.hanzo.app"},
 		// declares its own source, which must outrank any name match
@@ -154,7 +154,7 @@ func TestSiteCarriesItsSource(t *testing.T) {
 func TestForkableDiscriminates(t *testing.T) {
 	t.Setenv(platformOrgEnv, "hanzo")
 	t.Setenv(sourceOrgsEnv, "-")
-	restore(t, []projects.LiveSite{
+	restore(t, []client.LiveSite{
 		{Org: "hanzo", Slug: "ex-askdocs", Name: "Ask Docs", URL: "https://ex-askdocs.hanzo.app"},
 		{Org: "hanzo", Slug: "engine", Name: "Engine", URL: "https://engine.hanzo.app"},
 	})
@@ -190,7 +190,7 @@ func TestForkableDiscriminates(t *testing.T) {
 func TestProvenanceSurvivesTheSync(t *testing.T) {
 	t.Setenv(platformOrgEnv, "hanzo")
 	t.Setenv(sourceOrgsEnv, "-")
-	restore(t, []projects.LiveSite{
+	restore(t, []client.LiveSite{
 		{Org: "hanzo", Slug: "ex-kanban", Name: "Kanban",
 			Repo: "https://github.com/hanzo-templates/ex-kanban"},
 		{Org: "hanzo", Slug: "kinetic", Name: "Fitness Pro",
@@ -266,10 +266,10 @@ func publish(t *testing.T, repos []Entry) []Entry {
 // restore swaps BOTH of the corpus's outside clients for the duration of one test:
 // the live-sites read, and the page read the admission gate does over them. No
 // test reaches the network for either.
-func restore(t *testing.T, sites []projects.LiveSite) {
+func restore(t *testing.T, sites []client.LiveSite) {
 	t.Helper()
 	prev := liveSites
-	liveSites = func(context.Context) ([]projects.LiveSite, error) { return sites, nil }
+	liveSites = func(context.Context) ([]client.LiveSite, error) { return sites, nil }
 	t.Cleanup(func() { liveSites = prev })
 	serve(t, nil) // unreadable ⇒ unjudged ⇒ published, so routing is what is asserted
 }

@@ -6,11 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"hanzo.ai/cloud/cron/internal/taskreg"
 	"hanzo.ai/tasks/pkg/sdk/activity"
 	"hanzo.ai/tasks/pkg/sdk/temporal"
 	batchv1 "k8s.io/api/batch/v1"
@@ -37,10 +37,9 @@ type taskSpec struct {
 // human-readable receipt summary (recorded in TaskResult, cron-status, and logs).
 type TaskFunc func(ctx context.Context, params json.RawMessage) (string, error)
 
-// nativeTasks is the registry of built-in in-process Go task executors.
-var (
-	taskRegMu   sync.RWMutex
-	nativeTasks = map[string]TaskFunc{
+// Only the scheduler links the built-in executors.
+func init() {
+	for name, fn := range map[string]TaskFunc{
 		"oci-pull-refresh":  runOCIPullRefresh,
 		"sql-backup":        runSQLBackup,
 		"kv-backup":         runKVBackup,
@@ -51,52 +50,24 @@ var (
 		"git-backup":        runGitBackup,
 		"synthetic-qualify": runSyntheticQualify,
 		"cloud-migrate":     runCloudMigrate,
+	} {
+		RegisterTask(name, fn)
 	}
-)
+}
 
 // RegisterTask registers an in-process Go task executor callable from any
 // cron.hanzo.ai/enabled ConfigMap via task.json. Safe for concurrent use;
 // empty names and nil handlers are ignored.
-func RegisterTask(name string, fn TaskFunc) {
-	name = strings.TrimSpace(name)
-	if name == "" || fn == nil {
-		return
-	}
-	taskRegMu.Lock()
-	nativeTasks[name] = fn
-	taskRegMu.Unlock()
-}
+func RegisterTask(name string, fn TaskFunc) { taskreg.RegisterTask(name, fn) }
 
 // UnregisterTask removes a previously registered in-process task executor.
-func UnregisterTask(name string) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return
-	}
-	taskRegMu.Lock()
-	delete(nativeTasks, name)
-	taskRegMu.Unlock()
-}
+func UnregisterTask(name string) { taskreg.UnregisterTask(name) }
 
 // lookupTask returns the registered in-process executor for name.
-func lookupTask(name string) (TaskFunc, bool) {
-	taskRegMu.RLock()
-	defer taskRegMu.RUnlock()
-	fn, ok := nativeTasks[name]
-	return fn, ok
-}
+func lookupTask(name string) (TaskFunc, bool) { return taskreg.Lookup(name) }
 
 // RegisteredTasks returns the sorted names of all in-process task executors.
-func RegisteredTasks() []string {
-	taskRegMu.RLock()
-	defer taskRegMu.RUnlock()
-	out := make([]string, 0, len(nativeTasks))
-	for k := range nativeTasks {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
+func RegisteredTasks() []string { return taskreg.RegisteredTasks() }
 
 // activeTasks enforces Forbid concurrency across overlapping schedule ticks or
 // manual triggers for in-process tasks on the leader replica.

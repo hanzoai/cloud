@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +32,7 @@ func mk(org, name string) Agent {
 // fakeAI is a deterministic AIClient for exercising executeRun without a real
 // gateway — proves the compose + record contract, not the model.
 type fakeAI struct {
+	mu       sync.Mutex
 	gotModel string
 	// gotPrompt is what the model was actually shown, whether the caller sent a
 	// conversation or the one string this used to be — ChatRequest.Text is the
@@ -46,14 +49,22 @@ type fakeAI struct {
 }
 
 func (f *fakeAI) ChatCompletion(_ context.Context, req *infer.ChatRequest) (*infer.ChatResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.gotModel = req.Model
 	f.gotPrompt = req.Text()
-	f.gotMsgs = req.Messages
+	f.gotMsgs = slices.Clone(req.Messages)
 	f.gotActor = req.Actor
 	if f.err != nil {
 		return nil, f.err
 	}
 	return &infer.ChatResponse{Content: f.content}, nil
+}
+
+func (f *fakeAI) messages() []infer.ChatMessage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gotMsgs
 }
 
 func (f *fakeAI) Embed(_ context.Context, _ *infer.EmbedRequest) ([][]float32, error) {

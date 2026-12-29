@@ -287,10 +287,11 @@ type mockSQLZAPServer struct {
 	addr string
 	ln   net.Listener
 
-	mu      sync.Mutex
-	seenOps []uint16
-	lastReq *decodedReq
-	handler func(req *decodedReq) []byte
+	mu       sync.Mutex
+	seenOps  []uint16
+	accepted int
+	lastReq  *decodedReq
+	handler  func(req *decodedReq) []byte
 }
 
 func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedReq) []byte) *mockSQLZAPServer {
@@ -318,6 +319,9 @@ func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedR
 			if err != nil {
 				return
 			}
+			srv.mu.Lock()
+			srv.accepted++
+			srv.mu.Unlock()
 			go func(conn net.Conn) {
 				defer conn.Close()
 				for {
@@ -330,6 +334,9 @@ func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedR
 					srv.lastReq = req
 					srv.mu.Unlock()
 					reply := srv.handler(req)
+					if reply == nil {
+						return
+					}
 					if _, err := conn.Write(reply); err != nil {
 						return
 					}
@@ -338,6 +345,68 @@ func startMockSQLZAPServer(t *testing.T, pki testPKI, handler func(req *decodedR
 		}
 	}()
 	return srv
+}
+
+func identityResult(value string) []byte {
+	return EncodeResponse(0, 1, 1, "", encodeCols([]Column{{OID: OIDBool, Name: "zap_identity"}}),
+		encodeRows([][]Cell{{{Null: value == "", Value: []byte(value)}}}))
+}
+
+func TestIdentityMismatchStopsBeforeUse(t *testing.T) {
+	pki := genMLDSAPKI(t, "hanzo-pq-zap.internal")
+	t.Setenv("SQL_ZAP_TLS_CERT", pki.clientPath)
+	t.Setenv("SQL_ZAP_TLS_KEY", pki.keyPath)
+	t.Setenv("SQL_ZAP_TLS_CA", pki.caPath)
+	for _, test := range []struct {
+		name  string
+		tx    bool
+		reply []byte
+	}{
+		{"statement", false, identityResult("f")},
+		{"transaction", true, identityResult("f")},
+		{"null", false, identityResult("")},
+		{"empty", false, EncodeResponse(0, 0, 0, "", nil, nil)},
+		{"wrongColumn", false, EncodeResponse(0, 1, 1, "", encodeCols([]Column{{OID: OIDText, Name: "zap_identity"}}), encodeRows([][]Cell{{{Value: []byte("t")}}}))},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var mu sync.Mutex
+			checked := 0
+			srv := startMockSQLZAPServer(t, pki, func(req *decodedReq) []byte {
+				mu.Lock()
+				defer mu.Unlock()
+				if req.op != OpSQLQuery || req.sql != identitySQL || req.searchPath != "" || req.flags != FlagReadOnly ||
+					len(req.args) != 2 || string(req.args[0].Value) != "tenant_a" || string(req.args[1].Value) != "cloud" {
+					t.Error("unexpected frame before identity proved")
+					return nil
+				}
+				checked++
+				if test.tx && checked == 1 {
+					return identityResult("t")
+				}
+				return test.reply
+			})
+			db, err := Open("sql+pq://tenant_a:unused@" + srv.addr + "/cloud?server_name=hanzo-pq-zap.internal&search_path=tenant_a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			want := 1
+			if test.tx {
+				want = 2
+				_, err = db.BeginTx(t.Context(), nil)
+			} else {
+				_, err = db.ExecContext(t.Context(), "UPDATE accounts SET active=true")
+			}
+			if err == nil || !strings.Contains(err.Error(), "does not match") {
+				t.Fatalf("expected worker identity mismatch, got %v", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if checked != want {
+				t.Fatalf("checks=%d want %d", checked, want)
+			}
+		})
+	}
 }
 
 func TestBinarySQLZAP_LoopbackPurePQ_DatabaseSQL(t *testing.T) {
@@ -377,6 +446,9 @@ func TestBinarySQLZAP_LoopbackPurePQ_DatabaseSQL(t *testing.T) {
 			}
 			return EncodeResponse(0, 0, 3, "", nil, nil)
 		case OpSQLQuery:
+			if req.sql == identitySQL {
+				return identityResult("t")
+			}
 			lastSP = req.searchPath
 			cols := []Column{
 				{OID: OIDInt8, Name: "id"},
@@ -533,6 +605,9 @@ func TestBinarySQLZAP_ORMAdaptSQL(t *testing.T) {
 		case OpSQLBegin, OpSQLCommit, OpSQLRollback, OpSQLExec:
 			return EncodeResponse(0, 0, 1, "", nil, nil)
 		case OpSQLQuery:
+			if req.sql == identitySQL {
+				return identityResult("t")
+			}
 			// initSchema checks pg_indexes EXISTS -> return true so it completes cleanly.
 			cols := []Column{{OID: OIDBool, Name: "exists"}}
 			rows := [][]Cell{{{Value: []byte("t")}}}

@@ -53,12 +53,12 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/datastore"
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 )
 

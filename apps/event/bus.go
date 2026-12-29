@@ -59,8 +59,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"hanzo.ai/cloud/client/pubsub"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/bus/pubsub"
 	"zap-proto.io/zip"
 )
 

@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
+	"hanzo.ai/cloud/sdk/readiness"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"zap-proto.io/go/transport"
 	zaphttp "zap-proto.io/http"
@@ -715,5 +716,54 @@ func TestPurePQZAPTransport_RejectsInjectedInsecureSkipVerify(t *testing.T) {
 	}
 	if accepts := cln.accepts.Load(); accepts != 0 {
 		t.Fatalf("server accepted %d handshakes despite InsecureSkipVerify refusal, want 0", accepts)
+	}
+}
+
+func TestZAPProbeTransport(t *testing.T) {
+	pki := makeForgeMLDSA65PKI(t)
+	setForgeZAPEnv(t, "invalid", "invalid", "invalid")
+	t.Setenv("FORGE_ZAP_TLS_SERVER_NAME", "wrong.invalid")
+	t.Setenv("HANZO_ZAP_TLS_CERT", pki.certFile)
+	t.Setenv("HANZO_ZAP_TLS_KEY", pki.keyFile)
+	t.Setenv("HANZO_ZAP_TLS_CA", pki.caFile)
+	addr, ln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
+		var resp fasthttp.Response
+		resp.SetStatusCode(200)
+		if string(req.URI().Path()) != "/readyz" || string(req.Header.Peek("Accept")) != readiness.VerdictMedia {
+			resp.SetStatusCode(404)
+		}
+		resp.Header.SetContentType(readiness.VerdictMedia)
+		resp.SetBody(readiness.Verdict(true))
+		if b, err := zaphttp.MarshalResponse(&resp); err == nil {
+			_ = s.Send(b)
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "zap://"+addr+"/readyz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept", readiness.VerdictMedia)
+	tr := NewZAPProbeTransport()
+	defer tr.Close()
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, readErr := io.ReadAll(resp.Body)
+	if readErr != nil || !bytes.Equal(body, readiness.Verdict(true)) || resp.Header.Get("Content-Type") != readiness.VerdictMedia {
+		t.Error("missing native verdict")
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || ln.accepts.Load() != 1 {
+		t.Fatalf("status=%d connections=%d", resp.StatusCode, ln.accepts.Load())
+	}
+	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "wrong.invalid")
+	bad := NewZAPProbeTransport()
+	defer bad.Close()
+	if resp, err := bad.RoundTrip(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("accepted wrong server identity")
 	}
 }

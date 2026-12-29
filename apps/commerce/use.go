@@ -5,7 +5,6 @@ package commerce
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
-	"hanzo.ai/cloud/cron"
+	"hanzo.ai/cloud/client/commerce/transport"
+	"hanzo.ai/cloud/client/schedule"
 	financeclient "hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/funds"
 	"hanzo.ai/cloud/sdk"
@@ -603,7 +602,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		transport.SetZipApp(host) // the app requests arrive on, whichever mounted the routes
 		PublishEmbedded(embedded)
 
-		cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
+		schedule.CommerceMigrateRetired.Register(func(ctx context.Context) (string, error) {
 			m, err := commercebilling.MigrateRetired(ctx)
 			if err != nil {
 				return "", err
@@ -661,7 +660,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
 
 		app.OnShutdown(func(ctx context.Context) error {
-			cron.UnregisterTask("commerce-migrate-retired")
+			schedule.CommerceMigrateRetired.Unregister()
 			bgCancel()
 			checkoutRelease.stop()
 			transport.SetHandler(nil)
@@ -766,12 +765,13 @@ func retry[T any](ctx context.Context, lg luxlog.Logger, op string, open func() 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	backoffs := bootBackoffs
 	for i := 0; ; i++ {
 		value, err := open()
-		if err == nil || i == len(bootBackoffs) {
+		if err == nil || i == len(backoffs) {
 			return value, err
 		}
-		wait := bootBackoffs[i]
+		wait := backoffs[i]
 		if lg != nil {
 			lg.Warn(op+" failed, retrying", "attempt", i+1, "retry_in", wait, "err", err)
 		}

@@ -45,6 +45,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,13 +95,13 @@ type tollRig struct {
 	app  *zip.App
 }
 
-func tollApp(t *testing.T) *tollRig { return tollRigWith(t, true) }
+func tollApp(t *testing.T) *tollRig { return tollRigWith(t, true, nil) }
 
 // tollRigWith composes the rig with or without the HTTP edge gate. edge=false is
 // not a variant anybody deploys — it is the question "what happens when the edge
 // gate is not there", and the answer has to be "the op client charges", never
 // "nobody does".
-func tollRigWith(t *testing.T, edge bool) *tollRig {
+func tollRigWith(t *testing.T, edge bool, authorize zip.Authorizer) *tollRig {
 	t.Helper()
 	t.Setenv(zip.RuntimeDirEnv, kit.Sockets(t))
 
@@ -131,7 +132,12 @@ func tollRigWith(t *testing.T, edge bool) *tollRig {
 	}
 	app.Use(SpendGate(nil))
 	app.Use(cloud.DenyEnvelope())
-	app.Authorize(Toll(m, nil))
+	// Both listeners can inspect the authorization rules while building
+	// their manifests. Finish configuring the app before either starts.
+	if authorize == nil {
+		authorize = Toll(m, nil)
+	}
+	app.Authorize(authorize)
 
 	run := func(ctx context.Context, in *tollIn) (*tollOut, error) {
 		ran.Add(1)
@@ -149,14 +155,15 @@ func tollRigWith(t *testing.T, edge bool) *tollRig {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	go func() { _ = fasthttp.Serve(ln, app.Fiber().Handler()) }()
-	t.Cleanup(func() { _ = ln.Close() })
+	var listeners sync.WaitGroup
+	listeners.Go(func() { _ = fasthttp.Serve(ln, app.Fiber().Handler()) })
+	t.Cleanup(func() { _ = ln.Close(); listeners.Wait() })
 
 	// A REAL unix socket, speaking ZAP. Not loopback with a different name: the
 	// path below is a file, this test stats it, and nothing about the hop touches
 	// a port.
 	sock := zip.SocketPath(tollService)
-	go func() { _ = app.Listen(sock) }()
+	listeners.Go(func() { _ = app.Listen(sock) })
 	t.Cleanup(func() { _ = app.Shutdown() })
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -340,7 +347,7 @@ func TestTollMovesNothingForUnpricedWork(t *testing.T) {
 // claim is now MADE, and this is the test that would have caught the difference:
 // with no edge gate, REST must still be charged exactly once — by the op client.
 func TestTollTakesOverWhenTheEdgeIsGone(t *testing.T) {
-	r := tollRigWith(t, false)
+	r := tollRigWith(t, false, nil)
 	r.fund(t, tollPrice, "fund-noedge")
 	before := r.ran.Load()
 
@@ -373,12 +380,13 @@ func TestTollTakesOverWhenTheEdgeIsGone(t *testing.T) {
 // If this ever fails, the edge gate and the op gate are pricing two different
 // things again, which is the bug.
 func TestOperationIsTheSameValueAtEveryEndpoint(t *testing.T) {
-	r := tollApp(t)
-	r.fund(t, tollFund, "fund-measure")
+	var mu sync.Mutex
 	var ops, reqs []string
 	// The observer REPLACES Toll for this test on purpose: what is being measured
 	// is the VALUE zip hands the client, not what cloud does with it.
-	r.app.Authorize(func(ctx context.Context, op zip.Op, _ any) (zip.Decision, error) {
+	r := tollRigWith(t, true, func(ctx context.Context, op zip.Op, _ any) (zip.Decision, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		ops = append(ops, op.Method+" "+op.Path)
 		if c, live := cloud.Request(ctx); live {
 			reqs = append(reqs, c.Method()+" "+c.Path())
@@ -387,10 +395,17 @@ func TestOperationIsTheSameValueAtEveryEndpoint(t *testing.T) {
 		}
 		return zip.Decision{Effect: zip.Allow}, nil
 	})
-	for _, d := range r.endpoints() {
+	r.fund(t, tollFund, "fund-measure")
+	endpoints := r.endpoints()
+	for _, d := range endpoints {
 		if refused, detail := d.call(t, tollRun); refused {
 			t.Fatalf("%s: %s", d.name, detail)
 		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(ops) != len(endpoints) {
+		t.Fatalf("observed %d operations from %d endpoints", len(ops), len(endpoints))
 	}
 	for i, got := range ops {
 		if got != "POST /v1/probe/run" {
@@ -487,6 +502,7 @@ func (r *tollRig) endpoints() []tollEndpoint {
 			if err != nil {
 				t.Fatalf("dial %s: %v", r.sock, err)
 			}
+			defer conn.Close()
 			ctx := zip.WithCaller(context.Background(), zip.Caller{
 				Org: tollOrg, User: tollUser, Name: tollUser,
 			})

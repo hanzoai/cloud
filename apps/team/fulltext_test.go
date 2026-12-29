@@ -1,8 +1,16 @@
 package team
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"sync/atomic"
 	"testing"
+
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // TestParseFulltextParams pins the two request shapes the SPA actually sends —
@@ -61,5 +69,45 @@ func TestSearchFulltextEmptyQueryShape(t *testing.T) {
 	}
 	if env.Result.Total != 0 {
 		t.Fatalf("total = %d, want 0", env.Result.Total)
+	}
+}
+
+// The request body cannot choose the tenant. Even an org-scoped hit must
+// resolve to a document the socket's member can open in this space.
+func TestSearchFulltextUsesSocketTenantAndVisibility(t *testing.T) {
+	c := newCast(t)
+	var direct teamDirect
+	c.must(t, http.StatusCreated, http.MethodPost, "/v1/team/dms", c.ada,
+		map[string]any{"space": c.ws, "members": []string{c.bobID}}, &direct)
+	msg := c.say(t, c.ada, direct.Channel.ID, "visible")
+	kn := zip.New(zip.Config{AppName: "knowledge"})
+	var calls atomic.Int32
+	kn.Post("/knowledge/semantic", func(ctx context.Context, in *client.SemanticIn) (*client.SemanticHits, error) {
+		calls.Add(1)
+		if got := cloud.Who(ctx).Org; got != c.org {
+			t.Errorf("peer tenant %q, want %q", got, c.org)
+		}
+		out := &client.SemanticHits{Ready: true}
+		if in.Query != "" {
+			out.Hits = []client.SemanticHit{
+				{DocType: clChatMessage, Name: msg.ID, Title: "visible"},
+				{DocType: clChatMessage, Name: "outside-space", Title: "must not appear"},
+			}
+		}
+		return out, nil
+	}, zip.WithOperationID(client.KnowledgeSemantic))
+	planetest.Bind(t, "knowledge", kn)
+	query := map[string]any{"query": "visible", "org": "globex"}
+	rpc(t, socketFor(c, c.gusID, roleGuest), "searchFulltext", query)
+	if calls.Load() != 0 {
+		t.Fatal("a guest reached the search peer")
+	}
+	res, _ := rpc(t, socketFor(c, c.bobID, roleMember), "searchFulltext", query)["result"].(map[string]any)
+	docs := anySlice(res["docs"])
+	if calls.Load() == 0 || len(docs) != 1 || res["total"] != float64(1) {
+		t.Fatalf("unexpected search result: %v", res)
+	}
+	if hit, _ := docs[0].(map[string]any); hit["id"] != msg.ID {
+		t.Fatalf("wrong document: %v", hit)
 	}
 }

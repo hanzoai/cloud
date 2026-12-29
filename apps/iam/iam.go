@@ -172,7 +172,7 @@ func probeIAMStore(ctx context.Context, db orm.DB) error {
 		return errors.New("iam store not open")
 	}
 	var probe struct{}
-	err := db.Get(ctx, db.NewKey("cert", "__readyz_probe__", 0, nil), &probe)
+	err := db.Get(sqlzap.WithReadOnlyProbe(ctx), db.NewKey("cert", "__readyz_probe__", 0, nil), &probe)
 	if err == nil || orm.IsNotFound(err) {
 		return nil
 	}
