@@ -31,6 +31,16 @@ import (
 
 const nativeMetricsProbeName = "o11y-metrics"
 
+// metricsTarget keeps the probed connection and its writer together across store changes.
+type metricsTarget struct {
+	*datastoremetrics.Writer
+	conn datastore.Conn
+}
+
+func newMetricsTarget(conn datastore.Conn) *metricsTarget {
+	return &metricsTarget{Writer: datastoremetrics.NewWriter(conn), conn: conn}
+}
+
 // metricsIngest is the native metrics receiver, and metricsBuffer coalesces the
 // batches it delivers. Both are held for the process life because a shutdown has
 // to reach them: the listener stops, and what the buffer still holds is written
@@ -39,7 +49,7 @@ var (
 	metricsMu      sync.Mutex
 	metricsIngest  *zapmetricreceiver.Receiver
 	metricsBuffer  *metricBuffer
-	metricsWriter  atomic.Pointer[datastoremetrics.Writer]
+	metricsWriter  atomic.Pointer[metricsTarget]
 	metricsErr     error
 	metricsWatched bool
 )
@@ -74,14 +84,26 @@ func nativeMetricsIngestRequired(listen string) bool {
 	return strings.TrimSpace(listen) != "" && cloudzt.RequirePQ()
 }
 
-func checkNativeMetricsIngest(context.Context) error {
+func checkNativeMetricsIngest(ctx context.Context) error {
 	metricsMu.Lock()
-	defer metricsMu.Unlock()
-	if metricsErr != nil {
-		return metricsErr
+	err, listening, target := metricsErr, metricsIngest != nil, metricsWriter.Load()
+	metricsMu.Unlock()
+	if err != nil {
+		return err
 	}
-	if metricsIngest == nil {
+	if !listening {
 		return errors.New("native metrics ZAP receiver is not listening")
+	}
+	// The listener binds before the embedded store finishes initializing. Use
+	// the same connection as the writer, outside the lifecycle lock.
+	if target == nil {
+		return errors.New("native metrics ingest: datastore writer not ready")
+	}
+	if err := target.conn.Ping(ctx); err != nil {
+		return fmt.Errorf("native metrics ingest: datastore ping: %w", err)
+	}
+	if metricsWriter.Load() != target {
+		return errors.New("native metrics ingest: datastore writer changed during probe")
 	}
 	return nil
 }
@@ -168,7 +190,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	registerNativeMetricsProbeLocked()
 
 	if conn := resolveMetricsDatastoreConn(store); conn != nil {
-		metricsWriter.Store(datastoremetrics.NewWriter(conn))
+		metricsWriter.Store(newMetricsTarget(conn))
 	}
 
 	if metricsIngest != nil {
@@ -193,7 +215,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 		w := metricsWriter.Load()
 		if w == nil {
 			if c := resolveMetricsDatastoreConn(currentEmbeddedTelemetryStore()); c != nil {
-				w = datastoremetrics.NewWriter(c)
+				w = newMetricsTarget(c)
 				metricsWriter.Store(w)
 			}
 		}
