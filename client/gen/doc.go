@@ -1,4 +1,5 @@
 // Command gen emits one typed client package per app that declares plane ops.
+// It also projects approval consumption alone for peers that only verify receipts.
 //
 //	go run ./client/gen
 //

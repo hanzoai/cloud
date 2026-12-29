@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	autopeer "hanzo.ai/cloud/client/auto"
+	"hanzo.ai/cloud/client/approval"
 	"hanzo.ai/cloud/sdk"
 	commercestore "hanzo.ai/commerce/api/store"
 	billingworkflows "hanzo.ai/commerce/billing/workflows"
@@ -33,7 +33,7 @@ const (
 // Package hooks for deterministic tests; production always runs the real peer
 // plane, embedded Hanzo Tasks engine, and commerce checkout sweeper.
 var (
-	consumeAutoApproval = autopeer.AutoApprovalConsume
+	consumeAutoApproval = approval.AutoApprovalConsume
 	waitEmbeddedTasks   = cloud.WaitEmbeddedTasks
 	sweepCheckouts      = commercestore.SweepCheckouts
 )

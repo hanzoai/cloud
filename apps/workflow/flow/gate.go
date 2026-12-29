@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/client"
-	autopeer "hanzo.ai/cloud/client/auto"
+	"hanzo.ai/cloud/client/approval"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/once"
@@ -350,7 +350,7 @@ var consumeFlowApproval = defaultConsumeFlowApproval
 
 func defaultConsumeFlowApproval(ctx context.Context, org string, in *client.ApprovalConsumeIn) (*client.ApprovalConsumeOut, error) {
 	subject := flowAuthenticatedSubject(ctx)
-	return autopeer.AutoApprovalConsume(cloud.ForCaller(ctx, org, subject), in)
+	return approval.AutoApprovalConsume(cloud.ForCaller(ctx, org, subject), in)
 }
 
 func enrichRunResponse(raw json.RawMessage, runID, org, workflowID string, in *flowRun, approvalReceiptID string) json.RawMessage {
