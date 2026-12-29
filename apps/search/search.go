@@ -32,6 +32,8 @@ const (
 	ModeHybrid     = retrieval.ModeHybrid
 )
 
+// Keep the aliases for Go callers. Query names the retrieval types directly
+// because zipdoc v1.37.54 reads field comments from named types but skips aliases.
 type Request = retrieval.Request
 type Provenance = retrieval.Provenance
 type Hit = retrieval.Hit
@@ -85,7 +87,7 @@ var log luxlog.Logger
 // Query is the typed op behind POST /v1/search. It does exactly two things the
 // in-process entry point must not do: resolve the tenant from the validated
 // principal, and refuse when there is none. Everything else is ForOrg.
-func Query(ctx context.Context, in *Request) (*Fusion, error) {
+func Query(ctx context.Context, in *retrieval.Request) (*retrieval.Fusion, error) {
 	c, ok := cloud.Request(ctx)
 	if !ok {
 		return nil, zip.ErrForbidden("valid principal required")
