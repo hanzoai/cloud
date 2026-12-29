@@ -45,6 +45,10 @@ test:
       # /tmp at once, which is more than the runner's disk.
       go list ./... | xargs -n 10 go build -p 2 -mod=readonly
       go vet -p 2 -mod=readonly ./...
+  - name: observability
+    run: |
+      set -euo pipefail
+      GOWORK=off CGO_ENABLED=0 go test -mod=readonly -p 2 -count=1 ./apps/o11y
   - name: runner-queue
     run: |
       set -euo pipefail

@@ -6,6 +6,7 @@ cloud embeds the o11y subsystem in-process against the shared Datastore
 Platform serves the dashboard. Cloud mounts the API with the standalone web
 provider disabled, so startup needs no local dashboard files. Public health
 reports a fixed failure category. Detailed errors stay in the operator log.
+Hanzo Factory runs the package tests in the observability step of `hanzo.yml`.
 
 Each replica starts its registry during mount. Only `/v1/o11y/livez` answers
 successfully while the registry is being built. Failed startup marks
