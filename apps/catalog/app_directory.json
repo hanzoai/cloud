@@ -1,0 +1,31 @@
+{
+ "source": {
+  "repository": "hanzoai/hips",
+  "path": "app-catalog.json",
+  "commit": "466787540a5b9508a9eb81683b2d818792d56c8f",
+  "sha256": "65fe88d0e2c99a85cf463c8f0bc0af9051e14180d42902d7c47ef4ca32f04f03",
+  "schemaVersion": "1.2.0",
+  "presentationVersion": "1.0.0"
+ },
+ "directory": {
+  "canonical_url": "https://hanzo.app/apps",
+  "specification": "HIP-1418",
+  "preferences": "/v1/pref",
+  "preference_key": "app_rail",
+  "chat_url": "https://hanzo.chat",
+  "status": "proposed"
+ },
+ "suites": [
+  "Intelligence",
+  "Office",
+  "Personal",
+  "Design & Photography",
+  "Film & Music",
+  "Development",
+  "Automation",
+  "Sales & Commerce",
+  "Business Operations",
+  "Finance & Analytics",
+  "Science & Engineering"
+ ]
+}

@@ -1,0 +1,219 @@
+{
+ "suite": "Business Operations",
+ "apps": [
+  {
+   "id": "team",
+   "number": 73,
+   "name": "Hanzo Team",
+   "suite": "Business Operations",
+   "summary": "Unified organization workspace for channels, threads, issues, projects, and collaboration.",
+   "hip": "HIP-1048",
+   "status": "live",
+   "tier": "founders",
+   "route": "/team",
+   "siteUrl": "https://hanzo.ai/team",
+   "appUrl": "https://hanzo.app/team",
+   "presentation": {
+    "tagline": "Great minds. Working together.",
+    "description": "Unified organization workspace for channels, threads, issues, projects, and collaboration.",
+    "alternatives": [
+     "Slack",
+     "Microsoft Teams",
+     "Discord"
+    ],
+    "iconId": "hanzo-app-team",
+    "iconGlyph": "UsersRound",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "team",
+    "space",
+    "bot"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "projects",
+   "number": 74,
+   "name": "Hanzo Projects",
+   "suite": "Business Operations",
+   "summary": "Cross-functional project tracker with milestones, sprints, timelines, and dependencies.",
+   "hip": "HIP-1457",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/projects",
+   "siteUrl": "https://hanzo.ai/projects",
+   "appUrl": "https://hanzo.app/projects",
+   "presentation": {
+    "tagline": "Bring ambitious ideas to life.",
+    "description": "Cross-functional project tracker with milestones, sprints, timelines, and dependencies.",
+    "alternatives": [
+     "Linear",
+     "Jira",
+     "Asana"
+    ],
+    "iconId": "hanzo-app-projects",
+    "iconGlyph": "Kanban",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "projects",
+    "task",
+    "team"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "hr",
+   "number": 75,
+   "name": "Hanzo HR",
+   "suite": "Business Operations",
+   "summary": "Employee directory, onboarding checklists, time-off tracking, and org charts.",
+   "hip": "HIP-1458",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/hr",
+   "siteUrl": "https://hanzo.ai/hr",
+   "appUrl": "https://hanzo.app/hr",
+   "presentation": {
+    "tagline": "Put people first.",
+    "description": "Employee directory, onboarding checklists, time-off tracking, and org charts.",
+    "alternatives": [
+     "BambooHR",
+     "Rippling",
+     "HiBob"
+    ],
+    "iconId": "hanzo-app-hr",
+    "iconGlyph": "Contact",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "iam"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "recruit",
+   "number": 76,
+   "name": "Hanzo Recruit",
+   "suite": "Business Operations",
+   "summary": "Applicant tracking pipeline for job postings, candidate reviews, and interviews.",
+   "hip": "HIP-1459",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/recruit",
+   "siteUrl": "https://hanzo.ai/recruit",
+   "appUrl": "https://hanzo.app/recruit",
+   "presentation": {
+    "tagline": "Find your next great teammate.",
+    "description": "Applicant tracking pipeline for job postings, candidate reviews, and interviews.",
+    "alternatives": [
+     "Greenhouse",
+     "Lever",
+     "Ashby"
+    ],
+    "iconId": "hanzo-app-recruit",
+    "iconGlyph": "UserSearch",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "crm",
+    "task"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "legal",
+   "number": 77,
+   "name": "Hanzo Legal",
+   "suite": "Business Operations",
+   "summary": "Contract drafting, clause libraries, redlining, and legal document management.",
+   "hip": "HIP-1135",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/legal",
+   "siteUrl": "https://hanzo.ai/legal",
+   "appUrl": "https://hanzo.app/legal",
+   "presentation": {
+    "tagline": "Clarity in every agreement.",
+    "description": "Contract drafting, clause libraries, redlining, and legal document management.",
+    "alternatives": [
+     "Ironclad",
+     "Harvey",
+     "Spellbook"
+    ],
+    "iconId": "hanzo-app-legal",
+    "iconGlyph": "Scale",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "legal",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "company",
+   "number": 79,
+   "name": "Hanzo Company",
+   "suite": "Business Operations",
+   "summary": "Entity formation, corporate filings, registered agent records, and governance workflows.",
+   "hip": "HIP-1312",
+   "status": "live",
+   "tier": "founders",
+   "route": "/company",
+   "siteUrl": "https://hanzo.ai/company",
+   "appUrl": "https://hanzo.app/company",
+   "presentation": {
+    "tagline": "Build something that lasts.",
+    "description": "Entity formation, corporate filings, registered agent records, and governance workflows.",
+    "alternatives": [
+     "Stripe Atlas",
+     "Clerky",
+     "Doola"
+    ],
+    "iconId": "hanzo-app-company",
+    "iconGlyph": "Building2",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "company",
+    "legal"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "fundraise",
+   "number": 81,
+   "name": "Hanzo Fundraise",
+   "suite": "Business Operations",
+   "summary": "Investor data rooms, pitch tracking, and round management for founders.",
+   "hip": "HIP-1460",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/fundraise",
+   "siteUrl": "https://hanzo.ai/fundraise",
+   "appUrl": "https://hanzo.app/fundraise",
+   "presentation": {
+    "tagline": "Turn ambition into opportunity.",
+    "description": "Investor data rooms, pitch tracking, and round management for founders.",
+    "alternatives": [
+     "Visible",
+     "Foundersuite",
+     "DocSend"
+    ],
+    "iconId": "hanzo-app-fundraise",
+    "iconGlyph": "Sprout",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "crm",
+    "dataroom",
+    "captable"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

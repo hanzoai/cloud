@@ -230,6 +230,9 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
 	g := app.Group("/v1/catalog")
 	g.Get("", o.browse)
+	// The first-party application directory (HIP-1418), a separate corpus from
+	// the cross-org browse above (directory.go).
+	g.Get("/apps", o.Apps)
 }
 
 // loop reconciles the corpus on a timer, first pass delayed so a boot never waits

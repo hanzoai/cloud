@@ -150,10 +150,278 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/catalog/apps": {
+      "get": {
+        "operationId": "get_catalog_apps",
+        "summary": "Answers the first-party application directory.",
+        "description": "Answers the first-party application directory.\n\nRead-only and the same for every caller: it is generated from the canonical\nHIP catalog at build time and reads no tenant data. ?suite= and ?status=\nnarrow the list; the counts and suite summary always describe the whole\ndirectory.",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [
+          {
+            "name": "suite",
+            "in": "query",
+            "required": false,
+            "description": "Suite narrows to one suite, by name (\"Office\", \"Design \u0026 Photography\"). Case-insensitive.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Office"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows to one release status: live | beta. Case-insensitive.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/catalog.AppDirectory"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
     "schemas": {
+      "catalog.AppDirectory": {
+        "properties": {
+          "apps": {
+            "description": "Apps lists the applications in catalog-number order, narrowed by ?suite= and ?status=.",
+            "items": {
+              "$ref": "#/components/schemas/catalog.DirectoryApp"
+            },
+            "type": "array"
+          },
+          "beta": {
+            "description": "Beta is how many of them are beta.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Count is how many applications the whole directory lists.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "directory": {
+            "$ref": "#/components/schemas/catalog.DirectoryInfo",
+            "description": "Info says where the directory is presented and where a personal rail is saved."
+          },
+          "live": {
+            "description": "Live is how many of them are live.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/catalog.DirectorySource",
+            "description": "Source pins the directory to the catalog it was generated from."
+          },
+          "suites": {
+            "description": "Suites summarizes each suite, in catalog order.",
+            "items": {
+              "$ref": "#/components/schemas/catalog.DirectorySuite"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "catalog.DirectoryApp": {
+        "properties": {
+          "appUrl": {
+            "description": "AppURL is the hanzo.app address.",
+            "type": "string"
+          },
+          "backendCandidates": {
+            "description": "BackendCandidates are the Cloud subsystems the application is a candidate to use: candidates, not a grant and not a verified mapping.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hip": {
+            "description": "HIP is the one canonical HIP that owns the application.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the stable catalog id of the application.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the display name.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the catalog number, 1 to 99; 78 and 80 are retired and unused.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/catalog.DirectoryPresentation",
+            "description": "Presentation is how the application is presented."
+          },
+          "route": {
+            "description": "Route is the canonical slug route, /\u003cid\u003e.",
+            "type": "string"
+          },
+          "runtimeProfile": {
+            "description": "RuntimeProfile is the runtime profile, such as hanzod-or-managed-cloud.",
+            "type": "string"
+          },
+          "siteUrl": {
+            "description": "SiteURL is the public site address.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the release status: live | beta.",
+            "type": "string"
+          },
+          "suite": {
+            "description": "Suite is the suite the application belongs to.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is the catalog's one-line summary.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "Tier is the catalog tier, such as free or founders. It grants no entitlement.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "catalog.DirectoryInfo": {
+        "properties": {
+          "canonicalUrl": {
+            "description": "CanonicalURL is where the directory is presented, https://hanzo.app/apps.",
+            "type": "string"
+          },
+          "preferenceKey": {
+            "description": "PreferenceKey is the preference key holding the ordered rail app ids, app_rail.",
+            "type": "string"
+          },
+          "preferences": {
+            "description": "Preferences is the preference authority a personal rail is saved on, /v1/pref.",
+            "type": "string"
+          },
+          "specification": {
+            "description": "Specification is the HIP that defines the directory, HIP-1418.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "catalog.DirectoryPresentation": {
+        "properties": {
+          "alternatives": {
+            "description": "Alternatives are category references the application is presented beside; they are not claims of equivalence.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "description": "Description is the application's presentation description.",
+            "type": "string"
+          },
+          "iconGlyph": {
+            "description": "IconGlyph is the first-pass glyph direction for the icon, not a final asset.",
+            "type": "string"
+          },
+          "iconId": {
+            "description": "IconID is the canonical icon id, unique across the directory.",
+            "type": "string"
+          },
+          "iconStatus": {
+            "description": "IconStatus is the icon's status, such as proposed.",
+            "type": "string"
+          },
+          "tagline": {
+            "description": "Tagline is the application's short presentation line.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "catalog.DirectorySource": {
+        "properties": {
+          "commit": {
+            "description": "Commit is the hanzoai/hips commit the projection was generated from.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path is the source catalog file, app-catalog.json.",
+            "type": "string"
+          },
+          "presentationVersion": {
+            "description": "PresentationVersion is the source catalog presentation version.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "Repository is the source catalog repository, hanzoai/hips.",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "description": "SchemaVersion is the source catalog schema version.",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA256 is the sha256 of the source app-catalog.json at Commit: the digest pin.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "catalog.DirectorySuite": {
+        "properties": {
+          "apps": {
+            "description": "Apps is how many applications the suite lists.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "beta": {
+            "description": "Beta is how many of them are beta.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "live": {
+            "description": "Live is how many of them are live.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name is the suite name.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "catalog.Entry": {
         "properties": {
           "archetype": {

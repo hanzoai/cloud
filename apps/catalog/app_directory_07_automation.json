@@ -1,0 +1,280 @@
+{
+ "suite": "Automation",
+ "apps": [
+  {
+   "id": "flow",
+   "number": 55,
+   "name": "Hanzo Flow",
+   "suite": "Automation",
+   "summary": "Visual agentic workflow canvas for chaining models, tools, and event triggers.",
+   "hip": "HIP-1064",
+   "status": "live",
+   "tier": "free",
+   "route": "/flow",
+   "siteUrl": "https://hanzo.ai/flow",
+   "appUrl": "https://hanzo.app/flow",
+   "presentation": {
+    "tagline": "Make everything flow.",
+    "description": "Visual agentic workflow canvas for chaining models, tools, and event triggers.",
+    "alternatives": [
+     "n8n",
+     "Zapier",
+     "Make"
+    ],
+    "iconId": "hanzo-app-flow",
+    "iconGlyph": "Workflow",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "flow",
+    "task",
+    "tools"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "auto",
+   "number": 56,
+   "name": "Hanzo Auto",
+   "suite": "Automation",
+   "summary": "Autonomous background flows that monitor triggers and execute recurring work.",
+   "hip": "HIP-1063",
+   "status": "live",
+   "tier": "founders",
+   "route": "/auto",
+   "siteUrl": "https://hanzo.ai/auto",
+   "appUrl": "https://hanzo.app/auto",
+   "presentation": {
+    "tagline": "Let intelligence handle the routine.",
+    "description": "Autonomous background flows that monitor triggers and execute recurring work.",
+    "alternatives": [
+     "IFTTT",
+     "Power Automate"
+    ],
+    "iconId": "hanzo-app-auto",
+    "iconGlyph": "Zap",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "auto",
+    "task",
+    "event"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "jobs",
+   "number": 57,
+   "name": "Hanzo Jobs",
+   "suite": "Automation",
+   "summary": "Durable distributed job runner with retries, replayable histories, and queues.",
+   "hip": "HIP-1062",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/jobs",
+   "siteUrl": "https://hanzo.ai/jobs",
+   "appUrl": "https://hanzo.app/jobs",
+   "presentation": {
+    "tagline": "Get the work done.",
+    "description": "Durable distributed job runner with retries, replayable histories, and queues.",
+    "alternatives": [
+     "Temporal",
+     "Inngest",
+     "Trigger.dev"
+    ],
+    "iconId": "hanzo-app-jobs",
+    "iconGlyph": "ListOrdered",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "task",
+    "workflow",
+    "mq"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "integrations",
+   "number": 58,
+   "name": "Hanzo Integrations",
+   "suite": "Automation",
+   "summary": "Connection registry for OAuth apps, webhooks, MCP servers, and API credentials.",
+   "hip": "HIP-1250",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/integrations",
+   "siteUrl": "https://hanzo.ai/integrations",
+   "appUrl": "https://hanzo.app/integrations",
+   "presentation": {
+    "tagline": "Better together.",
+    "description": "Connection registry for OAuth apps, webhooks, MCP servers, and API credentials.",
+    "alternatives": [
+     "Nango",
+     "Pipedream",
+     "Workato"
+    ],
+    "iconId": "hanzo-app-integrations",
+    "iconGlyph": "Plug",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "tools",
+    "provider",
+    "webhook"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "mods",
+   "number": 59,
+   "name": "Hanzo Mods",
+   "suite": "Automation",
+   "summary": "Sandboxed WebAssembly app extension and theme studio for customizing Hanzo OS.",
+   "hip": "HIP-0528",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/mods",
+   "siteUrl": "https://hanzo.ai/mods",
+   "appUrl": "https://hanzo.app/mods",
+   "presentation": {
+    "tagline": "Make it yours.",
+    "description": "Sandboxed WebAssembly app extension and theme studio for customizing Hanzo OS.",
+    "alternatives": [
+     "Raycast",
+     "browser extensions"
+    ],
+    "iconId": "hanzo-app-mods",
+    "iconGlyph": "Puzzle",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "plugin",
+    "tools",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "builder",
+   "number": 60,
+   "name": "Hanzo Builder",
+   "suite": "Automation",
+   "summary": "Visual full-stack application builder powered by shared declarative UI primitives.",
+   "hip": "HIP-1451",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/builder",
+   "siteUrl": "https://hanzo.ai/builder",
+   "appUrl": "https://hanzo.app/builder",
+   "presentation": {
+    "tagline": "If you can imagine it, build it.",
+    "description": "Visual full-stack application builder powered by shared declarative UI primitives.",
+    "alternatives": [
+     "Retool",
+     "Bubble",
+     "Lovable"
+    ],
+    "iconId": "hanzo-app-builder",
+    "iconGlyph": "Blocks",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "dev",
+    "blueprint",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "monitor",
+   "number": 61,
+   "name": "Hanzo Monitor",
+   "suite": "Automation",
+   "summary": "Unified observability console for traces, metrics, logs, and uptime alerts.",
+   "hip": "HIP-1240",
+   "status": "live",
+   "tier": "founders",
+   "route": "/monitor",
+   "siteUrl": "https://hanzo.ai/monitor",
+   "appUrl": "https://hanzo.app/monitor",
+   "presentation": {
+    "tagline": "See everything that matters.",
+    "description": "Unified observability console for traces, metrics, logs, and uptime alerts.",
+    "alternatives": [
+     "Datadog",
+     "Grafana",
+     "New Relic"
+    ],
+    "iconId": "hanzo-app-monitor",
+    "iconGlyph": "Activity",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "o11y",
+    "notify"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "approvals",
+   "number": 62,
+   "name": "Hanzo Approvals",
+   "suite": "Automation",
+   "summary": "Human-in-the-loop review and policy approval queue for sensitive agent actions.",
+   "hip": "HIP-1452",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/approvals",
+   "siteUrl": "https://hanzo.ai/approvals",
+   "appUrl": "https://hanzo.app/approvals",
+   "presentation": {
+    "tagline": "You're always in control.",
+    "description": "Human-in-the-loop review and policy approval queue for sensitive agent actions.",
+    "alternatives": [
+     "Approveit",
+     "Power Automate Approvals"
+    ],
+    "iconId": "hanzo-app-approvals",
+    "iconGlyph": "ShieldCheck",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "task",
+    "iam",
+    "auditlog"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "scheduler",
+   "number": 63,
+   "name": "Hanzo Scheduler",
+   "suite": "Automation",
+   "summary": "Cron and event-driven execution scheduler across workflows and calendars.",
+   "hip": "HIP-1453",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/scheduler",
+   "siteUrl": "https://hanzo.ai/scheduler",
+   "appUrl": "https://hanzo.app/scheduler",
+   "presentation": {
+    "tagline": "Right on time. Every time.",
+    "description": "Cron and event-driven execution scheduler across workflows and calendars.",
+    "alternatives": [
+     "Cron",
+     "Airflow",
+     "Quartz"
+    ],
+    "iconId": "hanzo-app-scheduler",
+    "iconGlyph": "Clock",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "task",
+    "auto",
+    "workflow"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

@@ -1,0 +1,281 @@
+{
+ "suite": "Film & Music",
+ "apps": [
+  {
+   "id": "film",
+   "number": 37,
+   "name": "Hanzo Film",
+   "suite": "Film & Music",
+   "summary": "Non-linear video editor with GPU timeline playback and AI-assisted cuts.",
+   "hip": "HIP-1408",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/film",
+   "siteUrl": "https://hanzo.ai/film",
+   "appUrl": "https://hanzo.app/film",
+   "presentation": {
+    "tagline": "Your story. Every frame.",
+    "description": "Non-linear video editor with GPU timeline playback and AI-assisted cuts.",
+    "alternatives": [
+     "Premiere Pro",
+     "Final Cut Pro",
+     "DaVinci Resolve"
+    ],
+    "iconId": "hanzo-app-film",
+    "iconGlyph": "Film",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "effects",
+   "number": 38,
+   "name": "Hanzo Effects",
+   "suite": "Film & Music",
+   "summary": "Node-based motion graphics, compositing, and visual effects workstation.",
+   "hip": "HIP-1409",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/effects",
+   "siteUrl": "https://hanzo.ai/effects",
+   "appUrl": "https://hanzo.app/effects",
+   "presentation": {
+    "tagline": "Make the impossible visible.",
+    "description": "Node-based motion graphics, compositing, and visual effects workstation.",
+    "alternatives": [
+     "After Effects",
+     "Nuke",
+     "Fusion"
+    ],
+    "iconId": "hanzo-app-effects",
+    "iconGlyph": "Sparkles",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "clips",
+   "number": 39,
+   "name": "Hanzo Clips",
+   "suite": "Film & Music",
+   "summary": "Fast short-form video cutter, captioner, and social aspect-ratio publisher.",
+   "hip": "HIP-1410",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/clips",
+   "siteUrl": "https://hanzo.ai/clips",
+   "appUrl": "https://hanzo.app/clips",
+   "presentation": {
+    "tagline": "Make every moment count.",
+    "description": "Fast short-form video cutter, captioner, and social aspect-ratio publisher.",
+    "alternatives": [
+     "CapCut",
+     "OpusClip",
+     "VEED"
+    ],
+    "iconId": "hanzo-app-clips",
+    "iconGlyph": "Scissors",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "ai"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "sound",
+   "number": 40,
+   "name": "Hanzo Sound",
+   "suite": "Film & Music",
+   "summary": "Digital audio workstation for multitrack recording, mixing, and mastering.",
+   "hip": "HIP-1411",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/sound",
+   "siteUrl": "https://hanzo.ai/sound",
+   "appUrl": "https://hanzo.app/sound",
+   "presentation": {
+    "tagline": "Make something worth hearing.",
+    "description": "Digital audio workstation for multitrack recording, mixing, and mastering.",
+    "alternatives": [
+     "Ableton Live",
+     "Logic Pro",
+     "FL Studio"
+    ],
+    "iconId": "hanzo-app-sound",
+    "iconGlyph": "SlidersVertical",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "dj",
+   "number": 41,
+   "name": "Hanzo DJ",
+   "suite": "Film & Music",
+   "summary": "Live stem mixing, beatmatching, and performance deck controller.",
+   "hip": "HIP-1412",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/dj",
+   "siteUrl": "https://hanzo.ai/dj",
+   "appUrl": "https://hanzo.app/dj",
+   "presentation": {
+    "tagline": "Feel the next beat.",
+    "description": "Live stem mixing, beatmatching, and performance deck controller.",
+    "alternatives": [
+     "rekordbox",
+     "Serato DJ",
+     "Traktor"
+    ],
+    "iconId": "hanzo-app-dj",
+    "iconGlyph": "Disc3",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "animate",
+   "number": 42,
+   "name": "Hanzo Animate",
+   "suite": "Film & Music",
+   "summary": "2D and 3D keyframe animation studio with rigging and procedural timelines.",
+   "hip": "HIP-1442",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/animate",
+   "siteUrl": "https://hanzo.ai/animate",
+   "appUrl": "https://hanzo.app/animate",
+   "presentation": {
+    "tagline": "Bring imagination to life.",
+    "description": "2D and 3D keyframe animation studio with rigging and procedural timelines.",
+    "alternatives": [
+     "Adobe Animate",
+     "Toon Boom",
+     "Rive"
+    ],
+    "iconId": "hanzo-app-animate",
+    "iconGlyph": "Clapperboard",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "podcast",
+   "number": 43,
+   "name": "Hanzo Podcast",
+   "suite": "Film & Music",
+   "summary": "Multitrack podcast recording, cleanup, chaptering, and distribution studio.",
+   "hip": "HIP-1443",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/podcast",
+   "siteUrl": "https://hanzo.ai/podcast",
+   "appUrl": "https://hanzo.app/podcast",
+   "presentation": {
+    "tagline": "Give your ideas a voice.",
+    "description": "Multitrack podcast recording, cleanup, chaptering, and distribution studio.",
+    "alternatives": [
+     "Riverside",
+     "Descript",
+     "Adobe Podcast"
+    ],
+    "iconId": "hanzo-app-podcast",
+    "iconGlyph": "Mic",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "ai"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "stream",
+   "number": 44,
+   "name": "Hanzo Stream",
+   "suite": "Film & Music",
+   "summary": "Low-latency live broadcast composer with scene switching and hardware encoding.",
+   "hip": "HIP-1444",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/stream",
+   "siteUrl": "https://hanzo.ai/stream",
+   "appUrl": "https://hanzo.app/stream",
+   "presentation": {
+    "tagline": "Share the moment. Live.",
+    "description": "Low-latency live broadcast composer with scene switching and hardware encoding.",
+    "alternatives": [
+     "OBS Studio",
+     "Streamlabs",
+     "vMix"
+    ],
+    "iconId": "hanzo-app-stream",
+    "iconGlyph": "RadioTower",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "transport"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "transcribe",
+   "number": 45,
+   "name": "Hanzo Transcribe",
+   "suite": "Film & Music",
+   "summary": "Local and cloud speech-to-text workstation with speaker diarization and subtitles.",
+   "hip": "HIP-1445",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/transcribe",
+   "siteUrl": "https://hanzo.ai/transcribe",
+   "appUrl": "https://hanzo.app/transcribe",
+   "presentation": {
+    "tagline": "Every word, captured.",
+    "description": "Local and cloud speech-to-text workstation with speaker diarization and subtitles.",
+    "alternatives": [
+     "Otter",
+     "Trint",
+     "Whisper tooling"
+    ],
+    "iconId": "hanzo-app-transcribe",
+    "iconGlyph": "Captions",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "ai",
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

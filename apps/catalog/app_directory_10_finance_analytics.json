@@ -1,0 +1,282 @@
+{
+ "suite": "Finance & Analytics",
+ "apps": [
+  {
+   "id": "accounting",
+   "number": 82,
+   "name": "Hanzo Accounting",
+   "suite": "Finance & Analytics",
+   "summary": "Double-entry bookkeeping ledger with chart of accounts and reconciliation.",
+   "hip": "HIP-1001",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/accounting",
+   "siteUrl": "https://hanzo.ai/accounting",
+   "appUrl": "https://hanzo.app/accounting",
+   "presentation": {
+    "tagline": "Everything adds up.",
+    "description": "Double-entry bookkeeping ledger with chart of accounts and reconciliation.",
+    "alternatives": [
+     "QuickBooks",
+     "Xero",
+     "FreshBooks"
+    ],
+    "iconId": "hanzo-app-accounting",
+    "iconGlyph": "BookCopy",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "books",
+    "billing"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "finance",
+   "number": 83,
+   "name": "Hanzo Finance",
+   "suite": "Finance & Analytics",
+   "summary": "Financial planning, forecasting, scenario modeling, and KPI dashboards.",
+   "hip": "HIP-1461",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/finance",
+   "siteUrl": "https://hanzo.ai/finance",
+   "appUrl": "https://hanzo.app/finance",
+   "presentation": {
+    "tagline": "See the bigger picture.",
+    "description": "Financial planning, forecasting, scenario modeling, and KPI dashboards.",
+    "alternatives": [
+     "Pigment",
+     "Anaplan",
+     "Runway"
+    ],
+    "iconId": "hanzo-app-finance",
+    "iconGlyph": "ChartLine",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "books",
+    "analytics",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "billing",
+   "number": 84,
+   "name": "Hanzo Billing",
+   "suite": "Finance & Analytics",
+   "summary": "Automated invoicing, usage metering, and subscription billing operations.",
+   "hip": "HIP-1462",
+   "status": "live",
+   "tier": "founders",
+   "route": "/billing",
+   "siteUrl": "https://hanzo.ai/billing",
+   "appUrl": "https://hanzo.app/billing",
+   "presentation": {
+    "tagline": "Get paid. Simply.",
+    "description": "Automated invoicing, usage metering, and subscription billing operations.",
+    "alternatives": [
+     "Stripe Billing",
+     "Chargebee",
+     "Recurly"
+    ],
+    "iconId": "hanzo-app-billing",
+    "iconGlyph": "ReceiptText",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "billing",
+    "usage",
+    "commerce"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "payments",
+   "number": 85,
+   "name": "Hanzo Payments",
+   "suite": "Finance & Analytics",
+   "summary": "Multi-rail payment processing for cards, bank transfers, and digital assets.",
+   "hip": "HIP-0018",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/payments",
+   "siteUrl": "https://hanzo.ai/payments",
+   "appUrl": "https://hanzo.app/payments",
+   "presentation": {
+    "tagline": "Value moves with you.",
+    "description": "Multi-rail payment processing for cards, bank transfers, and digital assets.",
+    "alternatives": [
+     "Stripe Payments",
+     "Adyen",
+     "PayPal"
+    ],
+    "iconId": "hanzo-app-payments",
+    "iconGlyph": "CreditCard",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "commerce",
+    "billing",
+    "wallet"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "treasury",
+   "number": 86,
+   "name": "Hanzo Treasury",
+   "suite": "Finance & Analytics",
+   "summary": "Cash management, reserves, liquidity routing, and multi-currency payouts.",
+   "hip": "HIP-1221",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/treasury",
+   "siteUrl": "https://hanzo.ai/treasury",
+   "appUrl": "https://hanzo.app/treasury",
+   "presentation": {
+    "tagline": "Stay in command of your capital.",
+    "description": "Cash management, reserves, liquidity routing, and multi-currency payouts.",
+    "alternatives": [
+     "Modern Treasury",
+     "Kyriba",
+     "Trovata"
+    ],
+    "iconId": "hanzo-app-treasury",
+    "iconGlyph": "Vault",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "treasury",
+    "books",
+    "wallet"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "insights",
+   "number": 87,
+   "name": "Hanzo Insights",
+   "suite": "Finance & Analytics",
+   "summary": "Unified product and business analytics with funnels, cohorts, and experiments.",
+   "hip": "HIP-1405",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/insights",
+   "siteUrl": "https://hanzo.ai/insights",
+   "appUrl": "https://hanzo.app/insights",
+   "presentation": {
+    "tagline": "See what others miss.",
+    "description": "Unified product and business analytics with funnels, cohorts, and experiments.",
+    "alternatives": [
+     "PostHog",
+     "Mixpanel",
+     "Amplitude"
+    ],
+    "iconId": "hanzo-app-insights",
+    "iconGlyph": "ChartNoAxesCombined",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "analytics",
+    "experiment"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "erp",
+   "number": 88,
+   "name": "Hanzo ERP",
+   "suite": "Finance & Analytics",
+   "summary": "Integrated enterprise resource planning across inventory, procurement, and operations.",
+   "hip": "HIP-1463",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/erp",
+   "siteUrl": "https://hanzo.ai/erp",
+   "appUrl": "https://hanzo.app/erp",
+   "presentation": {
+    "tagline": "Your entire business. In harmony.",
+    "description": "Integrated enterprise resource planning across inventory, procurement, and operations.",
+    "alternatives": [
+     "NetSuite",
+     "SAP Business One",
+     "Odoo"
+    ],
+    "iconId": "hanzo-app-erp",
+    "iconGlyph": "LayoutGrid",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "erp",
+    "commerce",
+    "books"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "supply",
+   "number": 89,
+   "name": "Hanzo Supply",
+   "suite": "Finance & Analytics",
+   "summary": "Supply chain visibility for vendors, purchase orders, logistics, and fulfillment.",
+   "hip": "HIP-1464",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/supply",
+   "siteUrl": "https://hanzo.ai/supply",
+   "appUrl": "https://hanzo.app/supply",
+   "presentation": {
+    "tagline": "Keep everything moving.",
+    "description": "Supply chain visibility for vendors, purchase orders, logistics, and fulfillment.",
+    "alternatives": [
+     "SAP Ariba",
+     "Coupa",
+     "project44"
+    ],
+    "iconId": "hanzo-app-supply",
+    "iconGlyph": "Package",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "erp",
+    "commerce",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "data",
+   "number": 90,
+   "name": "Hanzo Data",
+   "suite": "Finance & Analytics",
+   "summary": "High-speed analytical data workbench built on Arrow, Polars, and DataFusion.",
+   "hip": "HIP-1465",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/data",
+   "siteUrl": "https://hanzo.ai/data",
+   "appUrl": "https://hanzo.app/data",
+   "presentation": {
+    "tagline": "Make the complex clear.",
+    "description": "High-speed analytical data workbench built on Arrow, Polars, and DataFusion.",
+    "alternatives": [
+     "Tableau Prep",
+     "Alteryx",
+     "dbt"
+    ],
+    "iconId": "hanzo-app-data",
+    "iconGlyph": "Filter",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "analytics",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

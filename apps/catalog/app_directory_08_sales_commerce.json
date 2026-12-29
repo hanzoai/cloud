@@ -1,0 +1,280 @@
+{
+ "suite": "Sales & Commerce",
+ "apps": [
+  {
+   "id": "crm",
+   "number": 64,
+   "name": "Hanzo CRM",
+   "suite": "Sales & Commerce",
+   "summary": "Customer relationship management for companies, contacts, and sales pipelines per org.",
+   "hip": "HIP-1120",
+   "status": "live",
+   "tier": "founders",
+   "route": "/crm",
+   "siteUrl": "https://hanzo.ai/crm",
+   "appUrl": "https://hanzo.app/crm",
+   "presentation": {
+    "tagline": "Every relationship matters.",
+    "description": "Customer relationship management for companies, contacts, and sales pipelines per org.",
+    "alternatives": [
+     "Salesforce",
+     "HubSpot",
+     "Twenty"
+    ],
+    "iconId": "hanzo-app-crm",
+    "iconGlyph": "Handshake",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "crm",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "commerce",
+   "number": 65,
+   "name": "Hanzo Commerce",
+   "suite": "Sales & Commerce",
+   "summary": "Headless commerce engine for catalogs, carts, subscriptions, and order fulfillment.",
+   "hip": "HIP-1220",
+   "status": "live",
+   "tier": "founders",
+   "route": "/commerce",
+   "siteUrl": "https://hanzo.ai/commerce",
+   "appUrl": "https://hanzo.app/commerce",
+   "presentation": {
+    "tagline": "Make business beautiful.",
+    "description": "Headless commerce engine for catalogs, carts, subscriptions, and order fulfillment.",
+    "alternatives": [
+     "Shopify",
+     "WooCommerce",
+     "BigCommerce"
+    ],
+    "iconId": "hanzo-app-commerce",
+    "iconGlyph": "ShoppingBag",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "commerce",
+    "billing"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "pos",
+   "number": 66,
+   "name": "Hanzo POS",
+   "suite": "Sales & Commerce",
+   "summary": "Point-of-sale checkout terminal with inventory sync and hardware payment support.",
+   "hip": "HIP-1454",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/pos",
+   "siteUrl": "https://hanzo.ai/pos",
+   "appUrl": "https://hanzo.app/pos",
+   "presentation": {
+    "tagline": "Every sale starts here.",
+    "description": "Point-of-sale checkout terminal with inventory sync and hardware payment support.",
+    "alternatives": [
+     "Square POS",
+     "Toast",
+     "Clover"
+    ],
+    "iconId": "hanzo-app-pos",
+    "iconGlyph": "Store",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "commerce",
+    "billing"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "marketing",
+   "number": 67,
+   "name": "Hanzo Marketing",
+   "suite": "Sales & Commerce",
+   "summary": "Lifecycle email, audience segmentation, and automated growth journeys.",
+   "hip": "HIP-1136",
+   "status": "live",
+   "tier": "founders",
+   "route": "/marketing",
+   "siteUrl": "https://hanzo.ai/marketing",
+   "appUrl": "https://hanzo.app/marketing",
+   "presentation": {
+    "tagline": "Make your message matter.",
+    "description": "Lifecycle email, audience segmentation, and automated growth journeys.",
+    "alternatives": [
+     "Mailchimp",
+     "Klaviyo",
+     "Customer.io"
+    ],
+    "iconId": "hanzo-app-marketing",
+    "iconGlyph": "Megaphone",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "campaign",
+    "email",
+    "analytics"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "campaigns",
+   "number": 68,
+   "name": "Hanzo Campaigns",
+   "suite": "Sales & Commerce",
+   "summary": "Multi-channel campaign planner with attribution tracking and spend controls.",
+   "hip": "HIP-1110",
+   "status": "live",
+   "tier": "founders",
+   "route": "/campaigns",
+   "siteUrl": "https://hanzo.ai/campaigns",
+   "appUrl": "https://hanzo.app/campaigns",
+   "presentation": {
+    "tagline": "Turn attention into action.",
+    "description": "Multi-channel campaign planner with attribution tracking and spend controls.",
+    "alternatives": [
+     "Google Ads",
+     "Meta Ads",
+     "Skai"
+    ],
+    "iconId": "hanzo-app-campaigns",
+    "iconGlyph": "Target",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "campaign",
+    "ad",
+    "analytics"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "social",
+   "number": 69,
+   "name": "Hanzo Social",
+   "suite": "Sales & Commerce",
+   "summary": "Social publishing calendar for scheduling, drafting, and analyzing cross-network posts.",
+   "hip": "HIP-1153",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/social",
+   "siteUrl": "https://hanzo.ai/social",
+   "appUrl": "https://hanzo.app/social",
+   "presentation": {
+    "tagline": "Be part of the conversation.",
+    "description": "Social publishing calendar for scheduling, drafting, and analyzing cross-network posts.",
+    "alternatives": [
+     "Buffer",
+     "Hootsuite",
+     "Sprout Social"
+    ],
+    "iconId": "hanzo-app-social",
+    "iconGlyph": "Share2",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "social",
+    "task"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "support",
+   "number": 70,
+   "name": "Hanzo Support",
+   "suite": "Sales & Commerce",
+   "summary": "Omnichannel customer support help desk with tickets, SLAs, and AI triage.",
+   "hip": "HIP-1131",
+   "status": "live",
+   "tier": "founders",
+   "route": "/support",
+   "siteUrl": "https://hanzo.ai/support",
+   "appUrl": "https://hanzo.app/support",
+   "presentation": {
+    "tagline": "Be there when it matters.",
+    "description": "Omnichannel customer support help desk with tickets, SLAs, and AI triage.",
+    "alternatives": [
+     "Zendesk",
+     "Intercom",
+     "Freshdesk"
+    ],
+    "iconId": "hanzo-app-support",
+    "iconGlyph": "Headset",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "help",
+    "bot",
+    "team"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "booking",
+   "number": 71,
+   "name": "Hanzo Booking",
+   "suite": "Sales & Commerce",
+   "summary": "Client appointment scheduling with service catalogs, deposits, and reminders.",
+   "hip": "HIP-1455",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/booking",
+   "siteUrl": "https://hanzo.ai/booking",
+   "appUrl": "https://hanzo.app/booking",
+   "presentation": {
+    "tagline": "Make connecting effortless.",
+    "description": "Client appointment scheduling with service catalogs, deposits, and reminders.",
+    "alternatives": [
+     "Calendly",
+     "Acuity",
+     "Booksy"
+    ],
+    "iconId": "hanzo-app-booking",
+    "iconGlyph": "CalendarClock",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "commerce",
+    "notify"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "sales",
+   "number": 72,
+   "name": "Hanzo Sales",
+   "suite": "Sales & Commerce",
+   "summary": "AI-assisted sales engagement workspace for outreach, call intelligence, and deal rooms.",
+   "hip": "HIP-1456",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/sales",
+   "siteUrl": "https://hanzo.ai/sales",
+   "appUrl": "https://hanzo.app/sales",
+   "presentation": {
+    "tagline": "Turn possibilities into progress.",
+    "description": "AI-assisted sales engagement workspace for outreach, call intelligence, and deal rooms.",
+    "alternatives": [
+     "Outreach",
+     "Salesloft",
+     "Apollo"
+    ],
+    "iconId": "hanzo-app-sales",
+    "iconGlyph": "TrendingUp",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "crm",
+    "bot",
+    "task"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

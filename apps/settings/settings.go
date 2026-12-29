@@ -296,6 +296,9 @@ func (s *service) write(ctx context.Context, org, product string, config map[str
 	// Non-secret config: validate + serialize within the cap.
 	cfgJSON := []byte("{}")
 	if config != nil {
+		if err := validateRail(config); err != nil {
+			return View{}, err
+		}
 		b, mErr := json.Marshal(config)
 		if mErr != nil {
 			return View{}, zip.ErrBadRequest("config must be JSON-serializable")

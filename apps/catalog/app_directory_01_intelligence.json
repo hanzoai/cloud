@@ -1,0 +1,283 @@
+{
+ "suite": "Intelligence",
+ "apps": [
+  {
+   "id": "chat",
+   "number": 1,
+   "name": "Hanzo Chat",
+   "suite": "Intelligence",
+   "summary": "Multi-model AI chat workspace with persistent threads, artifacts, and tool execution.",
+   "hip": "HIP-1419",
+   "status": "live",
+   "tier": "free",
+   "route": "/chat",
+   "siteUrl": "https://hanzo.ai/chat",
+   "appUrl": "https://hanzo.app/chat",
+   "presentation": {
+    "tagline": "People and intelligence. Together.",
+    "description": "A private and community messaging workspace for people and AI agents, with direct messages, groups, shared files, tasks and optional AI assistance.",
+    "alternatives": [
+     "WhatsApp",
+     "Signal",
+     "Telegram",
+     "Discord"
+    ],
+    "iconId": "hanzo-app-chat",
+    "iconGlyph": "MessagesSquare",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "team",
+    "bot",
+    "ai",
+    "notify",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "bot",
+   "number": 2,
+   "name": "Hanzo Bot",
+   "suite": "Intelligence",
+   "summary": "Autonomous AI teammates with dedicated wallets, messaging channels, and scoped permissions.",
+   "hip": "HIP-1107",
+   "status": "live",
+   "tier": "free",
+   "route": "/bot",
+   "siteUrl": "https://hanzo.ai/bot",
+   "appUrl": "https://hanzo.app/bot",
+   "presentation": {
+    "tagline": "Always there. Always ready.",
+    "description": "Autonomous AI teammates with dedicated wallets, messaging channels, and scoped permissions.",
+    "alternatives": [
+     "Telegram bots",
+     "Discord bots",
+     "Poe"
+    ],
+    "iconId": "hanzo-app-bot",
+    "iconGlyph": "Bot",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "bot",
+    "agents",
+    "task"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "agents",
+   "number": 3,
+   "name": "Hanzo Agents",
+   "suite": "Intelligence",
+   "summary": "Define, orchestrate, and supervise multi-agent swarms with typed tool policies.",
+   "hip": "HIP-1210",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/agents",
+   "siteUrl": "https://hanzo.ai/agents",
+   "appUrl": "https://hanzo.app/agents",
+   "presentation": {
+    "tagline": "Put intelligence to work.",
+    "description": "Define, orchestrate, and supervise multi-agent swarms with typed tool policies.",
+    "alternatives": [
+     "CrewAI",
+     "AutoGen",
+     "LangGraph"
+    ],
+    "iconId": "hanzo-app-agents",
+    "iconGlyph": "Network",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "agents",
+    "task",
+    "tools"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "models",
+   "number": 4,
+   "name": "Hanzo Models",
+   "suite": "Intelligence",
+   "summary": "Unified local and hosted model hub for discovering, running, and benchmarking weights.",
+   "hip": "HIP-1211",
+   "status": "live",
+   "tier": "founders",
+   "route": "/models",
+   "siteUrl": "https://hanzo.ai/models",
+   "appUrl": "https://hanzo.app/models",
+   "presentation": {
+    "tagline": "A world of intelligence.",
+    "description": "Unified local and hosted model hub for discovering, running, and benchmarking weights.",
+    "alternatives": [
+     "LM Studio",
+     "Hugging Face",
+     "Replicate"
+    ],
+    "iconId": "hanzo-app-models",
+    "iconGlyph": "Boxes",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "ai",
+    "engine",
+    "provider"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "memory",
+   "number": 5,
+   "name": "Hanzo Memory",
+   "suite": "Intelligence",
+   "summary": "Semantic long-term memory with local-first sync and scoped recall across apps.",
+   "hip": "HIP-0526",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/memory",
+   "siteUrl": "https://hanzo.ai/memory",
+   "appUrl": "https://hanzo.app/memory",
+   "presentation": {
+    "tagline": "Never lose the thread.",
+    "description": "Semantic long-term memory with local-first sync and scoped recall across apps.",
+    "alternatives": [
+     "Mem0",
+     "Zep",
+     "Mem"
+    ],
+    "iconId": "hanzo-app-memory",
+    "iconGlyph": "Brain",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "graph",
+    "knowledge",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "search",
+   "number": 6,
+   "name": "Hanzo Search",
+   "suite": "Intelligence",
+   "summary": "Hybrid full-text and vector search across workspaces, documents, and code.",
+   "hip": "HIP-1147",
+   "status": "live",
+   "tier": "free",
+   "route": "/search",
+   "siteUrl": "https://hanzo.ai/search",
+   "appUrl": "https://hanzo.app/search",
+   "presentation": {
+    "tagline": "Find what matters.",
+    "description": "Hybrid full-text and vector search across workspaces, documents, and code.",
+    "alternatives": [
+     "Glean",
+     "Algolia",
+     "Perplexity"
+    ],
+    "iconId": "hanzo-app-search",
+    "iconGlyph": "Search",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "search",
+    "index",
+    "websearch"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "knowledge",
+   "number": 7,
+   "name": "Hanzo Knowledge",
+   "suite": "Intelligence",
+   "summary": "Structured org wiki and RAG knowledge bases with live collaborative editing.",
+   "hip": "HIP-1260",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/knowledge",
+   "siteUrl": "https://hanzo.ai/knowledge",
+   "appUrl": "https://hanzo.app/knowledge",
+   "presentation": {
+    "tagline": "Everything you know. Connected.",
+    "description": "Structured org wiki and RAG knowledge bases with live collaborative editing.",
+    "alternatives": [
+     "Notion",
+     "Confluence",
+     "Guru"
+    ],
+    "iconId": "hanzo-app-knowledge",
+    "iconGlyph": "BookOpen",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "knowledge",
+    "graph",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "voice",
+   "number": 8,
+   "name": "Hanzo Voice",
+   "suite": "Intelligence",
+   "summary": "Real-time bidirectional speech interface with low-latency synthesis and transcription.",
+   "hip": "HIP-1420",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/voice",
+   "siteUrl": "https://hanzo.ai/voice",
+   "appUrl": "https://hanzo.app/voice",
+   "presentation": {
+    "tagline": "Just say it.",
+    "description": "Real-time bidirectional speech interface with low-latency synthesis and transcription.",
+    "alternatives": [
+     "Wispr Flow",
+     "Superwhisper"
+    ],
+    "iconId": "hanzo-app-voice",
+    "iconGlyph": "AudioLines",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "ai",
+    "transport"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "translate",
+   "number": 9,
+   "name": "Hanzo Translate",
+   "suite": "Intelligence",
+   "summary": "Context-aware neural translation across documents, interfaces, and live conversations.",
+   "hip": "HIP-0516",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/translate",
+   "siteUrl": "https://hanzo.ai/translate",
+   "appUrl": "https://hanzo.app/translate",
+   "presentation": {
+    "tagline": "Beyond words. Beyond borders.",
+    "description": "Context-aware neural translation across documents, interfaces, and live conversations.",
+    "alternatives": [
+     "DeepL",
+     "Google Translate"
+    ],
+    "iconId": "hanzo-app-translate",
+    "iconGlyph": "Languages",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "translate",
+    "ai"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}
