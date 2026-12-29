@@ -594,6 +594,7 @@ func TestCatalogHonestyAndUnauditedReleaseIndexDefaults(t *testing.T) {
 		"zenlm/zen7-35b-a3b-coder",
 		"zenlm/zen-embedding-0.6b",
 		"zenlm/zen-reranker-0.6b",
+		"https://huggingface.co/hanzoai/kai-1",
 		`"hf_repo":"zenlm"`,
 		`"size":"21.4 GB"`,
 	} {
