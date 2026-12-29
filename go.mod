@@ -97,7 +97,7 @@ require (
 	hanzo.ai/o11y v1.5.115-0.20261229031624-d5989d2b1a1b
 	hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916
 	hanzo.ai/outbound v1.0.1
-	hanzo.ai/pubsub v1.5.10-0.20261227102835-8a696ee44441
+	hanzo.ai/pubsub v1.5.10
 	hanzo.ai/reward v0.1.10
 	// The object store plugin/s3 embeds. Only that binary links it — the host
 	// imports no subsystem, and this require does not change what cmd/cloud links.
