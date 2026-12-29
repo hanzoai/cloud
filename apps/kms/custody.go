@@ -85,6 +85,8 @@ var custodied = map[string]holding{
 	// apps/platform: a deployed app's secret environment, projected into the
 	// org's namespace by the KMS operator as the org's sync identity.
 	"platform": {app: "platform", sync: true},
+	// apps/plugin: per-org remote MCP/integration plugin auth credentials.
+	"plugins": {app: "plugins"},
 	// apps/link: a connected account's sealed credential.
 	"providers": {app: "link"},
 	// apps/security (pgp.go): an org's OpenPGP private key and passphrase under

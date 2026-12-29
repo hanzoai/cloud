@@ -126,6 +126,12 @@ func TestTheWarehouseGetsEveryRecordOnce(t *testing.T) {
 			return true, nil
 		}}
 		a, b := mirrored(t, w)
+		if !a.d.Postgres() {
+			// SQLite serves one process per file (`replicas` opens two CGO handles
+			// on the same file solely for sequential handoff tests; concurrent
+			// multi-handle WAL writes fail closed with SQLITE_BUSY).
+			b = a
+		}
 		const each = 60
 		var writers, senders sync.WaitGroup
 		over := make(chan struct{})
