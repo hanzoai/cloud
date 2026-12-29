@@ -138,7 +138,7 @@ func (in *Config) wire(org string) (jetstream.StreamConfig, error) {
 
 // present maps broker stream info back into the org's own view.
 func present(org string, info *jetstream.StreamInfo) Stream {
-	n, _ := streamName(org, info.Config.Name)
+	n, _ := StreamName(org, info.Config.Name)
 	rel := make([]string, len(info.Config.Subjects))
 	for i, s := range info.Config.Subjects {
 		rel[i] = relSubject(org, s)
@@ -215,7 +215,7 @@ func (s streams) list(ctx context.Context, in *listIn) (*Streams, error) {
 	all := []Stream{}
 	lister := s.b.js.ListStreams(ctx)
 	for info := range lister.Info() {
-		if _, ok := streamName(org, info.Config.Name); ok {
+		if _, ok := StreamName(org, info.Config.Name); ok {
 			all = append(all, present(org, info))
 		}
 	}

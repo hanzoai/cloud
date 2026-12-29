@@ -113,7 +113,7 @@ func feed(t *testing.T, org, rel string, payloads ...string) {
 		t.Fatalf("jetstream: %v", err)
 	}
 	for _, p := range payloads {
-		if _, err := js.Publish(subjectRoot(org)+rel, []byte(p)); err != nil {
+		if _, err := js.Publish(SubjectRoot(org)+rel, []byte(p)); err != nil {
 			t.Fatalf("publish %q: %v", p, err)
 		}
 	}

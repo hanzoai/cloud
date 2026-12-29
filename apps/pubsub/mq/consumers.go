@@ -136,7 +136,7 @@ func (in *Durable) wire(org string) (jetstream.ConsumerConfig, error) {
 
 // consumer presents broker consumer info org-relative.
 func consumer(org string, info *jetstream.ConsumerInfo) Consumer {
-	stream, _ := streamName(org, info.Stream)
+	stream, _ := StreamName(org, info.Stream)
 	return Consumer{
 		Name:   info.Name,
 		Stream: stream,

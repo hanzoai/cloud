@@ -13,6 +13,10 @@ sentence is the product description everywhere.
 - **mq** = the queue side: stream admin, stored-message access, pull
   consumers, delivery.
 
+POST /v1/pubsub/publish and POST /v1/mq/stream share the MQ subject root.
+The publish receipt reports the tenant's stream name and sequence. Request/reply
+uses the separate pub.<org> prefix so a stream cannot answer an RPC.
+
 No operation appears on both surfaces. The authored spec's
 publish/subscribe/request/subjects ops are refused here for exactly that
 reason (see the ledger below).

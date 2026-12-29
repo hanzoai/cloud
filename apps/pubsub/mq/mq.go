@@ -168,16 +168,16 @@ func streamID(org, n string) (string, error) {
 	return "MQ_" + tok(org) + "_" + n, nil
 }
 
-// streamName is the inverse presentation: the bare name inside the org's
+// StreamName is the inverse presentation: the bare name inside the org's
 // namespace, and false for a stream that is not the org's (another tenant's,
 // or a platform-internal stream).
-func streamName(org, id string) (string, bool) {
+func StreamName(org, id string) (string, bool) {
 	return strings.CutPrefix(id, "MQ_"+tok(org)+"_")
 }
 
-// subjectRoot is the org's subject space on the shared plane. Every subject a
+// SubjectRoot is the org's subject space on the shared plane. Every subject a
 // tenant stream binds, filters or reads lives under it.
-func subjectRoot(org string) string { return "mq." + tok(org) + "." }
+func SubjectRoot(org string) string { return "mq." + tok(org) + "." }
 
 // absSubject maps a caller's relative subject ("orders.*") onto the org's
 // space. It refuses shapes NATS refuses (empty tokens, spaces) plus absolute
@@ -188,14 +188,14 @@ func absSubject(org, rel string) (string, error) {
 		strings.HasSuffix(rel, ".") || strings.Contains(rel, "..") {
 		return "", zip.ErrBadRequest("bad subject " + strconv.Quote(rel))
 	}
-	return subjectRoot(org) + rel, nil
+	return SubjectRoot(org) + rel, nil
 }
 
 // relSubject presents an absolute subject caller-relative again — the inverse of
 // absSubject, and named against it rather than against a wire, because what it
 // takes is the same NATS subject absSubject produced.
 func relSubject(org, abs string) string {
-	if rel, ok := strings.CutPrefix(abs, subjectRoot(org)); ok {
+	if rel, ok := strings.CutPrefix(abs, SubjectRoot(org)); ok {
 		return rel
 	}
 	return abs

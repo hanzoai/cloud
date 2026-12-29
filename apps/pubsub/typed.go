@@ -10,13 +10,8 @@ package pubsub
 // own answer. A JetStream refusal surfaces as the 4xx it is, never as a
 // reshaped success.
 //
-// TENANCY IS A NAMESPACE, NOT AN ACCOUNT. The embedded node runs one JetStream
-// domain shared with the platform's own planes (the event stream, o11y, the
-// Kafka facade), so the endpoint scopes tenants by construction rather than by
-// NATS accounts: org subjects live under "pub.<org>." — mapped on the way in,
-// stripped on the way out, so a caller sees its own clean namespace and can
-// never name another org's subjects or the platform's (event.>, $KV.>). The
-// name rule for streams and buckets is [Qualify], in pubsub.go.
+// Published events use the subject and stream names owned by MQ. Request/reply
+// has a separate subject space so a stream acknowledgement cannot answer an RPC.
 //
 // The NATS client port (:4222) is the CLUSTER'S plane — in-process apps and
 // in-cluster clients, unscoped, exactly as before. This endpoint is a TENANT'S
@@ -57,6 +52,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 
+	"hanzo.ai/cloud/apps/pubsub/mq"
 	"hanzo.ai/cloud/internal/driver/pubsub/stream"
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/zap"
@@ -95,16 +91,15 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 // ----- tenancy --------------------------------------------------------------
 
-// root is the org's subject namespace: every subject this endpoint touches lives
-// under it, so no caller can name another org's subjects or the platform's.
-func root(org string) string { return "pub." + org + "." }
+// requestRoot scopes calls to the tenant's native responders.
+func requestRoot(org string) string { return "pub." + org + "." }
 
 // mapSubject validates a caller subject and roots it in the org's namespace.
 // Wildcards are refused outright: both ops here address ONE subject — a publish
 // target and a request target — and '*' or '>' names a set, which neither can
 // mean. (Where a wildcard IS the point, a consumer's filter, the op lives in
 // apps/mq over the same streams.)
-func mapSubject(org, s string) (string, error) {
+func mapSubject(prefix, s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", zip.ErrBadRequest("subject is required")
@@ -122,12 +117,12 @@ func mapSubject(org, s string) (string, error) {
 			}
 		}
 	}
-	return root(org) + s, nil
+	return prefix + s, nil
 }
 
 // unmap returns the caller's view of a plane subject: the org root stripped. A
 // subject outside the root (an inbox reply, say) passes through unchanged.
-func unmap(org, s string) string { return strings.TrimPrefix(s, root(org)) }
+func unmap(org, s string) string { return strings.TrimPrefix(s, requestRoot(org)) }
 
 // ----- inputs ---------------------------------------------------------------
 
@@ -225,7 +220,7 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 	if err != nil {
 		return nil, err
 	}
-	subj, err := mapSubject(org, in.Subject)
+	subj, err := mapSubject(mq.SubjectRoot(org), in.Subject)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +240,10 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 		if perr != nil {
 			return nil, bus.Err(perr)
 		}
-		streamName := unphys(org, ack.Stream)
+		streamName, ok := mq.StreamName(org, ack.Stream)
+		if !ok {
+			return nil, zip.ErrInternal("unexpected stream in publish receipt")
+		}
 		if !ack.Duplicate {
 			emitPubsubZap(org, in.Subject, in.Data, streamName, ack.Sequence)
 		}
@@ -278,10 +276,6 @@ func emitPubsubZap(org, subject, data, streamName string, seq uint64) {
 	}
 }
 
-// unphys strips the org's physical prefix off a stream name JetStream reports,
-// so a receipt names the stream the way the caller does.
-func unphys(org, name string) string { return strings.TrimPrefix(name, bus.Phys(org, "")) }
-
 // header converts wire headers to the bus's header shape.
 func header(h map[string]string) nats.Header {
 	if len(h) == 0 {
@@ -306,7 +300,7 @@ func (o ops) request(ctx context.Context, in *busRequest) (*busMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	subj, err := mapSubject(org, in.Subject)
+	subj, err := mapSubject(requestRoot(org), in.Subject)
 	if err != nil {
 		return nil, err
 	}
