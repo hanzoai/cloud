@@ -403,10 +403,10 @@ type claimsIn struct {
 	ID string `json:"id"`
 	// HypothesisID narrows to claims referencing one pre-registered hypothesis.
 	HypothesisID string `json:"hypothesis_id"`
-	// EvidenceID narrows to claims citing this evidence record.
-	EvidenceID string `json:"evidence_id"`
 	// Status narrows to unreplicated, replicated, or retracted.
 	Status string `json:"status"`
+	// EvidenceID narrows to claims citing this evidence record.
+	EvidenceID string `json:"evidence_id"`
 }
 
 // claimsOut is a canonical listing of ResearchClaims.

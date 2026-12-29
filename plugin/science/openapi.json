@@ -3898,8 +3898,8 @@
     "/v1/zoo/chain": {
       "get": {
         "operationId": "get_zoo_chain",
-        "summary": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
-        "description": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
+        "summary": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Hanzo chain settled, and ZIP links.",
+        "description": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), the newest Proof-of-AI claims the\nHanzo chain settled, and ZIP links.",
         "tags": [
           "zoo"
         ],

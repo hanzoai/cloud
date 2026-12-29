@@ -366,6 +366,7 @@ func init() {
 			"ResearchClaim.updated_at":       "UpdatedAt is the RFC 3339 UTC timestamp of the latest state transition.",
 			"ResearchClaim.value":            "Value is the primary run's measured value on Metric, derived from the run\nrecord when present.",
 			"ResearchClaim.was_replicated":   "WasReplicated records whether this claim ever achieved independent\nreplication prior to a retraction, so XP reversal is auditable.",
+			"claimsIn.evidence_id":           "EvidenceID narrows to claims citing this evidence record.",
 			"claimsIn.hypothesis_id":         "HypothesisID narrows to claims referencing one pre-registered hypothesis.",
 			"claimsIn.id":                    "ID narrows to one claim by its sha256:... claim_id.",
 			"claimsIn.project":               "Project narrows to one project; empty reads across every project in the org.",

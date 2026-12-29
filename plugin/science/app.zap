@@ -1597,7 +1597,8 @@ interface science {
     # hardware classes). Browsers sending Accept: text/html receive the dashboard.
     get_zoo(req: ScopeIn) returns (rep: ZooHomeOut)
     # Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL
-    # cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+    # cached, graceful degradation on timeout), the newest Proof-of-AI claims the
+    # Hanzo chain settled, and ZIP links.
     get_zoo_chain() returns (rep: ChainOut)
     # Returns one Open Network Social Commons artifact by ID.
     get_zoo_commons_by_id(req: CommonsIDIn) returns (rep: CommonsArtifact)

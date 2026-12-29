@@ -207183,6 +207183,12 @@ paths:
         required: false
         schema:
           type: string
+      - description: EvidenceID narrows to claims citing this evidence record.
+        in: query
+        name: evidence_id
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -226357,7 +226363,8 @@ paths:
     get:
       description: |-
         Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL
-        cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+        cached, graceful degradation on timeout), the newest Proof-of-AI claims the
+        Hanzo chain settled, and ZIP links.
       operationId: get_zoo_chain
       responses:
         "200":
@@ -226374,8 +226381,8 @@ paths:
           description: refused
       security: []
       summary: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s
-        TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP
-        links.
+        TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims
+        the Hanzo chain settled, and ZIP links.
       tags:
       - science
       x-app: science
