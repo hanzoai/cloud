@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -55,6 +56,22 @@ func TestDevBootstrapRefusedOnMainnet(t *testing.T) {
 }
 
 func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
+	// IAM remembers mounted keys by certificate name for the lifetime of
+	// the process. Each temporary volume has a different cert-local, so run
+	// the entire bootstrap AND its restart together in a fresh process.
+	const child = "GO_TEST_IAM_DEV_BOOTSTRAP_CHILD"
+	if os.Getenv(child) != "1" {
+		bin, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), bin, "-test.run=^"+t.Name()+"$", "-test.count=1")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("isolated dev bootstrap: %v\n%s", err, out)
+		}
+		return
+	}
 	dir := t.TempDir()
 	t.Setenv(DevBootstrapEnv, "1")
 	t.Setenv("CLOUD_ENV", "local")

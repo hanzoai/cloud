@@ -4,10 +4,17 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"hanzo.ai/cloud/sdk"
 )
 
 // A client is held to its limit, and every client together to the ceiling.
 func TestAdmitIdentifierHoldsBothBounds(t *testing.T) {
+	// Keep every run independent of the deployment-wide identifier budget.
+	previous := identifiers
+	identifiers = &cloud.Window{}
+	t.Cleanup(func() { identifiers = previous })
+
 	const limit, ceiling = 2, 6
 	for i := range limit {
 		if !admitIdentifier("198.51.100.1", limit, ceiling, time.Minute) {
