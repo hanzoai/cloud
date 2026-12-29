@@ -619,3 +619,66 @@ func TestEmit_ACRMThatRefusesCannotReachThePayment(t *testing.T) {
 		t.Errorf("%d detached hand-off(s) never came back", inflight())
 	}
 }
+
+// watchTransactions captures full CRM transactions dispatched by commerce payments,
+// renewals, reloads, and subscription cancellations.
+func watchTransactions(t *testing.T) <-chan crm.Transaction {
+	t.Helper()
+	seen := make(chan crm.Transaction, 16)
+	prior := fileTx
+	fileTx = func(_ context.Context, _ string, tx crm.Transaction, _ time.Time) (crm.TransactionResult, error) {
+		seen <- tx
+		return crm.TransactionResult{}, nil
+	}
+	t.Cleanup(func() { fileTx = prior })
+	return seen
+}
+
+func TestEmit_RecordsTransactionsForPaymentsRenewalsReloadsAndCancels(t *testing.T) {
+	mute(t)
+	_ = watchCustomers(t)
+	txs := watchTransactions(t)
+	sweeps = riskGate(luxlog.New("test"))
+	_ = people(t, person("acme", "alice", "alice@example.com"))
+
+	p := paid()
+	p.org, p.ledger, p.email = "hanzo", "acme", "ada@example.com"
+	p.plan, p.interval, p.coupon = "pro", "month", "VIBE20"
+	p.goods = goods{tab: "personal", method: "card", seats: 2}
+	riskGate(luxlog.New("test")).emit(p, settledRef)
+
+	renewed([]commercebilling.Renewal{{
+		OrgName: "acme", UserId: "acme/alice", InvoiceId: "inv_ren_1",
+		AmountCents: 4900, Currency: "usd", Success: true,
+	}})
+	reloaded([]commercebilling.RechargeResult{{
+		OrgName: "acme", UserId: "acme/alice", TransactionId: "tx_rel_1",
+		AmountCents: 2500, Currency: "usd", Charged: true,
+	}})
+	canceled("acme", &commercebilling.Subscription{
+		ID: "sub_can_1", UserID: "acme/alice", PlanID: "pro", Quantity: 2,
+	})
+
+	got := map[string]crm.Transaction{}
+	deadline := time.After(4 * time.Second)
+	for len(got) < 4 {
+		select {
+		case tx := <-txs:
+			got[tx.Ref] = tx
+		case <-deadline:
+			t.Fatalf("captured %d transactions (%v), want 4", len(got), got)
+		}
+	}
+	if got[settledRef].Kind != crm.TxOrder || got[settledRef].AmountCents != 4950 || got[settledRef].Coupon != "VIBE20" {
+		t.Fatalf("order tx = %+v", got[settledRef])
+	}
+	if got["inv_ren_1"].Kind != crm.TxRenewal || got["inv_ren_1"].AmountCents != 4900 {
+		t.Fatalf("renewal tx = %+v", got["inv_ren_1"])
+	}
+	if got["tx_rel_1"].Kind != crm.TxReload || got["tx_rel_1"].AmountCents != 2500 {
+		t.Fatalf("reload tx = %+v", got["tx_rel_1"])
+	}
+	if got["sub_can_1"].Kind != crm.TxSubscriptionCanceled || got["sub_can_1"].Email != "alice@example.com" {
+		t.Fatalf("cancel tx = %+v", got["sub_can_1"])
+	}
+}

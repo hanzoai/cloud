@@ -84,7 +84,11 @@ func customers(lg luxlog.Logger, put func(context.Context, string, crm.Buyer, ti
 			return
 		}
 		p.email = by[p.subject]
-		filed(lg, p.ledger, customer(ctx, put, p.ledger, p))
+		if err := customer(ctx, put, p.ledger, p); err != nil {
+			filed(lg, p.ledger, err)
+		} else {
+			recordTx(ctx, fileTx, lg, p.ledger, p, p.txRef)
+		}
 	}
 }
 

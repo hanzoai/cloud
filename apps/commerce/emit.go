@@ -102,6 +102,9 @@ var send = eventpeer.EventCapture
 // file is the CRM's customer write, held in a variable for send's reason.
 var file = crm.Customer
 
+// fileTx records the full cumulative transaction ledger and RFM score into CRM.
+var fileTx = crm.RecordTransaction
+
 // emit states a settled payment as a completed order on the calling organisation's
 // own event plane.
 func (s screen) emit(p payment, ref string) {
@@ -144,7 +147,7 @@ func (s screen) emit(p payment, ref string) {
 	// goroutine below holds a VALUE rather than reading a package variable while
 	// something else writes it — [screen.learn]'s reason, and a client read from a
 	// goroutine nobody joins is a client no test can put back.
-	call, put := send, file
+	call, put, putTx := send, file, fileTx
 	go func() {
 		defer func() { <-emitting }()
 		defer func() {
@@ -154,7 +157,11 @@ func (s screen) emit(p payment, ref string) {
 		}()
 		state(context.Background(), lg, call, org, in)
 		if live {
-			filed(lg, org, customer(context.Background(), put, org, p))
+			if err := customer(context.Background(), put, org, p); err != nil {
+				filed(lg, org, err)
+			} else {
+				recordTx(context.Background(), putTx, lg, org, p, ref)
+			}
 		}
 	}()
 }
@@ -171,6 +178,64 @@ func customer(ctx context.Context, put func(context.Context, string, crm.Buyer, 
 	ask, cancel := context.WithTimeout(cloud.For(ctx, org), emitBudget)
 	defer cancel()
 	return put(ask, org, crm.Buyer{Email: p.email, User: p.subject}, time.Now())
+}
+
+// recordTx projects a settled payment or refund onto the buyer's cumulative CRM
+// ledger and RFM profile asynchronously after customer presence is written.
+func recordTx(ctx context.Context, putTx func(context.Context, string, crm.Transaction, time.Time) (crm.TransactionResult, error), lg luxlog.Logger, org string, p payment, ref string) {
+	if putTx == nil || p.email == "" || p.subject == "" {
+		return
+	}
+	kind := cmp.Or(p.txKind, crm.TxPayment)
+	if kind == crm.TxPayment && p.plan != "" {
+		kind = crm.TxOrder
+	}
+	ask, cancel := context.WithTimeout(cloud.For(ctx, org), emitBudget)
+	defer cancel()
+	now := time.Now()
+	if _, err := putTx(ask, org, crm.Transaction{
+		Kind:          kind,
+		Ref:           cmp.Or(ref, p.txRef),
+		Email:         p.email,
+		User:          p.subject,
+		Channel:       "commerce",
+		AmountCents:   p.cents,
+		Currency:      p.currency,
+		Plan:          p.plan,
+		Interval:      p.interval,
+		Seats:         p.goods.seats,
+		PaymentMethod: p.goods.method,
+		Coupon:        p.coupon,
+		At:            now,
+	}, now); err != nil {
+		lg.Debug("a transaction was not filed in crm", "org", org, "ref", cmp.Or(ref, p.txRef), "err", err)
+	}
+}
+
+// fileCRMTransaction detaches a bounded goroutine to sync any commerce order or refund
+// into the seller org's CRM without impacting API latency or error handling.
+func fileCRMTransaction(org string, tx crm.Transaction) {
+	if network.SandboxOnly() || strings.TrimSpace(tx.Email) == "" {
+		return
+	}
+	select {
+	case emitting <- struct{}{}:
+	default:
+		return
+	}
+	putTx, lg := fileTx, sweeps.lg
+	go func() {
+		defer func() { <-emitting }()
+		defer func() { _ = recover() }()
+		if putTx == nil {
+			return
+		}
+		ask, cancel := context.WithTimeout(cloud.For(context.Background(), org), emitBudget)
+		defer cancel()
+		if _, err := putTx(ask, org, tx, tx.At); err != nil {
+			lg.Debug("commerce transaction crm sync skipped", "org", org, "kind", tx.Kind, "ref", tx.Ref, "err", err)
+		}
+	}()
 }
 
 // filed says why a payer was not filed, at the level of every other thing a payment's
@@ -235,7 +300,7 @@ func renewed(rows []commercebilling.Renewal) {
 		if !r.Success || r.Test || r.InvoiceId == "" || r.AmountCents <= 0 || ctx.Err() != nil {
 			continue
 		}
-		p := payment{ledger: r.OrgName, subject: r.UserId, cents: r.AmountCents, currency: r.Currency, recurring: true}
+		p := payment{ledger: r.OrgName, subject: r.UserId, cents: r.AmountCents, currency: r.Currency, recurring: true, txRef: r.InvoiceId, txKind: crm.TxRenewal}
 		if in := purchase(p, r.InvoiceId); in != nil {
 			go pulsed(r.OrgName, r.InvoiceId, r.AmountCents, r.Currency)
 			state(ctx, sweeps.lg, send, r.OrgName, in)
@@ -257,7 +322,7 @@ func reloaded(rows []commercebilling.RechargeResult) {
 		if !r.Charged || r.Test || r.TransactionId == "" || ctx.Err() != nil {
 			continue
 		}
-		p := payment{ledger: r.OrgName, subject: r.UserId, cents: r.AmountCents, currency: r.Currency, recurring: true}
+		p := payment{ledger: r.OrgName, subject: r.UserId, cents: r.AmountCents, currency: r.Currency, recurring: true, txRef: r.TransactionId, txKind: crm.TxReload}
 		if in := purchase(p, r.TransactionId); in != nil {
 			state(ctx, sweeps.lg, send, r.OrgName, in)
 			payers = append(payers, p)
@@ -423,10 +488,28 @@ func canceled(org string, sub *commercebilling.Subscription) {
 			{Name: "quantity", Value: strconv.Itoa(max(sub.Quantity, 1))},
 		},
 	}
-	call, lg := send, sweeps.lg
+	call, putTx, lg := send, fileTx, sweeps.lg
 	go func() {
 		defer func() { <-emitting }()
 		defer func() { _ = recover() }()
 		state(context.Background(), lg, call, org, in)
+		if !network.SandboxOnly() && putTx != nil && sub.ID != "" && strings.Contains(sub.UserID, "/") {
+			ask, cancel := context.WithTimeout(cloud.For(context.Background(), org), emitBudget)
+			defer cancel()
+			if by, err := addresses(ask); err == nil {
+				if addr := by[sub.UserID]; addr != "" {
+					_, _ = putTx(ask, org, crm.Transaction{
+						Kind:    crm.TxSubscriptionCanceled,
+						Ref:     sub.ID,
+						Email:   addr,
+						User:    sub.UserID,
+						Channel: "commerce",
+						Plan:    sub.PlanID,
+						Seats:   int64(max(sub.Quantity, 1)),
+						At:      time.Now(),
+					}, time.Now())
+				}
+			}
+		}
 	}()
 }

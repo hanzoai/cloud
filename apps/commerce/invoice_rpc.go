@@ -8,6 +8,7 @@ package commerce
 // invoice_voided are stated on the event plane, and order_completed only at paid.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	commerceorg "hanzo.ai/commerce/pkg/org"
 	"hanzo.ai/commerce/types"
 
+	"hanzo.ai/cloud/apps/crm"
 	"hanzo.ai/cloud/client"
 	flagplane "hanzo.ai/cloud/client/flag"
 	notifypeer "hanzo.ai/cloud/client/notify"
@@ -316,6 +318,20 @@ func planeOrderRefund(ctx context.Context, in *client.InvoiceRefundIn) (*client.
 			AmountMinor: in.AmountCents,
 			CashMinor:   in.AmountCents,
 		})
+		if email := strings.ToLower(strings.TrimSpace(o.Email)); email != "" && in.AmountCents > 0 {
+			fileCRMTransaction(org.Name, crm.Transaction{
+				Kind:        crm.TxRefund,
+				Ref:         cmp.Or(strings.TrimSpace(in.Reference), o.InvoiceID+":refund"),
+				OrderNumber: o.Number,
+				Email:       email,
+				User:        org.Name,
+				Channel:     "wire",
+				AmountCents: in.AmountCents,
+				Currency:    o.Currency,
+				Plan:        o.PlanID,
+				At:          time.Now(),
+			})
+		}
 	}
 	mirrorOrgInvoices(org)
 	mirrorOrgBook(org.Name)

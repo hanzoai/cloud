@@ -14,14 +14,17 @@ package commerce
 // shares the same processor-resolved Service with ucp.Retail and acp.Retail.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/apps/crm"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/commerce/agentic/basket"
 	"hanzo.ai/commerce/agentic/seller"
@@ -668,7 +671,44 @@ func (retailOps) place(ctx context.Context, in *RetailPlaceIn) (*RetailOrder, er
 	if err != nil {
 		return nil, mapRetailErr("place retail order", err)
 	}
-	return fromRetailOrder(ord), nil
+	view := fromRetailOrder(ord)
+	if !org.TestMode() && view != nil && view.Email != "" && view.Status != "cancelled" &&
+		(view.PaymentStatus == "paid" || view.PaymentStatus == "authorized") {
+		items := make([]crm.TransactionItem, 0, len(view.Lines))
+		for _, l := range view.Lines {
+			items = append(items, crm.TransactionItem{
+				SKU:         l.SKU,
+				Title:       l.Title,
+				Quantity:    int64(l.Quantity),
+				UnitCents:   l.UnitCents,
+				AmountCents: l.TotalCents,
+			})
+		}
+		coupon := ""
+		if len(view.Promotions) > 0 {
+			coupon = view.Promotions[0].Code
+		}
+		fileCRMTransaction(org.Name, crm.Transaction{
+			Kind:          crm.TxOrder,
+			Ref:           cmp.Or(view.PaymentRef, view.ID),
+			OrderNumber:   strconv.Itoa(view.Number),
+			Email:         view.Email,
+			User:          view.UserID,
+			Name:          cmp.Or(view.ShippingAddress.Name, view.BillingAddress.Name),
+			Channel:       "retail",
+			AmountCents:   view.TotalCents,
+			SubtotalCents: view.SubtotalCents,
+			TaxCents:      view.TaxCents,
+			ShippingCents: view.ShippingCents,
+			DiscountCents: view.DiscountCents,
+			Currency:      view.Currency,
+			Coupon:        coupon,
+			PaymentMethod: "card",
+			Items:         items,
+			At:            time.Now(),
+		})
+	}
+	return view, nil
 }
 
 // Reads one retail order from the caller org's store, including its per-line
@@ -770,7 +810,36 @@ func (retailOps) refund(ctx context.Context, in *RetailRefundIn) (*RetailOrder, 
 	if err != nil {
 		return nil, mapRetailErr("refund retail order", err)
 	}
-	return fromRetailOrder(ord), nil
+	view := fromRetailOrder(ord)
+	if !org.TestMode() && view != nil && view.Email != "" && in.AmountCents > 0 {
+		ref := view.ID + ":refund:" + cmp.Or(in.Key, strconv.FormatInt(in.AmountCents, 10))
+		failed := false
+		for _, rf := range view.Refunds {
+			if rf.Key == in.Key {
+				if rf.Status == "failed" {
+					failed = true
+				} else {
+					ref = cmp.Or(rf.ProviderRef, rf.ID, ref)
+				}
+				break
+			}
+		}
+		if !failed {
+			fileCRMTransaction(org.Name, crm.Transaction{
+				Kind:        crm.TxRefund,
+				Ref:         ref,
+				OrderNumber: strconv.Itoa(view.Number),
+				Email:       view.Email,
+				User:        view.UserID,
+				Channel:     "retail",
+				AmountCents: in.AmountCents,
+				Currency:    view.Currency,
+				Note:        in.Reason,
+				At:          time.Now(),
+			})
+		}
+	}
+	return view, nil
 }
 
 // retailErrorStatus maps every retail sentinel to its HTTP status code.
