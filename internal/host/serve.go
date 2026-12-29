@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"hanzo.ai/cek"
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/internal/writerlease"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/openapi"

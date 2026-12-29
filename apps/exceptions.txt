@@ -102,7 +102,6 @@ apps/compute fleet
 apps/compute harness/sqltest
 apps/compute manifest
 apps/compute samples
-apps/content apps/commerce/transport
 apps/content apps/framework
 apps/content harness/planetest
 apps/crawl harness/planetest

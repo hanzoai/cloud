@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/client/schedule"
 	financeclient "hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/funds"

@@ -29,7 +29,7 @@ paid path before commerce's row named each leaf). And **the ten merchant store h
 all — but they had no working route either: the forwarder re-dialed `COMMERCE_URL`, which
 is unset everywhere and defaults to the public edge, i.e. THIS binary, where `/v1/product`
 matches nothing deeper than ai's `/v1`. Deleting it removed a hop, not a surface. The
-split-deploy case belongs to `apps/commerce/transport`, whose RoundTripper dispatches
+split-deploy case belongs to `client/commerce/transport`, whose RoundTripper dispatches
 in-process when commerce is co-resident and falls back to plain HTTP when it is not —
 under the native handler's own subject-pinning, with no admin token in the browser path.
 
@@ -48,11 +48,11 @@ the same predicate:
 Injecting regardless is not a stricter posture — on a pure-Go build it is a hard refusal
 from `resolveDEK`, `Mount` never reaches `transport.SetApp`, and every S2S billing read
 then falls through to the network and DNS-resolves the in-process placeholder. That is
-the failure `apps/commerce/transport` documents: balance reads that answer
+the failure `client/commerce/transport` documents: balance reads that answer
 "Insufficient balance" on funded accounts, with DNS named as the cause.
 
 **The commerce transport is being DELETED, and here is exactly how far that got.**
-`apps/commerce/transport` exists so a co-resident caller can reach commerce's S2S
+`client/commerce/transport` exists so a co-resident caller can reach commerce's S2S
 billing surface. It does that by building an `*http.Request` and dispatching it
 into the whole shared fiber app — every edge middleware — which is why it carries
 `maxDepth = 8` counted in a map keyed on a goroutine id parsed out of

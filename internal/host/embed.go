@@ -15,7 +15,7 @@ import (
 	"zap-proto.io/zip"
 	"zap-proto.io/zip/middleware"
 
-	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/markdown"
 	"hanzo.ai/cloud/manifest"
