@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-
-	"hanzo.ai/cloud/k8s"
-
 	"testing"
 
 	"hanzo.ai/cloud/sdk"
@@ -467,34 +464,29 @@ func TestSecretEnvEndToEndDeploy(t *testing.T) {
 			t.Fatalf("deploy: %d (%s)", code, body)
 		}
 
-		// Service CR: secret env rendered as secretKeyRef, plaintext nowhere.
-		svcCR, err := s.State.k8s.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(ctx, "api", metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("service CR: %v", err)
+		// /v1/cd release: secret env rendered as secretKeyRef, plaintext nowhere.
+		rec, ok := s.State.k8s.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+		if !ok || rec.Spec.Image == nil {
+			t.Fatal("/v1/cd release not queued")
 		}
-		svcJSON, _ := json.Marshal(svcCR.Object)
-		if strings.Contains(string(svcJSON), "hunter2") {
-			t.Fatalf("plaintext leaked into Service CR: %s", svcJSON)
+		relJSON, _ := json.Marshal(rec.Spec)
+		if strings.Contains(string(relJSON), "hunter2") {
+			t.Fatalf("plaintext leaked into /v1/cd release: %s", relJSON)
 		}
-		env, _, _ := unstructured.NestedSlice(svcCR.Object, "spec", "env")
 		var sawSecretRef, sawPlain bool
-		for _, e := range env {
-			m := e.(map[string]any)
-			if m["name"] == "DB_PASSWORD" {
-				skr, _, _ := unstructured.NestedString(m, "valueFrom", "secretKeyRef", "name")
-				if skr == "api-env" {
-					sawSecretRef = true
-				}
+		for _, e := range rec.Spec.Image.Env {
+			if e.Name == "DB_PASSWORD" && e.SecretName == "api-env" && e.SecretKey == "DB_PASSWORD" && e.Value == "" {
+				sawSecretRef = true
 			}
-			if m["name"] == "PUBLIC" && m["value"] == "ok" {
+			if e.Name == "PUBLIC" && e.Value == "ok" && e.SecretName == "" {
 				sawPlain = true
 			}
 		}
 		if !sawSecretRef {
-			t.Fatalf("DB_PASSWORD must render as secretKeyRef → api-env; env=%v", env)
+			t.Fatalf("DB_PASSWORD must render as secretKeyRef → api-env; env=%+v", rec.Spec.Image.Env)
 		}
 		if !sawPlain {
-			t.Fatalf("PUBLIC must render as a plain value; env=%v", env)
+			t.Fatalf("PUBLIC must render as a plain value; env=%+v", rec.Spec.Image.Env)
 		}
 
 		// KMSSecret CR authored to materialize the managed Secret.

@@ -1,29 +1,22 @@
 package platform
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/k8s"
-
 	"hanzo.ai/cloud/harness/sqltest"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // TestRunCreatesAutoscaledServiceCR proves the container-serverless one-shot: POST
-// /v1/platform/run writes the operator Service CR into tenant-<org> (derived from the
-// VALIDATED org, never the body) with the requested image, an autoscaling block
-// over [minScale,maxScale], the port, and the default-host ingress — and returns
-// the run's live URL + status. It reuses the SAME Service-CR writer as deploy.go
-// (asserted by reading back the CR the deploy path also produces).
+// /v1/platform/run queues a /v1/cd release into tenant-<org> (derived from the
+// VALIDATED org, never the body) with the requested image, autoscaling bounds
+// [minScale,maxScale], port, and default-host ingress — and returns the run's
+// live URL + status.
 func TestRunCreatesAutoscaledServiceCR(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		k := fakeK8s()
 		app := mountAppK8s(t, k)
-		// /v1/platform/run resolves the org\'s default project; it no longer creates one.
 
 		code, body := do(t, app, http.MethodPost, "/v1/platform/run", "maxpower", map[string]any{
 			"name":     "api",
@@ -49,29 +42,23 @@ func TestRunCreatesAutoscaledServiceCR(t *testing.T) {
 			t.Fatalf("url want %q, got %q", want, rv.URL)
 		}
 
-		// The operator Service CR must exist in tenant-maxpower with the run's image,
-		// autoscaling bounds, port and org label — written by the SHARED applyService.
-		obj, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(context.Background(), "api", metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("Service CR not created in tenant-maxpower: %v", err)
+		// The /v1/cd release must exist in tenant-maxpower with the run's image,
+		// autoscaling bounds, port, and default host — written via applyService.
+		rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+		if !ok {
+			t.Fatal("/v1/cd release not created in tenant-maxpower")
 		}
-		repo, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "repository")
-		tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag")
-		if repo != "ghcr.io/hanzoai/nginx" || tag != "1.27" {
-			t.Fatalf("CR image wrong: %s:%s", repo, tag)
+		if rec.Spec.Image == nil || rec.Spec.Image.Image != "ghcr.io/hanzoai/nginx:1.27" {
+			t.Fatalf("release image wrong: %+v", rec.Spec.Image)
 		}
-		min, _, _ := unstructured.NestedInt64(obj.Object, "spec", "autoscaling", "minReplicas")
-		max, _, _ := unstructured.NestedInt64(obj.Object, "spec", "autoscaling", "maxReplicas")
-		enabled, _, _ := unstructured.NestedBool(obj.Object, "spec", "autoscaling", "enabled")
-		if !enabled || min != 2 || max != 7 {
-			t.Fatalf("CR autoscaling wrong: enabled=%v min=%d max=%d", enabled, min, max)
+		if rec.Spec.Image.MinScale != 2 || rec.Spec.Image.MaxScale != 7 {
+			t.Fatalf("release autoscaling wrong: min=%d max=%d", rec.Spec.Image.MinScale, rec.Spec.Image.MaxScale)
 		}
-		if orgLabel, _, _ := unstructured.NestedString(obj.Object, "metadata", "labels", "hanzo.ai/org"); orgLabel != "maxpower" {
-			t.Fatalf("CR must be org-labeled maxpower, got %q", orgLabel)
+		if rec.Org != "maxpower" {
+			t.Fatalf("release must be scoped to maxpower, got %q", rec.Org)
 		}
-		hosts, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "ingress", "hosts")
-		if len(hosts) != 1 || hosts[0] != "api.hanzo.app" {
-			t.Fatalf("CR ingress hosts wrong: %v", hosts)
+		if len(rec.Hosts) != 1 || rec.Hosts[0] != "api.hanzo.app" {
+			t.Fatalf("release ingress hosts wrong: %v", rec.Hosts)
 		}
 
 		// The run is a first-class Application in the org's default project: re-running

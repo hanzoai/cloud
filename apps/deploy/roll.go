@@ -89,6 +89,8 @@ type live interface {
 	get(ctx context.Context, o *unstructured.Unstructured) (*unstructured.Unstructured, error)
 	// put makes the live object what o declares, or with dry only asks whether it could.
 	put(ctx context.Context, o *unstructured.Unstructured, dry bool) error
+	// drop deletes an object owned by an explicitly deleted app (never called by roll).
+	drop(ctx context.Context, o *unstructured.Unstructured) error
 	// list returns every workload in a namespace.
 	list(ctx context.Context, ns string) ([]*unstructured.Unstructured, error)
 	// watch signals after each change to o until ctx ends.
@@ -136,6 +138,18 @@ func (c *cluster) get(ctx context.Context, o *unstructured.Unstructured) (*unstr
 		return nil, nil
 	}
 	return got, err
+}
+
+func (c *cluster) drop(ctx context.Context, o *unstructured.Unstructured) error {
+	r, err := c.resource(o)
+	if err != nil {
+		return err
+	}
+	err = r.Delete(ctx, o.GetName(), metav1.DeleteOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func (c *cluster) put(ctx context.Context, o *unstructured.Unstructured, dry bool) error {

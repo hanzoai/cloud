@@ -11,10 +11,8 @@ import (
 
 	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/harness/sqltest"
-	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // A CONTAINER DEPLOY STILL PAYS FOR ITSELF. A static site publishes free and is
@@ -45,8 +43,8 @@ func TestAContainerDeployIsStillCharged(t *testing.T) {
 		if _, body := do(t, app, http.MethodPost, "/v1/platform/run", "maxpower", run); !strings.Contains(string(body), `"insufficient_balance"`) {
 			t.Fatalf("an unfunded container run was not refused for its balance: %s", body)
 		}
-		if _, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(t.Context(), "api", metav1.GetOptions{}); err == nil {
-			t.Fatal("a refused run wrote its Service CR")
+		if _, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api"); ok {
+			t.Fatal("a refused run queued a /v1/cd release")
 		}
 		if n := peer.Count(); n != 0 {
 			t.Fatalf("a refused run was debited %d times", n)

@@ -127,9 +127,13 @@ func pass(ctx context.Context, s *cloud.Service[state]) {
 // turn brings one app to the release it should run. False is a release that failed.
 func turn(ctx context.Context, s *cloud.Service[state], c live, a App) (bool, error) {
 	st := s.State.store
-	now, err := st.objects(ctx, a.Name, a.Current)
-	if err != nil {
-		return true, err
+	var now []*unstructured.Unstructured
+	var err error
+	if a.Current > 0 {
+		now, err = st.objects(ctx, a.Name, a.Current)
+		if err != nil {
+			return true, err
+		}
 	}
 	why, err := held(ctx, c, now)
 	if err != nil {
@@ -151,6 +155,9 @@ func turn(ctx context.Context, s *cloud.Service[state], c live, a App) (bool, er
 		if now, err = st.objects(ctx, a.Name, next.Number); err != nil {
 			return true, err
 		}
+	}
+	if len(now) == 0 {
+		return true, nil
 	}
 	for _, o := range now {
 		if err := c.put(ctx, o, false); err != nil {

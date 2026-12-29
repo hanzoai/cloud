@@ -11,7 +11,6 @@ import (
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -286,35 +285,21 @@ func TestHTTPDomainApexRefused(t *testing.T) {
 	})
 }
 
-// TestServiceCRRendersCustomIngress proves the render path: a verified custom host
-// in DomainsJSON becomes an operator ingress host with cert-manager TLS, and an
-// app answering only at its own name asks for no certificate (the apex wildcard
-// covers it). Either way its route outranks the apex's wildcard.
+// TestServiceCRRendersCustomIngress proves the /v1/cd handoff: active hosts in
+// DomainsJSON (default + verified custom hosts) and the apps apex are carried on
+// the compiled DeployApplyIn so /v1/cd emits wildcard-vs-custom TLS Ingress objects.
 func TestServiceCRRendersCustomIngress(t *testing.T) {
-	ingress := func(domains string) (hosts []string, tls bool, issuer, priority string) {
-		a := Application{Slug: "api", Port: 8080, Replicas: 1, DomainsJSON: domains}
-		cr := serviceCR("tenant-maxpower", "maxpower", "web", a, "ghcr.io/hanzoai/nginx:1", "hanzo.app")
-		hosts, _, _ = unstructured.NestedStringSlice(cr.Object, "spec", "ingress", "hosts")
-		tls, _, _ = unstructured.NestedBool(cr.Object, "spec", "ingress", "tls")
-		issuer, _, _ = unstructured.NestedString(cr.Object, "spec", "ingress", "clusterIssuer")
-		priority, _, _ = unstructured.NestedString(cr.Object, "spec", "ingress", "annotations", "ingress.kubernetes.io/router.priority")
-		return
-	}
-	hosts, tls, issuer, priority := ingress(`["api.hanzo.app","app.yourco.com"]`)
+	a := Application{Slug: "api", Port: 8080, Replicas: 1, DomainsJSON: `["api.hanzo.app","app.yourco.com"]`}
+	in := buildDeployApplyIn("web", a, "ghcr.io/hanzoai/nginx:1", "hanzo.app")
+	hosts := in.Image.Hosts
 	if !slices.Contains(hosts, "app.yourco.com") || !slices.Contains(hosts, "api.hanzo.app") {
 		t.Fatalf("ingress hosts must include both the default and the verified custom host, got %v", hosts)
 	}
-	if !tls || issuer != "letsencrypt-prod" || priority != appRoutePriority {
-		t.Fatalf("a custom host must carry cert-manager TLS and the app rank, got tls=%v issuer=%q priority=%q", tls, issuer, priority)
+	if in.Image.Apex != "hanzo.app" {
+		t.Fatalf("apex = %q, want hanzo.app", in.Image.Apex)
 	}
-	if _, tls, issuer, priority := ingress(`["api.hanzo.app"]`); tls || issuer != "" || priority != appRoutePriority {
-		t.Fatalf("an app at its own name rides the wildcard certificate, got tls=%v issuer=%q priority=%q", tls, issuer, priority)
-	}
-	if _, tls, _, _ := ingress(`["api.x.hanzo.app"]`); !tls {
-		t.Fatal("a two-level host is not covered by the wildcard and must ask for its own certificate")
-	}
-	// No hosts → no ingress block at all.
-	if ingressSpec(nil, "hanzo.app") != nil {
-		t.Fatal("ingressSpec(nil) must be nil (no ingress)")
+	empty := buildDeployApplyIn("web", Application{Slug: "api", Port: 8080, Replicas: 1}, "ghcr.io/hanzoai/nginx:1", "hanzo.app")
+	if len(empty.Image.Hosts) != 0 {
+		t.Fatalf("empty DomainsJSON must produce no hosts, got %v", empty.Image.Hosts)
 	}
 }

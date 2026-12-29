@@ -6,57 +6,33 @@ package platform
 // belongs to one process.
 
 import (
-	"bytes"
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/dynamic"
 )
 
-// holdDyn is a cluster that holds a patch where the test says to. The fake client holds
-// its own lock through its reactors, so a hold has to be before the call: a real
-// apiserver takes writes from many clients at once.
-type holdDyn struct {
-	dynamic.Interface
-	hold func(patch []byte)
+// holdCD wraps a cdReleaseClient and holds an Apply call where the test says to.
+type holdCD struct {
+	cdReleaseClient
+	hold func(in *client.DeployApplyIn)
 }
 
-func (d holdDyn) Resource(gvr schema.GroupVersionResource) dynamic.NamespaceableResourceInterface {
-	return holdResource{d.Interface.Resource(gvr), d.hold}
+func (h holdCD) Apply(ctx context.Context, org string, in *client.DeployApplyIn) (*client.DeployApplyOut, error) {
+	h.hold(in)
+	return h.cdReleaseClient.Apply(ctx, org, in)
 }
 
-type holdResource struct {
-	dynamic.NamespaceableResourceInterface
-	hold func(patch []byte)
-}
-
-func (r holdResource) Namespace(ns string) dynamic.ResourceInterface {
-	return holdNamespaced{r.NamespaceableResourceInterface.Namespace(ns), r.hold}
-}
-
-type holdNamespaced struct {
-	dynamic.ResourceInterface
-	hold func(patch []byte)
-}
-
-func (n holdNamespaced) Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (*unstructured.Unstructured, error) {
-	n.hold(data)
-	return n.ResourceInterface.Patch(ctx, name, pt, data, opts, subresources...)
-}
-
-// An older deploy of an app, held in its Service CR write on one replica, does not write
-// after a newer deploy of the same app that another replica carries to live: the app's
-// apply-and-finalize is one step across replicas, so the CR ends at the version the app
-// records as live.
+// An older deploy of an app, held in its /v1/cd release write on one replica, does not
+// write after a newer deploy of the same app that another replica carries to live: the
+// app's apply-and-finalize is one step across replicas, so /v1/cd ends at the version
+// the app records as live.
 func TestTwoReplicasApplyOneAppInOrder(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		k := fakeK8s()
@@ -79,12 +55,13 @@ func TestTwoReplicasApplyOneAppInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// The older deploy's CR write is held until the newer one has gone live, or half a
+		// The older deploy's /v1/cd write is held until the newer one has gone live, or half a
 		// second has passed (the lock held the newer one out).
 		entered, release := make(chan struct{}), make(chan struct{})
 		var once sync.Once
-		k.dyn = holdDyn{k.dyn, func(patch []byte) {
-			if bytes.Contains(patch, []byte(`"v1"`)) {
+		baseCD := k.cd
+		k.cd = holdCD{baseCD, func(in *client.DeployApplyIn) {
+			if in != nil && in.Image != nil && strings.HasSuffix(in.Image.Image, ":v1") {
 				once.Do(func() { close(entered) })
 				<-release
 			}
@@ -113,12 +90,14 @@ func TestTwoReplicasApplyOneAppInOrder(t *testing.T) {
 		close(release)
 		wg.Wait()
 
+		// Restore baseCD so crImage reads the fakeCDClient cleanly.
+		k.cd = baseCD
 		a, err := first.State.store.GetApplicationByID(ctx, org, app.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := crImage(t, k, tenantNamespace(org), "api"); got != "ghcr.io/hanzoai/nginx:v2" || a.CurrentDeploy != "dep_new" {
-			t.Fatalf("the Service CR is %s while the app records %s live, want the newer deploy in both", got, a.CurrentDeploy)
+			t.Fatalf("the /v1/cd release is %s while the app records %s live, want the newer deploy in both", got, a.CurrentDeploy)
 		}
 	})
 }

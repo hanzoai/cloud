@@ -10,7 +10,6 @@ import (
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -209,8 +208,8 @@ func TestBuildReconcilerRetriesUntilTenantRBACReady(t *testing.T) {
 		if b, _ := store.GetBuild(ctx, "acme", bldID); b.Status == "failed" {
 			t.Fatal("a transient RBAC-pending must NOT permanently fail the build")
 		}
-		if _, err := k.dyn.Resource(k8s.Apps).Namespace(ns).Get(ctx, app.Slug, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-			t.Fatalf("no Service CR may be written while RBAC is pending, get err=%v", err)
+		if _, ok := k.cd.(*fakeCDClient).get(ns, app.Slug); ok {
+			t.Fatal("no /v1/cd release may be written while RBAC is pending")
 		}
 		// …but the namespace WAS created (that create is what triggers the operator to
 		// project cloud-api's RoleBinding), so readiness can ever become true.
@@ -230,12 +229,12 @@ func TestBuildReconcilerRetriesUntilTenantRBACReady(t *testing.T) {
 		if b, _ := store.GetBuild(ctx, "acme", bldID); b.Status != "succeeded" {
 			t.Fatalf("build must be 'succeeded' after go-live, got %q", b.Status)
 		}
-		obj, err := k.dyn.Resource(k8s.Apps).Namespace(ns).Get(ctx, app.Slug, metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("Service CR must be written once RBAC is ready: %v", err)
+		rec, ok := k.cd.(*fakeCDClient).get(ns, app.Slug)
+		if !ok || rec.Spec.Image == nil {
+			t.Fatal("/v1/cd release must be written once RBAC is ready")
 		}
-		if tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag"); tag != "main" {
-			t.Fatalf("live Service CR image tag want 'main', got %q", tag)
+		if _, tag := splitImageRef(rec.Spec.Image.Image); tag != "main" {
+			t.Fatalf("live /v1/cd release image tag want 'main', got %q", tag)
 		}
 	})
 }
@@ -300,12 +299,12 @@ func TestBuildReconcilerVersionMonotonic(t *testing.T) {
 		if b, _ := store.GetBuild(ctx, "maxpower", "bld_v1"); b.Status != "succeeded" {
 			t.Fatalf("v1 image built fine → build 'succeeded', got %s", b.Status)
 		}
-		// The live workload CR still runs v2 — the older image was never applied.
-		obj, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(ctx, "api", metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("service CR missing: %v", err)
+		// The live /v1/cd release still runs v2 — the older image was never applied.
+		rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+		if !ok || rec.Spec.Image == nil {
+			t.Fatal("/v1/cd release missing")
 		}
-		if tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag"); tag != "v2" {
+		if _, tag := splitImageRef(rec.Spec.Image.Image); tag != "v2" {
 			t.Fatalf("live workload must stay at v2, got tag %q", tag)
 		}
 	})

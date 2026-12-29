@@ -324,9 +324,11 @@ func (s *Store) add(ctx context.Context, c Cut, change func([]*unstructured.Unst
 		if err != nil {
 			return Cut{}, nil, err
 		}
-		was, err := readObjects(ctx, tx, c.App, base)
-		if err != nil {
-			return Cut{}, nil, err
+		var was []*unstructured.Unstructured
+		if base > 0 {
+			if was, err = readObjects(ctx, tx, c.App, base); err != nil {
+				return Cut{}, nil, err
+			}
 		}
 		objs, err := change(was)
 		if err != nil {
@@ -336,6 +338,101 @@ func (s *Store) add(ctx context.Context, c Cut, change func([]*unstructured.Unst
 		_, err = tx.ExecContext(ctx, `UPDATE deploy_releases SET state = $1 WHERE app = $2 AND state = $3`, stateSuperseded, c.App, statePending)
 		return c, objs, err
 	})
+}
+
+// upsert creates the app with current=0 when it is new (or verifies that an
+// existing app lives in a.Namespace so no caller can hijack an app in another
+// namespace) and queues objs as the next pending release.
+func (s *Store) upsert(ctx context.Context, a App, c Cut, objs []*unstructured.Unstructured) (Cut, error) {
+	return s.write(ctx, a.Name, func(tx *sql.Tx, now time.Time, last int64) (Cut, []*unstructured.Unstructured, error) {
+		probe, err := json.Marshal(append([]string{}, a.Probe...))
+		if err != nil {
+			return Cut{}, nil, err
+		}
+		if last == 0 {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO deploy_apps (name, namespace, probe, current, created_at) VALUES ($1, $2, $3, 0, $4)`,
+				a.Name, a.Namespace, string(probe), stamp(now)); err != nil {
+				return Cut{}, nil, err
+			}
+		} else {
+			var existingNS string
+			if err := tx.QueryRowContext(ctx, `SELECT namespace FROM deploy_apps WHERE name = $1`, a.Name).Scan(&existingNS); err != nil {
+				return Cut{}, nil, err
+			}
+			if existingNS != a.Namespace {
+				return Cut{}, nil, &ownedError{object: "app/" + a.Name, app: existingNS}
+			}
+			if len(a.Probe) > 0 {
+				if _, err := tx.ExecContext(ctx, `UPDATE deploy_apps SET probe = $1 WHERE name = $2`, string(probe), a.Name); err != nil {
+					return Cut{}, nil, err
+				}
+			}
+		}
+		c.State = statePending
+		_, err = tx.ExecContext(ctx, `UPDATE deploy_releases SET state = $1 WHERE app = $2 AND state = $3`, stateSuperseded, a.Name, statePending)
+		return c, objs, err
+	})
+}
+
+// latestObjects returns the objects declared by an app's newest release in play
+// (pending or rolling), falling back to its current live release.
+func (s *Store) latestObjects(ctx context.Context, app string) ([]*unstructured.Unstructured, error) {
+	var base int64
+	err := s.db.QueryRowContext(ctx, `SELECT number FROM deploy_releases WHERE app = $1 AND state IN ($2, $3) ORDER BY number DESC LIMIT 1`,
+		app, statePending, stateRolling).Scan(&base)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = s.db.QueryRowContext(ctx, `SELECT current FROM deploy_apps WHERE name = $1`, app).Scan(&base)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errNoApp
+	}
+	if err != nil {
+		return nil, err
+	}
+	if base == 0 {
+		err = s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) FROM deploy_releases WHERE app = $1`, app).Scan(&base)
+		if err != nil || base == 0 {
+			return nil, err
+		}
+	}
+	return readObjects(ctx, s.db, app, base)
+}
+
+// remove deletes an app and its releases ONLY when the app lives in namespace,
+// returning its latest declared objects so the caller can tear down owned cluster
+// workloads. Returns found=false when absent or in a different namespace.
+func (s *Store) remove(ctx context.Context, name, namespace string) ([]*unstructured.Unstructured, bool, error) {
+	tx, err := s.d.BeginWrite(ctx, s.db)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var existingNS string
+	var current int64
+	err = tx.QueryRowContext(ctx, `SELECT namespace, current FROM deploy_apps WHERE name = $1`, name).Scan(&existingNS, &current)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && existingNS != namespace) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	num := current
+	if num == 0 {
+		_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) FROM deploy_releases WHERE app = $1`, name).Scan(&num)
+	}
+	var objs []*unstructured.Unstructured
+	if num > 0 {
+		if objs, err = readObjects(ctx, tx, name, num); err != nil {
+			return nil, false, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM deploy_releases WHERE app = $1`, name); err != nil {
+		return nil, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM deploy_apps WHERE name = $1`, name); err != nil {
+		return nil, false, err
+	}
+	return objs, true, tx.Commit()
 }
 
 // write appends one release under the next number, after checking that no other app

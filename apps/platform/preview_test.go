@@ -1,30 +1,22 @@
 package platform
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
-
-	"hanzo.ai/cloud/k8s"
-
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
 
-// crImage reads the operator Service CR's spec.image repo:tag from tenant-<org>.
+// crImage reads the /v1/cd release's image ref from tenant-<org>.
 func crImage(t *testing.T, k *k8sClient, ns, name string) string {
 	t.Helper()
-	obj, err := k.dyn.Resource(k8s.Apps).Namespace(ns).Get(context.Background(), name, metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("Service CR %s/%s: %v", ns, name, err)
+	rec, ok := k.cd.(*fakeCDClient).get(ns, name)
+	if !ok || rec.Spec == nil || rec.Spec.Image == nil {
+		t.Fatalf("/v1/cd release %s/%s not found", ns, name)
 	}
-	repo, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "repository")
-	tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag")
-	return repo + ":" + tag
+	return rec.Spec.Image.Image
 }
 
 // seedImageApp creates a project + image-source app for the org (helper).
@@ -73,20 +65,19 @@ func TestPreviewDeploysBranchTargetIsolatedFromProd(t *testing.T) {
 			t.Fatalf("unexpected preview deployment: %+v", pv.Deployment)
 		}
 
-		// The preview Service CR exists in tenant-maxpower under the PREVIEW slug with
+		// The preview /v1/cd release exists in tenant-maxpower under the PREVIEW slug with
 		// the preview image and its OWN ingress host.
 		if got := crImage(t, k, "tenant-maxpower", "api-feat-x"); got != "ghcr.io/hanzoai/nginx:pr-42" {
-			t.Fatalf("preview CR image wrong: %s", got)
+			t.Fatalf("preview release image wrong: %s", got)
 		}
-		obj, _ := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(context.Background(), "api-feat-x", metav1.GetOptions{})
-		hosts, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "ingress", "hosts")
-		if len(hosts) != 1 || hosts[0] != "api-feat-x.hanzo.app" {
-			t.Fatalf("preview ingress host wrong: %v", hosts)
+		rec, _ := k.cd.(*fakeCDClient).get("tenant-maxpower", "api-feat-x")
+		if len(rec.Hosts) != 1 || rec.Hosts[0] != "api-feat-x.hanzo.app" {
+			t.Fatalf("preview ingress host wrong: %v", rec.Hosts)
 		}
 
-		// Isolation: prod's app CR ("api") was never written by the preview.
-		if _, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(context.Background(), "api", metav1.GetOptions{}); err == nil {
-			t.Fatal("preview must NOT create/modify the prod Service CR")
+		// Isolation: prod's /v1/cd app ("api") was never written by the preview.
+		if _, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api"); ok {
+			t.Fatal("preview must NOT create/modify the prod release")
 		}
 
 		// Re-previewing the same branch converges the SAME preview app in place (not a

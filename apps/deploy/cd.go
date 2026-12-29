@@ -106,15 +106,30 @@ func (o ops) cdApps(ctx context.Context, sc scope) ([]App, error) {
 }
 
 // cdApp finds one app by name. False is an app that is not there or not the caller's.
+// When an exact match is absent and the scope has a home org, it also checks the
+// org-qualified name (<org>-<name>) so tenants can address their own apps by bare slug.
 func (o ops) cdApp(ctx context.Context, sc scope, name string) (App, bool, error) {
 	a, err := o.s.State.store.app(ctx, name)
-	if errors.Is(err, errNoApp) || (err == nil && !sc.allowsCD(a)) {
+	if err == nil {
+		if sc.allowsCD(a) {
+			return a, true, nil
+		}
 		return App{}, false, nil
 	}
-	if err != nil {
+	if !errors.Is(err, errNoApp) {
 		return App{}, false, storeError(err)
 	}
-	return a, true, nil
+	if home := sc.home(); home != "" {
+		qual := tenantCDAppName(home, name)
+		if qual != name {
+			if a, err = o.s.State.store.app(ctx, qual); err == nil && sc.allowsCD(a) {
+				return a, true, nil
+			} else if err != nil && !errors.Is(err, errNoApp) {
+				return App{}, false, storeError(err)
+			}
+		}
+	}
+	return App{}, false, nil
 }
 
 // projectCDApp is an app as a row of the application list. Its revision is its release.
@@ -185,6 +200,9 @@ func (o ops) syncCD(ctx context.Context, a App, actor, revision string) (*argoAp
 // treeCD is an app's objects as the flat ApplicationTree. A workload carries the app's
 // health; anything else is healthy by existing.
 func (o ops) treeCD(ctx context.Context, a App) (*argoTree, error) {
+	if a.Current == 0 {
+		return &argoTree{Nodes: []argoNode{}, OrphanedNodes: []argoNode{}, Hosts: []any{}}, nil
+	}
 	objs, err := o.s.State.store.objects(ctx, a.Name, a.Current)
 	if err != nil {
 		return nil, storeError(err)

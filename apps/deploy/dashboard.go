@@ -128,6 +128,9 @@ func registerDashboardRoutes(app cloud.Router, s *cloud.Service[state]) {
 	// The apps CD keeps and their releases (cd.go), at the flat root GET /v1/cd beside
 	// /v1/ci and /v1/git.
 	g.Get("", o.plane)
+	// Unified front-door deploy (frontdoor.go): compiles image, fn, compose, chart,
+	// or k8s manifests into a /v1/cd release scoped strictly to tenant-<org>.
+	g.Post("/deploy", o.deployUnified)
 	// What each service runs (live.go): its images, the commit each was built from, and
 	// the release it should be at. Scoped as the root is.
 	g.Get("/live", o.live)

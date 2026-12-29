@@ -63,23 +63,22 @@ func TestSanitizeIsInjective(t *testing.T) {
 	}
 }
 
-// TestServiceCRAlwaysPinnedToTenantNamespace proves the rendered operator CR is
-// ALWAYS placed in tenant-<org> and stamped with the org label — even if an app
-// row somehow carried a stale namespace field, the render uses the passed org.
+// TestServiceCRAlwaysPinnedToTenantNamespace proves applyService ALWAYS deploys
+// into tenant-<org> derived from the validated org — even if an app row somehow
+// carried a stale namespace field, the /v1/cd handoff uses the passed org.
 func TestServiceCRAlwaysPinnedToTenantNamespace(t *testing.T) {
+	k := fakeK8s()
 	a := mkApp("maxpower", "proj_1", "api")
 	a.Namespace = "tenant-hanzo" // hostile/stale value on the row
-	cr := serviceCR(tenantNamespace("maxpower"), "maxpower", "web", a, "ghcr.io/hanzoai/nginx:1", "")
-	meta := cr.Object["metadata"].(map[string]any)
-	if meta["namespace"] != "tenant-maxpower" {
-		t.Fatalf("CR namespace must be tenant-maxpower, got %v", meta["namespace"])
+	if err := k.applyService(t.Context(), "maxpower", "web", a, "ghcr.io/hanzoai/nginx:1"); err != nil {
+		t.Fatalf("applyService: %v", err)
 	}
-	labels := meta["labels"].(map[string]any)
-	if labels["hanzo.ai/org"] != "maxpower" {
-		t.Fatalf("CR must be labeled with the org, got %v", labels["hanzo.ai/org"])
+	rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+	if !ok {
+		t.Fatal("release must land in tenant-maxpower")
 	}
-	if meta["name"] != "api" {
-		t.Fatalf("CR name must be the app slug, got %v", meta["name"])
+	if rec.Namespace != "tenant-maxpower" || rec.Org != "maxpower" || rec.App != "api" {
+		t.Fatalf("release scope wrong: %+v", rec)
 	}
 }
 

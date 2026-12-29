@@ -20,7 +20,12 @@ const App = "cd"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.DeployApply,
+	client.DeployDelete,
+	client.DeployIngress,
+	client.DeployObserve,
 	client.DeployReleases,
+	client.DeployScale,
 }
 
 // DeployReleases list deployment, sync, health, and rollback release state for the calling scope.
@@ -28,4 +33,30 @@ var Ops = []string{
 // Calls client.DeployReleases on cd over the peer plane.
 func DeployReleases(ctx context.Context, in *client.DeployReleasesIn) (*client.DeployReleasesOut, error) {
 	return plane.Call[client.DeployReleasesIn, client.DeployReleasesOut](ctx, App, client.DeployReleases, in)
+}
+
+// DeployApply compiles one front-door workload (image, fn, compose, chart, or k8s)
+// into a /v1/cd release for the calling tenant over the peer plane.
+func DeployApply(ctx context.Context, in *client.DeployApplyIn) (*client.DeployApplyOut, error) {
+	return plane.Call[client.DeployApplyIn, client.DeployApplyOut](ctx, App, client.DeployApply, in)
+}
+
+// DeployScale scales a tenant's /v1/cd application over the peer plane.
+func DeployScale(ctx context.Context, in *client.DeployScaleIn) (*client.DeployScaleOut, error) {
+	return plane.Call[client.DeployScaleIn, client.DeployScaleOut](ctx, App, client.DeployScale, in)
+}
+
+// DeployDelete removes a tenant's /v1/cd application over the peer plane.
+func DeployDelete(ctx context.Context, in *client.DeployDeleteIn) (*client.DeployDeleteOut, error) {
+	return plane.Call[client.DeployDeleteIn, client.DeployDeleteOut](ctx, App, client.DeployDelete, in)
+}
+
+// DeployIngress updates the active ingress hosts of a tenant's /v1/cd application over the peer plane.
+func DeployIngress(ctx context.Context, in *client.DeployIngressIn) (*client.DeployIngressOut, error) {
+	return plane.Call[client.DeployIngressIn, client.DeployIngressOut](ctx, App, client.DeployIngress, in)
+}
+
+// DeployObserve reads the live release, health, phase, and endpoints of a tenant's /v1/cd application.
+func DeployObserve(ctx context.Context, in *client.DeployObserveIn) (*client.DeployObserveOut, error) {
+	return plane.Call[client.DeployObserveIn, client.DeployObserveOut](ctx, App, client.DeployObserve, in)
 }

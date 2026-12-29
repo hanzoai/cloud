@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/k8s"
-
 	"hanzo.ai/cloud/harness/sqltest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -134,15 +132,14 @@ func TestHTTPReplicasClamped(t *testing.T) {
 		if av.Replicas != 20 {
 			t.Fatalf("replicas must be clamped to 20, got %d", av.Replicas)
 		}
-		// Deploy and confirm the rendered CR replica count is bounded too.
+		// Deploy and confirm the /v1/cd release replica count is bounded too.
 		do(t, app, http.MethodPost, "/v1/platform/projects/web/apps/api/deploy", "maxpower", map[string]any{"tag": "1"})
-		obj, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(context.Background(), "api", metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("CR: %v", err)
+		rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+		if !ok {
+			t.Fatal("/v1/cd release not created")
 		}
-		reps, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
-		if reps != 20 {
-			t.Fatalf("CR replicas must be clamped to 20, got %d", reps)
+		if rec.Replicas != 20 {
+			t.Fatalf("release replicas must be clamped to 20, got %d", rec.Replicas)
 		}
 	})
 }

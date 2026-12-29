@@ -167,9 +167,13 @@ func (o ops) liveWithScope(ctx context.Context, sc scope, in *liveQuery) (*Live,
 
 // running is one app's row, without what the registry knows.
 func (o ops) running(ctx context.Context, a App, pods []unstructured.Unstructured) (Running, error) {
-	objs, err := o.s.State.store.objects(ctx, a.Name, a.Current)
-	if err != nil {
-		return Running{}, err
+	var objs []*unstructured.Unstructured
+	var err error
+	if a.Current > 0 {
+		objs, err = o.s.State.store.objects(ctx, a.Name, a.Current)
+		if err != nil {
+			return Running{}, err
+		}
 	}
 	cuts, err := o.s.State.store.cuts(ctx, a.Name, historyMax)
 	if err != nil {

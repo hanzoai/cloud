@@ -93,6 +93,13 @@ func (s *shelf) list(_ context.Context, ns string) ([]*unstructured.Unstructured
 
 func (s *shelf) watch(context.Context, *unstructured.Unstructured) <-chan struct{} { return nil }
 
+func (s *shelf) drop(_ context.Context, o *unstructured.Unstructured) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.objs, o.GetNamespace()+"/"+id(o))
+	return nil
+}
+
 func (s *shelf) image(ns, kind, name string) string {
 	got, _ := s.get(context.Background(), workload(kind, ns, name, ""))
 	if got == nil {

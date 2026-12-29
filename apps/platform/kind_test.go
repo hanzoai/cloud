@@ -7,12 +7,10 @@ import (
 	"hanzo.ai/cloud/k8s"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// TestAppsGVR pins the operator App CR identity — the kind a tenant app is
-// written as.
+// TestAppsGVR pins the legacy App GVR identity for the fleet observer.
 func TestAppsGVR(t *testing.T) {
 	want := schema.GroupVersionResource{Group: "hanzo.ai", Version: "v1", Resource: "apps"}
 	if k8s.Apps != want {
@@ -20,66 +18,59 @@ func TestAppsGVR(t *testing.T) {
 	}
 }
 
-// TestTenantCRIsWrittenAsApp — a tenant app is declared as an App CR, and no
-// Service CR is minted for it.
-func TestTenantCRIsWrittenAsApp(t *testing.T) {
-	cr := serviceCR("tenant-maxpower", "maxpower", "proj", Application{Slug: "api", Replicas: 1}, "ghcr.io/hanzoai/nginx:1.27", "")
-	if got := cr.Object["kind"]; got != "App" {
-		t.Fatalf("kind = %v, want App — a tenant workload is declared as an App CR", got)
+// TestTenantDeployTargetsCDNotAppCR proves customer PaaS deploys compile into
+// the canonical /v1/cd release engine and NEVER write dead hanzo.ai/v1 App CRs.
+func TestTenantDeployTargetsCDNotAppCR(t *testing.T) {
+	k := fakeK8s()
+	ctx := context.Background()
+
+	if err := k.applyService(ctx, "maxpower", "proj", Application{Slug: "api", Replicas: 1, Port: 8080}, "ghcr.io/hanzoai/nginx:1.27"); err != nil {
+		t.Fatalf("applyService: %v", err)
 	}
-	if got := cr.Object["apiVersion"]; got != "hanzo.ai/v1" {
-		t.Fatalf("apiVersion = %v, want hanzo.ai/v1", got)
+	rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+	if !ok {
+		t.Fatal("deploy must record a /v1/cd release in tenant-maxpower")
 	}
-	// A role-less App dispatches to the operator's service profile
-	// (classify("") => Dispatch::Service), so the workload reconciles identically.
-	spec := cr.Object["spec"].(map[string]any)
-	if _, hasRole := spec["role"]; hasRole {
-		t.Error("a tenant App must carry no role: the default profile IS the service reconcile")
+	if rec.Spec.Kind != "image" || rec.Spec.Image == nil || rec.Spec.Image.Image != "ghcr.io/hanzoai/nginx:1.27" {
+		t.Fatalf("unexpected /v1/cd release spec: %+v", rec.Spec)
+	}
+	if _, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(ctx, "api", metav1.GetOptions{}); err == nil {
+		t.Fatal("legacy hanzo.ai/v1 App CR must NOT be created for customer deploys")
 	}
 }
 
-// TestRedeployPatchesTheAppInPlace — a redeploy over an existing App CR
-// merge-patches it (new image) rather than minting a twin.
-func TestRedeployPatchesTheAppInPlace(t *testing.T) {
-	app := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "hanzo.ai/v1",
-		"kind":       "App",
-		"metadata":   map[string]any{"name": "api", "namespace": "tenant-maxpower"},
-		"spec":       map[string]any{"image": map[string]any{"repository": "ghcr.io/hanzoai/nginx", "tag": "1.26"}},
-	}}
-	k := fakeK8s(app)
+// TestRedeployAdvancesCDReleaseInPlace — a redeploy over an existing /v1/cd app
+// advances its release number with the new image rather than minting a twin.
+func TestRedeployAdvancesCDReleaseInPlace(t *testing.T) {
+	k := fakeK8s()
 	ctx := context.Background()
 
+	if err := k.applyService(ctx, "maxpower", "proj", Application{Slug: "api", Replicas: 1}, "ghcr.io/hanzoai/nginx:1.26"); err != nil {
+		t.Fatalf("applyService initial: %v", err)
+	}
 	if err := k.applyService(ctx, "maxpower", "proj", Application{Slug: "api", Replicas: 1}, "ghcr.io/hanzoai/nginx:1.27"); err != nil {
 		t.Fatalf("applyService redeploy: %v", err)
 	}
-	obj, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(ctx, "api", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("App CR: %v", err)
-	}
-	tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag")
-	if tag != "1.27" {
-		t.Fatalf("App CR tag = %q, want 1.27 — the redeploy must patch it in place", tag)
+	rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+	if !ok || rec.Release != 2 || rec.Spec.Image.Image != "ghcr.io/hanzoai/nginx:1.27" {
+		t.Fatalf("expected release 2 with 1.27, got %+v (ok=%v)", rec, ok)
 	}
 }
 
-// TestDeleteRemovesTheApp — teardown removes the tenant's App CR so it stops
-// reconciling (and stops billing).
-func TestDeleteRemovesTheApp(t *testing.T) {
-	app := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "hanzo.ai/v1",
-		"kind":       "App",
-		"metadata":   map[string]any{"name": "api", "namespace": "tenant-maxpower"},
-		"spec":       map[string]any{"image": map[string]any{"repository": "ghcr.io/hanzoai/nginx", "tag": "1.27"}},
-	}}
-	k := fakeK8s(app)
+// TestDeleteRemovesTheCDApp — teardown removes the tenant's /v1/cd release so
+// it stops reconciling (and stops billing).
+func TestDeleteRemovesTheCDApp(t *testing.T) {
+	k := fakeK8s()
 	ctx := context.Background()
 
+	if err := k.applyService(ctx, "maxpower", "proj", Application{Slug: "api", Replicas: 1}, "ghcr.io/hanzoai/nginx:1.27"); err != nil {
+		t.Fatalf("applyService: %v", err)
+	}
 	if err := k.deleteService(ctx, "maxpower", "api"); err != nil {
 		t.Fatalf("deleteService: %v", err)
 	}
-	if _, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(ctx, "api", metav1.GetOptions{}); err == nil {
-		t.Error("App CR survived the delete — it would rebuild the app the tenant deleted")
+	if _, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api"); ok {
+		t.Error("/v1/cd app survived deleteService")
 	}
 }
 
@@ -88,28 +79,5 @@ func TestDeleteOfAnAbsentAppIsSuccess(t *testing.T) {
 	k := fakeK8s()
 	if err := k.deleteService(context.Background(), "maxpower", "ghost"); err != nil {
 		t.Fatalf("deleting an absent app must be success (already gone), got %v", err)
-	}
-}
-
-// TestResolveCRFindsTheApp — resolution reports the App CR that holds the tenant
-// workload, and reports absence honestly.
-func TestResolveCRFindsTheApp(t *testing.T) {
-	app := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "hanzo.ai/v1", "kind": "App",
-		"metadata": map[string]any{"name": "new", "namespace": "tenant-maxpower"},
-		"spec":     map[string]any{},
-	}}
-	k := fakeK8s(app)
-	ctx := context.Background()
-
-	gvr, found, err := k.resolveCR(ctx, "tenant-maxpower", "new")
-	if err != nil || !found {
-		t.Fatalf("resolveCR(new): found=%v err=%v", found, err)
-	}
-	if gvr != k8s.Apps {
-		t.Errorf("resolveCR(new) = %v, want k8s.Apps", gvr)
-	}
-	if _, found, err := k.resolveCR(ctx, "tenant-maxpower", "ghost"); found || err != nil {
-		t.Errorf("resolveCR(ghost): found=%v err=%v, want found=false err=nil", found, err)
 	}
 }

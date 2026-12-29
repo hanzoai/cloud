@@ -1,19 +1,11 @@
-// k8s.go — the cluster-facing half of /v1/platform: the ONE deploy path.
+// k8s.go — the cluster-facing half of /v1/platform: tenant namespace bounds,
+// storage claims, BuildKit jobs, and delegation to the ONE canonical /v1/cd
+// release engine (cd_client.go).
 //
-// A user application is deployed by writing an operator hanzo.ai/v1 `App`
-// CR into the caller's OWN tenant namespace; the Hanzo operator reconciles it
-// into a Deployment + Service + Ingress (+ HPA/PDB) on DOKS. cloud never
-// reimplements a deployer — it writes one CR, exactly like the fleet board
-// reads system CRs, but here every object lives in `tenant-<org>` where the
-// org is the gateway-minted, IAM-VALIDATED tenant (c.Org()), never a value from
-// the request body or path. That derivation is the whole cross-tenant isolation
-// boundary: a caller cannot name another org's namespace because the namespace
-// is not an input.
-//
-// Builds (git-source apps) launch an in-cluster BuildKit Job (the arcd model,
-// buildkit-job.ts) via client-go — no GitHub builders. When the cluster / CI
-// prerequisites are absent the subsystem fails CLOSED with the real reason
-// (never status-theater), matching the fleet board.
+// Every customer application deploys through /v1/cd (deploy_apps / deploy_releases)
+// into the caller's OWN tenant namespace `tenant-<org>`, derived strictly from the
+// IAM-validated org claim — never a request value. Legacy hanzo-operator App CR
+// writes are retired.
 
 package platform
 
@@ -55,32 +47,8 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// k8s.Apps is the operator App CR — the workload kind a tenant app is written as.
-// A role-less App dispatches to the operator's service profile
-// (controllers/app.rs `classify("") => Dispatch::Service`), so an App carries a
-// tenant workload with the default profile: one Deployment + one core Service.
-// A user app is one of these CRs in its tenant namespace.
-
-// resolveCR reports whether the named tenant App CR exists (and, for the caller's
-// patch, its GVR). A lookup error other than not-found is returned as-is — a
-// tenant write must never proceed on an unknown cluster state.
-func (k *k8sClient) resolveCR(ctx context.Context, ns, name string) (schema.GroupVersionResource, bool, error) {
-	_, err := k.dyn.Resource(k8s.Apps).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
-	if err == nil {
-		return k8s.Apps, true, nil
-	}
-	if !apierrors.IsNotFound(err) {
-		return schema.GroupVersionResource{}, false, err
-	}
-	return schema.GroupVersionResource{}, false, nil
-}
-
-// getCR fetches the named tenant App CR. Callers are read-only observers, so a
-// not-found is returned as the error — an honest "unknown", never an invented
-// object.
-func (k *k8sClient) getCR(ctx context.Context, ns, name string) (*unstructured.Unstructured, error) {
-	return k.dyn.Resource(k8s.Apps).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
-}
+// Customer PaaS workloads deploy through the ONE canonical /v1/cd release engine
+// (cd_client.go) into tenant-<org>. Legacy hanzo.ai/v1 App CR creation is retired.
 
 // jobsGVR is the batch/v1 Job used to launch an in-cluster BuildKit build.
 var jobsGVR = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
@@ -205,12 +173,15 @@ type k8sClient struct {
 	// sandbox dispatches customer builds (l == customer) to host hanzod
 	// /v1/sandbox L1 KVM microVMs, eliminating BuildKit Jobs in hanzo-build.
 	sandbox *sandboxBuilder
+	// cd delegates customer deploys, scaling, ingress updates, teardown, and
+	// observation to the ONE canonical /v1/cd release engine (cd_client.go).
+	cd cdReleaseClient
 }
 
 // newK8sClient builds the dynamic client from the in-cluster service account,
 // falling back to KUBECONFIG for local/dev (shared with fleetState).
 func newK8sClient(imagePrefix, buildNS string) *k8sClient {
-	c := &k8sClient{imagePrefix: imagePrefix, buildNS: buildNS, limits: newResourceLimits(), kmsSync: newKMSSyncConfig(), self: selfPod(), sandbox: newSandboxBuilder()}
+	c := &k8sClient{imagePrefix: imagePrefix, buildNS: buildNS, limits: newResourceLimits(), kmsSync: newKMSSyncConfig(), self: selfPod(), sandbox: newSandboxBuilder(), cd: peerCDClient{}}
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
 		cc := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
@@ -585,85 +556,11 @@ func (k *k8sClient) ensureVolume(ctx context.Context, ns, org string, a Applicat
 	return nil
 }
 
-func serviceCR(ns, org, project string, a Application, image, apex string) *unstructured.Unstructured {
-	repo, tag := splitImageRef(image)
-	spec := map[string]any{
-		"image": map[string]any{
-			"repository": repo,
-			"tag":        tag,
-			"pullPolicy": "Always",
-		},
-		// a.Replicas is already clamped to [1,maxReplicas] at the applyService
-		// boundary (and at createApp/start); max1 is the final floor guard.
-		"replicas": int64(max1(a.Replicas)),
-		"ports": []any{
-			map[string]any{"name": "http", "containerPort": int64(portOr(a.Port))},
-		},
-		// The build output is a PRIVATE image under ghcr.io/hanzoai/tenant-<org>/*;
-		// the operator propagates imagePullSecrets to the pod so it can pull it. The
-		// referenced Secret is provisioned by the operator's tenant-RBAC controller
-		// (from a KMS-synced source); cloud-api only names it here, never creates it.
-		"imagePullSecrets": []any{
-			map[string]any{"name": tenantPullSecretName},
-		},
-	}
-	if env := renderEnv(managedSecretName(a.Slug), a.EnvJSON); len(env) > 0 {
-		spec["env"] = env
-	}
-	// Declaring storage also decides the update strategy, because the two are one
-	// fact: a ReadWriteOnce volume can be attached to a single node, so a rolling
-	// update asks the new pod to mount what the old pod has not released yet and
-	// the CSI driver deadlocks on Multi-Attach — the new pod sits in
-	// ContainerCreating indefinitely. Recreate tears the old pod down first. That
-	// is downtime, and it is the honest cost of one volume.
-	if a.StorageGB > 0 {
-		spec["strategy"] = "Recreate"
-		spec["volumes"] = []any{
-			map[string]any{
-				"name":                  "data",
-				"persistentVolumeClaim": map[string]any{"claimName": volumeName(a.Slug)},
-			},
-		}
-		spec["volumeMounts"] = []any{
-			map[string]any{"name": "data", "mountPath": volumeMount},
-		}
-	}
-	if ing := ingressSpec(activeHosts(a.DomainsJSON), apex); ing != nil {
-		spec["ingress"] = ing
-	}
-	// Container-serverless autoscaling: the /v1/platform/run path sets MaxScale>0 to declare an
-	// HPA over [MinScale,MaxScale]. The operator makes autoscaling.minReplicas the
-	// authoritative floor and passes None for Deployment.spec.replicas when enabled
-	// (crs/gateway.yaml), so the two never fight. MaxScale==0 (the app-deploy path)
-	// omits the block entirely and keeps the fixed-replicas behavior unchanged.
-	if a.MaxScale > 0 {
-		spec["autoscaling"] = map[string]any{
-			"enabled":     true,
-			"minReplicas": int64(max1(a.MinScale)),
-			"maxReplicas": int64(a.MaxScale),
-		}
-	}
-	return &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "hanzo.ai/v1",
-		"kind":       "App",
-		"metadata": map[string]any{
-			"name":      a.Slug,
-			"namespace": ns,
-			"labels": map[string]any{
-				"hanzo.ai/org":               org,
-				"hanzo.ai/managed-by":        "platform",
-				"app.kubernetes.io/part-of":  project,
-				"app.kubernetes.io/instance": a.Slug,
-			},
-		},
-		"spec": spec,
-	}}
-}
-
-// applyService create-or-updates the Service CR for an app in its tenant
-// namespace and returns the effective image. On first deploy it Creates; on
-// redeploy it merge-patches .spec (preserving operator-managed status). The
-// namespace is ensured first. Every call is scoped to `ns == tenant-<org>`.
+// applyService deploys an application into its tenant-<org> namespace through
+// the ONE canonical /v1/cd release engine (deploy_apps / deploy_releases).
+// Ensures the tenant namespace, quota/limit bounds, and optional PVC first,
+// then queues a compiled native-Kubernetes release in /v1/cd. Every call is
+// scoped to `ns == tenant-<org>`.
 func (k *k8sClient) applyService(ctx context.Context, org, project string, a Application, image string) error {
 	if err := k.ready(); err != nil {
 		return err
@@ -672,190 +569,73 @@ func (k *k8sClient) applyService(ctx context.Context, org, project string, a App
 	if err := k.ensureNamespace(ctx, ns, org); err != nil {
 		return fmt.Errorf("ensure namespace %s: %w", ns, err)
 	}
-	// Final replica clamp at the write boundary (defense in depth for MED-3: even
-	// a row that somehow carried an out-of-bounds replica count is bounded here).
+	// Final replica & storage clamps at the write boundary (defense in depth).
 	a.Replicas = k.limits.clampReplicas(a.Replicas)
 	a.StorageGB = k.limits.clampStorage(a.StorageGB)
-	// The claim must exist before the CR that mounts it, or the first pod is
+	// The claim must exist before the release that mounts it, or the first pod is
 	// unschedulable until the next reconcile.
 	if a.StorageGB > 0 {
 		if err := k.ensureVolume(ctx, ns, org, a); err != nil {
 			return err
 		}
 	}
-	desired := serviceCR(ns, org, project, a, image, k.apex)
-	gvr, found, err := k.resolveCR(ctx, ns, a.Slug)
-	if err != nil {
-		return err
-	}
-	if !found {
-		_, cErr := k.dyn.Resource(k8s.Apps).Namespace(ns).Create(ctx, desired, metav1.CreateOptions{})
-		return cErr
-	}
-	// Redeploy: merge-patch only .spec (+ labels), leaving the operator status and
-	// resourceVersion intact.
-	patch, _ := json.Marshal(map[string]any{
-		"metadata": map[string]any{"labels": desired.Object["metadata"].(map[string]any)["labels"]},
-		"spec":     desired.Object["spec"],
-	})
-	_, err = k.dyn.Resource(gvr).Namespace(ns).Patch(ctx, a.Slug, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
+	in := buildDeployApplyIn(project, a, image, k.apex)
+	_, err := k.releaseEngine().Apply(ctx, org, in)
 	return err
 }
 
-// scaleService merge-patches .spec.replicas (stop == 0, start == declared). The
-// operator reconciles the Deployment replica count.
+// scaleService queues a /v1/cd release updating replicas (stop == 0, start == declared).
 func (k *k8sClient) scaleService(ctx context.Context, org, name string, replicas int) error {
 	if err := k.ready(); err != nil {
 		return err
 	}
-	// Bound the scale target: 0 (stop) passes through; a start clamps to
-	// [1,maxReplicas] so scale-up can never exceed the per-app ceiling (MED-3).
 	if replicas > 0 {
 		replicas = k.limits.clampReplicas(replicas)
 	}
-	ns := tenantNamespace(org)
-	gvr, found, err := k.resolveCR(ctx, ns, name)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return errNotFound
-	}
-	patch, _ := json.Marshal(map[string]any{"spec": map[string]any{"replicas": int64(replicas)}})
-	_, err = k.dyn.Resource(gvr).Namespace(ns).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
-	if apierrors.IsNotFound(err) {
-		return errNotFound
-	}
-	return err
+	return k.releaseEngine().Scale(ctx, org, &client.DeployScaleIn{App: name, Replicas: replicas})
 }
 
-// deleteService removes an app's App CR (best-effort teardown on app/project
-// delete). A NotFound is success (already gone).
-// deleteService removes the App CR and NOT the app's volume. Deleting an app is a
-// statement about a workload; the claim outlives it so that removing and
-// redeploying an app under the same slug finds its data where it left it, and so
-// that no misclick destroys a database. Reclaiming the storage is deliberate and
-// separate.
+// deleteService removes an app from /v1/cd and tears down its owned workloads
+// (leaving PersistentVolumeClaims intact so no misclick destroys tenant data).
 func (k *k8sClient) deleteService(ctx context.Context, org, name string) error {
 	if err := k.ready(); err != nil {
 		return err
 	}
-	ns := tenantNamespace(org)
-	err := k.dyn.Resource(k8s.Apps).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{})
-	if err != nil && !apierrors.IsNotFound(err) {
-		return err
-	}
-	return nil
+	return k.releaseEngine().Delete(ctx, org, &client.DeployDeleteIn{App: name})
 }
 
-// observeService reads the operator-reconciled status of an app's Service CR to
-// derive a live health/phase signal for the app view. Best-effort: any error
-// yields empty signals (honest unknown), never a fabricated status.
+// observeService reads the live /v1/cd release status for a tenant app.
+// Best-effort: any error or absent app yields empty signals (honest unknown).
 func (k *k8sClient) observeService(ctx context.Context, org, name string) (phase, health string) {
 	if k.ready() != nil {
 		return "", ""
 	}
-	ns := tenantNamespace(org)
-	obj, err := k.getCR(ctx, ns, name)
-	if err != nil {
+	obs, err := k.releaseEngine().Observe(ctx, org, &client.DeployObserveIn{App: name})
+	if err != nil || obs == nil || !obs.Found {
 		return "", ""
 	}
-	phase, _, _ = unstructured.NestedString(obj.Object, "status", "phase")
-	status, _, _ := unstructured.NestedMap(obj.Object, "status")
-	return phase, healthFromStatus(status)
+	return obs.Phase, cdHealth(obs.Health)
 }
 
-// appRoutePriority ranks an app's own route above the *.<apex> wildcard that
-// sends every other name to the sites edge, and below the platform's own routes
-// for names under the apex (100 and up). Unranked, a route's priority is its
-// rule's length, and the wildcard's regexp outranks every short name: an app
-// answered with the sites edge's 404.
-const appRoutePriority = "90"
-
-// ingressSpec renders the operator Service CR ingress block for a set of hosts,
-// or nil when there are none. It is the ONE place the ingress + TLS shape is
-// defined, shared by serviceCR (full-CR apply on deploy) and applyIngress (the
-// incremental domain-change patch) so the two write paths can never diverge.
-//
-// A host one label under apex is covered by the apex's wildcard certificate,
-// which the ingress serves for it by SNI, so an app answering only there asks for
-// no certificate of its own: one the cluster never issues (cert-manager runs
-// without its ingress-shim) names a secret that does not exist. Only a custom
-// host asks for one.
-//
-// No class: the operator writes the cluster's own (DEFAULT_INGRESS_CLASS,
-// "ingress"). A class named here wins over it, and "hanzo" names no IngressClass
-// on the cluster.
-func ingressSpec(hosts []string, apex string) map[string]any {
-	if len(hosts) == 0 {
-		return nil
-	}
-	spec := map[string]any{
-		"enabled":     true,
-		"hosts":       toAnySlice(hosts),
-		"tls":         false,
-		"annotations": map[string]any{"ingress.kubernetes.io/router.priority": appRoutePriority},
-	}
-	for _, h := range hosts {
-		if apex == "" || !strings.HasSuffix(h, "."+apex) || strings.Contains(strings.TrimSuffix(h, "."+apex), ".") {
-			spec["tls"], spec["clusterIssuer"] = true, "letsencrypt-prod"
-			break
-		}
-	}
-	return spec
-}
-
-// applyIngress merge-patches ONLY the Service CR's ingress block to match an
-// app's current active host set — the operator-native way a domain add / remove /
-// custom-verify takes effect BETWEEN full deploys (a deploy already renders the
-// hosts via serviceCR). hosts>0 sets the cert-manager TLS ingress; hosts==0
-// removes it (JSON null). If the app has no Service CR yet (never deployed), it
-// is a no-op: the hosts persist in the app's DomainsJSON and render on the next
-// deploy. Every call is scoped to ns == tenant-<org>.
+// applyIngress updates an app's active ingress hosts through /v1/cd. If the app
+// has not been deployed yet, it is a no-op until the next deploy.
 func (k *k8sClient) applyIngress(ctx context.Context, org, name string, hosts []string) error {
 	if err := k.ready(); err != nil {
 		return err
 	}
-	ns := tenantNamespace(org)
-	// A JSON merge-patch replaces the ingress subtree when hosts>0 and removes the
-	// key (null) when hosts==0 — so a removed last domain tears the Ingress down.
-	var ingress any
-	if ing := ingressSpec(hosts, k.apex); ing != nil {
-		ingress = ing
-	}
-	patch, _ := json.Marshal(map[string]any{"spec": map[string]any{"ingress": ingress}})
-	gvr, found, err := k.resolveCR(ctx, ns, name)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil // app not deployed yet — hosts render on the next deploy
-	}
-	_, err = k.dyn.Resource(gvr).Namespace(ns).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil // app not deployed yet — hosts render on the next deploy
-	}
-	return err
+	return k.releaseEngine().Ingress(ctx, org, &client.DeployIngressIn{App: name, Hosts: hosts, Apex: k.apex})
 }
 
-// observeDomains reads the operator-reconciled Service CR to report which of an
-// app's ingress hosts are actually LIVE. The operator publishes status.endpoints
-// (the URLs it materialized an Ingress + cert-manager cert for) and status.phase.
-// This is the honest source for per-domain live/provisioning state in the console
-// — never a fabricated "cert ready". Best-effort: any error yields empty (honest
-// unknown / not-yet-deployed), never invented endpoints.
+// observeDomains reads active ingress endpoints and phase from /v1/cd for a tenant app.
 func (k *k8sClient) observeDomains(ctx context.Context, org, name string) (endpoints []string, phase string) {
 	if k.ready() != nil {
 		return nil, ""
 	}
-	ns := tenantNamespace(org)
-	obj, err := k.getCR(ctx, ns, name)
-	if err != nil {
+	obs, err := k.releaseEngine().Observe(ctx, org, &client.DeployObserveIn{App: name})
+	if err != nil || obs == nil || !obs.Found {
 		return nil, ""
 	}
-	phase, _, _ = unstructured.NestedString(obj.Object, "status", "phase")
-	eps, _, _ := unstructured.NestedStringSlice(obj.Object, "status", "endpoints")
-	return eps, phase
+	return obs.Endpoints, obs.Phase
 }
 
 // launchBuildJob creates an in-cluster BuildKit Job (arcd model) that builds the

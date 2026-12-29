@@ -40,16 +40,15 @@ func TestStatelessAppGetsNoVolume(t *testing.T) {
 	if c := getClaim(t, k, "acme", "api"); c != nil {
 		t.Fatalf("stateless app got a volume claim: %v", c.Object)
 	}
-	cr := serviceCR(tenantNamespace("acme"), "acme", "proj_1", a, "ghcr.io/hanzoai/nginx:1", "")
-	spec := cr.Object["spec"].(map[string]any)
-	if _, ok := spec["volumes"]; ok {
-		t.Fatal("stateless app CR declares volumes")
+	rec, ok := k.cd.(*fakeCDClient).get("tenant-acme", "api")
+	if !ok || rec.Spec.Image == nil {
+		t.Fatal("stateless app did not queue a /v1/cd release")
 	}
-	if _, ok := spec["volumeMounts"]; ok {
-		t.Fatal("stateless app CR declares volumeMounts")
+	if rec.Spec.Image.StoragePVC != "" {
+		t.Fatalf("stateless app declared storagePVC %q", rec.Spec.Image.StoragePVC)
 	}
-	if _, ok := spec["strategy"]; ok {
-		t.Fatal("stateless app must keep the default rolling update, not Recreate")
+	if rec.Spec.Image.Strategy != "" {
+		t.Fatalf("stateless app must keep the default rolling update, not %q", rec.Spec.Image.Strategy)
 	}
 }
 
@@ -77,19 +76,12 @@ func TestStorageProvisionsClaimAndMountsIt(t *testing.T) {
 		t.Fatalf("accessModes = %v, want [ReadWriteOnce]", modes)
 	}
 
-	cr := serviceCR(tenantNamespace("acme"), "acme", "proj_1", a, "ghcr.io/hanzoai/index:1", "")
-	spec := cr.Object["spec"].(map[string]any)
-	vols := spec["volumes"].([]any)
-	if len(vols) != 1 {
-		t.Fatalf("volumes = %v, want exactly one", vols)
+	rec, ok := k.cd.(*fakeCDClient).get("tenant-acme", "index")
+	if !ok || rec.Spec.Image == nil {
+		t.Fatal("storage app did not queue a /v1/cd release")
 	}
-	got := vols[0].(map[string]any)["persistentVolumeClaim"].(map[string]any)["claimName"]
-	if got != "index-data" {
-		t.Fatalf("claimName = %v, want index-data", got)
-	}
-	mounts := spec["volumeMounts"].([]any)
-	if p := mounts[0].(map[string]any)["mountPath"]; p != volumeMount {
-		t.Fatalf("mountPath = %v, want %s", p, volumeMount)
+	if rec.Spec.Image.StoragePVC != "index-data" {
+		t.Fatalf("storagePVC = %q, want index-data", rec.Spec.Image.StoragePVC)
 	}
 }
 
@@ -100,8 +92,8 @@ func TestStorageProvisionsClaimAndMountsIt(t *testing.T) {
 func TestStorageForcesRecreate(t *testing.T) {
 	a := mkApp("acme", "proj_1", "db")
 	a.StorageGB = 5
-	cr := serviceCR(tenantNamespace("acme"), "acme", "proj_1", a, "ghcr.io/hanzoai/db:1", "")
-	if got := cr.Object["spec"].(map[string]any)["strategy"]; got != "Recreate" {
+	in := buildDeployApplyIn("proj_1", a, "ghcr.io/hanzoai/db:1", "")
+	if got := in.Image.Strategy; got != "Recreate" {
 		t.Fatalf("strategy = %v, want Recreate", got)
 	}
 }

@@ -138,7 +138,7 @@ func fakeK8sRaw(objs ...runtime.Object) *k8sClient {
 	// this default (see org_rbac_test.go).
 	allowSSAR(dyn, func() bool { return true })
 	stampJobs(dyn)
-	return &k8sClient{dyn: dyn, imagePrefix: defaultBuildImagePrefix, buildNS: "hanzo", limits: testLimits(), kmsSync: newKMSSyncConfig()}
+	return &k8sClient{dyn: dyn, imagePrefix: defaultBuildImagePrefix, buildNS: "hanzo", limits: testLimits(), kmsSync: newKMSSyncConfig(), cd: newFakeCD()}
 }
 
 // stampJobs gives each runner Job created the uid and creation time the API server
@@ -318,19 +318,16 @@ func TestHTTPDeploySucceedsIntoTenantNamespace(t *testing.T) {
 			t.Fatalf("deploy want 202, got %d (%s)", code, body)
 		}
 
-		// The operator Service CR must exist in tenant-maxpower with the app's image.
-		obj, err := k.dyn.Resource(k8s.Apps).Namespace("tenant-maxpower").Get(context.Background(), "api", metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("Service CR not created in tenant-maxpower: %v", err)
+		// The /v1/cd release must exist in tenant-maxpower with the app's image.
+		rec, ok := k.cd.(*fakeCDClient).get("tenant-maxpower", "api")
+		if !ok {
+			t.Fatal("/v1/cd release not created in tenant-maxpower")
 		}
-		repo, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "repository")
-		tag, _, _ := unstructured.NestedString(obj.Object, "spec", "image", "tag")
-		if repo != "ghcr.io/hanzoai/nginx" || tag != "1.27" {
-			t.Fatalf("CR image wrong: %s:%s", repo, tag)
+		if rec.Spec.Image == nil || rec.Spec.Image.Image != "ghcr.io/hanzoai/nginx:1.27" {
+			t.Fatalf("release image wrong: %+v", rec.Spec.Image)
 		}
-		org, _, _ := unstructured.NestedString(obj.Object, "metadata", "labels", "hanzo.ai/org")
-		if org != "maxpower" {
-			t.Fatalf("CR must be org-labeled maxpower, got %q", org)
+		if rec.Org != "maxpower" {
+			t.Fatalf("release must be org-scoped to maxpower, got %q", rec.Org)
 		}
 		// The deployment lands 'deploying' (operator finishes the rollout async).
 		code, body = do(t, app, http.MethodGet, "/v1/platform/projects/web/apps/api/deployments", "maxpower", nil)

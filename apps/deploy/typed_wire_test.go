@@ -447,6 +447,7 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 		"POST /v1/cd/applications/{name}/adopt",
 		"GET /v1/cd/applications/{name}/releases",
 		"POST /v1/cd/applications/{name}/releases",
+		"POST /v1/cd/deploy",
 	}
 	// untypedByDesign is the CLOSED list of addresses that stay raw handlers, each
 	// with the wire fact that keeps it there, re-derived from the PINNED zip
