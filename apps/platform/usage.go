@@ -58,7 +58,7 @@ func recordRunnerUsage(s *cloud.Service[state], ctx context.Context, pod *unstru
 // 137 alone can also be preemption or a deadline. Neither VM overhead nor a
 // broker's resources belong to the runner's memory limit.
 func killedAt(pod map[string]any) (amount, time.Time) {
-	statuses, _, _ := unstructured.NestedSlice(pod, "status", "containerStatuses")
+	statuses := scanSlice(pod, "status", "containerStatuses")
 	for _, st := range statuses {
 		m, _ := st.(map[string]any)
 		if m["name"] != "runner" {
@@ -71,12 +71,12 @@ func killedAt(pod map[string]any) (amount, time.Time) {
 			}
 			end, _, _ := unstructured.NestedString(m, state, "terminated", "finishedAt")
 			at, _ := time.Parse(time.RFC3339, end)
-			containers, _, _ := unstructured.NestedSlice(pod, "spec", "containers")
+			containers := scanSlice(pod, "spec", "containers")
 			for _, c := range containers {
 				container, _ := c.(map[string]any)
 				if container["name"] == "runner" {
-					req, _, _ := unstructured.NestedMap(container, "resources", "requests")
-					lim, _, _ := unstructured.NestedMap(container, "resources", "limits")
+					req := scanMap(container, "resources", "requests")
+					lim := scanMap(container, "resources", "limits")
 					return amount{cpu: read(req, 0).cpu, mem: read(lim, 0).mem}, at
 				}
 			}

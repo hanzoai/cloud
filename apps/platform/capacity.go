@@ -192,7 +192,11 @@ func quantity(list map[string]any, key string, milli bool, missing int64) int64 
 	if !ok || v == nil {
 		return missing
 	}
-	q, err := resource.ParseQuantity(fmt.Sprint(v))
+	raw, ok := v.(string)
+	if !ok {
+		raw = fmt.Sprint(v)
+	}
+	q, err := resource.ParseQuantity(raw)
 	if err != nil {
 		return missing
 	}
@@ -376,21 +380,37 @@ func readNode(obj *unstructured.Unstructured) node {
 	return n
 }
 
+// Capacity and usage scans only read these fields. Borrow them for the
+// duration of the scan so large env, mounts and status lists aren't cloned.
+// Missing and malformed fields have the same zero value as NestedMap/Slice
+// with their errors ignored. Never mutate or retain the returned data.
+func scanMap(obj map[string]any, keys ...string) map[string]any {
+	field, _, _ := unstructured.NestedFieldNoCopy(obj, keys...)
+	m, _ := field.(map[string]any)
+	return m
+}
+
+func scanSlice(obj map[string]any, keys ...string) []any {
+	field, _, _ := unstructured.NestedFieldNoCopy(obj, keys...)
+	s, _ := field.([]any)
+	return s
+}
+
 // podRequest is what the scheduler holds on a node for a pod: its containers'
 // requests (restartable init containers among them), or its largest ordinary
 // init container's if that is more, plus the runtime's overhead.
 func podRequest(spec map[string]any) amount {
 	requests := func(c any) amount {
 		m, _ := c.(map[string]any)
-		r, _, _ := unstructured.NestedMap(m, "resources", "requests")
+		r := scanMap(m, "resources", "requests")
 		return read(r, 0)
 	}
 	var sum, init amount
-	containers, _, _ := unstructured.NestedSlice(spec, "containers")
+	containers := scanSlice(spec, "containers")
 	for _, c := range containers {
 		sum = sum.add(requests(c))
 	}
-	inits, _, _ := unstructured.NestedSlice(spec, "initContainers")
+	inits := scanSlice(spec, "initContainers")
 	for _, c := range inits {
 		if m, _ := c.(map[string]any); m["restartPolicy"] == "Always" {
 			sum = sum.add(requests(c))
@@ -398,7 +418,7 @@ func podRequest(spec map[string]any) amount {
 			init = init.max(requests(c))
 		}
 	}
-	overhead, _, _ := unstructured.NestedMap(spec, "overhead")
+	overhead := scanMap(spec, "overhead")
 	return sum.max(init).add(read(overhead, 0))
 }
 
@@ -733,7 +753,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	waiting, started := map[types.UID]time.Time{}, map[types.UID]time.Time{}
 	for i := range pods.Items {
 		p := &pods.Items[i]
-		spec, _, _ := unstructured.NestedMap(p.Object, "spec")
+		spec := scanMap(p.Object, "spec")
 		on, _ := spec["nodeName"].(string)
 		phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
 		ran := phase == "Succeeded" || phase == "Failed"
@@ -751,8 +771,9 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			// keeps what its guest touches, so it holds its memory.max of the node
 			// whatever it uses.
 			if class, _ := spec["runtimeClassName"].(string); isRunner || vm[class] {
-				v.nodes[j].limits += podLimit(spec).mem
-				vms[on] += podLimit(spec).mem
+				limit := podLimit(spec).mem
+				v.nodes[j].limits += limit
+				vms[on] += limit
 			} else {
 				v.nodes[j].other += req.mem
 				others[p.GetNamespace()+"/"+p.GetName()] = held{on, req.mem}
@@ -812,7 +833,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	if metrics, err := k.dyn.Resource(k8s.NodeMetrics).List(ctx, metav1.ListOptions{}); err == nil {
 		v.metrics = true
 		for i := range metrics.Items {
-			usage, _, _ := unstructured.NestedMap(metrics.Items[i].Object, "usage")
+			usage := scanMap(metrics.Items[i].Object, "usage")
 			if j, ok := at[metrics.Items[i].GetName()]; ok {
 				v.nodes[j].used = read(usage, 0)
 			}
@@ -829,10 +850,10 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 					continue
 				}
 				var use int64
-				containers, _, _ := unstructured.NestedSlice(pm.Items[i].Object, "containers")
+				containers := scanSlice(pm.Items[i].Object, "containers")
 				for _, c := range containers {
 					m, _ := c.(map[string]any)
-					u, _, _ := unstructured.NestedMap(m, "usage")
+					u := scanMap(m, "usage")
 					use += read(u, 0).mem
 				}
 				v.nodes[at[o.node]].other += max(0, use-o.mem)
@@ -925,21 +946,21 @@ func runnerStartup(p *unstructured.Unstructured) startupBlock {
 func podLimit(spec map[string]any) amount {
 	of := func(c any) amount {
 		m, _ := c.(map[string]any)
-		l, _, _ := unstructured.NestedMap(m, "resources", "limits")
-		r, _, _ := unstructured.NestedMap(m, "resources", "requests")
+		l := scanMap(m, "resources", "limits")
+		r := scanMap(m, "resources", "requests")
 		lim, req := read(l, 0), read(r, 0)
 		return amount{cmp.Or(lim.cpu, req.cpu), cmp.Or(lim.mem, req.mem), cmp.Or(lim.disk, req.disk)}
 	}
 	var sum, init amount
-	containers, _, _ := unstructured.NestedSlice(spec, "containers")
+	containers := scanSlice(spec, "containers")
 	for _, c := range containers {
 		sum = sum.add(of(c))
 	}
-	inits, _, _ := unstructured.NestedSlice(spec, "initContainers")
+	inits := scanSlice(spec, "initContainers")
 	for _, c := range inits {
 		init = init.max(of(c))
 	}
-	overhead, _, _ := unstructured.NestedMap(spec, "overhead")
+	overhead := scanMap(spec, "overhead")
 	return sum.max(init).add(read(overhead, 0))
 }
 
@@ -947,17 +968,17 @@ func podLimit(spec map[string]any) amount {
 // priority, the architecture its job asked for, the node it is pinned to and
 // its resources.
 func readRunner(j *unstructured.Unstructured) runner {
-	spec, _, _ := unstructured.NestedMap(j.Object, "spec", "template", "spec")
+	spec := scanMap(j.Object, "spec", "template", "spec")
 	r := runner{name: j.GetName(), provider: j.GetLabels()["hanzo.ai/runner"], org: j.GetLabels()["hanzo.ai/org"],
 		uid: j.GetUID(), created: j.GetCreationTimestamp().Time, node: pinned(spec)}
 	r.priority, _ = spec["priorityClassName"].(string)
 	r.arch, _, _ = unstructured.NestedString(spec, "nodeSelector", "kubernetes.io/arch")
-	tolerations, _, _ := unstructured.NestedSlice(spec, "tolerations")
+	tolerations := scanSlice(spec, "tolerations")
 	r.tolerate = readTolerations(tolerations)
-	if containers, _, _ := unstructured.NestedSlice(spec, "containers"); len(containers) > 0 {
+	if containers := scanSlice(spec, "containers"); len(containers) > 0 {
 		c, _ := containers[0].(map[string]any)
-		req, _, _ := unstructured.NestedMap(c, "resources", "requests")
-		lim, _, _ := unstructured.NestedMap(c, "resources", "limits")
+		req := scanMap(c, "resources", "requests")
+		lim := scanMap(c, "resources", "limits")
 		r.shape = shape{req: read(req, 0), lim: read(lim, 0)}
 	}
 	return r
