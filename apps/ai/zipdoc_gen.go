@@ -116,16 +116,23 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/chat", zip.Doc{
 		Description: "Buys one chat completion from the model API for the caller and\nanswers with the model API's own status and body, so a refusal reads as it\ndoes over HTTP.",
+		Fields: map[string]string{
+			"ChatIn.streamFormat": "StreamFormat offers a metadata format on AIChatStream only. Older\nproducers ignore this appended slot. Only an exact match opts in.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/chat/stream", zip.Doc{
-		Description: "Binds the socket a streamed completion is answered on and buys\nthe completion when the caller connects.",
+		Description: "Defers one purchase until the caller consumes the reply.\nLocal calls pass the writer directly. Remote calls connect to a private socket.",
 		Fields: map[string]string{
-			"Streamed.expiresIn": "ExpiresIn is how long the socket waits for its one connection, in seconds.",
-			"Streamed.socket":    "Socket is a unix socket path. Connect once, within ExpiresIn seconds; what\nis written to it reaches the port and what the port writes is read from it,\nuntouched. It closes when either end does, or when the sandbox's lease ends.",
+			"ChatIn.streamFormat": "StreamFormat offers a metadata format on AIChatStream only. Older\nproducers ignore this appended slot. Only an exact match opts in.",
+			"Streamed.expiresIn":  "ExpiresIn is how long the socket waits for its one connection, in seconds.",
+			"Streamed.socket":     "Socket is a unix socket path. Connect once, within ExpiresIn seconds; what\nis written to it reaches the port and what the port writes is read from it,\nuntouched. It closes when either end does, or when the sandbox's lease ends.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/embed", zip.Doc{
 		Description: "Buys embeddings of the caller's inputs from the model API for the\ncaller and answers with the model API's own status and body.",
+		Fields: map[string]string{
+			"ChatIn.streamFormat": "StreamFormat offers a metadata format on AIChatStream only. Older\nproducers ignore this appended slot. Only an exact match opts in.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/media", zip.Doc{
 		Description: "Buys one media call from the model API for the caller and answers\nwith the model API's own status and body. Co-resident zen gets first refusal on\nPOST media routes so Zen creative SKUs (iro, koe, uta, oto, koma, mori) are\nserved in-process on the stated tenant.",
@@ -194,6 +201,9 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/rerank", zip.Doc{
 		Description: "Buys the caller's documents ordered against a query from the model\nAPI for the caller and answers with the model API's own status and body.",
+		Fields: map[string]string{
+			"ChatIn.streamFormat": "StreamFormat offers a metadata format on AIChatStream only. Older\nproducers ignore this appended slot. Only an exact match opts in.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/routing", zip.Doc{
 		Description: "Answers one family's routing catalog as the family serves it: the catalog, the\nnewest version applied to it, whether it serves that version, and whether it\nserves a deployment that version was not made over. A family that cannot be read\nanswers its reason in error, never an empty catalog. A SuperAdmin's alone.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
@@ -225,6 +235,9 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/transcribe", zip.Doc{
 		Description: "Buys the caller's recording put into words from the model API for\nthe caller — the multipart body as it would cross HTTP — and answers with the\nmodel API's own status and body.",
+		Fields: map[string]string{
+			"ChatIn.streamFormat": "StreamFormat offers a metadata format on AIChatStream only. Older\nproducers ignore this appended slot. Only an exact match opts in.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/limits/reset", zip.Doc{
 		Description: "Resets the caller's active AI usage counters (session, day, rolling window, and\nperiod spend) once every 7 days for free. Protected by CSRF verification and\nrecorded on the audit trail when configured. Returns 429 when the caller's\nweekly free reset has already been used within the last 7 days.",
