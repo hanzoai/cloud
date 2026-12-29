@@ -6390,12 +6390,55 @@
     "/v1/iam/service-accounts/runner": {
       "post": {
         "operationId": "post_iam_service-accounts_runner",
-        "summary": "Mints the credential for the organization the body names, to that organization's administrator presenting their own sign-in.",
-        "description": "Mints the credential for the organization the body names, to\nthat organization's administrator presenting their own sign-in.",
+        "summary": "Mint a runner credential for an organization",
         "tags": [
           "iam"
         ],
-        "x-public": true
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.runnerCredentialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.runnerCredentialOutput"
+                }
+              }
+            },
+            "description": "ok",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Set by POST /v1/iam/service-accounts/runner.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "*/*": {
+                "schema": {}
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused, by this service or by the upstream, whose refusal is relayed as it was sent"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/iam/service-accounts/{name}": {
@@ -6847,32 +6890,151 @@
     "/v1/iam/ssh/ca": {
       "get": {
         "operationId": "get_iam_ssh_ca",
-        "summary": "Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key.",
-        "description": "Handles GET /v1/iam/ssh/ca, returning one OpenSSH\nauthorized_keys line per configured CA public key. Fails closed (503) when\nunconfigured.",
+        "summary": "Get the SSH certificate authority public keys",
         "tags": [
           "iam"
         ],
-        "x-public": true
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "ok",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Set by GET /v1/iam/ssh/ca.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "*/*": {
+                "schema": {}
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused, by this service or by the upstream, whose refusal is relayed as it was sent"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       },
       "post": {
         "operationId": "post_iam_ssh_ca",
-        "summary": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
-        "description": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
+        "summary": "Issue a short-lived SSH user certificate (CA alias)",
         "tags": [
           "iam"
         ],
-        "x-public": true
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.issueInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.IssueResponse"
+                }
+              }
+            },
+            "description": "ok",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Set by POST /v1/iam/ssh/ca.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "*/*": {
+                "schema": {}
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused, by this service or by the upstream, whose refusal is relayed as it was sent"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/iam/ssh/certificate": {
       "post": {
         "operationId": "post_iam_ssh_certificate",
-        "summary": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
-        "description": "Handles POST /v1/iam/ssh/certificate and POST /v1/iam/ssh/ca.",
+        "summary": "Issue a short-lived SSH user certificate",
         "tags": [
           "iam"
         ],
-        "x-public": true
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.issueInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.IssueResponse"
+                }
+              }
+            },
+            "description": "ok",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Set by POST /v1/iam/ssh/certificate.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "*/*": {
+                "schema": {}
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused, by this service or by the upstream, whose refusal is relayed as it was sent"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/iam/stats": {
@@ -9930,6 +10092,36 @@
         },
         "type": "object"
       },
+      "iam.IssueResponse": {
+        "properties": {
+          "audience": {
+            "type": "string"
+          },
+          "ca_fingerprint": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "key_fingerprint": {
+            "type": "string"
+          },
+          "principal": {
+            "type": "string"
+          },
+          "serial": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "valid_after": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "iam.JwtItem": {
         "properties": {
           "category": {
@@ -12728,6 +12920,23 @@
         },
         "type": "object"
       },
+      "iam.issueInput": {
+        "properties": {
+          "audience": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "source_address": {
+            "type": "string"
+          },
+          "ttl": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "iam.keys.DeleteResponse": {
         "properties": {
           "deleted": {
@@ -13054,6 +13263,31 @@
           "total": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "iam.runnerCredentialInput": {
+        "properties": {
+          "organization": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.runnerCredentialOutput": {
+        "properties": {
+          "credential": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
           }
         },
         "type": "object"
