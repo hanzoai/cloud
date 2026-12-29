@@ -216,6 +216,13 @@ func parsePrivateHostsAliases(r io.Reader) map[string]struct{} {
 	return aliases
 }
 
+func (t *gzipFetchTransport) Unwrap() http.RoundTripper {
+	if t == nil {
+		return nil
+	}
+	return t.base
+}
+
 func (t *gzipFetchTransport) internalAliases() map[string]struct{} {
 	if t != nil && t.hostsAliases != nil {
 		return t.hostsAliases

@@ -49,3 +49,37 @@ func TestClientDefaultsAndCloneTransport(t *testing.T) {
 		t.Fatalf("streaming timeout = %v, want 0", cStream.Timeout)
 	}
 }
+
+type unwrapRT struct{ base http.RoundTripper }
+
+func (w *unwrapRT) RoundTrip(r *http.Request) (*http.Response, error) { return w.base.RoundTrip(r) }
+func (w *unwrapRT) Unwrap() http.RoundTripper                         { return w.base }
+
+func TestCloneTransportUnwrapsWrappedDefaultTransport(t *testing.T) {
+	prev := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = prev })
+
+	custom := &http.Transport{
+		MaxIdleConns:          77,
+		IdleConnTimeout:       42 * time.Second,
+		TLSHandshakeTimeout:   7 * time.Second,
+		ExpectContinueTimeout: 2 * time.Second,
+	}
+	http.DefaultTransport = &unwrapRT{base: custom}
+
+	got := CloneTransport()
+	if got == custom {
+		t.Fatal("CloneTransport returned uncloned pointer")
+	}
+	if got.MaxIdleConns != 77 || got.IdleConnTimeout != 42*time.Second {
+		t.Fatalf("CloneTransport did not preserve unwrapped transport settings: MaxIdleConns=%d IdleConnTimeout=%v", got.MaxIdleConns, got.IdleConnTimeout)
+	}
+
+	// Self-referential Unwrap must not loop forever.
+	loop := &unwrapRT{}
+	loop.base = loop
+	http.DefaultTransport = loop
+	if fallback := CloneTransport(); fallback == nil || fallback.MaxIdleConns != 100 {
+		t.Fatalf("CloneTransport on cyclic Unwrap = %+v, want fallback", fallback)
+	}
+}

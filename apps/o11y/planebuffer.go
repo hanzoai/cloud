@@ -57,10 +57,11 @@ type rowBuffer struct {
 	mu      sync.Mutex
 	pending [][]any
 
-	breaker *dsdriver.Breaker
-	wake    chan struct{}
-	stop    chan struct{}
-	done    chan struct{}
+	breaker  *dsdriver.Breaker
+	wake     chan struct{}
+	stop     chan struct{}
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 func newRowBuffer(
@@ -205,11 +206,11 @@ func (b *rowBuffer) flush(ctx context.Context) {
 	b.breaker.RecordSuccess()
 }
 
-// Close flushes and stops the ticker. Safe to call once, and it must be called
-// BEFORE the sink it writes through is closed — the final flush needs a live
-// connection, and it is the one that turns a graceful shutdown from "lose the
-// buffer" into "lose nothing".
+// Close flushes and stops the ticker. Idempotent — safe to call more than once,
+// and it must be called BEFORE the sink it writes through is closed — the final
+// flush needs a live connection, and it is the one that turns a graceful
+// shutdown from "lose the buffer" into "lose nothing".
 func (b *rowBuffer) Close() {
-	close(b.stop)
+	b.stopOnce.Do(func() { close(b.stop) })
 	<-b.done
 }

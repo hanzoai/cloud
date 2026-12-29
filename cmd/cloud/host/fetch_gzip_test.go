@@ -17,9 +17,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
-	"time"
+	"hanzo.ai/cloud/sdk/egress"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 func gzipBytes(t *testing.T, raw []byte) []byte {
@@ -347,13 +349,26 @@ func TestDefaultHTTPTransportUnwrapsGzipWrapper(t *testing.T) {
 	orig := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
-	http.DefaultTransport = newGzipFetchTransport(orig)
+	base := orig.(*http.Transport).Clone()
+	base.MaxIdleConns = 123
+	http.DefaultTransport = newGzipFetchTransport(base)
+
 	tr := defaultHTTPTransport()
 	if tr == nil {
 		t.Fatal("defaultHTTPTransport returned nil")
 	}
-	if tr != orig.(*http.Transport) {
+	if tr != base {
 		t.Fatal("defaultHTTPTransport did not unwrap underlying *http.Transport")
+	}
+
+	cloned := egress.CloneTransport()
+	if cloned == nil || cloned == base || cloned.MaxIdleConns != 123 {
+		t.Fatalf("egress.CloneTransport under gzipFetchTransport = %+v, want cloned base with MaxIdleConns=123", cloned)
+	}
+
+	ztTr := cloudzt.HTTPTransport(nil)
+	if ztTr == nil || ztTr.DialContext == nil || ztTr.MaxIdleConns != 123 {
+		t.Fatalf("cloudzt.HTTPTransport(nil) under gzipFetchTransport = %+v, want ZT transport cloning base", ztTr)
 	}
 }
 

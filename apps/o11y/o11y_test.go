@@ -14,8 +14,13 @@ import (
 
 	sdkzt "github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/sdk-golang/zt/edge"
+	"hanzo.ai/cloud/internal/pqtest"
+	cloud "hanzo.ai/cloud/sdk"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/fabric"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
 )
 
 // newHandler must forward the request path verbatim to the upstream and return
@@ -238,4 +243,60 @@ func TestNewHandlerRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 		t.Fatalf("ZT dial service names = %v, want [o11y o11y]", ztx.dialNames)
 	}
 	_ = context.Background()
+}
+
+type wrappedDefaultRT struct{ base http.RoundTripper }
+
+func (w *wrappedDefaultRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	return w.base.RoundTrip(r)
+}
+
+func (w *wrappedDefaultRT) Unwrap() http.RoundTripper { return w.base }
+
+// TestUseWithWrappedDefaultTransportAndIdempotentShutdown exercises the real
+// o11y.Use mount path when http.DefaultTransport is wrapped (as the Cloud host
+// does with *host.gzipFetchTransport) and Datastore mTLS certificates are
+// present, then verifies ShutdownO11y and buffer Close are idempotent.
+func TestUseWithWrappedDefaultTransportAndIdempotentShutdown(t *testing.T) {
+	prevRT := http.DefaultTransport
+	t.Cleanup(func() {
+		http.DefaultTransport = prevRT
+		resetProbeTransportCache()
+		_ = ShutdownO11y(context.Background())
+	})
+	resetProbeTransportCache()
+
+	dir, _, _, _ := pqtest.Bundle(t, "o11y.hanzo.svc", []string{"o11y.hanzo.svc", "datastore.zt"})
+	t.Setenv("O11Y_DATASTORE_TLS_DIR", dir)
+	t.Setenv("O11Y_DATASTORE_DSN", "")
+	t.Setenv("O11Y_TELEMETRYSTORE_DATASTORE_DSN", "")
+	t.Setenv("O11Y_UPSTREAM", "")
+	t.Setenv("O11Y_PROBES", "true")
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+
+	http.DefaultTransport = &wrappedDefaultRT{base: prevRT}
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app.Use(cloud.Bridge())
+	if err := Use(app, cloud.Deps{}); err != nil {
+		t.Fatalf("o11y.Use under wrapped http.DefaultTransport failed: %v", err)
+	}
+
+	// Simulate an active plane sink with open buffers and ensure ShutdownO11y
+	// can be called repeatedly without panicking (e.g., after a failed mount).
+	rb := newRowBuffer("test-logs", func(context.Context, [][]any) error { return nil }, time.Hour, 10, luxlog.NewNoOpLogger())
+	mb := newMetricBuffer(func(context.Context, []*zapmetricreceiver.MetricBatch) error { return nil }, time.Hour, 10, nil)
+	prevSink := embeddedPlaneSink
+	embeddedPlaneSink = &planeSink{logs: rb}
+	t.Cleanup(func() { embeddedPlaneSink = prevSink })
+
+	if err := ShutdownO11y(context.Background()); err != nil {
+		t.Fatalf("first ShutdownO11y: %v", err)
+	}
+	if err := ShutdownO11y(context.Background()); err != nil {
+		t.Fatalf("second ShutdownO11y: %v", err)
+	}
+	rb.Close()
+	mb.Close()
+	mb.Close()
 }

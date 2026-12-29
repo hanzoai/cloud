@@ -42,10 +42,11 @@ type metricBuffer struct {
 	mu      sync.Mutex
 	pending []*zapmetricreceiver.MetricBatch
 
-	breaker *dsdriver.Breaker
-	wake    chan struct{}
-	stop    chan struct{}
-	done    chan struct{}
+	breaker  *dsdriver.Breaker
+	wake     chan struct{}
+	stop     chan struct{}
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 func newMetricBuffer(
@@ -131,8 +132,8 @@ func (b *metricBuffer) flush(ctx context.Context) {
 	b.breaker.RecordSuccess()
 }
 
-// Close flushes and stops the ticker. Safe to call once.
+// Close flushes and stops the ticker. Idempotent — safe to call more than once.
 func (b *metricBuffer) Close() {
-	close(b.stop)
+	b.stopOnce.Do(func() { close(b.stop) })
 	<-b.done
 }

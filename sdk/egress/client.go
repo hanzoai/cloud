@@ -19,13 +19,27 @@ func Client(timeout time.Duration) *http.Client {
 }
 
 // CloneTransport returns an isolated *http.Transport cloned from http.DefaultTransport
-// when it is an *http.Transport, or a tuned pooled transport preserving proxy, HTTP/2,
-// and handshake timeouts when http.DefaultTransport has been replaced (e.g. by egress.Install).
+// (unwrapping any RoundTripper wrapper exposing Unwrap() http.RoundTripper)
+// when it resolves to an *http.Transport, or a tuned pooled transport preserving proxy,
+// HTTP/2, and handshake timeouts when http.DefaultTransport has been replaced
+// (e.g. by egress.Install).
 // Use this instead of bare &http.Transport{} literals whenever a caller genuinely requires
 // custom TLS, dialer, or connection-limit overrides.
 func CloneTransport() *http.Transport {
-	if tr, ok := http.DefaultTransport.(*http.Transport); ok && tr != nil {
-		return tr.Clone()
+	rt := http.DefaultTransport
+	for range 8 {
+		if tr, ok := rt.(*http.Transport); ok && tr != nil {
+			return tr.Clone()
+		}
+		u, ok := rt.(interface{ Unwrap() http.RoundTripper })
+		if !ok || u == nil {
+			break
+		}
+		next := u.Unwrap()
+		if next == nil || next == rt {
+			break
+		}
+		rt = next
 	}
 	return &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
