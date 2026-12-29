@@ -32,7 +32,7 @@ type cdReleaseClient interface {
 type peerCDClient struct{}
 
 func (peerCDClient) Apply(ctx context.Context, org string, in *client.DeployApplyIn) (*client.DeployApplyOut, error) {
-	return cdpeer.DeployApply(plane.For(ctx, org), in)
+	return cdpeer.DeployApply(plane.For(ctx, org), in.PeerRequest())
 }
 
 func (peerCDClient) Scale(ctx context.Context, org string, in *client.DeployScaleIn) error {

@@ -37,8 +37,8 @@ func DeployReleases(ctx context.Context, in *client.DeployReleasesIn) (*client.D
 
 // DeployApply compiles one front-door workload (image, fn, compose, chart, or k8s)
 // into a /v1/cd release for the calling tenant over the peer plane.
-func DeployApply(ctx context.Context, in *client.DeployApplyIn) (*client.DeployApplyOut, error) {
-	return plane.Call[client.DeployApplyIn, client.DeployApplyOut](ctx, App, client.DeployApply, in)
+func DeployApply(ctx context.Context, in *client.DeployApplyPeerIn) (*client.DeployApplyOut, error) {
+	return plane.Call[client.DeployApplyPeerIn, client.DeployApplyOut](ctx, App, client.DeployApply, in)
 }
 
 // DeployScale scales a tenant's /v1/cd application over the peer plane.
