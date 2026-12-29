@@ -16,6 +16,13 @@ import (
 // and records what each read asked for.
 func queue(t *testing.T, n int, jobURL func(id int) string) (*Client, *[]url.Values) {
 	t.Helper()
+	return queueRows(t, n, func(id int) map[string]any {
+		return map[string]any{"id": id, "url": jobURL(id), "labels": []string{"linux-amd64"}}
+	})
+}
+
+func queueRows(t *testing.T, n int, row func(int) map[string]any) (*Client, *[]url.Values) {
+	t.Helper()
 	var asked []url.Values
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != API+"/admin/actions/jobs" || r.Header.Get("Authorization") != "Bearer tok" || r.Header.Get("Sudo") != "" {
@@ -28,7 +35,7 @@ func queue(t *testing.T, n int, jobURL func(id int) string) (*Client, *[]url.Val
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		jobs := []map[string]any{}
 		for id := (page-1)*limit + 1; id <= min(page*limit, n); id++ {
-			jobs = append(jobs, map[string]any{"id": id, "url": jobURL(id), "labels": []string{"linux-amd64"}})
+			jobs = append(jobs, row(id))
 		}
 		writeJSON(w, map[string]any{"jobs": jobs, "total_count": n})
 	}))
@@ -118,5 +125,32 @@ func TestRunnersReadsTheRegistry(t *testing.T) {
 	}
 	if rs[1].Online || !rs[1].LastOnline.IsZero() {
 		t.Fatalf("an offline runner Hanzo Factory said nothing about = %+v", rs[1])
+	}
+}
+
+func TestQueuedSkipsOnlyReusableCallersAcrossPages(t *testing.T) {
+	c, asked := queueRows(t, queuePage+3, func(id int) map[string]any {
+		row := map[string]any{
+			"id":  id,
+			"url": fmt.Sprintf("https://git.hanzo.ai/v1/repos/hanzo/apps/actions/jobs/%d", id),
+		}
+		switch {
+		case id <= queuePage:
+			row["is_reusable_caller"] = true
+		case id == queuePage+1:
+			row["is_reusable_caller"] = false
+			row["labels"] = []string{"linux-amd64"}
+		case id == queuePage+2:
+			row["is_reusable_caller"] = true
+			row["labels"] = []string{"linux-amd64"}
+		}
+		return row
+	})
+	jobs, err := c.Queued(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*asked) != 2 || len(jobs) != 2 || jobs[0].ID != queuePage+1 || jobs[1].ID != queuePage+3 || len(jobs[1].Labels) != 0 {
+		t.Fatalf("got %d pages and jobs %+v, want the child and unlabelled job from page two", len(*asked), jobs)
 	}
 }
