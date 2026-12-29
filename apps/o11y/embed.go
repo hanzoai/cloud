@@ -98,7 +98,7 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 	onServer, err := openControlStore(storeCtx, dataDir)
 	storeCancel()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errControlStore, err)
 	}
 	if !onServer && env.Stateless() {
 		return nil, fmt.Errorf("o11y: %s=true requires CLOUD_SQL_DSN for the control-plane store", env.StatelessKey)

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/readiness"
@@ -467,6 +468,83 @@ var (
 	runtimeInitDone   chan struct{}
 )
 
+var errControlStore = errors.New("o11y control store unavailable")
+
+// startRuntime owns one embedded instance. Only opening the control store can
+// be retried safely: no runtime or listeners exist at that point. An authenticated
+// request after the cooldown starts one attempt, even under concurrent load.
+func startRuntime(build func(context.Context) (http.Handler, error)) http.Handler {
+	ctx, cancel := context.WithCancel(context.Background())
+	runtimeInitMu.Lock()
+	if runtimeInitCancel != nil {
+		runtimeInitCancel()
+	}
+	runtimeInitCancel = cancel
+	runtimeInitMu.Unlock()
+
+	var live atomic.Pointer[http.Handler]
+	var start func()
+	start = func() {
+		runtimeInitMu.Lock()
+		defer runtimeInitMu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		done := make(chan struct{})
+		runtimeInitDone = done
+		live.Store(nil)
+		go func() {
+			defer close(done)
+			h, err := build(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil && h != nil {
+				readiness.Clear("o11y-runtime")
+				live.Store(&h)
+				return
+			}
+
+			cause := errors.New("embedded o11y startup failed")
+			var retry func()
+			if errors.Is(err, errControlStore) {
+				cause = errControlStore
+				retry = sync.OnceFunc(start)
+			}
+			luxlog.Default().Error("embedded o11y startup failed", "err", readiness.SanitizeError(err))
+			readiness.Degraded("o11y-runtime", cause)
+			markNativeMetricsStoreUnavailable(cause)
+			after := time.Now().Add(30 * time.Second)
+			var failed http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if retry != nil && r.Header.Get("X-User-Id") != "" && !time.Now().Before(after) {
+					retry()
+				}
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"detail":"the o11y runtime is unavailable","status":503,"title":"Service Unavailable","type":"about:blank"}`))
+			})
+			live.Store(&failed)
+		}()
+	}
+	start()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := live.Load(); p != nil {
+			(*p).ServeHTTP(w, r)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/o11y/livez":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"service":"o11y","status":"initializing","mode":"embedded"}`))
+		default:
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"detail":"o11y runtime is initializing","status":503,"title":"Service Unavailable","type":"about:blank"}`))
+		}
+	})
+}
+
 // mountRuntime installs the runtime handler the order-70 wildcard delegates to.
 // When O11Y_DATASTORE_DSN is configured, the in-process runtime initializes
 // asynchronously off the synchronous boot critical path so o11y.Use() returns
@@ -477,64 +555,11 @@ func mountRuntime(deps cloud.Deps) error {
 	datastore.Connect()
 
 	if embeddedDSN() != "" {
-		var live atomic.Pointer[http.Handler]
-		swappable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if p := live.Load(); p != nil {
-				(*p).ServeHTTP(w, r)
-				return
-			}
-			switch r.URL.Path {
-			case "/v1/o11y/livez":
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"service":"o11y","status":"initializing","mode":"embedded"}`))
-			default:
-				w.Header().Set("Content-Type", "application/problem+json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"detail":"o11y runtime is initializing","status":503,"title":"Service Unavailable","type":"about:blank"}`))
-			}
-		})
-		gh := gate(swappable)
-		runtimeHandler = gh
-		registerRuntimeDirect(gh)
-		module.SetRuntime(module.Whole(gh))
-
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		runtimeInitMu.Lock()
-		prevCancel := runtimeInitCancel
-		runtimeInitCancel = cancel
-		runtimeInitDone = done
-		runtimeInitMu.Unlock()
-		if prevCancel != nil {
-			prevCancel()
-		}
-
-		go func() {
-			defer close(done)
+		gh := gate(startRuntime(func(ctx context.Context) (http.Handler, error) {
 			h, err := buildEmbeddedHandlerCtx(ctx, deps)
-			if err != nil {
-				log.Error("embedded o11y init failed; falling back to reverse proxy — telemetry and issue filing depend on that upstream still existing", "err", err)
-				markNativeMetricsStoreUnavailable(err)
-				fb, ferr := newHandler(upstream())
-				if ferr != nil {
-					log.Error("o11y fallback proxy rejected; failing closed", "upstream", upstream(), "err", ferr)
-					readiness.Degraded("o11y", ferr)
-					var unavailable http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-						w.Header().Set("Content-Type", "application/problem+json")
-						w.WriteHeader(http.StatusServiceUnavailable)
-						_, _ = w.Write([]byte(`{"detail":"the o11y runtime is unavailable","status":503,"title":"Service Unavailable","type":"about:blank"}`))
-					})
-					live.Store(&unavailable)
-					return
-				}
-				live.Store(&fb)
-				return
+			if err != nil || ctx.Err() != nil {
+				return nil, err
 			}
-			if h == nil || ctx.Err() != nil {
-				return
-			}
-			live.Store(&h)
 			if embeddedRuntime != nil {
 				if err := startNativeMetricsIngest(embeddedRuntime.TelemetryStore, log); err != nil {
 					log.Error("native metrics ingest failed to attach telemetry store", "err", err)
@@ -542,8 +567,11 @@ func mountRuntime(deps cloud.Deps) error {
 				startNativeMetricsPush(embeddedRuntime.TelemetryStore, log)
 				installErrorSink(log)
 			}
-			log.Info("o11y runtime handler installed (in-process runtime, async)")
-		}()
+			return h, nil
+		}))
+		runtimeHandler = gh
+		registerRuntimeDirect(gh)
+		module.SetRuntime(module.Whole(gh))
 		log.Info("o11y runtime handler mounted (initializing in background)")
 		return nil
 	}
@@ -753,21 +781,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // Best-effort: the first error is returned but every teardown still runs.
 // Idempotent and nil-safe.
 func ShutdownO11y(ctx context.Context) error {
-	runtimeInitMu.Lock()
-	rcancel := runtimeInitCancel
-	rdone := runtimeInitDone
-	runtimeInitCancel = nil
-	runtimeInitDone = nil
-	runtimeInitMu.Unlock()
-	if rcancel != nil {
-		rcancel()
-	}
-	if rdone != nil {
-		select {
-		case <-rdone:
-		case <-ctx.Done():
-		}
-	}
+	stopRuntime(ctx)
 	stopEmbeddedRuntime()
 	registerRuntimeDirect(nil)
 	stopProbes()
@@ -788,4 +802,23 @@ func ShutdownO11y(ctx context.Context) error {
 		firstErr = err
 	}
 	return firstErr
+}
+
+func stopRuntime(ctx context.Context) {
+	runtimeInitMu.Lock()
+	rcancel := runtimeInitCancel
+	rdone := runtimeInitDone
+	runtimeInitCancel = nil
+	runtimeInitDone = nil
+	if rcancel != nil {
+		rcancel()
+	}
+	runtimeInitMu.Unlock()
+	if rdone != nil {
+		select {
+		case <-rdone:
+		case <-ctx.Done():
+		}
+	}
+	readiness.Clear("o11y-runtime")
 }
