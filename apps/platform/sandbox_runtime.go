@@ -22,13 +22,12 @@ import (
 // Existing runtime settings are assertions; a stale setting must stop the launch
 // instead of opting out of the required runtime.
 const (
-	runnerRuntimeEnv       = "CLOUD_RUNNER_RUNTIME_CLASS"
-	legacyRunnerRuntimeEnv = "RUNNER_RUNTIME"
-	buildRuntimeEnv        = "CLOUD_BUILD_RUNTIME_CLASS"
-	vmRuntime              = "vm"
-	vmHandler              = "hanzo-vm"
-	microVMRuntime         = vmRuntime
-	microVMNodeLabel       = "hanzo.ai/kvm"
+	runnerRuntimeEnv = "CLOUD_RUNNER_RUNTIME_CLASS"
+	buildRuntimeEnv  = "CLOUD_BUILD_RUNTIME_CLASS"
+	vmRuntime        = "vm"
+	vmHandler        = "hanzo-vm"
+	microVMRuntime   = vmRuntime
+	microVMNodeLabel = "hanzo.ai/kvm"
 
 	// runnerUID/runnerGID match the unified non-root "sandbox" user (1000:1000)
 	// baked into oci.hanzo.ai/hanzoai/runner across CI, CD, and /v1/dev + /v1/agent.
@@ -59,29 +58,16 @@ func microVMNodeSelectorFor(_ string) map[string]any {
 	return map[string]any{microVMNodeLabel: "true"}
 }
 
-// desiredSandboxRuntime resolves the requested RuntimeClass from envVar (and
-// RUNNER_RUNTIME as an alias for CLOUD_RUNNER_RUNTIME_CLASS). Empty or explicit
+// desiredSandboxRuntime resolves the requested RuntimeClass from envVar. Empty or explicit
 // "vm" selects canonical "vm" (handler "hanzo-vm"). Visor, legacy Kata runtimes
 // (kata-clh, kata-fc), raw runsc, runc, and any other value are refused fail-closed.
 func desiredSandboxRuntime(envVar string) (string, error) {
 	selected := strings.TrimSpace(os.Getenv(envVar))
-	source := envVar
-	if envVar == runnerRuntimeEnv {
-		if alt := strings.TrimSpace(os.Getenv(legacyRunnerRuntimeEnv)); alt != "" {
-			if selected != "" && selected != alt {
-				return "", fmt.Errorf("%s=%q conflicts with %s=%q", envVar, selected, legacyRunnerRuntimeEnv, alt)
-			}
-			if selected == "" {
-				selected = alt
-				source = legacyRunnerRuntimeEnv
-			}
-		}
-	}
 	switch selected {
 	case "", vmRuntime:
 		return vmRuntime, nil
 	default:
-		return "", fmt.Errorf("%s must be %q (visor/runsc/kata are retired), refusing %q", source, vmRuntime, selected)
+		return "", fmt.Errorf("%s must be %q (visor/runsc/kata are retired), refusing %q", envVar, vmRuntime, selected)
 	}
 }
 

@@ -124,24 +124,6 @@ func executionMode() string {
 	return "local"
 }
 
-func isLegacyGitRunnerImage(image string) bool {
-	base := strings.ToLower(strings.TrimSpace(image))
-	if at := strings.IndexByte(base, '@'); at >= 0 {
-		base = base[:at]
-	}
-	if colon := strings.LastIndexByte(base, ':'); colon > strings.LastIndexByte(base, '/') {
-		base = base[:colon]
-	}
-	return strings.HasSuffix(base, "/git-runner") || base == "git-runner"
-}
-
-func runnerIdentityFor(image string) (int64, int64) {
-	if isLegacyGitRunnerImage(image) {
-		return 1001, 1001
-	}
-	return runnerUID, runnerGID
-}
-
 func resolveDefaultRunnerImage() string {
 	if img := strings.TrimSpace(os.Getenv(runnerImageEnv)); img != "" {
 		return img

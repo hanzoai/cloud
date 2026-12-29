@@ -222,7 +222,7 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 		want := PlatformSettings{
 			RunnerNamespace: "hanzo-ci-custom",
 			RunnerPairs:     []string{"Hanzo:HanzoAI", "lux:luxfi", "hanzo:hanzoai"},
-			RunnerImage:     "oci.hanzo.ai/hanzoai/git-runner:5",
+			RunnerImage:     "oci.hanzo.ai/hanzoai/runner:5",
 			BuildNamespace:  "hanzo-build-custom",
 			SitesHost:       "apps.hanzo.ai",
 		}

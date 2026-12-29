@@ -28,7 +28,6 @@ import (
 func jobService(t *testing.T) *cloud.Service[state] {
 	t.Helper()
 	t.Setenv(runnerRuntimeEnv, "")
-	t.Setenv(legacyRunnerRuntimeEnv, "")
 	return runnerService(t, microVMRuntime)
 }
 
@@ -238,10 +237,9 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", gpuLabel: "amd"}),
 		}
 	}
-	for _, envKey := range []string{legacyRunnerRuntimeEnv, runnerRuntimeEnv} {
+	for _, envKey := range []string{runnerRuntimeEnv} {
 		t.Run(envKey+"=vm allowed when RuntimeClass vm installed", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
-			t.Setenv(legacyRunnerRuntimeEnv, "")
 			t.Setenv(envKey, vmRuntime)
 			s := clusterService(t, []string{vmRuntime}, vmNodes()...)
 			name, err := launch(s, context.Background(), cloud.JobEvent{
@@ -267,7 +265,6 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 
 		t.Run(envKey+"=vm refused when RuntimeClass vm missing", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
-			t.Setenv(legacyRunnerRuntimeEnv, "")
 			t.Setenv(envKey, vmRuntime)
 			s := clusterService(t, []string{"visor"}, vmNodes()...)
 			if _, err := launch(s, context.Background(), cloud.JobEvent{
@@ -281,7 +278,6 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 		for _, bad := range []string{"visor", "runc", "runsc", "hanzo-vm", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
 			t.Run(envKey+"="+bad+" refused", func(t *testing.T) {
 				t.Setenv(runnerRuntimeEnv, "")
-				t.Setenv(legacyRunnerRuntimeEnv, "")
 				t.Setenv(envKey, bad)
 				s := clusterService(t, []string{vmRuntime, bad}, vmNodes()...)
 				if _, err := launch(s, context.Background(), cloud.JobEvent{
@@ -293,18 +289,6 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 			})
 		}
 	}
-
-	t.Run("conflicting CLOUD_RUNNER_RUNTIME_CLASS and RUNNER_RUNTIME refused", func(t *testing.T) {
-		t.Setenv(runnerRuntimeEnv, vmRuntime)
-		t.Setenv(legacyRunnerRuntimeEnv, "visor")
-		s := clusterService(t, []string{vmRuntime, "visor"}, vmNodes()...)
-		if _, err := launch(s, context.Background(), cloud.JobEvent{
-			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 80,
-			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
-		}); err == nil {
-			t.Fatal("expected refusal when CLOUD_RUNNER_RUNTIME_CLASS and RUNNER_RUNTIME disagree")
-		}
-	})
 }
 
 // Hanzo Factory job becomes one Job in this namespace: the runner image, the guest
@@ -1855,7 +1839,7 @@ func TestForgeRunnerLabels(t *testing.T) {
 	}
 }
 
-func TestACanonicalAndLegacyRunnerImageDispatch(t *testing.T) {
+func TestARunnerImageDispatch(t *testing.T) {
 	t.Run("canonical runner uses /usr/local/bin/runner RUNNER_* and uid 1000", func(t *testing.T) {
 		s := jobService(t)
 		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/runner:1.0.0")
@@ -1878,41 +1862,6 @@ func TestACanonicalAndLegacyRunnerImageDispatch(t *testing.T) {
 		}
 		if uid, _, _ := unstructured.NestedInt64(spec, "securityContext", "runAsUser"); uid != 1000 {
 			t.Fatalf("canonical runAsUser = %d, want 1000", uid)
-		}
-	})
-
-	t.Run("legacy git-runner image keeps transition compatibility until cutover", func(t *testing.T) {
-		s := jobService(t)
-		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/git-runner:9.2.2@sha256:524fe44e96aa7e17181cd6fa08a5029ee459964af56f40ccd4e127efc6e0f484")
-		name, err := launch(s, context.Background(), cloud.JobEvent{
-			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 92,
-			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai",
-		})
-		if err != nil {
-			t.Fatalf("launch: %v", err)
-		}
-		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
-		if err != nil {
-			t.Fatalf("get job: %v", err)
-		}
-		spec := podSpec(job.Object)
-		broker := spec["initContainers"].([]any)[0].(map[string]any)
-		cmd := broker["command"].([]any)
-		if len(cmd) != 2 || cmd[0] != "/usr/local/bin/git-runner" || cmd[1] != "broker" {
-			t.Fatalf("legacy broker command = %v", cmd)
-		}
-		if uid, _, _ := unstructured.NestedInt64(spec, "securityContext", "runAsUser"); uid != 1001 {
-			t.Fatalf("legacy runAsUser = %d, want 1001", uid)
-		}
-		env := map[string]string{}
-		for _, e := range spec["containers"].([]any)[0].(map[string]any)["env"].([]any) {
-			m := e.(map[string]any)
-			if v, ok := m["value"].(string); ok {
-				env[m["name"].(string)] = v
-			}
-		}
-		if env["GIT_INSTANCE_URL"] != "https://git.hanzo.ai" || env["GIT_RUNNER_EPHEMERAL"] != "true" || env["GIT_RUNNER_NAME"] == "" {
-			t.Fatalf("legacy runner env missing GIT_* compat keys: %v", env)
 		}
 	})
 }
