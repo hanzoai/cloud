@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	gitRunnerNamespace   = "git-runner"
+	runnerNamespace      = "runner"
 	defaultRunnerLease   = 5 * time.Minute
 	defaultRunnerClaimWt = 25 * time.Second
 )
@@ -45,12 +45,12 @@ func enqueueTasksActivities(org string, tasks []Task) {
 	}
 	v := eng.View(tasksengine.Principal{Org: org})
 	_ = v.RegisterNamespace(tasksengine.Namespace{
-		NamespaceInfo: tasksengine.NamespaceInfo{Name: gitRunnerNamespace},
+		NamespaceInfo: tasksengine.NamespaceInfo{Name: runnerNamespace},
 	})
 	for _, t := range tasks {
 		id := gitTaskActivityID(t.ID)
 		_, _ = v.StartActivity(
-			gitRunnerNamespace,
+			runnerNamespace,
 			id,
 			"",
 			tasksengine.TypeRef{Name: "git.runner.job"},
@@ -86,9 +86,9 @@ func (h RunnerHost) ClaimWait(ctx context.Context, st *Store, r Runner, wait tim
 	}
 	v := eng.View(tasksengine.Principal{Org: r.Org})
 	_ = v.RegisterNamespace(tasksengine.Namespace{
-		NamespaceInfo: tasksengine.NamespaceInfo{Name: gitRunnerNamespace},
+		NamespaceInfo: tasksengine.NamespaceInfo{Name: runnerNamespace},
 	})
-	act, ok, err := v.ClaimNextActivityWait(ctx, gitRunnerNamespace, gitPoolTaskQueue(r.Pool), r.UUID, defaultRunnerLease, wait)
+	act, ok, err := v.ClaimNextActivityWait(ctx, runnerNamespace, gitPoolTaskQueue(r.Pool), r.UUID, defaultRunnerLease, wait)
 	if err != nil || !ok || act == nil {
 		return Task{}, Run{}, false, err
 	}
@@ -111,7 +111,7 @@ func (h RunnerHost) ReportTaskLifecycle(org string, taskID int64, status, runner
 	}
 	v := eng.View(tasksengine.Principal{Org: org})
 	id := gitTaskActivityID(taskID)
-	act, ok, err := v.DescribeActivity(gitRunnerNamespace, id, "")
+	act, ok, err := v.DescribeActivity(runnerNamespace, id, "")
 	if err != nil || !ok || act == nil {
 		return
 	}
@@ -119,11 +119,11 @@ func (h RunnerHost) ReportTaskLifecycle(org string, taskID int64, status, runner
 	runID := act.Execution.RunId
 	switch status {
 	case Success, Skipped:
-		_ = v.CompleteActivity(gitRunnerNamespace, wfID, runID, map[string]any{"status": status}, runnerUUID)
+		_ = v.CompleteActivity(runnerNamespace, wfID, runID, map[string]any{"status": status}, runnerUUID)
 	case Failure, Cancelled:
-		_ = v.FailActivity(gitRunnerNamespace, wfID, runID, status, runnerUUID)
+		_ = v.FailActivity(runnerNamespace, wfID, runID, status, runnerUUID)
 	default:
-		_ = v.HeartbeatActivity(gitRunnerNamespace, wfID, runID, map[string]any{"status": status, "runner": runnerUUID})
+		_ = v.HeartbeatActivity(runnerNamespace, wfID, runID, map[string]any{"status": status, "runner": runnerUUID})
 	}
 }
 

@@ -26,7 +26,7 @@ packages arrive via `luxfi/zap`'s handshake, protobuf via prometheus).
   memory: measured peak RSS is 1.67 GB for the heaviest plugin (o11y), 1.4 GB
   median, 273 MB for `cmd/cloud`. J is therefore bounded by MEMORY (3 GiB per
   concurrent app) read from the **cgroup** before `/proc/meminfo`, because the
-  git-runner pod is 26Gi on 6 CPU while `nproc` inside it reports the node's
+  runner pod is 26Gi on 6 CPU while `nproc` inside it reports the node's
   cores. Oversubscribing CPU makes a build slower; oversubscribing memory makes it
   killed. `J*P` is capped at NPROC because it measurably matters —
   `J=20,P=2` (40 actions on 20 cores) took **431s**, the same work at `J=10,P=2`

@@ -57,7 +57,7 @@ It dispatches through `bots.Stream` to `POST /v1/coding-tasks` on
 
 - `HANZO_CODING_SANDBOX_IMAGE` — grep across `charts/`: **not set anywhere**
 - a Docker daemon — grep for `docker.sock` across `charts/`: only
-  `git-runner.yaml` (the ARC pool). bot-gateway is an ordinary pod.
+  the old ARC pool. bot-gateway is an ordinary pod.
 
 **`~/work/hanzo/app/lib/agent/sandbox-fs.ts` calls a daemon that no longer
 exists** — `/process/execute`, `/files/upload`, `/files/download`,

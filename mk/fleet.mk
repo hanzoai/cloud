@@ -121,7 +121,7 @@ UNMOUNTABLE := $(filter $(OPENAPI_NEEDS_BROKER) $(CORESIDENT),$(FLEET))
 # sees J*P concurrent build actions, so J*P is what has to fit, never J alone.
 #
 # P first, because J is derived from it. TWO, and the reason is not that 2 is
-# fastest — it is that 2 is what the git-runner pod already asks for. That pod
+# fastest — it is that 2 is what the runner pod already asks for. That pod
 # injects GOFLAGS=-p=2 into every job, and `fan` below passes GOFLAGS on the make
 # COMMAND LINE, which beats the environment. Any other P here silently overrides
 # the operator who sized the cgroup, which is the one decision this file has no
@@ -149,7 +149,7 @@ FLEET_P ?= 2
 # again as slow for twice the parallelism.
 #
 # The MEMORY bound reads the CGROUP limit before /proc/meminfo, and that is the
-# whole point: the git-runner pod is capped at 26Gi on 6 CPU while `nproc` inside
+# whole point: the runner pod is capped at 26Gi on 6 CPU while `nproc` inside
 # it reports the NODE's cores. Sizing off nproc there asks for a dozen concurrent
 # links in a cgroup that holds eight — an OOMKill, not a slow build. (That pod
 # also injects GOFLAGS=-p=2 into every job, which mk/go.mk's `?=` deliberately
