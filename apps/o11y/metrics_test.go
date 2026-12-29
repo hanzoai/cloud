@@ -47,7 +47,9 @@ func clearMetricsEnv(t *testing.T) {
 	t.Setenv("HANZO_ZAP_TLS_CERT", "")
 	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
-	t.Setenv("HANZO_PQ_TLS_DIR", "")
+	// Never let the receiver discover the runner's mounted certificate bundle.
+	dir, _, _, _ := generateTestPQTLSBundle(t, "localhost", []string{"localhost"})
+	t.Setenv("HANZO_PQ_TLS_DIR", dir)
 }
 
 func TestStartNativeMetricsIngestSyncBindAndVitalProbe(t *testing.T) {
@@ -122,6 +124,7 @@ func TestStartNativeMetricsIngestFailureSurfacesOnVitalProbeAndFailsClosed(t *te
 	stopNativeMetricsIngest()
 	t.Setenv("O11Y_METRICS_ZAP_REQUIRED", "")
 	t.Setenv(cloudzt.RequirePQEnv, "true")
+	t.Setenv("HANZO_PQ_TLS_DIR", t.TempDir())
 	t.Setenv("O11Y_METRICS_ZAP_LISTEN", freeLoopbackAddr(t))
 	if !nativeMetricsIngestRequired(occupied.Addr().String()) {
 		t.Fatal("nativeMetricsIngestRequired under RequirePQ = false, want true")
