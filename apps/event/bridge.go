@@ -43,6 +43,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -482,6 +483,26 @@ func (s *drain) bridge(ctx context.Context, sm *pubsub.StreamMessage) error {
 func rejected(err error) bool {
 	var ke *kerr.Error
 	return errors.As(err, &ke) && !ke.Retriable
+}
+
+// kafkaEnabledEnv mirrors apps/pubsub's embedded Kafka wire toggle.
+const kafkaEnabledEnv = "CLOUD_KAFKA_ENABLED"
+
+// insightsBridgeEnabled reports whether the JetStream -> Kafka insights bridge
+// should run. An explicit CLOUD_KAFKA_BROKERS always enables it; otherwise,
+// explicitly disabling the embedded Kafka wire (CLOUD_KAFKA_ENABLED=false/0/no/off)
+// disables the bridge so replicas do not spin-retry against an absent kafka:9092
+// service.
+func insightsBridgeEnabled() bool {
+	if strings.TrimSpace(os.Getenv(brokersEnv)) != "" {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(kafkaEnabledEnv))) {
+	case "false", "0", "no", "off":
+		return false
+	default:
+		return true
+	}
 }
 
 // relay binds the bridge's act durable on cl and consumes until ctx ends, rebinding

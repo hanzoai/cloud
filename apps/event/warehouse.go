@@ -559,9 +559,15 @@ func (s *drain) consume(ctx context.Context, cl *pubsub.Client) error {
 		}
 	}
 	// The insights bridge rides this connection but not this error channel: it
-	// retries on its own, so it can never take the landing down with it.
-	cloud.Go(s.log, "event.bridge", nil, func() { s.relay(ctx, cl) })
-	cloud.Go(s.log, "event.bridge.errors", nil, func() { s.relayErrors(ctx, cl) })
+	// retries on its own, so it can never take the landing down with it. Skip it
+	// when the embedded Kafka wire is explicitly disabled and no external broker
+	// is configured via CLOUD_KAFKA_BROKERS.
+	if insightsBridgeEnabled() {
+		cloud.Go(s.log, "event.bridge", nil, func() { s.relay(ctx, cl) })
+		cloud.Go(s.log, "event.bridge.errors", nil, func() { s.relayErrors(ctx, cl) })
+	} else {
+		s.log.Info("insights bridge disabled: CLOUD_KAFKA_ENABLED=false and CLOUD_KAFKA_BROKERS unset")
+	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

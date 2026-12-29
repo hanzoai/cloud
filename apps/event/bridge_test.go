@@ -775,3 +775,30 @@ func TestErrorBridgeConsumesSeparateJetStreamDurable(t *testing.T) {
 		t.Fatalf("events bridged = %v, want $pageview and $exception", seen)
 	}
 }
+
+func TestInsightsBridgeEnabled(t *testing.T) {
+	cases := []struct {
+		name    string
+		enabled string
+		brokers string
+		want    bool
+	}{
+		{name: "default unset", want: true},
+		{name: "explicitly enabled", enabled: "true", want: true},
+		{name: "disabled false", enabled: "false", want: false},
+		{name: "disabled FALSE with whitespace", enabled: " FALSE ", want: false},
+		{name: "disabled 0", enabled: "0", want: false},
+		{name: "disabled no", enabled: "no", want: false},
+		{name: "disabled off", enabled: "off", want: false},
+		{name: "disabled wire but explicit external broker", enabled: "false", brokers: "broker.internal:9092", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(kafkaEnabledEnv, tc.enabled)
+			t.Setenv(brokersEnv, tc.brokers)
+			if got := insightsBridgeEnabled(); got != tc.want {
+				t.Fatalf("insightsBridgeEnabled() = %v, want %v (enabled=%q brokers=%q)", got, tc.want, tc.enabled, tc.brokers)
+			}
+		})
+	}
+}
