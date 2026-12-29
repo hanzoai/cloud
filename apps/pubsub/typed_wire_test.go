@@ -20,11 +20,13 @@ package pubsub
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,8 +37,6 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/spec"
 	luxlog "lux.network/log"
-
-	"hanzo.ai/cloud/sdk/bus"
 )
 
 const wireTimeout = 15 * time.Second
@@ -47,7 +47,8 @@ func mountWire(t *testing.T) *zip.App {
 	t.Helper()
 	srv = nil
 	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", "-1") // random free port
+	t.Setenv("CLOUD_PUBSUB_URL", "")
+	t.Setenv("CLOUD_PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
 	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
@@ -173,23 +174,13 @@ func TestPublishTakesBothPaths(t *testing.T) {
 		t.Errorf("core ack = %v, want {ok} with no stream — nothing retained it", ack)
 	}
 
-	// A stream on the plane, created where streams are created: the cluster
-	// listener. Its physical name is the org's, so the tenant endpoint's receipt
-	// has a prefix to strip.
-	nc, err := natsio.Connect(srv.ClientURL())
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer nc.Close()
-	js, err := nc.JetStream()
-	if err != nil {
-		t.Fatalf("jetstream: %v", err)
-	}
-	if _, err := js.AddStream(&natsio.StreamConfig{
-		Name:     bus.Phys(org, "ORDERS"),
-		Subjects: []string{"pub." + org + ".orders.>"},
-	}); err != nil {
-		t.Fatalf("add stream: %v", err)
+	// Register through the same API a tenant uses. The broker must capture a
+	// publish without any manual stream or subject mapping.
+	code, raw = doJSON(t, app, http.MethodPost, "/v1/mq/stream", org, map[string]any{
+		"name": "ORDERS", "subjects": []string{"orders.>"}, "num_replicas": 1,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create stream = %d: %s", code, raw)
 	}
 
 	code, raw = doJSON(t, app, http.MethodPost, "/v1/pubsub/publish", org, map[string]any{
@@ -215,6 +206,23 @@ func TestPublishTakesBothPaths(t *testing.T) {
 	})
 	if dup := obj(t, raw); dup["duplicate"] != true {
 		t.Errorf("second publish of the same Nats-Msg-Id = %v, want duplicate", dup)
+	}
+	code, raw = doJSON(t, app, http.MethodGet, "/v1/mq/stream/ORDERS/message?seq=1", org, nil)
+	var stored struct {
+		Messages []struct {
+			Subject string `json:"subject"`
+			Data    string `json:"data"`
+		} `json:"messages"`
+	}
+	if code != http.StatusOK || json.Unmarshal(raw, &stored) != nil || len(stored.Messages) != 1 {
+		t.Fatalf("read stored message = %d: %s", code, raw)
+	}
+	msg := stored.Messages[0]
+	if msg.Subject != "orders.created" || msg.Data != base64.StdEncoding.EncodeToString([]byte(`{"id":"o_1"}`)) {
+		t.Fatalf("wrong stored message: %+v", msg)
+	}
+	if code, _ := doJSON(t, app, http.MethodGet, "/v1/mq/stream/ORDERS/message?seq=1", "other", nil); code != http.StatusNotFound {
+		t.Fatalf("another org reading ORDERS = %d, want 404", code)
 	}
 }
 
