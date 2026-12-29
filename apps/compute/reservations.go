@@ -204,6 +204,41 @@ type FleetReservation struct {
 	FencingToken uint64 `json:"fencing_token,omitempty"`
 	// LeaseKey is the canonical Quasar key holding this reservation lease.
 	LeaseKey string `json:"lease_key,omitempty"`
+	// Receipt is the FIPS 204 ML-DSA-65 signed execution receipt attesting to this lease transition.
+	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
+}
+
+// renewReservationIn extends an active fleet reservation while enforcing the
+// caller's current monotonic Quasar fencing token.
+type renewReservationIn struct {
+	// ID is the reservation identifier bound from the URL path.
+	ID string `json:"id"`
+	// FencingToken is the current monotonic Quasar fencing token for this reservation; stale or zero tokens are rejected fail-closed.
+	FencingToken uint64 `json:"fencing_token" validate:"required"`
+	// DurationSeconds bounds the renewed lease window in seconds (default 900, min 60, max 3600).
+	DurationSeconds int `json:"duration_seconds,omitempty"`
+}
+
+// computeReceiptFilter narrows GET /v1/compute/receipts within the caller's validated tenant org.
+type computeReceiptFilter struct {
+	// ServiceKind narrows results to one receipt class ("reservation", "compute", or "cancellation").
+	ServiceKind string `json:"service_kind,omitempty"`
+	// LeaseID narrows results to one reservation id or job id.
+	LeaseID string `json:"lease_id,omitempty"`
+	// JobID narrows results to one GPU job id.
+	JobID string `json:"job_id,omitempty"`
+	// DeviceID narrows results to one compute device id.
+	DeviceID string `json:"device_id,omitempty"`
+	// Limit bounds the maximum number of signed receipts returned (default 100, max 500).
+	Limit int `json:"limit,omitempty"`
+}
+
+// computeReceiptList is the response returned when querying the org's signed compute execution receipts.
+type computeReceiptList struct {
+	// Receipts lists verified ML-DSA-65 signed execution receipts ordered newest-first.
+	Receipts []ComputeReceiptEnvelope `json:"receipts"`
+	// Total is the number of signed receipts returned.
+	Total int `json:"total"`
 }
 
 // listReservationsIn filters the org's fleet machine reservations.
@@ -325,7 +360,46 @@ CREATE TABLE IF NOT EXISTS fleet_reservation (
 CREATE INDEX IF NOT EXISTS ix_fleet_reservation_active
   ON fleet_reservation (status, expires_at);
 CREATE INDEX IF NOT EXISTS ix_fleet_reservation_idem
-  ON fleet_reservation (holder_user, idempotency_key);`
+  ON fleet_reservation (holder_user, idempotency_key);
+CREATE TABLE IF NOT EXISTS compute_receipt (
+  receipt_id    TEXT PRIMARY KEY,
+  org           TEXT NOT NULL,
+  service_kind  TEXT NOT NULL,
+  lease_id      TEXT NOT NULL DEFAULT '',
+  lease_key     TEXT NOT NULL DEFAULT '',
+  job_id        TEXT NOT NULL DEFAULT '',
+  device_id     TEXT NOT NULL DEFAULT '',
+  worker_id     TEXT NOT NULL DEFAULT '',
+  fencing_token BIGINT NOT NULL DEFAULT 0,
+  outcome       TEXT NOT NULL DEFAULT '',
+  issued_at     BIGINT NOT NULL,
+  envelope_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_compute_receipt_lookup
+  ON compute_receipt (org, issued_at DESC);
+CREATE INDEX IF NOT EXISTS ix_compute_receipt_lease
+  ON compute_receipt (lease_id, fencing_token DESC);
+CREATE TABLE IF NOT EXISTS gpu_job_lease (
+  job_id               TEXT PRIMARY KEY,
+  run_id               TEXT NOT NULL DEFAULT '',
+  org                  TEXT NOT NULL,
+  device_id            TEXT NOT NULL DEFAULT '',
+  reservation_id       TEXT NOT NULL DEFAULT '',
+  worker_id            TEXT NOT NULL DEFAULT '',
+  attempt              INTEGER NOT NULL DEFAULT 0,
+  fencing_token        BIGINT NOT NULL DEFAULT 0,
+  committed_token      BIGINT NOT NULL DEFAULT 0,
+  device_fencing_token BIGINT NOT NULL DEFAULT 0,
+  state                TEXT NOT NULL,
+  claimed_at           BIGINT NOT NULL DEFAULT 0,
+  expires_at           BIGINT NOT NULL DEFAULT 0,
+  completed_at         BIGINT NOT NULL DEFAULT 0,
+  result_digest        TEXT NOT NULL DEFAULT '',
+  reason               TEXT NOT NULL DEFAULT '',
+  lease_key            TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_gpu_job_lease_org
+  ON gpu_job_lease (org, state, expires_at);`
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	// The machines' store (store.go) shares this schema and may have made it first.
@@ -344,7 +418,11 @@ CREATE INDEX IF NOT EXISTS ix_fleet_reservation_idem
 			}
 		}
 		return nil
-	}, dialect.Column{Table: "fleet_reservation", Name: "fencing_token"})
+	},
+		dialect.Column{Table: "fleet_reservation", Name: "fencing_token"},
+		dialect.Column{Table: "compute_receipt", Name: "receipt_id"},
+		dialect.Column{Table: "gpu_job_lease", Name: "fencing_token"},
+	)
 }
 
 type acquireReq struct {
@@ -478,7 +556,58 @@ func (s *reservationStore) list(ctx context.Context, now time.Time, target strin
 	}, nil
 }
 
-func (s *reservationStore) release(ctx context.Context, id, callerUser string, isSuper bool, now time.Time) (FleetReservation, error) {
+func (s *reservationStore) get(ctx context.Context, id string) (reservationRow, bool, error) {
+	rows, err := scanReservations(ctx, s.db,
+		`SELECT id, org, holder_user, holder_label, targets_json, exclusive, reason, idempotency_key, status, created_at, expires_at, released_at, fencing_token
+		 FROM fleet_reservation WHERE id=$1`, id)
+	if err != nil {
+		return reservationRow{}, false, err
+	}
+	if len(rows) == 0 {
+		return reservationRow{}, false, nil
+	}
+	return rows[0], true, nil
+}
+
+func (s *reservationStore) renew(ctx context.Context, id, callerUser string, isSuper bool, newExpiresAt time.Time, newFencingToken uint64, now time.Time) (FleetReservation, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return FleetReservation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := scanReservations(ctx, tx,
+		`SELECT id, org, holder_user, holder_label, targets_json, exclusive, reason, idempotency_key, status, created_at, expires_at, released_at, fencing_token
+		 FROM fleet_reservation WHERE id=$1`, id)
+	if err != nil {
+		return FleetReservation{}, err
+	}
+	if len(rows) == 0 {
+		return FleetReservation{}, zip.ErrNotFound("reservation not found")
+	}
+	r := rows[0]
+	if r.holderUser != callerUser && !isSuper {
+		return FleetReservation{}, zip.ErrForbidden("only the reservation holder or a SuperAdmin may renew this reservation")
+	}
+	if newFencingToken <= r.fencingToken {
+		return FleetReservation{}, fmt.Errorf("%w: sql projection reject token=%d <= stored=%d", ErrStaleFencingToken, newFencingToken, r.fencingToken)
+	}
+	expUTC := newExpiresAt.UTC()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE fleet_reservation SET status=$1, expires_at=$2, fencing_token=$3 WHERE id=$4 AND fencing_token<$5`,
+		string(LeaseActive), expUTC.UnixNano(), int64(newFencingToken), id, int64(newFencingToken)); err != nil {
+		return FleetReservation{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return FleetReservation{}, err
+	}
+	r.status = LeaseActive
+	r.expiresAt = expUTC
+	r.fencingToken = newFencingToken
+	return r.wire(now), nil
+}
+
+func (s *reservationStore) release(ctx context.Context, id, callerUser string, isSuper bool, newFencingToken uint64, now time.Time) (FleetReservation, error) {
 	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
 	if err != nil {
 		return FleetReservation{}, err
@@ -498,17 +627,27 @@ func (s *reservationStore) release(ctx context.Context, id, callerUser string, i
 	if r.holderUser != callerUser && !isSuper {
 		return FleetReservation{}, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
 	}
+	tok := max(r.fencingToken, newFencingToken)
 
 	switch r.effectiveStatus(now) {
 	case LeaseReleased:
+		if tok > r.fencingToken {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE fleet_reservation SET fencing_token=$1 WHERE id=$2 AND fencing_token<$3`,
+				int64(tok), id, int64(tok)); err != nil {
+				return FleetReservation{}, err
+			}
+			r.fencingToken = tok
+		}
 		if err := tx.Commit(); err != nil {
 			return FleetReservation{}, err
 		}
 		return r.wire(now), nil
 	case LeaseExpired:
-		if r.status == LeaseActive {
+		if r.status == LeaseActive || tok > r.fencingToken {
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE fleet_reservation SET status=$1 WHERE id=$2`, string(LeaseExpired), id); err != nil {
+				`UPDATE fleet_reservation SET status=$1, fencing_token=$2 WHERE id=$3`,
+				string(LeaseExpired), int64(tok), id); err != nil {
 				return FleetReservation{}, err
 			}
 		}
@@ -516,12 +655,13 @@ func (s *reservationStore) release(ctx context.Context, id, callerUser string, i
 			return FleetReservation{}, err
 		}
 		r.status = LeaseExpired
+		r.fencingToken = tok
 		return r.wire(now), nil
 	default:
 		nowUTC := now.UTC()
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE fleet_reservation SET status=$1, released_at=$2 WHERE id=$3`,
-			string(LeaseReleased), nowUTC.UnixNano(), id); err != nil {
+			`UPDATE fleet_reservation SET status=$1, released_at=$2, fencing_token=$3 WHERE id=$4`,
+			string(LeaseReleased), nowUTC.UnixNano(), int64(tok), id); err != nil {
 			return FleetReservation{}, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -529,8 +669,196 @@ func (s *reservationStore) release(ctx context.Context, id, callerUser string, i
 		}
 		r.status = LeaseReleased
 		r.releasedAt = nowUTC
+		r.fencingToken = tok
 		return r.wire(now), nil
 	}
+}
+
+func (s *reservationStore) recordReceipt(ctx context.Context, env ComputeReceiptEnvelope) error {
+	if s == nil || env.ReceiptID == "" {
+		return nil
+	}
+	raw, err := json.Marshal(env)
+	if err != nil {
+		return err
+	}
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO compute_receipt (
+  receipt_id, org, service_kind, lease_id, lease_key, job_id, device_id,
+  worker_id, fencing_token, outcome, issued_at, envelope_json
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+ON CONFLICT(receipt_id) DO NOTHING`,
+		env.ReceiptID, env.OrgID, string(env.ServiceKind), env.LeaseID, env.LeaseKey,
+		env.JobID, env.DeviceID, env.WorkerID, int64(env.FencingToken),
+		string(env.Outcome), env.IssuedAt.UTC().UnixNano(), string(raw))
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *reservationStore) listReceipts(ctx context.Context, org string, f computeReceiptFilter) ([]ComputeReceiptEnvelope, error) {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	var (
+		clauses = []string{"org=$1"}
+		args    = []any{org}
+	)
+	if sk := strings.TrimSpace(f.ServiceKind); sk != "" {
+		args = append(args, sk)
+		clauses = append(clauses, fmt.Sprintf("service_kind=$%d", len(args)))
+	}
+	if lid := strings.TrimSpace(f.LeaseID); lid != "" {
+		args = append(args, lid)
+		clauses = append(clauses, fmt.Sprintf("lease_id=$%d", len(args)))
+	}
+	if jid := strings.TrimSpace(f.JobID); jid != "" {
+		args = append(args, jid)
+		clauses = append(clauses, fmt.Sprintf("job_id=$%d", len(args)))
+	}
+	if did := strings.ToLower(strings.TrimSpace(f.DeviceID)); did != "" {
+		args = append(args, did)
+		clauses = append(clauses, fmt.Sprintf("device_id=$%d", len(args)))
+	}
+	args = append(args, limit)
+	q := fmt.Sprintf(`SELECT envelope_json FROM compute_receipt WHERE %s ORDER BY issued_at DESC, fencing_token DESC LIMIT $%d`,
+		strings.Join(clauses, " AND "), len(args))
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]ComputeReceiptEnvelope, 0)
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var env ComputeReceiptEnvelope
+		if err := json.Unmarshal([]byte(raw), &env); err != nil {
+			return nil, err
+		}
+		out = append(out, env)
+	}
+	return out, rows.Err()
+}
+
+// upsertJobLease projects a Quasar-certified GPU job lease into the SQL read-side
+// index, refusing regressive fencing tokens fail-closed so stale writers can never
+// corrupt the projection.
+func (s *reservationStore) upsertJobLease(ctx context.Context, jl JobLease) error {
+	if s == nil || jl.JobID == "" {
+		return nil
+	}
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var existing int64
+	err = tx.QueryRowContext(ctx, `SELECT fencing_token FROM gpu_job_lease WHERE job_id=$1`, jl.JobID).Scan(&existing)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil && int64(jl.FencingToken) < existing {
+		return fmt.Errorf("%w: gpu_job_lease projection reject token=%d < stored=%d", ErrStaleFencingToken, jl.FencingToken, existing)
+	}
+
+	var claimedNS, expiresNS, completedNS int64
+	if !jl.ClaimedAt.IsZero() {
+		claimedNS = jl.ClaimedAt.UTC().UnixNano()
+	}
+	if !jl.ExpiresAt.IsZero() {
+		expiresNS = jl.ExpiresAt.UTC().UnixNano()
+	}
+	if !jl.CompletedAt.IsZero() {
+		completedNS = jl.CompletedAt.UTC().UnixNano()
+	}
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO gpu_job_lease (
+  job_id, run_id, org, device_id, reservation_id, worker_id, attempt,
+  fencing_token, committed_token, device_fencing_token, state,
+  claimed_at, expires_at, completed_at, result_digest, reason, lease_key
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+ON CONFLICT(job_id) DO UPDATE SET
+  run_id=excluded.run_id,
+  org=excluded.org,
+  device_id=excluded.device_id,
+  reservation_id=excluded.reservation_id,
+  worker_id=excluded.worker_id,
+  attempt=excluded.attempt,
+  fencing_token=excluded.fencing_token,
+  committed_token=excluded.committed_token,
+  device_fencing_token=excluded.device_fencing_token,
+  state=excluded.state,
+  claimed_at=excluded.claimed_at,
+  expires_at=excluded.expires_at,
+  completed_at=excluded.completed_at,
+  result_digest=excluded.result_digest,
+  reason=excluded.reason,
+  lease_key=excluded.lease_key
+WHERE excluded.fencing_token >= gpu_job_lease.fencing_token`,
+		jl.JobID, jl.RunID, jl.Org, jl.DeviceID, jl.ReservationID, jl.WorkerID, jl.Attempt,
+		int64(jl.FencingToken), int64(jl.CommittedToken), int64(jl.DeviceFencingToken),
+		string(jl.State), claimedNS, expiresNS, completedNS, jl.ResultDigest, jl.Reason, jl.LeaseKey)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *reservationStore) getJobLease(ctx context.Context, jobID string) (JobLease, bool, error) {
+	var (
+		jl                                JobLease
+		state                             string
+		fencing, committed, devFence      int64
+		claimedNS, expiresNS, completedNS int64
+	)
+	err := s.db.QueryRowContext(ctx, `
+SELECT job_id, run_id, org, device_id, reservation_id, worker_id, attempt,
+       fencing_token, committed_token, device_fencing_token, state,
+       claimed_at, expires_at, completed_at, result_digest, reason, lease_key
+FROM gpu_job_lease WHERE job_id=$1`, jobID).Scan(
+		&jl.JobID, &jl.RunID, &jl.Org, &jl.DeviceID, &jl.ReservationID, &jl.WorkerID, &jl.Attempt,
+		&fencing, &committed, &devFence, &state,
+		&claimedNS, &expiresNS, &completedNS, &jl.ResultDigest, &jl.Reason, &jl.LeaseKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return JobLease{}, false, nil
+	}
+	if err != nil {
+		return JobLease{}, false, err
+	}
+	if fencing > 0 {
+		jl.FencingToken = uint64(fencing)
+	}
+	if committed > 0 {
+		jl.CommittedToken = uint64(committed)
+	}
+	if devFence > 0 {
+		jl.DeviceFencingToken = uint64(devFence)
+	}
+	jl.State = JobLeaseState(state)
+	if claimedNS > 0 {
+		jl.ClaimedAt = time.Unix(0, claimedNS).UTC()
+	}
+	if expiresNS > 0 {
+		jl.ExpiresAt = time.Unix(0, expiresNS).UTC()
+	}
+	if completedNS > 0 {
+		jl.CompletedAt = time.Unix(0, completedNS).UTC()
+	}
+	return jl, true, nil
 }
 
 func (s *reservationStore) checkJobAdmission(ctx context.Context, target, reservationID, callerUser string, isSuper, whenIdleOnly bool, now time.Time) error {
@@ -750,6 +1078,34 @@ func (o ops) now() time.Time {
 	return time.Now().UTC()
 }
 
+func (o ops) verifierID() string {
+	if o.State.leases != nil && strings.TrimSpace(o.State.leases.nodeID) != "" {
+		return o.State.leases.nodeID
+	}
+	return "cloud-compute"
+}
+
+func (o ops) emitComputeReceipt(ctx context.Context, st *reservationStore, env ComputeReceiptEnvelope) (*ComputeReceiptEnvelope, error) {
+	signer := o.State.receipts
+	if signer == nil {
+		var err error
+		signer, err = NewComputeReceiptSigner(nil, "")
+		if err != nil {
+			return nil, err
+		}
+	}
+	signed, _, err := signer.Emit(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	if st != nil {
+		if rerr := st.recordReceipt(ctx, signed); rerr != nil {
+			return nil, rerr
+		}
+	}
+	return &signed, nil
+}
+
 // createFleetReservation atomically acquires a timeboxed reservation across 1 to 16
 // fleet machines in the caller's org, each named by its device id. The caller must own
 // each machine, or be an admin of the org for a machine of the org's fleet; a machine
@@ -798,38 +1154,39 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 			return nil, zip.ErrForbidden("a machine is reserved by its owner, or by an admin of the org for the org's fleet: " + id)
 		}
 	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
 	st, err := o.reservationsFor(org)
 	if err != nil {
 		return nil, err
 	}
 	now := o.now()
 	resID := mintReservationID()
-	var fencingToken uint64
-	if o.State.leases != nil {
-		grant, qerr := o.State.leases.AcquireReservation(ctx, ReservationLeaseRequest{
-			Org:            org,
-			ReservationID:  resID,
-			Targets:        targets.Nodes(),
-			Holder:         userID,
-			Exclusive:      exclusive,
-			TTL:            dur.d,
-			IdempotencyKey: idem,
-		})
-		if qerr != nil {
-			var qConflict *LeaseConflictError
-			if errors.As(qerr, &qConflict) {
-				conflict := qConflict.ToReservationConflict(now)
-				c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
-				return nil, conflict.HTTPError()
-			}
-			if errors.Is(qerr, ErrLeaseQuorumLost) {
-				return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
-			}
-			return nil, qerr
+	grant, qerr := o.State.leases.AcquireReservation(ctx, ReservationLeaseRequest{
+		Org:            org,
+		ReservationID:  resID,
+		Targets:        targets.Nodes(),
+		Holder:         userID,
+		Exclusive:      exclusive,
+		TTL:            dur.d,
+		IdempotencyKey: idem,
+	})
+	if qerr != nil {
+		var qConflict *LeaseConflictError
+		if errors.As(qerr, &qConflict) {
+			conflict := qConflict.ToReservationConflict(now)
+			c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
+			return nil, conflict.HTTPError()
 		}
-		resID = grant.ReservationID
-		fencingToken = grant.FencingToken
+		if errors.Is(qerr, ErrLeaseQuorumLost) {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+		}
+		return nil, qerr
 	}
+	resID = grant.ReservationID
+	fencingToken := grant.FencingToken
+
 	res, err := st.acquire(ctx, acquireReq{
 		id:             resID,
 		org:            org,
@@ -844,7 +1201,7 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 		now:            now,
 	})
 	if err != nil {
-		if o.State.leases != nil {
+		if !grant.Idempotent {
 			_ = o.State.leases.ReleaseReservation(ctx, resID, targets.Nodes(), userID, true)
 		}
 		var conflict *ReservationConflictError
@@ -854,6 +1211,93 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 		}
 		return nil, err
 	}
+
+	rcpt, rerr := o.emitComputeReceipt(ctx, st, buildReservationGrantReceipt(
+		o.verifierID(), org, userID, res.ID, grant.LeaseKey,
+		res.Targets, exclusive, fencingToken, grant.AcquiredAt, grant.ExpiresAt, reason,
+	))
+	if rerr != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation receipt: %v", rerr)
+	}
+	res.Receipt = rcpt
+	return &res, nil
+}
+
+// renewFleetReservation extends an active fleet machine reservation in Quasar and
+// strictly advances its monotonic fencing token. A caller presenting a zero, stale,
+// or superseded fencing token is rejected fail-closed with 409 Conflict; expired
+// reservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum
+// loss fails closed with 503 Service Unavailable.
+//
+// Example: {"fencing_token":1,"duration_seconds":900}
+// Response: {"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/reservations/res-a1b2c3d4e5f60708"}
+func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) (*FleetReservation, error) {
+	c, org, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	id := strings.TrimSpace(in.ID)
+	if id == "" {
+		return nil, zip.ErrBadRequest("reservation id is required")
+	}
+	dur, err := parseLeaseDuration(in.DurationSeconds)
+	if err != nil {
+		return nil, err
+	}
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+	row, found, err := st.get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, zip.ErrNotFound("reservation not found")
+	}
+	userID, _ := reservationHolder(c)
+	isSuper := principal.Super(c)
+	if row.holderUser != userID && !isSuper {
+		return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may renew this reservation")
+	}
+
+	grant, qerr := o.State.leases.RenewReservation(ctx, id, userID, isSuper, in.FencingToken, dur.d)
+	if qerr != nil {
+		switch {
+		case errors.Is(qerr, ErrLeaseQuorumLost):
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+		case errors.Is(qerr, ErrLeaseNotFound):
+			return nil, zip.ErrNotFound("reservation lease not found in quasar")
+		case errors.Is(qerr, ErrLeaseHolderMismatch):
+			return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may renew this reservation")
+		case errors.Is(qerr, ErrStaleFencingToken):
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: qerr.Error()})
+		case errors.Is(qerr, ErrLeaseExpired):
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "lease_expired", Msg: qerr.Error()})
+		default:
+			return nil, qerr
+		}
+	}
+
+	now := o.now()
+	res, err := st.renew(ctx, id, userID, isSuper, grant.ExpiresAt, grant.FencingToken, now)
+	if err != nil {
+		if errors.Is(err, ErrStaleFencingToken) {
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: err.Error()})
+		}
+		return nil, err
+	}
+	rcpt, rerr := o.emitComputeReceipt(ctx, st, buildReservationRenewReceipt(
+		o.verifierID(), org, userID, res.ID, grant.LeaseKey,
+		res.Targets, res.Exclusive, grant.FencingToken, grant.RenewedAt, grant.ExpiresAt,
+	))
+	if rerr != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation renew receipt: %v", rerr)
+	}
+	res.Receipt = rcpt
 	return &res, nil
 }
 
@@ -898,6 +1342,9 @@ func (o ops) deleteFleetReservation(ctx context.Context, in *reservationRef) (*F
 	if err != nil {
 		return nil, err
 	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
 	id := strings.TrimSpace(in.ID)
 	if id == "" {
 		return nil, zip.ErrBadRequest("reservation id is required")
@@ -906,17 +1353,95 @@ func (o ops) deleteFleetReservation(ctx context.Context, in *reservationRef) (*F
 	if err != nil {
 		return nil, err
 	}
-	userID, _ := reservationHolder(c)
-	res, err := st.release(ctx, id, userID, principal.Super(c), o.now())
+	row, found, err := st.get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if o.State.leases != nil {
-		if qerr := o.State.leases.ReleaseReservation(ctx, res.ID, res.Targets, userID, principal.Super(c)); qerr != nil && errors.Is(qerr, ErrLeaseQuorumLost) {
+	if !found {
+		return nil, zip.ErrNotFound("reservation not found")
+	}
+	userID, _ := reservationHolder(c)
+	isSuper := principal.Super(c)
+	if row.holderUser != userID && !isSuper {
+		return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
+	}
+
+	var presentedToken uint64
+	if rawTok := strings.TrimSpace(c.Header("X-Fencing-Token")); rawTok != "" {
+		tok, perr := strconv.ParseUint(rawTok, 10, 64)
+		if perr != nil || tok == 0 {
+			return nil, zip.ErrBadRequest("X-Fencing-Token must be a positive integer")
+		}
+		presentedToken = tok
+	}
+
+	// Release in Quasar FIRST (fail-closed on quorum loss or stale fencing token)
+	// before updating the SQL read-side projection.
+	newToken, qerr := o.State.leases.ReleaseReservationFenced(ctx, row.id, row.targets.Nodes(), userID, isSuper, presentedToken)
+	if qerr != nil {
+		switch {
+		case errors.Is(qerr, ErrLeaseQuorumLost):
 			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable during release")
+		case errors.Is(qerr, ErrStaleFencingToken):
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: qerr.Error()})
+		case errors.Is(qerr, ErrLeaseHolderMismatch):
+			return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
+		default:
+			return nil, qerr
 		}
 	}
+
+	now := o.now()
+	res, err := st.release(ctx, id, userID, isSuper, newToken, now)
+	if err != nil {
+		return nil, err
+	}
+	if res.Status == LeaseReleased && res.FencingToken > 0 {
+		releasedAt := now
+		if res.ReleasedAt != "" {
+			if parsed, perr := time.Parse(time.RFC3339, res.ReleasedAt); perr == nil {
+				releasedAt = parsed
+			}
+		}
+		leaseKey := res.LeaseKey
+		if leaseKey == "" {
+			leaseKey = QuasarReservationLeasePrefix + res.ID
+		}
+		rcpt, rerr := o.emitComputeReceipt(ctx, st, buildReservationReleaseReceipt(
+			o.verifierID(), org, userID, res.ID, leaseKey, res.Targets, res.FencingToken, releasedAt,
+		))
+		if rerr != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation release receipt: %v", rerr)
+		}
+		res.Receipt = rcpt
+	}
 	return &res, nil
+}
+
+// listComputeReceipts returns the caller org's cryptographically signed ML-DSA-65
+// compute execution receipts (reservation grants, renewals, releases, GPU job
+// claims, execution completions, and cancellations) from the read-side index.
+// Each returned envelope is self-verifying offline via VerifyMLDSA65 without SQL.
+//
+// Response: {"receipts":[],"total":0}
+func (o ops) listComputeReceipts(ctx context.Context, in *computeReceiptFilter) (*computeReceiptList, error) {
+	_, org, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+	var f computeReceiptFilter
+	if in != nil {
+		f = *in
+	}
+	receipts, err := st.listReceipts(ctx, org, f)
+	if err != nil {
+		return nil, err
+	}
+	return &computeReceiptList{Receipts: receipts, Total: len(receipts)}, nil
 }
 
 // fleetJobLeaseHints extracts optional reservation_id, when_idle_only, and
@@ -989,7 +1514,11 @@ func planeReservationCheck(ctx context.Context, in *client.FleetReservationCheck
 	if err != nil {
 		return nil, err
 	}
-	if ql := mountedLeases.Load(); ql != nil && target != "" {
+	ql := mountedLeases.Load()
+	if target != "" && ql == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	if ql != nil && target != "" {
 		if _, qerr := ql.CheckDeviceAdmission(ctx, target, strings.TrimSpace(in.ReservationID),
 			strings.TrimSpace(in.CallerUser), in.IsSuper, 0); qerr != nil {
 			var conflict *ReservationConflictError

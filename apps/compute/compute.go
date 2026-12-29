@@ -36,6 +36,7 @@ type state struct {
 	bill         *cloud.Meter
 	reservations *cloud.OrgStore[*reservationStore]
 	leases       *QuasarLeaseAuthority
+	receipts     *ComputeReceiptSigner
 	clock        func() time.Time
 }
 
@@ -96,6 +97,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		b.Log.Error("compute quasar lease authority failed closed", "err", leaseErr)
 		leases = newFailClosedQuasarAuthority("cloud-compute", nil, leaseErr)
 	}
+	receipts, receiptErr := NewComputeReceiptSignerFromEnv()
+	if receiptErr != nil {
+		return receiptErr
+	}
 	s := &cloud.Service[state]{
 		Base: b,
 		State: state{
@@ -105,6 +110,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			bill:         cloud.NewMeter(deps, "compute"),
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
 			leases:       leases,
+			receipts:     receipts,
 		},
 	}
 	o := ops{s}
@@ -153,13 +159,19 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Post("/reservations", o.createFleetReservation,
 		zip.WithStatus(http.StatusCreated),
 		zip.WithOperationID("createComputeReservation"), zip.WithTags("compute"))
+	g.Post("/reservations/:id/renew", o.renewFleetReservation,
+		zip.WithOperationID("renewComputeReservation"), zip.WithTags("compute"))
 	g.Delete("/reservations/:id", o.deleteFleetReservation,
 		zip.WithOperationID("deleteComputeReservation"), zip.WithTags("compute"))
+	g.Get("/receipts", o.listComputeReceipts,
+		zip.WithOperationID("listComputeReceipts"), zip.WithTags("compute"))
 	g.Get("/fleet/reservations", o.listFleetReservations,
 		zip.WithOperationID("listFleetReservations"), zip.WithTags("fleet"))
 	g.Post("/fleet/reservations", o.createFleetReservation,
 		zip.WithStatus(http.StatusCreated),
 		zip.WithOperationID("createFleetReservation"), zip.WithTags("fleet"))
+	g.Post("/fleet/reservations/:id/renew", o.renewFleetReservation,
+		zip.WithOperationID("renewFleetReservation"), zip.WithTags("fleet"))
 	g.Delete("/fleet/reservations/:id", o.deleteFleetReservation,
 		zip.WithOperationID("deleteFleetReservation"), zip.WithTags("fleet"))
 	mountedLeases.Store(s.State.leases)
@@ -300,7 +312,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 // Shutdown stops the folded device, link, and node surfaces cleanly.
 func Shutdown(ctx context.Context) error {
-	return errors.Join(device.Shutdown(ctx), link.Shutdown(ctx), node.Shutdown(ctx))
+	var leaseCloseErr error
+	if ql := mountedLeases.Swap(nil); ql != nil {
+		leaseCloseErr = ql.Close()
+	}
+	return errors.Join(leaseCloseErr, device.Shutdown(ctx), link.Shutdown(ctx), node.Shutdown(ctx))
 }
 
 // tenant resolves the org — the tenant-isolation KEY, taken verbatim from the
