@@ -109,10 +109,12 @@ func TestASiblingsCallNeedsTheEntitlementToo(t *testing.T) {
 
 	limiter = payer(t, "dev", "card", 5*usd, 0)
 	for body, name := range map[string]string{
-		`{"model":"anthropic/claude-fable-5.2","messages":[]}`: "fable",
-		`{"model":"claude-fable-5-2","messages":[]}`:           "fable",
-		`{"model":"zen5","messages":[],"fast":true}`:           "fast",
-		`{"model":"zen5","messages":[],"speed":"fast"}`:        "fast",
+		`{"model":"anthropic/claude-fable-5.2","messages":[]}`:     "fable",
+		`{"model":"claude-fable-5-2","messages":[]}`:               "fable",
+		`{"model":"zen5","messages":[],"fast":true}`:               "fast",
+		`{"model":"zen5","messages":[],"speed":"fast"}`:            "fast",
+		`{"model":"zen5","messages":[],"speed":"fast","speed":42}`: "fast",
+		`{"model":"claude-fable-5-2","messages":[],"speed":{}}`:    "fable",
 	} {
 		status, e := call(body)
 		if status != http.StatusPaymentRequired || e["code"] != limits.CodeEntitlement || e["entitlement"] != name ||
@@ -166,6 +168,97 @@ func TestTheUsageReadSaysWhichEntitlementsThePlanIncludes(t *testing.T) {
 		}
 		if m := figure.FindString(string(raw)); m != "" {
 			t.Fatalf("%s: the read carries a figure (%q): %s", plan, m, raw)
+		}
+	}
+}
+
+// Preserve the former two-pass parser as an independent reference for the
+// admission decision and for benchmarks using identical payloads.
+func priorPlaneJSONModelFast(body []byte) (string, bool) {
+	var req struct {
+		Model string `json:"model"`
+		Fast  bool   `json:"fast"`
+	}
+	if json.Unmarshal(body, &req) != nil {
+		return "", false
+	}
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		return "", false
+	}
+	return model, req.Fast || vendorFast(body)
+}
+
+func TestPlaneModelFast(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, model string
+		fast              bool
+	}{
+		{"ordinary", `{"model":" zen5 "}`, "zen5", false},
+		{"vendor", `{"model":"zen5","speed":" FaST "}`, "zen5", true},
+		{"explicit", `{"model":"zen5","fast":true,"speed":false}`, "zen5", true},
+		{"nested", `{"model":"zen5","messages":[{"fast":true,"speed":"fast"}]}`, "zen5", false},
+		{"wrong type", `{"speed":{"fast":true},"model":"zen5"}`, "zen5", false},
+		{"duplicate invalid", `{"model":"zen5","speed":"fast","speed":42}`, "zen5", true},
+		{"duplicate null", `{"model":"zen5","speed":"fast","SPEED":null}`, "zen5", true},
+		{"duplicate array", `{"model":"zen5","speed":"fast","speed":[]}`, "zen5", true},
+		{"duplicate valid", `{"model":"zen5","speed":"fast","speed":"standard"}`, "zen5", false},
+		{"escaped", `{"model":"zen5","speed":1,"sp\u0065ed":"fa\u0073t"}`, "zen5", true},
+		{"duplicate flags", `{"model":"old","model":"zen5","fast":true,"fast":false}`, "zen5", false},
+		{"invalid flag", `{"model":"zen5","fast":1,"speed":"fast"}`, "", false},
+		{"invalid model", `{"model":[],"speed":"fast"}`, "", false},
+		{"blank", `{"model":" ","fast":true}`, "", false},
+		{"malformed", `{"model":"zen5","fast":true`, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := &client.ChatIn{Request: []byte(tc.body), ContentType: "application/json; charset=utf-8"}
+			model, fast := planeModelFast(in)
+			priorModel, priorFast := priorPlaneJSONModelFast(in.Request)
+			if model != tc.model || fast != tc.fast || model != priorModel || fast != priorFast {
+				t.Fatalf("got (%q,%t), prior (%q,%t), want (%q,%t)", model, fast, priorModel, priorFast, tc.model, tc.fast)
+			}
+		})
+	}
+}
+
+func TestPlaneModelFastMultipart(t *testing.T) {
+	in := &client.ChatIn{ContentType: "multipart/form-data; boundary=part",
+		Request: []byte("--part\r\nContent-Disposition: form-data; name=\"speed\"\r\n\r\nfast\r\n--part\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n voice \r\n--part--\r\n")}
+	if model, fast := planeModelFast(in); model != "voice" || fast {
+		t.Fatalf("multipart got (%q,%t)", model, fast)
+	}
+	in.ContentType = "multipart/form-data"
+	if model, fast := planeModelFast(in); model != "" || fast {
+		t.Fatalf("missing boundary got (%q,%t)", model, fast)
+	}
+}
+
+func BenchmarkPlaneJSONModelFast(b *testing.B) {
+	for _, tc := range []struct {
+		name, extra string
+		size        int
+	}{
+		{"short", "", 64},
+		{"chat", "", 16 << 10},
+		{"vendor", `,"speed":"fast"`, 16 << 10},
+		{"explicit", `,"fast":true`, 16 << 10},
+		{"long", "", 256 << 10},
+	} {
+		body := []byte(`{"model":"zen5","messages":[{"role":"user","content":"` + strings.Repeat("x", tc.size) + `"}]` + tc.extra + `}`)
+		for _, parser := range []struct {
+			name  string
+			parse func([]byte) (string, bool)
+		}{
+			{"prior", priorPlaneJSONModelFast},
+			{"single", planeJSONModelFast},
+		} {
+			b.Run(tc.name+"/"+parser.name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(body)))
+				for b.Loop() {
+					parser.parse(body)
+				}
+			})
 		}
 	}
 }

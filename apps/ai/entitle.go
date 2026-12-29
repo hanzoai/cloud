@@ -54,7 +54,11 @@ func vendorFast(body []byte) bool {
 		Speed string `json:"speed"`
 	}
 	_ = json.Unmarshal(body, &b)
-	return strings.EqualFold(strings.TrimSpace(b.Speed), "fast")
+	return fastSpeed(b.Speed)
+}
+
+func fastSpeed(speed string) bool {
+	return strings.EqualFold(strings.TrimSpace(speed), "fast")
 }
 
 // planePayer resolves the billing account for a sibling's plane call: first from
@@ -99,18 +103,40 @@ func planeModelFast(in *client.ChatIn) (model string, fast bool) {
 		}
 		return "", false
 	}
-	var req struct {
-		Model string `json:"model"`
-		Fast  bool   `json:"fast"`
+	return planeJSONModelFast(in.Request)
+}
+
+// A non-string speed must not invalidate the model and skip admission. Match
+// vendorFast, where null or a type error preserves the previous string.
+type planeSpeed bool
+
+func (s *planeSpeed) UnmarshalJSON(raw []byte) error {
+	if len(raw) == 0 || raw[0] != '"' {
+		return nil
 	}
-	if json.Unmarshal(in.Request, &req) != nil {
+	var speed string
+	if err := json.Unmarshal(raw, &speed); err != nil {
+		return err
+	}
+	*s = planeSpeed(fastSpeed(speed))
+	return nil
+}
+
+// Scan the request once, even when it contains a long conversation.
+func planeJSONModelFast(body []byte) (model string, fast bool) {
+	var req struct {
+		Model string     `json:"model"`
+		Speed planeSpeed `json:"speed"`
+		Fast  bool       `json:"fast"`
+	}
+	if json.Unmarshal(body, &req) != nil {
 		return "", false
 	}
 	model = strings.TrimSpace(req.Model)
 	if model == "" {
 		return "", false
 	}
-	return model, req.Fast || vendorFast(in.Request)
+	return model, req.Fast || bool(req.Speed)
 }
 
 // planeAsk constructs the usage-policy Ask for a plane call using the same model
