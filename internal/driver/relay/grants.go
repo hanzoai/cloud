@@ -73,6 +73,18 @@ func (s *Server) permitsChannel(app, channel string) bool {
 		}
 	}
 	subject = strings.TrimPrefix(subject, "call/")
+	// Embedded durable workflow engines relay live feed events on
+	// tasks.events.<app> (sdk/durable.go). Grant each child strictly its own
+	// space suffix so cross-pod workflow feeds work without opening another
+	// app's subject.
+	if rest, ok := strings.CutPrefix(subject, "tasks.events."); ok {
+		for _, ns := range s.spaces(app) {
+			if ns != "" && rest == ns {
+				return true
+			}
+		}
+		return false
+	}
 	for _, ns := range s.spaces(app) {
 		if ns == "" {
 			continue
