@@ -790,7 +790,19 @@ func TestDatastoreProbeUsesPurePQZAPAndCachesTransport(t *testing.T) {
 	t.Setenv("HANZO_PQ_TLS_DIR", dir)
 	t.Setenv("O11Y_DATASTORE_DSN", "zap+pq://"+pqLn.Addr().String()+"/event")
 
+	// Cloud wraps its default transport before mounting O11y. The certificate
+	// mount activates the mTLS health probe even when the data path uses ZAP.
+	t.Setenv("O11Y_DATASTORE_TLS_DIR", dir)
+	base := http.DefaultTransport
+	http.DefaultTransport = struct{ http.RoundTripper }{base}
+	t.Cleanup(func() { http.DefaultTransport = base })
+
 	tr1 := probeHTTPTransport()
+	probe := tr1.(*datastoreProbeTransport)
+	ds, ok := probe.ds.(*http.Transport)
+	if !ok || ds.TLSClientConfig == nil || len(ds.TLSClientConfig.Certificates) != 1 || ds.TLSClientConfig.InsecureSkipVerify {
+		t.Fatal("expected a dedicated datastore transport with the mounted client certificate and peer verification")
+	}
 	tr2 := probeHTTPTransport()
 	if tr1 != tr2 {
 		t.Fatal("probeHTTPTransport must cache transport across calls")
