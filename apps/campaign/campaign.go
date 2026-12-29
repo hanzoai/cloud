@@ -132,6 +132,30 @@ func clipContent(in []string) []string {
 	return out
 }
 
+func clipPlacements(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	const maxPlacements = 16
+	out := make([]string, 0, min(len(in), maxPlacements))
+	seen := make(map[string]bool, len(in))
+	for _, raw := range in {
+		v := strings.ToLower(text.Trim(raw, 64))
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+		if len(out) >= maxPlacements {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // normChannel validates + normalizes one ChannelSpec at add/create time. Status
 // is always reset to pending here (a client can never assert a launched state);
 // ExternalID/Detail are server-owned and cleared.
@@ -141,10 +165,11 @@ func normChannel(in ChannelSpec) (ChannelSpec, bool) {
 		return ChannelSpec{}, false
 	}
 	return ChannelSpec{
-		Kind:     kind,
-		Platform: strings.ToLower(text.Trim(in.Platform, maxField)),
-		Account:  text.Trim(in.Account, maxField),
-		Status:   chanPending,
+		Kind:       kind,
+		Platform:   strings.ToLower(text.Trim(in.Platform, maxField)),
+		Account:    text.Trim(in.Account, maxField),
+		Placements: clipPlacements(in.Placements),
+		Status:     chanPending,
 	}, true
 }
 

@@ -581,6 +581,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/user/callback", zip.Doc{
 		Description: "Is where Google returns the person. It verifies the state,\nburns its nonce, and parks the code for the return page to complete; it\nexchanges nothing. PUBLIC and state-authed, like every OAuth return, and raw\nbecause it answers a browser with a redirect.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/meta/messaging/webhook", zip.Doc{
+		Description: "Answers Meta's subscription verification GET challenge\nfor Page Messenger and Instagram Direct webhooks.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/quickbooks/accounts", zip.Doc{
 		Description: "Queries the connected QuickBooks Online company's Chart of Accounts\n(`SELECT * FROM Account MAXRESULTS 1000`) using the org's KMS-custodied OAuth credential,\nautomatically rotating expiring access tokens before calling Intuit.",
 		Fields: map[string]string{
@@ -1078,6 +1081,18 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/discord/interactions", zip.Doc{
 		Description: "Is the Interactions endpoint (the app's Interactions Endpoint\nURL). It Ed25519-verifies the request, answers PING, and routes /hanzo to an\non-behalf-of agent run acked with a deferred ephemeral response and edited async.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/facebook/dm", zip.Doc{
+		Description: "Sends a Facebook Page Messenger direct message for the calling\norg via its connected Facebook Page and records the outbound DM interaction.",
+		Fields: map[string]string{
+			"metaDMSendOut.account_id":         "AccountID is the connected Page ID or Instagram Professional account ID that sent the message.",
+			"metaDMSendOut.message_id":         "MessageID is the Graph API message identifier returned when Meta accepted delivery.",
+			"metaDMSendOut.provider":           "Provider identifies the Meta messaging surface that accepted the message (\"facebook\" or \"instagram\").",
+			"metaDMSendOut.recipient_id":       "RecipientID is the recipient's PSID or IGSID.",
+			"metaSurfaceDMSendIn.account_id":   "AccountID selects the org's connected Facebook Page ID or Instagram Professional account ID when more than one is connected.",
+			"metaSurfaceDMSendIn.recipient_id": "RecipientID is the recipient's scoped user identifier (PSID for Facebook Page Messenger or IGSID for Instagram Direct).",
+			"metaSurfaceDMSendIn.text":         "Text is the plain-text direct message body delivered to the recipient.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/forge/webhook", zip.Doc{
 		Description: "Verifies a delivery and turns a queued job into a runner.",
 	})
@@ -1486,6 +1501,18 @@ func init() {
 		},
 		Response: json.RawMessage(`{"disconnected":true,"revoked":true}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/instagram/dm", zip.Doc{
+		Description: "Sends an Instagram Direct message for the calling org via its\nconnected Instagram Professional account and records the outbound DM interaction.",
+		Fields: map[string]string{
+			"metaDMSendOut.account_id":         "AccountID is the connected Page ID or Instagram Professional account ID that sent the message.",
+			"metaDMSendOut.message_id":         "MessageID is the Graph API message identifier returned when Meta accepted delivery.",
+			"metaDMSendOut.provider":           "Provider identifies the Meta messaging surface that accepted the message (\"facebook\" or \"instagram\").",
+			"metaDMSendOut.recipient_id":       "RecipientID is the recipient's PSID or IGSID.",
+			"metaSurfaceDMSendIn.account_id":   "AccountID selects the org's connected Facebook Page ID or Instagram Professional account ID when more than one is connected.",
+			"metaSurfaceDMSendIn.recipient_id": "RecipientID is the recipient's scoped user identifier (PSID for Facebook Page Messenger or IGSID for Instagram Direct).",
+			"metaSurfaceDMSendIn.text":         "Text is the plain-text direct message body delivered to the recipient.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/claim", zip.Doc{
 		Description: "Binds the caller's Linear organization to the org and seals the\nwebhook secret. The organization is READ from the caller's own key, never taken\nfrom the body: a person can only bind an organization they are a member of. An\norganization another org already holds is refused.",
 		Fields: map[string]string{
@@ -1523,6 +1550,22 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/webhook", zip.Doc{
 		Description: "Verifies and processes one delivery. It answers a benign 200 for\neverything it does not act on (unknown organization, other types, a remove) so\nLinear does not retry-storm; a bad or stale signature is 401, a sink failure 502.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/meta/messaging/send", zip.Doc{
+		Description: "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane.",
+		Fields: map[string]string{
+			"metaDMSendIn.account_id":    "AccountID selects the org's connected Facebook Page ID or Instagram Professional account ID when more than one is connected.",
+			"metaDMSendIn.provider":      "Provider names which Meta messaging surface to send over (\"facebook\" or \"instagram\").",
+			"metaDMSendIn.recipient_id":  "RecipientID is the recipient's scoped user identifier (PSID for Facebook Page Messenger or IGSID for Instagram Direct).",
+			"metaDMSendIn.text":          "Text is the plain-text direct message body delivered to the recipient.",
+			"metaDMSendOut.account_id":   "AccountID is the connected Page ID or Instagram Professional account ID that sent the message.",
+			"metaDMSendOut.message_id":   "MessageID is the Graph API message identifier returned when Meta accepted delivery.",
+			"metaDMSendOut.provider":     "Provider identifies the Meta messaging surface that accepted the message (\"facebook\" or \"instagram\").",
+			"metaDMSendOut.recipient_id": "RecipientID is the recipient's PSID or IGSID.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/meta/messaging/webhook", zip.Doc{
+		Description: "Verifies X-Hub-Signature-256 with META_APP_SECRET over\nthe raw request body, parses inbound Facebook Messenger & Instagram Direct\nDMs, resolves the owning org, and forwards each interaction into the CRM/event\nplane best-effort.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/mirrors/setup", zip.Doc{
 		Description: "Creates (or idempotently resolves) and links GitHub and/or GitLab\noutbound mirrors for a Hanzo Factory repository in one call.\n\nAt least one of github.enabled or gitlab.enabled must be true. Each enabled\nprovider is invoked independently with link_repo set to the Factory\nrepository, and per-provider outcomes are returned so partial success (for\nexample GitHub created and linked while GitLab requires OAuth connect) is\nclearly reported without losing the successful mirror.",

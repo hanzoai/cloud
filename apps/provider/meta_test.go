@@ -69,16 +69,21 @@ func TestMetaAuthorizeURL(t *testing.T) {
 		t.Fatalf("authorize params wrong: %s", raw)
 	}
 	scope := q.Get("scope")
-	if !strings.Contains(scope, "ads_read") {
-		t.Fatalf("scope must grant ads_read: %q", scope)
-	}
-	// Read-only means read-only: no WRITE-capable Meta scope may ever appear —
-	// ads_management (spend), business_management (BM asset write), or any
-	// *_management / rw_* variant. Meta comma-delimits the scope list.
+	var hasRead, hasManage bool
 	for s := range strings.SplitSeq(scope, ",") {
-		if strings.Contains(s, "_management") || strings.HasPrefix(s, "rw_") {
-			t.Fatalf("scope %q includes a write-capable grant %q; the connector is documented read-only", scope, s)
+		switch s {
+		case "ads_read":
+			hasRead = true
+		case "ads_management":
+			hasManage = true
 		}
+		// business_management and rw_* grants remain forbidden (least privilege).
+		if s == "business_management" || strings.HasPrefix(s, "rw_") {
+			t.Fatalf("scope %q includes an over-broad write grant %q", scope, s)
+		}
+	}
+	if !hasRead || !hasManage {
+		t.Fatalf("scope %q must grant both ads_read and ads_management", scope)
 	}
 }
 

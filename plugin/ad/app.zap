@@ -5,18 +5,40 @@
 package ad
 
 struct AdCampaign {
-    ID         text @0
-    Org        text @8
-    Name       text @16
-    Platform   text @24
-    Account    text @32
-    ExternalID text @40
-    Status     text @48
-    Objective  text @56
-    Budget     i64  @64
-    Spend      i64  @72
-    CreatedAt  i64  @80
-    UpdatedAt  i64  @88
+    ID                  text       @0
+    Org                 text       @8
+    Name                text       @16
+    Platform            text       @24
+    Account             text       @32
+    ExternalID          text       @40
+    AdSetID             text       @48
+    CreativeID          text       @56
+    Placements          list<text> @64
+    PageID              text       @72
+    LandingURL          text       @80
+    TargetCPACents      i64        @88
+    MaxDailyBudgetCents i64        @96
+    ScaleFactor         f64        @104
+    Status              text       @112
+    Objective           text       @120
+    Budget              i64        @128
+    Spend               i64        @136
+    CreatedAt           i64        @144
+    UpdatedAt           i64        @152
+}
+
+struct adScaleOut {
+    Campaign            bytes @0
+    Action              text  @8
+    Reason              text  @16
+    PreviousBudgetCents i64   @24
+    NewBudgetCents      i64   @32
+    SpendCents          i64   @40
+    Conversions         i64   @48
+    CPACents            i64   @56
+    ROAS                f64   @64
+    DryRun              bool  @72
+    Applied             bool  @73
 }
 
 struct adSummary {
@@ -27,13 +49,21 @@ struct adSummary {
 }
 
 struct campaignInput {
-    Name      text @0
-    Platform  text @8
-    Account   text @16
-    Status    text @24
-    Objective text @32
-    Budget    i64  @40
-    Spend     i64  @48
+    Name                text       @0
+    Platform            text       @8
+    Account             text       @16
+    Placements          list<text> @24
+    AdSetID             text       @32
+    CreativeID          text       @40
+    PageID              text       @48
+    LandingURL          text       @56
+    TargetCPACents      i64        @64
+    MaxDailyBudgetCents i64        @72
+    ScaleFactor         f64        @80
+    Status              text       @88
+    Objective           text       @96
+    Budget              i64        @104
+    Spend               i64        @112
 }
 
 struct campaignList {
@@ -49,15 +79,33 @@ struct listCampaignsIn {
     Limit  i64  @8
 }
 
+struct scaleCampaignIn {
+    ID                  text @0
+    DailyBudgetCents    i64  @8
+    TargetCPACents      i64  @16
+    MaxDailyBudgetCents i64  @24
+    ScaleFactor         f64  @32
+    MinROAS             f64  @40
+    DryRun              bool @48
+}
+
 struct updateCampaignIn {
-    ID        text @0
-    Name      text @8
-    Platform  text @16
-    Account   text @24
-    Status    text @32
-    Objective text @40
-    Budget    i64  @48
-    Spend     i64  @56
+    ID                  text       @0
+    Name                text       @8
+    Platform            text       @16
+    Account             text       @24
+    Placements          list<text> @32
+    AdSetID             text       @40
+    CreativeID          text       @48
+    PageID              text       @56
+    LandingURL          text       @64
+    TargetCPACents      i64        @72
+    MaxDailyBudgetCents i64        @80
+    ScaleFactor         f64        @88
+    Status              text       @96
+    Objective           text       @104
+    Budget              i64        @112
+    Spend               i64        @120
 }
 
 interface ad {
@@ -84,6 +132,10 @@ interface ad {
     # stamped by the server from the validated principal, so a body can never place
     # a campaign in another tenant.
     post_ad_campaigns(req: campaignInput) returns (rep: AdCampaign)
+    # Evaluates live provider insights (CPA/ROAS/spend) and applies
+    # a bounded daily budget adjustment or safety pause on overspend/underperformance
+    # for one launched campaign belonging to the caller's org.
+    post_ad_campaigns_by_id_scale(req: scaleCampaignIn) returns (rep: adScaleOut)
     # Replaces the user-owned fields of one of the caller org's
     # campaigns and answers the stored row. It is a full replace, not a patch: every
     # field is written from the request, so an omitted one is cleared. externalId is
@@ -93,7 +145,8 @@ interface ad {
 }
 
 # ---------------------------------------------------------------------
-# 6 op(s) here. What follows is what this schema does not carry.
+# 7 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (1) — crosses, arrives without its name:
+# opaque (2) — crosses, arrives without its name:
+#   adScaleOut.Campaign  ad.AdCampaign
 #   campaignList.Data  ad.AdCampaign (list element)

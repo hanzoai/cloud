@@ -672,6 +672,26 @@ struct listOut {
     Providers list<bytes> @0
 }
 
+struct metaDMSendIn {
+    Provider    text @0
+    AccountID   text @8
+    RecipientID text @16
+    Text        text @24
+}
+
+struct metaDMSendOut {
+    Provider    text @0
+    AccountID   text @8
+    RecipientID text @16
+    MessageID   text @24
+}
+
+struct metaSurfaceDMSendIn {
+    AccountID   text @0
+    RecipientID text @8
+    Text        text @16
+}
+
 struct mirrorSetupOut {
     Repo   text  @0
     GitHub bytes @8
@@ -1046,6 +1066,9 @@ interface provider {
     # CLI renders it. Only apikey providers support verify (OAuth tokens are checked at
     # use, not re-verified here).
     post_provider_by_provider_verify(req: providerRef) returns (rep: verifyOut)
+    # Sends a Facebook Page Messenger direct message for the calling
+    # org via its connected Facebook Page and records the outbound DM interaction.
+    post_provider_facebook_dm(req: metaSurfaceDMSendIn) returns (rep: metaDMSendOut)
     # Binds installations the App ALREADY holds to the org the caller is
     # acting in — the reconciliation for a grant that happened outside our connect
     # flow.
@@ -1211,6 +1234,9 @@ interface provider {
     # whether Google confirmed the revocation rather than reporting a success it did
     # not see. Disconnecting what is not connected succeeds.
     post_provider_google_user_disconnect() returns (rep: googleUserDisconnectOut)
+    # Sends an Instagram Direct message for the calling org via its
+    # connected Instagram Professional account and records the outbound DM interaction.
+    post_provider_instagram_dm(req: metaSurfaceDMSendIn) returns (rep: metaDMSendOut)
     # Binds the caller's Linear organization to the org and seals the
     # webhook secret. The organization is READ from the caller's own key, never taken
     # from the body: a person can only bind an organization they are a member of. An
@@ -1224,6 +1250,10 @@ interface provider {
     # caller's key can see (default state=open); the webhook keeps them live
     # thereafter. Synchronous and bounded, idempotent by ExtRef.
     post_provider_linear_issues_backfill(req: linearBackfillIn) returns (rep: linearBackfillResult)
+    # Sends a Facebook Page Messenger or Instagram Direct message for the
+    # calling org via the org's connected Meta account and records the outbound DM
+    # interaction in the org's CRM/event plane.
+    post_provider_meta_messaging_send(req: metaDMSendIn) returns (rep: metaDMSendOut)
     # Creates (or idempotently resolves) and links GitHub and/or GitLab
     # outbound mirrors for a Hanzo Factory repository in one call.
     # At least one of github.enabled or gitlab.enabled must be true. Each enabled
@@ -1270,7 +1300,7 @@ interface provider {
 }
 
 # ---------------------------------------------------------------------
-# 72 op(s) here. What follows is what this schema does not carry.
+# 75 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (6) — the op is absent; the field has no wire form:
 #   get_provider_quickbooks_accounts  quickbooksQueryOut.Response  map[string]interface {}  (map)

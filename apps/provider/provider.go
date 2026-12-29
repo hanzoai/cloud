@@ -952,6 +952,18 @@ func init() {
 			"with backoff and eventually disables the subscription: the only refusals here "+
 			"are an unconfigured endpoint and a bad signature, which are ours to fix and not "+
 			"Meta's to retry."+asyncTurn)
+	spec.Describe("/v1/provider/meta/messaging/webhook", http.MethodGet,
+		"Meta Messenger & Instagram DM subscription challenge",
+		"Meta calls this once when the Facebook Page Messenger and Instagram Direct webhook "+
+			"is subscribed, carrying META_WEBHOOK_VERIFY_TOKEN and a challenge to echo. The "+
+			"token is compared in constant time before echoing the challenge.")
+	spec.Describe("/v1/provider/meta/messaging/webhook", http.MethodPost,
+		"Meta Messenger & Instagram DM webhook",
+		"One inbound Messaging delivery from Meta Graph webhooks for Facebook Page Messenger "+
+			"or Instagram Direct. Authenticity is the X-Hub-Signature-256 HMAC over the raw "+
+			"request body verified against META_APP_SECRET before decoding. Normalized inbound "+
+			"messages are resolved to the owning org by Page or Instagram account id and "+
+			"forwarded best-effort into the org's CRM and event planes."+asyncTurn)
 	spec.Describe("/v1/provider/telegram/webhook", http.MethodPost,
 		"Telegram Bot API webhook",
 		"The update webhook for the Telegram bot. It does two jobs: `/start <code>` or "+
@@ -1346,6 +1358,13 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// Literal, so it is matched before the /:provider wildcards.
 	g.Post("/whatsapp/groups", o.whatsappCreateGroup, zip.WithStatus(http.StatusCreated))
 	g.Get("/whatsapp/groups", o.whatsappGroupLink)
+	// Meta Page Messenger & Instagram Direct Messaging (meta_dm.go). Literal,
+	// so it is matched before the /:provider wildcards below.
+	g.Raw(http.MethodGet, "/meta/messaging/webhook", cloud.Handle(s, metaMessagingVerify))
+	g.Raw(http.MethodPost, "/meta/messaging/webhook", cloud.Terminal(cloud.Handle(s, metaMessagingWebhook)))
+	g.Post("/meta/messaging/send", o.metaDMSend)
+	g.Post("/facebook/dm", o.facebookDMSend)
+	g.Post("/instagram/dm", o.instagramDMSend)
 	g.Raw(http.MethodGet, "/telegram/link", cloud.Handle(s, telegramLink))
 	g.Raw(http.MethodGet, "/telegram/link/auth", cloud.Handle(s, telegramLinkAuth))
 	g.Raw(http.MethodGet, "/telegram/link/callback", cloud.Handle(s, telegramLinkCallback))

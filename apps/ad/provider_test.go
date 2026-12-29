@@ -2,6 +2,7 @@ package ad
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -288,5 +289,326 @@ func TestPausePaid_LinkedInSetsPaused(t *testing.T) {
 	}
 	if gotRestLiMethod != "PARTIAL_UPDATE" || gotPath != "/adAccounts/560774110/adCampaigns/930145576" {
 		t.Fatalf("pause mismatch: method=%q path=%q", gotRestLiMethod, gotPath)
+	}
+}
+
+func stubRedditAds(t *testing.T, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	prev := redditAdsBase
+	redditAdsBase = srv.URL
+	t.Cleanup(func() { redditAdsBase = prev; srv.Close() })
+	return srv
+}
+
+func TestLaunchPaid_MetaCreatesFBIGAdSetCreativeAndAd(t *testing.T) {
+	stubToken(t, func(_ context.Context, _, _, _ string) ([]byte, error) { return []byte("META-TOK"), nil })
+	var (
+		paths          []string
+		adSetBody      string
+		creativeBody   string
+		adBody         string
+		adSetTargeting string
+	)
+	stubMeta(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer META-TOK" {
+			t.Fatalf("missing bearer auth: %q", r.Header.Get("Authorization"))
+		}
+		_ = r.ParseForm()
+		paths = append(paths, r.URL.Path)
+		switch r.URL.Path {
+		case "/act_123/campaigns":
+			_, _ = w.Write([]byte(`{"id":"cmp_meta_1"}`))
+		case "/act_123/adsets":
+			adSetBody = r.Form.Encode()
+			adSetTargeting = r.Form.Get("targeting")
+			_, _ = w.Write([]byte(`{"id":"as_meta_1"}`))
+		case "/act_123/adcreatives":
+			creativeBody = r.Form.Get("object_story_spec")
+			_, _ = w.Write([]byte(`{"id":"cr_meta_1"}`))
+		case "/act_123/ads":
+			adBody = r.Form.Encode()
+			_, _ = w.Write([]byte(`{"id":"ad_meta_1"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	ref, err := LaunchPaid(context.Background(), "acme", PaidPlan{
+		Platform:         "meta",
+		Account:          "123",
+		Name:             "FB+IG Launch",
+		Objective:        "OUTCOME_SALES",
+		DailyBudgetCents: 5000,
+		Placements:       []string{"facebook", "instagram"},
+		PageID:           "pg_999",
+		LandingURL:       "https://hanzo.ai/cloud",
+		CreativeTitle:    "Ship Faster",
+		CreativeBody:     "Run AI workloads on Hanzo Cloud.",
+		BillingEvent:     "IMPRESSIONS",
+		OptimizationGoal: "OFFSITE_CONVERSIONS",
+	})
+	if err != nil {
+		t.Fatalf("LaunchPaid Meta full stack: %v", err)
+	}
+	if ref.ExternalID != "cmp_meta_1" || ref.AdSetID != "as_meta_1" || ref.CreativeID != "cr_meta_1" || ref.AdID != "ad_meta_1" {
+		t.Fatalf("unexpected ref: %+v", ref)
+	}
+	wantPaths := []string{"/act_123/campaigns", "/act_123/adsets", "/act_123/adcreatives", "/act_123/ads"}
+	if strings.Join(paths, ",") != strings.Join(wantPaths, ",") {
+		t.Fatalf("paths = %v, want %v", paths, wantPaths)
+	}
+	for _, want := range []string{"campaign_id=cmp_meta_1", "daily_budget=5000", "optimization_goal=OFFSITE_CONVERSIONS", "billing_event=IMPRESSIONS", "status=PAUSED"} {
+		if !strings.Contains(adSetBody, want) {
+			t.Fatalf("adset missing %q: %s", want, adSetBody)
+		}
+	}
+	if !strings.Contains(adSetTargeting, `"publisher_platforms":["facebook","instagram"]`) {
+		t.Fatalf("adset targeting missing publisher_platforms: %s", adSetTargeting)
+	}
+	if !strings.Contains(creativeBody, `"page_id":"pg_999"`) || !strings.Contains(creativeBody, `"link":"https://hanzo.ai/cloud"`) {
+		t.Fatalf("creative story spec wrong: %s", creativeBody)
+	}
+	if !strings.Contains(adBody, "adset_id=as_meta_1") || !strings.Contains(adBody, "status=PAUSED") {
+		t.Fatalf("ad body wrong: %s", adBody)
+	}
+}
+
+func TestScalePaid_MetaInsightsAndDailyBudgetUpdate(t *testing.T) {
+	stubToken(t, func(_ context.Context, _, _, _ string) ([]byte, error) { return []byte("META-TOK"), nil })
+	var updatedPath, updatedDailyBudget string
+	stubMeta(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/cmp_1/insights":
+			_, _ = w.Write([]byte(`{"data":[{"spend":"100.00","actions":[{"action_type":"purchase","value":"5"}],"action_values":[{"action_type":"purchase","value":"400.00"}]}]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/as_1":
+			_ = r.ParseForm()
+			updatedPath = r.URL.Path
+			updatedDailyBudget = r.Form.Get("daily_budget")
+			_, _ = w.Write([]byte(`{"success":true}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	res, err := ScalePaid(context.Background(), "acme", ScalePlan{
+		Platform:            "meta",
+		Account:             "123",
+		ExternalID:          "cmp_1",
+		AdSetID:             "as_1",
+		CurrentBudgetCents:  5000,
+		TargetCPACents:      2500, // observed CPA = 10000/5 = 2000 <= 2500 -> scale up
+		MaxDailyBudgetCents: 10000,
+		ScaleFactor:         1.5,
+	})
+	if err != nil {
+		t.Fatalf("ScalePaid meta: %v", err)
+	}
+	if res.Action != "scale_up" || !res.Applied || res.NewBudgetCents != 7500 || res.CPACents != 2000 || res.ROAS != 4.0 {
+		t.Fatalf("unexpected scale result: %+v", res)
+	}
+	if updatedPath != "/as_1" || updatedDailyBudget != "7500" {
+		t.Fatalf("meta daily_budget update mismatch: path=%q budget=%q", updatedPath, updatedDailyBudget)
+	}
+}
+
+func TestRedditAdsV3_CreateSpendPauseAndScale(t *testing.T) {
+	var gotProvider string
+	stubToken(t, func(_ context.Context, _, provider, _ string) ([]byte, error) {
+		gotProvider = provider
+		return []byte("RD-TOK"), nil
+	})
+	var (
+		gotPaths     []string
+		pausedStatus string
+		scaledBudget float64
+		scaledPath   string
+		reportSpend  = int64(50000000) // $50.00 in micros
+		reportConv   = int64(5)        // CPA = $10.00 = 1000 cents
+		reportRev    = int64(200000000)
+	)
+	stubRedditAds(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer RD-TOK" {
+			t.Fatalf("missing bearer token: %q", r.Header.Get("Authorization"))
+		}
+		if r.Header.Get("User-Agent") != redditAdsUserAgent {
+			t.Fatalf("missing Reddit User-Agent: %q", r.Header.Get("User-Agent"))
+		}
+		gotPaths = append(gotPaths, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_99/campaigns":
+			_, _ = w.Write([]byte(`{"data":{"id":"rd_cmp_1"}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_99/ad_groups":
+			_, _ = w.Write([]byte(`{"data":{"id":"rd_ag_1"}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_99/ads":
+			_, _ = w.Write([]byte(`{"data":{"id":"rd_ad_1"}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_99/reports":
+			_, _ = w.Write([]byte(strings.Join([]string{
+				`{"data":{"metrics":[{"campaign_id":"rd_cmp_1","spend":`,
+				jsonNum(reportSpend),
+				`,"conversion_purchase_clicks":`,
+				jsonNum(reportConv),
+				`,"conversion_purchase_total_value":`,
+				jsonNum(reportRev),
+				`}]}}`,
+			}, "")))
+		case r.Method == http.MethodPatch && r.URL.Path == "/campaigns/rd_cmp_1":
+			var body struct {
+				Data map[string]any `json:"data"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if st, _ := body.Data["configured_status"].(string); st != "" {
+				pausedStatus = st
+			}
+			_, _ = w.Write([]byte(`{"data":{"id":"rd_cmp_1"}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/ad_groups/rd_ag_1":
+			scaledPath = r.URL.Path
+			var body struct {
+				Data map[string]any `json:"data"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			scaledBudget, _ = body.Data["goal_value"].(float64)
+			_, _ = w.Write([]byte(`{"data":{"id":"rd_ag_1"}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	// 1. Launch Reddit campaign + ad_group + ad.
+	ref, err := LaunchPaid(context.Background(), "acme", PaidPlan{
+		Platform:    "reddit",
+		Account:     "a2_99",
+		Name:        "Reddit Launch",
+		Objective:   "CONVERSIONS",
+		BudgetCents: 4000,
+		Placements:  []string{"feed", "conversation"},
+		LandingURL:  "https://hanzo.ai",
+	})
+	if err != nil {
+		t.Fatalf("LaunchPaid reddit: %v", err)
+	}
+	if gotProvider != "reddit_ads" || ref.ExternalID != "rd_cmp_1" || ref.AdSetID != "rd_ag_1" || ref.AdID != "rd_ad_1" || ref.Status != "paused" {
+		t.Fatalf("unexpected reddit ref: prov=%q ref=%+v", gotProvider, ref)
+	}
+
+	// 2. Read spend -> 50000000 micros = 5000 cents.
+	cents, err := PaidSpend(context.Background(), "acme", ref)
+	if err != nil || cents != 5000 {
+		t.Fatalf("PaidSpend reddit want 5000, got %d err=%v", cents, err)
+	}
+
+	// 3. Scale up (CPA 1000 <= target 1500) -> 4000 * 1.25 = 5000 cents = 50000000 micros.
+	sr, err := ScalePaid(context.Background(), "acme", ScalePlan{
+		Platform:            "reddit",
+		Account:             "a2_99",
+		ExternalID:          "rd_cmp_1",
+		AdSetID:             "rd_ag_1",
+		CurrentBudgetCents:  4000,
+		TargetCPACents:      1500,
+		MaxDailyBudgetCents: 10000,
+		ScaleFactor:         1.25,
+	})
+	if err != nil {
+		t.Fatalf("ScalePaid reddit: %v", err)
+	}
+	if sr.Action != "scale_up" || !sr.Applied || sr.NewBudgetCents != 5000 || scaledPath != "/ad_groups/rd_ag_1" || scaledBudget != 50000000 {
+		t.Fatalf("unexpected reddit scale result: %+v scaledPath=%q scaledBudget=%v", sr, scaledPath, scaledBudget)
+	}
+
+	// 4. Pause Reddit campaign directly.
+	if err := PausePaid(context.Background(), "acme", ref); err != nil {
+		t.Fatalf("PausePaid reddit: %v", err)
+	}
+	if pausedStatus != "PAUSED" {
+		t.Fatalf("reddit pause status want PAUSED, got %q", pausedStatus)
+	}
+}
+
+func jsonNum(v int64) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func TestEvaluateScalingRule_SafetyAndBounds(t *testing.T) {
+	// 1. Strong performance scales up bounded by max_daily_budget_cents.
+	d := EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents:  5000,
+		SpendCents:          4000,
+		Conversions:         4, // CPA = 1000
+		RevenueCents:        16000,
+		TargetCPACents:      1500,
+		MaxDailyBudgetCents: 6000,
+		ScaleFactor:         1.5, // 5000 * 1.5 = 7500 -> clamped to 6000
+	})
+	if d.Action != "scale_up" || d.NewBudgetCents != 6000 {
+		t.Fatalf("bounded scale up want (scale_up, 6000), got %+v", d)
+	}
+
+	// 2. Runaway ScaleFactor without MaxDailyBudgetCents is capped at 2x current budget.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents: 2000,
+		SpendCents:         1000,
+		Conversions:        2,
+		TargetCPACents:     1000,
+		ScaleFactor:        10.0, // clamped to 2.0x = 4000
+	})
+	if d.Action != "scale_up" || d.NewBudgetCents != 4000 {
+		t.Fatalf("unconfigured cap scale up want (scale_up, 4000), got %+v", d)
+	}
+
+	// 3. Mild underperformance (CPA 1.2x target) scales down safely, never below floor.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents: 5000,
+		SpendCents:         6000,
+		Conversions:        5, // CPA = 1200 > 1000, <= 1500
+		TargetCPACents:     1000,
+	})
+	if d.Action != "scale_down" || d.NewBudgetCents != 4000 {
+		t.Fatalf("mild underperformance want (scale_down, 4000), got %+v", d)
+	}
+
+	// 4. Severe CPA (> 1.5x target) pauses safely.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents: 5000,
+		SpendCents:         4000,
+		Conversions:        2, // CPA = 2000 > 1500
+		TargetCPACents:     1000,
+	})
+	if d.Action != "pause" {
+		t.Fatalf("severe CPA want pause, got %+v", d)
+	}
+
+	// 5. Zero conversions after >= 2x target CPA spend pauses safely.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents: 5000,
+		SpendCents:         2000,
+		Conversions:        0,
+		TargetCPACents:     1000,
+	})
+	if d.Action != "pause" {
+		t.Fatalf("zero-conversion burn want pause, got %+v", d)
+	}
+
+	// 6. Hard overspend (> 2x max daily budget) circuit-breaker pauses safely.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents:  5000,
+		SpendCents:          12500,
+		Conversions:         20,
+		MaxDailyBudgetCents: 6000,
+	})
+	if d.Action != "pause" {
+		t.Fatalf("hard overspend want pause, got %+v", d)
+	}
+
+	// 7. Severe ROAS (< 50% of MinROAS) pauses safely.
+	d = EvaluateScalingRule(ScalingInput{
+		CurrentBudgetCents: 5000,
+		SpendCents:         5000,
+		Conversions:        2,
+		RevenueCents:       4000, // ROAS 0.8 < 0.5*2.0
+		MinROAS:            2.0,
+	})
+	if d.Action != "pause" {
+		t.Fatalf("severe low ROAS want pause, got %+v", d)
 	}
 }

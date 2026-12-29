@@ -28,7 +28,7 @@ const (
 // platforms is the ad-network vocabulary. A create/update with an unknown
 // platform is rejected; empty defaults to meta.
 var platforms = map[string]bool{
-	"meta": true, "google": true, "tiktok": true, "x": true,
+	"meta": true, "google": true, "tiktok": true, "x": true, "reddit": true, "linkedin": true,
 }
 
 // statuses is the campaign lifecycle. Empty defaults to draft.
@@ -101,6 +101,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/campaigns/:id", o.getCampaign)
 	g.Put("/campaigns/:id", o.updateCampaign)
 	g.Delete("/campaigns/:id", o.deleteCampaign)
+	g.Post("/campaigns/:id/scale", o.scaleCampaign)
 
 	// UNTYPED BY DESIGN — launch is deliberately BODY-TOLERANT. Its optional
 	// {account} body is read with the Bind error DISCARDED
@@ -128,12 +129,12 @@ func init() {
 			"updated record. No ad-network token is held here: it is resolved from KMS through the "+
 			"org's connector at launch time, BEFORE any provider call, so an org that has not "+
 			"connected that platform gets 424 and no spend can ever start on a connection the org "+
-			"did not make. Meta is executed for real; a campaign on a platform whose provider is not "+
-			"wired yet answers 501 even when the connector is connected, and an edge failure at the "+
-			"platform is 502. The optional {account} body overrides the target ad account for this "+
-			"launch and is TOLERANT — a malformed or non-JSON body is ignored and the campaign "+
-			"launches on its stored account rather than being refused. A campaign id another org "+
-			"owns reads as not found.")
+			"did not make. Meta, Reddit, and LinkedIn are executed for real; a campaign on a platform "+
+			"whose provider is not wired yet answers 501 even when the connector is connected, and an "+
+			"edge failure at the platform is 502. The optional body overrides target account, "+
+			"placements, creative, landing URL, page ID, or targeting for this launch and is TOLERANT "+
+			"— a malformed or non-JSON body is ignored and the campaign launches on its stored "+
+			"settings rather than being refused. A campaign id another org owns reads as not found.")
 }
 
 // ops binds the store to the typed ads ops. A TypedHandler is
@@ -188,6 +189,38 @@ func nonNeg(n int64) int64 {
 	return n
 }
 
+// normPlacements trims, lower-cases, deduplicates, and caps placement tokens.
+func normPlacements(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	const maxPlacements = 16
+	out := make([]string, 0, min(len(in), maxPlacements))
+	seen := make(map[string]bool, len(in))
+	for _, raw := range in {
+		v := strings.ToLower(text.Trim(raw, 64))
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+		if len(out) >= maxPlacements {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func nonNegFloat(f float64) float64 {
+	if f < 0 {
+		return 0
+	}
+	return f
+}
+
 // mapErr maps a store sentinel error to the right HTTP error. Non-sentinel errors
 // become a 500 with the wrapped message.
 func mapErr(err error, notFoundMsg string) error {
@@ -226,10 +259,26 @@ type campaignRef struct {
 type campaignInput struct {
 	// Name is the campaign's display label. Required; trimmed and bounded to 1024 bytes.
 	Name string `json:"name" url:"-"`
-	// Platform is the ad network: meta, google, tiktok or x. Empty defaults to meta.
+	// Platform is the ad network: meta, google, tiktok, x, reddit or linkedin. Empty defaults to meta.
 	Platform string `json:"platform" url:"-"`
-	// Account is the provider ad-account this campaign runs on (Meta act_<id>). Optional.
+	// Account is the provider ad-account this campaign runs on (Meta act_<id>, Reddit account id, LinkedIn sponsored account). Optional.
 	Account string `json:"account" url:"-"`
+	// Placements lists target ad surfaces (e.g. facebook, instagram, reddit). Optional.
+	Placements []string `json:"placements" url:"-"`
+	// AdSetID is an existing provider ad set or ad group identifier. Optional.
+	AdSetID string `json:"adset_id" url:"-"`
+	// CreativeID is an existing provider creative identifier. Optional.
+	CreativeID string `json:"creative_id" url:"-"`
+	// PageID is the Facebook Page identifier used to publish Meta ad creatives. Optional.
+	PageID string `json:"page_id" url:"-"`
+	// LandingURL is the destination URL promoted by the campaign's ad creatives. Optional.
+	LandingURL string `json:"landing_url" url:"-"`
+	// TargetCPACents is the target CPA threshold in MINOR units (cents) for automated scaling rules. Optional.
+	TargetCPACents int64 `json:"target_cpa_cents" url:"-"`
+	// MaxDailyBudgetCents is the hard ceiling on daily budget in MINOR units (cents) during scaling. Optional.
+	MaxDailyBudgetCents int64 `json:"max_daily_budget_cents" url:"-"`
+	// ScaleFactor is the multiplier applied when scaling budget up or down (e.g. 1.20). Optional.
+	ScaleFactor float64 `json:"scale_factor" url:"-"`
 	// Status is the lifecycle state: draft, active, paused or completed. Empty defaults to draft.
 	Status string `json:"status" url:"-"`
 	// Objective is the campaign goal as the provider names it. Optional, bounded to 1024 bytes.
@@ -250,10 +299,26 @@ type updateCampaignIn struct {
 	ID string `json:"-" url:"id"`
 	// Name is the campaign's display label. Required; trimmed and bounded to 1024 bytes.
 	Name string `json:"name" url:"-"`
-	// Platform is the ad network: meta, google, tiktok or x. Empty defaults to meta.
+	// Platform is the ad network: meta, google, tiktok, x, reddit or linkedin. Empty defaults to meta.
 	Platform string `json:"platform" url:"-"`
-	// Account is the provider ad-account this campaign runs on (Meta act_<id>). Optional.
+	// Account is the provider ad-account this campaign runs on (Meta act_<id>, Reddit account id, LinkedIn sponsored account). Optional.
 	Account string `json:"account" url:"-"`
+	// Placements lists target ad surfaces (e.g. facebook, instagram, reddit). Optional.
+	Placements []string `json:"placements" url:"-"`
+	// AdSetID is an existing provider ad set or ad group identifier. Optional.
+	AdSetID string `json:"adset_id" url:"-"`
+	// CreativeID is an existing provider creative identifier. Optional.
+	CreativeID string `json:"creative_id" url:"-"`
+	// PageID is the Facebook Page identifier used to publish Meta ad creatives. Optional.
+	PageID string `json:"page_id" url:"-"`
+	// LandingURL is the destination URL promoted by the campaign's ad creatives. Optional.
+	LandingURL string `json:"landing_url" url:"-"`
+	// TargetCPACents is the target CPA threshold in MINOR units (cents) for automated scaling rules. Optional.
+	TargetCPACents int64 `json:"target_cpa_cents" url:"-"`
+	// MaxDailyBudgetCents is the hard ceiling on daily budget in MINOR units (cents) during scaling. Optional.
+	MaxDailyBudgetCents int64 `json:"max_daily_budget_cents" url:"-"`
+	// ScaleFactor is the multiplier applied when scaling budget up or down (e.g. 1.20). Optional.
+	ScaleFactor float64 `json:"scale_factor" url:"-"`
 	// Status is the lifecycle state: draft, active, paused or completed. Empty defaults to draft.
 	Status string `json:"status" url:"-"`
 	// Objective is the campaign goal as the provider names it. Optional, bounded to 1024 bytes.
@@ -262,6 +327,51 @@ type updateCampaignIn struct {
 	Budget int64 `json:"budget" url:"-"`
 	// Spend is the amount spent so far in MINOR units (cents). Negative values clamp to 0.
 	Spend int64 `json:"spend" url:"-"`
+}
+
+// scaleCampaignIn evaluates automated scaling rules and/or adjusts daily budget
+// for a launched campaign.
+type scaleCampaignIn struct {
+	// ID is the campaign to scale, from the path.
+	ID string `json:"-" url:"id"`
+	// DailyBudgetCents sets an explicit target daily budget in MINOR units (cents), clamped to max_daily_budget_cents when configured.
+	DailyBudgetCents int64 `json:"daily_budget_cents" url:"-"`
+	// TargetCPACents overrides the campaign's stored target CPA in MINOR units (cents) for this scaling evaluation.
+	TargetCPACents int64 `json:"target_cpa_cents" url:"-"`
+	// MaxDailyBudgetCents overrides the campaign's hard upper ceiling on daily budget in MINOR units (cents).
+	MaxDailyBudgetCents int64 `json:"max_daily_budget_cents" url:"-"`
+	// ScaleFactor overrides the bounded multiplier used when scaling budget up or down (e.g. 1.25).
+	ScaleFactor float64 `json:"scale_factor" url:"-"`
+	// MinROAS specifies the minimum acceptable return on ad spend (revenue / spend) before scaling down or pausing.
+	MinROAS float64 `json:"min_roas" url:"-"`
+	// DryRun evaluates rules and reads live insights without mutating the provider or stored campaign when true.
+	DryRun bool `json:"dry_run" url:"-"`
+}
+
+// adScaleOut reports the scaling evaluation, live provider insights, and updated campaign.
+type adScaleOut struct {
+	// Campaign is the stored campaign row after applying (or previewing) the scaling action.
+	Campaign AdCampaign `json:"campaign"`
+	// Action is the rule outcome: scale_up, scale_down, pause or hold.
+	Action string `json:"action"`
+	// Reason explains why the scaling rule chose this action.
+	Reason string `json:"reason"`
+	// PreviousBudgetCents is the campaign budget in MINOR units (cents) before scaling.
+	PreviousBudgetCents int64 `json:"previous_budget_cents"`
+	// NewBudgetCents is the resulting daily budget in MINOR units (cents).
+	NewBudgetCents int64 `json:"new_budget_cents"`
+	// SpendCents is the live provider-reported spend in MINOR units (cents).
+	SpendCents int64 `json:"spend_cents"`
+	// Conversions is the live provider-reported conversion count used in CPA evaluation.
+	Conversions int64 `json:"conversions"`
+	// CPACents is the observed cost per acquisition in MINOR units (cents), or 0 when conversions is 0.
+	CPACents int64 `json:"cpa_cents"`
+	// ROAS is the observed return on ad spend ratio (revenue / spend).
+	ROAS float64 `json:"roas"`
+	// DryRun is true when the call evaluated rules without applying changes.
+	DryRun bool `json:"dry_run"`
+	// Applied is true when a budget update or pause was executed against the ad provider.
+	Applied bool `json:"applied"`
 }
 
 // listCampaignsIn narrows the org's campaign listing. Both fields come from the
@@ -311,7 +421,7 @@ func (o ops) createCampaign(ctx context.Context, in *campaignInput) (*AdCampaign
 	}
 	platform, okPl := normPlatform(in.Platform)
 	if !okPl {
-		return nil, zip.ErrBadRequest("platform must be one of meta, google, tiktok, x")
+		return nil, zip.ErrBadRequest("platform must be one of meta, google, tiktok, x, reddit, linkedin")
 	}
 	status, okSt := normStatus(in.Status)
 	if !okSt {
@@ -319,8 +429,12 @@ func (o ops) createCampaign(ctx context.Context, in *campaignInput) (*AdCampaign
 	}
 	now := time.Now().Unix()
 	camp := AdCampaign{
-		ID: mint.ID("camp"), Org: org, Name: name, Platform: platform, Account: text.Trim(in.Account, maxField), Status: status,
-		Objective: text.Trim(in.Objective, maxField), Budget: nonNeg(in.Budget), Spend: nonNeg(in.Spend),
+		ID: mint.ID("camp"), Org: org, Name: name, Platform: platform, Account: text.Trim(in.Account, maxField),
+		Placements: normPlacements(in.Placements), AdSetID: text.Trim(in.AdSetID, maxField),
+		CreativeID: text.Trim(in.CreativeID, maxField), PageID: text.Trim(in.PageID, maxField),
+		LandingURL: text.Trim(in.LandingURL, maxField), TargetCPACents: nonNeg(in.TargetCPACents),
+		MaxDailyBudgetCents: nonNeg(in.MaxDailyBudgetCents), ScaleFactor: nonNegFloat(in.ScaleFactor),
+		Status: status, Objective: text.Trim(in.Objective, maxField), Budget: nonNeg(in.Budget), Spend: nonNeg(in.Spend),
 		CreatedAt: now, UpdatedAt: now,
 	}
 	saved, err := o.s.State.store.CreateCampaign(ctx, camp)
@@ -382,15 +496,19 @@ func (o ops) updateCampaign(ctx context.Context, in *updateCampaignIn) (*AdCampa
 	}
 	platform, okPl := normPlatform(in.Platform)
 	if !okPl {
-		return nil, zip.ErrBadRequest("platform must be one of meta, google, tiktok, x")
+		return nil, zip.ErrBadRequest("platform must be one of meta, google, tiktok, x, reddit, linkedin")
 	}
 	status, okSt := normStatus(in.Status)
 	if !okSt {
 		return nil, zip.ErrBadRequest("status must be one of draft, active, paused, completed")
 	}
 	camp := AdCampaign{
-		ID: strings.TrimSpace(in.ID), Org: org, Name: name, Platform: platform, Account: text.Trim(in.Account, maxField), Status: status,
-		Objective: text.Trim(in.Objective, maxField), Budget: nonNeg(in.Budget), Spend: nonNeg(in.Spend),
+		ID: strings.TrimSpace(in.ID), Org: org, Name: name, Platform: platform, Account: text.Trim(in.Account, maxField),
+		Placements: normPlacements(in.Placements), AdSetID: text.Trim(in.AdSetID, maxField),
+		CreativeID: text.Trim(in.CreativeID, maxField), PageID: text.Trim(in.PageID, maxField),
+		LandingURL: text.Trim(in.LandingURL, maxField), TargetCPACents: nonNeg(in.TargetCPACents),
+		MaxDailyBudgetCents: nonNeg(in.MaxDailyBudgetCents), ScaleFactor: nonNegFloat(in.ScaleFactor),
+		Status: status, Objective: text.Trim(in.Objective, maxField), Budget: nonNeg(in.Budget), Spend: nonNeg(in.Spend),
 		UpdatedAt: time.Now().Unix(),
 	}
 	saved, err := o.s.State.store.UpdateCampaign(ctx, camp)
@@ -421,6 +539,83 @@ func (o ops) deleteCampaign(ctx context.Context, in *campaignRef) (*cloud.Unit, 
 	return nil, nil
 }
 
+// scaleCampaign evaluates live provider insights (CPA/ROAS/spend) and applies
+// a bounded daily budget adjustment or safety pause on overspend/underperformance
+// for one launched campaign belonging to the caller's org.
+//
+// Example: {"id": "camp_2f9c1d", "target_cpa_cents": 2500, "max_daily_budget_cents": 100000, "scale_factor": 1.25}
+func (o ops) scaleCampaign(ctx context.Context, in *scaleCampaignIn) (*adScaleOut, error) {
+	org, err := principal.Acting(ctx)
+	if err != nil {
+		return nil, err
+	}
+	camp, err := o.s.State.store.GetCampaign(ctx, org, strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, mapErr(err, "campaign not found")
+	}
+	if strings.TrimSpace(camp.ExternalID) == "" {
+		return nil, zip.ErrBadRequest("campaign must be launched before scaling")
+	}
+	targetCPA := nonNeg(in.TargetCPACents)
+	if targetCPA == 0 {
+		targetCPA = camp.TargetCPACents
+	}
+	maxDaily := nonNeg(in.MaxDailyBudgetCents)
+	if maxDaily == 0 {
+		maxDaily = camp.MaxDailyBudgetCents
+	}
+	scaleFactor := nonNegFloat(in.ScaleFactor)
+	if scaleFactor == 0 {
+		scaleFactor = camp.ScaleFactor
+	}
+	res, serr := ScalePaid(ctx, org, ScalePlan{
+		Platform:            camp.Platform,
+		Account:             camp.Account,
+		ExternalID:          camp.ExternalID,
+		AdSetID:             camp.AdSetID,
+		CurrentBudgetCents:  camp.Budget,
+		DailyBudgetCents:    nonNeg(in.DailyBudgetCents),
+		TargetCPACents:      targetCPA,
+		MaxDailyBudgetCents: maxDaily,
+		ScaleFactor:         scaleFactor,
+		MinROAS:             nonNegFloat(in.MinROAS),
+		DryRun:              in.DryRun,
+	})
+	if serr != nil {
+		return nil, mapProviderErr(serr)
+	}
+	updated := camp
+	if !in.DryRun && res.Applied {
+		nextStatus := camp.Status
+		if res.Action == "pause" {
+			nextStatus = "paused"
+		}
+		nextBudget := camp.Budget
+		if res.NewBudgetCents > 0 && res.Action != "pause" {
+			nextBudget = res.NewBudgetCents
+		}
+		nextSpend := max(camp.Spend, res.SpendCents)
+		saved, uerr := o.s.State.store.ApplyScale(ctx, org, camp.ID, nextBudget, nextStatus, nextSpend, targetCPA, maxDaily, scaleFactor, time.Now().Unix())
+		if uerr != nil {
+			return nil, mapErr(uerr, "campaign not found")
+		}
+		updated = saved
+	}
+	return &adScaleOut{
+		Campaign:            updated,
+		Action:              res.Action,
+		Reason:              res.Reason,
+		PreviousBudgetCents: res.PreviousBudgetCents,
+		NewBudgetCents:      res.NewBudgetCents,
+		SpendCents:          res.SpendCents,
+		Conversions:         res.Conversions,
+		CPACents:            res.CPACents,
+		ROAS:                res.ROAS,
+		DryRun:              res.DryRun,
+		Applied:             res.Applied,
+	}, nil
+}
+
 // ---- launch (consumes the connector plane) ----
 
 // launchCampaign runs a stored ad campaign on its provider using the ORG'S
@@ -429,8 +624,8 @@ func (o ops) deleteCampaign(ctx context.Context, in *campaignRef) (*cloud.Unit, 
 // from KMS through provider.TokenFor and FAILS CLOSED when the org has not
 // connected the platform (424), so a launch can never spend on a connection the
 // org did not make. On success the provider campaign id is recorded (MarkLaunched)
-// and the campaign goes active. An optional body {account} sets/overrides the
-// target ad account when the stored campaign has none.
+// and the campaign goes active. An optional body sets/overrides the target ad
+// account, placements, creative, landing URL, page ID, or targeting for the launch.
 func launchCampaign(s *cloud.Service[state], c *zip.Ctx) error {
 	org, ok := principal.Org(c)
 	if !ok {
@@ -441,21 +636,74 @@ func launchCampaign(s *cloud.Service[state], c *zip.Ctx) error {
 		return mapErr(err, "campaign not found")
 	}
 	var body struct {
-		Account string `json:"account"`
+		Account          string         `json:"account"`
+		Placements       []string       `json:"placements"`
+		AdSetID          string         `json:"adset_id"`
+		CreativeID       string         `json:"creative_id"`
+		PageID           string         `json:"page_id"`
+		InstagramActorID string         `json:"instagram_actor_id"`
+		LandingURL       string         `json:"landing_url"`
+		CreativeTitle    string         `json:"creative_title"`
+		CreativeBody     string         `json:"creative_body"`
+		ImageURL         string         `json:"image_url"`
+		OptimizationGoal string         `json:"optimization_goal"`
+		BillingEvent     string         `json:"billing_event"`
+		DailyBudgetCents int64          `json:"daily_budget_cents"`
+		Status           string         `json:"status"`
+		Targeting        map[string]any `json:"targeting"`
 	}
 	_ = c.Bind(&body)
 	account := text.Trim(body.Account, maxField)
 	if account == "" {
 		account = camp.Account
 	}
+	placements := normPlacements(body.Placements)
+	if len(placements) == 0 {
+		placements = camp.Placements
+	}
+	adsetID := text.Trim(body.AdSetID, maxField)
+	if adsetID == "" {
+		adsetID = camp.AdSetID
+	}
+	creativeID := text.Trim(body.CreativeID, maxField)
+	if creativeID == "" {
+		creativeID = camp.CreativeID
+	}
+	pageID := text.Trim(body.PageID, maxField)
+	if pageID == "" {
+		pageID = camp.PageID
+	}
+	landingURL := text.Trim(body.LandingURL, maxField)
+	if landingURL == "" {
+		landingURL = camp.LandingURL
+	}
 	ref, lerr := LaunchPaid(c.Context(), org, PaidPlan{
-		Platform: camp.Platform, Account: account, Name: camp.Name,
-		Objective: camp.Objective, BudgetCents: camp.Budget,
+		Platform:         camp.Platform,
+		Account:          account,
+		Name:             camp.Name,
+		Objective:        camp.Objective,
+		BudgetCents:      camp.Budget,
+		DailyBudgetCents: nonNeg(body.DailyBudgetCents),
+		Placements:       placements,
+		AdSetID:          adsetID,
+		CreativeID:       creativeID,
+		PageID:           pageID,
+		InstagramActorID: text.Trim(body.InstagramActorID, maxField),
+		LandingURL:       landingURL,
+		CreativeTitle:    text.Trim(body.CreativeTitle, maxField),
+		CreativeBody:     text.Trim(body.CreativeBody, maxField),
+		ImageURL:         text.Trim(body.ImageURL, maxField),
+		OptimizationGoal: text.Trim(body.OptimizationGoal, maxField),
+		BillingEvent:     text.Trim(body.BillingEvent, maxField),
+		Status:           text.Trim(body.Status, maxField),
+		Targeting:        body.Targeting,
 	})
 	if lerr != nil {
 		return mapProviderErr(lerr)
 	}
-	saved, err := s.State.store.MarkLaunched(c.Context(), org, camp.ID, ref.Account, ref.ExternalID, time.Now().Unix())
+	saved, err := s.State.store.MarkLaunchedWithAssets(
+		c.Context(), org, camp.ID, ref.Account, ref.ExternalID, ref.AdSetID, ref.CreativeID, placements, time.Now().Unix(),
+	)
 	if err != nil {
 		return mapErr(err, "campaign not found")
 	}

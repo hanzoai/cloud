@@ -47,6 +47,9 @@ func (r *recordingChannel) Pause(_ context.Context, _ string, _ Ref) error {
 	r.paused++
 	return r.pauseErr
 }
+func (r *recordingChannel) Scale(_ context.Context, _ string, _ ScalePlan) (ScaleResult, error) {
+	return ScaleResult{}, errChannelUnsupported
+}
 
 func draftWith(specs ...ChannelSpec) Campaign {
 	return Campaign{
