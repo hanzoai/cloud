@@ -766,12 +766,13 @@ func retry[T any](ctx context.Context, lg luxlog.Logger, op string, open func() 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	backoffs := bootBackoffs
 	for i := 0; ; i++ {
 		value, err := open()
-		if err == nil || i == len(bootBackoffs) {
+		if err == nil || i == len(backoffs) {
 			return value, err
 		}
-		wait := bootBackoffs[i]
+		wait := backoffs[i]
 		if lg != nil {
 			lg.Warn(op+" failed, retrying", "attempt", i+1, "retry_in", wait, "err", err)
 		}
