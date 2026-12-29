@@ -1,10 +1,10 @@
 {
-  "operations": 968,
+  "operations": 964,
   "products": {
     "account": 2,
     "ad": 1,
     "agent": 21,
-    "ai": 329,
+    "ai": 325,
     "authz": 3,
     "auto": 4,
     "base": 2,
