@@ -37,8 +37,8 @@ import (
 
 	"hanzo.ai/cloud/sdk/text"
 
-	"hanzo.ai/cloud/apps/projects"
 	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/internal/deployobserver"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"zap-proto.io/zip"
@@ -365,7 +365,7 @@ type deployWriter struct{ s *cloud.Service[state] }
 // mountProvenance registers the deploy client. Called once from Mount; the wiring
 // lives HERE, next to the writer it installs, so the provenance lane is one file
 // you can read end to end and agents.go stays a router.
-func mountProvenance(s *cloud.Service[state]) { projects.SetDeployObserver(deployWriter{s: s}) }
+func mountProvenance(s *cloud.Service[state]) { deployobserver.Set(deployWriter{s: s}) }
 
 // OnDeploy appends the "site is live" turn to the newest PUBLISHED session tagged
 // with this project: the story its author opened to the world. A coding run is
