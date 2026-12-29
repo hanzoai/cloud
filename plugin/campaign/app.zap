@@ -75,10 +75,11 @@ struct campaignWrite {
 }
 
 struct channelAdd {
-    ID       text @0
-    Kind     text @8
-    Platform text @16
-    Account  text @24
+    ID         text       @0
+    Kind       text       @8
+    Platform   text       @16
+    Account    text       @24
+    Placements list<text> @32
 }
 
 struct channelRef {

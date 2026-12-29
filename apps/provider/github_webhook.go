@@ -79,6 +79,8 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	tellReward(s, event, c.Header("X-GitHub-Delivery"), body)
 	// A delivery about a run's issue or pull request is told to triage the same way.
 	tellTriage(s, event, c.Header("X-GitHub-Delivery"), body)
+	// Pull request opens, comments, and merges update org CRM maintainer visibility.
+	tellGitHubPRCRM(s, event, c.Header("X-GitHub-Delivery"), body)
 	// A repository created, renamed, transferred or deleted, and an installation
 	// granted or refused one, each change what someone may list — so the index
 	// goes before anything else here reads it (github_index.go).

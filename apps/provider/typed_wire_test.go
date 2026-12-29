@@ -71,6 +71,10 @@ var untypedByDesign = map[string]string{
 	"POST /v1/provider/whatsapp/webhook": "Meta's HMAC covers the RAW received bytes, and it answers 200 to " +
 		"anything it cannot act on — a status callback carries no message, and a non-2xx is retried with backoff " +
 		"until the subscription is disabled.",
+	"GET /v1/provider/meta/messaging/webhook": "Meta's subscription challenge: the verify token is compared, then its " +
+		"`hub.challenge` is echoed as bare text — a typed Out would wrap it in JSON and the subscription would never verify.",
+	"POST /v1/provider/meta/messaging/webhook": "Meta's HMAC (X-Hub-Signature-256) covers the RAW received bytes, and it " +
+		"answers 200 to echoes or unbound accounts so Meta does not retry-storm.",
 	"POST /v1/provider/openrouter/webhook": "the credential is read from the destination's own Headers map BEFORE the " +
 		"body is touched, so a caller with no key never buys a decode — an order zip's pre-handler unmarshal inverts.",
 

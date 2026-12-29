@@ -576,6 +576,14 @@
             "description": "Account is the provider account this channel runs under: an ad-account, a page\nor a mailing-list id. An executor may replace it at launch with the account it\nactually used.",
             "type": "string"
           },
+          "adsetId": {
+            "description": "AdSetID is the provider ad-set or ad-group id recorded at launch when\ndelivery targeting was created.",
+            "type": "string"
+          },
+          "creativeId": {
+            "description": "CreativeID is the provider creative id attached at launch.",
+            "type": "string"
+          },
           "detail": {
             "description": "Detail is the last outcome in one secret-free line — the failure reason, or\nwhat the executor reported. Absent when there is nothing to explain.",
             "type": "string"
@@ -587,6 +595,13 @@
           "kind": {
             "description": "Kind is the channel and the identity a campaign holds at most one of: paid,\norganic or email. It picks the executor the launch fans out to.",
             "type": "string"
+          },
+          "placements": {
+            "description": "Placements lists target ad surfaces for this channel (for example\nfacebook, instagram, reddit). Optional.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "platform": {
             "description": "Platform is the provider within the kind — meta, google, x, instagram, or the\nemail provider.",
@@ -882,8 +897,15 @@
             "description": "Kind is the channel kind and the identity a campaign holds at most one of:\npaid, organic or email.",
             "type": "string"
           },
+          "placements": {
+            "description": "Placements lists target ad surfaces for this channel (e.g. facebook,\ninstagram, reddit). Optional.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "platform": {
-            "description": "Platform is the provider within the kind — meta, google, x, instagram, or\nthe email provider.",
+            "description": "Platform is the provider within the kind — meta, google, x, instagram, reddit,\nlinkedin, or the email provider.",
             "type": "string"
           }
         },

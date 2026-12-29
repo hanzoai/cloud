@@ -8,9 +8,13 @@ package provider
 // token exchange authenticates the confidential client with HTTP Basic (client
 // id:secret in the Authorization header, never the body/URL), and every Reddit call
 // MUST carry a descriptive User-Agent (Reddit rate-limits/So blocks a default UA).
-// Creds: REDDIT_ADS_CLIENT_ID + REDDIT_ADS_CLIENT_SECRET. Scope is least-privilege —
-// adsread + identity (read + account label); the write scope (adsedit) is added when
-// a campaign-write path is wired. Linking is an org-admin action.
+// Creds: REDDIT_ADS_CLIENT_ID + REDDIT_ADS_CLIENT_SECRET. Scope grants read,
+// identity, and paid campaign management:
+//   - adsread  — read campaigns, ad groups, and reporting metrics.
+//   - adsedit  — create, update, scale, and pause Reddit Ads v3 campaigns & ad groups.
+//   - identity — resolve connected account label.
+//
+// Linking is an org-admin action.
 
 import (
 	"context"
@@ -37,15 +41,15 @@ var (
 	redditRevokeURL = "https://www.reddit.com/api/v1/revoke_token"
 )
 
-// redditScopes: read + identity. The account label needs identity; adsread reads
-// campaigns/reporting. adsedit (write) is intentionally absent until wired.
-var redditScopes = []string{"adsread", "identity"}
+// redditScopes grants read (adsread), campaign/ad-group write & budget scaling
+// (adsedit), and account label resolution (identity) for Reddit Ads v3.
+var redditScopes = []string{"adsread", "adsedit", "identity"}
 
 func init() {
 	register(&Provider{
 		ID:           redditProvider,
 		Name:         "Reddit Ads",
-		Description:  "Connect Reddit Ads to read campaigns and performance.",
+		Description:  "Connect Reddit Ads to create, scale, pause, and read campaigns and performance.",
 		Category:     "Advertising",
 		AdminOnly:    true,
 		Scopes:       redditScopes,

@@ -15,10 +15,12 @@ package provider
 // META_APP_SECRET. Until both are present Configured() is false: the card shows
 // Connect but available=false and connect returns an honest 503.
 //
-// SCOPE is least-privilege: read + insights only (ads_read/read_insights, page +
-// instagram read). The write/spend scope (ads_management) is added the day a
-// campaign-execution endpoint is wired, never speculatively — the same discipline
-// cloudflare.go documents. Linking a client's ad account is an org-admin action.
+// SCOPE grants both read/insights AND paid campaign write management
+// (`ads_management`) because /v1/ad creates, updates, scales, and pauses Meta
+// campaigns, ad sets, creatives, and ads on the org's connected ad account.
+// `business_management` remains intentionally absent (least privilege: Business
+// Manager user/asset administration is never needed by the ad execution plane).
+// Linking a client's ad account is an org-admin action.
 
 import (
 	"context"
@@ -45,16 +47,16 @@ var (
 	metaPermsURL = "https://graph.facebook.com/v21.0/me/permissions"
 )
 
-// metaScopes is the requested permission set: ads + page + instagram + insights
-// READ, and nothing else. Two WRITE-capable scopes are intentionally absent until a
-// write path is wired and the connector is re-documented as write-scoped:
-//   - ads_management     — campaign create/spend.
-//   - business_management — read+WRITE of Business Manager assets (users, ad
-//     accounts, system users). Ad-account ENUMERATION uses /me/adaccounts under
-//     ads_read, so no read path needs it; custodying a ~60-day token with
-//     business-asset write authority no reader uses would violate least privilege.
+// metaScopes requests ads read + write management, page, instagram, and
+// insights permissions:
+//   - ads_management — campaign, ad set, creative, ad creation, scaling, and pause.
+//   - ads_read / read_insights — ad account enumeration and spend/ROAS/CPA reads.
+//
+// business_management remains omitted (least privilege: Business Manager asset
+// & user administration is unused).
 var metaScopes = []string{
 	"ads_read",
+	"ads_management",
 	"pages_show_list",
 	"pages_read_engagement",
 	"read_insights",
@@ -65,7 +67,7 @@ func init() {
 	register(&Provider{
 		ID:           metaProvider,
 		Name:         "Meta Ads",
-		Description:  "Connect Meta Business Manager — Facebook & Instagram Ads and Pages — to read campaigns, audiences, and insights.",
+		Description:  "Connect Meta Business Manager — Facebook & Instagram Ads and Pages — to create, scale, pause, and read campaigns and insights.",
 		Category:     "Advertising",
 		AdminOnly:    true,
 		Scopes:       metaScopes,

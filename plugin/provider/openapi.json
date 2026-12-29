@@ -599,6 +599,50 @@
         "x-public": true
       }
     },
+    "/v1/provider/facebook/dm": {
+      "post": {
+        "operationId": "post_provider_facebook_dm",
+        "summary": "Sends a Facebook Page Messenger direct message for the calling org via its connected Facebook Page and records the outbound DM interaction.",
+        "description": "Sends a Facebook Page Messenger direct message for the calling\norg via its connected Facebook Page and records the outbound DM interaction.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/provider.metaSurfaceDMSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/provider.metaDMSendOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/provider/forge/webhook": {
       "post": {
         "operationId": "post_provider_forge_webhook",
@@ -3599,6 +3643,50 @@
         "x-tool": true
       }
     },
+    "/v1/provider/instagram/dm": {
+      "post": {
+        "operationId": "post_provider_instagram_dm",
+        "summary": "Sends an Instagram Direct message for the calling org via its connected Instagram Professional account and records the outbound DM interaction.",
+        "description": "Sends an Instagram Direct message for the calling org via its\nconnected Instagram Professional account and records the outbound DM interaction.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/provider.metaSurfaceDMSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/provider.metaDMSendOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/provider/linear/claim": {
       "post": {
         "operationId": "post_provider_linear_claim",
@@ -3761,6 +3849,70 @@
         "operationId": "post_provider_linear_webhook",
         "summary": "Linear webhook",
         "description": "The address Linear delivers Issue and Comment events to. An issue event is mirrored into the native todo — idempotently by identifier, so ENG-123 is one row however many times it is edited, moved or closed — and every issue and comment event is handed to the automations engine as a verified trigger, which is how an org runs an agent when an issue is assigned to it or a comment mentions it. A remove is never propagated: the native side is canonical.\n\nIt answers a benign 200 for what it does not act on — an unknown organization, other event types — so Linear does not retry-storm. A bad signature and a delivery older than a minute are 401; only a sink failure is 502.\n\nThe delivery names its Linear organization; that organization's own webhook secret — sealed at /v1/provider/linear/claim — verifies the HMAC over the raw body, so the tenant is the organization the signature proves, never a header.\n\nThe caller here is the PLATFORM, not a Hanzo tenant, so there is no bearer and no principal. The signature check IS the authentication, and it fails closed. The tenant is never read from the payload either: it is resolved from the verified platform identifier through the connection map, so an event from a workspace nobody connected does nothing. Refusals are written with their own status rather than being flattened to a 500, so a rejected signature reads as 401 and a malformed body as 400.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/provider/meta/messaging/send": {
+      "post": {
+        "operationId": "post_provider_meta_messaging_send",
+        "summary": "Sends a Facebook Page Messenger or Instagram Direct message for the calling org via the org's connected Meta account and records the outbound DM interaction in the org's CRM/event plane.",
+        "description": "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/provider.metaDMSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/provider.metaDMSendOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/meta/messaging/webhook": {
+      "get": {
+        "operationId": "get_provider_meta_messaging_webhook",
+        "summary": "Meta Messenger \u0026 Instagram DM subscription challenge",
+        "description": "Meta calls this once when the Facebook Page Messenger and Instagram Direct webhook is subscribed, carrying META_WEBHOOK_VERIFY_TOKEN and a challenge to echo. The token is compared in constant time before echoing the challenge.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_provider_meta_messaging_webhook",
+        "summary": "Meta Messenger \u0026 Instagram DM webhook",
+        "description": "One inbound Messaging delivery from Meta Graph webhooks for Facebook Page Messenger or Instagram Direct. Authenticity is the X-Hub-Signature-256 HMAC over the raw request body verified against META_APP_SECRET before decoding. Normalized inbound messages are resolved to the owning org by Page or Instagram account id and forwarded best-effort into the org's CRM and event planes.\n\nThe answer is acknowledged immediately and the work happens afterwards, because every one of these platforms times out a slow webhook. Duplicate deliveries are absorbed durably, so a platform retry of an event that already ran never runs it a second time or bills for it twice. When the agent pool is full nothing at all is recorded and the delivery is refused as retriable, so the message is re-delivered later rather than being lost or half-processed.",
         "tags": [
           "provider"
         ],
@@ -7644,6 +7796,65 @@
               "$ref": "#/components/schemas/provider.providerView"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "provider.metaDMSendIn": {
+        "properties": {
+          "account_id": {
+            "description": "AccountID selects the org's connected Facebook Page ID or Instagram Professional account ID when more than one is connected.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider names which Meta messaging surface to send over (\"facebook\" or \"instagram\").",
+            "type": "string"
+          },
+          "recipient_id": {
+            "description": "RecipientID is the recipient's scoped user identifier (PSID for Facebook Page Messenger or IGSID for Instagram Direct).",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text is the plain-text direct message body delivered to the recipient.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.metaDMSendOut": {
+        "properties": {
+          "account_id": {
+            "description": "AccountID is the connected Page ID or Instagram Professional account ID that sent the message.",
+            "type": "string"
+          },
+          "message_id": {
+            "description": "MessageID is the Graph API message identifier returned when Meta accepted delivery.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider identifies the Meta messaging surface that accepted the message (\"facebook\" or \"instagram\").",
+            "type": "string"
+          },
+          "recipient_id": {
+            "description": "RecipientID is the recipient's PSID or IGSID.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.metaSurfaceDMSendIn": {
+        "properties": {
+          "account_id": {
+            "description": "AccountID selects the org's connected Facebook Page ID or Instagram Professional account ID when more than one is connected.",
+            "type": "string"
+          },
+          "recipient_id": {
+            "description": "RecipientID is the recipient's scoped user identifier (PSID for Facebook Page Messenger or IGSID for Instagram Direct).",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text is the plain-text direct message body delivered to the recipient.",
+            "type": "string"
           }
         },
         "type": "object"

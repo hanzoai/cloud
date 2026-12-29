@@ -143,12 +143,15 @@ type channelAdd struct {
 	// Kind is the channel kind and the identity a campaign holds at most one of:
 	// paid, organic or email.
 	Kind string `json:"kind"`
-	// Platform is the provider within the kind — meta, google, x, instagram, or
-	// the email provider.
+	// Platform is the provider within the kind — meta, google, x, instagram, reddit,
+	// linkedin, or the email provider.
 	Platform string `json:"platform"`
 	// Account is the provider account this channel runs under: an ad-account, a
 	// page, or a mailing-list id.
 	Account string `json:"account"`
+	// Placements lists target ad surfaces for this channel (e.g. facebook,
+	// instagram, reddit). Optional.
+	Placements []string `json:"placements"`
 }
 
 // channelRef addresses ONE channel of one campaign, by campaign id and kind.
@@ -465,7 +468,7 @@ func (o ops) addChannel(ctx context.Context, in *channelAdd) (*campaignRecord, e
 	if err := requireBody(ctx); err != nil {
 		return nil, err
 	}
-	n, okCh := normChannel(ChannelSpec{Kind: in.Kind, Platform: in.Platform, Account: in.Account})
+	n, okCh := normChannel(ChannelSpec{Kind: in.Kind, Platform: in.Platform, Account: in.Account, Placements: in.Placements})
 	if !okCh {
 		return nil, zip.ErrBadRequest("channel kind must be one of paid, organic, email")
 	}

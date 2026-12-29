@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"hanzo.ai/cloud/apps/campaign"
@@ -20,19 +21,38 @@ import (
 // paidChannelForTest builds the exact paid-channel adapter the composition root
 // wires, so the test exercises the real client shape, not a bespoke one.
 func paidChannelForTest() campaign.Channel {
-	return campaign.NewChannel(campaign.KindPaid,
+	return campaign.NewChannelWithScale(campaign.KindPaid,
 		func(ctx context.Context, org string, p campaign.Plan) (campaign.Ref, error) {
 			r, err := LaunchPaid(ctx, org, PaidPlan{
 				Platform: p.Platform, Account: p.Account, Name: p.Name,
 				Objective: p.Objective, BudgetCents: p.BudgetCents, ScheduleAt: p.ScheduleAt,
+				Placements: p.Placements,
 			})
-			return campaign.Ref{Platform: r.Platform, Account: r.Account, ExternalID: r.ExternalID, Status: r.Status, Detail: r.Detail}, err
+			return campaign.Ref{
+				Platform: r.Platform, Account: r.Account, ExternalID: r.ExternalID,
+				AdSetID: r.AdSetID, CreativeID: r.CreativeID, Status: r.Status, Detail: r.Detail,
+			}, err
 		},
 		func(ctx context.Context, org string, ref campaign.Ref) (int64, error) {
-			return PaidSpend(ctx, org, PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID})
+			return PaidSpend(ctx, org, PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID, AdSetID: ref.AdSetID})
 		},
 		func(ctx context.Context, org string, ref campaign.Ref) error {
-			return PausePaid(ctx, org, PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID})
+			return PausePaid(ctx, org, PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID, AdSetID: ref.AdSetID})
+		},
+		func(ctx context.Context, org string, p campaign.ScalePlan) (campaign.ScaleResult, error) {
+			sr, err := ScalePaid(ctx, org, ScalePlan{
+				Platform: p.Platform, Account: p.Account, ExternalID: p.ExternalID, AdSetID: p.AdSetID,
+				CurrentBudgetCents: p.CurrentBudgetCents, DailyBudgetCents: p.DailyBudgetCents,
+				TargetCPACents: p.TargetCPACents, MaxDailyBudgetCents: p.MaxDailyBudgetCents,
+				ScaleFactor: p.ScaleFactor, MinROAS: p.MinROAS, DryRun: p.DryRun,
+			})
+			return campaign.ScaleResult{
+				Platform: sr.Platform, Account: sr.Account, ExternalID: sr.ExternalID, AdSetID: sr.AdSetID,
+				Action: sr.Action, Reason: sr.Reason, PreviousBudgetCents: sr.PreviousBudgetCents,
+				NewBudgetCents: sr.NewBudgetCents, SpendCents: sr.SpendCents, Conversions: sr.Conversions,
+				RevenueCents: sr.RevenueCents, CPACents: sr.CPACents, ROAS: sr.ROAS,
+				DryRun: sr.DryRun, Applied: sr.Applied,
+			}, err
 		},
 	)
 }
@@ -111,5 +131,51 @@ func TestCampaignPaidChannel_ConnectorDisabledBlocksSend(t *testing.T) {
 	}
 	if hit {
 		t.Fatalf("provider must NOT be called when the org's connector is disabled")
+	}
+}
+
+func TestCampaignPaidChannel_PlacementsAndScaleEndToEnd(t *testing.T) {
+	stubToken(t, func(_ context.Context, org, _, _ string) ([]byte, error) {
+		return []byte("tok-" + org), nil
+	})
+	var gotTargeting string
+	stubMeta(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/act_123/campaigns":
+			_, _ = w.Write([]byte(`{"id":"cmp_ch_1"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/act_123/adsets":
+			gotTargeting = r.Form.Get("targeting")
+			_, _ = w.Write([]byte(`{"id":"as_ch_1"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/cmp_ch_1/insights":
+			_, _ = w.Write([]byte(`{"data":[{"spend":"20.00","actions":[{"action_type":"purchase","value":"2"}],"action_values":[{"action_type":"purchase","value":"100.00"}]}]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/as_ch_1":
+			_, _ = w.Write([]byte(`{"success":true}`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	paid := paidChannelForTest()
+	ref, err := paid.Launch(context.Background(), "acme", campaign.Plan{
+		CampaignID: "cmp_1", Platform: "meta", Account: "123", Name: "FB+IG GTM",
+		BudgetCents: 3000, Placements: []string{"facebook", "instagram"},
+	})
+	if err != nil {
+		t.Fatalf("paid Launch: %v", err)
+	}
+	if ref.AdSetID != "as_ch_1" || !strings.Contains(gotTargeting, `"facebook","instagram"`) {
+		t.Fatalf("placements did not flow to adset: ref=%+v targeting=%s", ref, gotTargeting)
+	}
+
+	sr, err := paid.Scale(context.Background(), "acme", campaign.ScalePlan{
+		Platform: "meta", Account: "123", ExternalID: ref.ExternalID, AdSetID: ref.AdSetID,
+		CurrentBudgetCents: 3000, TargetCPACents: 1500, MaxDailyBudgetCents: 6000, ScaleFactor: 1.5,
+	})
+	if err != nil {
+		t.Fatalf("paid Scale: %v", err)
+	}
+	if sr.Action != "scale_up" || !sr.Applied || sr.NewBudgetCents != 4500 {
+		t.Fatalf("unexpected paid Scale result: %+v", sr)
 	}
 }

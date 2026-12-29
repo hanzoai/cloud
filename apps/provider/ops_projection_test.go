@@ -99,6 +99,9 @@ var typedOps = []string{
 	"POST /v1/provider/telegram/connect",
 	"POST /v1/provider/whatsapp/groups",
 	"GET /v1/provider/whatsapp/groups",
+	"POST /v1/provider/meta/messaging/send",
+	"POST /v1/provider/facebook/dm",
+	"POST /v1/provider/instagram/dm",
 	"PUT /v1/provider/github/repos/:repo/pages",
 }
 
@@ -148,6 +151,8 @@ var rawRoutes = map[string]string{
 	"POST /v1/provider/telegram/webhook":      "secret token header",
 	"GET /v1/provider/whatsapp/webhook":       "verify token, echoed challenge",
 	"POST /v1/provider/whatsapp/webhook":      "X-Hub-Signature-256 over the raw body",
+	"GET /v1/provider/meta/messaging/webhook":  "verify token, echoed challenge",
+	"POST /v1/provider/meta/messaging/webhook": "X-Hub-Signature-256 over the raw body",
 	"GET /v1/provider/slack/file":             "the file's own bytes, never JSON",
 	"GET /v1/provider/:provider/logo":         "an image's own bytes, never JSON",
 }

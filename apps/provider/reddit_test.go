@@ -25,8 +25,17 @@ func TestRedditAuthorizeURL(t *testing.T) {
 	if q.Get("duration") != "permanent" {
 		t.Fatalf("must request a permanent (refreshable) grant: %s", raw)
 	}
-	if !strings.Contains(q.Get("scope"), "adsread") || strings.Contains(q.Get("scope"), "adsedit") {
-		t.Fatalf("scope must be read-only (adsread, not adsedit): %q", q.Get("scope"))
+	scopes := strings.Fields(q.Get("scope"))
+	has := func(want string) bool {
+		for _, s := range scopes {
+			if s == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("adsread") || !has("adsedit") || !has("identity") {
+		t.Fatalf("scope must grant adsread, adsedit, and identity: %q", q.Get("scope"))
 	}
 }
 

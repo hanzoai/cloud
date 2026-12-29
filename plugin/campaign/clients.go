@@ -23,19 +23,38 @@ func init() {
 	// satisfy campaign.Channel; this adapts ads' provider.go funcs (each resolves
 	// the org's ad token through provider.TokenFor and fails closed) onto the
 	// primitive-typed channel client.
-	campaign.RegisterChannel(campaign.NewChannel(campaign.KindPaid,
+	campaign.RegisterChannel(campaign.NewChannelWithScale(campaign.KindPaid,
 		func(ctx context.Context, org string, p campaign.Plan) (campaign.Ref, error) {
 			r, err := ad.LaunchPaid(ctx, org, ad.PaidPlan{
 				Platform: p.Platform, Account: p.Account, Name: p.Name,
 				Objective: p.Objective, BudgetCents: p.BudgetCents, ScheduleAt: p.ScheduleAt,
+				Placements: p.Placements,
 			})
-			return campaign.Ref{Platform: r.Platform, Account: r.Account, ExternalID: r.ExternalID, Status: r.Status, Detail: r.Detail}, err
+			return campaign.Ref{
+				Platform: r.Platform, Account: r.Account, ExternalID: r.ExternalID,
+				AdSetID: r.AdSetID, CreativeID: r.CreativeID, Status: r.Status, Detail: r.Detail,
+			}, err
 		},
 		func(ctx context.Context, org string, ref campaign.Ref) (int64, error) {
-			return ad.PaidSpend(ctx, org, ad.PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID})
+			return ad.PaidSpend(ctx, org, ad.PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID, AdSetID: ref.AdSetID})
 		},
 		func(ctx context.Context, org string, ref campaign.Ref) error {
-			return ad.PausePaid(ctx, org, ad.PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID})
+			return ad.PausePaid(ctx, org, ad.PaidRef{Platform: ref.Platform, Account: ref.Account, ExternalID: ref.ExternalID, AdSetID: ref.AdSetID})
+		},
+		func(ctx context.Context, org string, p campaign.ScalePlan) (campaign.ScaleResult, error) {
+			sr, err := ad.ScalePaid(ctx, org, ad.ScalePlan{
+				Platform: p.Platform, Account: p.Account, ExternalID: p.ExternalID, AdSetID: p.AdSetID,
+				CurrentBudgetCents: p.CurrentBudgetCents, DailyBudgetCents: p.DailyBudgetCents,
+				TargetCPACents: p.TargetCPACents, MaxDailyBudgetCents: p.MaxDailyBudgetCents,
+				ScaleFactor: p.ScaleFactor, MinROAS: p.MinROAS, DryRun: p.DryRun,
+			})
+			return campaign.ScaleResult{
+				Platform: sr.Platform, Account: sr.Account, ExternalID: sr.ExternalID, AdSetID: sr.AdSetID,
+				Action: sr.Action, Reason: sr.Reason, PreviousBudgetCents: sr.PreviousBudgetCents,
+				NewBudgetCents: sr.NewBudgetCents, SpendCents: sr.SpendCents, Conversions: sr.Conversions,
+				RevenueCents: sr.RevenueCents, CPACents: sr.CPACents, ROAS: sr.ROAS,
+				DryRun: sr.DryRun, Applied: sr.Applied,
+			}, err
 		},
 	))
 

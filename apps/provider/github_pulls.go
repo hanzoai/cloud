@@ -750,13 +750,25 @@ func (o ops) githubRepoPullMerge(ctx context.Context, in *githubPullMergeIn) (*g
 	_ = json.Unmarshal(raw, &out)
 	if code == http.StatusOK && out.Merged {
 		recordPullWrite(ctx, o.s, org, "github.pull.merge", r.FullName, in.Number)
+		prURL := "https://github.com/" + r.FullName + "/pull/" + strconv.Itoa(in.Number)
+		emitGitHubPRInteraction(o.s, githubPRCaptureInput{
+			Org:        org,
+			Login:      factsOf(ctx).user,
+			Repo:       r.FullName,
+			PRNumber:   in.Number,
+			PRURL:      prURL,
+			Action:     "merged",
+			Direction:  "out",
+			Snippet:    cmp.Or(in.Title, in.Message, out.Message),
+			ExternalID: r.FullName + "#" + strconv.Itoa(in.Number) + ":merge:" + cmp.Or(out.SHA, "api"),
+		})
 		return &githubPullMergeOut{
 			Merged:  true,
 			SHA:     out.SHA,
 			Message: out.Message,
 			Number:  in.Number,
 			Repo:    r.FullName,
-			URL:     "https://github.com/" + r.FullName + "/pull/" + strconv.Itoa(in.Number),
+			URL:     prURL,
 			Method:  method,
 		}, nil
 	}
@@ -819,6 +831,17 @@ func (o ops) githubRepoPullCreate(ctx context.Context, in *githubPullCreateIn) (
 		pr := payload.toPull(r.FullName)
 		recordPullWrite(ctx, o.s, org, "github.pull.create", r.FullName, pr.Number)
 		mirrorGitHubPull(ctx, o.s, org, rn, r.FullName, pr)
+		emitGitHubPRInteraction(o.s, githubPRCaptureInput{
+			Org:        org,
+			Login:      cmp.Or(pr.Author, factsOf(ctx).user),
+			Repo:       r.FullName,
+			PRNumber:   pr.Number,
+			PRURL:      pr.URL,
+			Action:     "opened",
+			Direction:  "out",
+			Snippet:    cmp.Or(pr.Body, pr.Title),
+			ExternalID: r.FullName + "#" + strconv.Itoa(pr.Number) + ":open:api",
+		})
 		return &pr, nil
 	}
 	return nil, o.mapPullWriteError(ctx, org, personal, "create pull request", code, raw, "cannot create pull request")
@@ -950,6 +973,17 @@ func (o ops) githubRepoPullComment(ctx context.Context, in *githubPullCommentIn)
 			author = payload.User.Login
 		}
 		recordPullWrite(ctx, o.s, org, "github.pull.comment", r.FullName, in.Number)
+		emitGitHubPRInteraction(o.s, githubPRCaptureInput{
+			Org:        org,
+			Login:      cmp.Or(author, factsOf(ctx).user),
+			Repo:       r.FullName,
+			PRNumber:   in.Number,
+			PRURL:      cmp.Or(payload.HTMLURL, "https://github.com/"+r.FullName+"/pull/"+strconv.Itoa(in.Number)),
+			Action:     "commented",
+			Direction:  "out",
+			Snippet:    cmp.Or(payload.Body, commentBody),
+			ExternalID: r.FullName + "#" + strconv.Itoa(in.Number) + ":comment:" + strconv.FormatInt(payload.ID, 10),
+		})
 		return &githubPullCommentOut{
 			ID:        payload.ID,
 			URL:       payload.HTMLURL,

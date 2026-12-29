@@ -35,8 +35,9 @@ type Plan struct {
 	CampaignID  string
 	Name        string
 	Objective   string
-	Platform    string   // paid→meta|google|tiktok|…; organic→x|instagram|…; email→(provider)
+	Platform    string   // paid→meta|google|tiktok|x|reddit|linkedin; organic→x|instagram|…; email→(provider)
 	Account     string   // provider account ref (ad-account id, page id, list id)
+	Placements  []string // optional ad surfaces (e.g. facebook, instagram, reddit)
 	Content     []string // creative(s); Content[0] is the active creative for this launch
 	Variant     string   // A/B creative id (utm_content) assigned by the experiment client, or ""
 	BudgetCents int64
@@ -51,31 +52,71 @@ type Ref struct {
 	Platform   string
 	Account    string
 	ExternalID string
+	AdSetID    string
+	CreativeID string
 	Status     string
 	Detail     string
 }
 
-// The three executor operations, as primitive-typed function clients so a concrete
+// ScalePlan carries scaling evaluation inputs and guardrails to a channel executor.
+type ScalePlan struct {
+	Platform            string
+	Account             string
+	ExternalID          string
+	AdSetID             string
+	CurrentBudgetCents  int64
+	DailyBudgetCents    int64
+	TargetCPACents      int64
+	MaxDailyBudgetCents int64
+	ScaleFactor         float64
+	MinROAS             float64
+	DryRun              bool
+}
+
+// ScaleResult captures the executor's live metrics read, bounded rule decision,
+// and whether the adjustment was applied on the provider.
+type ScaleResult struct {
+	Platform            string
+	Account             string
+	ExternalID          string
+	AdSetID             string
+	Action              string
+	Reason              string
+	PreviousBudgetCents int64
+	NewBudgetCents      int64
+	SpendCents          int64
+	Conversions         int64
+	RevenueCents        int64
+	CPACents            int64
+	ROAS                float64
+	DryRun              bool
+	Applied             bool
+}
+
+// The executor operations, as primitive-typed function clients so a concrete
 // channel package never has to import campaign to be registered.
 type (
 	LaunchFunc func(ctx context.Context, org string, p Plan) (Ref, error)
 	SpendFunc  func(ctx context.Context, org string, ref Ref) (int64, error) // provider-reported spend, minor units (cents)
 	PauseFunc  func(ctx context.Context, org string, ref Ref) error
+	ScaleFunc  func(ctx context.Context, org string, p ScalePlan) (ScaleResult, error)
 )
 
 // Channel is a go-to-market executor. Launch runs the campaign's slice on the
 // channel's provider (via the org's connector token); Spend reads the
-// provider-reported spend for a launched Ref; Pause stops it. Every method is
-// org-scoped and fails closed when the org has not connected the channel's
+// provider-reported spend for a launched Ref; Pause stops it; Scale evaluates
+// performance and adjusts daily budget or pauses within guardrails. Every method
+// is org-scoped and fails closed when the org has not connected the channel's
 // connector — the orchestrator records that honestly, never fabricates a launch.
 type Channel interface {
 	Kind() string
 	Launch(ctx context.Context, org string, p Plan) (Ref, error)
 	Spend(ctx context.Context, org string, ref Ref) (int64, error)
 	Pause(ctx context.Context, org string, ref Ref) error
+	Scale(ctx context.Context, org string, p ScalePlan) (ScaleResult, error)
 }
 
-// channel is the ONE Channel implementation: a kind plus the three injected
+// channel is the ONE Channel implementation: a kind plus the injected
 // executor funcs. DRY — paid/organic/email differ only by kind and which funcs
 // the composition root supplies. A nil func is treated as "unsupported"
 // (errChannelUnsupported), never a nil-panic.
@@ -84,6 +125,7 @@ type channel struct {
 	launch LaunchFunc
 	spend  SpendFunc
 	pause  PauseFunc
+	scale  ScaleFunc
 }
 
 func (c channel) Kind() string { return c.kind }
@@ -109,11 +151,22 @@ func (c channel) Pause(ctx context.Context, org string, ref Ref) error {
 	return c.pause(ctx, org, ref)
 }
 
-// NewChannel builds a Channel from a kind and its injected executor funcs. The
-// composition root calls it once per channel (plugin/campaign/clients.go) with the
-// concrete ads/publish/marketing execution funcs, then RegisterChannel-s it.
+func (c channel) Scale(ctx context.Context, org string, p ScalePlan) (ScaleResult, error) {
+	if c.scale == nil {
+		return ScaleResult{}, errChannelUnsupported
+	}
+	return c.scale(ctx, org, p)
+}
+
+// NewChannel builds a Channel from a kind and its launch/spend/pause executor
+// funcs. Use NewChannelWithScale when the executor also supports budget scaling.
 func NewChannel(kind string, launch LaunchFunc, spend SpendFunc, pause PauseFunc) Channel {
 	return channel{kind: kind, launch: launch, spend: spend, pause: pause}
+}
+
+// NewChannelWithScale builds a Channel carrying Launch, Spend, Pause, and Scale.
+func NewChannelWithScale(kind string, launch LaunchFunc, spend SpendFunc, pause PauseFunc, scale ScaleFunc) Channel {
+	return channel{kind: kind, launch: launch, spend: spend, pause: pause, scale: scale}
 }
 
 // ── registry ────────────────────────────────────────────────────────────────

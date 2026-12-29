@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -545,6 +546,172 @@ func TestGitHubWebhookInstallationEventsSyncRepos(t *testing.T) {
 	for i, w := range wantRepos {
 		if events[i].Org != "acme" || events[i].Provider != "github" || events[i].Repo != w {
 			t.Fatalf("events[%d] = %+v, want org=acme provider=github repo=%s", i, events[i], w)
+		}
+	}
+}
+
+func TestGitHubWebhook_PullRequestCRMCapture(t *testing.T) {
+	const secret = "wh_secret_pr_crm"
+	t.Setenv(githubWebhookSecretEnv, secret)
+	app := newApp(t, newKMS(t))
+	_ = mounted.State.store.Upsert(context.Background(), Connection{
+		Org: "acme", Provider: "github", ExternalID: "909",
+	})
+
+	// Unmounted CRM/event peers must still fail gracefully (200 OK).
+	unmountedBody, _ := json.Marshal(map[string]any{
+		"action": "opened",
+		"pull_request": map[string]any{
+			"number":   5,
+			"title":    "Unmounted test",
+			"html_url": "https://github.com/acme/api/pull/5",
+			"user":     map[string]any{"login": "zeekay"},
+		},
+		"repository":   map[string]any{"name": "api", "full_name": "acme/api"},
+		"installation": map[string]any{"id": 909},
+		"sender":       map[string]any{"login": "zeekay"},
+	})
+	if r := webhookPost(t, app, "pull_request", ghSign(secret, unmountedBody), "deliv-0", unmountedBody); r.Code != http.StatusOK {
+		t.Fatalf("standalone pull_request webhook want 200, got %d", r.Code)
+	}
+
+	spy := installCRMCaptureSpy(t)
+	cloud.RegisterIssueSink(func(_ context.Context, _ cloud.IssueUpsert) (cloud.IssueUpsertResult, error) {
+		return cloud.IssueUpsertResult{Created: true, Number: 1}, nil
+	})
+	t.Cleanup(func() { cloud.RegisterIssueSink(nil) })
+	post := func(event, delivery string, payload map[string]any) {
+		t.Helper()
+		b, _ := json.Marshal(payload)
+		if r := webhookPost(t, app, event, ghSign(secret, b), delivery, b); r.Code != http.StatusOK {
+			t.Fatalf("%s (%s) want 200, got %d (%s)", event, delivery, r.Code, r.Body)
+		}
+	}
+
+	// 1. PR opened -> github_pr action=opened.
+	post("pull_request", "deliv-open", map[string]any{
+		"action": "opened",
+		"pull_request": map[string]any{
+			"number": 42, "title": "Add paid social scaling", "body": "Implements FB/IG/Reddit scaling.",
+			"html_url": "https://github.com/acme/api/pull/42", "user": map[string]any{"login": "alice-dev"},
+		},
+		"repository":   map[string]any{"name": "api", "full_name": "acme/api"},
+		"installation": map[string]any{"id": 909},
+		"sender":       map[string]any{"login": "alice-dev"},
+	})
+	// 2. Comment on PR -> github_pr action=commented.
+	post("issue_comment", "deliv-comment", map[string]any{
+		"action": "created",
+		"issue": map[string]any{
+			"number": 42, "title": "Add paid social scaling",
+			"html_url":     "https://github.com/acme/api/pull/42",
+			"pull_request": map[string]any{"url": "https://api.github.com/repos/acme/api/pulls/42"},
+			"user":         map[string]any{"login": "alice-dev"},
+		},
+		"comment":      map[string]any{"id": 777, "body": "LGTM, please add Reddit v3 test.", "user": map[string]any{"login": "bob-reviewer"}},
+		"repository":   map[string]any{"name": "api", "full_name": "acme/api"},
+		"installation": map[string]any{"id": 909},
+		"sender":       map[string]any{"login": "bob-reviewer"},
+	})
+	// 3. Plain issue comment (no pull_request object) -> must NOT emit github_pr.
+	post("issue_comment", "deliv-plain-issue", map[string]any{
+		"action":       "created",
+		"issue":        map[string]any{"number": 99, "title": "Regular issue", "user": map[string]any{"login": "carol"}},
+		"comment":      map[string]any{"id": 778, "body": "Issue comment only", "user": map[string]any{"login": "carol"}},
+		"repository":   map[string]any{"name": "api", "full_name": "acme/api"},
+		"installation": map[string]any{"id": 909},
+		"sender":       map[string]any{"login": "carol"},
+	})
+	waitFor(t, 2*time.Second, func() bool {
+		return spy.countEvents() == 2 && spy.countInteractions() == 2
+	})
+	// 4. PR merged -> github_pr action=merged (reuses bob-reviewer Contact & PR #42 Conversation).
+	post("pull_request", "deliv-merge", map[string]any{
+		"action": "closed",
+		"pull_request": map[string]any{
+			"number": 42, "title": "Add paid social scaling", "body": "Merged cleanly.",
+			"merged": true, "html_url": "https://github.com/acme/api/pull/42",
+			"user": map[string]any{"login": "alice-dev"},
+		},
+		"repository":   map[string]any{"name": "api", "full_name": "acme/api"},
+		"installation": map[string]any{"id": 909},
+		"sender":       map[string]any{"login": "bob-reviewer"},
+	})
+
+	waitFor(t, 2*time.Second, func() bool {
+		return spy.countEvents() == 3 && spy.countInteractions() == 3
+	})
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if len(spy.contacts) != 2 || len(spy.convs) != 1 {
+		t.Fatalf("want 2 contacts (alice-dev, bob-reviewer) and 1 conversation (PR #42), got contacts=%d convs=%d", len(spy.contacts), len(spy.convs))
+	}
+	actions := make([]string, 0, len(spy.events))
+	for _, ev := range spy.events {
+		if ev.org != "acme" || ev.in.Name != "github_pr" {
+			t.Fatalf("unexpected event: %+v", ev)
+		}
+		for _, a := range ev.in.Attributes {
+			if a.Name == "action" {
+				actions = append(actions, a.Value)
+			}
+		}
+	}
+	for _, want := range []string{"opened", "commented", "merged"} {
+		if !slices.Contains(actions, want) {
+			t.Fatalf("actions = %v, missing %q", actions, want)
+		}
+	}
+	meta, _ := spy.interactions[1]["metadata"].(map[string]any)
+	if meta["kind"] != "github_pr" || meta["repo"] != "acme/api" || meta["pr_url"] != "https://github.com/acme/api/pull/42" {
+		t.Fatalf("comment metadata = %+v", meta)
+	}
+}
+
+func TestGitHubPullAPIs_EmitCRMInteractions(t *testing.T) {
+	ph, app := newPullHub(t)
+	_ = mounted.State.store.Upsert(context.Background(), Connection{
+		Org: "acme", Provider: "github", Label: "hanzoai", ExternalID: "101", AccountLabel: "hanzoai",
+	})
+	ph.repos[101] = []map[string]any{
+		makeRepoRow("hanzoai", "cloud", "2026-11-28T18:00:00Z"),
+	}
+	spy := installCRMCaptureSpy(t)
+
+	if r := cfReq(t, app, http.MethodPost, "/v1/provider/github/repos/hanzoai/cloud/pulls", "acme", true, map[string]any{
+		"title": "Add ads scaling", "head": "feat/ads", "base": "main", "body": "Initial PR body",
+	}); r.Code != http.StatusCreated {
+		t.Fatalf("create PR want 201, got %d (%s)", r.Code, r.Body)
+	}
+	if r := cfReq(t, app, http.MethodPost, "/v1/provider/github/repos/hanzoai/cloud/pulls/7/comments", "acme", true, map[string]any{
+		"body": "Verified scaling rule bounds.",
+	}); r.Code != http.StatusCreated {
+		t.Fatalf("comment PR want 201, got %d (%s)", r.Code, r.Body)
+	}
+	if r := cfReq(t, app, http.MethodPost, "/v1/provider/github/repos/hanzoai/cloud/pulls/7/merge", "acme", true, map[string]any{
+		"method": "squash",
+	}); r.Code != http.StatusOK {
+		t.Fatalf("merge PR want 200, got %d (%s)", r.Code, r.Body)
+	}
+
+	waitFor(t, 2*time.Second, func() bool {
+		return spy.countEvents() == 3 && spy.countInteractions() == 3
+	})
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	var seen []string
+	for _, inter := range spy.interactions {
+		meta, _ := inter["metadata"].(map[string]any)
+		if meta["kind"] != "github_pr" || !strings.HasPrefix(meta["repo"].(string), "hanzoai/cloud") {
+			t.Fatalf("unexpected api interaction metadata: %+v", meta)
+		}
+		if act, _ := meta["action"].(string); act != "" {
+			seen = append(seen, act)
+		}
+	}
+	for _, want := range []string{"opened", "commented", "merged"} {
+		if !slices.Contains(seen, want) {
+			t.Fatalf("API PR CRM actions = %v, missing %q", seen, want)
 		}
 	}
 }

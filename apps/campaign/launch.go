@@ -143,6 +143,12 @@ func fanOut(ctx context.Context, org string, camp Campaign) Campaign {
 		if ref.Account != "" {
 			camp.Channels[i].Account = ref.Account
 		}
+		if ref.AdSetID != "" {
+			camp.Channels[i].AdSetID = ref.AdSetID
+		}
+		if ref.CreativeID != "" {
+			camp.Channels[i].CreativeID = ref.CreativeID
+		}
 		camp.Channels[i].Status = statusOr(ref.Status, chanLive)
 		camp.Channels[i].Detail = ref.Detail
 		launched++
@@ -195,6 +201,7 @@ func planFor(camp Campaign, spec ChannelSpec, variant string) Plan {
 		Name:        camp.Name,
 		Platform:    spec.Platform,
 		Account:     spec.Account,
+		Placements:  spec.Placements,
 		Content:     camp.Content,
 		Variant:     variant,
 		BudgetCents: camp.Budget,
@@ -208,6 +215,8 @@ func refOf(spec ChannelSpec) Ref {
 		Platform:   spec.Platform,
 		Account:    spec.Account,
 		ExternalID: spec.ExternalID,
+		AdSetID:    spec.AdSetID,
+		CreativeID: spec.CreativeID,
 		Status:     spec.Status,
 	}
 }

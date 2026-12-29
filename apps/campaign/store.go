@@ -66,11 +66,19 @@ type ChannelSpec struct {
 	// or a mailing-list id. An executor may replace it at launch with the account it
 	// actually used.
 	Account string `json:"account,omitempty"`
+	// Placements lists target ad surfaces for this channel (for example
+	// facebook, instagram, reddit). Optional.
+	Placements []string `json:"placements,omitempty"`
 	// ExternalID is the provider-side id of the running execution, recorded by the
 	// orchestrator at launch and handed back verbatim to read spend or to pause.
 	// Server-owned and absent until this channel has launched; anything a caller
 	// sends for it is dropped.
 	ExternalID string `json:"externalId,omitempty"`
+	// AdSetID is the provider ad-set or ad-group id recorded at launch when
+	// delivery targeting was created.
+	AdSetID string `json:"adsetId,omitempty"`
+	// CreativeID is the provider creative id attached at launch.
+	CreativeID string `json:"creativeId,omitempty"`
 	// Status is this channel's own launch outcome, not the campaign's: pending (added,
 	// never launched), live, paused, failed (Detail says why) or unavailable (no
 	// executor wired on this deployment). Server-owned — a caller can never assert it.

@@ -2,6 +2,7 @@ package ad
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"maps"
@@ -127,8 +128,8 @@ func adOps(t *testing.T) (served map[string]bool, typed map[string]*spec.Operati
 func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		served, typed := adOps(t)
-		if len(served) != 7 {
-			t.Fatalf("ads serves %d operations, not the 7 these ledgers know: %s", len(served), sortedKeys(served))
+		if len(served) != 8 {
+			t.Fatalf("ads serves %d operations, not the 8 these ledgers know: %s", len(served), sortedKeys(served))
 		}
 		var untyped []string
 		for key := range served {
@@ -169,8 +170,8 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 func TestEveryTypedOpIsDescribed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, typed := adOps(t)
-		if len(typed) != 6 {
-			t.Fatalf("the registry carries %d operations, want 6", len(typed))
+		if len(typed) != 7 {
+			t.Fatalf("the registry carries %d operations, want 7", len(typed))
 		}
 		for key, op := range typed {
 			if strings.TrimSpace(op.Description) == "" {
@@ -295,6 +296,7 @@ func TestFailsClosedWithoutAValidatedPrincipal(t *testing.T) {
 			{http.MethodGet, "/v1/ad/campaigns/camp_x"},
 			{http.MethodPut, "/v1/ad/campaigns/camp_x"},
 			{http.MethodDelete, "/v1/ad/campaigns/camp_x"},
+			{http.MethodPost, "/v1/ad/campaigns/camp_x/scale"},
 		} {
 			var body []byte
 			if r.method == http.MethodPost || r.method == http.MethodPut {
@@ -390,6 +392,83 @@ func TestEveryPublishedFieldIsDescribed(t *testing.T) {
 				"Write the field's OWN doc comment — a header above a group of fields is lifted onto "+
 				"the first of them alone — then run: make -C apps/ads describe",
 				len(bare), strings.Join(bare, ", "))
+		}
+	})
+}
+
+func TestScaleEndpointHTTPAndPlatforms(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		// reddit and linkedin are accepted platforms; unsupported still 400.
+		for _, plat := range []string{"reddit", "linkedin"} {
+			code, body := do(t, app, http.MethodPost, "/v1/ad/campaigns", "acme",
+				[]byte(`{"name":"`+plat+` test","platform":"`+plat+`","account":"acc_1","placements":["`+plat+`"],"budget":5000,"target_cpa_cents":1500,"max_daily_budget_cents":10000,"scale_factor":1.2}`))
+			if code != http.StatusCreated {
+				t.Fatalf("create %s want 201, got %d (%s)", plat, code, body)
+			}
+		}
+		if code, _ := do(t, app, http.MethodPost, "/v1/ad/campaigns", "acme",
+			[]byte(`{"name":"bad","platform":"myspace"}`)); code != http.StatusBadRequest {
+			t.Fatalf("unknown platform want 400, got %d", code)
+		}
+
+		// Create -> Launch -> Scale on Reddit end-to-end over HTTP.
+		code, body := do(t, app, http.MethodPost, "/v1/ad/campaigns", "acme",
+			[]byte(`{"name":"Reddit Scale","platform":"reddit","account":"a2_1","placements":["feed"],"budget":4000,"target_cpa_cents":2000,"max_daily_budget_cents":9000}`))
+		if code != http.StatusCreated {
+			t.Fatalf("create reddit want 201, got %d (%s)", code, body)
+		}
+		var camp AdCampaign
+		_ = json.Unmarshal(body, &camp)
+
+		// Scaling before launch -> 400.
+		if code, _ := do(t, app, http.MethodPost, "/v1/ad/campaigns/"+camp.ID+"/scale", "acme",
+			[]byte(`{"target_cpa_cents":2000}`)); code != http.StatusBadRequest {
+			t.Fatalf("scale before launch want 400, got %d", code)
+		}
+
+		stubToken(t, func(_ context.Context, _, _, _ string) ([]byte, error) { return []byte("RD-TOK"), nil })
+		stubRedditAds(t, func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_1/campaigns":
+				_, _ = w.Write([]byte(`{"data":{"id":"rd_c_99"}}`))
+			case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_1/ad_groups":
+				_, _ = w.Write([]byte(`{"data":{"id":"rd_ag_99"}}`))
+			case r.Method == http.MethodPost && r.URL.Path == "/ad_accounts/a2_1/reports":
+				_, _ = w.Write([]byte(`{"data":{"metrics":[{"campaign_id":"rd_c_99","spend":30000000,"conversion_purchase_clicks":3,"conversion_purchase_total_value":120000000}]}}`))
+			case r.Method == http.MethodPatch && r.URL.Path == "/ad_groups/rd_ag_99":
+				_, _ = w.Write([]byte(`{"data":{"id":"rd_ag_99"}}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		code, body = do(t, app, http.MethodPost, "/v1/ad/campaigns/"+camp.ID+"/launch", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("launch reddit want 200, got %d (%s)", code, body)
+		}
+		var launched AdCampaign
+		_ = json.Unmarshal(body, &launched)
+		if launched.ExternalID != "rd_c_99" || launched.AdSetID != "rd_ag_99" {
+			t.Fatalf("launched reddit = %+v", launched)
+		}
+
+		// Cross-tenant scale -> 404.
+		if code, _ := do(t, app, http.MethodPost, "/v1/ad/campaigns/"+camp.ID+"/scale", "other",
+			[]byte(`{"target_cpa_cents":2000}`)); code != http.StatusNotFound {
+			t.Fatalf("cross-tenant scale want 404, got %d", code)
+		}
+
+		// Scale with query string tampering attempt: url:"-" ignores query params.
+		code, body = do(t, app, http.MethodPost, "/v1/ad/campaigns/"+camp.ID+"/scale?daily_budget_cents=9999999", "acme",
+			[]byte(`{"scale_factor":1.5}`))
+		if code != http.StatusOK {
+			t.Fatalf("scale want 200, got %d (%s)", code, body)
+		}
+		var scaled adScaleOut
+		_ = json.Unmarshal(body, &scaled)
+		if scaled.Action != "scale_up" || !scaled.Applied || scaled.NewBudgetCents != 6000 || scaled.Campaign.Budget != 6000 {
+			t.Fatalf("unexpected scale response: %+v", scaled)
 		}
 	})
 }
