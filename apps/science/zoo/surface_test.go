@@ -1179,3 +1179,261 @@ func TestRedTeamPrivacySanitizationAndSSEDisconnect(t *testing.T) {
 		"kind": "release", "title": "Post-disconnect event", "visibility": "public",
 	}, hanzoMemberHeaders())
 }
+
+// TestRed2CrossTenantZen8ExfiltrationBlocked proves that authenticated
+// cross-tenant callers (both acme plain members AND acme org admins) as well
+// as non-admin hanzo members calling ?include_private=true across EVERY Zoo
+// endpoint NEVER receive unredacted global private Zen 8 data, and that
+// PUT /v1/zoo/families/zen/generations/zen8 with {} fails closed with 403.
+func TestRed2CrossTenantZen8ExfiltrationBlocked(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: richSurfaceFixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: richSurfaceFixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	// Seed rich private Zen 8 records across tracker, audits, updates, claims, and gates as SuperAdmin.
+	shaZ8 := "8888888888888888888888888888888888888888888888888888888888888888"
+	if st, _, raw := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/audits", map[string]any{
+		"artifact_key":  "bf16:zenlm/zen8-red2-secret",
+		"format":        "BF16",
+		"hf_repo":       "zenlm/zen8-red2-secret",
+		"weight_sha256": shaZ8,
+		"visibility":    "private",
+	}, superAdminHeaders()); st != http.StatusOK {
+		t.Fatalf("seed zen8 audit = %d: %s", st, raw)
+	}
+	if st, _, raw := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{
+		"kind": "training", "title": "Zen8Loop red2 secret update .plebank BitDelta HMEM", "visibility": "private",
+	}, superAdminHeaders()); st != http.StatusOK {
+		t.Fatalf("seed zen8 update = %d: %s", st, raw)
+	}
+	if st, raw := doFrontierPOST(t, app, "/v1/zoo/models/zen8-adaptive-moe/status", superAdminHeaders(), map[string]any{
+		"owner":         "red2-internal-owner",
+		"eta":           "2027-Q1-secret",
+		"active_job_id": "job-zen8-red2-secret",
+		"blockers":      []string{"red2-zen8-blocker"},
+		"notes":         "Zen8Loop .plebank BitDelta HMEM red2 internal note",
+	}); st != http.StatusOK {
+		t.Fatalf("seed zen8 status = %d: %s", st, raw)
+	}
+	if st, raw := doFrontierPOST(t, app, "/v1/zoo/models/zen8-adaptive-moe/gates", superAdminHeaders(), ZooGateUpdateIn{
+		Format: "bf16", CheckpointSHA256: shaZ8, ArtifactRevision: "rev-zen8-red2",
+		Gates: []ZooGatePatch{{Gate: "G1", Status: "pass", MeasuredSHA256: shaZ8, ArtifactRevision: "rev-zen8-red2", ReceiptRef: "science://zen8-red2-gate-receipt"}},
+	}); st != http.StatusOK {
+		t.Fatalf("seed zen8 gate = %d: %s", st, raw)
+	}
+	if st, raw := doFrontierPOST(t, app, "/v1/zoo/models/zen8-adaptive-moe/publish", superAdminHeaders(), ZooPublishUpdateIn{
+		PublishedClaims: []ZooPublishClaimIn{{
+			ID: "zen8-red2-secret-claim", Label: "Zen8Loop internal", Value: "99.9% .plebank BitDelta HMEM", Track: "adaptive_zen8",
+		}},
+	}); st != http.StatusOK {
+		t.Fatalf("seed zen8 publish = %d: %s", st, raw)
+	}
+
+	acmeOrgAdmin := map[string]string{
+		"X-Org-Id":          "acme",
+		"X-User-Id":         "acme-admin-1",
+		"X-User-Owner":      "acme",
+		"X-User-IsOrgAdmin": "true",
+	}
+	hanzoOrgAdmin := map[string]string{
+		"X-Org-Id":          "hanzo",
+		"X-User-Id":         "hanzo-admin-1",
+		"X-User-Owner":      "hanzo",
+		"X-User-IsOrgAdmin": "true",
+	}
+
+	forbiddenZen8Markers := []string{
+		"Zen8Loop",
+		"job-zen8-red2-secret",
+		"red2-internal-owner",
+		"2027-Q1-secret",
+		"red2-zen8-blocker",
+		"zen8-red2-secret",
+		"zen8-red2-gate-receipt",
+		"zen8-red2-secret-claim",
+		"rev-zen8-red2",
+	}
+	forbiddenStrictZen8OnlyMarkers := []string{
+		".plebank",
+		"BitDelta",
+		"HMEM",
+	}
+
+	blockedCallers := []struct {
+		name        string
+		hdrs        map[string]string
+		crossTenant bool
+	}{
+		{"acme plain member", acmeMemberHeaders(), true},
+		{"acme org admin", acmeOrgAdmin, true},
+		{"hanzo plain non-admin member", hanzoMemberHeaders(), false},
+	}
+
+	endpoints200 := []struct {
+		path              string
+		strictNoSatoriRef bool
+	}{
+		{"/v1/zoo?include_private=true", true},
+		{"/v1/zoo/models?include_private=true", false},
+		{"/v1/zoo/models/zen8-adaptive-moe?include_private=true", true},
+		{"/v1/zoo/generations?include_private=true", true},
+		{"/v1/zoo/generations/zen8?include_private=true", true},
+		{"/v1/zoo/families?include_private=true", false},
+		{"/v1/zoo/families/zen?include_private=true", true},
+		{"/v1/zoo/models/zen8-adaptive-moe/lineage?include_private=true", true},
+		{"/v1/zoo/models/zen8-adaptive-moe/artifacts?include_private=true", true},
+		{"/v1/zoo/claims?include_private=true", true},
+		{"/v1/zoo/releases?include_private=true", true},
+		{"/v1/zoo/receipts?include_private=true", true},
+		{"/v1/zoo/updates?include_private=true", true},
+		{"/v1/zoo/release-index?include_private=true", false},
+	}
+
+	for _, caller := range blockedCallers {
+		for _, ep := range endpoints200 {
+			st, raw := doGETHeaders(t, app, ep.path, caller.hdrs)
+			if st != http.StatusOK {
+				t.Fatalf("%s GET %s = %d, want 200: %s", caller.name, ep.path, st, raw)
+			}
+			body := string(raw)
+			for _, bad := range forbiddenZen8Markers {
+				if strings.Contains(body, bad) {
+					t.Fatalf("RED-2 SECURITY VIOLATION: %s GET %s leaked %q: %s", caller.name, ep.path, bad, body)
+				}
+			}
+			if ep.strictNoSatoriRef {
+				for _, bad := range forbiddenStrictZen8OnlyMarkers {
+					if strings.Contains(body, bad) {
+						t.Fatalf("RED-2 SECURITY VIOLATION: %s GET %s leaked %q: %s", caller.name, ep.path, bad, body)
+					}
+				}
+			}
+			if caller.crossTenant && strings.Contains(body, `"private_included"`) &&
+				!strings.HasPrefix(ep.path, "/v1/zoo/claims") &&
+				!strings.HasPrefix(ep.path, "/v1/zoo/receipts") &&
+				!strings.HasPrefix(ep.path, "/v1/zoo/updates") {
+				t.Fatalf("RED-2 SECURITY VIOLATION: %s GET %s returned global visibility=private_included: %s", caller.name, ep.path, body)
+			}
+		}
+
+		// /v1/zoo/models?include_private=true MUST NOT include any Zen 8 model!
+		st, rawModels := doGETHeaders(t, app, "/v1/zoo/models?include_private=true", caller.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s GET /v1/zoo/models?include_private=true = %d", caller.name, st)
+		}
+		var mOut ModelsOut
+		_ = json.Unmarshal(rawModels, &mOut)
+		if mOut.ByFamily[FamilyZen8] != 0 {
+			t.Fatalf("%s GET /v1/zoo/models?include_private=true exposed %d Zen 8 models", caller.name, mOut.ByFamily[FamilyZen8])
+		}
+		for _, m := range mOut.Data {
+			if isPrivateModelID(m.ID) || strings.EqualFold(m.Family, FamilyZen8) {
+				t.Fatalf("%s GET /v1/zoo/models?include_private=true leaked Zen 8 model %q", caller.name, m.ID)
+			}
+		}
+
+		// /v1/zoo/specimens/zen8-adaptive?include_private=true MUST return 404!
+		if st, rawSpec := doGETHeaders(t, app, "/v1/zoo/specimens/zen8-adaptive?include_private=true", caller.hdrs); st != http.StatusNotFound {
+			t.Fatalf("%s GET /v1/zoo/specimens/zen8-adaptive?include_private=true = %d, want 404: %s", caller.name, st, rawSpec)
+		}
+
+		// Strict shape checks on direct Zen 8 endpoints:
+		st, rawM8 := doGETHeaders(t, app, "/v1/zoo/models/zen8-adaptive-moe?include_private=true", caller.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s GET zen8-adaptive-moe = %d", caller.name, st)
+		}
+		var m8 map[string]any
+		_ = json.Unmarshal(rawM8, &m8)
+		if m8["visibility"] != "public" {
+			t.Fatalf("%s zen8-adaptive-moe visibility = %v, want public", caller.name, m8["visibility"])
+		}
+		if m8["provenance"] != nil || m8["updates"] != nil {
+			t.Fatalf("%s zen8-adaptive-moe leaked provenance/updates: %s", caller.name, rawM8)
+		}
+
+		for _, subEp := range []string{
+			"/v1/zoo/models/zen8-adaptive-moe/lineage?include_private=true",
+			"/v1/zoo/models/zen8-adaptive-moe/artifacts?include_private=true",
+		} {
+			st, rawSub := doGETHeaders(t, app, subEp, caller.hdrs)
+			if st != http.StatusOK {
+				t.Fatalf("%s GET %s = %d", caller.name, subEp, st)
+			}
+			var obj map[string]any
+			_ = json.Unmarshal(rawSub, &obj)
+			if len(obj) != 4 || obj["status"] != "private_research" {
+				t.Fatalf("%s GET %s must emit only 4 redacted fields, got: %s", caller.name, subEp, rawSub)
+			}
+		}
+
+		// /v1/zoo/families/zen/generations/zen8?include_private=true MUST return 404!
+		st, rawFamZ8 := doGETHeaders(t, app, "/v1/zoo/families/zen/generations/zen8?include_private=true", caller.hdrs)
+		if st != http.StatusNotFound {
+			t.Fatalf("%s GET /v1/zoo/families/zen/generations/zen8?include_private=true = %d, want 404: %s", caller.name, st, rawFamZ8)
+		}
+
+		// /v1/zoo/families/zen?include_private=true MUST NOT include zen8!
+		st, rawFamZen := doGETHeaders(t, app, "/v1/zoo/families/zen?include_private=true", caller.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s GET /v1/zoo/families/zen?include_private=true = %d", caller.name, st)
+		}
+		var famZen FamilyDetailOut
+		_ = json.Unmarshal(rawFamZen, &famZen)
+		for _, g := range famZen.Family.Generations {
+			if strings.EqualFold(g.ID, "zen8") || isPrivateVisibility(g.Visibility) {
+				t.Fatalf("%s GET /v1/zoo/families/zen?include_private=true leaked private generation %q", caller.name, g.ID)
+			}
+		}
+
+		// No-op {} PUT /v1/zoo/families/zen/generations/zen8 MUST return 403 Forbidden and ZERO Zen 8 internals!
+		st, _, rawPut := doRequest(t, app, http.MethodPut, "/v1/zoo/families/zen/generations/zen8", map[string]any{}, caller.hdrs)
+		if st != http.StatusForbidden {
+			t.Fatalf("%s PUT /v1/zoo/families/zen/generations/zen8 {} = %d, want 403: %s", caller.name, st, rawPut)
+		}
+		for _, bad := range forbiddenZen8Markers {
+			if strings.Contains(string(rawPut), bad) {
+				t.Fatalf("RED-2 SECURITY VIOLATION: %s PUT zen8 leaked %q: %s", caller.name, bad, rawPut)
+			}
+		}
+		if st, _, raw := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{"kind": "note", "title": "x"}, caller.hdrs); st != http.StatusForbidden {
+			t.Fatalf("%s POST zen8/updates = %d, want 403: %s", caller.name, st, raw)
+		}
+		if st, _, raw := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/audits", map[string]any{"format": "BF16", "hf_repo": "x/y", "weight_sha256": shaZ8}, caller.hdrs); st != http.StatusForbidden {
+			t.Fatalf("%s POST zen8/audits = %d, want 403: %s", caller.name, st, raw)
+		}
+		if st, _, raw := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/claim", map[string]any{"holder": "attacker"}, caller.hdrs); st != http.StatusForbidden {
+			t.Fatalf("%s POST zen8/claim = %d, want 403: %s", caller.name, st, raw)
+		}
+		if caller.crossTenant {
+			if st, _, raw := doRequest(t, app, http.MethodPut, "/v1/zoo/families/zen/generations/zen7", map[string]any{}, caller.hdrs); st != http.StatusForbidden {
+				t.Fatalf("%s PUT zen7 {} = %d, want 403: %s", caller.name, st, raw)
+			}
+		}
+	}
+
+	// Authorized callers (hanzoOrgAdmin and SuperAdmin) STILL receive full private Zen 8 data and can PUT zen8.
+	for _, okCaller := range []struct {
+		name string
+		hdrs map[string]string
+	}{
+		{"hanzo org admin", hanzoOrgAdmin},
+		{"superadmin", superAdminHeaders()},
+	} {
+		st, raw := doGETHeaders(t, app, "/v1/zoo/models/zen8-adaptive-moe?include_private=true", okCaller.hdrs)
+		if st != http.StatusOK || !strings.Contains(string(raw), "job-zen8-red2-secret") {
+			t.Fatalf("%s GET zen8-adaptive-moe?include_private=true = %d (missing private data): %s", okCaller.name, st, raw)
+		}
+		st, rawFam := doGETHeaders(t, app, "/v1/zoo/families/zen/generations/zen8?include_private=true", okCaller.hdrs)
+		if st != http.StatusOK || !strings.Contains(string(rawFam), `"private_included"`) {
+			t.Fatalf("%s GET families/zen/generations/zen8?include_private=true = %d: %s", okCaller.name, st, rawFam)
+		}
+		st, _, rawPut := doRequest(t, app, http.MethodPut, "/v1/zoo/families/zen/generations/zen8", map[string]any{}, okCaller.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s PUT families/zen/generations/zen8 {} = %d, want 200: %s", okCaller.name, st, rawPut)
+		}
+	}
+}

@@ -310,6 +310,9 @@ func (o ops) postWeightAudit(ctx context.Context, in *UpsertWeightAuditIn) (*Wei
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
 	}
+	if isPrivateCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to audit private canonical generations")
+	}
 
 	if hasForbiddenTernaryPretender(in.Format + " " + in.ArtifactKey + " " + in.HFRepo) {
 		return nil, zip.Errorf(http.StatusUnprocessableEntity, "forbidden 2-bit ternary pretender format; use true ternary PTQ1_0 GGUF only")
@@ -426,6 +429,9 @@ func (o ops) postConfirmWeightAudit(ctx context.Context, in *ConfirmWeightAuditI
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
 	}
+	if isPrivateCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to confirm audits on private canonical generations")
+	}
 	artKey := strings.ToLower(strings.TrimSpace(in.ArtifactKey))
 	if artKey == "" {
 		return nil, zip.ErrBadRequest("artifact_key is required")
@@ -502,7 +508,9 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 	if err != nil {
 		return nil, err
 	}
-	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate)
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
+	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate, allowGlobal, allowPrivResearch)
 	if err != nil {
 		return nil, err
 	}
@@ -515,10 +523,13 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 	// Index persisted audits by (family/gen) -> map[artifact_key]WeightAudit.
 	auditsByGen := map[string]map[string]WeightAudit{}
 	for _, a := range persistedAudits {
-		if !allowPrivate && isPrivateVisibility(a.Visibility) {
+		if !allowPrivResearch && (isZen8Text(a.Generation) || isZen8Text(a.ArtifactKey) || isZen8Text(a.HFRepo) || strings.EqualFold(a.Generation, "ttt")) {
 			continue
 		}
-		if !allowPrivate {
+		if !allowGlobal && isPrivateVisibility(a.Visibility) {
+			continue
+		}
+		if !allowGlobal {
 			a = sanitizePublicAudit(a)
 		}
 		gk := stateKey(a.Family, a.Generation)
@@ -631,7 +642,7 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 		groups = []ReleaseIndexGroup{}
 	}
 	return &ReleaseIndexOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(allowGlobal),
 		Summary:    summary,
 		Data:       entries,
 		ByLineage:  groups,

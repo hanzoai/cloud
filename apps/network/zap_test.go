@@ -302,3 +302,235 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 		t.Fatalf("expected 1 slash settlement with 64-hex fault_proof_sha256, got %+v err=%v", stls, err)
 	}
 }
+
+// TestRed2ZapCommunityNodeHijackAndRBACBypassBlocked proves that over binary
+// ZAP MethodNetAttach (0x0200):
+//  1. hanzo/bob CANNOT hijack hanzo/alice's device_id (403) or a legacy
+//     OwnerSubject == "" device (403, fail closed);
+//  2. hanzo/bob CANNOT spoof OwnerSubject (403);
+//  3. hanzo/bob CANNOT bypass production-network (mainnet/testnet/devnet),
+//     validator/hanzod role, workload_tier, or workload_classes RBAC (403);
+//  4. hanzo/alice CAN still attach and re-attach her own oss-free node (200).
+func TestRed2ZapCommunityNodeHijackAndRBACBypassBlocked(t *testing.T) {
+	kpAlice := newCommunityKeypair(t)
+	kpBob := newCommunityKeypair(t)
+	kpLegacy := newCommunityKeypair(t)
+
+	baseTime := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	now := baseTime.Add(49 * time.Hour)
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	st := newState(newClient(luxlog.New("test")), nil)
+	st.now = func() time.Time { return now }
+	st.community = newCommunityHolder(t.TempDir(), luxlog.New("test"), func() time.Time { return now })
+	st.hub = newCommunityZapHub()
+	t.Cleanup(func() { _ = st.community.Close() })
+
+	svc := &cloud.Service[state]{Base: cloud.Base{Log: luxlog.New("test")}, State: st}
+	o := ops{s: svc}
+	mux := zap.New()
+	mux.SetVerifier(stubNetVerifier{
+		tokens: map[string]cloud.VerifiedIdentity{
+			"alice-tok": {Subject: "hanzo/alice", User: "hanzo/alice", Owner: HanzoOrg, Orgs: []iam.OrgRef{{Org: HanzoOrg, Role: "member"}}},
+			"bob-tok":   {Subject: "hanzo/bob", User: "hanzo/bob", Owner: HanzoOrg, Orgs: []iam.OrgRef{{Org: HanzoOrg, Role: "member"}}},
+			"nosub-tok": {Subject: "", User: "", Owner: HanzoOrg, Orgs: []iam.OrgRef{{Org: HanzoOrg, Role: "member"}}},
+			"admin-tok": {Subject: "hanzo/admin", User: "hanzo/admin", Owner: HanzoOrg, Orgs: []iam.OrgRef{{Org: HanzoOrg, Role: "admin"}}},
+			"super-tok": {Subject: "admin/z", User: "admin/z", Owner: "admin", Super: true, Orgs: []iam.OrgRef{{Org: "admin", Role: "owner"}}},
+		},
+	})
+	o.registerOnZapMux(mux)
+	mux.Mount(app)
+
+	f := app.Fiber()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = f.Listener(ln) }()
+	t.Cleanup(func() { _ = f.ShutdownWithTimeout(time.Second) })
+
+	wsURL := "ws://" + ln.Addr().String() + zap.WSPath
+
+	dialAttach := func(token string, in CommunityNodeRegisterIn) (uint32, string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, wsURL, nil)
+		if err != nil {
+			t.Fatalf("dial %s: %v", wsURL, err)
+		}
+		defer conn.CloseNow()
+		frame := rpc.BuildRequest(rpc.Call{
+			Method:    MethodNetAttach,
+			PromiseID: 1,
+			Cap:       []byte(token),
+			Payload:   EncodeNetAttachBin(in),
+		})
+		if err := conn.Write(ctx, websocket.MessageBinary, frame); err != nil {
+			t.Fatalf("write attach: %v", err)
+		}
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("read attach ack: %v", err)
+		}
+		res, err := rpc.ParseResponse(raw)
+		if err != nil {
+			t.Fatalf("ParseResponse: %v", err)
+		}
+		return res.Status, string(res.Body)
+	}
+
+	// 1. Alice attaches her own oss-free community node -> 200 OK.
+	status, body := dialAttach("alice-tok", CommunityNodeRegisterIn{
+		DeviceID:         "dev_zap_alice_1",
+		ShareScope:       entitlement.CommunityShareScope,
+		PublicKey:        kpAlice.pubB64,
+		Backend:          string(entitlement.BackendMetal),
+		MemoryGB:         64,
+		OptedIn:          true,
+		ConsentSigned:    true,
+		BaseComputeScore: 10,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("alice ZAP attach = %d (%s), want 200", status, body)
+	}
+
+	// Seed a legacy hanzo device with empty OwnerSubject == "".
+	cs, err := o.openCommunity()
+	if err != nil {
+		t.Fatalf("openCommunity: %v", err)
+	}
+	if _, _, _, err := cs.RegisterNode(context.Background(), entitlement.CommunityNode{
+		Device: entitlement.Zen8ContributorDevice{
+			DeviceID:      "dev_zap_legacy_empty",
+			OwnerSubject:  "",
+			OrgID:         HanzoOrg,
+			OptedIn:       true,
+			ConsentSigned: true,
+		},
+		ShareScope: entitlement.CommunityShareScope,
+		PublicKey:  kpLegacy.pubB64,
+		Backend:    entitlement.BackendMetal,
+		MemoryGB:   64,
+	}, 0, now); err != nil {
+		t.Fatalf("seed legacy empty-owner ZAP node: %v", err)
+	}
+
+	// 2. Bob MUST fail closed (403) on hijack, legacy empty-owner hijack, OwnerSubject spoofing, and RBAC bypass attempts.
+	for _, tc := range []struct {
+		name       string
+		token      string
+		in         CommunityNodeRegisterIn
+		wantStatus uint32
+	}{
+		{
+			name:       "bob hijack alice device_id",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_alice_1", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob hijack legacy empty owner_subject device",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_legacy_empty", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob spoof owner_subject as alice",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_spoof", OwnerSubject: "hanzo/alice", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass mainnet via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_main", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, Network: MeshNetworkMainnet, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass testnet via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_test", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, Network: MeshNetworkTestnet, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass devnet via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_dev", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, Network: MeshNetworkDevnet, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass validator role via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_val", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, NodeRole: NodeRoleValidator, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass hanzod role via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_hanzod", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, NodeRole: NodeRoleHanzod, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass production workload_tier via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_prod", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, WorkloadTier: WorkloadTierProduction, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass org workload_tier via ZAP",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_org", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, WorkloadTier: WorkloadTierOrg, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "bob bypass trusted-enterprise via workload_classes",
+			token:      "bob-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_bob_te", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, WorkloadClasses: []string{ExecClassTrustedEnterprise}, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "hanzo org admin bypass validator via ZAP",
+			token:      "admin-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_adm_val", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "cuda", MemoryGB: 80, NodeRole: NodeRoleValidator, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "empty subject token refused at ZAP auth boundary",
+			token:      "nosub-tok",
+			in:         CommunityNodeRegisterIn{DeviceID: "dev_zap_nosub", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64, OptedIn: true, ConsentSigned: true},
+			wantStatus: http.StatusUnauthorized,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stCode, msg := dialAttach(tc.token, tc.in)
+			if stCode != tc.wantStatus {
+				t.Fatalf("ZAP attach (%s) = %d (%s), want %d", tc.name, stCode, msg, tc.wantStatus)
+			}
+		})
+	}
+
+	// Verify Alice's device key and owner are completely intact after Bob's hijack attempts.
+	gotAlice, _, ok := cs.GetNode("dev_zap_alice_1")
+	if !ok || gotAlice.PublicKey != kpAlice.pubB64 || gotAlice.Device.OwnerSubject != "hanzo/alice" {
+		t.Fatalf("alice node corrupted after hijack attempts: ok=%v owner=%q", ok, gotAlice.Device.OwnerSubject)
+	}
+
+	// 3. Alice CAN still re-attach her own oss-free community node over ZAP -> 200 OK.
+	status, body = dialAttach("alice-tok", CommunityNodeRegisterIn{
+		DeviceID:         "dev_zap_alice_1",
+		ShareScope:       entitlement.CommunityShareScope,
+		PublicKey:        kpAlice.pubB64,
+		Backend:          string(entitlement.BackendMetal),
+		MemoryGB:         64,
+		WorkloadTier:     WorkloadTierOSSFree,
+		NodeRole:         NodeRoleOSS,
+		Network:          MeshNetworkOSS,
+		OptedIn:          true,
+		ConsentSigned:    true,
+		BaseComputeScore: 10,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("alice ZAP re-attach own oss-free node = %d (%s), want 200", status, body)
+	}
+}

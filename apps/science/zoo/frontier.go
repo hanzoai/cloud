@@ -385,7 +385,7 @@ func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
 // enrichObservedModels merges frontier 12-gate tracking metadata onto existing
 // /v1/zoo/models entries while strictly preserving Global AI Species family
 // classification and public Zen 8 exclusion enforced by families_test.go.
-func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicOnly bool) []ZooModel {
+func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicOnly, hidePrivateResearch bool) []ZooModel {
 	trackedByID := map[string]ZooModelRecord{}
 	for _, rec := range tracked {
 		trackedByID[strings.ToLower(rec.ID)] = rec
@@ -397,7 +397,8 @@ func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicO
 		key := strings.ToLower(strings.TrimSpace(m.ID))
 		seen[key] = true
 		if rec, ok := trackedByID[key]; ok {
-			zm := toPublicSafeZooModel(rec, publicOnly)
+			recPublicOnly := publicOnly || (hidePrivateResearch && isPrivateRecord(rec))
+			zm := toPublicSafeZooModel(rec, recPublicOnly)
 			// Keep the canonical Global AI Species family classification on observed rows
 			// (e.g. zen-scribe -> Agents, zen-voice-mini -> Jin, zen-world -> Sekai).
 			m.FamilySlug = zm.FamilySlug
@@ -450,7 +451,7 @@ func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicO
 		if seen[key] {
 			continue
 		}
-		if publicOnly && isPrivateRecord(rec) {
+		if (publicOnly || hidePrivateResearch) && isPrivateRecord(rec) {
 			continue
 		}
 		zm := toPublicSafeZooModel(rec, publicOnly)
@@ -464,7 +465,7 @@ func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicO
 	return out
 }
 
-func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []ZooGenerationSummary, specialists []ZooGenerationSummary) {
+func summarizeGenerations(records []ZooModelRecord, publicOnly, hidePrivateResearch bool) (core []ZooGenerationSummary, specialists []ZooGenerationSummary) {
 	bySlug := map[string][]ZooModelRecord{}
 	for _, r := range records {
 		bySlug[r.FamilySlug] = append(bySlug[r.FamilySlug], r)
@@ -476,7 +477,7 @@ func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []Zoo
 			Visibility: meta.Visibility, Availability: meta.Availability, Description: meta.Description,
 			ModelsTotal: len(recs),
 		}
-		if publicOnly && meta.Visibility == "private" {
+		if (publicOnly || hidePrivateResearch) && meta.Visibility == "private" {
 			sum = ZooGenerationSummary{
 				ID:           meta.Slug,
 				Name:         meta.Name,
@@ -616,19 +617,21 @@ func (o ops) home(ctx context.Context, in *ScopeIn) (*ZooHomeOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
+	globalPublicOnly := !allowGlobal
 	records, err := o.s.State.tracker.listModels(ctx)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "zoo tracker unavailable: %v", err)
 	}
-	coreGens, specFams := summarizeGenerations(records, publicOnly)
-	updates, err := o.s.State.tracker.listUpdates(ctx, "", "", allowPrivate, 25)
+	coreGens, specFams := summarizeGenerations(records, globalPublicOnly, !allowPrivResearch)
+	updates, err := o.s.State.tracker.listUpdatesScoped(ctx, "", "", allowGlobal, allowPrivResearch, 25)
 	if err != nil {
 		updates = []ZooUpdateEntry{}
 	}
 	res, _ := o.loadResearch(ctx, org, allowPrivate)
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsScoped(o.loadCatalog(ctx), res, overrides, !allowPrivate, !allowPrivResearch)
 
 	kpis := ZooKPIs{
 		CoreGenerations:    len(coreGens),
@@ -640,21 +643,22 @@ func (o ops) home(ctx context.Context, in *ScopeIn) (*ZooHomeOut, error) {
 	seededIDs := map[string]bool{}
 	for _, r := range records {
 		seededIDs[strings.ToLower(r.ID)] = true
+		hideRec := !allowPrivResearch && isPrivateRecord(r)
 		if r.Tier == "core" {
 			kpis.CoreModelsTotal++
-			if r.Certified && !(publicOnly && isPrivateRecord(r)) {
+			if r.Certified && !hideRec {
 				kpis.DualFormatCertified++
 			}
 		} else {
 			kpis.SpecialistModelsTotal++
 		}
-		if !publicOnly {
+		if allowGlobal && !hideRec {
 			kpis.OpenBlockers += len(r.Blockers)
 			if strings.TrimSpace(r.ActiveJobID) != "" {
 				kpis.ActiveJobs++
 			}
 		}
-		if !(publicOnly && isPrivateRecord(r)) && strings.TrimSpace(r.HardwareClass) != "" {
+		if !hideRec && strings.TrimSpace(r.HardwareClass) != "" {
 			hwSet[r.HardwareClass] = true
 		}
 	}
@@ -668,7 +672,7 @@ func (o ops) home(ctx context.Context, in *ScopeIn) (*ZooHomeOut, error) {
 		hwList = []string{HWClassGB10, HWClassM4Max, HWClass8060S, HWClassM1Max}
 	}
 	return &ZooHomeOut{
-		Visibility:    visibilityLabel(allowPrivate),
+		Visibility:    visibilityLabel(allowGlobal),
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
 		DashboardURL:  "/v1/zoo/dashboard",
 		Realtime:      realtimeInfo(org),
@@ -697,13 +701,15 @@ func (o ops) listFrontierGenerations(ctx context.Context, in *ScopeIn) (*ZooGene
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	records, err := o.s.State.tracker.listModels(ctx)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "zoo tracker unavailable: %v", err)
 	}
-	coreGens, specFams := summarizeGenerations(records, !allowPrivate)
+	coreGens, specFams := summarizeGenerations(records, !allowGlobal, !allowPrivResearch)
 	return &ZooGenerationsOut{
-		Visibility:  visibilityLabel(allowPrivate),
+		Visibility:  visibilityLabel(allowGlobal),
 		Core:        coreGens,
 		Specialists: specFams,
 		Total:       len(coreGens) + len(specFams),
@@ -721,7 +727,9 @@ func (o ops) getFrontierGeneration(ctx context.Context, in *ZooGenerationDetailI
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
+	globalPublicOnly := !allowGlobal
 	want := strings.ToLower(strings.TrimSpace(in.Gen))
 	if decoded, derr := url.PathUnescape(want); derr == nil && decoded != "" {
 		want = strings.ToLower(strings.TrimSpace(decoded))
@@ -730,7 +738,7 @@ func (o ops) getFrontierGeneration(ctx context.Context, in *ZooGenerationDetailI
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "zoo tracker unavailable: %v", err)
 	}
-	coreGens, specFams := summarizeGenerations(records, publicOnly)
+	coreGens, specFams := summarizeGenerations(records, globalPublicOnly, !allowPrivResearch)
 	all := append(coreGens, specFams...)
 	var matched *ZooGenerationSummary
 	for i := range all {
@@ -746,15 +754,17 @@ func (o ops) getFrontierGeneration(ctx context.Context, in *ZooGenerationDetailI
 	models := make([]ZooModel, 0)
 	for _, r := range records {
 		if strings.EqualFold(r.FamilySlug, matched.ID) || strings.EqualFold(r.Family, matched.Name) {
-			models = append(models, toPublicSafeZooModel(r, publicOnly))
+			recPublicOnly := globalPublicOnly || (!allowPrivResearch && isPrivateRecord(r))
+			models = append(models, toPublicSafeZooModel(r, recPublicOnly))
 		}
 	}
 	var updates []ZooUpdateEntry
-	if !(publicOnly && matched.Visibility == "private") {
-		updates, _ = o.s.State.tracker.listUpdates(ctx, matched.ID, "", allowPrivate, 30)
+	if !matched.redacted {
+		updates, _ = o.s.State.tracker.listUpdatesScoped(ctx, matched.ID, "", allowGlobal, allowPrivResearch, 30)
 	}
+	visPrivate := allowGlobal && !matched.redacted
 	return &ZooGenerationDetailOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(visPrivate),
 		Generation: *matched,
 		Models:     models,
 		Updates:    updates,

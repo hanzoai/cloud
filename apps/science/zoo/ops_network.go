@@ -252,7 +252,9 @@ func (o ops) listReleases(ctx context.Context, in *ReleasesIn) (*ReleasesOut, er
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
+	globalPublicOnly := !allowGlobal
 
 	records, err := o.s.State.tracker.listModels(ctx)
 	if err != nil {
@@ -261,7 +263,7 @@ func (o ops) listReleases(ctx context.Context, in *ReleasesIn) (*ReleasesOut, er
 	audits, _ := o.s.State.store.listWeightAudits(ctx, org)
 	confirmedByGen := map[string]int{}
 	for _, a := range audits {
-		if publicOnly && (isPrivateVisibility(a.Visibility) || isZen8Text(a.Generation)) {
+		if (!allowPrivate && isPrivateVisibility(a.Visibility)) || (!allowPrivResearch && isZen8Text(a.Generation)) {
 			continue
 		}
 		if a.Confirmed && a.SHAVerified {
@@ -278,10 +280,10 @@ func (o ops) listReleases(ctx context.Context, in *ReleasesIn) (*ReleasesOut, er
 	data := make([]ZooReleaseEntry, 0, len(records))
 	var summary ReleasesSummary
 	for _, rec := range records {
-		if publicOnly && isPrivateRecord(rec) {
+		if !allowPrivResearch && isPrivateRecord(rec) {
 			continue
 		}
-		zm := toPublicSafeZooModel(rec, publicOnly)
+		zm := toPublicSafeZooModel(rec, globalPublicOnly)
 		if famF != "" && !strings.EqualFold(zm.FamilySlug, famF) && !strings.EqualFold(zm.Family, famF) {
 			continue
 		}
@@ -335,7 +337,7 @@ func (o ops) listReleases(ctx context.Context, in *ReleasesIn) (*ReleasesOut, er
 		summary.ConfirmedAudits += confAudits
 	}
 	return &ReleasesOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(allowGlobal),
 		Summary:    summary,
 		Data:       data,
 		Total:      len(data),
@@ -388,7 +390,10 @@ func (o ops) listReceipts(ctx context.Context, in *ReceiptsIn) (*ReceiptsOut, er
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
+	globalPublicOnly := !allowGlobal
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
@@ -407,6 +412,9 @@ func (o ops) listReceipts(ctx context.Context, in *ReceiptsIn) (*ReceiptsOut, er
 	data := []ZooReceipt{}
 	add := func(rc ZooReceipt) {
 		if rc.ID == "" || seen[rc.ID] {
+			return
+		}
+		if !allowPrivResearch && (isZen8Text(rc.Model) || isZen8Text(rc.RunID) || isZen8Text(rc.ReceiptRef)) {
 			return
 		}
 		if publicOnly && (isPrivateVisibility(rc.Visibility) || isZen8Text(rc.Model) || isZen8Text(rc.RunID) || isZen8Text(rc.ReceiptRef)) {
@@ -431,13 +439,13 @@ func (o ops) listReceipts(ctx context.Context, in *ReceiptsIn) (*ReceiptsOut, er
 		data = append(data, rc)
 	}
 
-	// 1. One-gate receipts (strictly certified+published on public reads; never Zen 8 publicly).
+	// 1. One-gate receipts (strictly certified+published on public/cross-tenant reads; never Zen 8 unless global private research authorized).
 	for _, rec := range records {
-		if publicOnly && isPrivateRecord(rec) {
+		if !allowPrivResearch && isPrivateRecord(rec) {
 			continue
 		}
 		var fmts []ZooModelFormat
-		if publicOnly {
+		if globalPublicOnly {
 			fmts, _ = certifiedPublicFormats(rec)
 		} else {
 			fmts = rec.Formats
@@ -452,7 +460,7 @@ func (o ops) listReceipts(ctx context.Context, in *ReceiptsIn) (*ReceiptsOut, er
 					continue
 				}
 				ref := g.ReceiptRef
-				if publicOnly {
+				if globalPublicOnly {
 					ref = sanitizePublicText(ref)
 				}
 				add(ZooReceipt{
@@ -616,12 +624,13 @@ func (o ops) networkSummary(ctx context.Context, in *ScopeIn) (*NetworkOut, erro
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	commons := buildCommonsArtifacts(res, models, publicOnly)
 	banks := buildMemoryBanks(res, models, publicOnly)
 	fed := buildFederated(res, visibilityLabel(allowPrivate))
@@ -812,12 +821,13 @@ func (o ops) listContributions(ctx context.Context, in *ContributionsIn) (*Contr
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	commons := buildCommonsArtifacts(res, models, publicOnly)
 	cs, _ := o.loadChain(ctx)
 

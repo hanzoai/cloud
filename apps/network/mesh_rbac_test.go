@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	luxlog "lux.network/log"
 	_ "hanzo.ai/sqlite"
 )
 
@@ -512,5 +513,225 @@ func TestCommunityRegisterProductionValidatorAndHanzoOSSRBAC(t *testing.T) {
 	}
 	if superView.NodeRole != NodeRoleHanzod || superView.Network != MeshNetworkMainnet || superView.WorkloadTier != WorkloadTierProduction {
 		t.Fatalf("unexpected admin community view: %+v", superView)
+	}
+}
+
+// TestRed2SameOrgCommunityNodeHijackAndSlashBlocked proves that within the
+// shared "hanzo" org, hanzo/bob CANNOT re-register, heartbeat, lease tasks, or
+// submit forged/malformed receipts (to slash stake) on hanzo/alice's community
+// node, and CANNOT hijack a legacy node with empty OwnerSubject == "" (fail
+// closed), while hanzo/alice retains full lifecycle control of her own node.
+func TestRed2SameOrgCommunityNodeHijackAndSlashBlocked(t *testing.T) {
+	t0 := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	now := t0.Add(49 * time.Hour)
+	clk := newMeshClock(now)
+	dir := t.TempDir()
+	app, closeApp1 := mountCommunityApp(t, dir, clk)
+
+	kpAlice := newCommunityKeypair(t)
+	kpBob := newCommunityKeypair(t)
+	kpLegacy := newCommunityKeypair(t)
+
+	alice := asHanzoMember("hanzo/alice")
+	bob := asHanzoMember("hanzo/bob")
+	hanzoAdmin := asOrgAdmin(HanzoOrg)
+
+	// 1. Alice registers her own oss-free community node with stake and 48h+ heartbeats.
+	code, raw := meshReq(t, app, http.MethodPost, "/v1/network/nodes/register", alice, CommunityNodeRegisterIn{
+		DeviceID:         "hanzo-alice-dev-1",
+		ShareScope:       "network",
+		PublicKey:        kpAlice.pubB64,
+		Backend:          "metal",
+		MemoryGB:         128,
+		OptedIn:          true,
+		ConsentSigned:    true,
+		BaseComputeScore: 10,
+		StakeAmount:      1000,
+		Heartbeats:       makeHeartbeatRange("hanzo-alice-dev-1", t0, now, 60*time.Second),
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("alice register = %d (%s), want 201", code, raw)
+	}
+
+	// SuperAdmin enqueues a matching task for Alice's device tier/backend.
+	code, raw = meshReq(t, app, http.MethodPost, "/v1/network/tasks/enqueue", asSuper(), CommunityTaskEnqueueIn{
+		TaskID:           "task-red2-alice-1",
+		Kind:             "verifier_eval",
+		ModelID:          "zen7-35b-a3b",
+		ModelParamsB:     35,
+		RequiredMemoryGB: 24,
+		MinTier:          "tier2_gpu",
+		AllowedBackends:  []string{"metal"},
+		PayloadHash:      "sha256:red2task1",
+		Priority:         10,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("enqueue task = %d (%s), want 201", code, raw)
+	}
+
+	// 2. Same-org peer hanzo/bob CANNOT re-register, heartbeat, or lease tasks on Alice's device (403).
+	if code, raw = meshReq(t, app, http.MethodPost, "/v1/network/nodes/register", bob, CommunityNodeRegisterIn{
+		DeviceID:      "hanzo-alice-dev-1",
+		ShareScope:    "network",
+		PublicKey:     kpBob.pubB64,
+		Backend:       "metal",
+		MemoryGB:      128,
+		OptedIn:       true,
+		ConsentSigned: true,
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob re-register alice node = %d (%s), want 403", code, raw)
+	}
+	if code, raw = meshReq(t, app, http.MethodPost, "/v1/network/nodes/heartbeat", bob, CommunityHeartbeatBatchIn{
+		Heartbeats: []CommunityHeartbeatSample{{
+			DeviceID: "hanzo-alice-dev-1", Timestamp: now.Add(time.Minute), OptedIn: true, Idle: true, Signed: true,
+		}},
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob heartbeat alice node = %d (%s), want 403", code, raw)
+	}
+	if code, raw = meshReq(t, app, http.MethodPost, "/v1/network/tasks/lease", bob, CommunityTaskLeaseIn{
+		DeviceID: "hanzo-alice-dev-1",
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob lease on alice node = %d (%s), want 403", code, raw)
+	}
+
+	// 3. Alice heartbeats and leases her own task legitimately -> 200 OK.
+	if code, raw = meshReq(t, app, http.MethodPost, "/v1/network/nodes/heartbeat", alice, CommunityHeartbeatBatchIn{
+		Heartbeats: []CommunityHeartbeatSample{{
+			DeviceID: "hanzo-alice-dev-1", Timestamp: now.Add(time.Minute), OptedIn: true, Idle: true, Signed: true,
+		}},
+	}); code != http.StatusOK {
+		t.Fatalf("alice own heartbeat = %d (%s), want 200", code, raw)
+	}
+	code, raw = meshReq(t, app, http.MethodPost, "/v1/network/tasks/lease", alice, CommunityTaskLeaseIn{
+		DeviceID: "hanzo-alice-dev-1",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("alice own lease = %d (%s), want 200", code, raw)
+	}
+	var lease CommunityTaskLeaseView
+	if err := json.Unmarshal(raw, &lease); err != nil {
+		t.Fatalf("decode alice lease: %v", err)
+	}
+
+	// 4. Bob tries to submit a malformed/forged receipt against Alice's lease/device to slash her stake -> 403!
+	forgedPayload := CommunityReceiptPayloadIn{
+		LeaseID:          lease.LeaseID,
+		TaskID:           lease.TaskID,
+		TaskKind:         lease.TaskKind,
+		DeviceID:         "hanzo-alice-dev-1",
+		EpochDate:        lease.EpochDate,
+		Nonce:            lease.Nonce,
+		OutputDigest:     "sha256:bobforged",
+		VerifierPassed:   false,
+		VerifierPassRate: 0.0,
+		FrobeniusNorm:    999.0,
+		CosineSimilarity: 0.01,
+		IssuedAt:         now.Add(2 * time.Minute),
+	}
+	forgedID, forgedSig := signCommunityReceipt(t, kpBob.priv, forgedPayload)
+	if code, raw = meshReq(t, app, http.MethodPost, "/v1/network/tasks/submit", bob, CommunityTaskSubmitIn{
+		ReceiptID: forgedID,
+		Payload:   forgedPayload,
+		Signature: forgedSig,
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob forged submit on alice node = %d (%s), want 403", code, raw)
+	}
+
+	// Verify Alice's stake was NOT slashed by Bob's rejected attempt, and Alice's valid receipt succeeds!
+	validPayload := CommunityReceiptPayloadIn{
+		LeaseID:          lease.LeaseID,
+		TaskID:           lease.TaskID,
+		TaskKind:         lease.TaskKind,
+		DeviceID:         "hanzo-alice-dev-1",
+		EpochDate:        lease.EpochDate,
+		Nonce:            lease.Nonce,
+		OutputDigest:     "sha256:alicevalid",
+		VerifierPassed:   true,
+		VerifierPassRate: 1.0,
+		FrobeniusNorm:    1.2,
+		CosineSimilarity: 0.95,
+		IssuedAt:         now.Add(2 * time.Minute),
+	}
+	validID, validSig := signCommunityReceipt(t, kpAlice.priv, validPayload)
+	code, raw = meshReq(t, app, http.MethodPost, "/v1/network/tasks/submit", alice, CommunityTaskSubmitIn{
+		ReceiptID: validID,
+		Payload:   validPayload,
+		Signature: validSig,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("alice valid submit = %d (%s), want 200", code, raw)
+	}
+	var submitOut CommunityTaskSubmitOut
+	if err := json.Unmarshal(raw, &submitOut); err != nil {
+		t.Fatalf("decode alice submitOut: %v", err)
+	}
+	if !submitOut.Accepted || submitOut.Slashed {
+		t.Fatalf("alice valid submit should be accepted and unslashed, got %+v", submitOut)
+	}
+
+	// 5. Legacy node with empty OwnerSubject == "" MUST fail closed (403) for plain member hanzo/bob!
+	//    Seed a hanzo node via SuperAdmin, simulate a pre-ownership legacy row in SQLite
+	//    (owner_subject = ''), and remount the app against the same dataDir.
+	code, raw = meshReq(t, app, http.MethodPost, "/v1/network/nodes/register", asSuper(), CommunityNodeRegisterIn{
+		DeviceID:         "hanzo-legacy-no-owner",
+		OrgID:            HanzoOrg,
+		ShareScope:       "network",
+		PublicKey:        kpLegacy.pubB64,
+		Backend:          "metal",
+		MemoryGB:         64,
+		OptedIn:          true,
+		ConsentSigned:    true,
+		BaseComputeScore: 5,
+		Heartbeats:       makeHeartbeatRange("hanzo-legacy-no-owner", t0, now, 60*time.Second),
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("seed legacy empty-owner node = %d (%s), want 201", code, raw)
+	}
+	closeApp1()
+
+	holder := newCommunityHolder(dir, luxlog.New("test"), clk.Now)
+	cs, err := holder.Get()
+	if err != nil {
+		t.Fatalf("open community store for legacy row setup: %v", err)
+	}
+	if _, err := cs.db.ExecContext(context.Background(), `UPDATE community_nodes SET owner_subject = '' WHERE device_id = 'hanzo-legacy-no-owner'`); err != nil {
+		t.Fatalf("clear owner_subject on legacy node: %v", err)
+	}
+	_ = holder.Close()
+
+	app2, _ := mountCommunityApp(t, dir, clk)
+
+	// Bob MUST be refused 403 on register, heartbeat, lease, and submit for legacy OwnerSubject == "" node.
+	if code, raw = meshReq(t, app2, http.MethodPost, "/v1/network/nodes/register", bob, CommunityNodeRegisterIn{
+		DeviceID: "hanzo-legacy-no-owner", ShareScope: "network", PublicKey: kpBob.pubB64, Backend: "metal", MemoryGB: 64,
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob hijack legacy empty-owner register = %d (%s), want 403", code, raw)
+	}
+	if code, raw = meshReq(t, app2, http.MethodPost, "/v1/network/nodes/heartbeat", bob, CommunityHeartbeatBatchIn{
+		Heartbeats: []CommunityHeartbeatSample{{
+			DeviceID: "hanzo-legacy-no-owner", Timestamp: now.Add(time.Minute), OptedIn: true, Idle: true, Signed: true,
+		}},
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob hijack legacy empty-owner heartbeat = %d (%s), want 403", code, raw)
+	}
+	if code, raw = meshReq(t, app2, http.MethodPost, "/v1/network/tasks/lease", bob, CommunityTaskLeaseIn{
+		DeviceID: "hanzo-legacy-no-owner",
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob hijack legacy empty-owner lease = %d (%s), want 403", code, raw)
+	}
+	if code, raw = meshReq(t, app2, http.MethodPost, "/v1/network/tasks/submit", bob, CommunityTaskSubmitIn{
+		ReceiptID: "rcpt-legacy-bob",
+		Payload:   CommunityReceiptPayloadIn{DeviceID: "hanzo-legacy-no-owner"},
+	}); code != http.StatusForbidden {
+		t.Fatalf("bob hijack legacy empty-owner submit = %d (%s), want 403", code, raw)
+	}
+
+	// Hanzo org admin CAN still manage the org's legacy node.
+	if code, raw = meshReq(t, app2, http.MethodPost, "/v1/network/nodes/heartbeat", hanzoAdmin, CommunityHeartbeatBatchIn{
+		Heartbeats: []CommunityHeartbeatSample{{
+			DeviceID: "hanzo-legacy-no-owner", Timestamp: now.Add(time.Minute), OptedIn: true, Idle: true, Signed: true,
+		}},
+	}); code != http.StatusOK {
+		t.Fatalf("hanzo org admin heartbeat legacy node = %d (%s), want 200", code, raw)
 	}
 }

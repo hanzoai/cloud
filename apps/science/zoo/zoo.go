@@ -207,6 +207,9 @@ func (o ops) loadResearch(ctx context.Context, org string, includePrivate bool) 
 	var err error
 	if includePrivate {
 		data, err = read(ctx)
+		if err == nil && !canViewPrivateResearchCatalog(ctx) {
+			data = stripPrivateZen8Research(data)
+		}
 	} else {
 		data, err = o.s.State.public.Get(ctx, org, func(ctx context.Context) (ResearchData, error) {
 			d, err := read(ctx)
@@ -308,6 +311,7 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
@@ -316,7 +320,7 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 	}
 	catalog := o.loadCatalog(ctx)
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	models := buildZooModelsWithOverrides(catalog, res, overrides, publicOnly)
+	models := buildZooModelsScoped(catalog, res, overrides, publicOnly, !allowPrivResearch)
 	datasets := buildZooDatasets(res)
 	confirmed, falsifications := countDiscoveries(res)
 	fed := buildFederated(res, visibilityLabel(allowPrivate))
@@ -410,11 +414,12 @@ func (o ops) getSpecimen(ctx context.Context, in *ZooSpecimenIDIn) (*ZooSpecimen
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	g := buildSpecimenGraphScoped(o.loadCatalog(ctx), res, !allowPrivate, !allowPrivResearch)
 	node, ok := g.lookup(in.ID)
 	if !ok {
 		return nil, zip.ErrNotFound("specimen not found")
@@ -434,11 +439,12 @@ func (o ops) getSpecimenAncestors(ctx context.Context, in *ZooSpecimenIDIn) (*Zo
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	g := buildSpecimenGraphScoped(o.loadCatalog(ctx), res, !allowPrivate, !allowPrivResearch)
 	node, ok := g.lookup(in.ID)
 	if !ok {
 		return nil, zip.ErrNotFound("specimen not found")
@@ -458,6 +464,7 @@ func (o ops) getSpecimenDescendants(ctx context.Context, in *ZooDescendantsIn) (
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	relFilter := strings.ToLower(strings.TrimSpace(in.Relation))
 	if relFilter != "" && !isValidDescendantRelationFilter(relFilter) {
 		return nil, zip.Errorf(http.StatusUnprocessableEntity, "relation must be one of finetune, adapter, merge, or quantized")
@@ -466,7 +473,7 @@ func (o ops) getSpecimenDescendants(ctx context.Context, in *ZooDescendantsIn) (
 	if err != nil {
 		return nil, err
 	}
-	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	g := buildSpecimenGraphScoped(o.loadCatalog(ctx), res, !allowPrivate, !allowPrivResearch)
 	node, ok := g.lookup(in.ID)
 	if !ok {
 		return nil, zip.ErrNotFound("specimen not found")
@@ -486,16 +493,17 @@ func (o ops) listModels(ctx context.Context, in *ModelsIn) (*ModelsOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsScoped(o.loadCatalog(ctx), res, overrides, !allowPrivate, !allowPrivResearch)
 	tracked, _ := o.s.State.tracker.listModels(ctx)
-	all := enrichObservedModels(observed, tracked, publicOnly)
+	all := enrichObservedModels(observed, tracked, !allowGlobal, !allowPrivResearch)
 
 	famFilter := strings.ToLower(strings.TrimSpace(in.Family))
 	tierFilter := strings.ToLower(strings.TrimSpace(in.Tier))
@@ -525,7 +533,7 @@ func (o ops) listModels(ctx context.Context, in *ModelsIn) (*ModelsOut, error) {
 	}
 
 	return &ModelsOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(allowGlobal),
 		Data:       filtered,
 		Total:      len(filtered),
 		ByFamily:   countByFamily(filtered),
@@ -543,7 +551,8 @@ func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, erro
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	wantID := strings.TrimSpace(in.ID)
 	if decoded, err := url.PathUnescape(wantID); err == nil && decoded != "" {
 		wantID = decoded
@@ -554,19 +563,26 @@ func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, erro
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsScoped(o.loadCatalog(ctx), res, overrides, !allowPrivate, !allowPrivResearch)
 	tracked, _ := o.s.State.tracker.listModels(ctx)
-	all := enrichObservedModels(observed, tracked, publicOnly)
+	all := enrichObservedModels(observed, tracked, !allowGlobal, !allowPrivResearch)
 	for _, m := range all {
 		if m.ID == wantID || strings.EqualFold(m.ID, wantID) {
+			rec, hasRec, _ := o.s.State.tracker.getModel(ctx, m.ID)
+			visPrivate := allowPrivate
+			if hasRec {
+				recPublicOnly := !allowGlobal || (!allowPrivResearch && isPrivateRecord(rec))
+				visPrivate = !recPublicOnly
+			}
 			out := &ModelDetailOut{
-				Visibility: visibilityLabel(allowPrivate),
+				Visibility: visibilityLabel(visPrivate),
 				Model:      m,
 			}
-			if rec, ok, _ := o.s.State.tracker.getModel(ctx, m.ID); ok {
-				out.Provenance = buildProvenance(rec, publicOnly)
-				if !(publicOnly && isPrivateRecord(rec)) {
-					out.Updates, _ = o.s.State.tracker.listUpdates(ctx, "", rec.ID, allowPrivate, 30)
+			if hasRec {
+				recPublicOnly := !allowGlobal || (!allowPrivResearch && isPrivateRecord(rec))
+				out.Provenance = buildProvenance(rec, recPublicOnly)
+				if !(recPublicOnly && isPrivateRecord(rec)) {
+					out.Updates, _ = o.s.State.tracker.listUpdatesScoped(ctx, "", rec.ID, allowGlobal, allowPrivResearch, 30)
 				}
 			}
 			return out, nil
@@ -574,13 +590,14 @@ func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, erro
 	}
 	// Allow direct public metadata lookup for private Zen 8 record (redacted on public reads).
 	if rec, ok, _ := o.s.State.tracker.getModel(ctx, wantID); ok {
+		recPublicOnly := !allowGlobal || (!allowPrivResearch && isPrivateRecord(rec))
 		out := &ModelDetailOut{
-			Visibility: visibilityLabel(allowPrivate),
-			Model:      toPublicSafeZooModel(rec, publicOnly),
-			Provenance: buildProvenance(rec, publicOnly),
+			Visibility: visibilityLabel(!recPublicOnly),
+			Model:      toPublicSafeZooModel(rec, recPublicOnly),
+			Provenance: buildProvenance(rec, recPublicOnly),
 		}
-		if !(publicOnly && isPrivateRecord(rec)) {
-			out.Updates, _ = o.s.State.tracker.listUpdates(ctx, "", rec.ID, allowPrivate, 30)
+		if !(recPublicOnly && isPrivateRecord(rec)) {
+			out.Updates, _ = o.s.State.tracker.listUpdatesScoped(ctx, "", rec.ID, allowGlobal, allowPrivResearch, 30)
 		}
 		return out, nil
 	}
@@ -769,13 +786,14 @@ func (o ops) listMemoryBanks(ctx context.Context, in *MemoryBanksIn) (*MemoryBan
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	all := buildMemoryBanks(res, models, publicOnly)
 
 	kindF := normalizeMemoryKindFilter(in.Kind)
@@ -814,13 +832,14 @@ func (o ops) getMemoryBank(ctx context.Context, in *MemoryBankIDIn) (*MemoryBank
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	want := normalizeMemCommonsID(strings.TrimSpace(in.ID))
 	for _, b := range buildMemoryBanks(res, models, publicOnly) {
 		if b.ID == want || strings.EqualFold(b.ID, want) {
@@ -842,13 +861,14 @@ func (o ops) listCommons(ctx context.Context, in *CommonsIn) (*CommonsOut, error
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	all := buildCommonsArtifacts(res, models, publicOnly)
 
 	kindF := normalizeCommonsKindFilter(in.Kind)
@@ -898,13 +918,14 @@ func (o ops) getCommonsArtifact(ctx context.Context, in *CommonsIDIn) (*CommonsA
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, err
 	}
-	models := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	models := buildZooModelsScoped(o.loadCatalog(ctx), res, nil, publicOnly, !allowPrivResearch)
 	want := normalizeMemCommonsID(strings.TrimSpace(in.ID))
 	for _, a := range buildCommonsArtifacts(res, models, publicOnly) {
 		if a.ID == want || strings.EqualFold(a.ID, want) {

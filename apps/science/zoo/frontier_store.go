@@ -194,6 +194,10 @@ func (t *zooTracker) saveModel(ctx context.Context, m ZooModelRecord) error {
 }
 
 func (t *zooTracker) listUpdates(ctx context.Context, family, modelSlug string, includePrivate bool, limit int) ([]ZooUpdateEntry, error) {
+	return t.listUpdatesScoped(ctx, family, modelSlug, includePrivate, includePrivate, limit)
+}
+
+func (t *zooTracker) listUpdatesScoped(ctx context.Context, family, modelSlug string, includePrivate, includePrivateResearch bool, limit int) ([]ZooUpdateEntry, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -214,6 +218,12 @@ func (t *zooTracker) listUpdates(ctx context.Context, family, modelSlug string, 
 	modF := strings.ToLower(strings.TrimSpace(modelSlug))
 	filtered := make([]ZooUpdateEntry, 0, len(all))
 	for _, u := range all {
+		if !includePrivateResearch {
+			if t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") ||
+				isZen8Text(u.ModelSlug) || isZen8Text(u.Family) || isZen8Text(u.Title) || isZen8Text(u.Message) {
+				continue
+			}
+		}
 		if !includePrivate {
 			if u.Visibility != "public" || !isPublicAnnouncementKind(u.Kind) || t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") {
 				continue

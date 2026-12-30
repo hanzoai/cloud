@@ -229,6 +229,7 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 	if err != nil {
 		return err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(c.Context())
 
 	subject := zooPublicSubject(org)
 	if allowPrivate {
@@ -291,12 +292,18 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 					}
 					ev = sanitizePublicZooEvent(ev)
 					ev.Visibility = "public"
+				} else if !allowPrivResearch {
+					if strings.EqualFold(ev.Generation, "ttt") ||
+						isZen8Text(ev.Generation) || isZen8Text(ev.Family) || isZen8Text(ev.Species) ||
+						(len(ev.Data) > 0 && isZen8Text(string(ev.Data))) {
+						continue
+					}
 				}
 				payload, err := json.Marshal(ev)
 				if err != nil {
 					continue
 				}
-				if !allowPrivate && isZen8Text(string(payload)) {
+				if !allowPrivResearch && isZen8Text(string(payload)) {
 					continue
 				}
 				seq++

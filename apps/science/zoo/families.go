@@ -217,8 +217,10 @@ func (o ops) listFamilies(ctx context.Context, in *FamiliesIn) (*FamiliesOut, er
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	famFilter := firstNonBlank(in.Species, in.Family)
-	return o.buildFamiliesResponse(ctx, org, allowPrivate, famFilter, in.Q)
+	return o.buildFamiliesResponse(ctx, org, allowPrivate, allowGlobal, allowPrivResearch, famFilter, in.Q)
 }
 
 // getFamily returns full detail for one canonical AI species, including every
@@ -232,18 +234,20 @@ func (o ops) getFamily(ctx context.Context, in *FamilyIDIn) (*FamilyDetailOut, e
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	famID := strings.ToLower(strings.TrimSpace(in.Family))
-	fams, res, err := o.resolveFamilies(ctx, org, allowPrivate)
+	fams, res, err := o.resolveFamilies(ctx, org, allowPrivate, allowGlobal, allowPrivResearch)
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range fams {
 		if strings.EqualFold(f.ID, famID) || strings.EqualFold(f.Species, famID) {
 			runs := matchingRunsForFamily(f, res, !allowPrivate)
-			updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, f.ID, "", "", 50)
+			updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, allowPrivResearch, f.ID, "", "", 50)
 			exps := countMatchingExperiments(f, res)
 			return &FamilyDetailOut{
-				Visibility:    visibilityLabel(allowPrivate),
+				Visibility:    visibilityLabel(allowGlobal),
 				Family:        f,
 				RecentRuns:    runs,
 				RecentUpdates: updates.Data,
@@ -265,9 +269,11 @@ func (o ops) getGeneration(ctx context.Context, in *GenerationIDIn) (*Generation
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	famID := strings.ToLower(strings.TrimSpace(in.Family))
 	genID := strings.ToLower(strings.TrimSpace(in.Gen))
-	fams, res, err := o.resolveFamilies(ctx, org, allowPrivate)
+	fams, res, err := o.resolveFamilies(ctx, org, allowPrivate, allowGlobal, allowPrivResearch)
 	if err != nil {
 		return nil, err
 	}
@@ -279,10 +285,10 @@ func (o ops) getGeneration(ctx context.Context, in *GenerationIDIn) (*Generation
 			if strings.EqualFold(g.ID, genID) {
 				runs := matchingRunsForGeneration(g, res, !allowPrivate)
 				benchmarks := benchmarksForGeneration(g, res, !allowPrivate)
-				updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, f.ID, g.ID, "", 50)
-				audits := o.s.State.store.listWeightAuditsForGen(ctx, org, f.ID, g.ID, allowPrivate)
+				updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, allowPrivResearch, f.ID, g.ID, "", 50)
+				audits := o.s.State.store.listWeightAuditsForGen(ctx, org, f.ID, g.ID, allowGlobal)
 				return &GenerationDetailOut{
-					Visibility:    visibilityLabel(allowPrivate),
+					Visibility:    visibilityLabel(allowGlobal),
 					Family:        f.ID,
 					Species:       f.Species,
 					Generation:    g,
@@ -316,6 +322,17 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 	baseFam, baseGen, ok := findCanonicalGeneration(famID, genID)
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
+	}
+	// Global canonical catalog generations belong to defaultPublicOrg() ("hanzo").
+	// Private research generations (zen8, ttt) strictly require SuperAdmin or
+	// defaultPublicOrg() org admin (matching requireFrontierWriter) so cross-tenant
+	// or plain non-admin callers can never mutate or exfiltrate private catalog state.
+	if isPrivateCanonicalGeneration(baseFam, baseGen) {
+		if !canViewPrivateResearchCatalog(ctx) {
+			return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to modify private canonical generations")
+		}
+	} else if !principal.SuperFrom(ctx) && !strings.EqualFold(org, defaultPublicOrg()) {
+		return nil, zip.ErrForbidden("cannot modify global canonical Model Zoo generations from another organization")
 	}
 	if in.Stage != "" && !validGenerationStages[strings.ToLower(strings.TrimSpace(in.Stage))] {
 		return nil, zip.Errorf(http.StatusUnprocessableEntity, "invalid stage %q", in.Stage)
@@ -429,7 +446,7 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 	}
 
 	res, _ := o.loadResearch(ctx, org, true)
-	updates, _ := o.buildUpdatesResponse(ctx, org, true, baseFam.ID, merged.ID, "", 50)
+	updates, _ := o.buildUpdatesResponse(ctx, org, true, canViewPrivateResearchCatalog(ctx), baseFam.ID, merged.ID, "", 50)
 	return &GenerationDetailOut{
 		Visibility:    "private_included",
 		Family:        baseFam.ID,
@@ -460,6 +477,13 @@ func (o ops) postGenerationUpdate(ctx context.Context, in *PostUpdateIn) (*PostU
 	baseFam, baseGen, ok := findCanonicalGeneration(famID, genID)
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
+	}
+	if isPrivateCanonicalGeneration(baseFam, baseGen) {
+		if !canViewPrivateResearchCatalog(ctx) {
+			return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to post updates on private canonical generations")
+		}
+	} else if !principal.SuperFrom(ctx) && !strings.EqualFold(org, defaultPublicOrg()) {
+		return nil, zip.ErrForbidden("cannot post updates on global canonical Model Zoo generations from another organization")
 	}
 
 	kind := strings.ToLower(strings.TrimSpace(in.Kind))
@@ -535,18 +559,19 @@ func (o ops) listUpdates(ctx context.Context, in *UpdatesIn) (*UpdatesOut, error
 	if err != nil {
 		return nil, err
 	}
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	famFilter := firstNonBlank(in.Species, in.Family)
-	return o.buildUpdatesResponse(ctx, org, allowPrivate, famFilter, in.Generation, in.Kind, in.Limit)
+	return o.buildUpdatesResponse(ctx, org, allowPrivate, allowPrivResearch, famFilter, in.Generation, in.Kind, in.Limit)
 }
 
 // ── Composition & Sanitization Helpers ───────────────────────────────────────
 
-func (o ops) buildFamiliesResponse(ctx context.Context, org string, allowPrivate bool, famFilter, q string) (*FamiliesOut, error) {
-	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate)
+func (o ops) buildFamiliesResponse(ctx context.Context, org string, allowPrivate, allowGlobal, allowPrivResearch bool, famFilter, q string) (*FamiliesOut, error) {
+	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate, allowGlobal, allowPrivResearch)
 	if err != nil {
 		return nil, err
 	}
-	updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, "", "", "", 50)
+	updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, allowPrivResearch, "", "", "", 50)
 
 	ff := strings.ToLower(strings.TrimSpace(famFilter))
 	qf := strings.ToLower(strings.TrimSpace(q))
@@ -572,14 +597,14 @@ func (o ops) buildFamiliesResponse(ctx context.Context, org string, allowPrivate
 		}
 	}
 	return &FamiliesOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(allowGlobal),
 		Data:       filtered,
 		Total:      len(filtered),
 		Summary:    summary,
 	}, nil
 }
 
-func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool) ([]FamilySummary, ResearchData, error) {
+func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate, allowGlobal, allowPrivResearch bool) ([]FamilySummary, ResearchData, error) {
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
 		return nil, ResearchData{}, err
@@ -594,12 +619,12 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 		o.s.Log.Warn("zoo: generation leases read degraded", "org", org, "err", lerr)
 		allLeases = nil
 	}
-	graph := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	graph := buildSpecimenGraphScoped(o.loadCatalog(ctx), res, !allowPrivate, !allowPrivResearch)
 
 	raw := canonicalSpeciesCatalog()
 	out := make([]FamilySummary, 0, len(raw))
 	for _, cat := range raw {
-		if !allowPrivate && isPrivateVisibility(cat.Visibility) {
+		if !allowPrivResearch && isPrivateVisibility(cat.Visibility) {
 			continue
 		}
 		gens := make([]GenerationRecord, 0, len(cat.Generations))
@@ -614,11 +639,11 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 			}
 			genAudits := o.s.State.store.listWeightAuditsForGen(ctx, org, cat.ID, g.ID, true)
 			reconcileGenerationCertification(&g, baseCertified, genAudits)
-			if !allowPrivate && (isPrivateVisibility(g.Visibility) || g.Stage == "private") {
+			if !allowPrivResearch && isPrivateCanonicalGeneration(cat, g) {
 				continue
 			}
-			g.Lease, g.Leases = attachGenerationLeases(cat.ID, g.ID, allLeases, !allowPrivate)
-			if !allowPrivate {
+			g.Lease, g.Leases = attachGenerationLeases(cat.ID, g.ID, allLeases, !allowGlobal)
+			if !allowGlobal {
 				g = sanitizePublicGeneration(g)
 			}
 			gens = append(gens, g)
@@ -663,7 +688,7 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 	return out, res, nil
 }
 
-func (o ops) buildUpdatesResponse(ctx context.Context, org string, allowPrivate bool, family, gen, kind string, limit int) (*UpdatesOut, error) {
+func (o ops) buildUpdatesResponse(ctx context.Context, org string, allowPrivate, allowPrivResearch bool, family, gen, kind string, limit int) (*UpdatesOut, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -676,6 +701,12 @@ func (o ops) buildUpdatesResponse(ctx context.Context, org string, allowPrivate 
 	}
 	out := make([]StatusUpdate, 0, len(raw))
 	for _, u := range raw {
+		if !allowPrivResearch {
+			if strings.EqualFold(u.Generation, "zen8") || strings.EqualFold(u.Generation, "ttt") ||
+				isZen8Text(u.Generation) || isZen8Text(u.Family) || isZen8Text(u.Title) || isZen8Text(u.Body) {
+				continue
+			}
+		}
 		if !allowPrivate {
 			if isPrivateVisibility(u.Visibility) || strings.EqualFold(u.Generation, "zen8") || strings.EqualFold(u.Generation, "ttt") {
 				continue

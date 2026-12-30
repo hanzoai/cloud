@@ -142,14 +142,15 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	wantID := strings.TrimSpace(in.ID)
 	if decoded, derr := url.PathUnescape(wantID); derr == nil && decoded != "" {
 		wantID = decoded
 	}
 
 	rec, hasRec, _ := o.s.State.tracker.getModel(ctx, wantID)
-	if publicOnly && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
+	if !allowPrivResearch && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
 		id := wantID
 		name := "Zen 8"
 		if hasRec {
@@ -170,25 +171,26 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 		return nil, err
 	}
 	catalog := o.loadCatalog(ctx)
-	g := buildSpecimenGraph(catalog, res, publicOnly)
+	g := buildSpecimenGraphScoped(catalog, res, !allowPrivate, !allowPrivResearch)
 	node, hasSpec := g.lookup(wantID)
 
 	if !hasRec && !hasSpec {
 		return nil, zip.ErrNotFound("model not found")
 	}
 
+	recPublicOnly := !allowGlobal || (!allowPrivResearch && hasRec && isPrivateRecord(rec))
 	out := &ModelLineageOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(!recPublicOnly),
 		ID:         wantID,
 	}
 	if hasRec {
-		zm := toPublicSafeZooModel(rec, publicOnly)
+		zm := toPublicSafeZooModel(rec, recPublicOnly)
 		out.ID = zm.ID
 		out.Name = zm.Name
 		out.Family = zm.Family
 		out.Status = zm.Status
 		out.Availability = zm.Availability
-		out.Provenance = buildProvenance(rec, publicOnly)
+		out.Provenance = buildProvenance(rec, recPublicOnly)
 	}
 	if hasSpec {
 		sp := node.out
@@ -219,6 +221,8 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	wantID := strings.TrimSpace(in.ID)
 	if decoded, derr := url.PathUnescape(wantID); derr == nil && decoded != "" {
@@ -226,7 +230,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 	}
 
 	rec, hasRec, _ := o.s.State.tracker.getModel(ctx, wantID)
-	if publicOnly && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
+	if !allowPrivResearch && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
 		id := wantID
 		name := "Zen 8"
 		if hasRec {
@@ -247,7 +251,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsScoped(o.loadCatalog(ctx), res, overrides, publicOnly, !allowPrivResearch)
 	var obsMatch *ZooModel
 	for i := range observed {
 		if strings.EqualFold(observed[i].ID, wantID) {
@@ -260,8 +264,9 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 		return nil, zip.ErrNotFound("model not found")
 	}
 
+	recPublicOnly := !allowGlobal || (!allowPrivResearch && hasRec && isPrivateRecord(rec))
 	out := &ModelArtifactsOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(!recPublicOnly),
 		ID:         wantID,
 		Data:       []ModelArtifactEntry{},
 	}
@@ -276,7 +281,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 
 	var genSlug string
 	if hasRec {
-		zm := toPublicSafeZooModel(rec, publicOnly)
+		zm := toPublicSafeZooModel(rec, recPublicOnly)
 		out.ID = zm.ID
 		out.Name = zm.Name
 		out.Family = zm.Family
@@ -1228,6 +1233,8 @@ func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
@@ -1260,13 +1267,13 @@ func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
 		data = append(data, c)
 	}
 
-	// 1. Editorial claims from tracked models (strictly excluding Zen 8 / private records on public reads).
+	// 1. Editorial claims from tracked models (strictly excluding Zen 8 / private records unless authorized for global private research).
 	for _, rec := range tracked {
-		if publicOnly && isPrivateRecord(rec) {
+		if !allowPrivResearch && isPrivateRecord(rec) {
 			continue
 		}
 		claims := rec.Publication.PublishedClaims
-		if publicOnly {
+		if !allowGlobal {
 			claims = sanitizePublicClaims(claims)
 		}
 		for _, c := range claims {

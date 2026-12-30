@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -33,7 +34,7 @@ func authorizeScope(ctx context.Context, requestedOrg string, includePrivate boo
 		return reqOrg, false, nil
 	}
 
-	isSuper := principal.SuperFrom(ctx)
+	isSuper := isSuperCtx(ctx)
 	callerOrg, hasOrg := principal.OrgFrom(ctx)
 	callerOrg = strings.TrimSpace(callerOrg)
 
@@ -50,6 +51,107 @@ func authorizeScope(ctx context.Context, requestedOrg string, includePrivate boo
 		return callerOrg, true, nil
 	}
 	return defaultPublicOrg(), true, nil
+}
+
+func isSuperCtx(ctx context.Context) bool {
+	if principal.SuperFrom(ctx) {
+		return true
+	}
+	if c, ok := cloud.Request(ctx); ok && c != nil {
+		return principal.Super(c)
+	}
+	return false
+}
+
+func isOrgAdminCtx(ctx context.Context) bool {
+	if cloud.Who(ctx).OrgAdmin {
+		return true
+	}
+	if c, ok := cloud.Request(ctx); ok && c != nil {
+		return principal.IsOrgAdmin(c)
+	}
+	return false
+}
+
+// canViewGlobalCatalogWorkspace reports whether ctx may read internal workspace
+// metadata (blockers, owner, ETA, active_job_id, WIP gates) on the global
+// defaultPublicOrg() ("hanzo") Model Zoo catalog. Cross-tenant callers (e.g.
+// "acme" members or org admins) are always denied.
+func canViewGlobalCatalogWorkspace(ctx context.Context) bool {
+	if isSuperCtx(ctx) {
+		return true
+	}
+	if !principal.ValidatedFrom(ctx) {
+		return false
+	}
+	callerOrg, hasOrg := principal.OrgFrom(ctx)
+	return hasOrg && strings.EqualFold(strings.TrimSpace(callerOrg), defaultPublicOrg())
+}
+
+// canViewPrivateResearchCatalog reports whether ctx may read or mutate
+// unredacted private research tracks (Zen 8, Satori TTT) from the global
+// tracker and canonicalSpeciesCatalog(). Restricted strictly to platform
+// SuperAdmins and validated defaultPublicOrg() ("hanzo") organization admins.
+func canViewPrivateResearchCatalog(ctx context.Context) bool {
+	if isSuperCtx(ctx) {
+		return true
+	}
+	if !principal.ValidatedFrom(ctx) {
+		return false
+	}
+	callerOrg, hasOrg := principal.OrgFrom(ctx)
+	return hasOrg && strings.EqualFold(strings.TrimSpace(callerOrg), defaultPublicOrg()) && isOrgAdminCtx(ctx)
+}
+
+// isPrivateCanonicalGeneration reports whether a canonical family/generation
+// entry represents a private research track (e.g. Zen 8, Satori TTT).
+func isPrivateCanonicalGeneration(fam FamilyCatalogEntry, gen GenerationRecord) bool {
+	return isPrivateVisibility(fam.Visibility) ||
+		isPrivateVisibility(gen.Visibility) ||
+		strings.EqualFold(strings.TrimSpace(gen.Stage), "private") ||
+		isZen8Text(gen.ID) ||
+		strings.EqualFold(strings.TrimSpace(gen.ID), "ttt")
+}
+
+// stripPrivateZen8Research removes Zen 8 private research entries from a
+// ResearchData snapshot as defense-in-depth when the caller does not hold
+// global private research catalog privileges.
+func stripPrivateZen8Research(in ResearchData) ResearchData {
+	out := ResearchData{
+		Org:        in.Org,
+		PublicOnly: in.PublicOnly,
+	}
+	for _, r := range in.Runs {
+		if isZen8Text(r.System) || isZen8Text(r.ID) || isZen8Text(r.Study) || isZen8Text(r.Project) || isZen8Text(r.Benchmark) {
+			continue
+		}
+		out.Runs = append(out.Runs, r)
+	}
+	for _, e := range in.Experiments {
+		if isZen8Text(e.Subject) || isZen8Text(e.Task) || isZen8Text(e.ID) || isZen8Text(e.Project) {
+			continue
+		}
+		out.Experiments = append(out.Experiments, e)
+	}
+	for _, st := range in.Studies {
+		if isZen8Text(st.ID) || isZen8Text(st.Project) || isZen8Text(st.Title) {
+			continue
+		}
+		out.Studies = append(out.Studies, st)
+	}
+	for _, b := range in.Benchmarks {
+		if isZen8Text(b.ID) || isZen8Text(b.Project) || isZen8Text(b.Title) {
+			continue
+		}
+		out.Benchmarks = append(out.Benchmarks, b)
+	}
+	for _, a := range in.Artifacts {
+		if isZen8Text(a.Project) || isZen8Text(a.RunID) || isZen8Text(a.ArtifactID) || isZen8Text(a.Ref) {
+			continue
+		}
+		out.Artifacts = append(out.Artifacts, a)
+	}
+	return out
 }
 
 // baseModelPattern matches internal base-model names that must never be leaked
@@ -90,7 +192,7 @@ var (
 // Requires either a platform SuperAdmin (owner == "admin") OR a validated
 // authenticated member of the target organization. Fails closed with 403.
 func authorizeWrite(ctx context.Context, requestedOrg string) (org string, actor string, err error) {
-	isSuper := principal.SuperFrom(ctx)
+	isSuper := isSuperCtx(ctx)
 	callerOrg, hasOrg := principal.OrgFrom(ctx)
 	callerOrg = strings.TrimSpace(callerOrg)
 	validated := principal.ValidatedFrom(ctx)
