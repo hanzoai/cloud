@@ -481,6 +481,12 @@ func (o ops) importKey(ctx context.Context, in *kmsImportKeyIn) (*kmsKeyMetadata
 
 	privBuf := []byte(in.PrivateKey)
 	passBuf := []byte(in.Passphrase)
+	defer func() {
+		clear(privBuf)
+		clear(passBuf)
+		in.PrivateKey = ""
+		in.Passphrase = ""
+	}()
 	meta, err := o.s.State.kms.ImportSigningKey(ctx, org, signer.ImportKeyRequest{
 		KeyID:         keyID,
 		Algorithm:     alg,

@@ -118,11 +118,9 @@ type slot struct {
 	verb                   Verb
 }
 
-// Policy is a parsed grant document. A nil *Policy is a valid policy: it grants
-// nothing and, in this release, MEASURES — no document has ever loaded, so the
-// rule each caller had before still decides and every value a grant would not
-// cover is logged as would-deny. Enforcement is a document without the
-// `enforce: false` line, never the absence of a document.
+// Policy is a parsed grant document. A nil *Policy fails CLOSED: it grants
+// nothing and enforces (Enforcing() == true). Only a valid mounted declaration
+// that explicitly sets `enforce: false` relaxes enforcement into measuring mode.
 type Policy struct {
 	enforce bool
 	// Digest is the sha256 of the document's bytes, reported by the health
@@ -229,11 +227,11 @@ func (p *Policy) Reaches(holder, org, sub, env string) bool {
 	return false
 }
 
-// Enforcing reports whether a denial is served: a loaded document without the
-// `enforce: false` line. No document measures — this release changes no verdict
-// until a declaration says to, so a pod that booted before its mount existed,
-// or one that has never read a good document, keeps the rule it had.
-func (p *Policy) Enforcing() bool { return p != nil && p.enforce }
+// Enforcing reports whether a denial is served: true by default (fail-closed)
+// whenever no valid declaration is loaded (nil/unreadable/missing GrantsFile)
+// OR when the loaded declaration omits `enforce: false`. Only a valid loaded
+// document that explicitly sets `enforce: false` returns false.
+func (p *Policy) Enforcing() bool { return p == nil || p.enforce }
 
 // digestOf is the loaded document's digest, or "" when none is loaded.
 func (p *Policy) digestOf() string {
@@ -298,7 +296,7 @@ func (g *grants) policy() *Policy {
 // the next restart.
 func (g *grants) status() (live string, enforcing bool, refused string) {
 	if g == nil {
-		return "", false, ""
+		return "", true, ""
 	}
 	p := g.policy()
 	live, enforcing = p.digestOf(), p.Enforcing()
@@ -329,7 +327,7 @@ func (g *grants) reload() {
 			g.log.Error("kms grants: the mounted declaration is not usable; the one kept from the last good load decides",
 				"file", g.file, "mounted", mark, "kept", kp.Digest, "enforce", kp.enforce, "err", err)
 		} else if changed {
-			g.log.Warn("kms grants: no usable declaration and none kept; the rule each caller had before decides",
+			g.log.Warn("kms grants: no usable declaration and none kept; failing closed (enforcing)",
 				"file", g.file, "mounted", mark, "err", err)
 		}
 	case changed:
