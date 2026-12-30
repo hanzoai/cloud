@@ -11,13 +11,15 @@ import (
 	"os"
 	"strings"
 
+	aiupstream "hanzo.ai/ai/upstream"
 	"hanzo.ai/cloud/internal/driver/pq"
 	"zap-proto.io/go/transport"
 )
 
 // pqAIURLEnvs lists internal AI / Engine / Speech backend URLs enforced to use
-// Pure-PQ mTLS 1.3 ZAP (zap+pq://, zap+purepq://, zap+pq+zt://, zap+purepq+zt://,
-// or in-process plugin://) when HANZO_ZAP_REQUIRE_PQ=true.
+// Pure Native Binary PQ ZAP (zap+pq://, zap+purepq://, zap+native+pq://,
+// zap+pq+zt://, zap+purepq+zt://, zap+native+pq+zt://, or in-process plugin://)
+// when HANZO_ZAP_REQUIRE_PQ=true.
 var pqAIURLEnvs = []string{
 	"ENSO_URL",
 	"ZEN_URL",
@@ -26,7 +28,7 @@ var pqAIURLEnvs = []string{
 
 // ValidatePQEndpoints enforces fail-closed Pure-PQ ZAP endpoint schemes for
 // ENSO_URL, ZEN_URL, and SPEECH_URL whenever HANZO_ZAP_REQUIRE_PQ=true.
-// Plaintext http:// and legacy/ambiguous zap:// URLs are refused immediately.
+// Plaintext http://, legacy zap-http*://, and ambiguous zap:// URLs are refused.
 func ValidatePQEndpoints() error {
 	if !pq.RequirePQ() {
 		return nil
@@ -49,14 +51,19 @@ func validatePurePQEndpointURL(envKey, raw string) error {
 		return fmt.Errorf("%w: %s=%q must be a valid Pure-PQ ZAP URL (e.g. zap+pq://ai-ha.hanzo.svc.cluster.local:4110) when %s=true",
 			transport.ErrPurePQRequired, envKey, raw, pq.RequirePQEnv)
 	}
-	switch strings.ToLower(u.Scheme) {
-	case "zap+pq", "zap+purepq", "zap+pq+zt", "zap+purepq+zt", "plugin":
+	scheme := strings.ToLower(u.Scheme)
+	if aiupstream.IsZapHTTPScheme(scheme) {
+		return fmt.Errorf("%w: %w: %s=%q refuses legacy scheme %q when %s=true",
+			transport.ErrPurePQRequired, aiupstream.ErrZapHTTPForbidden, envKey, u.Redacted(), u.Scheme, pq.RequirePQEnv)
+	}
+	switch scheme {
+	case "zap+pq", "zap+purepq", "zap+native+pq", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt", "plugin":
 		if u.Host == "" {
 			return fmt.Errorf("%w: %s=%q missing host", transport.ErrPurePQRequired, envKey, u.Redacted())
 		}
 		return nil
 	default:
-		return fmt.Errorf("%w: %s=%q refuses scheme %q when %s=true (use zap+pq://, zap+purepq://, zap+pq+zt://, or plugin://)",
+		return fmt.Errorf("%w: %s=%q refuses scheme %q when %s=true (use zap+pq://, zap+native+pq://, zap+purepq://, zap+pq+zt://, or plugin://)",
 			transport.ErrPurePQRequired, envKey, u.Redacted(), u.Scheme, pq.RequirePQEnv)
 	}
 }
