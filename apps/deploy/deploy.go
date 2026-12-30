@@ -11,6 +11,7 @@ import (
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 
@@ -72,12 +73,15 @@ const userAgent = "hanzo-cloud-deploy"
 
 // state is deploy's own data; shared deps live in the embedded cloud.Base.
 type state struct {
-	dyn       dynamic.Interface // nil when no kubeconfig resolved (fail-closed)
-	clientset kubernetes.Interface
-	initErr   string
-	oauth     oauth // sign-in configuration (login.go)
-	store     *Store
-	engine    *engine
+	dyn           dynamic.Interface // nil when no kubeconfig resolved (fail-closed)
+	clientset     kubernetes.Interface
+	initErr       string
+	oauth         oauth // sign-in configuration (login.go)
+	store         *Store
+	engine        *engine
+	webhookSecret func(context.Context) (string, error) // test seam for POST /v1/cd/webhook/git
+	kms           forge.Secrets
+	gitopsBranch  string
 }
 
 // Mount wires /v1/cd/* onto app. Every handler gates on principal.Super first.
@@ -153,6 +157,14 @@ func init() {
 			"route that returns fleet data or mutates a CR carries its own gate. Reaching it at "+
 			"all already requires SuperAdmin, so a caller who can read the `yes` is one for whom "+
 			"it is true.")
+	spec.Describe("/v1/cd/webhook/git", http.MethodPost,
+		"Receive an HMAC-signed Git push webhook to wake native CD reconcile",
+		"Verifies the raw request body against the Factory/Git webhook secret using constant-time "+
+			"HMAC-SHA256 (`X-Git-Signature` or `X-Hub-Signature-256`, plus optional ±5m replay check "+
+			"on `X-Hanzo-Timestamp`/`X-Webhook-Timestamp`), failing closed with 401 when the secret "+
+			"is unset or the signature is invalid. Pushes to the configured GitOps branch (default "+
+			"`main`) immediately publish `deploy.reconcile.trigger` to wake the CD leader in <1s; "+
+			"pushes to other refs answer 200 `ignored` without waking reconciliation.")
 }
 
 // routes registers the /v1/cd/* surface. Every observing/mutating route is
@@ -241,6 +253,10 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// the route's whole effect in the document instead of in a side channel. See
 	// EndDeploySession in login.go.
 	app.Group("/v1/cd/logout").Post("", ops{s: s}.logout, zip.WithResponseHeader("Set-Cookie"))
+	// Event-driven Git push webhook (webhook.go): authenticated strictly by
+	// constant-time HMAC-SHA256 (fail-closed when secret unset/invalid) so pushes
+	// to the GitOps branch wake deploy.reconcile.trigger in <1s.
+	app.Group("/v1/cd/webhook").Raw(http.MethodPost, "/git", cloud.Handle(s, gitWebhook))
 	// Adopt an app and release it (releases.go); the leader rolls it out (engine.go).
 	registerReleaseRoutes(app, s)
 	// The deploy API at /v1/cd/<resource> (no /api/ prefix, no inner /v1) —

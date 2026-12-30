@@ -19,17 +19,24 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8slabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	again "k8s.io/client-go/util/retry"
@@ -97,8 +104,17 @@ type live interface {
 	watch(ctx context.Context, o *unstructured.Unstructured) <-chan struct{}
 }
 
+// podStepper is an optional capability on live clusters that supports
+// zero-downtime OnDelete pod-by-pod eviction via policy/v1 Eviction (never
+// direct pod deletion) with observed pod UID preconditions.
+type podStepper interface {
+	listPods(ctx context.Context, ns string, selector map[string]string) ([]corev1.Pod, error)
+	evictPod(ctx context.Context, ns, name string, uid types.UID) error
+}
+
 type cluster struct {
 	dyn    dynamic.Interface
+	cs     kubernetes.Interface
 	mapper meta.RESTMapper
 }
 
@@ -107,11 +123,44 @@ func newCluster(cfg *rest.Config) (*cluster, error) {
 	if err != nil {
 		return nil, err
 	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &cluster{dyn: dyn, mapper: restmapper.NewDeferredDiscoveryRESTMapper(memory.NewMemCacheClient(dc))}, nil
+	return &cluster{dyn: dyn, cs: cs, mapper: restmapper.NewDeferredDiscoveryRESTMapper(memory.NewMemCacheClient(dc))}, nil
+}
+
+func (c *cluster) listPods(ctx context.Context, ns string, selector map[string]string) ([]corev1.Pod, error) {
+	if c.cs == nil {
+		return nil, errors.New("cluster clientset unavailable for pod listing")
+	}
+	list, err := c.cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{
+		LabelSelector: k8slabels.SelectorFromSet(selector).String(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return list.Items, nil
+}
+
+func (c *cluster) evictPod(ctx context.Context, ns, name string, uid types.UID) error {
+	if c.cs == nil {
+		return errors.New("cluster clientset unavailable for pod eviction")
+	}
+	ev := &policyv1.Eviction{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: ns,
+		},
+		DeleteOptions: &metav1.DeleteOptions{
+			Preconditions: &metav1.Preconditions{UID: &uid},
+		},
+	}
+	return c.cs.PolicyV1().Evictions(ns).Evict(ctx, ev)
 }
 
 // resource is o's own endpoint. A release is confined to its app's namespace, so a kind
@@ -407,6 +456,13 @@ func write(ctx context.Context, c live, was, want []*unstructured.Unstructured) 
 		if old := before[id(o)]; old != nil && reflect.DeepEqual(old.Object, o.Object) {
 			continue // this release does not change it, so its state is not this release's doing
 		}
+		if isOnDeleteWorkload(o) {
+			if stepper, ok := c.(podStepper); ok {
+				if err := stepOnDelete(ctx, c, stepper, o); err != nil {
+					return err
+				}
+			}
+		}
 		if err := settle(ctx, c, o); err != nil {
 			return err
 		}
@@ -565,4 +621,287 @@ func used(objs []*unstructured.Unstructured) []Used {
 		})
 	}
 	return out
+}
+
+// onDeletePollInterval controls the wait cadence when stepping OnDelete pods.
+// Tests shrink this to run deterministically in milliseconds.
+var onDeletePollInterval = 500 * time.Millisecond
+
+// isOnDeleteWorkload reports whether o is a StatefulSet or DaemonSet whose
+// updateStrategy.type is OnDelete.
+func isOnDeleteWorkload(o *unstructured.Unstructured) bool {
+	if o == nil || (o.GetKind() != "StatefulSet" && o.GetKind() != "DaemonSet") {
+		return false
+	}
+	t, _, _ := unstructured.NestedString(o.Object, "spec", "updateStrategy", "type")
+	return t == "OnDelete"
+}
+
+// stepOnDelete rotates pods of an OnDelete StatefulSet or DaemonSet one at a
+// time using policy/v1 Eviction with the observed pod UID (never direct pod
+// delete). Unready/standby pods rotate first, followed by highest StatefulSet
+// ordinal descending. Each evicted pod's replacement must become Ready and
+// remain Ready for minReadySeconds before advancing; any pod failure or probe
+// cancellation halts immediately so roll() restores the prior release.
+func stepOnDelete(ctx context.Context, c live, stepper podStepper, o *unstructured.Unstructured) error {
+	ns := o.GetNamespace()
+	cur, err := waitWorkloadObserved(ctx, c, o)
+	if err != nil {
+		return err
+	}
+	selector, _, _ := unstructured.NestedStringMap(cur.Object, "spec", "selector", "matchLabels")
+	if len(selector) == 0 {
+		return nil
+	}
+	minReadySec, _, _ := unstructured.NestedInt64(cur.Object, "spec", "minReadySeconds")
+	minReady := time.Duration(max(minReadySec, 0)) * time.Second
+	targetRev := workloadTargetRevision(cur)
+
+	pods, err := stepper.listPods(ctx, ns, selector)
+	if err != nil {
+		return fmt.Errorf("%s onDelete list pods: %w", id(o), err)
+	}
+	var stale []corev1.Pod
+	for _, p := range pods {
+		if p.DeletionTimestamp != nil {
+			continue
+		}
+		if targetRev != "" && podRevision(&p) == targetRev {
+			continue
+		}
+		stale = append(stale, p)
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+
+	// Standby / unready pods first, then highest StatefulSet ordinal first,
+	// then deterministic name order.
+	slices.SortFunc(stale, func(a, b corev1.Pod) int {
+		aReady, bReady := isPodReady(&a), isPodReady(&b)
+		if aReady != bReady {
+			if !aReady {
+				return -1
+			}
+			return 1
+		}
+		ao, aHas := podOrdinal(a.Name)
+		bo, bHas := podOrdinal(b.Name)
+		if aHas && bHas && ao != bo {
+			if ao > bo {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	isSTS := o.GetKind() == "StatefulSet"
+	for _, p := range stale {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%s onDelete halted before evicting %s: %w", id(o), p.Name, context.Cause(ctx))
+		}
+		if err := evictWithPDBRetry(ctx, stepper, ns, p.Name, p.UID); err != nil {
+			return fmt.Errorf("%s onDelete evict %s: %w", id(o), p.Name, err)
+		}
+		if err := waitReplacementPodReady(ctx, stepper, ns, selector, isSTS, p, targetRev, minReady); err != nil {
+			return fmt.Errorf("%s onDelete replacement for %s: %w", id(o), p.Name, err)
+		}
+	}
+	return nil
+}
+
+// waitWorkloadObserved reads the live workload until the controller observes
+// the new generation (and populates status.updateRevision on StatefulSet).
+func waitWorkloadObserved(ctx context.Context, c live, o *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	for {
+		cur, err := c.get(ctx, o)
+		if err != nil {
+			return nil, fmt.Errorf("read %s for onDelete: %w", id(o), err)
+		}
+		if cur == nil {
+			return nil, fmt.Errorf("%s does not exist", id(o))
+		}
+		obs, _, _ := unstructured.NestedInt64(cur.Object, "status", "observedGeneration")
+		if cur.GetGeneration() == 0 || obs >= cur.GetGeneration() {
+			if cur.GetKind() != "StatefulSet" || workloadTargetRevision(cur) != "" {
+				return cur, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%s controller did not observe update: %w", id(o), context.Cause(ctx))
+		case <-time.After(onDeletePollInterval):
+		}
+	}
+}
+
+func workloadTargetRevision(o *unstructured.Unstructured) string {
+	if rev, _, _ := unstructured.NestedString(o.Object, "status", "updateRevision"); strings.TrimSpace(rev) != "" {
+		return strings.TrimSpace(rev)
+	}
+	if rev, _, _ := unstructured.NestedString(o.Object, "metadata", "annotations", "deploy.hanzo.ai/target-revision"); strings.TrimSpace(rev) != "" {
+		return strings.TrimSpace(rev)
+	}
+	return ""
+}
+
+func podRevision(p *corev1.Pod) string {
+	if rev := strings.TrimSpace(p.Labels["controller-revision-hash"]); rev != "" {
+		return rev
+	}
+	return strings.TrimSpace(p.Labels["pod-template-hash"])
+}
+
+func podOrdinal(name string) (int, bool) {
+	idx := strings.LastIndexByte(name, '-')
+	if idx < 0 || idx == len(name)-1 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(name[idx+1:])
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func isPodReady(p *corev1.Pod) bool {
+	if p == nil || p.DeletionTimestamp != nil || p.Status.Phase != corev1.PodRunning {
+		return false
+	}
+	for _, cond := range p.Status.Conditions {
+		if cond.Type == corev1.PodReady && cond.Status == corev1.ConditionTrue {
+			return true
+		}
+	}
+	return false
+}
+
+func podReadySince(p *corev1.Pod) (time.Time, bool) {
+	if !isPodReady(p) {
+		return time.Time{}, false
+	}
+	for _, cond := range p.Status.Conditions {
+		if cond.Type == corev1.PodReady && cond.Status == corev1.ConditionTrue {
+			if !cond.LastTransitionTime.IsZero() {
+				return cond.LastTransitionTime.Time, true
+			}
+			return time.Now(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+func podTerminalFailure(p *corev1.Pod) string {
+	if p == nil {
+		return ""
+	}
+	if p.Status.Phase == corev1.PodFailed {
+		return cmpReason(p.Status.Reason, p.Status.Message, "pod failed")
+	}
+	for _, st := range append(slices.Clone(p.Status.InitContainerStatuses), p.Status.ContainerStatuses...) {
+		if st.State.Waiting != nil {
+			switch st.State.Waiting.Reason {
+			case "CrashLoopBackOff", "ErrImagePull", "ImagePullBackOff",
+				"CreateContainerConfigError", "InvalidImageName", "RunContainerError":
+				return fmt.Sprintf("container %s: %s (%s)", st.Name, st.State.Waiting.Reason, st.State.Waiting.Message)
+			}
+		}
+	}
+	return ""
+}
+
+func cmpReason(reason, msg, fallback string) string {
+	if reason != "" && msg != "" {
+		return reason + ": " + msg
+	}
+	if reason != "" {
+		return reason
+	}
+	if msg != "" {
+		return msg
+	}
+	return fallback
+}
+
+func evictWithPDBRetry(ctx context.Context, stepper podStepper, ns, name string, uid types.UID) error {
+	for {
+		err := stepper.evictPod(ctx, ns, name, uid)
+		switch {
+		case err == nil || apierrors.IsNotFound(err) || apierrors.IsConflict(err):
+			return nil
+		case apierrors.IsTooManyRequests(err):
+			// PDB currently blocking eviction; wait and retry until PDB allows or ctx ends.
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("blocked by PDB: %w", context.Cause(ctx))
+			case <-time.After(onDeletePollInterval):
+			}
+		default:
+			return err
+		}
+	}
+}
+
+func waitReplacementPodReady(
+	ctx context.Context,
+	stepper podStepper,
+	ns string,
+	selector map[string]string,
+	isSTS bool,
+	evicted corev1.Pod,
+	targetRev string,
+	minReady time.Duration,
+) error {
+	var firstReadyAt time.Time
+	for {
+		if err := ctx.Err(); err != nil {
+			return context.Cause(ctx)
+		}
+		pods, err := stepper.listPods(ctx, ns, selector)
+		if err != nil {
+			return fmt.Errorf("list pods: %w", err)
+		}
+		var rep *corev1.Pod
+		for i := range pods {
+			cand := &pods[i]
+			if cand.UID == evicted.UID || cand.DeletionTimestamp != nil {
+				continue
+			}
+			if isSTS {
+				if cand.Name != evicted.Name {
+					continue
+				}
+			} else if evicted.Spec.NodeName != "" && cand.Spec.NodeName != evicted.Spec.NodeName {
+				continue
+			}
+			if targetRev != "" && podRevision(cand) != targetRev {
+				continue
+			}
+			rep = cand
+			break
+		}
+		if rep != nil {
+			if failMsg := podTerminalFailure(rep); failMsg != "" {
+				return errors.New(failMsg)
+			}
+			if readyAt, ok := podReadySince(rep); ok {
+				if firstReadyAt.IsZero() {
+					firstReadyAt = readyAt
+				}
+				if minReady <= 0 || time.Since(firstReadyAt) >= minReady {
+					return nil
+				}
+			} else {
+				firstReadyAt = time.Time{}
+			}
+		} else {
+			firstReadyAt = time.Time{}
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(onDeletePollInterval):
+		}
+	}
 }

@@ -13,12 +13,9 @@ package deploy
 //     Compose, Helm, Fn, or Dockerfiles: it rolls, verifies, and puts back one object set.
 
 import (
-	"archive/tar"
 	"bytes"
 	"cmp"
-	"compress/gzip"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,9 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"text/template"
 
-	sprig "github.com/Masterminds/sprig/v3"
 	"gopkg.in/yaml.v3"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk/kube"
@@ -55,8 +50,8 @@ const (
 	defaultAppPort       = 8080
 	appIngressPriority   = "90"
 	defaultChartIssuer   = "letsencrypt-prod"
-	maxChartArchiveBytes = 4 << 20 // 4 MiB compressed/decompressed guard
-	maxChartArchiveFiles = 128
+	maxChartArchiveBytes = 16 << 20 // 16 MiB compressed/decompressed guard
+	maxChartArchiveFiles = 512
 	maxK8sObjects        = 64
 	managedByLabel       = "app.kubernetes.io/managed-by"
 	kindLabel            = "hanzo.ai/kind"
@@ -601,11 +596,21 @@ func normalizeComposeMemory(s string) string {
 // ── 4. chart adapter (Helm v3: charts/app values OR customer chart) ──────────
 
 type chartAppValues struct {
-	PartOf    string `yaml:"partOf"`
-	Component string `yaml:"component"`
-	Replicas  *int   `yaml:"replicas"`
-	Strategy  string `yaml:"strategy"`
-	Image     struct {
+	PartOf             string `yaml:"partOf"`
+	Component          string `yaml:"component"`
+	Replicas           *int   `yaml:"replicas"`
+	Strategy           string `yaml:"strategy"`
+	MinReadySeconds    int    `yaml:"minReadySeconds"`
+	ServiceAccountName string `yaml:"serviceAccountName"`
+	Workload           struct {
+		Kind        string `yaml:"kind"`
+		ServiceName string `yaml:"serviceName"`
+	} `yaml:"workload"`
+	RollingUpdate struct {
+		MaxSurge       string `yaml:"maxSurge"`
+		MaxUnavailable string `yaml:"maxUnavailable"`
+	} `yaml:"rollingUpdate"`
+	Image struct {
 		Repository string `yaml:"repository"`
 		Tag        string `yaml:"tag"`
 		Digest     string `yaml:"digest"`
@@ -645,6 +650,34 @@ type chartAppValues struct {
 		MinReplicas int  `yaml:"minReplicas"`
 		MaxReplicas int  `yaml:"maxReplicas"`
 	} `yaml:"autoscaling"`
+	PDB struct {
+		Enabled        bool   `yaml:"enabled"`
+		MinAvailable   string `yaml:"minAvailable"`
+		MaxUnavailable string `yaml:"maxUnavailable"`
+	} `yaml:"pdb"`
+	Secrets struct {
+		Enabled    bool   `yaml:"enabled"`
+		Name       string `yaml:"name"`
+		SecretName string `yaml:"secretName"`
+		Env        string `yaml:"env"`
+		Path       string `yaml:"path"`
+		Items      []struct {
+			Key  string `yaml:"key"`
+			Name string `yaml:"name"`
+		} `yaml:"items"`
+	} `yaml:"secrets"`
+	VolumeClaimTemplates []struct {
+		Name             string `yaml:"name"`
+		MountPath        string `yaml:"mountPath"`
+		StorageClassName string `yaml:"storageClassName"`
+		Size             string `yaml:"size"`
+	} `yaml:"volumeClaimTemplates"`
+	TopologySpread struct {
+		Enabled           bool   `yaml:"enabled"`
+		MaxSkew           int    `yaml:"maxSkew"`
+		TopologyKey       string `yaml:"topologyKey"`
+		WhenUnsatisfiable string `yaml:"whenUnsatisfiable"`
+	} `yaml:"topologySpread"`
 	Command []string `yaml:"command"`
 	Args    []string `yaml:"args"`
 }
@@ -735,239 +768,84 @@ func compileBuiltinAppChart(in CompileInput, cs client.DeployChartSpec) ([]*unst
 	if !appNameRE.MatchString(name) {
 		return nil, zip.ErrBadRequest("chart releaseName must be a DNS-1123 label")
 	}
+	var vcts []workloadVCTSpec
+	for _, vct := range v.VolumeClaimTemplates {
+		if strings.TrimSpace(vct.Name) == "" {
+			continue
+		}
+		vcts = append(vcts, workloadVCTSpec{
+			Name:             strings.TrimSpace(vct.Name),
+			MountPath:        cmp.Or(strings.TrimSpace(vct.MountPath), "/data"),
+			StorageClassName: strings.TrimSpace(vct.StorageClassName),
+			Size:             cmp.Or(strings.TrimSpace(vct.Size), "10Gi"),
+		})
+	}
+	var kmsSpec *workloadKMSSecretSpec
+	if v.Secrets.Enabled {
+		items := make([]string, 0, len(v.Secrets.Items))
+		for _, it := range v.Secrets.Items {
+			if k := cmp.Or(strings.TrimSpace(it.Key), strings.TrimSpace(it.Name)); k != "" {
+				items = append(items, k)
+			}
+		}
+		kmsSpec = &workloadKMSSecretSpec{
+			Name:       cmp.Or(strings.TrimSpace(v.Secrets.Name), name+"-secrets"),
+			SecretName: cmp.Or(strings.TrimSpace(v.Secrets.SecretName), name+"-env"),
+			Env:        cmp.Or(strings.TrimSpace(v.Secrets.Env), "prod"),
+			Path:       strings.TrimSpace(v.Secrets.Path),
+			Items:      items,
+		}
+	}
+	var pdbSpec *workloadPDBSpec
+	if v.PDB.Enabled {
+		pdbSpec = &workloadPDBSpec{
+			MinAvailable:   strings.TrimSpace(v.PDB.MinAvailable),
+			MaxUnavailable: strings.TrimSpace(v.PDB.MaxUnavailable),
+		}
+	}
+	var spreadSpec *workloadTopologySpreadSpec
+	if v.TopologySpread.Enabled {
+		spreadSpec = &workloadTopologySpreadSpec{
+			MaxSkew:           max(v.TopologySpread.MaxSkew, 1),
+			TopologyKey:       cmp.Or(strings.TrimSpace(v.TopologySpread.TopologyKey), "kubernetes.io/hostname"),
+			WhenUnsatisfiable: cmp.Or(strings.TrimSpace(v.TopologySpread.WhenUnsatisfiable), "ScheduleAnyway"),
+		}
+	}
 	return buildWorkloadBundle(workloadBundleSpec{
-		Name:             name,
-		Namespace:        in.Namespace,
-		Image:            ref,
-		Port:             port,
-		Replicas:         replicas,
-		ReplicasSet:      v.Replicas != nil,
-		MinScale:         minScale,
-		MaxScale:         maxScale,
-		Env:              env,
-		ImagePullSecrets: pullSecrets,
-		Strategy:         v.Strategy,
-		Hosts:            hosts,
-		Command:          v.Command,
-		Args:             v.Args,
-		CPURequest:       v.Resources.Requests.CPU,
-		CPULimit:         v.Resources.Limits.CPU,
-		MemoryRequest:    v.Resources.Requests.Memory,
-		MemoryLimit:      v.Resources.Limits.Memory,
-		ExtraLabels:      extra,
+		Name:                 name,
+		Namespace:            in.Namespace,
+		WorkloadKind:         strings.TrimSpace(v.Workload.Kind),
+		ServiceName:          strings.TrimSpace(v.Workload.ServiceName),
+		Image:                ref,
+		Port:                 port,
+		Replicas:             replicas,
+		ReplicasSet:          v.Replicas != nil,
+		MinScale:             minScale,
+		MaxScale:             maxScale,
+		MinReadySeconds:      v.MinReadySeconds,
+		MaxSurge:             strings.TrimSpace(v.RollingUpdate.MaxSurge),
+		MaxUnavailable:       strings.TrimSpace(v.RollingUpdate.MaxUnavailable),
+		ServiceAccountName:   strings.TrimSpace(v.ServiceAccountName),
+		Env:                  env,
+		ImagePullSecrets:     pullSecrets,
+		Strategy:             v.Strategy,
+		Hosts:                hosts,
+		Command:              v.Command,
+		Args:                 v.Args,
+		CPURequest:           v.Resources.Requests.CPU,
+		CPULimit:             v.Resources.Limits.CPU,
+		MemoryRequest:        v.Resources.Requests.Memory,
+		MemoryLimit:          v.Resources.Limits.Memory,
+		PDB:                  pdbSpec,
+		KMSSecret:            kmsSpec,
+		VolumeClaimTemplates: vcts,
+		TopologySpread:       spreadSpec,
+		ExtraLabels:          extra,
 	})
 }
 
-func compileCustomerHelmChart(in CompileInput, cs client.DeployChartSpec) ([]*unstructured.Unstructured, error) {
-	files := map[string]string{}
-	if strings.TrimSpace(cs.Archive) != "" {
-		extracted, err := extractChartArchive(cs.Archive)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(files, extracted)
-	}
-	for k, v := range cs.Templates {
-		clean, err := cleanChartPath(k)
-		if err != nil {
-			return nil, err
-		}
-		files[clean] = v
-	}
-
-	chartMeta := map[string]any{"Name": cmp.Or(cs.Chart, in.App), "Version": "0.1.0", "AppVersion": "1.0.0"}
-	if rawMeta, ok := files["Chart.yaml"]; ok {
-		var m map[string]any
-		if err := syaml.Unmarshal([]byte(rawMeta), &m); err != nil {
-			return nil, zip.ErrBadRequest("invalid Chart.yaml: " + err.Error())
-		}
-		for k, v := range m {
-			chartMeta[strings.ToUpper(k[:1])+k[1:]] = v
-			chartMeta[k] = v
-		}
-	}
-	values := map[string]any{}
-	if rawVals, ok := files["values.yaml"]; ok && strings.TrimSpace(rawVals) != "" {
-		if err := syaml.Unmarshal([]byte(rawVals), &values); err != nil {
-			return nil, zip.ErrBadRequest("invalid chart values.yaml: " + err.Error())
-		}
-	}
-	if strings.TrimSpace(cs.Values) != "" {
-		over := map[string]any{}
-		if err := syaml.Unmarshal([]byte(cs.Values), &over); err != nil {
-			return nil, zip.ErrBadRequest("invalid override values YAML: " + err.Error())
-		}
-		deepMergeValues(values, over)
-	}
-
-	releaseName := cmp.Or(strings.TrimSpace(cs.ReleaseName), in.App)
-	if !appNameRE.MatchString(releaseName) {
-		return nil, zip.ErrBadRequest("chart releaseName must be a DNS-1123 label")
-	}
-
-	root := template.New("chart")
-	funcs := helmFuncMap(root)
-	root.Funcs(funcs)
-
-	// Parse helper partials first (_*.tpl), then collect renderable YAML templates.
-	var renderNames []string
-	for _, p := range slices.Sorted(maps.Keys(files)) {
-		if !strings.HasPrefix(p, "templates/") {
-			continue
-		}
-		base := path.Base(p)
-		if strings.HasSuffix(base, ".tpl") || strings.HasPrefix(base, "_") {
-			if _, err := root.New(p).Parse(files[p]); err != nil {
-				return nil, zip.ErrBadRequest(fmt.Sprintf("parse chart helper %s: %v", p, err))
-			}
-		} else if strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") {
-			if _, err := root.New(p).Parse(files[p]); err != nil {
-				return nil, zip.ErrBadRequest(fmt.Sprintf("parse chart template %s: %v", p, err))
-			}
-			renderNames = append(renderNames, p)
-		}
-	}
-	if len(renderNames) == 0 {
-		return nil, zip.ErrBadRequest("chart contains no templates/*.yaml files")
-	}
-
-	ctxData := map[string]any{
-		"Values": values,
-		"Chart":  chartMeta,
-		"Release": map[string]any{
-			"Name":      releaseName,
-			"Namespace": in.Namespace,
-			"Service":   "HanzoCD",
-			"IsInstall": true,
-			"IsUpgrade": false,
-		},
-		"Capabilities": map[string]any{
-			"KubeVersion": map[string]any{"Version": "v1.31.0", "Major": "1", "Minor": "31"},
-		},
-	}
-
-	var rendered strings.Builder
-	for _, name := range renderNames {
-		var buf bytes.Buffer
-		if err := root.ExecuteTemplate(&buf, name, ctxData); err != nil {
-			return nil, zip.ErrBadRequest(fmt.Sprintf("render chart template %s: %v", name, err))
-		}
-		if s := strings.TrimSpace(buf.String()); s != "" {
-			rendered.WriteString("\n---\n")
-			rendered.WriteString(s)
-		}
-	}
-	return compileK8s(rendered.String())
-}
-
-func helmFuncMap(root *template.Template) template.FuncMap {
-	f := sprig.TxtFuncMap()
-	// Remove non-deterministic/host-reading sprig functions so chart rendering is
-	// strictly pure and cannot read the cloud process's environment.
-	for _, banned := range []string{"env", "expandenv", "getHostByName"} {
-		delete(f, banned)
-	}
-	f["toYaml"] = func(v any) string {
-		b, err := syaml.Marshal(v)
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSuffix(string(b), "\n")
-	}
-	f["fromYaml"] = func(s string) map[string]any {
-		m := map[string]any{}
-		_ = syaml.Unmarshal([]byte(s), &m)
-		return m
-	}
-	f["toJson"] = func(v any) string {
-		b, err := json.Marshal(v)
-		if err != nil {
-			return ""
-		}
-		return string(b)
-	}
-	f["fromJson"] = func(s string) any {
-		var v any
-		_ = json.Unmarshal([]byte(s), &v)
-		return v
-	}
-	f["include"] = func(name string, data any) (string, error) {
-		var buf bytes.Buffer
-		if err := root.ExecuteTemplate(&buf, name, data); err != nil {
-			return "", err
-		}
-		return buf.String(), nil
-	}
-	f["tpl"] = func(text string, data any) (string, error) {
-		t, err := root.Clone()
-		if err != nil {
-			return "", err
-		}
-		if _, err := t.New("tpl").Parse(text); err != nil {
-			return "", err
-		}
-		var buf bytes.Buffer
-		if err := t.ExecuteTemplate(&buf, "tpl", data); err != nil {
-			return "", err
-		}
-		return buf.String(), nil
-	}
-	f["required"] = func(warn string, val any) (any, error) {
-		if val == nil || val == "" {
-			return nil, errors.New(warn)
-		}
-		return val, nil
-	}
-	return f
-}
-
-func extractChartArchive(b64 string) (map[string]string, error) {
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
-	if err != nil {
-		return nil, zip.ErrBadRequest("chart.archive must be valid base64: " + err.Error())
-	}
-	if len(raw) > maxChartArchiveBytes {
-		return nil, zip.ErrBadRequest("chart.archive exceeds 4 MiB limit")
-	}
-	gz, err := gzip.NewReader(bytes.NewReader(raw))
-	if err != nil {
-		return nil, zip.ErrBadRequest("chart.archive must be gzip-compressed tar: " + err.Error())
-	}
-	defer gz.Close()
-	tr := tar.NewReader(io.LimitReader(gz, maxChartArchiveBytes))
-	files := map[string]string{}
-	count := 0
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, zip.ErrBadRequest("invalid chart tar archive: " + err.Error())
-		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		if count++; count > maxChartArchiveFiles {
-			return nil, zip.ErrBadRequest("chart archive exceeds file count limit")
-		}
-		// Helm archives carry a single leading "<chartname>/" directory; strip it.
-		rel := strings.TrimPrefix(path.Clean(hdr.Name), "./")
-		if _, rest, ok := strings.Cut(rel, "/"); ok && rest != "" {
-			rel = rest
-		}
-		clean, err := cleanChartPath(rel)
-		if err != nil {
-			return nil, err
-		}
-		data, err := io.ReadAll(io.LimitReader(tr, maxChartArchiveBytes))
-		if err != nil {
-			return nil, zip.ErrBadRequest("read chart archive entry: " + err.Error())
-		}
-		files[clean] = string(data)
-	}
-	return files, nil
-}
+// Customer Helm v3 rendering (compileCustomerHelmChart, helmFiles, schema
+// validation, subcharts, archive extraction) lives in helm.go.
 
 func cleanChartPath(p string) (string, error) {
 	p = strings.TrimSpace(p)
@@ -1049,34 +927,76 @@ func compileK8s(raw string) ([]*unstructured.Unstructured, error) {
 
 // ── Shared workload bundle builder ───────────────────────────────────────────
 
-type workloadBundleSpec struct {
+type workloadPDBSpec struct {
+	MinAvailable   string
+	MaxUnavailable string
+}
+
+type workloadKMSSecretSpec struct {
+	Name       string
+	SecretName string
+	Env        string
+	Path       string
+	Items      []string
+}
+
+type workloadVCTSpec struct {
 	Name             string
-	Namespace        string
-	Image            string
-	Port             int
-	Replicas         int
-	ReplicasSet      bool
-	MinScale         int
-	MaxScale         int
-	Env              []client.DeployEnvSpec
-	ImagePullSecrets []string
-	StoragePVC       string
 	MountPath        string
-	Strategy         string
-	Hosts            []string
-	Apex             string
-	Command          []string
-	Args             []string
-	WorkingDir       string
-	CPURequest       string
-	CPULimit         string
-	MemoryRequest    string
-	MemoryLimit      string
-	ExtraLabels      map[string]string
-	ExtraAnnotations map[string]string
+	StorageClassName string
+	Size             string
+}
+
+type workloadTopologySpreadSpec struct {
+	MaxSkew           int
+	TopologyKey       string
+	WhenUnsatisfiable string
+}
+
+type workloadBundleSpec struct {
+	Name                 string
+	Namespace            string
+	WorkloadKind         string
+	ServiceName          string
+	Image                string
+	Port                 int
+	Replicas             int
+	ReplicasSet          bool
+	MinScale             int
+	MaxScale             int
+	MinReadySeconds      int
+	MaxSurge             string
+	MaxUnavailable       string
+	ServiceAccountName   string
+	Env                  []client.DeployEnvSpec
+	ImagePullSecrets     []string
+	StoragePVC           string
+	MountPath            string
+	Strategy             string
+	Hosts                []string
+	Apex                 string
+	Command              []string
+	Args                 []string
+	WorkingDir           string
+	CPURequest           string
+	CPULimit             string
+	MemoryRequest        string
+	MemoryLimit          string
+	PDB                  *workloadPDBSpec
+	KMSSecret            *workloadKMSSecretSpec
+	VolumeClaimTemplates []workloadVCTSpec
+	TopologySpread       *workloadTopologySpreadSpec
+	ExtraLabels          map[string]string
+	ExtraAnnotations     map[string]string
 }
 
 func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, error) {
+	kind := cmp.Or(strings.TrimSpace(s.WorkloadKind), "Deployment")
+	switch kind {
+	case "Deployment", "StatefulSet", "DaemonSet":
+	default:
+		return nil, zip.ErrBadRequest("unsupported workload.kind " + kind + " (must be Deployment, StatefulSet, or DaemonSet)")
+	}
 	selector := map[string]any{
 		nameLabel:     s.Name,
 		instanceLabel: s.Name,
@@ -1119,6 +1039,9 @@ func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, er
 	podSpec := map[string]any{
 		"containers": []any{container},
 	}
+	if s.ServiceAccountName != "" {
+		podSpec["serviceAccountName"] = s.ServiceAccountName
+	}
 	if len(s.ImagePullSecrets) > 0 {
 		ips := make([]any, 0, len(s.ImagePullSecrets))
 		for _, n := range s.ImagePullSecrets {
@@ -1130,22 +1053,53 @@ func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, er
 			podSpec["imagePullSecrets"] = ips
 		}
 	}
+	if s.TopologySpread != nil {
+		podSpec["topologySpreadConstraints"] = []any{
+			map[string]any{
+				"maxSkew":           int64(s.TopologySpread.MaxSkew),
+				"topologyKey":       s.TopologySpread.TopologyKey,
+				"whenUnsatisfiable": s.TopologySpread.WhenUnsatisfiable,
+				"labelSelector":     map[string]any{"matchLabels": selector},
+			},
+		}
+	}
 
 	strategy := strings.TrimSpace(s.Strategy)
+	var volMounts []any
 	if s.StoragePVC != "" {
 		mountPath := cmp.Or(strings.TrimSpace(s.MountPath), "/data")
-		container["volumeMounts"] = []any{
-			map[string]any{"name": "data", "mountPath": mountPath},
-		}
+		volMounts = append(volMounts, map[string]any{"name": "data", "mountPath": mountPath})
 		podSpec["volumes"] = []any{
 			map[string]any{
 				"name":                  "data",
 				"persistentVolumeClaim": map[string]any{"claimName": s.StoragePVC},
 			},
 		}
-		if strategy == "" {
+		if strategy == "" && kind == "Deployment" {
 			strategy = "Recreate"
 		}
+	}
+	var vcts []any
+	if kind == "StatefulSet" && len(s.VolumeClaimTemplates) > 0 {
+		for _, vct := range s.VolumeClaimTemplates {
+			volMounts = append(volMounts, map[string]any{"name": vct.Name, "mountPath": vct.MountPath})
+			pvcSpec := map[string]any{
+				"accessModes": []any{"ReadWriteOnce"},
+				"resources": map[string]any{
+					"requests": map[string]any{"storage": vct.Size},
+				},
+			}
+			if vct.StorageClassName != "" {
+				pvcSpec["storageClassName"] = vct.StorageClassName
+			}
+			vcts = append(vcts, map[string]any{
+				"metadata": map[string]any{"name": vct.Name},
+				"spec":     pvcSpec,
+			})
+		}
+	}
+	if len(volMounts) > 0 {
+		container["volumeMounts"] = volMounts
 	}
 
 	tmplMeta := map[string]any{"labels": podLabels}
@@ -1157,47 +1111,93 @@ func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, er
 		tmplMeta["annotations"] = ann
 	}
 
-	deploySpec := map[string]any{
+	wlSpec := map[string]any{
 		"selector": map[string]any{"matchLabels": selector},
 		"template": map[string]any{
 			"metadata": tmplMeta,
 			"spec":     podSpec,
 		},
 	}
-	// When an HPA is declared (MaxScale > 0), omit spec.replicas so the
-	// Deployment and HPA never fight over replica ownership.
-	if s.MaxScale <= 0 {
+	if s.MinReadySeconds > 0 {
+		wlSpec["minReadySeconds"] = int64(s.MinReadySeconds)
+	}
+	switch kind {
+	case "Deployment":
+		// When an HPA is declared (MaxScale > 0), omit spec.replicas so the
+		// Deployment and HPA never fight over replica ownership.
+		if s.MaxScale <= 0 {
+			r := s.Replicas
+			if r == 0 && !s.ReplicasSet {
+				r = 1
+			}
+			wlSpec["replicas"] = int64(r)
+		}
+		if strategy != "" || s.MaxSurge != "" || s.MaxUnavailable != "" {
+			st := map[string]any{"type": cmp.Or(strategy, "RollingUpdate")}
+			if st["type"] == "RollingUpdate" && (s.MaxSurge != "" || s.MaxUnavailable != "") {
+				ru := map[string]any{}
+				if s.MaxSurge != "" {
+					ru["maxSurge"] = parseIntOrString(s.MaxSurge)
+				}
+				if s.MaxUnavailable != "" {
+					ru["maxUnavailable"] = parseIntOrString(s.MaxUnavailable)
+				}
+				st["rollingUpdate"] = ru
+			}
+			wlSpec["strategy"] = st
+		}
+	case "StatefulSet":
 		r := s.Replicas
 		if r == 0 && !s.ReplicasSet {
 			r = 1
 		}
-		deploySpec["replicas"] = int64(r)
-	}
-	if strategy != "" {
-		deploySpec["strategy"] = map[string]any{"type": strategy}
+		wlSpec["replicas"] = int64(r)
+		wlSpec["serviceName"] = cmp.Or(s.ServiceName, s.Name)
+		if strategy != "" {
+			uType := strategy
+			if uType == "Recreate" {
+				uType = "OnDelete"
+			}
+			wlSpec["updateStrategy"] = map[string]any{"type": uType}
+		}
+		if len(vcts) > 0 {
+			wlSpec["volumeClaimTemplates"] = vcts
+		}
+	case "DaemonSet":
+		if strategy != "" || s.MaxUnavailable != "" {
+			uType := cmp.Or(strategy, "RollingUpdate")
+			if uType == "Recreate" {
+				uType = "OnDelete"
+			}
+			us := map[string]any{"type": uType}
+			if uType == "RollingUpdate" && s.MaxUnavailable != "" {
+				us["rollingUpdate"] = map[string]any{"maxUnavailable": parseIntOrString(s.MaxUnavailable)}
+			}
+			wlSpec["updateStrategy"] = us
+		}
 	}
 
-	depMeta := map[string]any{"name": s.Name, "namespace": s.Namespace}
+	wlMeta := map[string]any{"name": s.Name, "namespace": s.Namespace}
 	if len(s.ExtraLabels) > 0 {
 		l := map[string]any{}
 		for k, v := range s.ExtraLabels {
 			l[k] = v
 		}
-		depMeta["labels"] = l
+		wlMeta["labels"] = l
 	}
 	if len(s.ExtraAnnotations) > 0 {
 		ann := map[string]any{}
 		for k, v := range s.ExtraAnnotations {
 			ann[k] = v
 		}
-		depMeta["annotations"] = ann
+		wlMeta["annotations"] = ann
 	}
 
-	dep := &unstructured.Unstructured{Object: map[string]any{
+	wl := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "apps/v1",
-		"kind":       "Deployment",
-		"metadata":   depMeta,
-		"spec":       deploySpec,
+		"kind":       kind,
+		"metadata":   wlMeta,
+		"spec":       wlSpec,
 	}}
 	svc := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1",
@@ -1216,11 +1216,11 @@ func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, er
 		},
 	}}
 
-	objs := []*unstructured.Unstructured{dep, svc}
+	objs := []*unstructured.Unstructured{wl, svc}
 	if ing := buildIngressObject(s.Namespace, s.Name, s.Hosts, s.Apex); ing != nil {
 		objs = append(objs, ing)
 	}
-	if s.MaxScale > 0 {
+	if s.MaxScale > 0 && kind == "Deployment" {
 		minR := max(s.MinScale, 1)
 		maxR := max(s.MaxScale, minR)
 		hpa := &unstructured.Unstructured{Object: map[string]any{
@@ -1239,7 +1239,54 @@ func buildWorkloadBundle(s workloadBundleSpec) ([]*unstructured.Unstructured, er
 		}}
 		objs = append(objs, hpa)
 	}
+	if s.PDB != nil {
+		pdbSpec := map[string]any{
+			"selector": map[string]any{"matchLabels": selector},
+		}
+		switch {
+		case s.PDB.MinAvailable != "":
+			pdbSpec["minAvailable"] = parseIntOrString(s.PDB.MinAvailable)
+		case s.PDB.MaxUnavailable != "":
+			pdbSpec["maxUnavailable"] = parseIntOrString(s.PDB.MaxUnavailable)
+		default:
+			pdbSpec["minAvailable"] = int64(1)
+		}
+		objs = append(objs, &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "policy/v1",
+			"kind":       "PodDisruptionBudget",
+			"metadata":   map[string]any{"name": s.Name, "namespace": s.Namespace},
+			"spec":       pdbSpec,
+		}})
+	}
+	if s.KMSSecret != nil {
+		kmsSpec := map[string]any{
+			"managedSecretReference": map[string]any{
+				"secretName":      s.KMSSecret.SecretName,
+				"secretNamespace": s.Namespace,
+			},
+			"envSlug": s.KMSSecret.Env,
+		}
+		if s.KMSSecret.Path != "" {
+			kmsSpec["secretsPath"] = s.KMSSecret.Path
+		}
+		if len(s.KMSSecret.Items) > 0 {
+			kmsSpec["secretKeys"] = stringsToAny(s.KMSSecret.Items)
+		}
+		objs = append(objs, &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "kms.hanzo.ai/v1",
+			"kind":       "KMSSecret",
+			"metadata":   map[string]any{"name": s.KMSSecret.Name, "namespace": s.Namespace},
+			"spec":       kmsSpec,
+		}})
+	}
 	return objs, nil
+}
+
+func parseIntOrString(raw string) any {
+	if n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); err == nil {
+		return n
+	}
+	return strings.TrimSpace(raw)
 }
 
 // buildIngressObject renders a networking.k8s.io/v1 Ingress for hosts routed to

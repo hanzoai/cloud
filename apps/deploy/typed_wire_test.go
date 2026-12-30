@@ -475,6 +475,9 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 			"Set-Cookie headers on one response — it clears the single-use flow cookie and sets the session " +
 			"cookie (login.go) — while HeaderCoder is a map[string]string written with c.Set (typed.go:558), " +
 			"which REPLACES. One of the two cookies would simply not be sent.",
+		"POST /v1/cd/webhook/git": "HMAC-SHA256 webhook verification (X-Git-Signature / X-Hub-Signature-256) " +
+			"must hash the exact raw request body bytes before JSON decoding, and external Git/Factory " +
+			"webhooks carry HMAC signatures rather than an IAM user JWT.",
 	}
 
 	described := map[string]bool{}
