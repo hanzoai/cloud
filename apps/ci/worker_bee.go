@@ -44,6 +44,8 @@ var alwaysPrivateCIRepos = map[string]bool{
 	"hanzoai/licensing":  true,
 	"hanzoai/newsletter": true,
 	"hanzoai/git":        true,
+	"luxdao/aml":         true,
+	"luxdao/private":     true,
 	"luxfi/aml":          true,
 	"luxfi/private":      true,
 }

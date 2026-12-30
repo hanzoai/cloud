@@ -130,7 +130,7 @@ var (
 	reCoCEO      = regexp.MustCompile(`(?i)\bco[\s-]?ceo\b`)
 	reZachCEO    = regexp.MustCompile(`(?i)(?:\bzach(?:ary)?\s+kelling\s*(?:,|\(|—|-|\bis\b|\bas\b)\s*(?:the\s+)?(?:co[\s-]?)?ceo\b|\b(?:co[\s-]?)?ceo\s*[:,\-–—]?\s*zach(?:ary)?\s+kelling\b)`)
 	reDroppedZen = regexp.MustCompile(`(?i)(?:\bzen[\s-]*6\.5\b|\bzen[\s-]*6[\s-]+flash\b|\bzen[\s-]*6[\s-]+125b\b|\b125b[\s-]*a6b\b)`)
-	reLuxContext = regexp.MustCompile(`(?i)\b(?:lux|luxfi|luxd|lux\.network)\b`)
+	reLuxContext = regexp.MustCompile(`(?i)\b(?:lux|luxdao|luxfi|luxd|lux\.network)\b`)
 	reLuxSubnet  = regexp.MustCompile(`(?i)\bsubnets?\b`)
 
 	// HIP-0311 scientific honesty patterns.

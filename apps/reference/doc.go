@@ -10,7 +10,7 @@
 // publisher, a licence and a date. A set that has never loaded REFUSES rather
 // than answering "not listed", because a jurisdiction list that answers "not
 // listed" because it was never loaded is indistinguishable from a clean world —
-// the discipline luxfi/aml pkg/reference states and this plane generalises.
+// the discipline lux.network/aml pkg/reference states and this plane generalises.
 //
 // FRESHNESS IS ITSELF A RISK SIGNAL, so it is on the wire: every answer carries
 // the version, when its oldest contributing publisher was current, how old that

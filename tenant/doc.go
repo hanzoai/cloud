@@ -6,7 +6,7 @@
 // two unrelated businesses. Keyed on the bare org they become one — one set of
 // rows, one dataset, one model, and one derived-key salt — so one brand's
 // subjects would silently collide with the other's. The engine states the same
-// shape at luxfi/aml pkg/api/tenant.go and every OrgID it carries is qualified;
+// shape at lux.network/aml pkg/api/tenant.go and every OrgID it carries is qualified;
 // a plane that minted a bare org would be handing the engine a key it documents
 // as invalid.
 //

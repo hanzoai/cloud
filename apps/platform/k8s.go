@@ -929,7 +929,7 @@ const githubReadSecret = "gh-read"
 // the trusted-ref rule (githubRead) are the containment until that exists.
 var githubReadRepos = map[string][]string{
 	"hanzo": {"hanzo-inc/engine", "hanzo-inc/kai", "hanzo-inc/zen", "hanzoai/git", "hanzoai/bot-hub", "hanzoai/console", "hanzo-apps/console", "hanzoai/playground", "hanzoai/studio-v1"},
-	"lux":   {"luxfi/node", "lux-cpp/node"},
+	"lux":   {"luxdao/node", "luxfi/node", "lux-cpp/node"},
 	"zoo":   {"zooai/node"},
 }
 

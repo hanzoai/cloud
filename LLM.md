@@ -5,7 +5,7 @@ The queue leader handles a failed runner VM once. It checks the exact Hanzo Fact
 **What**: Open-source Hanzo Cloud local dev & self-hosted server (`cmd/cloud` -> `./cloud`).
 One Go binary that mounts every subsystem from a single composition root (`apps.Wire()`):
 Base (`/v1/base` document/KV/SQLite store), Tasks (`/v1/tasks` durable lease/ack queue),
-Functions (`/v1/functions` staged runner), KMS (`/v1/kms` embedded `luxfi/kms`), S3, Search,
+Functions (`/v1/functions` staged runner), KMS (`/v1/kms` embedded `luxdao/kms`), S3, Search,
 Edge, Feature Flags, Audit, Plugin runtime (`/v1/plugins`), OpenAPI (`/v1/openapi.json`),
 and MCP (`/mcp` JSON-RPC 2.0). `GET /v1` is the capability index: the subsystems this process mounted, each
 with its address and a sentence on what it is for (`MountSpec.Description`).

@@ -317,7 +317,7 @@ validated token. A method that re-checks the stated org against a ref (as kms
 does) catches an app asking for one tenant while acting for another — a BUG worth
 failing on, rather than an attack being repelled.
 
-**ZAP capabilities exist, and none of this uses them.** `luxfi/zap@v1.2.7/dexsession`
+**ZAP capabilities exist, and none of this uses them.** `lux.network/zap@v1.2.7/dexsession`
 is a Cap'n-Proto-shaped capability system — `QuoteCap`/`IntentCap`/`SettlementCap`/
 `AdminCap` derived by ASKING the session, backed by an unforgeable-token grant table,
 over a surface that is value-free by construction so `adminWithdraw` cannot be named

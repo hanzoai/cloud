@@ -39,7 +39,7 @@ What this closes and what it does not. It closes the tenant boundary on a
 socket shared across pods on ONE node — the cloud pod's own node, where pods
 mount its run directory as a hostPath. A pod on another node needs a relay the
 node holds: an agent that attests the pod the same way and forwards the op to
-the one store over `luxfi/kms`'s signed Envelope with the node's key, the
+the one store over `lux.network/kms`'s signed Envelope with the node's key, the
 credential a node holds as a host file the way k3s holds its node token. That
 relay is the next increment; the KMSSecret CRD, the operator's projection
 controller and the eight kinds of Secret Kubernetes itself imposes each have

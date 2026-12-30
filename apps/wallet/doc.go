@@ -16,7 +16,7 @@
 //     Safe smart wallet owned by an MPC EOA (KindSafe) DELEGATE over HTTP to the
 //     DEPLOYED luxfi/mpc cluster (mpcclient.go, safeclient.go), thin typed REST
 //     clients. cloud is a faithful CLIENT of the real service — it never imports
-//     github.com/luxfi/mpc (that drags chi/Postgres/HSM/webauthn into the binary).
+//     lux.network/mpc (that drags chi/Postgres/HSM/webauthn into the binary).
 //     When the cluster is not configured these
 //     backends fail CLOSED (ErrMPCNotConfigured); a signature is NEVER fabricated.
 //

@@ -73,6 +73,7 @@ var defaultOrgs = map[string]source{
 	// it has repos on purpose: the lane must be fed the hour that lands, not the
 	// week somebody remembers to add a line here.
 	"hanzo-community": {"hanzo", OriginCommunity},
+	"luxdao":          {"lux", OriginProduct},
 	"luxfi":           {"lux", OriginProduct},
 	"luxcpp":          {"lux", OriginProduct},
 	"lux-apps":        {"lux", OriginCommunity},

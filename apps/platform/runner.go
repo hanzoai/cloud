@@ -328,7 +328,7 @@ var ownedRegistryHosts = []string{"oci.hanzo.ai", "ghcr.io"}
 // shared push credential.
 var orgRegistryNamespaces = map[string][]string{
 	"hanzo":   {"hanzoai", "hanzo-inc", "hanzo-apps"},
-	"lux":     {"luxfi", "lux-cpp", "lux-gpu"},
+	"lux":     {"luxdao", "luxfi", "lux-cpp", "lux-gpu"},
 	"zoo":     {"zooai"},
 	"adnexus": {"adnexustech"},
 }
@@ -675,7 +675,7 @@ func build(s *cloud.Service[state], ctx context.Context, l lane, org string, sup
 		return nil, zip.ErrBadRequest(err.Error())
 	}
 	if !imageAllowed(req.Image) {
-		return nil, zip.ErrForbidden("image must push to an owned registry (ghcr.io/{hanzoai,luxfi,zooai}/*)")
+		return nil, zip.ErrForbidden("image must push to an owned registry (ghcr.io/{hanzoai,luxdao,luxfi,zooai}/*)")
 	}
 	if imageExcluded(req.Image) {
 		return nil, zip.ErrForbidden(repository(req.Image) + " is versioned by its own release lane and is not published from this endpoint")

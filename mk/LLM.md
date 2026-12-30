@@ -20,7 +20,7 @@ identical work. No single import dominates the floor either — the largest
 exclusive contributors are `hanzo-ds/go` (30 packages, for `datastore.Open` in
 audit_mirror.go) and `iam/pkg/model` (23, for the two-string `model.OrgRef` in
 token_validator.go); everything else shares a deep common core (`circl`'s 23 PQ
-packages arrive via `luxfi/zap`'s handshake, protobuf via prometheus).
+packages arrive via `lux.network/zap`'s handshake, protobuf via prometheus).
 
 - **J apps at once, P compilers each, and `J*P ≈ NPROC`.** The link is what costs
   memory: measured peak RSS is 1.67 GB for the heaviest plugin (o11y), 1.4 GB

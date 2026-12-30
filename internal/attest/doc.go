@@ -11,7 +11,7 @@
 //
 // TOKEN — base64url( ts_be64(8) || mac(16) ), where
 //
-//	mac = KeyedBLAKE3(key, domain \x00 uid \x00 org \x00 ts)[:16]  (luxfi/crypto).
+//	mac = KeyedBLAKE3(key, domain \x00 uid \x00 org \x00 ts)[:16]  (lux.network/crypto).
 //
 // It is BOUND to the validated principal (X-User-Id + X-Org-Id) so a token minted
 // for one identity cannot authorize a change as another, and it EXPIRES after TTL.

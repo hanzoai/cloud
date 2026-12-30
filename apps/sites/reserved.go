@@ -69,7 +69,7 @@ var baseReserved = func() map[string]bool {
 		// for. Adding a host to the estate means adding its label in the same
 		// change.
 		"chat", "models", "search", "engine", "node", "rpc", "mcp", "agent",
-		"agents", "bot", "dev", "staging", "preview", "vpn", "ssh", "cloud", "hanzo", "hanzoai", "lux", "luxfi", "zoo", "zooai",
+		"agents", "bot", "dev", "staging", "preview", "vpn", "ssh", "cloud", "hanzo", "hanzoai", "lux", "luxdao", "luxfi", "zoo", "zooai",
 		"official", "support", "help", "team", "docs", "blog", "store", "cowork",
 		// desktop.hanzo.ai answers with a redirect to the download page at the edge
 		// (universe sites `hanzo-ai-desktop`); a project slugged `desktop` would take

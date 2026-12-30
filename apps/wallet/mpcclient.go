@@ -1,11 +1,11 @@
 package wallet
 
-// mpcclient.go is the thin typed client to the DEPLOYED luxfi/mpc ring's
-// INTERNAL threshold API (github.com/luxfi/mpc cmd/mpcd/main.go):
+// mpcclient.go is the thin typed client to the DEPLOYED luxdao/mpc ring's
+// INTERNAL threshold API (lux.network/mpc cmd/mpcd/main.go):
 //
 //   - Native Post-Quantum ZAP (`zap+pq://<host>:9801`, preferred) and ZAP
 //     (`zap://<host>:9801`) speaking the exact ZAP wire contract of
-//     luxfi/mpc/pkg/api/zap_server.go (OpMPCKeygen=0x0060, OpMPCSign=0x0061,
+//     luxdao/mpc/pkg/api/zap_server.go (OpMPCKeygen=0x0060, OpMPCSign=0x0061,
 //     OpMPCStatus=0x0062, status@0, JSON payload@8, objectSize=16). When
 //     HANZO_ZAP_TLS_CERT/KEY/CA (or HANZO_PQ_TLS_DIR) are configured, `zap+pq://`
 //     dials Pure-PQ TLS 1.3 mTLS (MLKEM1024/X25519MLKEM768 + ML-DSA-65 client
@@ -13,7 +13,7 @@ package wallet
 //     falls back to ZAP-PQ-v1 (ML-KEM-1024 + ML-DSA-65, ProfileStrictPQ).
 //   - HTTP fallback (`http(s)://<host>:9800`) when configured.
 //
-// cloud speaks the ring's real protocol WITHOUT importing github.com/luxfi/mpc
+// cloud speaks the ring's real protocol WITHOUT importing lux.network/mpc
 // (which would drag chi/Postgres/HSM/webauthn into the hot binary).
 //
 // SURFACE. The internal API is the raw t-of-n threshold primitive; org_id is the
@@ -63,7 +63,7 @@ const (
 	// (distributed CGGMP21 / Pulsar rounds), so the ceiling is generous.
 	mpcHTTPTimeout = 90 * time.Second
 
-	// Canonical luxfi/mpc ZAP opcodes (pkg/api/zap_server.go).
+	// Canonical luxdao/mpc ZAP opcodes (pkg/api/zap_server.go).
 	opMPCKeygen uint16 = 0x0060
 	opMPCSign   uint16 = 0x0061
 	opMPCStatus uint16 = 0x0062
@@ -76,7 +76,7 @@ const (
 	envMPCPQTLSDir         = "HANZO_PQ_TLS_DIR"
 	meshInternalSNI        = cloudzt.MeshInternalSNI
 
-	// Canonical luxfi/mpc ZAP object layout (status byte @0, JSON bytes @8, size 16).
+	// Canonical luxdao/mpc ZAP object layout (status byte @0, JSON bytes @8, size 16).
 	zapFieldStatus  = 0
 	zapFieldPayload = 8
 	zapObjectSize   = 16
@@ -629,7 +629,7 @@ func (m *mpcClient) status(ctx context.Context) (map[string]any, error) {
 }
 
 // callZAP executes one correlated ZAP RPC against a `zap+pq://` or `zap://`
-// luxfi/mpc endpoint (:9801). When `zap+pq://` is selected and Pure-PQ mTLS
+// luxdao/mpc endpoint (:9801). When `zap+pq://` is selected and Pure-PQ mTLS
 // certificates are configured (HANZO_ZAP_TLS_CERT/KEY/CA, HANZO_PQ_TLS_DIR, or
 // m.pqTLS), the TCP socket is upgraded to Pure-PQ TLS 1.3 mTLS
 // (MLKEM1024/X25519MLKEM768 + ML-DSA-65 client certificate) matching live
@@ -740,7 +740,7 @@ func (m *mpcClient) callZAP(ctx context.Context, endpoint string, opcode uint16,
 		return fmt.Errorf("mpc zap invalid peer handshake from %s", addr)
 	}
 
-	// Build request message matching luxfi/mpc/pkg/api/zap_server.go:
+	// Build request message matching luxdao/mpc/pkg/api/zap_server.go:
 	// opcode rides in the upper 8 bits of Flags (Node dispatches msg.Flags() >> 8).
 	b := zap.NewBuilder(zap.HeaderSize + zapObjectSize + len(jsonPayload))
 	ob := b.StartObject(zapObjectSize)

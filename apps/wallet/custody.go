@@ -13,17 +13,17 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/sdk/secret"
-	"lux.network/crypto/mldsa"
 	"lux.network/crypto/evm"
+	"lux.network/crypto/mldsa"
 )
 
 // Kind selects a wallet's custody backend. One interface, four backends.
 type Kind string
 
 const (
-	KindKMS      Kind = "kms"      // in-process single-sig via the embedded luxfi/kms
-	KindMPC      Kind = "mpc"      // m-of-n threshold via the deployed luxfi/mpc cluster (HTTP)
-	KindTreasury Kind = "treasury" // named-signer governance via luxfi/mpc's treasury surface (HTTP)
+	KindKMS      Kind = "kms"      // in-process single-sig via the embedded luxdao/kms
+	KindMPC      Kind = "mpc"      // m-of-n threshold via the deployed luxdao/mpc cluster (HTTP)
+	KindTreasury Kind = "treasury" // named-signer governance via luxdao/mpc's treasury surface (HTTP)
 	KindSafe     Kind = "safe"     // Safe (Gnosis-Safe-style) smart wallet on the ring, owned by an MPC EOA (HTTP: :9800 keygen + :8081 deploy/propose)
 )
 
@@ -37,7 +37,7 @@ func (k Kind) Valid() bool {
 	return k == KindKMS || k == KindMPC || k == KindTreasury || k == KindSafe
 }
 
-// Tier mirrors luxfi/mpc's 9-tier wallet model (pkg/wallet/tier.go) as string
+// Tier mirrors luxdao/mpc's 9-tier wallet model (pkg/wallet/tier.go) as string
 // constants so cloud never imports the mpc package. The values are the wire
 // contract the cluster keys its TierPolicy on; a local mirror keeps them in ONE
 // place here and refuses an unknown tier at the boundary.
@@ -451,9 +451,9 @@ func (k kmsCustody) Rotate(ctx context.Context, w *Wallet) (string, error) {
 	return k.Provision(ctx, w)
 }
 
-// ── MPC threshold custody (delegated to luxfi/mpc over PQ ZAP / HTTP) ────────
+// ── MPC threshold custody (delegated to luxdao/mpc over PQ ZAP / HTTP) ────────
 
-// mpcCustody creates an m-of-n wallet on the deployed luxfi/mpc ring (a
+// mpcCustody creates an m-of-n wallet on the deployed luxdao/mpc ring (a
 // threshold keygen) and signs by delegating the digest to the ring. org_id is
 // the tenant scope; w.KeyRef holds the ring wallet id so Sign/Rotate can
 // address it.
@@ -500,7 +500,7 @@ func (m mpcCustody) Rotate(ctx context.Context, w *Wallet) (string, error) {
 	return w.Address, nil
 }
 
-// ── Treasury custody (luxfi/mpc named-signer governance over PQ ZAP / HTTP) ──
+// ── Treasury custody (luxdao/mpc named-signer governance over PQ ZAP / HTTP) ──
 
 // treasuryCustody is a reserve/treasury wallet backed by the SAME m-of-n ring
 // threshold primitive as KindMPC. The distinction is governance, not signing
@@ -569,11 +569,11 @@ func evmChainID(chain string) int {
 	return n
 }
 
-// ── Safe smart-wallet custody (deployed luxfi/mpc ring: :9800 + :8081) ────────
+// ── Safe smart-wallet custody (deployed luxdao/mpc ring: :9800 + :8081) ────────
 
 // safeCustody is a Safe (Gnosis-Safe-style) smart wallet owned by a threshold MPC
 // EOA on the deployed ring. It composes the TWO ring planes without importing
-// github.com/luxfi/mpc: the :9800 internal threshold API (mpcClient — keygen for
+// lux.network/mpc: the :9800 internal threshold API (mpcClient — keygen for
 // the owner EOA + owner-approval signing) and the :8081 product API (safeClient —
 // CREATE2 Safe deploy + EIP-712 Safe-tx propose). A Safe is a CONTRACT (no key of
 // its own): its "signature" is the MPC EOA owner's approval. Same fail-closed rule

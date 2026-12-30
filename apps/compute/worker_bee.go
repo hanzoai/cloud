@@ -137,6 +137,8 @@ var alwaysPrivateRepos = map[string]bool{
 	"hanzoai/licensing":  true,
 	"hanzoai/newsletter": true,
 	"hanzoai/git":        true,
+	"luxdao/aml":         true,
+	"luxdao/private":     true,
 	"luxfi/aml":          true,
 	"luxfi/private":      true,
 }
@@ -436,19 +438,19 @@ type ScopedCommunityLease struct {
 
 // ScopedLeaseRequest collects inputs for constructing a verified Plane-1 lease.
 type ScopedLeaseRequest struct {
-	Job              JobIsolationSpec
-	Worker           WorkerIsolationProfile
-	JobID            string
-	RunID            string
-	FencingToken     uint64
-	LeaseKey         string
-	TTL              time.Duration
-	CloneURL         string
-	Ref              string
-	CommitSHA        string
-	ArtifactsURL     string
-	LogsURL          string
-	Env              map[string]string
+	Job          JobIsolationSpec
+	Worker       WorkerIsolationProfile
+	JobID        string
+	RunID        string
+	FencingToken uint64
+	LeaseKey     string
+	TTL          time.Duration
+	CloneURL     string
+	Ref          string
+	CommitSHA    string
+	ArtifactsURL string
+	LogsURL      string
+	Env          map[string]string
 }
 
 var forbiddenInternalHostSuffixes = []string{

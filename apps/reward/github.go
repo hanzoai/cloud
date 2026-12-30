@@ -42,7 +42,7 @@ import (
 
 // owners are the GitHub accounts whose repositories and followers earn: the orgs
 // the hanzo-platform GitHub App is installed on.
-var owners = []string{"hanzoai", "hanzo-apps", "hanzo-go", "hanzo-js", "luxfi", "lux-cpp", "zenlm", "zooai"}
+var owners = []string{"hanzoai", "hanzo-apps", "hanzo-go", "hanzo-js", "luxdao", "luxfi", "lux-cpp", "zenlm", "zooai"}
 
 // ours reports whether login is one of owners, without case.
 func ours(login string) bool {

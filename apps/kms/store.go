@@ -4,7 +4,7 @@ package kms
 // backend that REPLACES the single OS-locked ZapDB store, so cloud is no longer
 // pinned to replicas=1.
 //
-// WHY. luxfi/kms's SecretStore is one embedded ZapDB (a Badger fork) opened under
+// WHY. lux.network/kms's SecretStore is one embedded ZapDB (a Badger fork) opened under
 // a SINGLE directory for ALL orgs. Badger takes an exclusive OS lock on its live
 // files, so exactly one process may open it — the hard reason cloud ran
 // replicas=1 with a cross-process writer lease. This store drops ZapDB entirely:
@@ -31,7 +31,7 @@ package kms
 // VALUE is the sealed envelope below and is no more or less protected on either engine.
 //
 // CRYPTO STAYS IN THE CLIENT. This layer persists ALREADY-SEALED records: Seal /
-// Open (the AES-256-GCM envelope, luxfi/kms/pkg/store) run in kms.go, so plaintext
+// Open (the AES-256-GCM envelope, lux.network/kms/pkg/store) run in kms.go, so plaintext
 // never reaches this file. The stored `path` column is the FULL store path
 // (including /orgs/{org}); Seal's AAD binds that full path, so a record physically
 // moved into another org's file still fails to Open — the cross-org record-swap

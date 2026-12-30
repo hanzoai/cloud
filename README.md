@@ -195,7 +195,7 @@ There is deliberately no `/v1/kv` and no `/v1/sql`. Base is already both: a
 document under a collection is the key/value store, and it is SQLite underneath.
 Two more doors onto one room would be two more names to keep in agreement.
 
-`/v1/kms` is here too, serving from an embedded `luxfi/kms` — secrets belong in
+`/v1/kms` is here too, serving from an embedded `luxdao/kms` — secrets belong in
 KMS locally exactly as they do in production, never in an env file. Its secret
 routes need a Hanzo IAM token; see [IAM and KMS](#embedded-iam-ai--kms-oss-vs-production).
 

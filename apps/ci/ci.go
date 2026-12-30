@@ -195,7 +195,7 @@ type ops struct{ s *cloud.Service[state] }
 // its own namespace verbatim.
 var estateNamespaces = map[string][]string{
 	"hanzo": {"hanzo", "hanzoai", "hanzo-inc"},
-	"lux":   {"lux", "luxfi"},
+	"lux":   {"lux", "luxdao", "luxfi"},
 	"zoo":   {"zoo", "zooai"},
 }
 

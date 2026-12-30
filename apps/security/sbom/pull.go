@@ -68,6 +68,7 @@ var registries = []string{
 	"oci.hanzo.ai",
 	"git.hanzo.ai",
 	"ghcr.io/hanzoai",
+	"ghcr.io/luxdao",
 	"ghcr.io/luxfi",
 	"ghcr.io/zooai",
 }

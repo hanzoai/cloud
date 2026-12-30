@@ -269,7 +269,7 @@ func ingest(ctx context.Context, set string, src Source, entries []Entry, asOf, 
 	if found && prior.ready() {
 		// The same set, already landed. Re-stamp the manifest so a refresh that
 		// changed nothing is distinguishable from a refresh that did not run — the
-		// distinction luxfi/aml pkg/screen's Fitness.Digest exists to make — and
+		// distinction lux.network/aml pkg/screen's Fitness.Digest exists to make — and
 		// write not one entry row.
 		prior.Fetched = now
 		prior.AsOf = asOf

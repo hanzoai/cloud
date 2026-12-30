@@ -1,7 +1,7 @@
 package wallet
 
-// safeclient.go is the thin typed client to the DEPLOYED luxfi/mpc ring's
-// Safe / ERC-4337 smart-wallet surface (luxfi/mpc/pkg/api/zap_safe.go):
+// safeclient.go is the thin typed client to the DEPLOYED luxdao/mpc ring's
+// Safe / ERC-4337 smart-wallet surface (luxdao/mpc/pkg/api/zap_safe.go):
 //
 //   - Preferred: Native Binary ZAP over Pure-PQ mTLS 1.3 (`zap+pq://<host>:9801`
 //     or `zt://mpc-api`), speaking lockstep opcodes 0x0065-0x0069 (zero HTTP,
@@ -57,8 +57,8 @@ const (
 	pathProposeSafeTx     = "/v1/smart-wallets/%s/propose" // %s = smart wallet id
 )
 
-// Canonical luxfi/mpc Native Binary ZAP opcodes & 8-byte-aligned slot offsets
-// (exact lockstep with luxfi/mpc/pkg/api/zap_safe.go — zero HTTP, zero JSON).
+// Canonical luxdao/mpc Native Binary ZAP opcodes & 8-byte-aligned slot offsets
+// (exact lockstep with luxdao/mpc/pkg/api/zap_safe.go — zero HTTP, zero JSON).
 const (
 	opMPCVaultCreate       uint16 = 0x0065
 	opMPCVaultWalletCreate uint16 = 0x0066

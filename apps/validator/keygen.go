@@ -2,7 +2,7 @@ package validator
 
 // keygen.go — the staking identity generator. It produces ONE luxd validator
 // staking identity (TLS + BLS + ML-DSA-65 → strict-PQ NodeID) using the node's
-// OWN audited primitives (github.com/luxfi/node/staking), byte-for-byte the same
+// OWN audited primitives (lux.network/node/staking), byte-for-byte the same
 // material ~/work/lux/genesis/cmd/venuekeygen emits — so the artifacts are
 // consumable by a real luxd with NO re-implemented crypto. Every key is sealed
 // into KMS; plaintext never lands in the control-plane DB and is never logged.

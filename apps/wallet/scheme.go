@@ -32,7 +32,7 @@ const (
 	// DefaultScheme preserves backward compatibility for callers that omit scheme.
 	DefaultScheme = SchemeSecp256k1
 
-	// pqAddrDomainTag matches luxfi/mpc pkg/mpc/pq_schemes.go byte-for-byte so
+	// pqAddrDomainTag matches luxdao/mpc pkg/mpc/pq_schemes.go byte-for-byte so
 	// KMS-custodied and MPC-custodied Pulsar wallets derive identical 0x addresses.
 	pqAddrDomainTag = "LUX/MPC/PQ/ADDR/v1"
 )
@@ -75,7 +75,7 @@ func (s Scheme) IsPQ() bool {
 }
 
 // pqAddress derives a deterministic 20-byte 0x-prefixed custody address from a
-// canonical PQ public key blob using the exact luxfi/mpc domain separator.
+// canonical PQ public key blob using the exact luxdao/mpc domain separator.
 func pqAddress(scheme string, pubKeyBytes []byte) string {
 	if len(pubKeyBytes) == 0 {
 		return ""

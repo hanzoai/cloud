@@ -513,7 +513,7 @@ ai module. The provider is a host concern (every request the host serves needs a
 span) and now lives there; only the collector, the datastore exporter and the
 SDK→pdata conversion (`spanconv.go`) stayed, because only those are coupled to
 the `o11y_index_v3` schema. Host root graph cost of the move: **+6 packages**
-(644 → 650 — the OTel trace SDK + `luxfi/trace`); `go.opentelemetry.io/collector`
+(644 → 650 — the OTel trace SDK + `lux.network/trace`); `go.opentelemetry.io/collector`
 and `hanzoai/ai/object` stay at 0 in the host.
 
 The ai adoption (`aiobject.AdoptHostTracerProvider`) moved to
@@ -524,7 +524,7 @@ The ai adoption (`aiobject.AdoptHostTracerProvider`) moved to
 ## cloud's own spans → the plane (`planesink.go`)
 
 The dogfood: cloud's OWN spans (service + ai GenAI/LLM-obs) reach `event.span`
-WITHOUT a socket, via the ZAP locality-adaptive **Router** (`github.com/luxfi/zap`:
+WITHOUT a socket, via the ZAP locality-adaptive **Router** (`lux.network/zap`:
 `Router`/`InProcessInterface`/`Destination`/`Payload`). One Send API, Cost-table
 routing — not a caller branch. **The router lives in the host**
 (`cloud/telemetry.go`); this package registers a handler on it.

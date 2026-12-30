@@ -30,7 +30,7 @@ import (
 // forbidden are the engines that register a driver name cloud already owns, or
 // that would put a second SQLite implementation in the binary.
 //
-// mattn/go-sqlite3 and ncruces both register "sqlite3". luxfi/zapdb is not
+// mattn/go-sqlite3 and ncruces both register "sqlite3". lux.network/zapdb is not
 // SQLite at all — it is listed because it embeds an exclusive OS file lock per
 // store, which is the reason apps/kms stopped using it and the reason cloud ran
 // replicas=1 while it did.

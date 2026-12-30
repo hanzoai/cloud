@@ -113,7 +113,7 @@ func ensureReserveWallet(s *cloud.Service[state], ctx context.Context, org, chai
 
 // recoverableSig turns a bare (r‖s) threshold signature into a 65-byte
 // EVM-recoverable signature (r‖s‖v) by finding the v ∈ {0,1} whose recovery over
-// hash yields addr. The luxfi/mpc ring returns r‖s WITHOUT the recovery id; EVM tx
+// hash yields addr. The luxdao/mpc ring returns r‖s WITHOUT the recovery id; EVM tx
 // signing (tx.WithSignature) needs it. Fails closed if neither v recovers to addr.
 func recoverableSig(hash, sig []byte, addr string) ([]byte, error) {
 	if len(sig) == 65 {
@@ -122,9 +122,9 @@ func recoverableSig(hash, sig []byte, addr string) ([]byte, error) {
 	if len(sig) != 64 {
 		return nil, fmt.Errorf("wallets: unexpected signature length %d (want 64 or 65)", len(sig))
 	}
-	// EIP-2 low-S: go-ethereum (luxfi/geth) REJECTS a tx whose signature has
+	// EIP-2 low-S: go-ethereum (lux.network/geth) REJECTS a tx whose signature has
 	// s > N/2 (ValidateSignatureValues homestead=true) — the node returns
-	// "invalid sender". The luxfi/mpc threshold signer is not low-S-normalized, so
+	// "invalid sender". The luxdao/mpc threshold signer is not low-S-normalized, so
 	// canonicalize here: if s is in the upper half, replace it with N-s (the
 	// equivalent low-S point). The recovery parity flips with s, but that is
 	// absorbed by the v search below, which re-derives the recovery id against the

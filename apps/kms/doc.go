@@ -3,10 +3,10 @@
 //
 // Secrets are read and written over /v1/kms; signing is done by the MPC ring.
 //
-// It embeds luxfi/kms in-process inside the unified Hanzo Cloud binary per
+// It embeds luxdao/kms in-process inside the unified Hanzo Cloud binary per
 // HIP-0106 ("all Go embeds in cloud"), replacing the legacy Infisical fork.
 //
-// It has two faces, both backed by the SAME embedded luxfi/kms library:
+// It has two faces, both backed by the SAME embedded luxdao/kms library:
 //
 //	KMSClient  — the in-process cloud.Store (GetSecret/PutSecret/Sign) other
 //	             subsystems call via deps.KMS. No RPC, no external DB. Built once by
@@ -40,7 +40,7 @@
 // so a later keyed boot opens a clean encrypted store rather than a bricked one.
 // Never a silent insecure default.
 //
-// SIGN — luxfi/kms's Sign is MPC-backed (threshold signing via the MPC daemon).
+// SIGN — luxdao/kms's Sign is MPC-backed (threshold signing via the MPC daemon).
 // cloud does not co-host the MPC cluster; Sign therefore fails CLOSED with a
 // clear error whenever the MPC backend is not configured (CLOUD_KMS_MPC_ADDR /
 // CLOUD_KMS_MPC_VAULT_ID unset). A signature is NEVER fabricated.
