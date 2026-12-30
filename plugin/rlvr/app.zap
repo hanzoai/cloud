@@ -76,17 +76,21 @@ struct SealEpochOut {
 }
 
 struct StatusOut {
-    OK                 bool        @0
-    Status             text        @8
-    Subsystem          text        @16
-    ActiveEpochID      u64         @24
-    PinnedCheckpoints  list<bytes> @32
-    VerifierPolicy     bytes       @40
-    ActiveContributors i64         @48
-    VerifiedRollouts   i64         @56
-    ActiveLeases       i64         @64
-    SealedEpochs       i64         @72
-    TaskPoolSize       i64         @80
+    OK                   bool        @0
+    Status               text        @8
+    Subsystem            text        @16
+    ActiveEpochID        u64         @24
+    PinnedCheckpoints    list<bytes> @32
+    VerifierPolicy       bytes       @40
+    ActiveContributors   i64         @48
+    VerifiedRollouts     i64         @56
+    ActiveLeases         i64         @64
+    SealedEpochs         i64         @72
+    TaskPoolSize         i64         @80
+    StakeOracleMode      text        @88
+    StakeContract        text        @96
+    SettlementConfigured bool        @104
+    TotalCreditsWei      text        @112
 }
 
 struct SubmitRolloutIn {

@@ -95,7 +95,9 @@ func loadOrCreateLedgerKey(dataDir string) (*mldsa.PrivateKey, error) {
 }
 
 // Use mounts the isolated /v1/rlvr subsystem onto app per HIP-0106, reading
-// RLVR_SETTLEMENT_CONTRACT, RLVR_CHAIN_ID, and RLVR_LEDGER_KEY_SEED from the
+// RLVR_SETTLEMENT_CONTRACT, RLVR_CHAIN_ID, RLVR_LEDGER_KEY_SEED, and optional
+// on-chain StakeOracle settings (RLVR_STAKE_RPC_URL, RLVR_STAKE_CONTRACT,
+// RLVR_STAKE_METHOD, RLVR_STAKE_TTL_SECONDS, RLVR_STAKE_DECIMALS) from the
 // deployment environment.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	chainID := HanzoMainnetChainID
@@ -107,6 +109,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		chainID = parsed
 	}
 	contract := strings.TrimSpace(env.Or("RLVR_SETTLEMENT_CONTRACT", DefaultSettlementContract))
+	stakeOracle, err := StakeOracleFromEnv()
+	if err != nil {
+		return fmt.Errorf("rlvr.Use: %w", err)
+	}
 	dataDir := cloud.DataDir()
 	ledgerKey, err := loadOrCreateLedgerKey(dataDir)
 	if err != nil {
@@ -117,6 +123,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		ChainID:            chainID,
 		SettlementContract: contract,
 		LedgerKey:          ledgerKey,
+		StakeOracle:        stakeOracle,
 	})
 	return err
 }

@@ -665,6 +665,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "settlement_configured": {
+            "type": "boolean"
+          },
+          "stake_contract": {
+            "type": "string"
+          },
+          "stake_oracle_mode": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -674,6 +683,9 @@
           "task_pool_size": {
             "format": "int64",
             "type": "integer"
+          },
+          "total_credits_wei": {
+            "type": "string"
           },
           "verified_rollouts": {
             "format": "int64",

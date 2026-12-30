@@ -33,6 +33,9 @@ import (
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+
 	// The sole Hanzo SQLite driver facade.
 	_ "hanzo.ai/sqlite"
 )
@@ -183,6 +186,28 @@ type Store struct {
 	leaseCursor              int
 	rateLog                  map[string][]time.Time
 	lastRateSweep            time.Time
+	metrics                  storeMeters
+}
+
+type storeMeters struct {
+	leasesIssued     metric.Int64Counter
+	rolloutsVerified metric.Int64Counter
+	rolloutsRejected metric.Int64Counter
+	epochsSealed     metric.Int64Counter
+}
+
+func newStoreMeters() storeMeters {
+	m := otel.Meter("hanzo.ai/cloud/apps/rlvr")
+	leases, _ := m.Int64Counter("hanzo_rlvr_leases_issued_total", metric.WithDescription("Total RLVR task leases issued"))
+	verified, _ := m.Int64Counter("hanzo_rlvr_rollouts_verified_total", metric.WithDescription("Total RLVR rollouts deterministically verified and quarantined"))
+	rejected, _ := m.Int64Counter("hanzo_rlvr_rollouts_rejected_total", metric.WithDescription("Total RLVR rollouts rejected by deterministic verifier"))
+	sealed, _ := m.Int64Counter("hanzo_rlvr_epochs_sealed_total", metric.WithDescription("Total PoAI epochs sealed into Merkle roots"))
+	return storeMeters{
+		leasesIssued:     leases,
+		rolloutsVerified: verified,
+		rolloutsRejected: rejected,
+		epochsSealed:     sealed,
+	}
 }
 
 func openStore(opt Options) (*Store, error) {
@@ -294,6 +319,7 @@ func openStore(opt Options) (*Store, error) {
 		tasks:                    append([]TaskSpec(nil), tasks...),
 		tasksByID:                tasksByID,
 		rateLog:                  make(map[string][]time.Time),
+		metrics:                  newStoreMeters(),
 	}
 	if err := st.migrate(); err != nil {
 		if ownsDB {
@@ -438,18 +464,52 @@ func (s *Store) Status(ctx context.Context) (*StatusOut, error) {
 			SELECT org_id, contributor_id FROM rlvr_leases WHERE status = ? AND expires_at > ?
 		)`, LeaseStatusActive, nowUnix).Scan(&activeContributors)
 
+	totalCredits := big.NewInt(0)
+	rows, err := s.db.QueryContext(ctx, `SELECT total_credit_wei FROM rlvr_epochs`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var creditStr string
+		if scanErr := rows.Scan(&creditStr); scanErr != nil {
+			_ = rows.Close()
+			return nil, scanErr
+		}
+		if amt, ok := new(big.Int).SetString(strings.TrimSpace(creditStr), 10); ok && amt.Sign() > 0 {
+			totalCredits.Add(totalCredits, amt)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+
+	stakeOracleMode := StakeOracleModeZero
+	stakeContract := ""
+	if oc, ok := s.stakeOracle.(*OnChainStakeOracle); ok && oc != nil {
+		stakeOracleMode = StakeOracleModeOnChain
+		stakeContract = oc.Contract()
+	}
+	_, _, contractErr := ParseEVMAddress(s.settlementContract)
+	settlementConfigured := contractErr == nil && !strings.EqualFold(s.settlementContract, DefaultSettlementContract)
+
 	return &StatusOut{
-		OK:                 true,
-		Status:             "ok",
-		Subsystem:          "rlvr",
-		ActiveEpochID:      epochID,
-		PinnedCheckpoints:  append([]PinnedCheckpoint(nil), s.checkpoints...),
-		VerifierPolicy:     s.verifierPolicy(),
-		ActiveContributors: activeContributors,
-		VerifiedRollouts:   verifiedRollouts,
-		ActiveLeases:       activeLeases,
-		SealedEpochs:       sealedEpochs,
-		TaskPoolSize:       len(s.tasks),
+		OK:                   true,
+		Status:               "ok",
+		Subsystem:            "rlvr",
+		ActiveEpochID:        epochID,
+		PinnedCheckpoints:    append([]PinnedCheckpoint(nil), s.checkpoints...),
+		VerifierPolicy:       s.verifierPolicy(),
+		ActiveContributors:   activeContributors,
+		VerifiedRollouts:     verifiedRollouts,
+		ActiveLeases:         activeLeases,
+		SealedEpochs:         sealedEpochs,
+		TaskPoolSize:         len(s.tasks),
+		StakeOracleMode:      stakeOracleMode,
+		StakeContract:        stakeContract,
+		SettlementConfigured: settlementConfigured,
+		TotalCreditsWei:      totalCredits.String(),
 	}, nil
 }
 
@@ -682,6 +742,7 @@ func (s *Store) LeaseTask(ctx context.Context, contributorID, orgID string, in L
 	); err != nil {
 		return nil, err
 	}
+	s.metrics.leasesIssued.Add(ctx, 1)
 
 	return &LeaseTaskOut{
 		LeaseID:        leaseID,
@@ -969,6 +1030,7 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
+		s.metrics.rolloutsRejected.Add(ctx, 1)
 		return nil, fmt.Errorf("%w: %s", errVerificationFail, verRes.Reason)
 	}
 
@@ -1084,6 +1146,7 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.metrics.rolloutsVerified.Add(ctx, 1)
 
 	return &SubmitRolloutOut{
 		RolloutID:         rolloutID,
@@ -1337,6 +1400,7 @@ func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.metrics.epochsSealed.Add(ctx, 1)
 
 	return &SealEpochOut{
 		SealedEpoch: EpochSummary{

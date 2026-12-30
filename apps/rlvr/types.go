@@ -215,17 +215,21 @@ type HealthOut struct {
 
 // StatusOut is returned by GET /v1/rlvr/status.
 type StatusOut struct {
-	OK                 bool               `json:"ok"`
-	Status             string             `json:"status"`
-	Subsystem          string             `json:"subsystem"`
-	ActiveEpochID      uint64             `json:"active_epoch_id"`
-	PinnedCheckpoints  []PinnedCheckpoint `json:"pinned_checkpoints"`
-	VerifierPolicy     VerifierPolicy     `json:"verifier_policy"`
-	ActiveContributors int64              `json:"active_contributors"`
-	VerifiedRollouts   int64              `json:"verified_rollouts"`
-	ActiveLeases       int64              `json:"active_leases"`
-	SealedEpochs       int64              `json:"sealed_epochs"`
-	TaskPoolSize       int                `json:"task_pool_size"`
+	OK                   bool               `json:"ok"`
+	Status               string             `json:"status"`
+	Subsystem            string             `json:"subsystem"`
+	ActiveEpochID        uint64             `json:"active_epoch_id"`
+	PinnedCheckpoints    []PinnedCheckpoint `json:"pinned_checkpoints"`
+	VerifierPolicy       VerifierPolicy     `json:"verifier_policy"`
+	ActiveContributors   int64              `json:"active_contributors"`
+	VerifiedRollouts     int64              `json:"verified_rollouts"`
+	ActiveLeases         int64              `json:"active_leases"`
+	SealedEpochs         int64              `json:"sealed_epochs"`
+	TaskPoolSize         int                `json:"task_pool_size"`
+	StakeOracleMode      string             `json:"stake_oracle_mode"`
+	StakeContract        string             `json:"stake_contract"`
+	SettlementConfigured bool               `json:"settlement_configured"`
+	TotalCreditsWei      string             `json:"total_credits_wei"`
 }
 
 // LeaseTaskIn is the request body for POST /v1/rlvr/tasks/lease.
