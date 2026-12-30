@@ -1,5 +1,7 @@
 # LLM.md — hanzoai/cloud
 
+The queue leader handles a failed runner VM once. It checks the exact Hanzo Factory assignment before requeuing it. A claim, cancellation, uncertain lookup or failed replacement ends that path. No periodic queue read is needed.
+
 **What**: Open-source Hanzo Cloud local dev & self-hosted server (`cmd/cloud` -> `./cloud`).
 One Go binary that mounts every subsystem from a single composition root (`apps.Wire()`):
 Base (`/v1/base` document/KV/SQLite store), Tasks (`/v1/tasks` durable lease/ack queue),

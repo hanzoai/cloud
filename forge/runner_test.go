@@ -8,9 +8,60 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestQueuedJobChecksOneAssignment(t *testing.T) {
+	var requestCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != API+"/repos/hanzoai/vm/actions/jobs/57" || r.URL.RawQuery != "" {
+			t.Errorf("unexpected lookup %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		row := map[string]any{
+			"id": 57, "run_id": 12, "url": "/v1/repos/hanzoai/vm/actions/jobs/57",
+			"status": "queued", "labels": []string{"linux-arm64"}, "started_at": "1970-01-01T00:00:00Z",
+		}
+		switch requestCount.Add(1) {
+		case 1:
+		case 2:
+			row["status"] = "in_progress"
+		case 3:
+			row["status"] = "completed"
+		case 4:
+			row["is_reusable_caller"] = true
+		case 5:
+			row["runner_id"] = 22
+		case 6:
+			row["started_at"] = "2026-01-01T01:01:01Z"
+		case 7:
+			row["labels"] = []string{}
+		case 8:
+			row["url"] = "/v1/repos/other/vm/actions/jobs/57"
+		default:
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, row)
+	}))
+	defer srv.Close()
+	client, err := New(srv.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 9; i++ {
+		j, queued, err := client.Machine().QueuedJob(t.Context(), "hanzoai", "vm", 57)
+		if queued != (i == 1) || (err != nil) != (i >= 8) {
+			t.Fatalf("case %d: queued=%v err=%v", i, queued, err)
+		}
+		if queued && (j.ID != 57 || j.Run != 12 || !slices.Equal(j.Labels, []string{"linux-arm64"})) {
+			t.Fatalf("job = %+v", j)
+		}
+	}
+}
 
 // queue serves n queued jobs, oldest first, paged the way Hanzo Factory pages them,
 // and records what each read asked for.

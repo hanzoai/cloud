@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
+	"strings"
 	"time"
 
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -106,6 +109,70 @@ func capacityChanged(resource schema.GroupVersionResource, old, cur *unstructure
 	}
 }
 
+// A VM can exit before registration. Only the first failed Job transition
+// qualifies. The replacement has a different name, so it cannot retry itself.
+func failedRunner(old, cur *unstructured.Unstructured) (cloud.JobEvent, bool) {
+	var none cloud.JobEvent
+	if old == nil || cur == nil || old.GetUID() == "" || old.GetUID() != cur.GetUID() ||
+		cur.GetDeletionTimestamp() != nil || cur.GetLabels()["hanzo.ai/managed-by"] != "platform" {
+		return none, false
+	}
+	failed := func(job *unstructured.Unstructured) bool {
+		conditions, _, _ := unstructured.NestedSlice(job.Object, "status", "conditions")
+		for _, raw := range conditions {
+			c, _ := raw.(map[string]any)
+			if c["type"] == "Failed" && c["status"] == "True" {
+				return true
+			}
+		}
+		return false
+	}
+	if !failed(cur) || failed(old) {
+		return none, false
+	}
+
+	labels, annotations := cur.GetLabels(), cur.GetAnnotations()
+	parts := strings.Split(annotations["hanzo.ai/job"], "/")
+	if len(parts) != 4 || !forgeProvider(parts[0]) || parts[0] != labels["hanzo.ai/runner"] ||
+		!safeSegment(parts[1]) || !safeSegment(parts[2]) {
+		return none, false
+	}
+	id, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil || id <= 0 || cur.GetName() != cloud.RunnerName(parts[0], parts[2], id, 0) {
+		return none, false
+	}
+	org, err := forge.Org(parts[1])
+	if err != nil || org != labels["hanzo.ai/org"] || org != annotations["hanzo.ai/billed-org"] {
+		return none, false
+	}
+	return cloud.JobEvent{Provider: parts[0], Org: org, Repo: parts[1] + "/" + parts[2], ID: id, Try: 1}, true
+}
+
+// Read this assignment alone. The durable queue rechecks the claim mark and
+// the leader lease on enqueue and at admission. Leave uncertain jobs to the
+// original delivery receipt in Hanzo Factory.
+func retryUnclaimed(ctx context.Context, s *cloud.Service[state], ev cloud.JobEvent, dial func(context.Context, forge.Secrets) (*forge.Client, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if done, err := forgeJobDone(s, ctx, ev); done || err != nil {
+		return err
+	}
+	client, err := dial(ctx, s.KMS)
+	if err != nil {
+		return err
+	}
+	owner, repo, _ := strings.Cut(ev.Repo, "/")
+	job, queued, err := client.Machine().QueuedJob(ctx, owner, repo, ev.ID)
+	if err != nil || !queued {
+		return err
+	}
+	if _, err := runnerNode(job.Labels); err != nil {
+		return err
+	}
+	ev.Labels = job.Labels
+	return s.State.pending.enqueue(s, ctx, ev)
+}
+
 const initialQueueRetry = 5 * time.Second
 
 // A transient settings read failure during acquisition used to leave the
@@ -156,6 +223,13 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 				// the load on capacity changes before deciding there is no work.
 				if capacityChanged(resource, old, cur) {
 					coord.Wake(wake)
+				}
+				if resource == jobsGVR {
+					if ev, ok := failedRunner(old, cur); ok {
+						if err := retryUnclaimed(ctx, s, ev, forge.Dial); err != nil {
+							s.Log.Warn("runner queue: unclaimed job check failed", "repo", ev.Repo, "job", ev.ID, "err", err)
+						}
+					}
 				}
 			})
 			if err != nil {

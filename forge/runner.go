@@ -38,6 +38,46 @@ type Job struct {
 	Steps []Step
 }
 
+// QueuedJob checks one failed VM's assignment. A runner may retry only a
+// job that Hanzo Factory still reports as unclaimed.
+func (c *Client) QueuedJob(ctx context.Context, owner, repo string, id int64) (Job, bool, error) {
+	if err := validSegment(owner); err != nil {
+		return Job{}, false, err
+	}
+	if err := validSegment(repo); err != nil {
+		return Job{}, false, err
+	}
+	if id <= 0 {
+		return Job{}, false, fmt.Errorf("%w: job %d", ErrBadName, id)
+	}
+	var j struct {
+		ID         int64     `json:"id"`
+		Run        int64     `json:"run_id"`
+		URL        string    `json:"url"`
+		Labels     []string  `json:"labels"`
+		Status     string    `json:"status"`
+		Conclusion string    `json:"conclusion"`
+		RunnerID   int64     `json:"runner_id"`
+		Runner     string    `json:"runner_name"`
+		Started    time.Time `json:"started_at"`
+		Caller     bool      `json:"is_reusable_caller"`
+	}
+	path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/jobs/" + strconv.FormatInt(id, 10)
+	if err := c.do(ctx, path, nil, &j); err != nil {
+		return Job{}, false, err
+	}
+	o, r, ok := jobRepo(j.URL, id)
+	if !ok || o != owner || r != repo || j.ID != id || j.Run <= 0 {
+		return Job{}, false, fmt.Errorf("unexpected job identity for %s/%s#%d", owner, repo, id)
+	}
+	// Factory serializes an unset Unix timestamp as 1970-01-01T00:00:00Z.
+	started := !j.Started.IsZero() && !j.Started.Equal(time.Unix(0, 0))
+	if j.Status != "queued" || j.Caller || j.RunnerID != 0 || j.Runner != "" || started || j.Conclusion != "" || len(j.Labels) == 0 {
+		return Job{}, false, nil
+	}
+	return Job{ID: id, Owner: owner, Repo: repo, Run: j.Run, Labels: j.Labels, Status: j.Status}, true, nil
+}
+
 // queuePage is how many jobs one read of the queue asks for: Hanzo Factory's
 // largest page.
 const queuePage = 50

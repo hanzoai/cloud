@@ -3,11 +3,14 @@ package platform
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -46,6 +49,97 @@ func TestAFullClusterSaysWhyItsJobsWait(t *testing.T) {
 	}
 	if jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{}); err != nil || len(jobs.Items) != 0 {
 		t.Fatalf("a full pass made Jobs: %v, %v", jobs, err)
+	}
+}
+
+func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
+	ctx := t.Context()
+	s := oneSlotCluster(t)
+	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
+	s.State.queueWake = make(chan struct{}, 1)
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/vm", ID: 57, Labels: []string{"linux-amd64"}}
+	name, err := launchLocal(s, ctx, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev.SetUID("first")
+	cur := prev.DeepCopy()
+	if err := unstructured.SetNestedSlice(cur.Object, []any{map[string]any{"type": "Failed", "status": "True"}}, "status", "conditions"); err != nil {
+		t.Fatal(err)
+	}
+	retry, ok := failedRunner(prev, cur)
+	if !ok || retry.Org != ev.Org || retry.ID != ev.ID || retry.Repo != ev.Repo || retry.Provider != ev.Provider || retry.Try != 1 {
+		t.Fatalf("unexpected retry %+v", retry)
+	}
+	for _, pair := range [][2]*unstructured.Unstructured{{nil, cur}, {prev, nil}, {prev, prev}, {cur, cur}} {
+		if _, ok := failedRunner(pair[0], pair[1]); ok {
+			t.Fatal("startup, deletion and repeated events must not create a retry")
+		}
+	}
+	for what, change := range map[string]func(*unstructured.Unstructured){
+		"replacement": func(j *unstructured.Unstructured) { j.SetUID("second") },
+		"retry":       func(j *unstructured.Unstructured) { j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1)) },
+		"deletion":    func(j *unstructured.Unstructured) { now := metav1.Now(); j.SetDeletionTimestamp(&now) },
+		"unmanaged":   func(j *unstructured.Unstructured) { j.SetLabels(nil) },
+		"org": func(j *unstructured.Unstructured) {
+			a := j.GetAnnotations()
+			a["hanzo.ai/billed-org"] = "other"
+			j.SetAnnotations(a)
+		},
+		"success": func(j *unstructured.Unstructured) {
+			_ = unstructured.SetNestedSlice(j.Object, []any{map[string]any{"type": "Complete", "status": "True"}}, "status", "conditions")
+		},
+	} {
+		other := cur.DeepCopy()
+		change(other)
+		if _, ok := failedRunner(prev, other); ok {
+			t.Errorf("accepted %s", what)
+		}
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != forge.API+"/repos/hanzoai/vm/actions/jobs/57" {
+			t.Errorf("unexpected lookup %s", r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":57,"run_id":8,"url":"/v1/repos/hanzoai/vm/actions/jobs/57","labels":["linux-amd64"],"status":"queued","started_at":"1970-01-01T00:00:00Z"}`))
+	}))
+	defer srv.Close()
+	dial := func(context.Context, forge.Secrets) (*forge.Client, error) {
+		return forge.New(srv.URL, "test")
+	}
+	q := &s.State.pending
+	if err := retryUnclaimed(ctx, s, retry, func(context.Context, forge.Secrets) (*forge.Client, error) {
+		return nil, coord.ErrUnavailable
+	}); err == nil {
+		t.Fatal("failed lookup was accepted")
+	}
+	if _, ok := q.next(s, ctx, nil); ok {
+		t.Fatal("queued an unverified job")
+	}
+	for range 2 {
+		if err := retryUnclaimed(ctx, s, retry, dial); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry, ok := q.next(s, ctx, nil)
+	if !ok || entry.key != pendingForgeKey(retry) || len(q.items) != 1 || len(entry.job.Event.Labels) != 1 || entry.job.Event.Labels[0] != "linux-amd64" {
+		t.Fatalf("expected one pending AMD64 retry, got %+v", entry)
+	}
+	s.Coord.Mark(ctx, cloud.ForgeJobDoneMarks, forgeDoneKey(ev.Repo, ev.ID), pendingForgeTTL)
+	if _, ok := q.next(s, ctx, nil); ok {
+		t.Fatal("claimed retry was admitted")
+	}
+	if err := retryUnclaimed(ctx, s, retry, func(context.Context, forge.Secrets) (*forge.Client, error) {
+		t.Fatal("looked up an already claimed job")
+		return nil, coord.ErrUnavailable
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
