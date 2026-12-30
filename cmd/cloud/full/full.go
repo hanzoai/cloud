@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/cloud/apps/registry"
 	"hanzo.ai/cloud/apps/research"
 	"hanzo.ai/cloud/apps/reward"
+	"hanzo.ai/cloud/apps/rlvr"
 	"hanzo.ai/cloud/apps/science"
 	"hanzo.ai/cloud/apps/skills"
 	"hanzo.ai/cloud/apps/tools"
@@ -211,6 +212,13 @@ var plugins = []cloud.Plugin{
 		Prefixes:   manifest.PrefixesFor("science"),
 		Use:        science.Use,
 		Shutdown:   cloud.CtxShutdown(science.Shutdown),
+	},
+	{
+		Name:       "rlvr",
+		Price:      cloud.Free,
+		OwnsHealth: true,
+		Use:        rlvr.Use,
+		Shutdown:   cloud.CtxShutdown(rlvr.Shutdown),
 	},
 	{
 		Name:     "train",

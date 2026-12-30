@@ -1,0 +1,853 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Hanzo Cloud API",
+    "description": "Package rlvr implements the isolated, zero-trust Public RLVR Task Broker, Deterministic Verifier, and Proof-of-AI (PoAI) Credit Ledger mounted at /v1/rlvr.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://api.hanzo.ai"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "rlvr"
+    }
+  ],
+  "paths": {
+    "/v1/rlvr/credits": {
+      "get": {
+        "operationId": "getRLVRCredits",
+        "summary": "Returns the authenticated contributor's ML-DSA-65 signed PoAI credit balance, verified rollout count, and pending vs finalized epoch breakdown.",
+        "description": "Returns the authenticated contributor's ML-DSA-65 signed PoAI credit\nbalance, verified rollout count, and pending vs finalized epoch breakdown.",
+        "tags": [
+          "rlvr"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.CreditsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/epochs": {
+      "get": {
+        "operationId": "listRLVREpochs",
+        "summary": "Returns all sealed and active PoAI settlement epochs.",
+        "description": "Returns all sealed and active PoAI settlement epochs.",
+        "tags": [
+          "rlvr"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.EpochsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/epochs/seal": {
+      "post": {
+        "operationId": "sealRLVREpoch",
+        "summary": "Seals the active PoAI epoch into a Keccak-256 Merkle root and opens the next epoch (SuperAdmin only).",
+        "description": "Seals the active PoAI epoch into a Keccak-256 Merkle root and opens\nthe next epoch (SuperAdmin only).",
+        "tags": [
+          "rlvr"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.SealEpochOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/epochs/{id}/proof": {
+      "get": {
+        "operationId": "getRLVREpochProof",
+        "summary": "Returns the Solidity-compatible Keccak-256 Merkle inclusion proof for a sealed PoAI epoch and recipient address.",
+        "description": "Returns the Solidity-compatible Keccak-256 Merkle inclusion proof\nfor a sealed PoAI epoch and recipient address.",
+        "tags": [
+          "rlvr"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the numeric epoch ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recipient",
+            "in": "query",
+            "required": false,
+            "description": "Recipient is an optional 0x-prefixed 20-byte EVM address to look up in the sealed epoch.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.EpochProofOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/health": {
+      "get": {
+        "operationId": "getRLVRHealth",
+        "summary": "Reports liveness of the isolated /v1/rlvr task broker subsystem.",
+        "description": "Reports liveness of the isolated /v1/rlvr task broker subsystem.",
+        "tags": [
+          "rlvr"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.HealthOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/status": {
+      "get": {
+        "operationId": "getRLVRStatus",
+        "summary": "Returns public broker health, active epoch ID, pinned Zen 8 checkpoints, deterministic verifier policy, and verified rollout counts.",
+        "description": "Returns public broker health, active epoch ID, pinned Zen 8\ncheckpoints, deterministic verifier policy, and verified rollout counts.",
+        "tags": [
+          "rlvr"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.StatusOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/tasks/lease": {
+      "post": {
+        "operationId": "leaseRLVRTask",
+        "summary": "Issues a time-bounded, pull-only verifiable RLVR task lease for an authenticated contributor node, enforcing per-node concurrency caps and rate limits.",
+        "description": "Issues a time-bounded, pull-only verifiable RLVR task lease for an\nauthenticated contributor node, enforcing per-node concurrency caps and rate\nlimits.",
+        "tags": [
+          "rlvr"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/rlvr.LeaseTaskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.LeaseTaskOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/rlvr/tasks/submit": {
+      "post": {
+        "operationId": "submitRLVRRollout",
+        "summary": "Verifies a contributor's ML-DSA-65 signed rollout receipt, checks lease validity, pinned checkpoint SHA, replay protection, and deterministic answer correctness, quarantines the rollout for offline hanzo-gate review, and awards concave Stake-for-SI PoAI credit.",
+        "description": "Verifies a contributor's ML-DSA-65 signed rollout receipt,\nchecks lease validity, pinned checkpoint SHA, replay protection, and\ndeterministic answer correctness, quarantines the rollout for offline\nhanzo-gate review, and awards concave Stake-for-SI PoAI credit.",
+        "tags": [
+          "rlvr"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/rlvr.SubmitRolloutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/rlvr.SubmitRolloutOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "problem-details": {
+        "description": "An RFC 9457 problem document.",
+        "properties": {
+          "code": {
+            "description": "A stable token a client can branch on, when the refusal names one.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What was refused, for a person to read.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The status's reason phrase.",
+            "type": "string"
+          },
+          "type": {
+            "description": "about:blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "rlvr.CreditsOut": {
+        "properties": {
+          "contributor_id": {
+            "type": "string"
+          },
+          "epochs": {
+            "items": {
+              "$ref": "#/components/schemas/rlvr.EpochCreditBreakdown"
+            },
+            "type": "array"
+          },
+          "finalized_credit_wei": {
+            "type": "string"
+          },
+          "ledger_public_key_b64": {
+            "type": "string"
+          },
+          "ledger_signature_b64": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "string"
+          },
+          "pending_credit_wei": {
+            "type": "string"
+          },
+          "recipient_address": {
+            "type": "string"
+          },
+          "signature_alg": {
+            "type": "string"
+          },
+          "signature_domain": {
+            "type": "string"
+          },
+          "signed_at": {
+            "type": "string"
+          },
+          "spot_checked_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_credit_wei": {
+            "type": "string"
+          },
+          "verified_rollout_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.EpochCreditBreakdown": {
+        "properties": {
+          "credit_wei": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "merkle_root": {
+            "type": "string"
+          },
+          "recipient_address": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verified_rollouts": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.EpochProofOut": {
+        "properties": {
+          "amount_wei": {
+            "type": "string"
+          },
+          "chain_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "contract_placeholder": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "leaf": {
+            "type": "string"
+          },
+          "leaf_index": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proof": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recipient_address": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.EpochSummary": {
+        "properties": {
+          "chain_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "contract_placeholder": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "leaf_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merkle_root": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string"
+          },
+          "sealed_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_credit_wei": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.EpochsOut": {
+        "properties": {
+          "active_epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/rlvr.EpochSummary"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.HealthOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subsystem": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.LeaseTaskIn": {
+        "properties": {
+          "domain": {
+            "description": "Domain optionally filters the pulled task to math, code, tool, or reasoning.",
+            "type": "string"
+          },
+          "node_id": {
+            "description": "NodeID uniquely identifies the contributor worker node pulling a lease.",
+            "type": "string"
+          },
+          "preferred_model_id": {
+            "description": "PreferredModelID optionally selects a specific pinned checkpoint model_id.",
+            "type": "string"
+          },
+          "wallet_address": {
+            "description": "WalletAddress optionally binds a 20-byte 0x-prefixed EVM address for PoAI Merkle claims.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.LeaseTaskOut": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "issued_at": {
+            "type": "string"
+          },
+          "lease_id": {
+            "type": "string"
+          },
+          "pinned_model_id": {
+            "type": "string"
+          },
+          "pinned_model_sha": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "signing_domain": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.PinnedCheckpoint": {
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "model_sha": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.SealEpochOut": {
+        "properties": {
+          "next_epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "sealed_epoch": {
+            "$ref": "#/components/schemas/rlvr.EpochSummary"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.StatusOut": {
+        "properties": {
+          "active_contributors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "active_epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "active_leases": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "pinned_checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/rlvr.PinnedCheckpoint"
+            },
+            "type": "array"
+          },
+          "sealed_epochs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subsystem": {
+            "type": "string"
+          },
+          "task_pool_size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verified_rollouts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verifier_policy": {
+            "$ref": "#/components/schemas/rlvr.VerifierPolicy"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.SubmitRolloutIn": {
+        "properties": {
+          "final_answer": {
+            "description": "FinalAnswer is the final answer checked deterministically by the server verifier.",
+            "type": "string"
+          },
+          "lease_id": {
+            "description": "LeaseID is the active lease issued by POST /v1/rlvr/tasks/lease.",
+            "type": "string"
+          },
+          "model_sha": {
+            "description": "ModelSHA must exactly match the lease's pinned_model_sha.",
+            "type": "string"
+          },
+          "node_id": {
+            "description": "NodeID must match the node_id bound to the lease.",
+            "type": "string"
+          },
+          "public_key_b64": {
+            "description": "PublicKeyB64 is the standard base64-encoded 1952-byte FIPS 204 ML-DSA-65 public key.",
+            "type": "string"
+          },
+          "reasoning_trace": {
+            "description": "ReasoningTrace is the contributor's chain-of-thought rollout trace.",
+            "type": "string"
+          },
+          "signature_alg": {
+            "description": "SignatureAlg must be \"ML-DSA-65\".",
+            "type": "string"
+          },
+          "signature_b64": {
+            "description": "SignatureB64 is the standard base64-encoded 3309-byte FIPS 204 ML-DSA-65 signature.",
+            "type": "string"
+          },
+          "stake_amount": {
+            "description": "StakeAmount is the contributor's declared stake (clamped at MaxStake in the multiplier).",
+            "format": "double",
+            "type": "number"
+          },
+          "verifier_witness": {
+            "description": "VerifierWitness is the deterministic witness payload whose SHA-256 digest is verified.",
+            "type": "string"
+          },
+          "wallet_address": {
+            "description": "WalletAddress optionally overrides the 20-byte 0x EVM recipient if none was bound on lease.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.SubmitRolloutOut": {
+        "properties": {
+          "credit_awarded_wei": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "lease_id": {
+            "type": "string"
+          },
+          "promotion_state": {
+            "type": "string"
+          },
+          "receipt_digest": {
+            "type": "string"
+          },
+          "recipient_address": {
+            "type": "string"
+          },
+          "rollout_id": {
+            "type": "string"
+          },
+          "spot_check_required": {
+            "type": "boolean"
+          },
+          "spot_check_seed": {
+            "type": "string"
+          },
+          "stake_effective": {
+            "format": "double",
+            "type": "number"
+          },
+          "stake_multiplier": {
+            "format": "double",
+            "type": "number"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "verified_at": {
+            "type": "string"
+          },
+          "witness_sha256": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "rlvr.VerifierPolicy": {
+        "properties": {
+          "auto_merge_enabled": {
+            "type": "boolean"
+          },
+          "lease_ttl_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_concurrent_leases_per_node": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_leases_per_window": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_stake": {
+            "format": "double",
+            "type": "number"
+          },
+          "merkle_chain_id": {
+            "format": "uint64",
+            "type": "integer"
+          },
+          "merkle_leaf_encoding": {
+            "type": "string"
+          },
+          "promotion_state": {
+            "type": "string"
+          },
+          "pull_only": {
+            "type": "boolean"
+          },
+          "settlement_contract": {
+            "type": "string"
+          },
+          "signature_alg": {
+            "type": "string"
+          },
+          "signature_domain": {
+            "type": "string"
+          },
+          "spot_check_rate_bps": {
+            "format": "uint16",
+            "type": "integer"
+          },
+          "stake_multiplier_formula": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+      }
+    }
+  }
+}
