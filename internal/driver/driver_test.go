@@ -43,7 +43,7 @@ func TestAPluginLinksTheObjectStoreDriver(t *testing.T) {
 // A process pointed at the cluster reaches it through the pubsub driver. Without the
 // driver it would refuse every publish, and the fleet's feeds would go quiet.
 func TestTheBusDriverIsLinked(t *testing.T) {
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	err := bus.Publish("x", nil)
 	if err != nil && strings.Contains(err.Error(), bus.ErrNoDriver.Error()) {
 		t.Fatal("no bus driver is linked: " + err.Error())

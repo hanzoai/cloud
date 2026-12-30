@@ -89,16 +89,16 @@ func TestAConsumerSharedByTwoReplicasHandlesEachMessageOnce(t *testing.T) {
 }
 
 // The plane states the copies the deployment keeps: one on an embedded node, the
-// cluster's three where CLOUD_PUBSUB_REPLICAS says so.
+// cluster's three where PUBSUB_REPLICAS says so.
 func TestTheStreamStatesTheDeploymentsReplicas(t *testing.T) {
 	if got := withReplicas(eventStream).Replicas; got != 1 {
 		t.Fatalf("default replicas %d, want 1", got)
 	}
-	t.Setenv("CLOUD_PUBSUB_REPLICAS", "3")
+	t.Setenv("PUBSUB_REPLICAS", "3")
 	if got := withReplicas(eventStream).Replicas; got != 3 {
 		t.Fatalf("replicas %d, want 3", got)
 	}
-	t.Setenv("CLOUD_PUBSUB_REPLICAS", "nonsense")
+	t.Setenv("PUBSUB_REPLICAS", "nonsense")
 	if got := withReplicas(eventStream).Replicas; got != 1 {
 		t.Fatalf("a bad value is %d, want 1", got)
 	}

@@ -79,9 +79,9 @@ func TestMountFailsClosedWhenPortIsTaken(t *testing.T) {
 	}
 
 	srv = nil
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", port)
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", port)
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 
 	err = Use(testApp(), testDeps())
 	if err == nil {
@@ -102,9 +102,9 @@ func TestMountFailsClosedWhenStoreDirUnusable(t *testing.T) {
 	}
 
 	srv = nil
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", "-1")
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", filepath.Join(blocked, "store"))
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", "-1")
+	t.Setenv("PUBSUB_STORE_DIR", filepath.Join(blocked, "store"))
 
 	if err := Use(testApp(), testDeps()); err == nil {
 		t.Fatal("Mount returned nil with an unusable store dir: boot would continue with NO messaging plane")
@@ -135,9 +135,9 @@ func TestRemountAfterShutdown(t *testing.T) {
 func mountForTest(t *testing.T) string {
 	t.Helper()
 	srv = nil
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", "-1") // random free port
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", "-1") // random free port
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 
 	if err := Use(testApp(), testDeps()); err != nil {
 		t.Fatalf("Use:  %v", err)

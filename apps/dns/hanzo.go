@@ -18,9 +18,9 @@ import (
 // surface serves from.
 //
 // Primary transport is native Pure-PQ mTLS 1.3 ZAP (:9654) configured via
-// HANZO_DNS_ZAP_ADDR (defaulting to hanzo-dns-zap.kube-system.svc:9654 /
-// dns.zt:9654). When HANZO_DNS_URL is explicitly configured to an http(s)
-// endpoint, clean HTTP fallback is used instead.
+// DNS_ZAP_ADDR (defaulting to dns.zt:9654 /
+// hanzo-dns-zap.kube-system.svc:9654). When DNS_URL is explicitly configured
+// to an http(s) endpoint, clean HTTP fallback is used instead.
 
 // maxBody bounds the upstream response read: zone/record listings are small JSON, so
 // this caps a hostile or runaway upstream body.
@@ -53,8 +53,8 @@ func newHanzoPlane() *hanzoPlane {
 		},
 	}
 
-	zapEnv := strings.TrimSpace(os.Getenv("HANZO_DNS_ZAP_ADDR"))
-	urlEnv := strings.TrimSpace(os.Getenv("HANZO_DNS_URL"))
+	zapEnv := strings.TrimSpace(os.Getenv("DNS_ZAP_ADDR"))
+	urlEnv := strings.TrimSpace(os.Getenv("DNS_URL"))
 
 	// 1. Explicit Pure-PQ ZAP address always wins.
 	if zapEnv != "" {
@@ -70,7 +70,7 @@ func newHanzoPlane() *hanzoPlane {
 		}
 	}
 
-	// 2. Explicit HANZO_DNS_URL: supports zap:// / zap+pq://, auto-promotes
+	// 2. Explicit DNS_URL: supports zap:// / zap+pq://, auto-promotes
 	// internal Hanzo DNS hosts to Pure-PQ ZAP (:9654), and preserves clean
 	// HTTP fallback for local/external test endpoints.
 	// A degenerate value (e.g. "/") trims to "" and fails closed with 503.

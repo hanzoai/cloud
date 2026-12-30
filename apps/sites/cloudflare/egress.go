@@ -32,28 +32,28 @@ const (
 	cloudflareRoutePrefix = "/v1/route/cloudflare/client/v4"
 )
 
-// EgressConfigured reports whether HANZO_EGRESS_URL (or EGRESS_URL) is set to
+// EgressConfigured reports whether EGRESS_URL is set to
 // a valid hanzo-egress endpoint URL.
 func EgressConfigured() bool {
-	_, err := parseEgressBaseURL(firstEnv("HANZO_EGRESS_URL", "EGRESS_URL"))
+	_, err := parseEgressBaseURL(firstEnv("EGRESS_URL"))
 	return err == nil
 }
 
-// EgressEnforced reports whether HANZO_EGRESS_ENFORCE (or EGRESS_ENFORCE) is
-// enabled alongside a valid HANZO_EGRESS_URL.
+// EgressEnforced reports whether EGRESS_ENFORCE is
+// enabled alongside a valid EGRESS_URL.
 func EgressEnforced() bool {
 	if !EgressConfigured() {
 		return false
 	}
-	v := strings.ToLower(firstEnv("HANZO_EGRESS_ENFORCE", "EGRESS_ENFORCE"))
+	v := strings.ToLower(firstEnv("EGRESS_ENFORCE"))
 	return v == "1" || v == "true" || v == "yes"
 }
 
 // WithEgress constructs an Edge that routes Cloudflare v4 API calls through
-// hanzo-egress (<HANZO_EGRESS_URL>/v1/route/cloudflare/client/v4/...) over
+// hanzo-egress (<EGRESS_URL>/v1/route/cloudflare/client/v4/...) over
 // Pure-PQ mTLS 1.3 ZAP (:9653) or PQ TLS 1.3 HTTP, authenticating with a
 // short-lived Hanzo IAM JWT (aud=hanzo-egress) instead of a raw CF_API_TOKEN.
-// When HANZO_EGRESS_URL is unset or invalid, returns an unconfigured Edge.
+// When EGRESS_URL is unset or invalid, returns an unconfigured Edge.
 func WithEgress(zoneID string, log luxlog.Logger) *Edge {
 	ec := newEgressClientFromEnv()
 	if ec == nil {
@@ -85,7 +85,7 @@ type egressClient struct {
 }
 
 func newEgressClientFromEnv() *egressClient {
-	base, err := parseEgressBaseURL(firstEnv("HANZO_EGRESS_URL", "EGRESS_URL"))
+	base, err := parseEgressBaseURL(firstEnv("EGRESS_URL"))
 	if err != nil {
 		return nil
 	}
@@ -93,7 +93,7 @@ func newEgressClientFromEnv() *egressClient {
 	if iamURL == "" {
 		iamURL = defaultEgressIAM
 	}
-	aud := firstEnv("EGRESS_AUDIENCE", "HANZO_EGRESS_AUDIENCE")
+	aud := firstEnv("EGRESS_AUDIENCE")
 	if aud == "" {
 		aud = defaultEgressAudience
 	}
@@ -248,7 +248,7 @@ func resolveEgressPQTLSFiles() (cloudzt.PQTLSFiles, error) {
 		CAFile:     firstEnv("EGRESS_TLS_CA", "HANZO_ZAP_TLS_CA"),
 		CertFile:   firstEnv("EGRESS_TLS_CERT", "HANZO_ZAP_TLS_CERT"),
 		KeyFile:    firstEnv("EGRESS_TLS_KEY", "HANZO_ZAP_TLS_KEY"),
-		ServerName: firstEnv("EGRESS_TLS_SERVER_NAME", "HANZO_ZAP_TLS_SERVER_NAME"),
+		ServerName: firstEnv("EGRESS_TLS_SERVER_NAME", "ZAP_TLS_SERVER_NAME"),
 	})
 }
 

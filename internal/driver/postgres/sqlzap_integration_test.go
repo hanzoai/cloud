@@ -256,7 +256,7 @@ func TestCloudSQLDSN_PurePQBinaryZAP_EndToEnd(t *testing.T) {
 		t.Fatalf("engine.Address() = (%q, %q, %v), want (tcp, %q, true)", netw, gotAddr, ok, addr)
 	}
 
-	// 2. adminURL & tenantDSN accept CLOUD_SQL_ADMIN_DSN=sql+pq://...
+	// 2. adminURL & tenantDSN accept SQL_ADMIN_DSN=sql+pq://...
 	u, ok := adminURL(adminDSN)
 	if !ok || u.Scheme != "sql+pq" {
 		t.Fatalf("adminURL(%q) = (%v, %v), want sql+pq URL", adminDSN, u, ok)
@@ -293,7 +293,7 @@ func TestCloudSQLDSN_PurePQBinaryZAP_EndToEnd(t *testing.T) {
 		t.Fatalf("storeDB.QueryRowContext = (%d, %v), want (99, nil)", got, err)
 	}
 
-	// 4. administrator() uses CLOUD_SQL_ADMIN_DSN=sql+pq:// cleanly over Pure-PQ binary ZAP.
+	// 4. administrator() uses SQL_ADMIN_DSN=sql+pq:// cleanly over Pure-PQ binary ZAP.
 	adminDB, err := s.administrator()
 	if err != nil {
 		t.Fatalf("administrator(sql+pq://): %v", err)

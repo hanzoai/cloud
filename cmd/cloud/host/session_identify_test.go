@@ -186,18 +186,18 @@ func TestConfined_SkipsNetworkBlockWhenDirectSQLRequired(t *testing.T) {
 	}
 	raw := zip.Plugin{Name: a.Name, Path: "/authz"}
 
-	// With CLOUD_SQL_DSN set and CLOUD_SQL_ADMIN_DSN unset, children inherit real
+	// With CLOUD_SQL_DSN set and SQL_ADMIN_DSN unset, children inherit real
 	// CLOUD_SQL_DSN and must be allowed to dial hanzo-sql directly.
 	t.Setenv("CLOUD_SQL_DSN", "postgres://cloud:secret@sql.example.com:5432/cloud?sslmode=require")
-	t.Setenv("CLOUD_SQL_ADMIN_DSN", "")
+	t.Setenv("SQL_ADMIN_DSN", "")
 	t.Setenv("ZIP_RUNTIME_DIR", t.TempDir())
 	if got := confined(a, raw); got.Path != raw.Path {
 		t.Fatalf("confined() wrapped %s in %q while DirectSQLRequired=true; child cannot reach hanzo-sql directly", a.Name, got.Path)
 	}
 
-	// Once CLOUD_SQL_ADMIN_DSN is configured, SQL session brokering is ready and
+	// Once SQL_ADMIN_DSN is configured, SQL session brokering is ready and
 	// confinement applies normally.
-	t.Setenv("CLOUD_SQL_ADMIN_DSN", "postgres://admin:secret@sql.example.com:5432/cloud?sslmode=require")
+	t.Setenv("SQL_ADMIN_DSN", "postgres://admin:secret@sql.example.com:5432/cloud?sslmode=require")
 	if got := confined(a, raw); got.Path != confine.Launcher() {
 		t.Fatalf("confined() path = %q, want launcher %q when SQLSessionReady=true", got.Path, confine.Launcher())
 	}

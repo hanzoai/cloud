@@ -1,7 +1,7 @@
 package pubsub
 
 // bus.go — the driver for sdk/bus: this process's one connection to the plane, on the
-// hanzoai/pubsub cluster CLOUD_PUBSUB_URL names, or in memory when this process runs
+// hanzoai/pubsub cluster PUBSUB_URL names, or in memory when this process runs
 // the embedded server. Everything says and hears through sdk/bus; the apps whose
 // product IS the bus take JetStream from the stream subpackage, which is kept apart
 // so the light host links the connection and not the JetStream client.
@@ -98,7 +98,7 @@ func Conn() (*nats.Conn, error) {
 // does not, which is every product that rides the plane from its own binary: one
 // server, dialed at the one address the knob names.
 //
-// An explicit CLOUD_PUBSUB_URL wins over the in-process server, because setting it is
+// An explicit PUBSUB_URL wins over the in-process server, because setting it is
 // how a deployment says the plane is somewhere else.
 func dial() (*nats.Conn, error) {
 	// The connection's name is what an operator reads in connz, so it is the binary
@@ -172,16 +172,16 @@ func here() nats.InProcessConnProvider {
 }
 
 // useInProcess reports whether this process should connect directly to its
-// in-process embedded broker rather than dialing CLOUD_PUBSUB_URL over TCP.
-// Explicit CLOUD_PUBSUB_EMBED=false or CLOUD_STATELESS=true (unless
-// CLOUD_PUBSUB_EMBED=true) always disable in-process routing. Single-node boots
+// in-process embedded broker rather than dialing PUBSUB_URL over TCP.
+// Explicit PUBSUB_EMBED=false or CLOUD_STATELESS=true (unless
+// PUBSUB_EMBED=true) always disable in-process routing. Single-node boots
 // (!bus.Remote()) default to in-process. Multi-pod embedded clusters
-// (CLOUD_PUBSUB_EMBED=true or CLOUD_PUBSUB_CONFIG) default to in-process
-// (authenticating with credentials from CLOUD_PUBSUB_URL when present) unless
-// CLOUD_PUBSUB_INPROCESS=false.
+// (PUBSUB_EMBED=true or PUBSUB_CONFIG) default to in-process
+// (authenticating with credentials from PUBSUB_URL when present) unless
+// PUBSUB_INPROCESS=false.
 func useInProcess() bool {
-	if strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_EMBED")) != "" {
-		return env.Bool("CLOUD_PUBSUB_EMBED", false) && env.Bool("CLOUD_PUBSUB_INPROCESS", true)
+	if strings.TrimSpace(os.Getenv("PUBSUB_EMBED")) != "" {
+		return env.Bool("PUBSUB_EMBED", false) && env.Bool("PUBSUB_INPROCESS", true)
 	}
 	if env.Stateless() {
 		return false
@@ -189,8 +189,8 @@ func useInProcess() bool {
 	if !bus.Remote() {
 		return true
 	}
-	return strings.TrimSpace(env.Or("CLOUD_PUBSUB_CONFIG", "")) != "" &&
-		env.Bool("CLOUD_PUBSUB_INPROCESS", true)
+	return strings.TrimSpace(env.Or("PUBSUB_CONFIG", "")) != "" &&
+		env.Bool("PUBSUB_INPROCESS", true)
 }
 
 // urlUserInfo extracts user/password credentials from the first URL in rawURL

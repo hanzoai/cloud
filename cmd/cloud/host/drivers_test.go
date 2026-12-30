@@ -17,7 +17,7 @@ import (
 func TestTheHostLinksTheDriversForItsSharedServices(t *testing.T) {
 	c, err := coord.New(coord.Config{URL: "kv://127.0.0.1:1", BusURL: "nats://127.0.0.1:1", Self: coord.Member{ID: "cloud-0"}, Secret: bytes.Repeat([]byte{1}, 32)})
 	if errors.Is(err, coord.ErrNoDriver) {
-		t.Fatal("the host links no driver for KV_URL or CLOUD_PUBSUB_URL")
+		t.Fatal("the host links no driver for KV_URL or PUBSUB_URL")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestTheHostLinksTheObjectStoreDriver(t *testing.T) {
 // A process pointed at the cluster reaches it through the pubsub driver. Without the
 // driver it would refuse every publish, and the fleet's feeds would go quiet.
 func TestTheBusDriverIsLinked(t *testing.T) {
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	err := bus.Publish("x", nil)
 	if err != nil && strings.Contains(err.Error(), bus.ErrNoDriver.Error()) {
 		t.Fatal("no bus driver is linked: " + err.Error())

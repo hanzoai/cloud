@@ -202,7 +202,7 @@ var defaultSize = map[string]footprint{
 // image (or, failing that, its service name). First match wins in the order
 // checked by serviceClass. Kept as data so the mapping is one obvious list.
 var (
-	dbHints     = []string{"postgres", "mysql", "mariadb", "mongo", "cockroach", "clickhouse", "cassandra", "influxdb", "timescale", "couchdb", "neo4j", "edgedb", "database"}
+	dbHints     = []string{"postgres", "hanzoai/sql", "mysql", "mariadb", "mongo", "cockroach", "clickhouse", "cassandra", "influxdb", "timescale", "couchdb", "neo4j", "edgedb", "database"}
 	cacheHints  = []string{"redis", "memcached", "valkey", "keydb", "dragonfly"}
 	webHints    = []string{"nginx", "caddy", "traefik", "httpd", "apache", "envoy", "haproxy", "node", "next", "web", "frontend", "php", "ghost", "wordpress", "django", "rails", "flask"}
 	workerHints = []string{"worker", "celery", "sidekiq", "runner", "queue", "rabbitmq", "kafka", "nats", "beanstalk", "temporal", "n8n"}

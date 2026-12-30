@@ -786,19 +786,16 @@ func buildDurability(cfg *cloud.Config, c *coord.Coord, log luxlog.Logger) (*ten
 }
 
 // quasarStoreFromEnv builds a unified Quasar/Kine lease store when
-// HANZO_QUASAR_ENDPOINTS (or QUASAR_ENDPOINTS) is configured, replacing the
-// interim S3 CAS lease with the shared Quasar consensus plane. Returns nil when
-// unconfigured so single-node/legacy deployments keep CASFencer unchanged.
+// QUASAR_ENDPOINTS is configured, replacing the interim S3 CAS lease with
+// the shared Quasar consensus plane. Returns nil when unconfigured so
+// single-node/legacy deployments keep CASFencer unchanged.
 func quasarStoreFromEnv(log luxlog.Logger) (*kine.Store, []string) {
-	raw := strings.TrimSpace(os.Getenv("HANZO_QUASAR_ENDPOINTS"))
-	if raw == "" {
-		raw = strings.TrimSpace(os.Getenv("QUASAR_ENDPOINTS"))
-	}
+	raw := strings.TrimSpace(os.Getenv("QUASAR_ENDPOINTS"))
 	if raw == "" {
 		return nil, nil
 	}
 	var eps []string
-	useTLS := strings.EqualFold(strings.TrimSpace(os.Getenv("HANZO_QUASAR_TLS")), "true")
+	useTLS := strings.EqualFold(strings.TrimSpace(os.Getenv("QUASAR_TLS")), "true")
 	for _, part := range strings.Split(raw, ",") {
 		ep := strings.TrimSpace(part)
 		if ep == "" {
@@ -813,13 +810,13 @@ func quasarStoreFromEnv(log luxlog.Logger) (*kine.Store, []string) {
 		return nil, nil
 	}
 
-	caFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_CA_FILE"))
-	certFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_CERT_FILE"))
-	keyFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_KEY_FILE"))
+	caFile := strings.TrimSpace(os.Getenv("QUASAR_CA_FILE"))
+	certFile := strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE"))
+	keyFile := strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE"))
 	var tlsCfg *tls.Config
 	if useTLS || caFile != "" || certFile != "" {
 		base := &tls.Config{
-			ServerName: strings.TrimSpace(os.Getenv("HANZO_QUASAR_SERVER_NAME")),
+			ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
 		}
 		if caFile != "" {
 			pem, err := os.ReadFile(caFile)

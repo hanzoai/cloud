@@ -117,7 +117,7 @@ func TestAnalyticsEventReachesWebhook(t *testing.T) {
 		}
 
 		// ONE knob: the bus both halves read is the pubsub export.
-		t.Setenv("CLOUD_PUBSUB_URL", srv.ClientURL())
+		t.Setenv("PUBSUB_URL", srv.ClientURL())
 		d.start()
 		defer d.stop()
 

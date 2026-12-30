@@ -38,7 +38,7 @@ func clearEmbeddedOverrides(t *testing.T) {
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
 	t.Setenv("CLOUD_SQL_DSN", "")
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:4222")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:4222")
 	t.Setenv("O11Y_PROBES", "false")
 	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	t.Setenv("CLOUD_MASTER_KEY", key)

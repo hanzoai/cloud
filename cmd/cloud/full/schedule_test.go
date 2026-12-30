@@ -64,7 +64,7 @@ func composed(t *testing.T) (*zip.App, func(scope string) string) {
 	for name, value := range map[string]string{
 		"IAM_URL": iam.URL, "IAM_CLIENT_ID": "hanzo-cloud", "IAM_CLIENT_SECRET": "cloud-secret",
 		"CLOUD_BRAND": "hanzo", "IAM_APP_NAME": "hanzo-cloud", "CLOUD_DATA_DIR": t.TempDir(), "ZIP_RUNTIME_DIR": kit.Sockets(t),
-		"CLOUD_PUBSUB_URL": "nats://127.0.0.1:1", "O11Y_PROBES": "false",
+		"PUBSUB_URL": "nats://127.0.0.1:1", "O11Y_PROBES": "false",
 		"CLOUD_KMS_MASTER_KEY_REF": base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	} {
 		t.Setenv(name, value)

@@ -15,12 +15,12 @@ services:
     deploy:
       replicas: 2
   db:
-    image: postgres:16-alpine
+    image: oci.hanzo.ai/hanzoai/sql:19.0.4
     restart: unless-stopped
     environment:
-      POSTGRES_USER: n8n
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-n8n}
-      POSTGRES_DB: n8n
+      SQL_USER: n8n
+      SQL_PASSWORD: ${DB_PASSWORD:-n8n}
+      SQL_DB: n8n
     volumes:
       - n8ndb:/var/lib/postgresql/data
 volumes:

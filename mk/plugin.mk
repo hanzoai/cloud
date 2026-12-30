@@ -130,7 +130,7 @@ vet: ## go vet this app and its entrypoint(s).
 #
 # `build` first, because a projection taken from a stale binary is a lie.
 #
-# CLOUD_PUBSUB_PORT: mounting is not free of side effects — pubsub binds a real
+# PUBSUB_PORT: mounting is not free of side effects — pubsub binds a real
 # bus — and a projection is a function of routes, not a reason to contend for a
 # port with a cloud already running on the box.
 #
@@ -148,7 +148,7 @@ vet: ## go vet this app and its entrypoint(s).
 describe: build ## Emit this app's own OpenAPI subset into plugin/<app>/.
 	@for a in $(APPS); do \
 	  echo ">> describe $$a"; \
-	  CLOUD_PUBSUB_PORT=0 $(BIN)/$$a describe $(ROOT)/plugin/$$a || exit 1; \
+	  PUBSUB_PORT=0 $(BIN)/$$a describe $(ROOT)/plugin/$$a || exit 1; \
 	done
 
 # Binaries only. plugin/<app>/openapi.json is a committed artifact, like the

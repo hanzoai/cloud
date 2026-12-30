@@ -42,7 +42,7 @@ func riding(t *testing.T) (*zip.App, *http.Client) {
 	t.Cleanup(srv.Shutdown)
 	bus.Disconnect()
 	t.Cleanup(bus.Disconnect)
-	t.Setenv("CLOUD_PUBSUB_URL", srv.ClientURL())
+	t.Setenv("PUBSUB_URL", srv.ClientURL())
 	// The app is left serving when the test ends. A stream outlives the request
 	// that opened it by design and ends at its next write, so asking the app to
 	// stop would wait out a heartbeat; the reader hangs up and the loop reclaims
@@ -504,7 +504,7 @@ func TestATenantAtItsCeilingGivesTheReaderBack(t *testing.T) {
 func TestTheFeedRefusesWithNoBusToSubscribeTo(t *testing.T) {
 	bus.Disconnect()
 	t.Cleanup(bus.Disconnect)
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	app := mount(t)
 	install(t, app, org)
 
@@ -527,7 +527,7 @@ func TestAFrameTheBusRefusesLeavesTheWriteStanding(t *testing.T) {
 	t.Cleanup(srv.Shutdown)
 	bus.Disconnect()
 	t.Cleanup(bus.Disconnect)
-	t.Setenv("CLOUD_PUBSUB_URL", srv.ClientURL())
+	t.Setenv("PUBSUB_URL", srv.ClientURL())
 	app := mount(t)
 	install(t, app, org)
 

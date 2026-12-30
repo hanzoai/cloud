@@ -17,7 +17,7 @@ func TestKafkaRefusesUnreadableRetention(t *testing.T) {
 		"CLOUD_KAFKA_RETENTION_BYTES": "1GiB",
 	} {
 		t.Run(key, func(t *testing.T) {
-			t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+			t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 			t.Setenv("CLOUD_KAFKA_PORT", "0")
 			t.Setenv(key, val)
 			_, err := kafkaAdapter()
@@ -41,9 +41,9 @@ func TestKafkaDialsPubSubZTWithoutCoreDNS(t *testing.T) {
 			})
 			t.Cleanup(restore)
 
-			t.Setenv("CLOUD_PUBSUB_URL", rawURL)
+			t.Setenv("PUBSUB_URL", rawURL)
 			t.Setenv("CLOUD_KAFKA_PORT", "0")
-			t.Setenv("CLOUD_PUBSUB_TLS_INSECURE", "true")
+			t.Setenv("PUBSUB_TLS_INSECURE", "true")
 
 			a, err := kafkaAdapter()
 			if err != nil {

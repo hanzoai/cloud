@@ -763,7 +763,7 @@ func forgeCollabLocator(r forgeRepoPayload, owner, repo string) string {
 	if u := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(r.CloneURL), "/"), ".git"); u != "" {
 		return u
 	}
-	return "https://forge.hanzo.ai/" + owner + "/" + repo
+	return "https://factory.hanzo.ai/" + owner + "/" + repo
 }
 
 type forgePullWebhook struct {

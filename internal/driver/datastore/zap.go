@@ -46,7 +46,7 @@ const (
 	envHanzoZAPTLSCert       = "HANZO_ZAP_TLS_CERT"
 	envHanzoZAPTLSKey        = "HANZO_ZAP_TLS_KEY"
 	envHanzoZAPTLSCA         = "HANZO_ZAP_TLS_CA"
-	envHanzoZAPTLSServerName = "HANZO_ZAP_TLS_SERVER_NAME"
+	envHanzoZAPTLSServerName = "ZAP_TLS_SERVER_NAME"
 	envHanzoPQTLSDIR         = "HANZO_PQ_TLS_DIR"
 )
 

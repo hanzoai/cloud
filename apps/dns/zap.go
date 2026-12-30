@@ -38,10 +38,10 @@ const (
 )
 
 // defaultZAPAddrs are the canonical Pure-PQ ZAP control-plane addresses for
-// hanzoai/dns (:9654), replacing the dead legacy :8443 HTTP default.
+// hanzoai/dns (:9654), preferring native .zt Zero Trust DNS first.
 var defaultZAPAddrs = []string{
-	"hanzo-dns-zap.kube-system.svc:9654",
 	"dns.zt:9654",
+	"hanzo-dns-zap.kube-system.svc:9654",
 }
 
 var errMalformedZAPControlFrame = errors.New("dns: malformed ZAP control frame")

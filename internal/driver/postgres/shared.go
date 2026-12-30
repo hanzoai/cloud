@@ -55,7 +55,7 @@ import (
 const (
 	// MaxIdleEnv overrides the maximum number of warm idle physical connections
 	// retained by a shared PostgreSQL pool. Clamped to Budget().
-	MaxIdleEnv = "CLOUD_SQL_MAX_IDLE"
+	MaxIdleEnv = "SQL_MAX_IDLE"
 
 	// defaultSharedMaxIdle keeps idle backends tightly bounded per pod (<=4)
 	// while absorbing burst concurrency without TCP/TLS fork churn.
@@ -91,7 +91,7 @@ const (
 	// statement LRU (pgx defaults to 512 entries/conn) on DescribeExec pools.
 	// Unnamed extended-protocol queries never reuse server-side prepared
 	// statements across tenant schemas, and disabling the cache avoids ~25-30 MiB
-	// of per-pod heap retention across CLOUD_SQL_CONNS=40 connections.
+	// of per-pod heap retention across SQL_CONNS=40 connections.
 	defaultStatementCacheCapacity = 0
 
 	// defaultDescriptionCacheCapacity caps pgx's per-connection statement
@@ -192,8 +192,8 @@ func parseMaxIdleEnv(fallback int) int {
 func sharedMaxIdle() int {
 	b := Budget()
 	if isPluginSubprocess() {
-		// Honor explicit CLOUD_SQL_MAX_IDLE=0, otherwise cap at pluginSharedMaxIdle
-		// regardless of a larger host CLOUD_SQL_MAX_IDLE inherited via env.
+		// Honor explicit SQL_MAX_IDLE=0, otherwise cap at pluginSharedMaxIdle
+		// regardless of a larger host SQL_MAX_IDLE inherited via env.
 		n := parseMaxIdleEnv(pluginSharedMaxIdle)
 		if n <= 0 {
 			return 0

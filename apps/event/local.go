@@ -25,12 +25,12 @@ const eventStoreEnv = "CLOUD_EVENT_STORE"
 
 // localEventEnabled reports whether event runs on embedded encrypted SQLite with
 // an in-process bus instead of cluster Datastore + NATS/JetStream. Strictly
-// disabled in production and whenever DATASTORE_ADDR or CLOUD_PUBSUB_URL is set.
+// disabled in production and whenever DATASTORE_ADDR or PUBSUB_URL is set.
 func localEventEnabled() bool {
 	if object.Production() {
 		return false
 	}
-	if env.First("DATASTORE_ZAP_ADDR", "DATASTORE_ZAP_URL", "DATASTORE_ADDR", "DATASTORE_URL") != "" || env.Or("CLOUD_PUBSUB_URL", "") != "" {
+	if env.First("DATASTORE_ZAP_ADDR", "DATASTORE_ZAP_URL", "DATASTORE_ADDR", "DATASTORE_URL") != "" || env.Or("PUBSUB_URL", "") != "" {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(env.Or(eventStoreEnv, ""))) {

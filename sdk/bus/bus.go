@@ -18,8 +18,8 @@ import (
 
 // The bus knob, in one place. See the package doc.
 const (
-	urlEnv      = "CLOUD_PUBSUB_URL"
-	portEnv     = "CLOUD_PUBSUB_PORT"
+	urlEnv      = "PUBSUB_URL"
+	portEnv     = "PUBSUB_PORT"
 	defaultPort = 4222
 )
 
@@ -38,7 +38,7 @@ func URL() string {
 	if err != nil || port <= 0 {
 		// -1 is the server's "any free port" and is not an address: a client
 		// dialing an ephemeral bus is told where it landed through
-		// CLOUD_PUBSUB_URL, and one that was told nothing dials the default.
+		// PUBSUB_URL, and one that was told nothing dials the default.
 		port = defaultPort
 	}
 	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
@@ -50,22 +50,22 @@ func URL() string {
 func Display() string {
 	u, err := neturl.Parse(URL())
 	if err != nil {
-		return "(CLOUD_PUBSUB_URL is not a URL)"
+		return "(PUBSUB_URL is not a URL)"
 	}
 	return u.Redacted()
 }
 
 // Remote reports whether the plane is somewhere other than this process's own
-// embedded server: CLOUD_PUBSUB_URL names it. A deployment of several pods sets it to
+// embedded server: PUBSUB_URL names it. A deployment of several pods sets it to
 // the one shared cluster, so every pod sees the same streams and consumers, and then
 // no pod runs a server of its own.
 func Remote() bool { return env.Or(urlEnv, "") != "" }
 
-// Replicas is how many copies of a stream the plane keeps (CLOUD_PUBSUB_REPLICAS, 1 to
+// Replicas is how many copies of a stream the plane keeps (PUBSUB_REPLICAS, 1 to
 // 5, default 1). The shared cluster states 3; a single embedded node can keep only one,
 // and a stream declared with more would be refused.
 func Replicas() int {
-	n, err := strconv.Atoi(env.Or("CLOUD_PUBSUB_REPLICAS", "1"))
+	n, err := strconv.Atoi(env.Or("PUBSUB_REPLICAS", "1"))
 	if err != nil || n < 1 {
 		return 1
 	}

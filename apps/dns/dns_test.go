@@ -57,10 +57,10 @@ func newStubDNS() *stubDNS {
 	return s
 }
 
-// dnsApp mounts the forward head pointed at the stub (via HANZO_DNS_URL).
+// dnsApp mounts the forward head pointed at the stub (via DNS_URL).
 func dnsApp(t *testing.T, upstream string) *zip.App {
 	t.Helper()
-	t.Setenv("HANZO_DNS_URL", upstream)
+	t.Setenv("DNS_URL", upstream)
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	if err := Use(app, cloud.Deps{}); err != nil {
@@ -282,7 +282,7 @@ func TestUpstreamRedirectIsNotFollowedAndPassesThrough(t *testing.T) {
 	}
 }
 
-// A degenerate HANZO_DNS_URL that trims to an empty base fails closed (503), never
+// A degenerate DNS_URL that trims to an empty base fails closed (503), never
 // forwarding to an unintended host.
 func TestDegenerateURLFailsClosed(t *testing.T) {
 	up := newStubDNS()

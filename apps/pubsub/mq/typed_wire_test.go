@@ -106,7 +106,7 @@ var refused = map[string]string{
 // projections are a function of Mount alone, never of a live broker.
 func wireApp(t *testing.T) *zip.App {
 	t.Helper()
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("mount: %v", err)

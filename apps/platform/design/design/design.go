@@ -12,8 +12,8 @@ var _ = API("platform", func() {
 		`and deploy them (operator hanzo.ai/v1 Service CR into the caller's ` +
 		`tenant-<org> namespace). Every route is org-scoped by the ` +
 		`gateway-minted, IAM-validated X-Org-Id; a tenant can never read, build, ` +
-		`or deploy another org's resources. This is the native Go port that ` +
-		`retires the standalone Dokploy (platform.hanzo.ai) tRPC backend.`)
+		`or deploy another org's resources. This is the native Go control plane ` +
+		`for Hanzo Platform (platform.hanzo.ai).`)
 	Version("1.0")
 	Server("platform", func() {
 		Host("production", func() {

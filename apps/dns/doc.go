@@ -34,7 +34,7 @@
 //
 // WHERE THE PLANE IS is configuration; that it is Hanzo's is code. The head
 // validates the caller, scopes the path, and hands the plane a Call (call.go);
-// hanzo.go issues it at HANZO_DNS_URL. There is one send rather than an operation
+// hanzo.go issues it at DNS_URL. There is one send rather than an operation
 // per address because the plane's API IS this contract — an address the routes
 // name and one they do not travel identically, so telling them apart would only
 // choose between identical calls.

@@ -122,7 +122,7 @@ func TestConnectOverZTZeroCoreDNS(t *testing.T) {
 	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
 	t.Setenv("HANZO_PQ_TLS_DIR", certDir)
-	t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "")
+	t.Setenv("PUBSUB_TLS_SERVER_NAME", "")
 
 	cases := []struct {
 		name string
@@ -190,7 +190,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 	rawURL := "tls://user:pass@" + addr
 
 	t.Run("succeeds_with_matching_server_name", func(t *testing.T) {
-		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", cloudzt.MeshInternalSNI)
+		t.Setenv("PUBSUB_TLS_SERVER_NAME", cloudzt.MeshInternalSNI)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
@@ -200,7 +200,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 			EnableJetStream: true,
 		})
 		if err != nil {
-			t.Fatalf("Connect with CLOUD_PUBSUB_TLS_SERVER_NAME=%q: %v", cloudzt.MeshInternalSNI, err)
+			t.Fatalf("Connect with PUBSUB_TLS_SERVER_NAME=%q: %v", cloudzt.MeshInternalSNI, err)
 		}
 		defer func() { _ = cl.Close() }()
 
@@ -217,7 +217,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 	})
 
 	t.Run("fails_closed_when_unset", func(t *testing.T) {
-		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "")
+		t.Setenv("PUBSUB_TLS_SERVER_NAME", "")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
@@ -227,7 +227,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 		})
 		if err == nil {
 			_ = cl.Close()
-			t.Fatal("expected Connect without CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+			t.Fatal("expected Connect without PUBSUB_TLS_SERVER_NAME to fail closed")
 		}
 		if !strings.Contains(err.Error(), "x509:") {
 			t.Fatalf("expected x509 certificate verification error, got: %v", err)
@@ -235,7 +235,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 	})
 
 	t.Run("fails_closed_when_mismatched", func(t *testing.T) {
-		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "pubsub.hanzo.svc")
+		t.Setenv("PUBSUB_TLS_SERVER_NAME", "pubsub.hanzo.svc")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
@@ -245,7 +245,7 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 		})
 		if err == nil {
 			_ = cl.Close()
-			t.Fatal("expected Connect with mismatched CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+			t.Fatal("expected Connect with mismatched PUBSUB_TLS_SERVER_NAME to fail closed")
 		}
 		if !strings.Contains(err.Error(), "x509:") {
 			t.Fatalf("expected x509 certificate verification error, got: %v", err)

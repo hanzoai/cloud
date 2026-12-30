@@ -15,7 +15,7 @@ type Driver struct {
 	// Backend opens the shared backend at url (KV_URL). A backend that also
 	// implements Bus carries the bus itself, as the KV does.
 	Backend func(url string, p Periods) (Backend, error)
-	// Bus opens the shared pubsub cluster at url (CLOUD_PUBSUB_URL); name names this
+	// Bus opens the shared pubsub cluster at url (PUBSUB_URL); name names this
 	// process's connection to it.
 	Bus func(url, name string) (Bus, error)
 }
@@ -50,11 +50,11 @@ func registered() Driver {
 	return driver
 }
 
-// ErrNoDriver is New's refusal when KV_URL or CLOUD_PUBSUB_URL names a shared
+// ErrNoDriver is New's refusal when KV_URL or PUBSUB_URL names a shared
 // service and no driver for it is linked. Pods that each believe they are alone
 // double-spend every limit and each run every loop, so a process that was told to
 // share never answers alone.
-var ErrNoDriver = errors.New("coord: KV_URL or CLOUD_PUBSUB_URL is set but no driver for it is linked into this binary")
+var ErrNoDriver = errors.New("coord: KV_URL or PUBSUB_URL is set but no driver for it is linked into this binary")
 
 // OpenFor is how long a driver's breaker stays open after its backend fails to
 // answer.

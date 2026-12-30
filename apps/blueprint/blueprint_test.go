@@ -141,7 +141,7 @@ func TestHTTPSurface(t *testing.T) {
 	if est.TemplateID != "postgres" || est.MicroUSDPerHour != 24000 || len(est.SBOM) != 1 {
 		t.Fatalf("postgres estimate wrong: %+v", est)
 	}
-	if est.SBOM[0].Image != "postgres:16-alpine" {
+	if est.SBOM[0].Image != "oci.hanzo.ai/hanzoai/sql:19.0.4" {
 		t.Fatalf("postgres SBOM image = %q", est.SBOM[0].Image)
 	}
 

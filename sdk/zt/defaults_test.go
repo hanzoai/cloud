@@ -5,7 +5,7 @@ import "testing"
 func TestInClusterModeAndServiceDefaults(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	t.Setenv("ZT_CONTROLLER_URL", "")
-	t.Setenv("HANZO_EGRESS_URL", "")
+	t.Setenv("EGRESS_URL", "")
 	t.Setenv("EGRESS_URL", "")
 
 	if InClusterMode() {
@@ -42,15 +42,15 @@ func TestInClusterModeAndServiceDefaults(t *testing.T) {
 	if got := ResolveServiceEndpoint("zap+pq://custom.internal:9653", "egress"); got != "zap+pq://custom.internal:9653" {
 		t.Fatalf("explicit override lost: got %q", got)
 	}
-	t.Setenv("HANZO_EGRESS_URL", "zap+pq://egress-override:9653")
+	t.Setenv("EGRESS_URL", "zap+pq://egress-override:9653")
 	if got := DefaultEgressURL(); got != "zap+pq://egress-override:9653" {
-		t.Fatalf("HANZO_EGRESS_URL override lost: got %q", got)
+		t.Fatalf("EGRESS_URL override lost: got %q", got)
 	}
 
 	// ZT_CONTROLLER_URL alone also enables ZT defaults.
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	t.Setenv("ZT_CONTROLLER_URL", "https://zt-api.hanzo.ai")
-	t.Setenv("HANZO_EGRESS_URL", "")
+	t.Setenv("EGRESS_URL", "")
 	if !InClusterMode() {
 		t.Fatal("InClusterMode must be true when ZT_CONTROLLER_URL is set")
 	}

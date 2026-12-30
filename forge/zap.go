@@ -667,7 +667,7 @@ func (z *PurePQZAPTransport) loadClientTLS(addr string) (*tls.Config, error) {
 
 	serverNameHint := z.probeServerName
 	if serverNameHint == "" {
-		serverNameHint = env.First("FORGE_ZAP_TLS_SERVER_NAME", "HANZO_ZAP_TLS_SERVER_NAME")
+		serverNameHint = env.First("FORGE_ZAP_TLS_SERVER_NAME", "ZAP_TLS_SERVER_NAME")
 	}
 	resolved, err := cloudzt.ResolvePQTLSFiles(cloudzt.PQTLSFiles{
 		CertFile:   env.First(z.certEnvs...),
@@ -977,6 +977,6 @@ func NewZAPProbeTransport() *PurePQZAPTransport {
 	z.certEnvs = []string{"HANZO_ZAP_TLS_CERT"}
 	z.keyEnvs = []string{"HANZO_ZAP_TLS_KEY"}
 	z.caEnvs = []string{"HANZO_ZAP_TLS_CA"}
-	z.probeServerName = env.Or("HANZO_ZAP_TLS_SERVER_NAME", cloudzt.DefaultPQTLSServerName)
+	z.probeServerName = env.Or("ZAP_TLS_SERVER_NAME", cloudzt.DefaultPQTLSServerName)
 	return z
 }

@@ -194,7 +194,7 @@ func clearHanzoVMPQEnv(t *testing.T) {
 		"HANZO_ZAP_TLS_CERT",
 		"HANZO_ZAP_TLS_KEY",
 		"HANZO_ZAP_TLS_CA",
-		"HANZO_ZAP_TLS_SERVER_NAME",
+		"ZAP_TLS_SERVER_NAME",
 		"HANZO_PQ_TLS_DIR",
 	} {
 		t.Setenv(k, "")

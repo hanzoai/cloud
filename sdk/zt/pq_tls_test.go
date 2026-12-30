@@ -22,7 +22,7 @@ func TestResolvePQTLSFiles_AutoLoadsDefaultDir(t *testing.T) {
 	t.Setenv(envHanzoZAPTLSCert, "")
 	t.Setenv(envHanzoZAPTLSKey, "")
 	t.Setenv(envHanzoZAPTLSCA, "")
-	t.Setenv(envHanzoZAPTLSServerName, "")
+	t.Setenv(envZAPTLSServerName, "")
 	t.Setenv(envHanzoPQTLSDir, "")
 
 	got, err := ResolvePQTLSFiles(PQTLSFiles{})
@@ -78,7 +78,7 @@ func TestResolvePQTLSFiles_Precedence(t *testing.T) {
 	t.Setenv(envHanzoZAPTLSCert, "/env/c.crt")
 	t.Setenv(envHanzoZAPTLSKey, "/env/c.key")
 	t.Setenv(envHanzoZAPTLSCA, "/env/ca.crt")
-	t.Setenv(envHanzoZAPTLSServerName, "custom.internal")
+	t.Setenv(envZAPTLSServerName, "custom.internal")
 	got, err = ResolvePQTLSFiles(PQTLSFiles{})
 	if err != nil {
 		t.Fatalf("ResolvePQTLSFiles(HANZO_ZAP_TLS_*): %v", err)

@@ -380,18 +380,18 @@ func NewQuasarLeaseAuthority(store lease.Store, nodeID string, clock func() time
 }
 
 // NewQuasarLeaseAuthorityFromEnv builds a QuasarLeaseAuthority backed by
-// hanzodlease.NewStore over Pure-PQ ZAP when HANZO_QUASAR_ZAP_ENDPOINTS or
-// HANZO_QUASAR_LEASE_ENDPOINTS is set (or HANZO_QUASAR_ENDPOINTS uses zap+pq://).
+// hanzodlease.NewStore over Pure-PQ ZAP when QUASAR_ZAP_ENDPOINTS or
+// QUASAR_LEASE_ENDPOINTS is set (or QUASAR_ENDPOINTS uses zap+pq://).
 // When unconfigured, it returns a deterministic in-memory authority for single-node
 // dev and unit tests. When endpoints ARE configured but invalid or missing PQ TLS,
 // it fails closed with an error rather than silently downgrading.
 func NewQuasarLeaseAuthorityFromEnv(nodeID string, clock func() time.Time) (*QuasarLeaseAuthority, error) {
-	raw := strings.TrimSpace(os.Getenv("HANZO_QUASAR_ZAP_ENDPOINTS"))
+	raw := strings.TrimSpace(os.Getenv("QUASAR_ZAP_ENDPOINTS"))
 	if raw == "" {
-		raw = strings.TrimSpace(os.Getenv("HANZO_QUASAR_LEASE_ENDPOINTS"))
+		raw = strings.TrimSpace(os.Getenv("QUASAR_LEASE_ENDPOINTS"))
 	}
 	if raw == "" {
-		candidate := strings.TrimSpace(os.Getenv("HANZO_QUASAR_ENDPOINTS"))
+		candidate := strings.TrimSpace(os.Getenv("QUASAR_ENDPOINTS"))
 		if strings.Contains(strings.ToLower(candidate), "zap+pq://") || strings.Contains(strings.ToLower(candidate), "zap://") {
 			raw = candidate
 		}
@@ -415,11 +415,11 @@ func NewQuasarLeaseAuthorityFromEnv(nodeID string, clock func() time.Time) (*Qua
 		return nil, fmt.Errorf("compute: quasar lease PQ TLS config failed (fail-closed): %w", err)
 	}
 	token := cmp.Or(
-		strings.TrimSpace(os.Getenv("HANZO_QUASAR_HA_TOKEN")),
+		strings.TrimSpace(os.Getenv("QUASAR_HA_TOKEN")),
 		strings.TrimSpace(os.Getenv("HA_TOKEN")),
 	)
 	tokenFile := cmp.Or(
-		strings.TrimSpace(os.Getenv("HANZO_QUASAR_HA_TOKEN_FILE")),
+		strings.TrimSpace(os.Getenv("QUASAR_HA_TOKEN_FILE")),
 		strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")),
 	)
 	st, err := hanzodlease.NewStore(hanzodlease.Config{
@@ -460,15 +460,15 @@ func (f failClosedLeaseStore) CompareAndSwap(context.Context, string, int64, lea
 }
 
 func loadQuasarLeaseTLSFromEnv() (*tls.Config, error) {
-	caFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_CA_FILE"))
-	certFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_CERT_FILE"))
-	keyFile := strings.TrimSpace(os.Getenv("HANZO_QUASAR_KEY_FILE"))
+	caFile := strings.TrimSpace(os.Getenv("QUASAR_CA_FILE"))
+	certFile := strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE"))
+	keyFile := strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE"))
 	if caFile == "" && certFile == "" && keyFile == "" {
 		return nil, nil
 	}
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS13,
-		ServerName: strings.TrimSpace(os.Getenv("HANZO_QUASAR_SERVER_NAME")),
+		ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
 	}
 	if caFile != "" {
 		pemBytes, err := os.ReadFile(caFile)

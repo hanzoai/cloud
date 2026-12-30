@@ -1588,7 +1588,7 @@ func TestCollabEditPropagationInPlace(t *testing.T) {
 func TestCollabSyncAPICRUDAndValidation(t *testing.T) {
 	app := mountSync(t)
 
-	// Create collab sync with omitted target -> derives https://forge.hanzo.ai/acme/widgets.
+	// Create collab sync with omitted target -> derives https://factory.hanzo.ai/acme/widgets.
 	code, body := do(t, app, http.MethodPost, "/v1/sync", "acme", map[string]any{
 		"kind":      "collab",
 		"source":    map[string]any{"provider": "github", "locator": "https://github.com/acme/widgets"},
@@ -1601,7 +1601,7 @@ func TestCollabSyncAPICRUDAndValidation(t *testing.T) {
 	if err := json.Unmarshal(body, &v); err != nil {
 		t.Fatalf("json: %v", err)
 	}
-	if v.Kind != "collab" || v.Target.Provider != provForge || v.Target.Locator != "https://forge.hanzo.ai/acme/widgets" {
+	if v.Kind != "collab" || v.Target.Provider != provForge || v.Target.Locator != "https://factory.hanzo.ai/acme/widgets" {
 		t.Fatalf("unexpected collab view: %+v", v)
 	}
 

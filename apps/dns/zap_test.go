@@ -191,9 +191,9 @@ func TestDNSControlPlaneOverPurePQZAP(t *testing.T) {
 	}()
 
 	t.Setenv("HANZO_PQ_TLS_DIR", pqDir)
-	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "localhost")
-	t.Setenv("HANZO_DNS_URL", "")
-	t.Setenv("HANZO_DNS_ZAP_ADDR", pqLn.Addr().String())
+	t.Setenv("ZAP_TLS_SERVER_NAME", "localhost")
+	t.Setenv("DNS_URL", "")
+	t.Setenv("DNS_ZAP_ADDR", pqLn.Addr().String())
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
@@ -241,7 +241,7 @@ func TestHealthProbesBackendInsteadOfMasking502Behind401(t *testing.T) {
 	closedAddr := ln.Addr().String()
 	_ = ln.Close()
 
-	t.Setenv("HANZO_DNS_ZAP_ADDR", "")
+	t.Setenv("DNS_ZAP_ADDR", "")
 	app := dnsApp(t, "http://"+closedAddr)
 
 	res, body := do(t, app, httptest.NewRequest(http.MethodGet, "/v1/dns/health", nil))

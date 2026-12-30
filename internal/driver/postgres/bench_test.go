@@ -164,7 +164,7 @@ func TestBenchSixtyChildren(t *testing.T) {
 		warm.Add(1)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestSessionBenchChild$", "-test.timeout=5m")
 		env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR"),
-			"SQL_BENCH_CHILD=1", "SQL_BENCH_SUB=" + owned[app], "CLOUD_ENV=test", "CLOUD_SQL_CONNS=4", "ZIP_ADDR=/unused.sock", "SQL_BENCH_EVERY=" + os.Getenv("SQL_BENCH_EVERY")}
+			"SQL_BENCH_CHILD=1", "SQL_BENCH_SUB=" + owned[app], "CLOUD_ENV=test", "SQL_CONNS=4", "ZIP_ADDR=/unused.sock", "SQL_BENCH_EVERY=" + os.Getenv("SQL_BENCH_EVERY")}
 		if host != nil {
 			env = append(env, host.env()...)
 		} else {

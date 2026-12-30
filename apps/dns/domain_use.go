@@ -73,7 +73,7 @@ func buildState(b cloud.Base) (state, error) {
 	}
 	biller := &meterBiller{rm: b.Bill}
 	var zonePlane *hanzoPlane
-	if strings.TrimSpace(env.Or("HANZO_DNS_ZAP_ADDR", "")) != "" || strings.TrimSpace(env.Or("HANZO_DNS_URL", "")) != "" {
+	if strings.TrimSpace(env.Or("DNS_ZAP_ADDR", "")) != "" || strings.TrimSpace(env.Or("DNS_URL", "")) != "" {
 		zonePlane = newHanzoPlane()
 	}
 	zones := &hanzodnsZones{
@@ -188,7 +188,7 @@ func (m *meterBiller) Capture(org string, cents int64) {
 
 // hanzodnsZones ensures an authoritative zone exists in hanzoai/dns for a purchased
 // domain and reports the Hanzo nameservers to point it at. When neither
-// HANZO_DNS_ZAP_ADDR nor HANZO_DNS_URL is configured it is a no-op that still
+// DNS_ZAP_ADDR nor DNS_URL is configured it is a no-op that still
 // returns the nameservers, so a registration always points at Hanzo's NS even
 // before the zone control plane is wired in an environment.
 type hanzodnsZones struct {

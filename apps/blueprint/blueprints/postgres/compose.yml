@@ -1,11 +1,11 @@
-# Hanzo blueprint: PostgreSQL — a single managed Postgres instance.
+# Hanzo blueprint: Hanzo SQL — a single managed PostgreSQL-compatible SQL instance.
 # Declares an explicit compute reservation, so the estimator sizes it exactly.
 services:
   db:
-    image: postgres:16-alpine
+    image: oci.hanzo.ai/hanzoai/sql:19.0.4
     restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      SQL_PASSWORD: ${DB_PASSWORD:-postgres}
     volumes:
       - pgdata:/var/lib/postgresql/data
     deploy:

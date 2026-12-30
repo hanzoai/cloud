@@ -19,7 +19,7 @@ const (
 	envZAPTLSCA            = "HANZO_ZAP_TLS_CA"
 	envPQTLSDIR            = "HANZO_PQ_TLS_DIR"
 	envZAPRequirePQ        = "HANZO_ZAP_REQUIRE_PQ"
-	envPubSubTLSServerName = "CLOUD_PUBSUB_TLS_SERVER_NAME"
+	envPubSubTLSServerName = "PUBSUB_TLS_SERVER_NAME"
 )
 
 // pqCurves enforces 100% pure post-quantum TLS 1.3 key exchange (FIPS 203
@@ -60,7 +60,7 @@ func URLRequiresTLS(rawURL string) bool {
 // It loads CA and optional client mTLS certs from HANZO_ZAP_TLS_CA,
 // HANZO_ZAP_TLS_CERT, and HANZO_ZAP_TLS_KEY (falling back to
 // HANZO_PQ_TLS_DIR and canonical /etc/hanzo/pq-zap-tls/{ca.crt,tls.crt,tls.key}).
-// When CLOUD_PUBSUB_TLS_SERVER_NAME is non-empty, it sets tls.Config.ServerName
+// When PUBSUB_TLS_SERVER_NAME is non-empty, it sets tls.Config.ServerName
 // to override URL hostname verification while keeping full certificate
 // verification. Partial cert/key configuration fails closed. Plaintext nats://
 // URLs return (nil, nil) when HANZO_ZAP_REQUIRE_PQ is not true.

@@ -86,8 +86,8 @@ func TestEdgeRoutesViaEgressWithIAMJWTAndNoCFToken(t *testing.T) {
 
 	t.Setenv("CF_API_TOKEN", "")
 	t.Setenv("CF_ZONE_ID", "")
-	t.Setenv("HANZO_EGRESS_URL", egressSrv.URL)
-	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_URL", egressSrv.URL)
+	t.Setenv("EGRESS_ENFORCE", "true")
 	t.Setenv("EGRESS_IAM_URL", iamSrv.URL)
 	t.Setenv("EGRESS_CLIENT_ID", "hanzo-cloud")
 	t.Setenv("EGRESS_CLIENT_SECRET", "egress-secret")
@@ -96,7 +96,7 @@ func TestEdgeRoutesViaEgressWithIAMJWTAndNoCFToken(t *testing.T) {
 	edge := New(luxlog.New("test"))
 	defer edge.Stop()
 	if !edge.Configured() {
-		t.Fatal("edge.Configured() = false with HANZO_EGRESS_URL set, want true")
+		t.Fatal("edge.Configured() = false with EGRESS_URL set, want true")
 	}
 	if err := edge.PurgeTags(context.Background(), "site-hanzo-demo"); err != nil {
 		t.Fatalf("PurgeTags via egress failed: %v", err)
@@ -215,8 +215,8 @@ func TestEdgeEgressPurePQZAPTransport(t *testing.T) {
 
 	t.Setenv("CF_API_TOKEN", "")
 	t.Setenv("CF_ZONE_ID", "zone-pq")
-	t.Setenv("HANZO_EGRESS_URL", "zap+pq://"+rawLn.Addr().String())
-	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_URL", "zap+pq://"+rawLn.Addr().String())
+	t.Setenv("EGRESS_ENFORCE", "true")
 	t.Setenv("EGRESS_TOKEN", "pq-jwt-cf")
 	t.Setenv("EGRESS_CLIENT_ID", "")
 	t.Setenv("EGRESS_CLIENT_SECRET", "")
@@ -356,8 +356,8 @@ func TestCloudflareEgress_ZTServiceParsingAndPurePQDial(t *testing.T) {
 
 	t.Setenv("CF_API_TOKEN", "")
 	t.Setenv("CF_ZONE_ID", "zone-zt")
-	t.Setenv("HANZO_EGRESS_URL", "zt://egress")
-	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_URL", "zt://egress")
+	t.Setenv("EGRESS_ENFORCE", "true")
 	t.Setenv("EGRESS_TOKEN", "zt-jwt-cf")
 	t.Setenv("EGRESS_CLIENT_ID", "")
 	t.Setenv("EGRESS_CLIENT_SECRET", "")
@@ -583,7 +583,7 @@ func TestEgressDefaultPQTLSPathFallback(t *testing.T) {
 	t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(dir))
 	for _, k := range []string{
 		"EGRESS_TLS_CA", "EGRESS_TLS_CERT", "EGRESS_TLS_KEY", "EGRESS_TLS_SERVER_NAME",
-		"HANZO_ZAP_TLS_CA", "HANZO_ZAP_TLS_CERT", "HANZO_ZAP_TLS_KEY", "HANZO_ZAP_TLS_SERVER_NAME",
+		"HANZO_ZAP_TLS_CA", "HANZO_ZAP_TLS_CERT", "HANZO_ZAP_TLS_KEY", "ZAP_TLS_SERVER_NAME",
 		"HANZO_PQ_TLS_DIR",
 	} {
 		t.Setenv(k, "")

@@ -32,7 +32,7 @@ import (
 // list it.
 //
 // One branch is taken deliberately, and it is the SAME one `bin/o11y openapi`
-// takes (mk/plugin.mk runs it with CLOUD_PUBSUB_PORT and nothing else): with no
+// takes (mk/plugin.mk runs it with PUBSUB_PORT and nothing else): with no
 // Datastore DSN the runtime installs its reverse-proxy fallback instead of the
 // in-process engine. Probes are off because they knock on in-cluster Services a
 // test has no business reaching.

@@ -837,7 +837,7 @@ func spawnReconcile(store *store, sy Sync) {
 var collabHostForProvider = map[string]string{
 	provGitHub: "github.com",
 	provGitLab: "gitlab.com",
-	provForge:  "forge.hanzo.ai",
+	provForge:  "factory.hanzo.ai",
 }
 
 func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
@@ -858,7 +858,7 @@ func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
 		return Endpoint{
 			Connector: strings.TrimSpace(e.Connector),
 			Provider:  prov,
-			Locator:   "https://forge.hanzo.ai/" + repo.Slug(),
+			Locator:   "https://factory.hanzo.ai/" + repo.Slug(),
 		}, nil
 	}
 	u, err := url.Parse(raw)
@@ -866,7 +866,7 @@ func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
 		return Endpoint{}, zip.ErrBadRequest(field + ".locator must be an https URL")
 	}
 	wantHost := collabHostForProvider[prov]
-	hostOK := strings.EqualFold(u.Hostname(), wantHost) || (prov == provForge && strings.EqualFold(u.Hostname(), "git.hanzo.ai"))
+	hostOK := strings.EqualFold(u.Hostname(), wantHost) || (prov == provForge && (strings.EqualFold(u.Hostname(), "git.hanzo.ai") || strings.EqualFold(u.Hostname(), "forge.hanzo.ai")))
 	if !hostOK {
 		return Endpoint{}, zip.ErrBadRequest(field + ".locator host must be " + wantHost)
 	}
@@ -893,7 +893,7 @@ func deriveCollabTarget(e endpointReq, src Endpoint) (Endpoint, error) {
 		return Endpoint{
 			Connector: strings.TrimSpace(e.Connector),
 			Provider:  provForge,
-			Locator:   "https://forge.hanzo.ai/" + repo.Slug(),
+			Locator:   "https://factory.hanzo.ai/" + repo.Slug(),
 		}, nil
 	}
 	tgt, err := validateCollabEndpoint(e, "target")

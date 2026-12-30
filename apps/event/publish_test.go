@@ -112,7 +112,7 @@ func TestEventStreamIdentity(t *testing.T) {
 // never panics — the batch is already durable in the warehouse, so the plane is
 // best-effort here by design.
 func TestPublishEventsNoBusIsNoOp(t *testing.T) {
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1") // connection refused, fast
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1") // connection refused, fast
 	conn.close()
 	defer conn.close()
 
@@ -131,7 +131,7 @@ func TestPublishEventsNoBusIsNoOp(t *testing.T) {
 // TestPublishEventsRefusesAnOrglessBatch: no org means no tenant on the envelope, which
 // downstream would mean "delivered to nobody". It never reaches the wire.
 func TestPublishEventsRefusesAnOrglessBatch(t *testing.T) {
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	conn.close()
 	defer conn.close()
 

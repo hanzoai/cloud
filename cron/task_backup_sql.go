@@ -35,7 +35,7 @@ type sqlBackupParams struct {
 
 func (p *sqlBackupParams) withDefaults() {
 	if p.DSN == "" {
-		p.DSN = env.First("CLOUD_SQL_ADMIN_DSN", "CLOUD_SQL_DSN")
+		p.DSN = env.First("SQL_ADMIN_DSN", "CLOUD_SQL_DSN")
 	}
 	if p.Bucket == "" {
 		p.Bucket = "hanzo-sql-backups"
@@ -161,7 +161,7 @@ func openBackupSQLDB(dsn string) (*sql.DB, error) {
 
 func collectSQLSnapshot(ctx context.Context, cfg sqlBackupParams, stamp string) (*sqlBackupManifest, error) {
 	if cfg.DSN == "" {
-		return nil, fmt.Errorf("sql-backup: CLOUD_SQL_ADMIN_DSN / CLOUD_SQL_DSN not configured")
+		return nil, fmt.Errorf("sql-backup: SQL_ADMIN_DSN / CLOUD_SQL_DSN not configured")
 	}
 	conn, err := openBackupSQLDB(cfg.DSN)
 	if err != nil {

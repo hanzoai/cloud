@@ -22,11 +22,11 @@ const (
 	// RequirePQEnv is the process-wide fail-closed post-quantum enforcement switch.
 	RequirePQEnv = "HANZO_ZAP_REQUIRE_PQ"
 
-	envHanzoZAPTLSCert       = "HANZO_ZAP_TLS_CERT"
-	envHanzoZAPTLSKey        = "HANZO_ZAP_TLS_KEY"
-	envHanzoZAPTLSCA         = "HANZO_ZAP_TLS_CA"
-	envHanzoZAPTLSServerName = "HANZO_ZAP_TLS_SERVER_NAME"
-	envHanzoPQTLSDir         = "HANZO_PQ_TLS_DIR"
+	envHanzoZAPTLSCert  = "HANZO_ZAP_TLS_CERT"
+	envHanzoZAPTLSKey   = "HANZO_ZAP_TLS_KEY"
+	envHanzoZAPTLSCA    = "HANZO_ZAP_TLS_CA"
+	envZAPTLSServerName = "ZAP_TLS_SERVER_NAME"
+	envHanzoPQTLSDir    = "HANZO_PQ_TLS_DIR"
 )
 
 // ErrPQRequired is returned fail-closed when post-quantum transport is required
@@ -54,6 +54,9 @@ func SetDefaultPQTLSPathForTest(dir string) func() {
 
 // ResolvePQTLSFiles resolves Pure-PQ mTLS 1.3 bundle paths.
 func ResolvePQTLSFiles(opts PQTLSFiles) (PQTLSFiles, error) {
+	if strings.TrimSpace(opts.ServerName) == "" {
+		opts.ServerName = strings.TrimSpace(os.Getenv(envZAPTLSServerName))
+	}
 	return fabric.ResolvePQTLSFiles(opts)
 }
 

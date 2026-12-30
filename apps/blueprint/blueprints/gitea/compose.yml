@@ -1,31 +1,29 @@
-# Hanzo blueprint: Gitea — the git host and container registry you would run to
-# replace a managed one, plus its database.
+# Hanzo blueprint: Git — the git host and container registry backed by Hanzo SQL.
 services:
-  gitea:
-    image: gitea/gitea:1.22
+  git:
+    image: oci.hanzo.ai/hanzoai/git
     restart: unless-stopped
     environment:
-      GITEA__database__DB_TYPE: postgres
-      GITEA__database__HOST: db:5432
-      GITEA__database__NAME: gitea
-      GITEA__database__USER: gitea
-      GITEA__database__PASSWD: ${DB_PASSWORD:-gitea}
+      SQL_HOST: db:5432
+      SQL_DB: git
+      SQL_USER: git
+      SQL_PASSWORD: ${DB_PASSWORD:-git}
     ports:
       - "3000:3000"
       - "2222:22"
     volumes:
-      - gitea:/data
+      - git-data:/data
     depends_on:
       - db
   db:
-    image: postgres:16-alpine
+    image: oci.hanzo.ai/hanzoai/sql:19.0.4
     restart: unless-stopped
     environment:
-      POSTGRES_DB: gitea
-      POSTGRES_USER: gitea
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-gitea}
+      SQL_DB: git
+      SQL_USER: git
+      SQL_PASSWORD: ${DB_PASSWORD:-git}
     volumes:
-      - gitea-db:/var/lib/postgresql/data
+      - git-db:/var/lib/postgresql/data
 volumes:
-  gitea:
-  gitea-db:
+  git-data:
+  git-db:

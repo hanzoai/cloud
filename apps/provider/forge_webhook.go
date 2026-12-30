@@ -195,7 +195,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		loc := cmp.Or(
 			strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(ev.Repository.HTMLURL), "/"), ".git"),
 			strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(ev.Repository.CloneURL), "/"), ".git"),
-			"https://forge.hanzo.ai/"+owner+"/"+ev.Repository.Name,
+			"https://factory.hanzo.ai/"+owner+"/"+ev.Repository.Name,
 		)
 		sha := strings.TrimSpace(ev.Job.HeadSHA)
 		notifySyncEvents(s, syncOrg, "forge workflow_job ci/collab sync",

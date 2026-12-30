@@ -334,7 +334,7 @@ func TestBusEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		t.Setenv("CLOUD_PUBSUB_URL", url)
+		t.Setenv("PUBSUB_URL", url)
 		d.start()
 		defer d.stop()
 
