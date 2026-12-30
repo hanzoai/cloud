@@ -246,10 +246,14 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 		if ns, err := runnerNamespace(context.Background(), s); err != nil || ns != "hanzo-ci-custom" {
 			t.Errorf("runnerNamespace() = (%q, %v), want (hanzo-ci-custom, nil)", ns, err)
 		}
-		if err := runnerPaired(context.Background(), s, "lux", "luxfi"); err != nil {
+		cfg, _, _, err := effectivePlatformSettings(t.Context(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.runnerPaired("lux", "luxfi"); err != nil {
 			t.Errorf("live added pair lux:luxfi refused: %v", err)
 		}
-		if err := runnerPaired(context.Background(), s, "hanzo", "charts"); !errors.Is(err, cloud.ErrRunnerRefused) {
+		if err := cfg.runnerPaired("hanzo", "charts"); !errors.Is(err, cloud.ErrRunnerRefused) {
 			t.Errorf("pair omitted from explicit override was not refused: %v", err)
 		}
 
@@ -261,7 +265,11 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("second PUT status = %d, want 200: %s", code, body)
 		}
-		if err := runnerPaired(context.Background(), s, "hanzo", "hanzoai"); !errors.Is(err, cloud.ErrRunnerRefused) {
+		cfg, _, _, err = effectivePlatformSettings(t.Context(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.runnerPaired("hanzo", "hanzoai"); !errors.Is(err, cloud.ErrRunnerRefused) {
 			t.Errorf("DisableForgeRunners=true did not refuse hanzo:hanzoai: %v", err)
 		}
 

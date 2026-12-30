@@ -33,15 +33,11 @@ var errNoRunnerCredential = errors.New("the org has no runner credential")
 // hanzo-sql, falling back out of the box to the canonical Hanzo estate pairings (defaultForgeRunnerPairs)
 // so zero operational environment variables are required. A pair not in the active list — or any pair
 // when DisableForgeRunners is set — is refused before a Job, Secret, or KMS read is attempted.
-func runnerPaired(ctx context.Context, s *cloud.Service[state], org, owner string) error {
+func (cfg PlatformSettings) runnerPaired(org, owner string) error {
 	o := strings.ToLower(strings.TrimSpace(org))
 	ns := strings.ToLower(strings.TrimSpace(owner))
 	if o == "" || ns == "" {
 		return fmt.Errorf("%w: Hanzo Factory pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
-	}
-	cfg, _, _, err := effectivePlatformSettings(ctx, s)
-	if err != nil {
-		return fmt.Errorf("%w: could not read platform runner settings: %v", cloud.ErrRunnerRefused, err)
 	}
 	if cfg.DisableForgeRunners {
 		return fmt.Errorf("%w: Factory runners are disabled in platform settings", cloud.ErrRunnerRefused)

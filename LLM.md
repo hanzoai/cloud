@@ -25,6 +25,9 @@ Each Factory VM claims its assigned job once with a 30-second deadline.
 Launches come from job and capacity events. The VM has no fetch interval.
 Only acknowledge deferred jobs after the queue leader saves them. Refuse
 overflow and failed writes so the sender can retry without evicting accepted work.
+Read runner pairing, image and namespace together for each launch. If Hanzo SQL
+cannot supply settings, keep pending jobs and stop that dispatch attempt.
+Validate the native VM handler from the same RuntimeClass list used for placement.
 
 The stack is Go 1.27.1 and `github.com/zap-proto/zip` v1.37.45 (the version the private build runs). A route is a typed op (`app.Get[In, Out](path, fn)`) or, where a handler owns its whole response, a raw one (`app.Raw(method, path, handler)`).
 

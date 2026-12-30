@@ -219,6 +219,18 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: launch: %v", c.have, err)
 		}
+		reads := 0
+		for _, action := range s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient).Actions() {
+			if action.GetResource().Resource == "runtimeclasses" {
+				reads++
+				if action.GetVerb() != "list" {
+					t.Errorf("unexpected RuntimeClass %s", action.GetVerb())
+				}
+			}
+		}
+		if reads != 1 {
+			t.Errorf("got %d RuntimeClass reads per admission, want 1", reads)
+		}
 		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
 		if err != nil {
 			t.Fatalf("job not created: %v", err)

@@ -371,7 +371,7 @@ func TestSandboxRuntimeFailsClosedBeforeCreation(t *testing.T) {
 			s.State.k8s = k
 			dyn := k.dyn.(*dynamicfake.FakeDynamicClient)
 			if tc.lookupFails {
-				dyn.PrependReactor("get", "runtimeclasses", func(clienttesting.Action) (bool, runtime.Object, error) {
+				dyn.PrependReactor("*", "runtimeclasses", func(clienttesting.Action) (bool, runtime.Object, error) {
 					return true, nil, errors.New("runtimeclass lookup failed")
 				})
 			}

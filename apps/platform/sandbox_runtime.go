@@ -11,6 +11,7 @@ import (
 	"hanzo.ai/cloud/k8s"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 )
 
@@ -79,15 +80,23 @@ func resolveSandboxRuntime(ctx context.Context, k *k8sClient, envVar string) (st
 	if err != nil {
 		return "", err
 	}
-	wantHandler := runtimeHandlerFor(want)
 	rc, err := k.dyn.Resource(k8s.RuntimeClasses).Get(ctx, want, metav1.GetOptions{})
 	if err != nil {
 		return "", fmt.Errorf("cannot verify required RuntimeClass %q: %w", want, err)
 	}
-	if rc == nil || rc.GetName() != want || rc.Object["handler"] != wantHandler || rc.GetDeletionTimestamp() != nil {
-		return "", fmt.Errorf("required RuntimeClass %q is invalid, terminating, or has the wrong handler (want %q)", want, wantHandler)
+	if err := verifyRuntimeClass(rc, want); err != nil {
+		return "", err
 	}
 	return want, nil
+}
+
+// Verify the same object that supplies placement overhead and scheduling rules.
+func verifyRuntimeClass(rc *unstructured.Unstructured, want string) error {
+	handler := runtimeHandlerFor(want)
+	if handler == "" || rc == nil || rc.GetName() != want || rc.Object["handler"] != handler || rc.GetDeletionTimestamp() != nil {
+		return fmt.Errorf("required RuntimeClass %q is invalid, terminating, or has the wrong handler (want %q)", want, handler)
+	}
+	return nil
 }
 
 // platformAppArmorOmit reports whether the operator opted out of AppArmor

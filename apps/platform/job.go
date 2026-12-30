@@ -180,10 +180,14 @@ func runnerNamespace(ctx context.Context, s *cloud.Service[state]) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("runner namespace: %w", err)
 	}
-	if cfg.RunnerNamespace != "" {
-		return cfg.RunnerNamespace, nil
+	return cfg.runnerNamespace()
+}
+
+func (cfg PlatformSettings) runnerNamespace() (string, error) {
+	if cfg.RunnerNamespace == "" {
+		return "", errRunnerLocalMode
 	}
-	return "", errRunnerLocalMode
+	return cfg.RunnerNamespace, nil
 }
 
 // exposeJob publishes the launcher on the plane, for the process that verified
@@ -218,15 +222,6 @@ func exposeJob() {
 		},
 		zip.WithOperationID(client.PlatformJob),
 		zip.WithSummary("Run one queued workflow job on a runner that lives for it"))
-}
-
-// runnerRuntimeClass checks the same Kata handler required for build Jobs.
-func runnerRuntimeClass(ctx context.Context, k *k8sClient) (string, error) {
-	rc, err := resolveSandboxRuntime(ctx, k, runnerRuntimeEnv)
-	if err != nil {
-		return "", fmt.Errorf("runner: %w", err)
-	}
-	return rc, nil
 }
 
 // The registration is a credential: whoever holds it can register a runner and
@@ -391,11 +386,20 @@ func (e unqueuedJob) Is(target error) bool {
 	return target != cloud.ErrRunnerCapacity && errors.Is(e.error, target)
 }
 
+// A settings outage affects every pool. Only a successful read can establish
+// a permanent policy refusal and retire a pending job.
+var errRunnerSettings = errors.New("runner settings")
+
 // launchLocal executes runner admission and Job creation on this replica.
 func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error) {
+	// Pairing, image and namespace must come from the same operator revision.
+	cfg, _, _, err := effectivePlatformSettings(ctx, s)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errRunnerSettings, err)
+	}
 	if forgeProvider(ev.Provider) {
 		owner, _, _ := strings.Cut(ev.Repo, "/")
-		if err := runnerPaired(ctx, s, ev.Org, owner); err != nil {
+		if err := cfg.runnerPaired(ev.Org, owner); err != nil {
 			if firstRefusal(ev.Org, owner) {
 				s.Log.Warn("Factory runner refused: no pair", "org", ev.Org, "namespace", owner, "err", err)
 			}
@@ -406,15 +410,11 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	if err := k.ready(); err != nil {
 		return "", err
 	}
-	cfg, _, _, err := effectivePlatformSettings(ctx, s)
-	if err != nil {
-		return "", fmt.Errorf("runner settings: %w", err)
-	}
 	image := cfg.RunnerImage
 	if image == "" {
 		image = resolveDefaultRunnerImage()
 	}
-	ns, err := runnerNamespace(ctx, s)
+	ns, err := cfg.runnerNamespace()
 	if err != nil {
 		return "", err
 	}
@@ -475,10 +475,6 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		return "", fmt.Errorf("runner: unknown provider %q", ev.Provider)
 	}
 	env = append(env, map[string]any{"name": "RUNNER_NAME", "value": registered})
-	runtimeClass, err := runnerRuntimeClass(ctx, k)
-	if err != nil {
-		return "", err
-	}
 	// One delivery becomes one runner, and a runner's memory is its node's, so a
 	// runner starts only where the namespace's quota and a node's room hold it
 	// (capacity.go). Deferred Factory jobs resume when capacity changes.
@@ -539,7 +535,6 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 				},
 				"spec": map[string]any{
 					"restartPolicy":                "Never",
-					"runtimeClassName":             runtimeClass,
 					"hostNetwork":                  false,
 					"hostPID":                      false,
 					"hostIPC":                      false,
@@ -563,11 +558,6 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			return "", err
 		}
 	}
-	selector := microVMNodeSelectorFor(runtimeClass)
-	if arch != "" {
-		selector["kubernetes.io/arch"] = arch
-	}
-	pod["nodeSelector"] = selector
 	// An org's launch counts as its demand while it runs, and as its waiting
 	// when refused for room, on the architecture the refusal binds it to
 	// (waitsOn, view.share). A deploy runner is the platform's: it holds no
@@ -581,6 +571,12 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		if err != nil {
 			return err
 		}
+		pod["runtimeClassName"] = v.runtime.name
+		selector := microVMNodeSelectorFor(v.runtime.name)
+		if arch != "" {
+			selector["kubernetes.io/arch"] = arch
+		}
+		pod["nodeSelector"] = selector
 		annotations[archAnnotation] = pick.arch
 		// Placement supplies the final requests and history-sized limits.
 		container["resources"] = pick.shape.resources()

@@ -751,7 +751,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	// its pod's limit.
 	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return v, fmt.Errorf("runtime classes: %w", err)
+		return v, fmt.Errorf("cannot verify required RuntimeClass %q: %w", targetRuntime, err)
 	}
 	var rc *unstructured.Unstructured
 	vm := map[string]bool{}
@@ -763,8 +763,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			rc = c
 		}
 	}
-	if rc == nil {
-		return v, fmt.Errorf("runtime class %s: not found", targetRuntime)
+	if err := verifyRuntimeClass(rc, targetRuntime); err != nil {
+		return v, err
 	}
 	overhead, _, _ := unstructured.NestedMap(rc.Object, "overhead", "podFixed")
 	selector, _, _ := unstructured.NestedStringMap(rc.Object, "scheduling", "nodeSelector")
@@ -2108,7 +2108,6 @@ func runnerGrants(ns string) []grant {
 		stuck    = "a stranded, spent or half-made runner stays until its deadline"
 	)
 	return []grant{
-		{"node.k8s.io", "runtimeclasses", "get", "", refused},
 		{"node.k8s.io", "runtimeclasses", "list", "", refused},
 		{"", "nodes", "list", "", refused},
 		{"", "pods", "list", "", refused},
