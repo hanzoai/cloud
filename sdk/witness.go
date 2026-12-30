@@ -22,7 +22,7 @@ import (
 // A nil rec (CLOUD_AUDIT_DISABLED) records nothing and still contains.
 func Witness(app *zip.App, rec *audit.Recorder) {
 	trail := Trail(rec)
-	app.OnResult(func(ctx context.Context, op zip.Op, err error) {
+	OnOutcome(app, func(ctx context.Context, op zip.Op, err error) {
 		if trail != nil {
 			trail(ctx, op, err)
 		}

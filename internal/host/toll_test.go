@@ -103,6 +103,13 @@ func tollApp(t *testing.T) *tollRig { return tollRigWith(t, true, nil) }
 // "nobody does".
 func tollRigWith(t *testing.T, edge bool, authorize zip.Authorizer) *tollRig {
 	t.Helper()
+	return tollRigOf(t, edge, false, authorize)
+}
+
+// tollRigOf is the rig with the probe app mounted as the binary mounts a lazy
+// one, served beside the app rather than composed into it.
+func tollRigOf(t *testing.T, edge, lazy bool, authorize zip.Authorizer) *tollRig {
+	t.Helper()
 	t.Setenv(zip.RuntimeDirEnv, kit.Sockets(t))
 
 	led := e2eLedger(t)
@@ -137,14 +144,25 @@ func tollRigWith(t *testing.T, edge bool, authorize zip.Authorizer) *tollRig {
 	if authorize == nil {
 		authorize = Toll(m, nil)
 	}
-	app.Authorize(authorize)
+	cloud.Govern(app, authorize)
 
 	run := func(ctx context.Context, in *tollIn) (*tollOut, error) {
 		ran.Add(1)
 		return &tollOut{OK: true}, nil
 	}
-	app.Post("/v1/probe/run", run, zip.WithOperationID(tollRun))
-	app.Get("/v1/probe/list", run, zip.WithOperationID(tollRead))
+	probe := func(r cloud.Router, _ cloud.Deps) error {
+		g := r.Group("/v1/probe")
+		g.Post("/run", run, zip.WithOperationID(tollRun))
+		g.Get("/list", run, zip.WithOperationID(tollRead))
+		return nil
+	}
+	if _, err := cloud.UseAllWithStats(app, []cloud.Plugin{{Name: "probe", Price: tollPrice, Lazy: lazy, Use: probe}},
+		&cloud.Config{Enable: []string{"probe"}}, cloud.Deps{}); err != nil {
+		t.Fatalf("mount probe: %v", err)
+	}
+	if cloud.IsLazy("probe") != lazy {
+		t.Fatalf("probe lazy = %v, want %v", !lazy, lazy)
+	}
 	app.Post("/v1/audit/write", run, zip.WithOperationID(tollFree))
 
 	if err := app.Build(); err != nil {

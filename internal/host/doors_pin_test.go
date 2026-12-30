@@ -84,7 +84,7 @@ func installed(t *testing.T) []string {
 		}
 		for line := range strings.SplitSeq(string(b), "\n") {
 			line = strings.TrimSpace(line)
-			for _, call := range []string{"app.Use(", "app.Authorize(", "app.Peer().Authorize("} {
+			for _, call := range []string{"app.Use(", "app.Authorize(", "app.Peer().Authorize(", "cloud.Govern(app, "} {
 				i := strings.Index(line, call)
 				if i < 0 || strings.HasPrefix(line, "//") {
 					continue

@@ -207,8 +207,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	cloud.IdentifyWith(routesApp, boundary)
 
 	rule := cloud.Rule(deps.Metering, deps.Commerce)
-	routesApp.Authorize(rule)
-	routesApp.Peer().Authorize(rule)
+	cloud.Govern(routesApp, rule)
 
 	routesApp.Use(cloud.AccountFromPrincipal())
 	if shardRtr != nil {

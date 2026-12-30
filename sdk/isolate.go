@@ -148,6 +148,7 @@ func tryMountWithDeadlineAttempt(spec Plugin, deps Deps, prefixes []string, dead
 // degradedSlot holds an atomically swappable child *zip.App for a non-required
 // plugin that failed to mount at boot, plus its circuit-broken reconnect loop.
 type degradedSlot struct {
+	root     *zip.App
 	spec     Plugin
 	deps     Deps
 	prefixes []string
@@ -194,6 +195,7 @@ func installDegradedSlotWithPending(app *zip.App, spec Plugin, deps Deps, prefix
 		threshold = 3
 	}
 	slot := &degradedSlot{
+		root:     app,
 		spec:     spec,
 		deps:     deps,
 		prefixes: prefixes,
@@ -306,6 +308,7 @@ func (s *degradedSlot) serve(c *zip.Ctx) error {
 // supervise runs a circuit-broken (closed -> open -> half-open) reconnect loop
 // backed by the canonical cloud.Breaker until the plugin recovers or ctx cancels.
 func (s *degradedSlot) adopt(def *zip.App) bool {
+	govern(s.root, def)
 	live, buildErr := carrier(def)
 	if buildErr != nil {
 		cleanupMountApp(def)

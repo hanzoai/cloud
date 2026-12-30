@@ -217,10 +217,9 @@ func buildApp(name string, cfg *cloud.Config, deps cloud.Deps, tools zip.Source)
 	// the machinery that computes standing. That its addresses are outside the
 	// priced surface is asked at every bind rather than assumed — peer.go, unpriced.
 	rule := cloud.Rule(deps.Metering, deps.Commerce)
-	app.Authorize(rule)
-	app.Peer().Authorize(rule)
+	cloud.Govern(app, rule)
 	onResult := poaiReceiptHook()
-	app.OnResult(onResult)
+	cloud.OnOutcome(app, onResult)
 	app.Peer().OnResult(onResult)
 	return app
 }

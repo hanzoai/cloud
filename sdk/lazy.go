@@ -34,6 +34,7 @@ func init() {
 // without waking the plugin (unless spec.OwnsHealth is true, in which case the
 // health probe wakes and delegates to the subsystem's own fail-closed handler).
 type lazySlot struct {
+	root     *zip.App // the app serving this slot, whose rule it runs under
 	spec     Plugin
 	deps     Deps
 	prefixes []string
@@ -53,6 +54,7 @@ func installLazySlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, lo
 		logger = luxlog.Default()
 	}
 	slot := &lazySlot{
+		root:     app,
 		spec:     spec,
 		deps:     deps,
 		prefixes: append([]string(nil), prefixes...),
@@ -259,6 +261,7 @@ func (s *lazySlot) mountOnce() (*zip.App, error) {
 		OpenAPI:               zip.OpenAPIConfig{Disabled: true},
 	})
 
+	govern(s.root, def)
 	var (
 		live *zip.App
 		err  error
