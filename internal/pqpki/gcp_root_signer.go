@@ -84,6 +84,9 @@ var (
 	ErrCRC32CMismatch = errors.New("pqpki: crc32c integrity check failed")
 	// ErrInvalidValidity indicates a certificate TTL outside allowed policy bounds.
 	ErrInvalidValidity = errors.New("pqpki: certificate validity out of allowed bounds")
+	// ErrBlockedURL indicates an auth or Cloud KMS URL rejected by the strict
+	// Google HTTPS host allowlist or forbidden credential_source.url.
+	ErrBlockedURL = errors.New("pqpki: gcp url blocked by host allowlist")
 )
 
 var crc32cTable = crc32.MakeTable(crc32.Castagnoli)
@@ -122,23 +125,29 @@ type GCPRootSignerConfig struct {
 	// RequireHSM, when true, rejects any Cloud KMS GetPublicKey or AsymmetricSign
 	// response whose protectionLevel is not "HSM".
 	RequireHSM bool
+
+	// allowTestEndpoints relaxes the strict Google host allowlist ONLY for
+	// in-package Go unit tests talking to loopback httptest servers. It is
+	// unexported and can never be enabled via JSON or environment variables.
+	allowTestEndpoints bool
 }
 
 // GCPRootSigner implements crypto.Signer directly over Google Cloud KMS
 // AsymmetricSign for PQ_SIGN_ML_DSA_65. The Root CA private key NEVER leaves
 // Google Cloud KMS.
 type GCPRootSigner struct {
-	keyVersion      string
-	endpoint        string
-	metadataURL     string
-	credJSON        []byte
-	credFile        string
-	hc              *http.Client
-	tokenFunc       func(ctx context.Context) (string, error)
-	signTimeout     time.Duration
-	requireHSM      bool
-	protectionLevel string
-	pub             *mldsa.PublicKey
+	keyVersion         string
+	endpoint           string
+	metadataURL        string
+	credJSON           []byte
+	credFile           string
+	hc                 *http.Client
+	tokenFunc          func(ctx context.Context) (string, error)
+	signTimeout        time.Duration
+	requireHSM         bool
+	allowTestEndpoints bool
+	protectionLevel    string
+	pub                *mldsa.PublicKey
 
 	tokMu     sync.Mutex
 	cachedTok string
@@ -159,10 +168,13 @@ func NewGCPRootSigner(ctx context.Context, cfg GCPRootSignerConfig) (*GCPRootSig
 	if endpoint == "" {
 		endpoint = defaultCloudKMSEndpoint
 	}
-	hc := cfg.HTTPClient
-	if hc == nil {
-		hc = &http.Client{Timeout: 10 * time.Second}
+	endpoint, err = validateGoogleHTTPSURL(endpoint, cfg.allowTestEndpoints, isGCPKMSHost)
+	if err != nil {
+		return nil, fmt.Errorf("pqpki: endpoint: %w", err)
 	}
+	endpoint = strings.TrimRight(endpoint, "/")
+
+	hc := noRedirectHTTPClient(cfg.HTTPClient)
 	signTimeout := cfg.SignTimeout
 	if signTimeout <= 0 {
 		signTimeout = 10 * time.Second
@@ -173,15 +185,16 @@ func NewGCPRootSigner(ctx context.Context, cfg GCPRootSignerConfig) (*GCPRootSig
 	}
 
 	s := &GCPRootSigner{
-		keyVersion:  kv,
-		endpoint:    endpoint,
-		metadataURL: strings.TrimSpace(cfg.MetadataURL),
-		credJSON:    cfg.CredentialsJSON,
-		credFile:    credFile,
-		hc:          hc,
-		tokenFunc:   cfg.TokenFunc,
-		signTimeout: signTimeout,
-		requireHSM:  cfg.RequireHSM,
+		keyVersion:         kv,
+		endpoint:           endpoint,
+		metadataURL:        strings.TrimSpace(cfg.MetadataURL),
+		credJSON:           cfg.CredentialsJSON,
+		credFile:           credFile,
+		hc:                 hc,
+		tokenFunc:          cfg.TokenFunc,
+		signTimeout:        signTimeout,
+		requireHSM:         cfg.RequireHSM,
+		allowTestEndpoints: cfg.allowTestEndpoints,
 	}
 	pub, protLevel, err := s.fetchPublicKey(ctx)
 	if err != nil {
@@ -242,11 +255,11 @@ func (s *GCPRootSigner) SignContext(ctx context.Context, message []byte) ([]byte
 	targetURL := s.endpoint + "/" + s.keyVersion + ":asymmetricSign"
 
 	var respBody gcpAsymmetricSignResponse
-	if err := doGCPJSON(ctx, s.hc, http.MethodPost, targetURL, token, reqBody, &respBody); err != nil {
+	if _, err := doGCPJSON(ctx, s.hc, http.MethodPost, targetURL, token, reqBody, &respBody); err != nil {
 		return nil, fmt.Errorf("pqpki: gcp asymmetricSign: %w", err)
 	}
-	if respBody.Name != "" && respBody.Name != s.keyVersion {
-		return nil, fmt.Errorf("pqpki: gcp asymmetricSign returned unexpected key version %q", respBody.Name)
+	if respBody.Name != s.keyVersion {
+		return nil, fmt.Errorf("pqpki: gcp asymmetricSign returned unexpected key version %q (want %q)", respBody.Name, s.keyVersion)
 	}
 	if s.requireHSM && respBody.ProtectionLevel != "HSM" {
 		return nil, fmt.Errorf("%w: got %q", ErrProtectionLevelNotHSM, respBody.ProtectionLevel)
@@ -275,23 +288,51 @@ func (s *GCPRootSigner) fetchPublicKey(ctx context.Context) (*mldsa.PublicKey, s
 	if err != nil {
 		return nil, "", fmt.Errorf("pqpki: gcp auth: %w", err)
 	}
-	targetURL := s.endpoint + "/" + s.keyVersion + "/publicKey"
 
+	// Google Cloud KMS requires ?publicKeyFormat=NIST_PQC for PQ_SIGN_ML_DSA_65 keys.
+	// If a legacy endpoint rejects the query parameter with HTTP 400, automatically
+	// retry the default PEM endpoint once.
+	nistURL := s.endpoint + "/" + s.keyVersion + "/publicKey?publicKeyFormat=NIST_PQC"
 	var respBody gcpPublicKeyResponse
-	if err := doGCPJSON(ctx, s.hc, http.MethodGet, targetURL, token, nil, &respBody); err != nil {
+	status, err := doGCPJSON(ctx, s.hc, http.MethodGet, nistURL, token, nil, &respBody)
+	if err != nil && status == http.StatusBadRequest {
+		pemURL := s.endpoint + "/" + s.keyVersion + "/publicKey"
+		respBody = gcpPublicKeyResponse{}
+		_, err = doGCPJSON(ctx, s.hc, http.MethodGet, pemURL, token, nil, &respBody)
+	}
+	if err != nil {
 		return nil, "", fmt.Errorf("pqpki: gcp getPublicKey: %w", err)
 	}
 	if respBody.Algorithm != gcpAlgPQSignMLDSA65 {
 		return nil, "", fmt.Errorf("%w: got %q", ErrUnsupportedAlgorithm, respBody.Algorithm)
 	}
-	if respBody.Name != "" && respBody.Name != s.keyVersion {
-		return nil, "", fmt.Errorf("pqpki: gcp getPublicKey returned unexpected key version %q", respBody.Name)
+	if respBody.Name != s.keyVersion {
+		return nil, "", fmt.Errorf("pqpki: gcp getPublicKey returned unexpected key version %q (want %q)", respBody.Name, s.keyVersion)
 	}
 	if s.requireHSM && respBody.ProtectionLevel != "HSM" {
 		return nil, "", fmt.Errorf("%w: got %q", ErrProtectionLevelNotHSM, respBody.ProtectionLevel)
 	}
 
-	// Primary path: PEM-encoded RFC 9881 SPKI public key (Cloud KMS default).
+	// Primary NIST_PQC path: ChecksummedData (publicKey.data + publicKey.crc32cChecksum).
+	if strings.TrimSpace(respBody.PublicKey.Data) != "" {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(respBody.PublicKey.Data))
+		if err != nil {
+			return nil, "", fmt.Errorf("pqpki: decode publicKey.data: %w", err)
+		}
+		if !respBody.PublicKey.Crc32cChecksum.set {
+			return nil, "", fmt.Errorf("%w: missing publicKey.crc32cChecksum in getPublicKey response", ErrCRC32CMismatch)
+		}
+		if crc32cSum(raw) != respBody.PublicKey.Crc32cChecksum.val {
+			return nil, "", fmt.Errorf("%w: publicKey.data checksum mismatch", ErrCRC32CMismatch)
+		}
+		if pub, err := parseMLDSA65SPKIDER(raw); err == nil {
+			return pub, respBody.ProtectionLevel, nil
+		}
+		pub, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+		return pub, respBody.ProtectionLevel, err
+	}
+
+	// Automatic PEM fallback: RFC 9881 SPKI public key (pem + pemCrc32c).
 	if strings.TrimSpace(respBody.PEM) != "" {
 		if !respBody.PEMCrc32c.set {
 			return nil, "", fmt.Errorf("%w: missing pemCrc32c in getPublicKey response", ErrCRC32CMismatch)
@@ -303,26 +344,7 @@ func (s *GCPRootSigner) fetchPublicKey(ctx context.Context) (*mldsa.PublicKey, s
 		return pub, respBody.ProtectionLevel, err
 	}
 
-	// Secondary path: Cloud KMS PQ publicKey.data (raw SPKI DER or raw FIPS 204 bytes).
-	if strings.TrimSpace(respBody.PublicKey.Data) != "" {
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(respBody.PublicKey.Data))
-		if err != nil {
-			return nil, "", fmt.Errorf("pqpki: decode publicKey.data: %w", err)
-		}
-		if !respBody.PublicKey.Crc32c.set {
-			return nil, "", fmt.Errorf("%w: missing publicKey.crc32c in getPublicKey response", ErrCRC32CMismatch)
-		}
-		if crc32cSum(raw) != respBody.PublicKey.Crc32c.val {
-			return nil, "", fmt.Errorf("%w: publicKey.data checksum mismatch", ErrCRC32CMismatch)
-		}
-		if pub, err := parseMLDSA65SPKIDER(raw); err == nil {
-			return pub, respBody.ProtectionLevel, nil
-		}
-		pub, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
-		return pub, respBody.ProtectionLevel, err
-	}
-
-	return nil, "", errors.New("pqpki: gcp getPublicKey response contained neither pem nor publicKey.data")
+	return nil, "", errors.New("pqpki: gcp getPublicKey response contained neither publicKey.data nor pem")
 }
 
 func parseMLDSA65SPKIPEM(pemData []byte) (*mldsa.PublicKey, error) {
@@ -530,8 +552,8 @@ type gcpPublicKeyResponse struct {
 	Algorithm       string      `json:"algorithm"`
 	ProtectionLevel string      `json:"protectionLevel"`
 	PublicKey       struct {
-		Data   string      `json:"data"`
-		Crc32c crc32cField `json:"crc32c"`
+		Data           string      `json:"data"`
+		Crc32cChecksum crc32cField `json:"crc32cChecksum"`
 	} `json:"publicKey"`
 }
 
@@ -620,14 +642,137 @@ func validateCryptoKeyVersion(raw string) (string, error) {
 }
 
 func validGCPPathSegment(s string) bool {
-	if s == "" || s == "." || s == ".." || len(s) > 128 {
+	if s == "" || s == "." || strings.Contains(s, "..") || len(s) > 128 {
 		return false
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == ':'
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'
 		if !ok {
 			return false
+		}
+	}
+	return true
+}
+
+func noRedirectHTTPClient(base *http.Client) *http.Client {
+	var cp http.Client
+	if base != nil {
+		cp = *base
+	} else {
+		cp.Timeout = 10 * time.Second
+	}
+	// Never follow HTTP redirects on auth or Cloud KMS requests (SSRF / bearer leak defense).
+	cp.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &cp
+}
+
+func validateGoogleHTTPSURL(raw string, allowTest bool, matchHost func(string) bool) (string, error) {
+	s := strings.TrimSpace(raw)
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("%w: malformed url", ErrBlockedURL)
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("%w: url userinfo is forbidden", ErrBlockedURL)
+	}
+	if allowTest {
+		if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+			return "", fmt.Errorf("%w: invalid scheme %q", ErrBlockedURL, u.Scheme)
+		}
+		return s, nil
+	}
+	if !strings.EqualFold(u.Scheme, "https") {
+		return "", fmt.Errorf("%w: scheme %q must be https", ErrBlockedURL, u.Scheme)
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return "", fmt.Errorf("%w: non-standard port %q is forbidden", ErrBlockedURL, port)
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || strings.HasSuffix(host, ".") || !matchHost(host) {
+		return "", fmt.Errorf("%w: host %q is not allowlisted", ErrBlockedURL, host)
+	}
+	return s, nil
+}
+
+func validateMetadataURL(raw string, allowTest bool) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		s = defaultGCPMetadataURL
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("%w: malformed metadata url", ErrBlockedURL)
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("%w: url userinfo is forbidden", ErrBlockedURL)
+	}
+	if allowTest {
+		if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+			return "", fmt.Errorf("%w: invalid scheme %q", ErrBlockedURL, u.Scheme)
+		}
+		return s, nil
+	}
+	if !strings.EqualFold(u.Scheme, "http") {
+		return "", fmt.Errorf("%w: metadata scheme %q must be http", ErrBlockedURL, u.Scheme)
+	}
+	if port := u.Port(); port != "" && port != "80" {
+		return "", fmt.Errorf("%w: metadata port %q is forbidden", ErrBlockedURL, port)
+	}
+	host := strings.ToLower(u.Hostname())
+	if (host != "metadata.google.internal" && host != "169.254.169.254") || !strings.HasPrefix(u.Path, "/computeMetadata/v1/") {
+		return "", fmt.Errorf("%w: metadata url %q is not allowlisted", ErrBlockedURL, host)
+	}
+	return s, nil
+}
+
+func isGCPSTSHost(host string) bool {
+	if host == "sts.googleapis.com" {
+		return true
+	}
+	if prefix, ok := strings.CutSuffix(host, ".sts.googleapis.com"); ok {
+		return isValidSubdomainPrefix(prefix)
+	}
+	return false
+}
+
+func isGCPIAMCredentialsHost(host string) bool {
+	return host == "iamcredentials.googleapis.com"
+}
+
+func isGCPOAuth2Host(host string) bool {
+	return host == "oauth2.googleapis.com"
+}
+
+func isGCPKMSHost(host string) bool {
+	if host == "cloudkms.googleapis.com" {
+		return true
+	}
+	if prefix, ok := strings.CutSuffix(host, ".cloudkms.googleapis.com"); ok {
+		return isValidSubdomainPrefix(prefix)
+	}
+	return false
+}
+
+func isValidSubdomainPrefix(prefix string) bool {
+	if prefix == "" || len(prefix) > 128 {
+		return false
+	}
+	for _, label := range strings.Split(prefix, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			alnum := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+			if !alnum && c != '-' {
+				return false
+			}
+			if (i == 0 || i == len(label)-1) && c == '-' {
+				return false
+			}
 		}
 	}
 	return true
@@ -668,9 +813,9 @@ func (s *GCPRootSigner) accessToken(ctx context.Context) (string, error) {
 		err error
 	)
 	if len(raw) > 0 {
-		tok, ttl, err = gcpTokenFromCredentialsJSON(ctx, s.hc, raw)
+		tok, ttl, err = gcpTokenFromCredentialsJSON(ctx, s.hc, raw, s.allowTestEndpoints)
 	} else {
-		tok, ttl, err = gcpTokenFromMetadata(ctx, s.hc, s.metadataURL)
+		tok, ttl, err = gcpTokenFromMetadata(ctx, s.hc, s.metadataURL, s.allowTestEndpoints)
 	}
 	if err != nil {
 		return "", err
@@ -685,7 +830,7 @@ func (s *GCPRootSigner) accessToken(ctx context.Context) (string, error) {
 	return tok, nil
 }
 
-func gcpTokenFromCredentialsJSON(ctx context.Context, hc *http.Client, raw []byte) (string, time.Duration, error) {
+func gcpTokenFromCredentialsJSON(ctx context.Context, hc *http.Client, raw []byte, allowTest bool) (string, time.Duration, error) {
 	var hdr struct {
 		Type string `json:"type"`
 	}
@@ -694,9 +839,9 @@ func gcpTokenFromCredentialsJSON(ctx context.Context, hc *http.Client, raw []byt
 	}
 	switch hdr.Type {
 	case "external_account":
-		return gcpTokenFromWIF(ctx, hc, raw)
+		return gcpTokenFromWIF(ctx, hc, raw, allowTest)
 	case "service_account":
-		return gcpTokenFromServiceAccount(ctx, hc, raw)
+		return gcpTokenFromServiceAccount(ctx, hc, raw, allowTest)
 	default:
 		return "", 0, fmt.Errorf("unsupported gcp credentials type %q", hdr.Type)
 	}
@@ -718,7 +863,7 @@ type gcpWIFCreds struct {
 	} `json:"credential_source"`
 }
 
-func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, time.Duration, error) {
+func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte, allowTest bool) (string, time.Duration, error) {
 	var creds gcpWIFCreds
 	if err := json.Unmarshal(raw, &creds); err != nil {
 		return "", 0, err
@@ -733,8 +878,19 @@ func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, 
 	if tokenURL == "" {
 		tokenURL = defaultGCPSTSTokenURL
 	}
+	tokenURL, err := validateGoogleHTTPSURL(tokenURL, allowTest, isGCPSTSHost)
+	if err != nil {
+		return "", 0, fmt.Errorf("external_account token_url: %w", err)
+	}
+	impURL := strings.TrimSpace(creds.ServiceAccountImpersonationURL)
+	if impURL != "" {
+		impURL, err = validateGoogleHTTPSURL(impURL, allowTest, isGCPIAMCredentialsHost)
+		if err != nil {
+			return "", 0, fmt.Errorf("external_account service_account_impersonation_url: %w", err)
+		}
+	}
 
-	subjectToken, err := readWIFSubjectToken(ctx, hc, creds)
+	subjectToken, err := readWIFSubjectToken(creds)
 	if err != nil {
 		return "", 0, err
 	}
@@ -743,7 +899,7 @@ func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, 
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int64  `json:"expires_in"`
 	}
-	if err := doGCPJSON(ctx, hc, http.MethodPost, tokenURL, "", map[string]string{
+	if _, err := doGCPJSON(ctx, hc, http.MethodPost, tokenURL, "", map[string]string{
 		"grant_type":           "urn:ietf:params:oauth:grant-type:token-exchange",
 		"audience":             creds.Audience,
 		"scope":                cloudPlatformScope,
@@ -756,7 +912,6 @@ func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, 
 	if strings.TrimSpace(stsResp.AccessToken) == "" {
 		return "", 0, errors.New("sts returned empty access_token")
 	}
-	impURL := strings.TrimSpace(creds.ServiceAccountImpersonationURL)
 	if impURL == "" {
 		return stsResp.AccessToken, time.Duration(stsResp.ExpiresIn) * time.Second, nil
 	}
@@ -765,7 +920,7 @@ func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, 
 		AccessToken string `json:"accessToken"`
 		ExpireTime  string `json:"expireTime"`
 	}
-	if err := doGCPJSON(ctx, hc, http.MethodPost, impURL, stsResp.AccessToken, map[string]any{
+	if _, err := doGCPJSON(ctx, hc, http.MethodPost, impURL, stsResp.AccessToken, map[string]any{
 		"scope": []string{cloudKMSScope},
 	}, &impResp); err != nil {
 		return "", 0, fmt.Errorf("service account impersonation: %w", err)
@@ -780,38 +935,17 @@ func gcpTokenFromWIF(ctx context.Context, hc *http.Client, raw []byte) (string, 
 	return impResp.AccessToken, ttl, nil
 }
 
-func readWIFSubjectToken(ctx context.Context, hc *http.Client, creds gcpWIFCreds) (string, error) {
-	var raw []byte
-	switch {
-	case strings.TrimSpace(creds.CredentialSource.File) != "":
-		b, err := os.ReadFile(strings.TrimSpace(creds.CredentialSource.File))
-		if err != nil {
-			return "", err
-		}
-		raw = b
-	case strings.TrimSpace(creds.CredentialSource.URL) != "":
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSpace(creds.CredentialSource.URL), nil)
-		if err != nil {
-			return "", err
-		}
-		for k, v := range creds.CredentialSource.Headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := hc.Do(req)
-		if err != nil {
-			return "", err
-		}
-		defer resp.Body.Close()
-		b, err := io.ReadAll(io.LimitReader(resp.Body, maxGCPResponseBytes))
-		if err != nil {
-			return "", err
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return "", fmt.Errorf("wif subject token url HTTP %d", resp.StatusCode)
-		}
-		raw = b
-	default:
-		return "", errors.New("external_account missing credential_source")
+func readWIFSubjectToken(creds gcpWIFCreds) (string, error) {
+	if strings.TrimSpace(creds.CredentialSource.URL) != "" {
+		return "", fmt.Errorf("%w: external_account credential_source.url is forbidden (use projected credential_source.file)", ErrBlockedURL)
+	}
+	file := strings.TrimSpace(creds.CredentialSource.File)
+	if file == "" {
+		return "", errors.New("external_account missing credential_source.file")
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
 	}
 	if strings.EqualFold(creds.CredentialSource.Format.Type, "json") {
 		field := strings.TrimSpace(creds.CredentialSource.Format.SubjectTokenFieldName)
@@ -832,7 +966,7 @@ func readWIFSubjectToken(ctx context.Context, hc *http.Client, creds gcpWIFCreds
 	return tok, nil
 }
 
-func gcpTokenFromServiceAccount(ctx context.Context, hc *http.Client, raw []byte) (string, time.Duration, error) {
+func gcpTokenFromServiceAccount(ctx context.Context, hc *http.Client, raw []byte, allowTest bool) (string, time.Duration, error) {
 	var creds struct {
 		ClientEmail string `json:"client_email"`
 		PrivateKey  string `json:"private_key"`
@@ -844,6 +978,10 @@ func gcpTokenFromServiceAccount(ctx context.Context, hc *http.Client, raw []byte
 	tokenURI := strings.TrimSpace(creds.TokenURI)
 	if tokenURI == "" {
 		tokenURI = defaultGCPOAuth2TokenURL
+	}
+	tokenURI, err := validateGoogleHTTPSURL(tokenURI, allowTest, isGCPOAuth2Host)
+	if err != nil {
+		return "", 0, fmt.Errorf("service_account token_uri: %w", err)
 	}
 	block, _ := pem.Decode([]byte(creds.PrivateKey))
 	if block == nil {
@@ -915,10 +1053,10 @@ func gcpTokenFromServiceAccount(ctx context.Context, hc *http.Client, raw []byte
 	return out.AccessToken, time.Duration(out.ExpiresIn) * time.Second, nil
 }
 
-func gcpTokenFromMetadata(ctx context.Context, hc *http.Client, metadataURL string) (string, time.Duration, error) {
-	u := strings.TrimSpace(metadataURL)
-	if u == "" {
-		u = defaultGCPMetadataURL
+func gcpTokenFromMetadata(ctx context.Context, hc *http.Client, metadataURL string, allowTest bool) (string, time.Duration, error) {
+	u, err := validateMetadataURL(metadataURL, allowTest)
+	if err != nil {
+		return "", 0, fmt.Errorf("gce metadata url: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -950,18 +1088,18 @@ func gcpTokenFromMetadata(ctx context.Context, hc *http.Client, metadataURL stri
 	return out.AccessToken, time.Duration(out.ExpiresIn) * time.Second, nil
 }
 
-func doGCPJSON(ctx context.Context, hc *http.Client, method, targetURL, bearer string, reqBody, respOut any) error {
+func doGCPJSON(ctx context.Context, hc *http.Client, method, targetURL, bearer string, reqBody, respOut any) (int, error) {
 	var bodyReader io.Reader
 	if reqBody != nil {
 		b, err := json.Marshal(reqBody)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		bodyReader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -971,18 +1109,18 @@ func doGCPJSON(ctx context.Context, hc *http.Client, method, targetURL, bearer s
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGCPResponseBytes))
 	if err != nil {
-		return err
+		return resp.StatusCode, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("gcp kms HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return resp.StatusCode, fmt.Errorf("gcp kms HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if respOut != nil {
-		return json.Unmarshal(body, respOut)
+		return resp.StatusCode, json.Unmarshal(body, respOut)
 	}
-	return nil
+	return resp.StatusCode, nil
 }

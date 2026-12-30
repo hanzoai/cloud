@@ -205,9 +205,10 @@ func TestGCPHSMSealAndUnsealRoundtrip(t *testing.T) {
 	origKEK := random32(t)
 
 	cfg := GCPHSMConfig{
-		KeyName:  testGCPHSMKeyName,
-		AAD:      "hanzo-cluster-prod-us1",
-		Endpoint: mock.server.URL + "/v1",
+		KeyName:            testGCPHSMKeyName,
+		AAD:                "hanzo-cluster-prod-us1",
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
 		TokenFunc: func(context.Context) (string, error) {
 			return "tok-roundtrip", nil
 		},
@@ -244,9 +245,10 @@ func TestGCPHSMCRC32CTamperFailClosed(t *testing.T) {
 	mock := newMockGCPHSMServer(t, "tok-crc")
 	origKEK := random32(t)
 	cfg := GCPHSMConfig{
-		KeyName:  testGCPHSMKeyName,
-		AAD:      "cluster-crc-test",
-		Endpoint: mock.server.URL + "/v1",
+		KeyName:            testGCPHSMKeyName,
+		AAD:                "cluster-crc-test",
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
 		TokenFunc: func(context.Context) (string, error) {
 			return "tok-crc", nil
 		},
@@ -332,12 +334,16 @@ func TestGCPHSMInvalidKeyNameRejected(t *testing.T) {
 		"",
 		"projects/p/locations/l/keyRings/kr",
 		"projects/../locations/l/keyRings/kr/cryptoKeys/ck",
+		"projects/p/locations/l/keyRings/kr/cryptoKeys/foo..bar",
+		"projects/p/locations/l/keyRings/kr/cryptoKeys/ck:encrypt",
+		"projects/p:evil/locations/l/keyRings/kr/cryptoKeys/ck",
 		"projects/p/locations/l/keyRings/kr/cryptoKeys/ck?foo=bar",
 		"projects/p/locations/l/keyRings/kr/cryptoKeys/ck/cryptoKeyVersions/1",
 	}
 	for _, name := range badNames {
 		_, err := UnsealMasterKey(context.Background(), GCPHSMConfig{
 			KeyName:       name,
+			AAD:           "aad",
 			CiphertextB64: base64.StdEncoding.EncodeToString([]byte("cipher")),
 		})
 		if !errors.Is(err, ErrGCPHSMInvalidKeyName) {
@@ -353,9 +359,10 @@ func TestKMSNewGCPHSMPrecedenceAndFailClosed(t *testing.T) {
 	fallbackB64 := base64.StdEncoding.EncodeToString(fallbackKEK)
 
 	hsmCfg := GCPHSMConfig{
-		KeyName:  testGCPHSMKeyName,
-		AAD:      "hanzo-cloud-prod",
-		Endpoint: mock.server.URL + "/v1",
+		KeyName:            testGCPHSMKeyName,
+		AAD:                "hanzo-cloud-prod",
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
 		TokenFunc: func(context.Context) (string, error) {
 			return "tok-kms-new", nil
 		},
@@ -495,10 +502,11 @@ func TestGCPHSMAuthFlows(t *testing.T) {
 		})
 
 		cfg := GCPHSMConfig{
-			KeyName:         testGCPHSMKeyName,
-			AAD:             "hanzo-cluster-wif",
-			CredentialsJSON: wifJSON,
-			Endpoint:        mockKMS.server.URL + "/v1",
+			KeyName:            testGCPHSMKeyName,
+			AAD:                "hanzo-cluster-wif",
+			CredentialsJSON:    wifJSON,
+			Endpoint:           mockKMS.server.URL + "/v1",
+			allowTestEndpoints: true,
 		}
 		kek := random32(t)
 		ct, err := SealMasterKey(context.Background(), cfg, kek)
@@ -561,10 +569,11 @@ func TestGCPHSMAuthFlows(t *testing.T) {
 		})
 
 		cfg := GCPHSMConfig{
-			KeyName:         testGCPHSMKeyName,
-			AAD:             "hanzo-cluster-sa",
-			CredentialsJSON: saJSON,
-			Endpoint:        mockKMS.server.URL + "/v1",
+			KeyName:            testGCPHSMKeyName,
+			AAD:                "hanzo-cluster-sa",
+			CredentialsJSON:    saJSON,
+			Endpoint:           mockKMS.server.URL + "/v1",
+			allowTestEndpoints: true,
 		}
 		kek := random32(t)
 		ct, err := SealMasterKey(context.Background(), cfg, kek)
@@ -591,10 +600,11 @@ func TestGCPHSMAuthFlows(t *testing.T) {
 		defer metaSrv.Close()
 
 		cfg := GCPHSMConfig{
-			KeyName:     testGCPHSMKeyName,
-			AAD:         "hanzo-cluster-gce",
-			Endpoint:    mockKMS.server.URL + "/v1",
-			MetadataURL: metaSrv.URL,
+			KeyName:            testGCPHSMKeyName,
+			AAD:                "hanzo-cluster-gce",
+			Endpoint:           mockKMS.server.URL + "/v1",
+			MetadataURL:        metaSrv.URL,
+			allowTestEndpoints: true,
 		}
 		kek := random32(t)
 		ct, err := SealMasterKey(context.Background(), cfg, kek)
@@ -607,4 +617,116 @@ func TestGCPHSMAuthFlows(t *testing.T) {
 			t.Fatalf("GCE metadata UnsealMasterKey failed: err=%v", err)
 		}
 	})
+}
+
+func TestGCPHSMSSRFAndRedirectDefense(t *testing.T) {
+	tokenFile := filepath.Join(t.TempDir(), "oidc.jwt")
+	if err := os.WriteFile(tokenFile, []byte("jwt-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Strict Google HTTPS host allowlist blocks arbitrary hosts, HTTP downgrade,
+	// userinfo smuggling, suffix spoofing, and non-443 ports.
+	blockedURLs := []struct {
+		name  string
+		raw   string
+		match func(string) bool
+	}{
+		{"http downgrade", "http://sts.googleapis.com/v1/token", isGCPSTSHost},
+		{"userinfo smuggling", "https://sts.googleapis.com@evil.com/v1/token", isGCPSTSHost},
+		{"evil host", "https://evil.example.com/v1/token", isGCPSTSHost},
+		{"suffix spoof", "https://evil-sts.googleapis.com/v1/token", isGCPSTSHost},
+		{"non-443 port", "https://sts.googleapis.com:8443/v1/token", isGCPSTSHost},
+		{"trailing dot", "https://sts.googleapis.com./v1/token", isGCPSTSHost},
+		{"bad imp host", "https://evil.iamcredentials.googleapis.com/v1/x", isGCPIAMCredentialsHost},
+		{"bad oauth host", "https://evil.oauth2.googleapis.com/token", isGCPOAuth2Host},
+		{"bad kms host", "https://127.0.0.1:8080/v1", isGCPKMSHost},
+	}
+	for _, tc := range blockedURLs {
+		if _, err := validateGoogleHTTPSURL(tc.raw, false, tc.match); !errors.Is(err, ErrGCPHSMBlockedURL) {
+			t.Errorf("%s (%q): expected ErrGCPHSMBlockedURL, got %v", tc.name, tc.raw, err)
+		}
+	}
+
+	// Legitimate Google hosts pass allowlist.
+	allowedURLs := []struct {
+		raw   string
+		match func(string) bool
+	}{
+		{"https://sts.googleapis.com/v1/token", isGCPSTSHost},
+		{"https://us-central1.sts.googleapis.com/v1/token", isGCPSTSHost},
+		{"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/a@b:generateAccessToken", isGCPIAMCredentialsHost},
+		{"https://oauth2.googleapis.com/token", isGCPOAuth2Host},
+		{"https://cloudkms.googleapis.com/v1", isGCPKMSHost},
+		{"https://us-central1.cloudkms.googleapis.com/v1", isGCPKMSHost},
+	}
+	for _, tc := range allowedURLs {
+		if _, err := validateGoogleHTTPSURL(tc.raw, false, tc.match); err != nil {
+			t.Errorf("valid URL %q rejected: %v", tc.raw, err)
+		}
+	}
+
+	// 2. credential_source.url in WIF is strictly forbidden (even with allowTestEndpoints=true).
+	wifWithURL, _ := json.Marshal(map[string]any{
+		"type":     "external_account",
+		"audience": "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/k",
+		"credential_source": map[string]any{
+			"url": "http://169.254.169.254/latest/meta-data/",
+		},
+	})
+	if _, err := UnsealMasterKey(context.Background(), GCPHSMConfig{
+		KeyName:            testGCPHSMKeyName,
+		AAD:                "cluster-ssrf",
+		CiphertextB64:      base64.StdEncoding.EncodeToString([]byte("ct")),
+		CredentialsJSON:    wifWithURL,
+		allowTestEndpoints: true,
+	}); !errors.Is(err, ErrGCPHSMBlockedURL) {
+		t.Fatalf("expected ErrGCPHSMBlockedURL for credential_source.url, got %v", err)
+	}
+
+	// 3. Production default (allowTestEndpoints=false) blocks non-Google token_url in WIF JSON.
+	wifEvilSTS, _ := json.Marshal(map[string]any{
+		"type":      "external_account",
+		"audience":  "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/k",
+		"token_url": "https://attacker.example/v1/token",
+		"credential_source": map[string]any{
+			"file": tokenFile,
+		},
+	})
+	if _, err := UnsealMasterKey(context.Background(), GCPHSMConfig{
+		KeyName:         testGCPHSMKeyName,
+		AAD:             "cluster-ssrf",
+		CiphertextB64:   base64.StdEncoding.EncodeToString([]byte("ct")),
+		CredentialsJSON: wifEvilSTS,
+	}); !errors.Is(err, ErrGCPHSMBlockedURL) {
+		t.Fatalf("expected ErrGCPHSMBlockedURL for non-Google token_url, got %v", err)
+	}
+
+	// 4. HTTP redirects are NEVER followed on KMS or auth calls.
+	var redirectTargetHit atomic.Bool
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectTargetHit.Store(true)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer targetSrv.Close()
+
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetSrv.URL+"/steal", http.StatusFound)
+	}))
+	defer redirSrv.Close()
+
+	_, err := UnsealMasterKey(context.Background(), GCPHSMConfig{
+		KeyName:            testGCPHSMKeyName,
+		AAD:                "cluster-redir",
+		CiphertextB64:      base64.StdEncoding.EncodeToString([]byte("ct")),
+		Endpoint:           redirSrv.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "secret-bearer", nil },
+	})
+	if err == nil {
+		t.Fatal("expected HTTP 302 redirect to fail closed")
+	}
+	if redirectTargetHit.Load() {
+		t.Fatal("HTTP redirect was followed — bearer token leaked to redirect target!")
+	}
 }

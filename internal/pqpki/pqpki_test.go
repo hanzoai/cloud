@@ -35,13 +35,16 @@ type mockPQRootKMS struct {
 
 	algorithmOverride       atomic.Value // string
 	protectionLevelOverride atomic.Value // string
-	useRawPublicKeyData     atomic.Bool
-	corruptPubKeyCRC    atomic.Bool
-	corruptSigCRC       atomic.Bool
-	corruptSigBytes     atomic.Bool
-	unverifiedDataCRC   atomic.Bool
-	signCalls           atomic.Int32
-	pubKeyCalls         atomic.Int32
+	nameOverride            atomic.Value // string
+	usePEMFallbackMode      atomic.Bool  // returns 400 on ?publicKeyFormat=NIST_PQC, serves PEM on bare /publicKey
+	useSPKIPublicKeyData    atomic.Bool  // serves SPKI DER in publicKey.data instead of raw FIPS 204 bytes
+	sawNISTPQCQuery         atomic.Bool
+	corruptPubKeyCRC        atomic.Bool
+	corruptSigCRC           atomic.Bool
+	corruptSigBytes         atomic.Bool
+	unverifiedDataCRC       atomic.Bool
+	signCalls               atomic.Int32
+	pubKeyCalls             atomic.Int32
 }
 
 func newMockPQRootKMS(t *testing.T) *mockPQRootKMS {
@@ -53,6 +56,7 @@ func newMockPQRootKMS(t *testing.T) *mockPQRootKMS {
 	m := &mockPQRootKMS{priv: priv}
 	m.algorithmOverride.Store(gcpAlgPQSignMLDSA65)
 	m.protectionLevelOverride.Store("HSM")
+	m.nameOverride.Store(testRootKeyVersion)
 	m.server = httptest.NewServer(http.HandlerFunc(m.handle))
 	t.Cleanup(m.server.Close)
 	return m
@@ -66,7 +70,7 @@ func (m *mockPQRootKMS) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/v1/" + testRootKeyVersion + "/publicKey":
-		m.handleGetPublicKey(w)
+		m.handleGetPublicKey(w, r)
 	case "/v1/" + testRootKeyVersion + ":asymmetricSign":
 		m.handleAsymmetricSign(w, r)
 	default:
@@ -74,44 +78,71 @@ func (m *mockPQRootKMS) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *mockPQRootKMS) handleGetPublicKey(w http.ResponseWriter) {
+func (m *mockPQRootKMS) handleGetPublicKey(w http.ResponseWriter, r *http.Request) {
 	m.pubKeyCalls.Add(1)
-	spkiDER, err := x509.MarshalPKIXPublicKey(m.priv.PublicKey())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	format := r.URL.Query().Get("publicKeyFormat")
+	if format == "NIST_PQC" {
+		m.sawNISTPQCQuery.Store(true)
 	}
+
 	alg := m.algorithmOverride.Load().(string)
 	protLevel := m.protectionLevelOverride.Load().(string)
+	respName := m.nameOverride.Load().(string)
 
-	if m.useRawPublicKeyData.Load() {
-		crcStr := formatCRC32C(spkiDER)
+	// Simulate legacy PEM-only proxy: returns 400 on ?publicKeyFormat=NIST_PQC,
+	// then serves PEM SPKI on bare /publicKey fallback.
+	if m.usePEMFallbackMode.Load() {
+		if format == "NIST_PQC" {
+			http.Error(w, `{"error":{"code":400,"message":"unsupported publicKeyFormat"}}`, http.StatusBadRequest)
+			return
+		}
+		spkiDER, err := x509.MarshalPKIXPublicKey(m.priv.PublicKey())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		pemStr := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spkiDER}))
+		crcStr := formatCRC32C([]byte(pemStr))
 		if m.corruptPubKeyCRC.Load() {
 			crcStr = "777"
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"name":            testRootKeyVersion,
+			"name":            respName,
+			"pem":             pemStr,
+			"pemCrc32c":       crcStr,
 			"algorithm":       alg,
 			"protectionLevel": protLevel,
-			"publicKey": map[string]any{
-				"data":   base64.StdEncoding.EncodeToString(spkiDER),
-				"crc32c": crcStr,
-			},
 		})
 		return
 	}
 
-	pemStr := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spkiDER}))
-	crcStr := formatCRC32C([]byte(pemStr))
+	// Real Google Cloud KMS PQ_SIGN_ML_DSA_65 behavior: requires ?publicKeyFormat=NIST_PQC
+	// and returns ChecksummedData {data, crc32cChecksum}.
+	if format != "NIST_PQC" {
+		http.Error(w, `{"error":{"code":400,"message":"publicKeyFormat=NIST_PQC required for PQC keys"}}`, http.StatusBadRequest)
+		return
+	}
+	pubBytes := m.priv.PublicKey().Bytes()
+	if m.useSPKIPublicKeyData.Load() {
+		var err error
+		pubBytes, err = x509.MarshalPKIXPublicKey(m.priv.PublicKey())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	crcStr := formatCRC32C(pubBytes)
 	if m.corruptPubKeyCRC.Load() {
 		crcStr = "777"
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"name":            testRootKeyVersion,
-		"pem":             pemStr,
-		"pemCrc32c":       crcStr,
+		"name":            respName,
 		"algorithm":       alg,
 		"protectionLevel": protLevel,
+		"publicKey": map[string]any{
+			"data":           base64.StdEncoding.EncodeToString(pubBytes),
+			"crc32cChecksum": crcStr,
+		},
 	})
 }
 
@@ -144,7 +175,7 @@ func (m *mockPQRootKMS) handleAsymmetricSign(w http.ResponseWriter, r *http.Requ
 		crcStr = "424242"
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"name":               testRootKeyVersion,
+		"name":               m.nameOverride.Load().(string),
 		"signature":          base64.StdEncoding.EncodeToString(sig),
 		"signatureCrc32c":    crcStr,
 		"verifiedDataCrc32c": !m.unverifiedDataCRC.Load(),
@@ -155,8 +186,9 @@ func (m *mockPQRootKMS) handleAsymmetricSign(w http.ResponseWriter, r *http.Requ
 func newTestRootSigner(t *testing.T, mock *mockPQRootKMS) *GCPRootSigner {
 	t.Helper()
 	signer, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
-		CryptoKeyVersion: testRootKeyVersion,
-		Endpoint:         mock.server.URL + "/v1",
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
 		TokenFunc: func(context.Context) (string, error) {
 			return "test-pqpki-token", nil
 		},
@@ -581,70 +613,173 @@ func TestGCPRootSignerCRC32CAndAlgorithmGuards(t *testing.T) {
 	// 1. Wrong algorithm rejected.
 	mock.algorithmOverride.Store("EC_SIGN_P256_SHA256")
 	_, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
-		CryptoKeyVersion: testRootKeyVersion,
-		Endpoint:         mock.server.URL + "/v1",
-		TokenFunc:        func(context.Context) (string, error) { return "test-pqpki-token", nil },
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
 	})
 	if !errors.Is(err, ErrUnsupportedAlgorithm) {
 		t.Fatalf("expected ErrUnsupportedAlgorithm, got %v", err)
 	}
 	mock.algorithmOverride.Store(gcpAlgPQSignMLDSA65)
 
-	// 2. Corrupted pemCrc32c rejected.
+	// 2. Corrupted publicKey.crc32cChecksum rejected.
 	mock.corruptPubKeyCRC.Store(true)
 	_, err = NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
-		CryptoKeyVersion: testRootKeyVersion,
-		Endpoint:         mock.server.URL + "/v1",
-		TokenFunc:        func(context.Context) (string, error) { return "test-pqpki-token", nil },
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
 	})
 	if !errors.Is(err, ErrCRC32CMismatch) {
-		t.Fatalf("expected ErrCRC32CMismatch on corrupt pemCrc32c, got %v", err)
+		t.Fatalf("expected ErrCRC32CMismatch on corrupt crc32cChecksum, got %v", err)
 	}
 	mock.corruptPubKeyCRC.Store(false)
 
-	// 3. Raw publicKey.data path succeeds.
-	mock.useRawPublicKeyData.Store(true)
+	// 3. NIST_PQC query parameter + raw FIPS 204 bytes + crc32cChecksum succeeds.
 	signer := newTestRootSigner(t, mock)
-	mock.useRawPublicKeyData.Store(false)
+	if !mock.sawNISTPQCQuery.Load() {
+		t.Fatal("expected GetPublicKey to send ?publicKeyFormat=NIST_PQC")
+	}
 
-	// 4. Pre-hashed opts rejected.
+	// 3b. SPKI DER inside publicKey.data also succeeds.
+	mock.useSPKIPublicKeyData.Store(true)
+	_ = newTestRootSigner(t, mock)
+	mock.useSPKIPublicKeyData.Store(false)
+
+	// 3c. Automatic PEM fallback when ?publicKeyFormat=NIST_PQC returns HTTP 400.
+	mock.usePEMFallbackMode.Store(true)
+	_ = newTestRootSigner(t, mock)
+	mock.corruptPubKeyCRC.Store(true)
+	_, err = NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
+	})
+	if !errors.Is(err, ErrCRC32CMismatch) {
+		t.Fatalf("expected ErrCRC32CMismatch on corrupt pemCrc32c fallback, got %v", err)
+	}
+	mock.corruptPubKeyCRC.Store(false)
+	mock.usePEMFallbackMode.Store(false)
+
+	// 4. Empty Name in GetPublicKey and AsymmetricSign is strictly rejected.
+	mock.nameOverride.Store("")
+	if _, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
+	}); err == nil {
+		t.Fatal("expected empty Name in GetPublicKey response to be rejected")
+	}
+	if _, err := signer.Sign(rand.Reader, []byte("tbs"), crypto.Hash(0)); err == nil {
+		t.Fatal("expected empty Name in AsymmetricSign response to be rejected")
+	}
+	mock.nameOverride.Store(testRootKeyVersion)
+
+	// 5. Pre-hashed opts rejected.
 	if _, err := signer.Sign(rand.Reader, []byte("hello"), crypto.SHA256); err == nil {
 		t.Fatal("expected prehashed Sign to be rejected")
 	}
 
-	// 5. Corrupted signatureCrc32c rejected.
+	// 6. Corrupted signatureCrc32c rejected.
 	mock.corruptSigCRC.Store(true)
 	if _, err := signer.Sign(rand.Reader, []byte("tbs"), crypto.Hash(0)); !errors.Is(err, ErrCRC32CMismatch) {
 		t.Fatalf("expected ErrCRC32CMismatch on corrupt signatureCrc32c, got %v", err)
 	}
 	mock.corruptSigCRC.Store(false)
 
-	// 6. verifiedDataCrc32c == false rejected.
+	// 7. verifiedDataCrc32c == false rejected.
 	mock.unverifiedDataCRC.Store(true)
 	if _, err := signer.Sign(rand.Reader, []byte("tbs"), crypto.Hash(0)); !errors.Is(err, ErrCRC32CMismatch) {
 		t.Fatalf("expected ErrCRC32CMismatch on verifiedDataCrc32c=false, got %v", err)
 	}
 	mock.unverifiedDataCRC.Store(false)
 
-	// 7. Corrupted signature bytes (even with matching CRC32C) caught by local mldsa.Verify!
+	// 8. Corrupted signature bytes (even with matching CRC32C) caught by local mldsa.Verify!
 	mock.corruptSigBytes.Store(true)
 	if _, err := signer.Sign(rand.Reader, []byte("tbs"), crypto.Hash(0)); err == nil {
 		t.Fatal("expected locally invalid ML-DSA-65 signature to be rejected")
 	}
 	mock.corruptSigBytes.Store(false)
 
-	// 8. RequireHSM rejects SOFTWARE protectionLevel.
+	// 9. RequireHSM rejects SOFTWARE protectionLevel.
 	mock.protectionLevelOverride.Store("SOFTWARE")
 	_, err = NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
-		CryptoKeyVersion: testRootKeyVersion,
-		Endpoint:         mock.server.URL + "/v1",
-		TokenFunc:        func(context.Context) (string, error) { return "test-pqpki-token", nil },
-		RequireHSM:       true,
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
+		RequireHSM:         true,
 	})
 	if !errors.Is(err, ErrProtectionLevelNotHSM) {
 		t.Fatalf("expected ErrProtectionLevelNotHSM for SOFTWARE key, got %v", err)
 	}
 	mock.protectionLevelOverride.Store("HSM")
+
+	// 10. Path injection (':' custom verb separator and '..') rejected.
+	badVersions := []string{
+		"projects/p/locations/l/keyRings/kr/cryptoKeys/ck/cryptoKeyVersions/1:asymmetricSign",
+		"projects/p:evil/locations/l/keyRings/kr/cryptoKeys/ck/cryptoKeyVersions/1",
+		"projects/p/locations/l/keyRings/kr/cryptoKeys/foo..bar/cryptoKeyVersions/1",
+	}
+	for _, bv := range badVersions {
+		if _, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+			CryptoKeyVersion:   bv,
+			Endpoint:           mock.server.URL + "/v1",
+			allowTestEndpoints: true,
+			TokenFunc:          func(context.Context) (string, error) { return "test-pqpki-token", nil },
+		}); !errors.Is(err, ErrInvalidCryptoKeyVersion) {
+			t.Errorf("bad keyVersion %q: want ErrInvalidCryptoKeyVersion, got %v", bv, err)
+		}
+	}
+
+	// 11. SSRF host allowlist & redirect defense on GCPRootSigner.
+	if _, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+		CryptoKeyVersion: testRootKeyVersion,
+		Endpoint:         "http://127.0.0.1:8080/v1", // allowTestEndpoints=false!
+		TokenFunc:        func(context.Context) (string, error) { return "t", nil },
+	}); !errors.Is(err, ErrBlockedURL) {
+		t.Fatalf("expected ErrBlockedURL for non-Google endpoint, got %v", err)
+	}
+	wifWithURL, _ := json.Marshal(map[string]any{
+		"type":     "external_account",
+		"audience": "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/k",
+		"credential_source": map[string]any{
+			"url": "http://169.254.169.254/latest/meta-data/",
+		},
+	})
+	if _, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           mock.server.URL + "/v1",
+		CredentialsJSON:    wifWithURL,
+		allowTestEndpoints: true,
+	}); !errors.Is(err, ErrBlockedURL) {
+		t.Fatalf("expected ErrBlockedURL for WIF credential_source.url, got %v", err)
+	}
+
+	var redirHit atomic.Bool
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirHit.Store(true)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer targetSrv.Close()
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetSrv.URL+"/steal", http.StatusFound)
+	}))
+	defer redirSrv.Close()
+	if _, err := NewGCPRootSigner(context.Background(), GCPRootSignerConfig{
+		CryptoKeyVersion:   testRootKeyVersion,
+		Endpoint:           redirSrv.URL + "/v1",
+		allowTestEndpoints: true,
+		TokenFunc:          func(context.Context) (string, error) { return "secret-bearer", nil },
+	}); err == nil {
+		t.Fatal("expected HTTP 302 redirect to fail closed")
+	}
+	if redirHit.Load() {
+		t.Fatal("HTTP redirect was followed!")
+	}
 }
 
 func TestHotReloadSourceZeroDowntimeSwapAndMTLS(t *testing.T) {
