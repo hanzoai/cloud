@@ -27,9 +27,9 @@ func TestFreeBuildTierBoundsAndKataMicroVM(t *testing.T) {
 	t.Setenv(buildRuntimeEnv, "")
 	k := fakeK8s()
 
-	// Free customer build: strict Kata CLH microVM, 10m deadline, bounded CPU/RAM/disk/emptyDir.
+	// Free customer build: strict native hanzo-vm microVM, 10m deadline, bounded CPU/RAM/disk/emptyDir.
 	job := k.buildJobSpec(customer, "pf-free-1", "bld_free1", "acme", "oss", "push-hanzoai",
-		"ghcr.io/hanzoai/acme/oss:bld_free1", []any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		"ghcr.io/hanzoai/acme/oss:bld_free1", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	applyBuildTierBounds(job, tierFree)
 
 	assertHardenedPod(t, "free-customer-build", job, microVMRuntime, "")
@@ -44,15 +44,15 @@ func TestFreeBuildTierBoundsAndKataMicroVM(t *testing.T) {
 
 	inits, _, _ := unstructured.NestedSlice(podSpec(job.Object), "initContainers")
 	if len(inits) == 0 {
-		t.Fatal("customer build must keep buildkit in initContainers")
+		t.Fatal("customer build must keep runner solve in initContainers")
 	}
 	res := inits[0].(map[string]any)["resources"].(map[string]any)
 	lim := res["limits"].(map[string]any)
 	if lim["cpu"] != "2" || lim["memory"] != "4Gi" || lim["ephemeral-storage"] != "8Gi" {
 		t.Fatalf("free build limits = %v, want cpu=2 memory=4Gi ephemeral-storage=8Gi", lim)
 	}
-	if got := capOf(t, job, "buildkitd"); got != freeBuildCacheLimit {
-		t.Fatalf("free buildkitd sizeLimit = %v, want %q", got, freeBuildCacheLimit)
+	if got := capOf(t, job, "workspace"); got != freeBuildCacheLimit {
+		t.Fatalf("free workspace sizeLimit = %v, want %q", got, freeBuildCacheLimit)
 	}
 	if got := capOf(t, job, "export"); got != freeBuildExportLimit {
 		t.Fatalf("free export sizeLimit = %v, want %q", got, freeBuildExportLimit)
@@ -60,14 +60,14 @@ func TestFreeBuildTierBoundsAndKataMicroVM(t *testing.T) {
 
 	// Paid customer build gets 30m deadline; estate build gets 60m deadline.
 	paidJob := k.buildJobSpec(customer, "pf-paid-1", "bld_paid1", "acme", "app", "push-hanzoai",
-		"ghcr.io/hanzoai/acme/app:bld_paid1", []any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		"ghcr.io/hanzoai/acme/app:bld_paid1", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	applyBuildTierBounds(paidJob, tierPaid)
 	if d, _, _ := unstructured.NestedInt64(paidJob.Object, "spec", "activeDeadlineSeconds"); d != defaultPaidBuildDeadlineSecs {
 		t.Fatalf("paid activeDeadlineSeconds = %d, want %d", d, defaultPaidBuildDeadlineSecs)
 	}
 
 	estateJob := k.buildJobSpec(estate, "pf-est-1", "bld_est1", "hanzo", "cloud", "push-hanzoai",
-		"", []any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
+		"", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	applyBuildTierBounds(estateJob, tierEstate)
 	if d, _, _ := unstructured.NestedInt64(estateJob.Object, "spec", "activeDeadlineSeconds"); d != defaultEstateBuildDeadlineSecs {
 		t.Fatalf("estate activeDeadlineSeconds = %d, want %d", d, defaultEstateBuildDeadlineSecs)

@@ -107,6 +107,18 @@ type CommunityNodeRegisterIn struct {
 	// WorkloadClasses optionally lists supported workload classes (e.g.
 	// confidential_inference, tee_training, tier0_edge).
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// WorkloadTier optionally declares the node's workload eligibility tier:
+	// oss-free (default for community nodes), org, paid, or production.
+	// Non-admin callers are restricted to oss-free community workloads.
+	WorkloadTier string `json:"workload_tier,omitempty"`
+	// NodeRole optionally declares the node's operational role: compute, oss,
+	// validator, or hanzod. Roles validator and hanzod are restricted strictly
+	// to admin org owners.
+	NodeRole string `json:"node_role,omitempty"`
+	// Network optionally declares the target network: oss, mainnet, testnet, or
+	// devnet. Production networks (mainnet, testnet, devnet) are restricted
+	// strictly to admin org owners.
+	Network string `json:"network,omitempty"`
 }
 
 // CommunityNodeView is the registered contributor node profile and current
@@ -161,6 +173,13 @@ type CommunityNodeView struct {
 	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
 	// WorkloadClasses lists supported workload classes advertised by the node.
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// WorkloadTier records the enforced community workload tier policy
+	// (oss-free for community contributor nodes).
+	WorkloadTier string `json:"workload_tier,omitempty"`
+	// NodeRole records the node's operational role when specified.
+	NodeRole string `json:"node_role,omitempty"`
+	// Network records the node's target network when specified.
+	Network string `json:"network,omitempty"`
 }
 
 // CommunityNodeEvaluation is the server-authoritative evaluation of one
@@ -612,6 +631,104 @@ func communityAccess(ctx context.Context) (org string, isSuper bool, err error) 
 	return org, principal.SuperFrom(ctx), nil
 }
 
+func communityCallerSubject(ctx context.Context) string {
+	if sub, ok := principal.SubjectFrom(ctx); ok && strings.TrimSpace(sub) != "" {
+		return strings.TrimSpace(sub)
+	}
+	return strings.TrimSpace(cloud.Who(ctx).User)
+}
+
+// canManageCommunityNode reports whether the HTTP caller may register/update,
+// heartbeat, lease tasks for, or submit receipts on existingDevice.
+//
+// Fail-closed ownership rules:
+//   - Platform SuperAdmin (principal.SuperFrom): allowed.
+//   - Organization admin (meshOrgAdmin) acting in existingDevice.OrgID: allowed.
+//   - Plain member (including hanzo OSS/free-tier members and non-admin members
+//     of any org): MUST match existingDevice.OrgID AND hold a non-empty
+//     callerSubject matching a non-empty existingDevice.OwnerSubject (fails
+//     closed when existingDevice.OwnerSubject == "").
+func canManageCommunityNode(ctx context.Context, callerOrg, callerSubject string, existingDevice entitlement.Zen8ContributorDevice) bool {
+	if principal.SuperFrom(ctx) {
+		return true
+	}
+	return canManageCommunityNodeIdentity(false, meshOrgAdmin(ctx), callerOrg, callerSubject, existingDevice)
+}
+
+// canManageCommunityNodeIdentity is the shared fail-closed ownership check
+// enforced across both HTTP REST handlers and binary ZAP session handlers.
+func canManageCommunityNodeIdentity(isSuper, isOrgAdmin bool, callerOrg, callerSubject string, existingDevice entitlement.Zen8ContributorDevice) bool {
+	if isSuper {
+		return true
+	}
+	if callerOrg == "" || existingDevice.OrgID != callerOrg {
+		return false
+	}
+	if isOrgAdmin {
+		return true
+	}
+	callerSubject = strings.TrimSpace(callerSubject)
+	ownerSubject := strings.TrimSpace(existingDevice.OwnerSubject)
+	return callerSubject != "" && ownerSubject != "" && ownerSubject == callerSubject
+}
+
+// validateCommunityNodeRBAC enforces identical production core/validator,
+// workload tier, and hanzo OSS/free-tier RBAC across REST and binary ZAP.
+func validateCommunityNodeRBAC(isSuper, isOrgAdmin bool, callerOrg string, in *CommunityNodeRegisterIn) (workloadTier, nodeRole, netName string, workloads []string, err error) {
+	workloadTier = strings.ToLower(strings.TrimSpace(in.WorkloadTier))
+	if !validWorkloadTier(workloadTier) {
+		return "", "", "", nil, zip.ErrBadRequest("workload_tier must be one of oss-free, org, paid, production")
+	}
+	nodeRole = strings.ToLower(strings.TrimSpace(in.NodeRole))
+	if !validNodeRole(nodeRole) {
+		return "", "", "", nil, zip.ErrBadRequest("node_role must be one of compute, oss, validator, hanzod")
+	}
+	netName = strings.ToLower(strings.TrimSpace(in.Network))
+	if !validMeshNetwork(netName) {
+		return "", "", "", nil, zip.ErrBadRequest("network must be one of oss, mainnet, testnet, devnet")
+	}
+
+	// Enforce production core/validator RBAC: only admin org owners
+	// (SuperAdmin) may register mainnet/testnet/devnet or validator/hanzod nodes.
+	if isProductionCoreNode(nodeRole, netName) && !isSuper {
+		return "", "", "", nil, zip.ErrForbidden("only admin org owners may register mainnet, testnet, devnet, validator, or hanzod core nodes")
+	}
+
+	// Community pool enforces oss-free tier policy for non-admin callers
+	// (including hanzo org members opting into OSS/free-tier compute).
+	if !isSuper {
+		if callerOrg == HanzoOrg && !isOrgAdmin {
+			if workloadTier == "" {
+				workloadTier = WorkloadTierOSSFree
+			} else if workloadTier != WorkloadTierOSSFree {
+				return "", "", "", nil, zip.ErrForbidden("hanzo org members may only register oss-free community nodes")
+			}
+		} else {
+			if workloadTier == WorkloadTierProduction || workloadTier == WorkloadTierPaid {
+				return "", "", "", nil, zip.ErrForbidden("community node pool does not permit paid or production workload tiers for non-admin callers")
+			}
+			if workloadTier == "" {
+				workloadTier = WorkloadTierOSSFree
+			}
+		}
+	} else if workloadTier == "" {
+		workloadTier = WorkloadTierOSSFree
+	}
+
+	workloads, werr := normalizeCommunityWorkloadClasses(in.WorkloadClasses)
+	if werr != nil {
+		return "", "", "", nil, zip.ErrBadRequest(werr.Error())
+	}
+	if !isSuper {
+		for _, wc := range workloads {
+			if isProductionCoreNode(wc, wc) || wc == ExecClassTrustedEnterprise {
+				return "", "", "", nil, zip.ErrForbidden("non-admin callers cannot claim validator, hanzod, mainnet/testnet/devnet, or trusted-enterprise workload classes")
+			}
+		}
+	}
+	return workloadTier, nodeRole, netName, workloads, nil
+}
+
 func communitySuperAccess(ctx context.Context) (string, error) {
 	if !principal.ValidatedFrom(ctx) {
 		return "", principal.RefusedFrom(ctx)
@@ -765,6 +882,11 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		return nil, zip.ErrBadRequest("too many heartbeats in a single request")
 	}
 
+	workloadTier, nodeRole, netName, workloads, err := validateCommunityNodeRBAC(isSuper, meshOrgAdmin(ctx), callerOrg, in)
+	if err != nil {
+		return nil, err
+	}
+
 	reqOrg := strings.TrimSpace(in.OrgID)
 	orgID := callerOrg
 	if isSuper {
@@ -775,22 +897,28 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		return nil, zip.ErrForbidden("cannot register a community node for another organization")
 	}
 
+	callerSubject := communityCallerSubject(ctx)
+	if !isSuper && !meshOrgAdmin(ctx) && callerSubject == "" {
+		return nil, zip.ErrForbidden("a validated IAM subject is required to register a community node")
+	}
+
 	st, err := o.openCommunity()
 	if err != nil {
 		return nil, err
 	}
 
-	if existing, _, ok := st.GetNode(deviceID); ok && !isSuper && existing.Device.OrgID != callerOrg {
-		return nil, zip.ErrForbidden("device belongs to another organization")
+	if existing, _, ok := st.GetNode(deviceID); ok && !canManageCommunityNode(ctx, callerOrg, callerSubject, existing.Device) {
+		if existing.Device.OrgID != callerOrg {
+			return nil, zip.ErrForbidden("device belongs to another organization")
+		}
+		return nil, zip.ErrForbidden("caller does not own this community node")
 	}
 
 	ownerSubject := strings.TrimSpace(in.OwnerSubject)
 	if ownerSubject == "" {
-		if sub, ok := principal.SubjectFrom(ctx); ok && sub != "" {
-			ownerSubject = sub
-		} else {
-			ownerSubject = strings.TrimSpace(cloud.Who(ctx).User)
-		}
+		ownerSubject = callerSubject
+	} else if !isSuper && !meshOrgAdmin(ctx) && ownerSubject != callerSubject {
+		return nil, zip.ErrForbidden("non-admin callers cannot register a node for another owner_subject")
 	}
 
 	hbs := make([]entitlement.Zen8Heartbeat, 0, len(in.Heartbeats))
@@ -816,10 +944,6 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		return nil, zip.ErrBadRequest(err.Error())
 	}
 	attRoot, err := normalizeCommunityAttestationRoot(in.CompositeAttestationRoot)
-	if err != nil {
-		return nil, zip.ErrBadRequest(err.Error())
-	}
-	workloads, err := normalizeCommunityWorkloadClasses(in.WorkloadClasses)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
 	}
@@ -872,6 +996,9 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		AttestationReady:         saved.AttestationReady,
 		CompositeAttestationRoot: saved.CompositeAttestationRoot,
 		WorkloadClasses:          saved.WorkloadClasses,
+		WorkloadTier:             workloadTier,
+		NodeRole:                 nodeRole,
+		Network:                  netName,
 	}, nil
 }
 
@@ -884,10 +1011,11 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 // work receipts, any newly earned epoch_credit settlement record is durably
 // enqueued in the outbox.
 func (o ops) heartbeatCommunityNodes(ctx context.Context, in *CommunityHeartbeatBatchIn) (*CommunityHeartbeatOut, error) {
-	callerOrg, isSuper, err := communityAccess(ctx)
+	callerOrg, _, err := communityAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
+	callerSubject := communityCallerSubject(ctx)
 	if len(in.Heartbeats) == 0 {
 		return nil, zip.ErrBadRequest("heartbeats must contain at least one sample")
 	}
@@ -910,7 +1038,7 @@ func (o ops) heartbeatCommunityNodes(ctx context.Context, in *CommunityHeartbeat
 		if !ok {
 			return nil, zip.ErrNotFound(entitlement.ErrNodeNotFound.Error())
 		}
-		if !isSuper && node.Device.OrgID != callerOrg {
+		if !canManageCommunityNode(ctx, callerOrg, callerSubject, node.Device) {
 			return nil, zip.ErrForbidden("caller does not own this community node")
 		}
 		hbs = append(hbs, entitlement.Zen8Heartbeat{
@@ -1011,10 +1139,11 @@ func (o ops) enqueueCommunityTask(ctx context.Context, in *CommunityTaskEnqueueI
 // D+1 cohort lock (no mid-epoch pop-on), and hardware tier/memory/model caps
 // (never assigning 35B tasks to Tier 0 Edge devices).
 func (o ops) leaseCommunityTask(ctx context.Context, in *CommunityTaskLeaseIn) (*CommunityTaskLeaseView, error) {
-	callerOrg, isSuper, err := communityAccess(ctx)
+	callerOrg, _, err := communityAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
+	callerSubject := communityCallerSubject(ctx)
 	deviceID := strings.TrimSpace(in.DeviceID)
 	if deviceID == "" {
 		return nil, zip.ErrBadRequest("device_id is required")
@@ -1028,7 +1157,7 @@ func (o ops) leaseCommunityTask(ctx context.Context, in *CommunityTaskLeaseIn) (
 	if !ok {
 		return nil, zip.ErrNotFound(entitlement.ErrNodeNotFound.Error())
 	}
-	if !isSuper && node.Device.OrgID != callerOrg {
+	if !canManageCommunityNode(ctx, callerOrg, callerSubject, node.Device) {
 		return nil, zip.ErrForbidden("caller does not own this community node")
 	}
 
@@ -1073,10 +1202,11 @@ func (o ops) leaseCommunityTask(ctx context.Context, in *CommunityTaskLeaseIn) (
 // marks the node slashed, revokes "zen8-beta", and durably enqueues a 10-25%
 // slash settlement record.
 func (o ops) submitCommunityTask(ctx context.Context, in *CommunityTaskSubmitIn) (*CommunityTaskSubmitOut, error) {
-	callerOrg, isSuper, err := communityAccess(ctx)
+	callerOrg, _, err := communityAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
+	callerSubject := communityCallerSubject(ctx)
 	deviceID := strings.TrimSpace(in.Payload.DeviceID)
 	if deviceID == "" {
 		return nil, zip.ErrBadRequest("payload.device_id is required")
@@ -1090,7 +1220,7 @@ func (o ops) submitCommunityTask(ctx context.Context, in *CommunityTaskSubmitIn)
 	if !ok {
 		return nil, zip.ErrNotFound(entitlement.ErrNodeNotFound.Error())
 	}
-	if !isSuper && node.Device.OrgID != callerOrg {
+	if !canManageCommunityNode(ctx, callerOrg, callerSubject, node.Device) {
 		return nil, zip.ErrForbidden("caller does not own this community node")
 	}
 

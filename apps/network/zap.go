@@ -29,8 +29,10 @@ import (
 	"time"
 
 	"zap-proto.io/go/rpc"
+	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/apps/entitlement"
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/zap"
 )
 
@@ -253,6 +255,19 @@ func EncodeNetAttachBin(in CommunityNodeRegisterIn) []byte {
 		}
 		w.u8(hf)
 	}
+	if in.WorkloadTier != "" || in.NodeRole != "" || in.Network != "" || len(in.WorkloadClasses) > 0 {
+		w.str(in.WorkloadTier)
+		w.str(in.NodeRole)
+		w.str(in.Network)
+		wcCount := len(in.WorkloadClasses)
+		if wcCount > 32 {
+			wcCount = 32
+		}
+		w.u16(uint16(wcCount))
+		for i := 0; i < wcCount; i++ {
+			w.str(in.WorkloadClasses[i])
+		}
+	}
 	return w.b
 }
 
@@ -331,6 +346,40 @@ func decodeNetAttachBin(raw []byte, deviceID string) (CommunityNodeRegisterIn, e
 			Signed:    (hf & (1 << 2)) != 0,
 		})
 	}
+	var (
+		workloadTier    string
+		nodeRole        string
+		netName         string
+		workloadClasses []string
+	)
+	if r.off < len(r.b) {
+		if workloadTier, err = r.str(); err != nil {
+			return CommunityNodeRegisterIn{}, err
+		}
+		if nodeRole, err = r.str(); err != nil {
+			return CommunityNodeRegisterIn{}, err
+		}
+		if netName, err = r.str(); err != nil {
+			return CommunityNodeRegisterIn{}, err
+		}
+		wcCount, err := r.u16()
+		if err != nil {
+			return CommunityNodeRegisterIn{}, err
+		}
+		if wcCount > 32 {
+			return CommunityNodeRegisterIn{}, errors.New("too many workload classes")
+		}
+		if wcCount > 0 {
+			workloadClasses = make([]string, 0, wcCount)
+			for i := 0; i < int(wcCount); i++ {
+				wc, err := r.str()
+				if err != nil {
+					return CommunityNodeRegisterIn{}, err
+				}
+				workloadClasses = append(workloadClasses, wc)
+			}
+		}
+	}
 	if devID == "" {
 		devID = deviceID
 	}
@@ -348,6 +397,10 @@ func decodeNetAttachBin(raw []byte, deviceID string) (CommunityNodeRegisterIn, e
 		BaseComputeScore: baseScore,
 		StakeAmount:      stakeAmt,
 		Heartbeats:       hbs,
+		WorkloadTier:     workloadTier,
+		NodeRole:         nodeRole,
+		Network:          netName,
+		WorkloadClasses:  workloadClasses,
 	}, nil
 }
 
@@ -778,12 +831,45 @@ type netZapPeer struct {
 	deviceID      string
 	orgID         string
 	subject       string
+	isSuper       bool
+	isOrgAdmin    bool
 	backend       entitlement.ComputeBackend
 	attachPromise uint32
 	push          func(promiseID, status uint32, body []byte) error
 
 	mu   sync.Mutex
 	idle bool
+}
+
+func zapSessionOrgAdmin(sess *zap.Session) bool {
+	if sess == nil || sess.PublicOnly || strings.TrimSpace(sess.Org) == "" {
+		return false
+	}
+	if sess.Who.Kind == principal.App {
+		return false
+	}
+	for _, ref := range sess.Who.Orgs {
+		if strings.EqualFold(strings.TrimSpace(ref.Org), sess.Org) {
+			role := strings.ToLower(strings.TrimSpace(ref.Role))
+			if role == "owner" || role == "admin" {
+				return true
+			}
+		}
+	}
+	if len(sess.Who.Orgs) == 0 && sess.Who.IsAdmin && strings.EqualFold(strings.TrimSpace(sess.Who.Owner), sess.Org) {
+		return true
+	}
+	return false
+}
+
+func zapSessionSubject(sess *zap.Session) string {
+	if sess == nil {
+		return ""
+	}
+	if s := strings.TrimSpace(sess.Who.Subject); s != "" {
+		return s
+	}
+	return strings.TrimSpace(sess.Subject)
 }
 
 func (p *netZapPeer) setIdle(v bool) {
@@ -917,6 +1003,9 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 			if call.Method != MethodNetAttach {
 				return []byte("first network ZAP frame must be MethodNetAttach"), http.StatusBadRequest, nil
 			}
+			if sess == nil || sess.PublicOnly || strings.TrimSpace(sess.Org) == "" {
+				return []byte("authenticated organization session required"), http.StatusForbidden, nil
+			}
 			in, err := decodeNetAttachBin(call.Payload, "")
 			if err != nil {
 				return []byte(err.Error()), http.StatusBadRequest, nil
@@ -925,15 +1014,46 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 			if deviceID == "" {
 				return []byte("device_id is required"), http.StatusBadRequest, nil
 			}
-			if !sess.Who.Super && in.OrgID != "" && in.OrgID != sess.Org {
+			if !finiteNonNeg(in.BaseComputeScore) || !finiteNonNeg(in.StakeAmount) {
+				return []byte("base_compute_score and stake_amount must be finite and non-negative"), http.StatusBadRequest, nil
+			}
+
+			isSuper := sess.Who.Super
+			isOrgAdmin := zapSessionOrgAdmin(sess)
+			sessSubject := zapSessionSubject(sess)
+			if !isSuper && !isOrgAdmin && sessSubject == "" {
+				return []byte("a validated IAM subject is required to register a community node"), http.StatusForbidden, nil
+			}
+
+			workloadTier, nodeRole, netName, workloads, rbacErr := validateCommunityNodeRBAC(isSuper, isOrgAdmin, sess.Org, &in)
+			if rbacErr != nil {
+				status := uint32(http.StatusForbidden)
+				var he *zip.HTTPError
+				if errors.As(rbacErr, &he) && he.Status > 0 {
+					status = uint32(he.Status)
+				}
+				return []byte(rbacErr.Error()), status, nil
+			}
+
+			reqOrg := strings.TrimSpace(in.OrgID)
+			if !isSuper && reqOrg != "" && reqOrg != sess.Org {
 				return []byte("cannot register a community node for another organization"), http.StatusForbidden, nil
 			}
-			if in.OrgID == "" {
+			if reqOrg == "" {
 				in.OrgID = sess.Org
+			} else {
+				in.OrgID = reqOrg
 			}
-			if in.OwnerSubject == "" {
-				in.OwnerSubject = sess.Subject
+
+			reqOwner := strings.TrimSpace(in.OwnerSubject)
+			if reqOwner == "" {
+				in.OwnerSubject = sessSubject
+			} else if !isSuper && !isOrgAdmin && reqOwner != sessSubject {
+				return []byte("non-admin callers cannot register a node for another owner_subject"), http.StatusForbidden, nil
+			} else {
+				in.OwnerSubject = reqOwner
 			}
+
 			if in.ShareScope == "" {
 				in.ShareScope = entitlement.CommunityShareScope
 			}
@@ -941,7 +1061,7 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 			if err != nil {
 				return []byte("community store unavailable"), http.StatusServiceUnavailable, nil
 			}
-			if existing, _, ok := st.GetNode(deviceID); ok && !sess.Who.Super && existing.Device.OrgID != sess.Org {
+			if existing, _, ok := st.GetNode(deviceID); ok && !canManageCommunityNodeIdentity(isSuper, isOrgAdmin, sess.Org, sessSubject, existing.Device) {
 				return []byte("caller does not own this community node"), http.StatusForbidden, nil
 			}
 			now := o.meshNow()
@@ -965,11 +1085,12 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 					BaseComputeScore: in.BaseComputeScore,
 					StakeAmount:      in.StakeAmount,
 				},
-				ShareScope: in.ShareScope,
-				PublicKey:  strings.TrimSpace(in.PublicKey),
-				Backend:    entitlement.ComputeBackend(strings.TrimSpace(in.Backend)),
-				MemoryGB:   in.MemoryGB,
-				Heartbeats: hbs,
+				ShareScope:      in.ShareScope,
+				PublicKey:       strings.TrimSpace(in.PublicKey),
+				Backend:         entitlement.ComputeBackend(strings.TrimSpace(in.Backend)),
+				MemoryGB:        in.MemoryGB,
+				WorkloadClasses: workloads,
+				Heartbeats:      hbs,
 			}, in.ChainID, now)
 			if err != nil {
 				return []byte(err.Error()), http.StatusBadRequest, nil
@@ -977,7 +1098,9 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 			p := &netZapPeer{
 				deviceID:      deviceID,
 				orgID:         saved.Device.OrgID,
-				subject:       sess.Subject,
+				subject:       sessSubject,
+				isSuper:       isSuper,
+				isOrgAdmin:    isOrgAdmin,
 				backend:       saved.Backend,
 				attachPromise: call.PromiseID,
 				push:          sess.Push,
@@ -1006,6 +1129,10 @@ func (o ops) registerOnZapMux(m *zap.Mux) {
 				State:            string(eval.State),
 				Stage:            eval.Stage,
 				Zen8BetaUnlocked: eval.Zen8BetaUnlocked,
+				WorkloadClasses:  saved.WorkloadClasses,
+				WorkloadTier:     workloadTier,
+				NodeRole:         nodeRole,
+				Network:          netName,
 			})
 			_ = sess.Push(call.PromiseID, http.StatusOK, ack)
 			if o.s != nil && o.s.State.hub != nil {
@@ -1032,6 +1159,13 @@ func (o ops) handleNetZapAttachedCall(
 
 	switch call.Method {
 	case MethodNetState:
+		node, _, ok := st.GetNode(deviceID)
+		if !ok {
+			return []byte(entitlement.ErrNodeNotFound.Error()), http.StatusNotFound, nil
+		}
+		if !canManageCommunityNodeIdentity(p.isSuper, p.isOrgAdmin, p.orgID, p.subject, node.Device) {
+			return []byte("caller does not own this community node"), http.StatusForbidden, nil
+		}
 		sample, err := decodeNetStateBin(call.Payload, deviceID)
 		if err != nil {
 			return []byte(err.Error()), http.StatusBadRequest, nil
@@ -1073,6 +1207,9 @@ func (o ops) handleNetZapAttachedCall(
 		node, _, ok := st.GetNode(deviceID)
 		if !ok {
 			return []byte(entitlement.ErrNodeNotFound.Error()), http.StatusNotFound, nil
+		}
+		if !canManageCommunityNodeIdentity(p.isSuper, p.isOrgAdmin, p.orgID, p.subject, node.Device) {
+			return []byte("caller does not own this community node"), http.StatusForbidden, nil
 		}
 		req := entitlement.SubmitReceiptRequest{
 			ReceiptID: strings.TrimSpace(in.ReceiptID),

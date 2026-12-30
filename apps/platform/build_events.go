@@ -134,7 +134,7 @@ func buildChanged(resource schema.GroupVersionResource, old, cur *unstructured.U
 		if cur == nil {
 			return true
 		}
-		if labels := cur.GetLabels(); labels["hanzo.ai/build"] != "true" && labels[builderLabel] == "" {
+		if labels := cur.GetLabels(); labels["hanzo.ai/build"] != "true" {
 			return false
 		}
 		if old == nil || jobFinished(old) != jobFinished(cur) {
@@ -154,7 +154,7 @@ func buildChanged(resource schema.GroupVersionResource, old, cur *unstructured.U
 			return true
 		}
 		labels := cur.GetLabels()
-		return (labels[jobNameLabel] != "" || strings.HasPrefix(labels["app.kubernetes.io/name"], "builder-")) &&
+		return labels[jobNameLabel] != "" &&
 			(old == nil || terminalPod(old) != terminalPod(cur))
 	case k8s.Apps:
 		healthy := func(u *unstructured.Unstructured) bool {
@@ -174,13 +174,13 @@ func buildChanged(resource schema.GroupVersionResource, old, cur *unstructured.U
 }
 
 // Only the leader's serial reconciliation loop owns these deadlines. Its
-// context ends with the lease. Each expiry reads just the named row or
-// builder, never the queue. Suspended jobs have no running deadline.
+// context ends with the lease. Each expiry reads just the named row,
+// never the queue. Suspended jobs have no running deadline.
 type buildClock struct{}
 type buildDeadlines map[buildTarget]time.Time
 
 type buildTarget struct {
-	org, build, app, deployment, builder string
+	org, build, app, deployment string
 }
 
 func (target buildTarget) set(ctx context.Context, at time.Time) {
@@ -209,10 +209,6 @@ func (deadlines buildDeadlines) next() (buildTarget, <-chan time.Time) {
 
 func (target buildTarget) expire(s *cloud.Service[state], ctx context.Context) {
 	switch {
-	case target.builder != "":
-		if err := s.State.k8s.sleepBuilder(ctx, target.builder); err != nil {
-			s.Log.Warn("sleep idle builder", "builder", target.builder, "err", err)
-		}
 	case target.deployment != "":
 		d, err := s.State.store.GetDeployment(ctx, target.org, target.app, target.deployment)
 		if err == nil && d.Status == "building" && d.BuildID == target.build {

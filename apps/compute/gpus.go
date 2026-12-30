@@ -62,6 +62,12 @@ func mountGPURoutes(app cloud.Router, o ops) {
 		zip.WithOperationID("listGpuQueue"), zip.WithTags("gpus"))
 	gpus.Get("/queue/:id", o.getGPUQueueJob,
 		zip.WithOperationID("getGpuQueueJob"), zip.WithTags("gpus"))
+	gpus.Post("/queue/:id/claim", o.claimGPUQueueJob,
+		zip.WithOperationID("claimGpuQueueJob"), zip.WithTags("gpus"))
+	gpus.Post("/queue/:id/renew", o.renewGPUQueueJob,
+		zip.WithOperationID("renewGpuQueueJob"), zip.WithTags("gpus"))
+	gpus.Post("/queue/:id/complete", o.completeGPUQueueJob,
+		zip.WithOperationID("completeGpuQueueJob"), zip.WithTags("gpus"))
 	gpus.Delete("/queue/:id", o.cancelGPUQueueJob,
 		zip.WithOperationID("deleteGpuQueueJob"), zip.WithTags("gpus"))
 	gpus.Post("/queue/:id/cancel", o.cancelGPUQueueJob,

@@ -97,23 +97,44 @@ type runnerBuildReq struct {
 	// URL. It defaults to the pinned ref, and must be named explicitly for a
 	// branch.
 	Tag string `json:"tag,omitempty" url:"-"`
+	// Dir is an optional relative subdirectory within the repository or sandbox
+	// workspace to build on the native sandbox lane.
+	Dir string `json:"dir,omitempty" url:"-"`
+	// Lang selects the toolchain on the native sandbox lane: bun (or ts, js, tsx,
+	// jsx), go, rust (or rs), or python (or py). Empty auto-detects from lockfile
+	// or project manifest.
+	Lang string `json:"lang,omitempty" url:"-"`
+	// Kind selects the build mode: bun, site, static, or native run directly in a
+	// warm tenant sandbox (bypassing BuildKit); container, image, or buildkit
+	// route to the cluster BuildKit launcher.
+	Kind string `json:"kind,omitempty" url:"-"`
+	// Command overrides the default language build command on the native sandbox
+	// lane (for example "bun run build:docs").
+	Command string `json:"command,omitempty" url:"-"`
+	// Env supplies additional environment variables for a native sandbox build.
+	// Keys must match ^[A-Za-z_][A-Za-z0-9_]*$.
+	Env map[string]string `json:"env,omitempty" url:"-"`
+	// SessionID resumes an existing warm tenant sandbox for the native build lane
+	// instead of leasing a fresh one.
+	SessionID string `json:"session_id,omitempty" url:"-"`
 }
 
-// runnerBuildResp is the 202 acceptance (matches the CLI BuildJob). Index is the
-// artifact lane's output — the binaries.json a host reads — where Image is the
-// image lane's; a build produces exactly one of the two.
+// runnerBuildResp is the response from POST /v1/build and GET /v1/build/:id.
+// On the BuildKit lane POST answers 202 with buildJobId and mode="buildkit";
+// on the warm sandbox lane POST answers 200 with ok, mode="sandbox", lang,
+// duration_ms, peak_rss_kib, output_dir, artifacts, stdout, stderr, and session_id.
 type runnerBuildResp struct {
 	// BuildJobID is the queued build's id, and what its progress is read by.
-	BuildJobID string `json:"buildJobId"`
+	BuildJobID string `json:"buildJobId,omitempty"`
 	// Status is `queued` while the build waits its turn, `building` once it runs, then
-	// `succeeded` or `failed`. The POST answers `queued`: a build that is accepted has
-	// not run. A build is never refused for the others running.
+	// `succeeded` or `failed`. The POST answers `queued` on BuildKit or `succeeded`/`failed`
+	// on the synchronous sandbox lane.
 	Status string `json:"status"`
 	// Position is the build's place in line while it is `queued`, from 1: how many
 	// builds start before it, and it, were nothing to finish meanwhile. Absent once it runs.
 	Position int `json:"position,omitempty"`
 	// RunnerPool is the runner class the build was placed on.
-	RunnerPool string `json:"runnerPool"`
+	RunnerPool string `json:"runnerPool,omitempty"`
 	// Image is the ref the image lane will push.
 	Image string `json:"image,omitempty"`
 	// Target is the multi-stage build target, echoed back.
@@ -134,6 +155,48 @@ type runnerBuildResp struct {
 	// once the build succeeds so callers can pin private and public images without
 	// a separate GHCR read:packages credential.
 	Digest string `json:"digest,omitempty"`
+	// Ok reports whether a synchronous native sandbox build exited with status 0.
+	// Omitted for asynchronous queued BuildKit jobs.
+	Ok *bool `json:"ok,omitempty"`
+	// Mode identifies the build execution lane: "sandbox" for warm native sandbox
+	// builds or "buildkit" for cluster BuildKit jobs.
+	Mode string `json:"mode,omitempty"`
+	// Lang is the canonical toolchain used on the native sandbox lane (bun, go,
+	// rust, or python).
+	Lang string `json:"lang,omitempty"`
+	// ExitCode is the build process exit status on the native sandbox lane.
+	ExitCode *int `json:"exit_code,omitempty"`
+	// DurationMS is the wall-clock duration of a native sandbox build in milliseconds.
+	DurationMS int64 `json:"duration_ms,omitempty"`
+	// PeakRSSKiB is the peak resident set size of the build process in KiB when
+	// measurable inside the sandbox.
+	PeakRSSKiB int64 `json:"peak_rss_kib,omitempty"`
+	// OutputDir is the detected output directory produced by a native sandbox build
+	// (for example out, dist, .next, build, target/release, or bin).
+	OutputDir string `json:"output_dir,omitempty"`
+	// Artifacts lists relative paths of files produced in OutputDir (bounded).
+	Artifacts []string `json:"artifacts,omitempty"`
+	// Stdout is the standard output captured from a native sandbox build.
+	Stdout string `json:"stdout,omitempty"`
+	// Stderr is the standard error captured from a native sandbox build.
+	Stderr string `json:"stderr,omitempty"`
+	// SessionID is the warm tenant sandbox session id holding the build workspace
+	// and outputs for follow-up /v1/test or /v1/serve calls.
+	SessionID string `json:"session_id,omitempty"`
+
+	// statusCode is unexported and server-side only so POST /v1/build can return
+	// 200 on synchronous sandbox builds and 202 on queued BuildKit builds while
+	// GET /v1/build/:id continues to answer 200.
+	statusCode int
+}
+
+// StatusCode reports the HTTP status for runnerBuildResp: 202 for queued
+// BuildKit accepts and 200 for synchronous sandbox builds and GET reads.
+func (r *runnerBuildResp) StatusCode() int {
+	if r != nil && r.statusCode != 0 {
+		return r.statusCode
+	}
+	return http.StatusOK
 }
 
 // runnerBuildRef names one build by the id POST /v1/build answered with.
@@ -541,6 +604,16 @@ func (o ops) runnerBuild(ctx context.Context, body *runnerBuildReq) (*runnerBuil
 	if err != nil {
 		return nil, err
 	}
+	if body == nil {
+		body = &runnerBuildReq{}
+	}
+	useSandbox, err := classifyBuildMode(body)
+	if err != nil {
+		return nil, err
+	}
+	if useSandbox {
+		return o.sandboxNativeBuild(ctx, body)
+	}
 	// The organization this build belongs to, read off the credential and nothing
 	// the caller stated. A caller that names none is refused: there used to be a
 	// shared build-callback token that authorized an org-less build for the fabric
@@ -699,7 +772,8 @@ func build(s *cloud.Service[state], ctx context.Context, l lane, org string, sup
 	s.Log.Info("runner build launched", "job", jobName, "image", req.Image, "tags", tags, "ref", ref, "rev", rev, "repo", remote.Clean(req.Repo), "platforms", platforms)
 
 	return &runnerBuildResp{
-		BuildJobID: bldID, Status: "queued", RunnerPool: "32g", Image: req.Image, Target: strings.TrimSpace(req.DockerTarget), Platforms: platforms, Tags: tags,
+		BuildJobID: bldID, Status: "queued", RunnerPool: "32g", Mode: "buildkit", Image: req.Image, Target: strings.TrimSpace(req.DockerTarget), Platforms: platforms, Tags: tags,
+		statusCode: http.StatusAccepted,
 	}, nil
 }
 
@@ -774,6 +848,7 @@ func runnerArtifactBuild(s *cloud.Service[state], ctx context.Context, l lane, r
 	s.Log.Info("runner artifact build launched", "job", jobName, "index", index, "ref", ref, "rev", rev, "repo", remote.Clean(repoURL), "binaries", len(req.Binaries))
 
 	return &runnerBuildResp{
-		BuildJobID: bldID, Status: "queued", RunnerPool: "32g", Index: index,
+		BuildJobID: bldID, Status: "queued", RunnerPool: "32g", Mode: "buildkit", Index: index,
+		statusCode: http.StatusAccepted,
 	}, nil
 }

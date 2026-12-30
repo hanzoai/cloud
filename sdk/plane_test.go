@@ -145,7 +145,7 @@ func TestNoPlaneInputCanNameAnOrg(t *testing.T) {
 		// one of these carries a SUBJECT, and a subject is a wallet inside the
 		// org the caller already pinned. One field named Org beside it and the
 		// same input would name the tenant instead of an account within it.
-		client.SubjectIn{}, client.CallerIn{}, client.HoldersIn{},
+		client.SubjectIn{}, client.CallerIn{}, client.HoldersIn{}, client.RunnerIn{},
 		client.TransactionsIn{}, client.InvoicesIn{}, client.RaiseIn{}, client.InvoiceRef{},
 		client.AlertSpec{}, client.AlertPatch{}, client.AlertRef{}, client.CapIn{},
 		client.CryptoMintIn{}, client.CryptoDepositIn{}, client.WireIn{},

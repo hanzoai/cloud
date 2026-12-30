@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -33,7 +34,7 @@ func authorizeScope(ctx context.Context, requestedOrg string, includePrivate boo
 		return reqOrg, false, nil
 	}
 
-	isSuper := principal.SuperFrom(ctx)
+	isSuper := isSuperCtx(ctx)
 	callerOrg, hasOrg := principal.OrgFrom(ctx)
 	callerOrg = strings.TrimSpace(callerOrg)
 
@@ -52,6 +53,107 @@ func authorizeScope(ctx context.Context, requestedOrg string, includePrivate boo
 	return defaultPublicOrg(), true, nil
 }
 
+func isSuperCtx(ctx context.Context) bool {
+	if principal.SuperFrom(ctx) {
+		return true
+	}
+	if c, ok := cloud.Request(ctx); ok && c != nil {
+		return principal.Super(c)
+	}
+	return false
+}
+
+func isOrgAdminCtx(ctx context.Context) bool {
+	if cloud.Who(ctx).OrgAdmin {
+		return true
+	}
+	if c, ok := cloud.Request(ctx); ok && c != nil {
+		return principal.IsOrgAdmin(c)
+	}
+	return false
+}
+
+// canViewGlobalCatalogWorkspace reports whether ctx may read internal workspace
+// metadata (blockers, owner, ETA, active_job_id, WIP gates) on the global
+// defaultPublicOrg() ("hanzo") Model Zoo catalog. Cross-tenant callers (e.g.
+// "acme" members or org admins) are always denied.
+func canViewGlobalCatalogWorkspace(ctx context.Context) bool {
+	if isSuperCtx(ctx) {
+		return true
+	}
+	if !principal.ValidatedFrom(ctx) {
+		return false
+	}
+	callerOrg, hasOrg := principal.OrgFrom(ctx)
+	return hasOrg && strings.EqualFold(strings.TrimSpace(callerOrg), defaultPublicOrg())
+}
+
+// canViewPrivateResearchCatalog reports whether ctx may read or mutate
+// unredacted private research tracks (Zen 8, Satori TTT) from the global
+// tracker and canonicalSpeciesCatalog(). Restricted strictly to platform
+// SuperAdmins and validated defaultPublicOrg() ("hanzo") organization admins.
+func canViewPrivateResearchCatalog(ctx context.Context) bool {
+	if isSuperCtx(ctx) {
+		return true
+	}
+	if !principal.ValidatedFrom(ctx) {
+		return false
+	}
+	callerOrg, hasOrg := principal.OrgFrom(ctx)
+	return hasOrg && strings.EqualFold(strings.TrimSpace(callerOrg), defaultPublicOrg()) && isOrgAdminCtx(ctx)
+}
+
+// isPrivateCanonicalGeneration reports whether a canonical family/generation
+// entry represents a private research track (e.g. Zen 8, Satori TTT).
+func isPrivateCanonicalGeneration(fam FamilyCatalogEntry, gen GenerationRecord) bool {
+	return isPrivateVisibility(fam.Visibility) ||
+		isPrivateVisibility(gen.Visibility) ||
+		strings.EqualFold(strings.TrimSpace(gen.Stage), "private") ||
+		isZen8Text(gen.ID) ||
+		strings.EqualFold(strings.TrimSpace(gen.ID), "ttt")
+}
+
+// stripPrivateZen8Research removes Zen 8 private research entries from a
+// ResearchData snapshot as defense-in-depth when the caller does not hold
+// global private research catalog privileges.
+func stripPrivateZen8Research(in ResearchData) ResearchData {
+	out := ResearchData{
+		Org:        in.Org,
+		PublicOnly: in.PublicOnly,
+	}
+	for _, r := range in.Runs {
+		if isZen8Text(r.System) || isZen8Text(r.ID) || isZen8Text(r.Study) || isZen8Text(r.Project) || isZen8Text(r.Benchmark) {
+			continue
+		}
+		out.Runs = append(out.Runs, r)
+	}
+	for _, e := range in.Experiments {
+		if isZen8Text(e.Subject) || isZen8Text(e.Task) || isZen8Text(e.ID) || isZen8Text(e.Project) {
+			continue
+		}
+		out.Experiments = append(out.Experiments, e)
+	}
+	for _, st := range in.Studies {
+		if isZen8Text(st.ID) || isZen8Text(st.Project) || isZen8Text(st.Title) {
+			continue
+		}
+		out.Studies = append(out.Studies, st)
+	}
+	for _, b := range in.Benchmarks {
+		if isZen8Text(b.ID) || isZen8Text(b.Project) || isZen8Text(b.Title) {
+			continue
+		}
+		out.Benchmarks = append(out.Benchmarks, b)
+	}
+	for _, a := range in.Artifacts {
+		if isZen8Text(a.Project) || isZen8Text(a.RunID) || isZen8Text(a.ArtifactID) || isZen8Text(a.Ref) {
+			continue
+		}
+		out.Artifacts = append(out.Artifacts, a)
+	}
+	return out
+}
+
 // baseModelPattern matches internal base-model names that must never be leaked
 // on public Zoo responses, matching apps/research/served.go.
 var baseModelPattern = regexp.MustCompile(`(^|[^a-z])(qwen|kimi|glm|alibaba|moonshot|zhipu|laya)`)
@@ -60,9 +162,25 @@ func isRedactedBaseModel(s string) bool {
 	return baseModelPattern.MatchString(strings.ToLower(s))
 }
 
+var zen8Pattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(zen[-_/\s]?8|zen8loop|adaptive_zen8)([^a-z0-9]|$)`)
+
+// isZen8Text reports whether s references the private Zen 8 research generation.
+func isZen8Text(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	if low == "" {
+		return false
+	}
+	return strings.HasPrefix(low, "zen8") || strings.HasPrefix(low, "zen-8") || strings.HasPrefix(low, "zen/8") || zen8Pattern.MatchString(low)
+}
+
+// isPrivateModelID reports whether a model slug belongs to a private research track (Zen 8).
+func isPrivateModelID(id string) bool {
+	return isZen8Text(id)
+}
+
 var (
-	privateIPPattern      = regexp.MustCompile(`\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.\d{1,3})(?::\d{1,5})?\b`)
-	internalHostPattern   = regexp.MustCompile(`\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:local|svc|svc\.cluster\.local|internal|lan)(?::\d{1,5})?\b`)
+	privateIPPattern      = regexp.MustCompile(`\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})(?::\d{1,5})?\b`)
+	internalHostPattern   = regexp.MustCompile(`(?i)\b(?:localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|svc|svc\.cluster\.local|internal|lan|hanzo\.zt))(?::\d{1,5})?\b`)
 	secretTokenPattern    = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|hk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|gho_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{16,})\b`)
 	pemBlockPattern       = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----`)
 	emailPattern          = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
@@ -74,7 +192,7 @@ var (
 // Requires either a platform SuperAdmin (owner == "admin") OR a validated
 // authenticated member of the target organization. Fails closed with 403.
 func authorizeWrite(ctx context.Context, requestedOrg string) (org string, actor string, err error) {
-	isSuper := principal.SuperFrom(ctx)
+	isSuper := isSuperCtx(ctx)
 	callerOrg, hasOrg := principal.OrgFrom(ctx)
 	callerOrg = strings.TrimSpace(callerOrg)
 	validated := principal.ValidatedFrom(ctx)
@@ -179,11 +297,19 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if r.Visibility != "public" {
 			continue
 		}
-		if isRedactedBaseModel(r.System) || isRedactedBaseModel(r.ID) || isRedactedBaseModel(r.Benchmark) {
+		if isRedactedBaseModel(r.System) || isRedactedBaseModel(r.ID) || isRedactedBaseModel(r.Benchmark) ||
+			isZen8Text(r.System) || isZen8Text(r.ID) || isZen8Text(r.Study) || isZen8Text(r.Project) {
 			continue
 		}
 		r.By = sanitizePublicCreator(r.By, "hanzo-research")
 		r.Notes = sanitizePublicText(r.Notes)
+		if len(r.EvidenceRefs) > 0 {
+			refs := make([]string, len(r.EvidenceRefs))
+			for i, ref := range r.EvidenceRefs {
+				refs[i] = sanitizePublicText(ref)
+			}
+			r.EvidenceRefs = refs
+		}
 		out.Runs = append(out.Runs, r)
 		if r.Study != "" {
 			pubStudyIDs[r.Study] = true
@@ -196,13 +322,19 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if e.Visibility != "public" {
 			continue
 		}
-		if isRedactedBaseModel(e.Subject) || isRedactedBaseModel(e.Task) || isRedactedBaseModel(e.ID) {
+		if isRedactedBaseModel(e.Subject) || isRedactedBaseModel(e.Task) || isRedactedBaseModel(e.ID) ||
+			isZen8Text(e.Subject) || isZen8Text(e.Task) || isZen8Text(e.ID) || isZen8Text(e.Project) {
 			continue
 		}
+		e.Subject = sanitizePublicText(e.Subject)
+		e.Task = sanitizePublicText(e.Task)
 		out.Experiments = append(out.Experiments, e)
 	}
 	for _, st := range in.Studies {
 		if !pubStudyIDs[st.ID] {
+			continue
+		}
+		if isZen8Text(st.ID) || isZen8Text(st.Project) || isZen8Text(st.Title) {
 			continue
 		}
 		st.Title = sanitizePublicText(st.Title)
@@ -214,13 +346,22 @@ func filterPublicResearch(in ResearchData) ResearchData {
 		if !pubBenchIDs[b.ID] {
 			continue
 		}
+		if isZen8Text(b.ID) || isZen8Text(b.Project) || isZen8Text(b.Title) {
+			continue
+		}
+		b.Title = sanitizePublicText(b.Title)
 		b.Notes = sanitizePublicText(b.Notes)
+		b.Citation = sanitizePublicText(b.Citation)
 		out.Benchmarks = append(out.Benchmarks, b)
 	}
 	for _, a := range in.Artifacts {
 		if a.Visibility != "public" {
 			continue
 		}
+		if isZen8Text(a.Project) || isZen8Text(a.RunID) || isZen8Text(a.ArtifactID) || isZen8Text(a.Ref) {
+			continue
+		}
+		a.Ref = sanitizePublicText(a.Ref)
 		out.Artifacts = append(out.Artifacts, a)
 	}
 	return out

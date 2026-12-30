@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"sort"
@@ -1307,11 +1308,426 @@ func (o ops) runGPUByID(ctx context.Context, in *gpuRunByIDReq) (*jobSubmitted, 
 //
 // Response: {"canceled":"job-1","run":"job-1"}
 func (o ops) cancelGPUQueueJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
-	_, org, err := scope(ctx)
+	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return o.cancelJob(ctx, org, in.ID, in.Run, in.Reason)
+	return o.cancelJob(ctx, c, org, in.ID, in.Run, in.Reason, in.FencingToken)
+}
+
+const (
+	minJobLeaseSeconds = 10
+	maxJobLeaseSeconds = 3600
+)
+
+// gpuJobClaimReq acquires an exclusive Quasar lease for a worker to execute one GPU job.
+type gpuJobClaimReq struct {
+	// ID is the GPU job identifier bound from the URL path.
+	ID string `json:"id"`
+	// RunID optionally identifies the workflow run execution; defaults to ID when omitted.
+	RunID string `json:"run_id,omitempty"`
+	// WorkerID identifies the claiming compute worker node; defaults to the authenticated principal when omitted.
+	WorkerID string `json:"worker_id,omitempty"`
+	// DeviceID optionally binds the claim to one linked device id ("dev_..."), enforcing active Quasar device reservations.
+	DeviceID string `json:"device_id,omitempty"`
+	// ReservationID authorizes execution on a device held under an active exclusive reservation.
+	ReservationID string `json:"reservation_id,omitempty"`
+	// DeviceFencingToken optionally pins the expected monotonic Quasar fencing token of the targeted device reservation.
+	DeviceFencingToken uint64 `json:"device_fencing_token,omitempty"`
+	// LeaseSeconds bounds the initial exclusive claim lease duration in seconds (default 120, min 10, max 3600).
+	LeaseSeconds int `json:"lease_seconds,omitempty"`
+	// IdempotencyKey makes duplicate claim retries by the same worker return the existing active lease and signed receipt instead of 409.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+}
+
+// gpuJobRenewReq extends an active GPU job lease while enforcing the worker's
+// current monotonic Quasar fencing token.
+type gpuJobRenewReq struct {
+	// ID is the GPU job identifier bound from the URL path.
+	ID string `json:"id"`
+	// WorkerID identifies the worker holding the active claim; defaults to the authenticated principal when omitted.
+	WorkerID string `json:"worker_id,omitempty"`
+	// FencingToken is the worker's current monotonic Quasar fencing token; zero or stale tokens are rejected fail-closed with 409 Conflict.
+	FencingToken uint64 `json:"fencing_token" validate:"required"`
+	// LeaseSeconds bounds the renewed lease duration in seconds (default 120, min 10, max 3600).
+	LeaseSeconds int `json:"lease_seconds,omitempty"`
+}
+
+// gpuJobCompleteReq commits a terminal GPU job execution outcome gated by the
+// worker's monotonic Quasar fencing token and emits a signed ML-DSA-65 receipt.
+type gpuJobCompleteReq struct {
+	// ID is the GPU job identifier bound from the URL path.
+	ID string `json:"id"`
+	// WorkerID identifies the worker committing completion; defaults to the authenticated principal when omitted.
+	WorkerID string `json:"worker_id,omitempty"`
+	// FencingToken is the worker's current monotonic Quasar fencing token; split-brain workers with lower tokens are rejected fail-closed with 409 Conflict.
+	FencingToken uint64 `json:"fencing_token" validate:"required"`
+	// Status is the terminal execution outcome: "succeeded" (default) or "failed".
+	Status string `json:"status,omitempty"`
+	// Result is the optional canonical JSON execution output bound into the signed receipt's SHA3-256 output_commitment.
+	Result json.RawMessage `json:"result,omitempty"`
+	// ErrorMessage records the failure reason when Status is "failed".
+	ErrorMessage string `json:"error_message,omitempty"`
+	// DurationMS is the measured execution duration in milliseconds recorded in the signed receipt.
+	DurationMS int64 `json:"duration_ms,omitempty"`
+	// GPUSeconds is the measured accelerator runtime in GPU-seconds recorded in the signed receipt.
+	GPUSeconds float64 `json:"gpu_seconds,omitempty"`
+	// IdempotencyKey makes identical completion retries by the committing worker return the original signed receipt idempotently.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+}
+
+// gpuJobLeaseOut returns the Quasar-certified GPU job lease state, monotonic
+// fencing token, and signed ML-DSA-65 execution receipt.
+type gpuJobLeaseOut struct {
+	// JobID is the GPU job identifier.
+	JobID string `json:"job_id"`
+	// RunID identifies this execution of the job.
+	RunID string `json:"run_id,omitempty"`
+	// Org is the owning IAM organization slug.
+	Org string `json:"org"`
+	// DeviceID is the targeted compute device id when device-pinned.
+	DeviceID string `json:"device_id,omitempty"`
+	// ReservationID is the authorizing reservation id when bound to a reserved device.
+	ReservationID string `json:"reservation_id,omitempty"`
+	// WorkerID identifies the worker holding or completing the exclusive job lease.
+	WorkerID string `json:"worker_id,omitempty"`
+	// Attempt is the 1-based execution attempt number, incremented on each re-claim after expiry.
+	Attempt int `json:"attempt"`
+	// State is the closed job lease lifecycle state: claimed, completed, failed, or canceled.
+	State JobLeaseState `json:"state"`
+	// FencingToken is the strictly monotonic Quasar fencing epoch authorizing this lease state.
+	FencingToken uint64 `json:"fencing_token"`
+	// DeviceFencingToken is the Quasar device lease epoch verified at claim time, when device-pinned.
+	DeviceFencingToken uint64 `json:"device_fencing_token,omitempty"`
+	// LeaseKey is the canonical org-scoped Quasar consensus key ("/hanzo/ha/compute/orgs/<org>/jobs/<job_id>").
+	LeaseKey string `json:"lease_key"`
+	// ClaimedAt is the RFC3339 UTC timestamp when the current attempt was claimed.
+	ClaimedAt string `json:"claimed_at,omitempty"`
+	// ExpiresAt is the RFC3339 UTC timestamp when an active claim lease expires.
+	ExpiresAt string `json:"expires_at,omitempty"`
+	// CompletedAt is the RFC3339 UTC timestamp when the job reached a terminal state.
+	CompletedAt string `json:"completed_at,omitempty"`
+	// ResultDigest is the 64-hex SHA3-256 digest of the canonical completion output.
+	ResultDigest string `json:"result_digest,omitempty"`
+	// Receipt is the FIPS 204 ML-DSA-65 signed execution receipt emitted for claim or completion transitions.
+	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
+}
+
+func parseJobLeaseTTL(seconds int) (time.Duration, error) {
+	if seconds == 0 {
+		return defaultJobHeartbeat, nil
+	}
+	if seconds < minJobLeaseSeconds || seconds > maxJobLeaseSeconds {
+		return 0, zip.Errorf(http.StatusBadRequest, "lease_seconds must be between %d and %d", minJobLeaseSeconds, maxJobLeaseSeconds)
+	}
+	return time.Duration(seconds) * time.Second, nil
+}
+
+func toGPUJobLeaseOut(jl JobLease, rcpt *ComputeReceiptEnvelope) *gpuJobLeaseOut {
+	out := &gpuJobLeaseOut{
+		JobID:              jl.JobID,
+		RunID:              jl.RunID,
+		Org:                jl.Org,
+		DeviceID:           jl.DeviceID,
+		ReservationID:      jl.ReservationID,
+		WorkerID:           jl.WorkerID,
+		Attempt:            jl.Attempt,
+		State:              jl.State,
+		FencingToken:       jl.FencingToken,
+		DeviceFencingToken: jl.DeviceFencingToken,
+		LeaseKey:           jl.LeaseKey,
+		ResultDigest:       jl.ResultDigest,
+		Receipt:            rcpt,
+	}
+	if !jl.ClaimedAt.IsZero() {
+		out.ClaimedAt = jl.ClaimedAt.UTC().Format(time.RFC3339)
+	}
+	if !jl.ExpiresAt.IsZero() {
+		out.ExpiresAt = jl.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	if !jl.CompletedAt.IsZero() {
+		out.CompletedAt = jl.CompletedAt.UTC().Format(time.RFC3339)
+	}
+	return out
+}
+
+func resolveWorkerID(c *zip.Ctx, requested string) (string, error) {
+	callerUser, _ := reservationHolder(c)
+	req := strings.TrimSpace(requested)
+	if req == "" {
+		if callerUser == "" {
+			return "", zip.ErrBadRequest("worker_id is required")
+		}
+		return callerUser, nil
+	}
+	if !principal.Super(c) && req != callerUser {
+		return "", zip.ErrForbidden("worker_id must match authenticated principal")
+	}
+	return req, nil
+}
+
+func mapJobLeaseError(c *zip.Ctx, now time.Time, err error) error {
+	var jConflict *JobLeaseConflictError
+	if errors.As(err, &jConflict) {
+		retry := max(int(math.Ceil(jConflict.ExpiresAt.Sub(now).Seconds())), 1)
+		c.SetHeader("Retry-After", strconv.Itoa(retry))
+		return (&zip.HTTPError{
+			Status: http.StatusConflict,
+			Code:   "job_already_claimed",
+			Msg:    jConflict.Error(),
+		}).With(map[string]any{
+			"lease_key":           jConflict.LeaseKey,
+			"expires_at":          jConflict.ExpiresAt.UTC().Format(time.RFC3339),
+			"retry_after_seconds": retry,
+		})
+	}
+	var resConflict *ReservationConflictError
+	if errors.As(err, &resConflict) {
+		c.SetHeader("Retry-After", strconv.Itoa(resConflict.RetryAfterSeconds))
+		return resConflict.HTTPError()
+	}
+	switch {
+	case errors.Is(err, ErrLeaseQuorumLost):
+		return zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	case errors.Is(err, ErrLeaseNotFound):
+		return zip.ErrNotFound("gpu job lease not found")
+	case errors.Is(err, ErrLeaseHolderMismatch):
+		return zip.ErrForbidden("caller does not hold this gpu job lease")
+	case errors.Is(err, ErrStaleFencingToken):
+		return &zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"}
+	case errors.Is(err, ErrLeaseExpired):
+		return &zip.HTTPError{Status: http.StatusConflict, Code: "lease_expired", Msg: err.Error()}
+	case errors.Is(err, ErrJobLeaseTerminal):
+		return &zip.HTTPError{Status: http.StatusConflict, Code: "job_terminal", Msg: err.Error()}
+	default:
+		return err
+	}
+}
+
+// claimGPUQueueJob acquires an exclusive Quasar-backed lease with a strictly
+// monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim
+// receipt. Duplicate claims by contending workers fail closed with 409 Conflict;
+// expired leases may be re-claimed with a strictly higher fencing token.
+//
+// Example: {"worker_id":"worker-1","lease_seconds":120}
+// Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":1,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
+func (o ops) claimGPUQueueJob(ctx context.Context, in *gpuJobClaimReq) (*gpuJobLeaseOut, error) {
+	c, org, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	jobID := strings.TrimSpace(in.ID)
+	if jobID == "" || !fleetJobRE.MatchString(jobID) {
+		return nil, zip.ErrBadRequest("invalid job id")
+	}
+	ttl, err := parseJobLeaseTTL(in.LeaseSeconds)
+	if err != nil {
+		return nil, err
+	}
+	callerUser, _ := reservationHolder(c)
+	workerID, err := resolveWorkerID(c, in.WorkerID)
+	if err != nil {
+		return nil, err
+	}
+	deviceID := ""
+	if rawDev := strings.TrimSpace(in.DeviceID); rawDev != "" {
+		deviceID, err = jobTarget(rawDev)
+		if err != nil {
+			return nil, err
+		}
+		// Verify caller's org owns deviceID BEFORE touching Quasar or returning
+		// any device/reservation conflict metadata.
+		if _, err = deviceOf(ctx, org, deviceID); err != nil {
+			return nil, err
+		}
+	}
+	// Verify the job belongs to org BEFORE touching Quasar or returning any
+	// device/reservation conflict metadata.
+	job, err := o.getJob(ctx, org, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job.GPU != "" {
+		if deviceID != "" && !strings.EqualFold(deviceID, job.GPU) {
+			return nil, zip.ErrBadRequest("device_id does not match job target device")
+		}
+		if deviceID == "" {
+			deviceID = job.GPU
+			if _, err = deviceOf(ctx, org, deviceID); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+	idem := cmp.Or(strings.TrimSpace(in.IdempotencyKey), strings.TrimSpace(c.Header("Idempotency-Key")))
+
+	jl, _, qerr := o.State.leases.ClaimJobLease(ctx, JobClaimRequest{
+		Org:                org,
+		JobID:              jobID,
+		RunID:              cmp.Or(strings.TrimSpace(in.RunID), job.RunID),
+		DeviceID:           deviceID,
+		ReservationID:      strings.TrimSpace(in.ReservationID),
+		Holder:             callerUser,
+		IsSuper:            principal.Super(c),
+		WorkerID:           workerID,
+		DeviceFencingToken: in.DeviceFencingToken,
+		TTL:                ttl,
+		IdempotencyKey:     idem,
+	})
+	if qerr != nil {
+		return nil, mapJobLeaseError(c, o.now(), qerr)
+	}
+
+	if err := st.upsertJobLease(ctx, jl); err != nil {
+		return nil, mapJobLeaseError(c, o.now(), err)
+	}
+	rcpt, rerr := o.emitComputeReceipt(ctx, st, buildJobClaimReceipt(o.verifierID(), jl))
+	if rerr != nil {
+		if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+			return nil, he
+		}
+		return nil, zip.Errorf(http.StatusInternalServerError, "sign gpu job claim receipt: %v", rerr)
+	}
+	return toGPUJobLeaseOut(jl, rcpt), nil
+}
+
+// renewGPUQueueJob extends an active Quasar GPU job lease and strictly advances
+// its monotonic fencing token. Workers presenting a zero, stale, or superseded
+// fencing token or an expired lease are rejected fail-closed with 409 Conflict.
+//
+// Example: {"worker_id":"worker-1","fencing_token":1,"lease_seconds":120}
+// Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
+func (o ops) renewGPUQueueJob(ctx context.Context, in *gpuJobRenewReq) (*gpuJobLeaseOut, error) {
+	c, org, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	jobID := strings.TrimSpace(in.ID)
+	if jobID == "" || !fleetJobRE.MatchString(jobID) {
+		return nil, zip.ErrBadRequest("invalid job id")
+	}
+	ttl, err := parseJobLeaseTTL(in.LeaseSeconds)
+	if err != nil {
+		return nil, err
+	}
+	workerID, err := resolveWorkerID(c, in.WorkerID)
+	if err != nil {
+		return nil, err
+	}
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+
+	jl, qerr := o.State.leases.RenewJobLease(ctx, JobRenewRequest{
+		Org:            org,
+		JobID:          jobID,
+		WorkerID:       workerID,
+		PresentedToken: in.FencingToken,
+		TTL:            ttl,
+	})
+	if qerr != nil {
+		return nil, mapJobLeaseError(c, o.now(), qerr)
+	}
+	if err := st.upsertJobLease(ctx, jl); err != nil {
+		return nil, mapJobLeaseError(c, o.now(), err)
+	}
+	return toGPUJobLeaseOut(jl, nil), nil
+}
+
+// completeGPUQueueJob commits a terminal GPU job outcome ("succeeded" or "failed")
+// gated by the worker's current monotonic Quasar fencing token and emits an
+// idempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain
+// stale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.
+//
+// Example: {"worker_id":"worker-1","fencing_token":2,"status":"succeeded","result":{"exitCode":0},"duration_ms":4200,"gpu_seconds":4.2}
+// Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"completed","fencing_token":3,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
+func (o ops) completeGPUQueueJob(ctx context.Context, in *gpuJobCompleteReq) (*gpuJobLeaseOut, error) {
+	c, org, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	jobID := strings.TrimSpace(in.ID)
+	if jobID == "" || !fleetJobRE.MatchString(jobID) {
+		return nil, zip.ErrBadRequest("invalid job id")
+	}
+	workerID, err := resolveWorkerID(c, in.WorkerID)
+	if err != nil {
+		return nil, err
+	}
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+
+	var failed bool
+	switch strings.ToLower(strings.TrimSpace(in.Status)) {
+	case "", "succeeded", "completed":
+		failed = false
+	case "failed":
+		failed = true
+	default:
+		return nil, zip.ErrBadRequest("status must be succeeded or failed")
+	}
+
+	outputBytes := bytes.TrimSpace(in.Result)
+	if len(outputBytes) > 0 && !json.Valid(outputBytes) {
+		return nil, zip.ErrBadRequest("result must be valid JSON")
+	}
+	if len(outputBytes) == 0 {
+		if failed && strings.TrimSpace(in.ErrorMessage) != "" {
+			outputBytes, _ = json.Marshal(map[string]string{"error": strings.TrimSpace(in.ErrorMessage)})
+		} else {
+			outputBytes = []byte("{}")
+		}
+	}
+	var canonicalAny any
+	if json.Unmarshal(outputBytes, &canonicalAny) == nil {
+		if canon, merr := json.Marshal(canonicalAny); merr == nil {
+			outputBytes = canon
+		}
+	}
+	resultDigest := ComputeSHA3Commitment(outputBytes)
+	idem := cmp.Or(strings.TrimSpace(in.IdempotencyKey), strings.TrimSpace(c.Header("Idempotency-Key")))
+
+	jl, _, qerr := o.State.leases.CompleteJobLease(ctx, JobCompleteRequest{
+		Org:            org,
+		JobID:          jobID,
+		WorkerID:       workerID,
+		PresentedToken: in.FencingToken,
+		Failed:         failed,
+		ResultDigest:   resultDigest,
+		Reason:         strings.TrimSpace(in.ErrorMessage),
+		IdempotencyKey: idem,
+	})
+	if qerr != nil {
+		return nil, mapJobLeaseError(c, o.now(), qerr)
+	}
+
+	if err := st.upsertJobLease(ctx, jl); err != nil {
+		return nil, mapJobLeaseError(c, o.now(), err)
+	}
+	rcpt, rerr := o.emitComputeReceipt(ctx, st, buildJobCompleteReceipt(o.verifierID(), jl, in.DurationMS, in.GPUSeconds, outputBytes))
+	if rerr != nil {
+		if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+			return nil, he
+		}
+		return nil, zip.Errorf(http.StatusInternalServerError, "sign gpu job completion receipt: %v", rerr)
+	}
+	return toGPUJobLeaseOut(jl, rcpt), nil
 }
 
 func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobSubmit, allowShared bool) (*jobSubmitted, error) {
@@ -1358,16 +1774,22 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 	whenIdle = whenIdle || whenIdleOnly
 	callerUser, _ := reservationHolder(c)
 	var admittedToken uint64
-	if o.State.leases != nil && target != "" {
-		tok, qerr := o.State.leases.CheckDeviceAdmission(ctx, target, resID, callerUser, principal.Super(c), presentedToken)
+	if target != "" {
+		if o.State.leases == nil {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+		}
+		tok, qerr := o.State.leases.CheckDeviceAdmission(ctx, org, target, resID, callerUser, principal.Super(c), presentedToken)
 		if qerr != nil {
 			var conflict *ReservationConflictError
 			if errors.As(qerr, &conflict) {
 				c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
 				return nil, conflict.HTTPError()
 			}
-			if errors.Is(qerr, ErrStaleFencingToken) || errors.Is(qerr, ErrLeaseExpired) {
-				return nil, zip.Errorf(http.StatusConflict, "%v", qerr)
+			if errors.Is(qerr, ErrStaleFencingToken) {
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"}
+			}
+			if errors.Is(qerr, ErrLeaseExpired) {
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "lease_expired", Msg: qerr.Error()}
 			}
 			if errors.Is(qerr, ErrLeaseQuorumLost) {
 				return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
@@ -1376,19 +1798,17 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 		}
 		admittedToken = tok
 	}
-	if o.State.reservations != nil {
-		st, err := o.reservationsFor(org)
-		if err != nil {
-			return nil, err
+	st, err := o.reservationsFor(org)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.checkJobAdmission(ctx, target, resID, callerUser, principal.Super(c), whenIdle, o.now()); err != nil {
+		var conflict *ReservationConflictError
+		if errors.As(err, &conflict) {
+			c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
+			return nil, conflict.HTTPError()
 		}
-		if err := st.checkJobAdmission(ctx, target, resID, callerUser, principal.Super(c), whenIdle, o.now()); err != nil {
-			var conflict *ReservationConflictError
-			if errors.As(err, &conflict) {
-				c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
-				return nil, conflict.HTTPError()
-			}
-			return nil, err
-		}
+		return nil, err
 	}
 	if admittedToken > 0 && target != "" {
 		rawInput = attachJobFencingMetadata(rawInput, target, admittedToken)
@@ -1505,13 +1925,63 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 	return &j, nil
 }
 
-func (o ops) cancelJob(ctx context.Context, org, rawID, rawRun, rawReason string) (*jobCanceled, error) {
+func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawReason string, presentedToken uint64) (*jobCanceled, error) {
 	id := strings.TrimSpace(rawID)
 	if id == "" {
 		return nil, zip.ErrBadRequest("job id required")
 	}
 	run := cmp.Or(strings.TrimSpace(rawRun), id)
 	reason := cmp.Or(strings.TrimSpace(rawReason), "canceled from console")
+	isSuper := principal.Super(c)
+	if c != nil {
+		if rawTok := strings.TrimSpace(c.Header("X-Fencing-Token")); rawTok != "" {
+			tok, perr := strconv.ParseUint(rawTok, 10, 64)
+			if perr != nil || tok == 0 {
+				return nil, zip.ErrBadRequest("X-Fencing-Token must be a positive integer")
+			}
+			if presentedToken > 0 && presentedToken != tok {
+				return nil, zip.ErrBadRequest("X-Fencing-Token does not match fencing_token")
+			}
+			presentedToken = tok
+		}
+	}
+
+	var (
+		hasLease   bool
+		existingJL JobLease
+	)
+	if o.State.leases == nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+	}
+	jl, ok, qerr := o.State.leases.InspectJobLease(ctx, org, id)
+	if qerr != nil {
+		if errors.Is(qerr, ErrLeaseQuorumLost) {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+		}
+		if errors.Is(qerr, ErrLeaseHolderMismatch) {
+			return nil, zip.ErrNotFound("job not found")
+		}
+		return nil, qerr
+	}
+	if ok {
+		hasLease = true
+		existingJL = jl
+		if jl.State == JobLeaseCompleted || jl.State == JobLeaseFailed {
+			return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "job_terminal", Msg: fmt.Sprintf("job %s already %s", id, jl.State)}
+		}
+		if !isSuper && presentedToken == 0 {
+			return nil, zip.ErrBadRequest("fencing_token (or X-Fencing-Token header) is required to cancel a leased gpu job")
+		}
+		if presentedToken > 0 {
+			if jl.State != JobLeaseCanceled && presentedToken != jl.FencingToken {
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"}
+			}
+			if jl.State == JobLeaseCanceled && presentedToken < jl.FencingToken {
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"}
+			}
+		}
+	}
+
 	_, err := workflow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
 		Namespace: gpuNamespace, ID: id, Run: run, Reason: reason,
 	})
@@ -1521,13 +1991,66 @@ func (o ops) cancelJob(ctx context.Context, org, rawID, rawRun, rawReason string
 		})
 	}
 	if err != nil {
-		if errors.Is(err, cloud.ErrNoPeer) {
-			return nil, zip.Errorf(http.StatusServiceUnavailable, "tasks engine not ready")
+		// If this job is actively held under a Quasar job lease in this org and
+		// no workflow peer is mounted (e.g. direct lease-plane cancel), still
+		// seal the Quasar cancellation tombstone; otherwise preserve workflow error.
+		if !(hasLease && errors.Is(err, cloud.ErrNoPeer)) {
+			if errors.Is(err, cloud.ErrNoPeer) {
+				return nil, zip.Errorf(http.StatusServiceUnavailable, "tasks engine not ready")
+			}
+			if he, ok := errors.AsType[*zip.HTTPError](err); ok {
+				return nil, he
+			}
+			return nil, zip.Errorf(http.StatusBadGateway, "cancel: %v", err)
 		}
-		if he, ok := errors.AsType[*zip.HTTPError](err); ok {
-			return nil, he
-		}
-		return nil, zip.Errorf(http.StatusBadGateway, "cancel: %v", err)
 	}
-	return &jobCanceled{Canceled: id, Run: run}, nil
+
+	out := &jobCanceled{Canceled: id, Run: run}
+	if o.State.leases != nil {
+		canceledJL, _, cerr := o.State.leases.CancelJobLease(ctx, JobCancelRequest{
+			Org:            org,
+			JobID:          id,
+			RunID:          cmp.Or(existingJL.RunID, run),
+			DeviceID:       existingJL.DeviceID,
+			PresentedToken: presentedToken,
+			IsSuper:        isSuper,
+			Reason:         reason,
+		})
+		if cerr != nil {
+			switch {
+			case errors.Is(cerr, ErrLeaseQuorumLost):
+				return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+			case errors.Is(cerr, ErrLeaseHolderMismatch):
+				return nil, zip.ErrForbidden("caller does not own this gpu job lease")
+			case errors.Is(cerr, ErrStaleFencingToken):
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"}
+			case errors.Is(cerr, ErrJobLeaseTerminal):
+				return nil, &zip.HTTPError{Status: http.StatusConflict, Code: "job_terminal", Msg: cerr.Error()}
+			default:
+				return nil, cerr
+			}
+		}
+		out.FencingToken = canceledJL.FencingToken
+		out.LeaseKey = canceledJL.LeaseKey
+		var st *reservationStore
+		if o.State.reservations != nil {
+			if s, serr := o.reservationsFor(org); serr == nil {
+				st = s
+				_ = st.upsertJobLease(ctx, canceledJL)
+			}
+		}
+		rcpt, rerr := o.emitComputeReceipt(ctx, st, buildJobCancelReceipt(
+			o.verifierID(), org, canceledJL.JobID, canceledJL.RunID,
+			canceledJL.DeviceID, canceledJL.WorkerID, canceledJL.LeaseKey,
+			canceledJL.FencingToken, reason, canceledJL.CompletedAt,
+		))
+		if rerr != nil {
+			if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+				return nil, he
+			}
+			return nil, zip.Errorf(http.StatusInternalServerError, "sign gpu job cancel receipt: %v", rerr)
+		}
+		out.Receipt = rcpt
+	}
+	return out, nil
 }

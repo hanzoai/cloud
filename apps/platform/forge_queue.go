@@ -420,6 +420,9 @@ func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) i
 				"org", entry.job.Event.Org, "repo", entry.job.Event.Repo, "job", entry.job.Event.ID, "runner", name)
 		case errors.Is(err, errElsewhere):
 			return launched
+		case errors.Is(err, errRunnerSettings):
+			s.Log.Warn("runner queue: cannot read platform settings", "err", err)
+			return launched
 		case errors.Is(err, cloud.ErrRunnerRefused), apierrors.IsAlreadyExists(err):
 			q.remove(s, ctx, entry.key)
 			s.Log.Info("runner queue: deferred Factory job dropped",

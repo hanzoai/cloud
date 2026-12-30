@@ -248,7 +248,7 @@ var Apps = []App{
 	// every delegated build in the estate was refused 404 for two days while
 	// the served document went on advertising the door.
 	// Eager: runs continuous cluster build reconciler, runner queue, and compute meter loops.
-	{Name: "platform", Prefixes: []string{"/v1/platform", "/v1/build", "/v1/admin/platform"}, Eager: true, Embedded: true},
+	{Name: "platform", Prefixes: []string{"/v1/platform", "/v1/build", "/v1/serve", "/v1/admin/platform"}, Eager: true, Embedded: true},
 	// Lazy (Embedded in-process): plane activity accounting keeps external site-edge and console instances warm without eager pinning.
 	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Embedded: true},
 	{Name: "dns", Prefixes: []string{"/v1/dns"}, Embedded: true, Lazy: true},
@@ -517,7 +517,7 @@ var Apps = []App{
 	// interpreter's clients compose. They compose them off a CONFIGURABLE base,
 	// so the fold costs a base-URL change and no wire change: a session's files
 	// are the session's, and the session is exec's.
-	{Name: "exec", Prefixes: []string{"/v1/exec"}, Embedded: true, Lazy: true},
+	{Name: "exec", Prefixes: []string{"/v1/exec", "/v1/test"}, Embedded: true, Lazy: true},
 	// Turn, all three, because a turn calls them as tools: a coding run leases
 	// its machine from sandbox, and a question about the world is answered by
 	// searching and then reading the pages that come back.

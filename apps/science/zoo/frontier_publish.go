@@ -249,7 +249,11 @@ func (o ops) publishModelClaims(ctx context.Context, in *ZooPublishUpdateIn) (*M
 		Visibility: "private",
 	})
 
-	o.publishFrontierEvent("publication_updated", org, rec.FamilySlug, rec.ID, "public",
+	evVis := "public"
+	if isPrivateRecord(rec) {
+		evVis = "private"
+	}
+	o.publishFrontierEvent("publication_updated", org, rec.FamilySlug, rec.ID, evVis,
 		publicPublicationEventPayload(rec, "published", ""))
 
 	updates, _ := o.s.State.tracker.listUpdates(ctx, "", rec.ID, true, 30)
@@ -322,7 +326,11 @@ func (o ops) retractPublishedClaim(ctx context.Context, in *ZooPublishDeleteIn) 
 		Visibility: "private",
 	})
 
-	o.publishFrontierEvent("publication_updated", org, rec.FamilySlug, rec.ID, "public",
+	evVis := "public"
+	if isPrivateRecord(rec) {
+		evVis = "private"
+	}
+	o.publishFrontierEvent("publication_updated", org, rec.FamilySlug, rec.ID, evVis,
 		publicPublicationEventPayload(rec, "retracted", claimID))
 
 	updates, _ := o.s.State.tracker.listUpdates(ctx, "", rec.ID, true, 30)

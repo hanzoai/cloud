@@ -43672,22 +43672,6 @@ components:
           format: int64
           type: integer
       type: object
-    iam.runnerCredentialInput:
-      properties:
-        organization:
-          type: string
-      type: object
-    iam.runnerCredentialOutput:
-      properties:
-        credential:
-          type: string
-        expires:
-          type: string
-        id:
-          type: string
-        subject:
-          type: string
-      type: object
     iam.scheme:
       properties:
         description:
@@ -166626,42 +166610,6 @@ paths:
       - iam
       x-app: iam
       x-public: true
-  /v1/iam/service-accounts/runner:
-    post:
-      operationId: post_iam_service-accounts_runner
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/iam.runnerCredentialInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/iam.runnerCredentialOutput'
-          description: ok
-          headers:
-            Content-Disposition:
-              description: Set by POST /v1/iam/service-accounts/runner.
-              schema:
-                type: string
-        default:
-          content:
-            '*/*':
-              schema: {}
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused, by this service or by the upstream, whose refusal
-            is relayed as it was sent
-      summary: Mint a runner credential for an organization
-      tags:
-      - iam
-      x-app: iam
-      x-public: true
-      x-tool: true
   /v1/iam/sessions:
     get:
       description: |-

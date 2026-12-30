@@ -56,12 +56,32 @@ const (
 	CredentialsNeverReplicate = "never-replicate"
 )
 
-// Node trust tiers and health states.
+// HanzoOrg is the organization whose validated non-admin members may opt in
+// personal OSS / free-tier community mesh nodes without holding org-admin
+// authority.
+const HanzoOrg = "hanzo"
+
+// Node trust tiers, workload tiers, operational roles, networks, and health states.
 const (
 	TrustTierPersonal  = "personal"
 	TrustTierOrg       = "org"
 	TrustTierCommunity = "community"
 	TrustTierCloud     = "cloud"
+
+	WorkloadTierOSSFree    = "oss-free"
+	WorkloadTierOrg        = "org"
+	WorkloadTierPaid       = "paid"
+	WorkloadTierProduction = "production"
+
+	NodeRoleCompute   = "compute"
+	NodeRoleOSS       = "oss"
+	NodeRoleValidator = "validator"
+	NodeRoleHanzod    = "hanzod"
+
+	MeshNetworkOSS     = "oss"
+	MeshNetworkMainnet = "mainnet"
+	MeshNetworkTestnet = "testnet"
+	MeshNetworkDevnet  = "devnet"
 
 	NodeStatusOnline   = "online"
 	NodeStatusDegraded = "degraded"
@@ -224,6 +244,49 @@ func validTrustTier(tier string) bool {
 	default:
 		return false
 	}
+}
+
+func validWorkloadTier(tier string) bool {
+	switch tier {
+	case "", WorkloadTierOSSFree, WorkloadTierOrg, WorkloadTierPaid, WorkloadTierProduction:
+		return true
+	default:
+		return false
+	}
+}
+
+func validNodeRole(role string) bool {
+	switch role {
+	case "", NodeRoleCompute, NodeRoleOSS, NodeRoleValidator, NodeRoleHanzod:
+		return true
+	default:
+		return false
+	}
+}
+
+func validMeshNetwork(net string) bool {
+	switch net {
+	case "", MeshNetworkOSS, MeshNetworkMainnet, MeshNetworkTestnet, MeshNetworkDevnet:
+		return true
+	default:
+		return false
+	}
+}
+
+func isProductionNodeRole(role string) bool {
+	return role == NodeRoleValidator || role == NodeRoleHanzod
+}
+
+func isProductionNetwork(net string) bool {
+	return net == MeshNetworkMainnet || net == MeshNetworkTestnet || net == MeshNetworkDevnet
+}
+
+// isProductionCoreNode reports whether a node claims a production core/validator
+// role (validator, hanzod) or targets a production network (mainnet, testnet,
+// devnet). Only admin org owners (principal.SuperFrom) may register, update, or
+// delete such nodes.
+func isProductionCoreNode(role, net string) bool {
+	return isProductionNodeRole(role) || isProductionNetwork(net)
 }
 
 func validNodeStatus(status string) bool {

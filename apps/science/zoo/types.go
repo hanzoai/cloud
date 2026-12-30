@@ -1,5 +1,10 @@
 package zoo
 
+import (
+	"encoding/json"
+	"strings"
+)
+
 // Canonical model families / species exposed by /v1/zoo.
 const (
 	FamilyZen1              = "Zen 1"
@@ -308,6 +313,37 @@ type ZooModel struct {
 	Telemetry         *ModelTelemetry           `json:"telemetry,omitempty"`
 	RecentRuns        []RunRef                  `json:"recent_runs"`
 	SharedMemoryBanks []MemoryBankRef           `json:"shared_memory_banks,omitempty"`
+	redacted          bool
+}
+
+// MarshalJSON strictly limits public wire output for private research models
+// (e.g. Zen 8) to {id, name, status, availability} plus allowlisted public
+// Genesis release pointers (license, hf_repos) when publicly released, with
+// zero internal R&D metrics, claims, formats, hostnames, or LAN IPs.
+func (m ZooModel) MarshalJSON() ([]byte, error) {
+	if m.redacted {
+		avail := strings.TrimSpace(m.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(m.ID, m.FamilySlug)
+		}
+		return json.Marshal(struct {
+			ID           string   `json:"id"`
+			Name         string   `json:"name"`
+			Status       string   `json:"status"`
+			Availability string   `json:"availability"`
+			License      string   `json:"license,omitempty"`
+			HFRepos      []string `json:"hf_repos,omitempty"`
+		}{
+			ID:           m.ID,
+			Name:         m.Name,
+			Status:       "private_research",
+			Availability: avail,
+			License:      m.License,
+			HFRepos:      m.HFRepos,
+		})
+	}
+	type alias ZooModel
+	return json.Marshal(alias(m))
 }
 
 // ModelsOut is returned by GET /v1/zoo/models.

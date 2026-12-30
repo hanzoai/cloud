@@ -211,6 +211,32 @@ func TestDatastoreBackupVerifyAndFreshFull(t *testing.T) {
 		t.Fatalf("expected verify-only second run, backupCalls=%d summary=%q", backupCalls, summary2)
 	}
 
+	// A run cut short before its marker: the next one checks and marks that full.
+	marks := func() (keys []string) {
+		for info, err := range store.List(context.Background(), "hanzo-datastore-backups", object.List{Prefix: "chain/full-"}) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasSuffix(info.Key, ".tar.ok") {
+				keys = append(keys, info.Key)
+			}
+		}
+		return keys
+	}
+	marked := marks()
+	if len(marked) != 1 {
+		t.Fatalf("markers = %v, want one", marked)
+	}
+	if err := store.Remove(context.Background(), "hanzo-datastore-backups", marked[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runDatastoreBackup(context.Background(), nil); err != nil {
+		t.Fatalf("run after a cut-short one: %v", err)
+	}
+	if again := marks(); backupCalls != 1 || len(again) != 1 || again[0] != marked[0] {
+		t.Fatalf("backupCalls=%d markers=%v, want the same full marked and no second BACKUP", backupCalls, again)
+	}
+
 	// Corrupt tar test on verifyTarStream.
 	if _, _, _, _, err := verifyTarStream(bytes.NewReader([]byte("not-a-tar")), 9); err == nil {
 		t.Fatal("expected error for corrupt tar stream")

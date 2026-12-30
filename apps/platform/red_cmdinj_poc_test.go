@@ -31,8 +31,8 @@ func TestRED_CommandInjectionBlocked(t *testing.T) {
 		t.Fatalf("legitimate build should launch: %v", err)
 	}
 	cmd := capturedJobCommand(t, k, "hanzo", "api")
-	if len(cmd) == 0 || cmd[0] != "buildctl-daemonless.sh" {
-		t.Fatalf("build command must be exec-form argv starting with buildctl-daemonless.sh, got %v", cmd)
+	if len(cmd) < 2 || cmd[0] != runnerBinPath || cmd[1] != "oci-push" {
+		t.Fatalf("build command must be exec-form argv starting with %s oci-push, got %v", runnerBinPath, cmd)
 	}
 	if cmd[0] == "sh" || cmd[0] == "/bin/sh" || cmd[0] == "bash" {
 		t.Fatalf("build command must NOT be a shell -c string, got %v", cmd)
@@ -109,11 +109,11 @@ func TestRED_ForcedImageRefServerSide(t *testing.T) {
 	cmd := capturedJobCommand(t, k, "hanzo", "api")
 	outputArg := ""
 	for i, arg := range cmd {
-		if arg == "--output" && i+1 < len(cmd) {
+		if arg == "--image" && i+1 < len(cmd) {
 			outputArg = cmd[i+1]
 		}
 	}
-	if !strings.Contains(outputArg, "name="+forced+",") {
+	if outputArg != forced {
 		t.Fatalf("output must force the server-derived image ref %q, got %q", forced, outputArg)
 	}
 	// The tenant-bound ref must reference THIS org, never another tenant's.
@@ -214,25 +214,25 @@ func TestBuildJobSpec_RootlessAndScopedCred(t *testing.T) {
 	if push != "push-luxfi" {
 		t.Fatalf("push secret must be per-org (push-luxfi), got %q", push)
 	}
-	job := k.buildJobSpec(estate, "pf-runner-x", "bld_x", "platform", "runner", push, "", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	job := k.buildJobSpec(estate, "pf-runner-x", "bld_x", "platform", "runner", push, "", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	podSpec, _, _ := unstructured.NestedMap(job.Object, "spec", "template", "spec")
 
 	containers, _, _ := unstructured.NestedSlice(podSpec, "containers")
 	c0 := containers[0].(map[string]any)
 
-	// (1) NOT privileged, non-root uid 1000.
+	// (1) NOT privileged, non-root uid 1000, canonical runner image.
 	sc := c0["securityContext"].(map[string]any)
 	if sc["privileged"] != false {
 		t.Fatalf("build container must NOT be privileged, got %v", sc["privileged"])
 	}
-	if sc["runAsUser"] != int64(1000) || sc["runAsNonRoot"] != true {
-		t.Fatalf("build container must run rootless as uid 1000, got %v", sc)
+	if sc["runAsUser"] != runnerUID || sc["runAsNonRoot"] != true {
+		t.Fatalf("build container must run non-root as uid %d, got %v", runnerUID, sc)
 	}
-	if img, _ := c0["image"].(string); !strings.Contains(img, "-rootless") {
-		t.Fatalf("build image must be the rootless variant, got %q", img)
+	if img, _ := c0["image"].(string); img != resolveDefaultRunnerImage() {
+		t.Fatalf("build image must be canonical runner %q, got %q", resolveDefaultRunnerImage(), img)
 	}
 
-	// (2) The ONLY mounted registry credential is the per-org push secret.
+	// (2) The ONLY mounted registry push credential is the per-org push secret.
 	vols, _, _ := unstructured.NestedSlice(podSpec, "volumes")
 	for _, v := range vols {
 		vm := v.(map[string]any)
@@ -246,12 +246,16 @@ func TestBuildJobSpec_RootlessAndScopedCred(t *testing.T) {
 			}
 		}
 	}
-	// (3) No imagePullSecrets referencing the shared cred, SA token off.
+	// (3) No imagePullSecrets referencing the shared kaniko-ghcr cred, SA token off.
 	if podSpec["automountServiceAccountToken"] != false {
 		t.Fatalf("build pod must not automount the SA token")
 	}
-	if _, ok := podSpec["imagePullSecrets"]; ok {
-		t.Fatalf("rootless build must not carry imagePullSecrets (public image), got %v", podSpec["imagePullSecrets"])
+	if pulls, ok := podSpec["imagePullSecrets"].([]any); ok {
+		for _, p := range pulls {
+			if pm, _ := p.(map[string]any); pm["name"] == "kaniko-ghcr" {
+				t.Fatalf("build must not carry kaniko-ghcr imagePullSecret, got %v", pulls)
+			}
+		}
 	}
 }
 

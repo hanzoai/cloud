@@ -91,6 +91,10 @@ func TestAServingPodsUseAboveItsRequestIsCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"heavy-linux-arm64"}}
+	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: workload("forge", "hanzoai/cloud", ev.Labels), arch: "arm64", pod: "h0",
+		cpu: 1200, cpuPeak: 2000, mem: 13107 * mi, samples: 40}, recent(0)); err != nil {
+		t.Fatal(err)
+	}
 	for id := int64(1); id <= 2; id++ {
 		ev.ID = id
 		name, err := launch(s, ctx, ev)

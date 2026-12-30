@@ -586,7 +586,7 @@ func recipeEnv(repoURL, ref string, b binarySpec) []any {
 
 // confined is shared by the artifact containers and the factory-identity init.
 func confined() map[string]any {
-	return hardenedContainerSecurityContext(buildkitUID, buildkitGID)
+	return hardenedContainerSecurityContext(runnerUID, runnerGID)
 }
 
 // artifactJobSpec renders the build: one initContainer per recipe entry (they
@@ -669,7 +669,7 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 					// build gets moved to the front without stopping the others.
 					"priorityClassName":            "hanzo-ci",
 					"automountServiceAccountToken": false,
-					"securityContext":              hardenedPodSecurityContext(buildkitUID, buildkitGID, true),
+					"securityContext":              hardenedPodSecurityContext(runnerUID, runnerGID, true),
 					"initContainers":               inits,
 					"containers": []any{map[string]any{
 						"name":            "publish",

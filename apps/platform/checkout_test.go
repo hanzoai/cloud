@@ -267,7 +267,7 @@ func TestACheckoutThatCannotBeWrittenTakesItsJob(t *testing.T) {
 func TestACustomerSolveHoldsOnlyItsOwnBuildsSecret(t *testing.T) {
 	k := fakeK8s()
 	spec := k.buildJobSpec(customer, "bld-x", "bld-x", "acme", "runner", "push-hanzoai", "ghcr.io/hanzoai/x:1",
-		[]any{"buildctl-daemonless.sh", "build"}, defaultArch,
+		[]any{runnerBinPath, "oci-push"}, defaultArch,
 		[]solveSecret{forgeRead, registryRead, githubSource, githubCheckout, checkoutSecret("bld-x")})
 	declared, env := handed(t, spec)
 	if len(declared) != 1 || !declared[checkoutID] || len(env) != 1 || env["GIT_AUTH_TOKEN_github_com"] != "bld-x-checkout" {

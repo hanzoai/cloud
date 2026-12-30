@@ -34,6 +34,7 @@ var Ops = []string{
 	client.IAMOrg,
 	client.IAMProjects,
 	client.IAMRoles,
+	client.IAMRunner,
 	client.IAMSeats,
 	iam.IAMSelf,
 	client.IAMSubject,
@@ -129,6 +130,13 @@ func IAMProjects(ctx context.Context) (*client.Projects, error) {
 // Calls client.IAMRoles on iam over the peer plane.
 func IAMRoles(ctx context.Context) (*client.Roles, error) {
 	return plane.Call[struct{}, client.Roles](ctx, App, client.IAMRoles, &struct{}{})
+}
+
+// IAMRunner the credential one CI job's runner signs in with, for the caller's org.
+//
+// Calls client.IAMRunner on iam over the peer plane.
+func IAMRunner(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error) {
+	return plane.Call[client.RunnerIn, client.RunnerOut](ctx, App, client.IAMRunner, in)
 }
 
 // IAMSeats the caller's org's billable people.

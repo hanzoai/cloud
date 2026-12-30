@@ -701,6 +701,8 @@ type jobCancel struct {
 	Run string `json:"run"`
 	// Reason is recorded on the cancellation; empty records "canceled from console".
 	Reason string `json:"reason"`
+	// FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 }
 
 // jobCanceled names the job a cancel stopped.
@@ -709,6 +711,12 @@ type jobCanceled struct {
 	Canceled string `json:"canceled"`
 	// Run is the run id the cancel was applied to.
 	Run string `json:"run"`
+	// FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
+	// LeaseKey is the canonical Quasar job lease key that was fenced.
+	LeaseKey string `json:"lease_key,omitempty"`
+	// Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt.
+	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
 }
 
 // cancelFleetJob cancels a queued or running job in the caller's org, through the
@@ -720,11 +728,11 @@ type jobCanceled struct {
 // Example: {"reason":"superseded"}
 // Response: {"canceled":"job-1","run":"job-1"}
 func (o ops) cancelFleetJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
-	_, org, err := scope(ctx)
+	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return o.cancelJob(ctx, org, in.ID, in.Run, in.Reason)
+	return o.cancelJob(ctx, c, org, in.ID, in.Run, in.Reason, in.FencingToken)
 }
 
 // asCaller is the context a call to the workflow app is made in: the request's own

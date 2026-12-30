@@ -539,6 +539,11 @@ type specimenGraph struct {
 }
 
 func buildSpecimenGraph(catalog []CatalogModelEntry, research ResearchData, publicOnly bool) *specimenGraph {
+	return buildSpecimenGraphScoped(catalog, research, publicOnly, publicOnly)
+}
+
+func buildSpecimenGraphScoped(catalog []CatalogModelEntry, research ResearchData, publicOnly, hidePrivateResearch bool) *specimenGraph {
+	hidePriv := publicOnly || hidePrivateResearch
 	g := &specimenGraph{
 		nodes:    map[string]*specimenNode{},
 		datasets: map[string]ZooDataset{},
@@ -557,7 +562,7 @@ func buildSpecimenGraph(catalog []CatalogModelEntry, research ResearchData, publ
 		if key == "" {
 			return nil
 		}
-		if publicOnly && isPrivateRestrictedSpecimenID(key) {
+		if hidePriv && isPrivateRestrictedSpecimenID(key) {
 			return nil
 		}
 		if n, ok := g.nodes[key]; ok {
@@ -601,7 +606,7 @@ func buildSpecimenGraph(catalog []CatalogModelEntry, research ResearchData, publ
 		if n == nil || parentID == "" {
 			return
 		}
-		if publicOnly && isPrivateRestrictedSpecimenID(parentID) {
+		if hidePriv && isPrivateRestrictedSpecimenID(parentID) {
 			return
 		}
 		if kind == "" {
@@ -664,7 +669,7 @@ func buildSpecimenGraph(catalog []CatalogModelEntry, research ResearchData, publ
 	}
 
 	// 2. Merge live ZooModels (catalog + visible research runs + benchmarks + shared memory banks).
-	models := buildZooModels(catalog, research, publicOnly)
+	models := buildZooModelsScoped(catalog, research, nil, publicOnly, hidePriv)
 	for _, m := range models {
 		n := ensure(m.ID)
 		if n == nil {

@@ -51,7 +51,7 @@ test:
   - name: runner-queue
     run: |
       set -euo pipefail
-      GOWORK=off go test -p 2 -count=1 -run '^Test(ViewRoom|OtherPodsCPU|TheLiveQuota|ForgePendingQueue|Place|Stranded|ARunnerPodsState|ARunnerRequiresHanzoVM|RunnerRuntimeHanzoVM|AForgeRunner)' ./apps/platform
+      GOWORK=off go test -p 2 -count=1 -run '^Test(ViewRoom|OtherPodsCPU|TheLiveQuota|ForgePendingQueue|Place|Stranded|ARunnerPodsState|ARunnerRequiresHanzoVM|RunnerRuntimeHanzoVM|AForgeRunner|SandboxRuntimeFailsClosed)' ./apps/platform
   - name: license
     run: |
       set -euo pipefail

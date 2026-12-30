@@ -124,10 +124,10 @@ func TestZooRealtimeMetadataAndNoLegacySSEEndpoint(t *testing.T) {
 	mux.Mount(app)
 	defer func() { _ = Shutdown() }()
 
-	// 1. Legacy per-service SSE route GET /v1/zoo/stream MUST be completely removed (404).
-	st, _, _ := doRequest(t, app, http.MethodGet, "/v1/zoo/stream", nil, nil)
-	if st != http.StatusNotFound {
-		t.Fatalf("GET /v1/zoo/stream status = %d, want 404 (legacy SSE removed)", st)
+	// 1. Canonical SSE stream GET /v1/zoo/stream fails closed (403) when unauthenticated ?include_private=true is requested.
+	st, _, _ := doRequest(t, app, http.MethodGet, "/v1/zoo/stream?include_private=true", nil, nil)
+	if st != http.StatusForbidden {
+		t.Fatalf("GET /v1/zoo/stream?include_private=true status = %d, want 403", st)
 	}
 
 	// 2. GET /v1/zoo and GET /v1/zoo/overview expose canonical ZAP realtime discovery metadata.

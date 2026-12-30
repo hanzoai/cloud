@@ -39,6 +39,10 @@ func mountReservationApp(t *testing.T, clock func() time.Time) *zip.App {
 	app.Use(cloud.Bridge())
 	b := cloud.NewBase(cloud.Deps{}, "visor")
 	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
+	signer, err := NewComputeReceiptSigner(nil, "reservation-test-signer")
+	if err != nil {
+		t.Fatalf("NewComputeReceiptSigner: %v", err)
+	}
 	s := &cloud.Service[state]{
 		Base: b,
 		State: state{
@@ -47,6 +51,7 @@ func mountReservationApp(t *testing.T, clock func() time.Time) *zip.App {
 			bill:         cloud.NewMeter(cloud.Deps{}, "compute"),
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
 			leases:       NewQuasarLeaseAuthority(nil, "reservation-test", clock),
+			receipts:     signer,
 			clock:        clock,
 		},
 	}
@@ -311,8 +316,9 @@ func TestFleetReservationLifecycleAuthAndIdempotency(t *testing.T) {
 		t.Fatalf("non-holder delete = %d, want 403", code)
 	}
 
-	// Holder releases early -> 200 OK, status=released, released_at set.
-	code, _, raw = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+first.ID, "acme", "u-alice", "alice@acme.io", false, nil, nil)
+	// Holder releases early with matching fencing token -> 200 OK, status=released, released_at set.
+	code, _, raw = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+first.ID, "acme", "u-alice", "alice@acme.io", false,
+		map[string]string{"X-Fencing-Token": fmt.Sprintf("%d", first.FencingToken)}, nil)
 	if code != http.StatusOK {
 		t.Fatalf("holder delete = %d (%s), want 200", code, string(raw))
 	}
@@ -483,9 +489,9 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 		t.Fatalf("enqueued = %d, want 2", enqueued.Load())
 	}
 
-	// 6. After Alice releases, Bob's job on dgx is admitted.
+	// 6. After Alice releases with matching fencing token, Bob's job on dgx is admitted.
 	code, _, _ = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+lease.ID,
-		"acme", "u-alice", "alice@acme.io", false, nil, nil)
+		"acme", "u-alice", "alice@acme.io", false, map[string]string{"X-Fencing-Token": fmt.Sprintf("%d", lease.FencingToken)}, nil)
 	if code != http.StatusOK {
 		t.Fatalf("release = %d, want 200", code)
 	}

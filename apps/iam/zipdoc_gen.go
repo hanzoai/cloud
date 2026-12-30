@@ -156,6 +156,12 @@ func init() {
 			"Roles.owner":  "Owner is whether the caller owns the org: an owner membership in it. It is\nnarrower than Admin, which an org's admins hold too.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/iam POST /iam/runner", zip.Doc{
+		Description: "Signs for the org the caller acts for and no other: the input names none. The\ncredential lasts as long as the job may, and neither this process nor KMS keeps it.",
+		Fields: map[string]string{
+			"RunnerIn.seconds": "Seconds is how long the job may run, and so how long the credential lasts.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/iam POST /iam/seats", zip.Doc{
 		Description: "Counts the caller's org's billable people.\n\nThe error is PROPAGATED: a wallet reading zero seats under-bills silently,\nwhere a failure retries. This is the one read here that must not degrade.",
 	})

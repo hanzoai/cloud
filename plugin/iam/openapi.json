@@ -6387,60 +6387,6 @@
         "x-public": true
       }
     },
-    "/v1/iam/service-accounts/runner": {
-      "post": {
-        "operationId": "post_iam_service-accounts_runner",
-        "summary": "Mint a runner credential for an organization",
-        "tags": [
-          "iam"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/iam.runnerCredentialInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/iam.runnerCredentialOutput"
-                }
-              }
-            },
-            "description": "ok",
-            "headers": {
-              "Content-Disposition": {
-                "description": "Set by POST /v1/iam/service-accounts/runner.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "*/*": {
-                "schema": {}
-              },
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused, by this service or by the upstream, whose refusal is relayed as it was sent"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/iam/service-accounts/{name}": {
       "delete": {
         "operationId": "delete_iam_service-accounts_by_name",
@@ -11402,10 +11348,6 @@
             "description": "LoginHint is the address an agent registration (internal/oidc agent.go) named\nas the person it acts for, normalized. Only the account whose VERIFIED email is\nthis address may approve the registration; empty on every other row.",
             "type": "string"
           },
-          "minter": {
-            "description": "Minter is the account (\"owner/name\") whose administrator filed a runner credential\n(internal/oidc runner.go). Every exchange of the credential asks again whether it\nstill holds the owner role of the organization the runner is for; empty on every\nother row, and a credential that names none exchanges for nothing.",
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -13263,31 +13205,6 @@
           "total": {
             "format": "int64",
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "iam.runnerCredentialInput": {
-        "properties": {
-          "organization": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "iam.runnerCredentialOutput": {
-        "properties": {
-          "credential": {
-            "type": "string"
-          },
-          "expires": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
           }
         },
         "type": "object"

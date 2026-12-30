@@ -239,7 +239,7 @@ func computeAuditStatus(a WeightAudit) string {
 		a.Checks.ChecksumProvenance,
 	}
 	hasFail := false
-	hasStale := !a.SHAVerified
+	hasStale := a.WeightSHA256 != "" && !a.SHAVerified
 	allPass := true
 	for _, c := range checks {
 		switch c.Status {
@@ -309,6 +309,9 @@ func (o ops) postWeightAudit(ctx context.Context, in *UpsertWeightAuditIn) (*Wei
 	baseFam, baseGen, ok := findCanonicalGeneration(in.Family, in.Gen)
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
+	}
+	if isPrivateCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to audit private canonical generations")
 	}
 
 	if hasForbiddenTernaryPretender(in.Format + " " + in.ArtifactKey + " " + in.HFRepo) {
@@ -426,6 +429,9 @@ func (o ops) postConfirmWeightAudit(ctx context.Context, in *ConfirmWeightAuditI
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
 	}
+	if isPrivateCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to confirm audits on private canonical generations")
+	}
 	artKey := strings.ToLower(strings.TrimSpace(in.ArtifactKey))
 	if artKey == "" {
 		return nil, zip.ErrBadRequest("artifact_key is required")
@@ -502,7 +508,9 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 	if err != nil {
 		return nil, err
 	}
-	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate)
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
+	fams, _, err := o.resolveFamilies(ctx, org, allowPrivate, allowGlobal, allowPrivResearch)
 	if err != nil {
 		return nil, err
 	}
@@ -515,10 +523,13 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 	// Index persisted audits by (family/gen) -> map[artifact_key]WeightAudit.
 	auditsByGen := map[string]map[string]WeightAudit{}
 	for _, a := range persistedAudits {
-		if !allowPrivate && isPrivateVisibility(a.Visibility) {
+		if !allowPrivResearch && (isZen8Text(a.Generation) || isZen8Text(a.ArtifactKey) || isZen8Text(a.HFRepo) || strings.EqualFold(a.Generation, "ttt")) {
 			continue
 		}
-		if !allowPrivate {
+		if !allowGlobal && isPrivateVisibility(a.Visibility) {
+			continue
+		}
+		if !allowGlobal {
 			a = sanitizePublicAudit(a)
 		}
 		gk := stateKey(a.Family, a.Generation)
@@ -631,7 +642,7 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 		groups = []ReleaseIndexGroup{}
 	}
 	return &ReleaseIndexOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(allowGlobal),
 		Summary:    summary,
 		Data:       entries,
 		ByLineage:  groups,
@@ -640,10 +651,6 @@ func (o ops) getReleaseIndex(ctx context.Context, in *ReleaseIndexIn) (*ReleaseI
 }
 
 func baselineAuditFromFormat(f FamilySummary, g GenerationRecord, fv FormatVariant, artKey string) WeightAudit {
-	gatePassed := g.Gate.QuantGatesPassed
-	if strings.EqualFold(fv.Format, "bf16") || strings.EqualFold(fv.Precision, "bf16") {
-		gatePassed = g.Gate.BF16GatesPassed
-	}
 	gateTotal := g.Gate.GateTotal
 	if gateTotal <= 0 {
 		gateTotal = 12
@@ -657,10 +664,10 @@ func baselineAuditFromFormat(f FamilySummary, g GenerationRecord, fv FormatVaria
 		Format:        fv.Format,
 		HFRepo:        fv.HFRepo,
 		HFURL:         firstNonBlank(fv.HFURL, hfURL(fv.HFRepo)),
-		HFSHA256Match: fv.SHA256Ready,
-		SHAVerified:   true,
+		HFSHA256Match: false,
+		SHAVerified:   false,
 		GateProgram:   g.Gate.Program,
-		GatesPassed:   gatePassed,
+		GatesPassed:   0,
 		GatesTotal:    gateTotal,
 		Visibility:    g.Visibility,
 		Checks: WeightAuditChecks{
@@ -887,10 +894,10 @@ func sqlUpsertWeightAudit(ctx context.Context, db *sql.DB, org string, a WeightA
 
 func scanWeightAudit(scan func(dest ...any) error) (WeightAudit, error) {
 	var (
-		a                        WeightAudit
-		hfMatch, shaV, conf      int
-		decTok, ttft, vram       sql.NullFloat64
-		checksJSON               string
+		a                   WeightAudit
+		hfMatch, shaV, conf int
+		decTok, ttft, vram  sql.NullFloat64
+		checksJSON          string
 	)
 	if err := scan(
 		&a.Family, &a.Species, &a.Generation, &a.ArtifactKey, &a.Format, &a.HFRepo, &a.HFRevision,

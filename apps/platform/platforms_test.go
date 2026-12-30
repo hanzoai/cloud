@@ -25,12 +25,35 @@ import (
 	luxlog "lux.network/log"
 )
 
-// argvHas reports the value of the first `--opt <prefix>…` element, and whether
-// there was one. Matching the pair rather than a substring is what stops a test
-// from passing on a flag that reads similarly.
-func argvOpt(cmd []any, prefix string) (string, bool) {
+// argvFlag returns the value of the first `<flag> <value>` pair in cmd.
+func argvFlag(cmd []any, flag string) (string, bool) {
 	for i := 0; i+1 < len(cmd); i++ {
-		if cmd[i] != "--opt" {
+		if cmd[i] == flag {
+			v, ok := cmd[i+1].(string)
+			return v, ok
+		}
+	}
+	return "", false
+}
+
+// argvFlags returns all values passed to `<flag> <value>` in cmd, in order.
+func argvFlags(cmd []any, flag string) []string {
+	var out []string
+	for i := 0; i+1 < len(cmd); i++ {
+		if cmd[i] == flag {
+			if v, ok := cmd[i+1].(string); ok {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// argvKV returns the value of `<flag> <key>=<value>` in cmd.
+func argvKV(cmd []any, flag, key string) (string, bool) {
+	prefix := key + "="
+	for i := 0; i+1 < len(cmd); i++ {
+		if cmd[i] != flag {
 			continue
 		}
 		if v, ok := cmd[i+1].(string); ok && strings.HasPrefix(v, prefix) {
@@ -41,51 +64,47 @@ func argvOpt(cmd []any, prefix string) (string, bool) {
 }
 
 func TestNoPlatformBuildsExactlyWhatItBuildsToday(t *testing.T) {
-	// Rule of the change: a caller that says nothing gets what it got before —
-	// one image, on the default architecture, with no platform in the argv to
-	// double the cost of every build in the fleet.
 	cmd := buildFrontendCmdRev(estate, "https://git.example/x.git#main", "Dockerfile", "ghcr.io/hanzoai/x:v1", "ghcr.io/hanzoai/x:v1", "", nil)
-	if v, ok := argvOpt(cmd, "platform="); ok {
-		t.Fatalf("a build naming no platform emitted platform=%q", v)
+	if v, ok := argvFlag(cmd, "--platform"); ok {
+		t.Fatalf("a build naming no platform emitted --platform %q", v)
 	}
 }
 
 func TestOnePlatformIsNamedInTheArgv(t *testing.T) {
 	cmd := buildFrontendCmdRev(estate, "https://git.example/x.git#main", "Dockerfile", "ghcr.io/hanzoai/x:v1", "ghcr.io/hanzoai/x:v1-arm64", "", []string{"linux/arm64"})
-	v, ok := argvOpt(cmd, "platform=")
+	v, ok := argvFlag(cmd, "--platform")
 	if !ok || v != "linux/arm64" {
-		t.Fatalf("platform opt = %q (present %v), want linux/arm64", v, ok)
+		t.Fatalf("platform flag = %q (present %v), want linux/arm64", v, ok)
 	}
 }
 
 func TestTwoPlatformsAreOneOptSoBuildkitWritesOneIndex(t *testing.T) {
-	// buildkit reads a comma-separated list as one solve over several platforms
-	// and exports it as a manifest index. Two separate `--opt platform=` elements
-	// would leave the last one standing and publish a single architecture under a
-	// name that claims both.
 	cmd := indexCmd("ghcr.io/hanzoai/x:v1", []string{"linux/amd64", "linux/arm64"})
-	v, ok := argvOpt(cmd, "platform=")
-	if !ok || v != "linux/amd64,linux/arm64" {
-		t.Fatalf("index platform opt = %q (present %v), want both", v, ok)
+	ps := argvFlags(cmd, "--platform")
+	if len(ps) != 1 || ps[0] != "linux/amd64,linux/arm64" {
+		t.Fatalf("index --platform = %v, want [linux/amd64,linux/arm64]", ps)
 	}
-	if n := slices.IndexFunc(cmd, func(a any) bool { return a == "--output" }); n < 0 {
-		t.Fatal("the index build exports nothing")
+	if img, ok := argvFlag(cmd, "--image"); !ok || img != "ghcr.io/hanzoai/x:v1" {
+		t.Fatalf("index --image = %q (ok=%v), want ghcr.io/hanzoai/x:v1", img, ok)
 	}
 }
 
 func TestIndexBuildPassesNothingCallerWroteThroughAShell(t *testing.T) {
-	// The script is a constant and the image ref is argv. If a ref could reach the
-	// script text, an image name would be a command.
+	// Pure exec-form `runner oci-push --index`: zero shell, every image/member ref is its own argv element.
 	cmd := indexCmd("ghcr.io/hanzoai/x:v1", []string{"linux/amd64", "linux/arm64"})
-	script, ok := cmd[2].(string)
-	if !ok {
-		t.Fatalf("cmd[2] = %#v, want the script", cmd[2])
+	if len(cmd) < 3 || cmd[0] != runnerBinPath || cmd[1] != "oci-push" || cmd[2] != "--index" {
+		t.Fatalf("indexCmd = %v, want [%s oci-push --index ...]", cmd, runnerBinPath)
 	}
-	if strings.Contains(script, "hanzoai") || strings.Contains(script, "linux/") {
-		t.Fatalf("the index script interpolates a caller value:\n%s", script)
+	for _, a := range cmd {
+		s, _ := a.(string)
+		if s == "sh" || s == "/bin/sh" || s == "-c" {
+			t.Fatalf("indexCmd invokes a shell: %v", cmd)
+		}
 	}
-	if src, ok := argvOpt(cmd, "build-arg:SRC="); !ok || src != "ghcr.io/hanzoai/x:v1" {
-		t.Fatalf("SRC = %q (present %v), want the image ref as its own argv element", src, ok)
+	members := argvFlags(cmd, "--index-from")
+	wantMembers := []string{"ghcr.io/hanzoai/x:v1-amd64", "ghcr.io/hanzoai/x:v1-arm64"}
+	if !slices.Equal(members, wantMembers) {
+		t.Fatalf("index --index-from = %v, want %v", members, wantMembers)
 	}
 }
 
@@ -170,14 +189,13 @@ func TestAFanOutHalfStampsTheReleaseVersionNotItsOwnTag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildFrontendCmdArgs: %v", err)
 	}
-	if v, _ := argvOpt(cmd, "build-arg:VERSION="); v != "v1.0.95" {
+	if v, _ := argvKV(cmd, "--build-arg", "VERSION"); v != "v1.0.95" {
 		t.Errorf("VERSION = %q, want v1.0.95", v)
 	}
-	if v, _ := argvOpt(cmd, "build-arg:GIT_VERSION="); v != "1.0.95" {
+	if v, _ := argvKV(cmd, "--build-arg", "GIT_VERSION"); v != "1.0.95" {
 		t.Errorf("GIT_VERSION = %q, want 1.0.95", v)
 	}
-	out := cmd[len(cmd)-1].(string)
-	if !strings.Contains(out, "name=ghcr.io/hanzoai/x:v1.0.95-amd64,") {
+	if out, _ := argvFlag(cmd, "--image"); out != "ghcr.io/hanzoai/x:v1.0.95-amd64" {
 		t.Errorf("the half pushed %q, want the architecture's own tag", out)
 	}
 }
@@ -253,7 +271,7 @@ func TestEveryArchitectureLandingWritesTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no index Job after every architecture landed: %v", err)
 	}
-	if !strings.Contains(fmt.Sprint(job.Object), "platform=linux/amd64,linux/arm64") {
+	if !strings.Contains(fmt.Sprint(job.Object), "--platform linux/amd64,linux/arm64") {
 		t.Fatal("the index Job does not name both platforms")
 	}
 
