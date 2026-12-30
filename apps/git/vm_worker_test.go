@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"math/big"
@@ -104,7 +105,7 @@ func generateGitPurePQTestPKI(t *testing.T) (serverTLS, clientTLS *tls.Config) {
 func TestVMWorkerRequestBinaryWireLayout(t *testing.T) {
 	in := VMWorkerRequest{
 		OpCode:       VMOpReceivePack,
-		Flags:        VMFlagStatelessRPC | VMFlagProtocolV2,
+		Flags:        VMFlagStatelessRPC | VMFlagHasStdin | VMFlagInlinePacks,
 		RepoKey:      "acme/web/cloud",
 		RefsBlob:     []byte("deadbeef refs/heads/main\n"),
 		S3Endpoint:   "zap+pq://s3.zt:9000",
@@ -115,12 +116,12 @@ func TestVMWorkerRequestBinaryWireLayout(t *testing.T) {
 		t.Fatalf("EncodeVMWorkerRequest: %v", err)
 	}
 
-	// Verify exact byte-for-byte wire layout:
+	// Verify exact byte-for-byte wire layout matching hanzoai/vm crates/git-worker:
 	// [op_code: u8][flags: u8][repo_key_len: u16 LE][repo_key]
 	// [refs_blob_len: u32 LE][refs_blob][s3_endpoint_len: u16 LE][s3_endpoint]
 	// [pack_manifest_len: u32 LE][pack_manifest]
 	pos := 0
-	if raw[pos] != VMOpReceivePack || raw[pos+1] != (VMFlagStatelessRPC|VMFlagProtocolV2) {
+	if raw[pos] != VMOpReceivePack || raw[pos+1] != (VMFlagStatelessRPC|VMFlagHasStdin|VMFlagInlinePacks) {
 		t.Fatalf("header bytes = %x, want op=%d flags=%d", raw[:2], in.OpCode, in.Flags)
 	}
 	pos += 2
@@ -152,26 +153,54 @@ func TestVMWorkerRequestBinaryWireLayout(t *testing.T) {
 }
 
 func TestVMWorkerResponseBinaryRoundTrip(t *testing.T) {
+	var shaPack, shaIdx [32]byte
+	for i := range shaPack {
+		shaPack[i] = 0xaa
+		shaIdx[i] = 0xbb
+	}
 	in := PackResult{
 		ExitCode: 0,
+		Stderr:   "remote: packed 2 objects\n",
 		UpdatedRefs: []RefUpdate{
 			{Ref: "refs/heads/main", OldSHA: zeroOID, NewSHA: strings.Repeat("a", 40)},
 			{Ref: "refs/tags/v1.0.0", OldSHA: zeroOID, NewSHA: strings.Repeat("b", 40)},
 		},
-		PackDigests:  []string{strings.Repeat("f", 64)},
-		ErrorMessage: "",
+		PackArtifacts: []PackArtifact{
+			{Kind: PackArtifactKindPack, Name: "pack-aa.pack", SHA256: shaPack, SizeBytes: 4096},
+			{Kind: PackArtifactKindIdx, Name: "pack-aa.idx", SHA256: shaIdx, SizeBytes: 512},
+		},
 	}
 	raw, err := EncodeVMWorkerResponse(in)
 	if err != nil {
 		t.Fatalf("EncodeVMWorkerResponse: %v", err)
 	}
+
+	// Verify exact byte-for-byte wire layout matching hanzoai/vm crates/git-worker:
+	// [exit_code:i32 LE][stderr_len:u16 LE][stderr]
+	// [updated_refs_count:u32 LE]([old_sha][new_sha][refname])...
+	// [pack_artifacts_count:u32 LE]([kind:u8][name][sha256:32B][size_bytes:u64 LE])...
+	pos := 0
+	if got := int32(binary.LittleEndian.Uint32(raw[pos : pos+4])); got != 0 {
+		t.Fatalf("exit_code = %d, want 0", got)
+	}
+	pos += 4
+	stderrLen := int(binary.LittleEndian.Uint16(raw[pos : pos+2]))
+	if stderrLen != len(in.Stderr) {
+		t.Fatalf("stderr_len = %d, want %d", stderrLen, len(in.Stderr))
+	}
+	pos += 2 + stderrLen
+	if got := binary.LittleEndian.Uint32(raw[pos : pos+4]); got != 2 {
+		t.Fatalf("updated_refs_count = %d, want 2", got)
+	}
+
 	got, err := DecodeVMWorkerResponse(raw)
 	if err != nil {
 		t.Fatalf("DecodeVMWorkerResponse: %v", err)
 	}
-	if got.ExitCode != in.ExitCode || len(got.UpdatedRefs) != 2 || len(got.PackDigests) != 1 ||
-		got.UpdatedRefs[0] != in.UpdatedRefs[0] || got.UpdatedRefs[1] != in.UpdatedRefs[1] ||
-		got.PackDigests[0] != in.PackDigests[0] {
+	if got.ExitCode != in.ExitCode || got.Stderr != in.Stderr ||
+		len(got.UpdatedRefs) != 2 || got.UpdatedRefs[0] != in.UpdatedRefs[0] || got.UpdatedRefs[1] != in.UpdatedRefs[1] ||
+		len(got.PackArtifacts) != 2 || got.PackArtifacts[0] != in.PackArtifacts[0] || got.PackArtifacts[1] != in.PackArtifacts[1] ||
+		len(got.PackDigests) != 2 || got.PackDigests[0] != hex.EncodeToString(shaPack[:]) || got.PackDigests[1] != hex.EncodeToString(shaIdx[:]) {
 		t.Fatalf("response roundtrip mismatch: got %+v, want %+v", got, in)
 	}
 }
@@ -311,7 +340,12 @@ func TestVMPackExecutorPurePQZAPStreaming(t *testing.T) {
 	defer func() { _ = ln.Close() }()
 
 	sha1 := strings.Repeat("a", 40)
-	packDigest := strings.Repeat("e", 64)
+	var packSHA [32]byte
+	for i := range packSHA {
+		packSHA[i] = 0xee
+	}
+	packDigest := hex.EncodeToString(packSHA[:])
+	packArt := PackArtifact{Kind: PackArtifactKindPack, Name: "pack-ee.pack", SHA256: packSHA, SizeBytes: 1024}
 
 	var gotOp VMWorkerRequest
 	var gotStdin []byte
@@ -329,12 +363,13 @@ func TestVMPackExecutorPurePQZAPStreaming(t *testing.T) {
 				gotStdin = append([]byte(nil), stdin...)
 				mu.Unlock()
 				if req.OpCode == VMOpRepack {
-					return nil, nil, PackResult{ExitCode: 0, PackDigests: []string{packDigest}}
+					return nil, nil, PackResult{ExitCode: 0, PackArtifacts: []PackArtifact{packArt}}
 				}
 				return []byte("STREAMED-PACK-OUT"), []byte("remote: counting objects\n"), PackResult{
-					ExitCode:    0,
-					UpdatedRefs: []RefUpdate{{Ref: "refs/heads/main", OldSHA: zeroOID, NewSHA: sha1}},
-					PackDigests: []string{packDigest},
+					ExitCode:      0,
+					Stderr:        "remote: indexed 1 pack\n",
+					UpdatedRefs:   []RefUpdate{{Ref: "refs/heads/main", OldSHA: zeroOID, NewSHA: sha1}},
+					PackArtifacts: []PackArtifact{packArt},
 				}
 			})
 		}
@@ -368,16 +403,17 @@ func TestVMPackExecutorPurePQZAPStreaming(t *testing.T) {
 	if stdout.String() != "STREAMED-PACK-OUT" {
 		t.Fatalf("stdout = %q, want STREAMED-PACK-OUT", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "counting objects") {
-		t.Fatalf("stderr = %q, want remote stderr chunk", stderr.String())
+	if !strings.Contains(stderr.String(), "counting objects") || !strings.Contains(stderr.String(), "indexed 1 pack") {
+		t.Fatalf("stderr = %q, want remote stderr chunks", stderr.String())
 	}
 	if res.ExitCode != 0 || len(res.UpdatedRefs) != 1 || res.UpdatedRefs[0].NewSHA != sha1 ||
+		len(res.PackArtifacts) != 1 || res.PackArtifacts[0] != packArt ||
 		len(res.PackDigests) != 1 || res.PackDigests[0] != packDigest {
 		t.Fatalf("unexpected PackResult: %+v", res)
 	}
 
 	mu.Lock()
-	if gotOp.OpCode != VMOpReceivePack || gotOp.RepoKey != "acme/core/cloud" ||
+	if gotOp.OpCode != VMOpReceivePack || gotOp.Flags&VMFlagHasStdin == 0 || gotOp.RepoKey != "acme/core/cloud" ||
 		gotOp.S3Endpoint != "zap+pq://s3.zt:9000" || string(gotStdin) != "PACK-IN-BYTES" {
 		t.Fatalf("worker saw op=%+v stdin=%q", gotOp, string(gotStdin))
 	}

@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -54,15 +55,35 @@ const (
 	VMOpArchive     uint8 = 4
 )
 
-// Worker op flags in 0x82 OpRequest.Payload.
+// Worker op flags in 0x82 OpRequest.Payload, matching hanzoai/vm
+// crates/git-worker byte-for-byte.
 const (
-	VMFlagStatelessRPC uint8 = 1 << 0
-	VMFlagProtocolV2   uint8 = 1 << 1
+	VMFlagAdvertiseRefs uint8 = 0x01
+	VMFlagStatelessRPC  uint8 = 0x02
+	VMFlagHasStdin      uint8 = 0x04
+	VMFlagInlinePacks   uint8 = 0x08
+	VMFlagSingleShot    uint8 = 0x10
 )
 
-// VMStreamFlagStderr tags stderr chunks carried in 0x84 StreamFrame.Flags
-// (orthogonal to zt.StreamFlagData/End/Cancel/SSE which occupy bits 0..3).
-const VMStreamFlagStderr uint32 = 1 << 4
+// StreamFrame extension flags in 0x84 StreamFrame.Flags (orthogonal to
+// zt.StreamFlagData=0x0001, StreamFlagEnd=0x0002, StreamFlagCancel=0x0004).
+const (
+	// VMStreamFlagStderr tags stderr chunks carried in 0x84 StreamFrame.Flags.
+	VMStreamFlagStderr uint32 = 1 << 4
+	// VMStreamFlagArtifact tags inline pack artifact stream chunks (0x0100),
+	// matching hanzoai/vm crates/git-worker.
+	VMStreamFlagArtifact uint32 = 0x0100
+)
+
+// Pack artifact kind tags in 0x83 OpResponse.Payload (GitWorkerResponse),
+// matching hanzoai/vm crates/git-worker byte-for-byte.
+const (
+	PackArtifactKindPack   uint8 = 1 // .pack
+	PackArtifactKindIdx    uint8 = 2 // .idx
+	PackArtifactKindBitmap uint8 = 5 // .bitmap
+)
+
+const maxWorkerResponseItems = 100_000
 
 const (
 	vmStreamChunkSize      = 64 << 10
@@ -88,19 +109,20 @@ var (
 // PackRequest describes one Git object-plane operation executed locally or on
 // an on-demand hanzo-vm git-worker microVM.
 type PackRequest struct {
-	Org          string
-	Project      string
-	Repo         string
-	BareDir      string // local bare directory for localPackExecutor
-	Protocol     string // validated GIT_PROTOCOL (e.g. "version=2")
-	StatelessRPC bool   // true for smart-HTTP; false for stateful SSH
-	Flags        uint8  // optional extra VM worker flags
-	RefsBlob     []byte // optional serialized current refs snapshot for VM worker
-	S3Endpoint   string // optional immutable S3 pack store endpoint
-	PackManifest []byte // optional serialized pack manifest for VM worker
-	Stdin        io.Reader
-	Stdout       io.Writer
-	Stderr       io.Writer
+	Org            string
+	Project        string
+	Repo           string
+	BareDir        string // local bare directory for localPackExecutor
+	Protocol       string // validated GIT_PROTOCOL (e.g. "version=2")
+	StatelessRPC   bool   // true for smart-HTTP; false for stateful SSH
+	Flags          uint8  // optional extra VM worker flags
+	RefsBlob       []byte // optional serialized current refs snapshot for VM worker
+	S3Endpoint     string // optional immutable S3 pack store endpoint
+	PackManifest   []byte // optional serialized pack manifest for VM worker
+	Stdin          io.Reader
+	Stdout         io.Writer
+	Stderr         io.Writer
+	ArtifactWriter io.Writer // optional sink for 0x84 StreamFrame with VMStreamFlagArtifact (0x0100)
 }
 
 // RefUpdate records one ref transition reported by ReceivePack.
@@ -110,12 +132,23 @@ type RefUpdate struct {
 	NewSHA string `json:"new_sha"`
 }
 
+// PackArtifact describes one immutable S3 pack/index/bitmap object returned by
+// hanzo-vm crates/git-worker in 0x83 OpResponse.Payload.
+type PackArtifact struct {
+	Kind      uint8
+	Name      string
+	SHA256    [32]byte
+	SizeBytes uint64
+}
+
 // PackResult captures the outcome of a packExecutor operation.
 type PackResult struct {
-	ExitCode     uint32
-	UpdatedRefs  []RefUpdate
-	PackDigests  []string // immutable S3 pack SHA-256 digests
-	ErrorMessage string
+	ExitCode      int32
+	Stderr        string
+	UpdatedRefs   []RefUpdate
+	PackArtifacts []PackArtifact
+	PackDigests   []string // lowercase 64-hex SHA-256 digests derived from PackArtifacts
+	ErrorMessage  string
 }
 
 // packExecutor executes Git pack operations (upload-pack, receive-pack, repack).
@@ -179,15 +212,15 @@ func (e *localPackExecutor) runPack(ctx context.Context, service string, req Pac
 	runErr := withPackSlot(ctx, cmd.Run)
 	if runErr != nil {
 		var exitErr *exec.ExitError
-		code := uint32(1)
+		code := int32(1)
 		if errors.As(runErr, &exitErr) && exitErr.ExitCode() > 0 {
-			code = uint32(exitErr.ExitCode())
+			code = int32(exitErr.ExitCode())
 		}
 		msg := strings.TrimSpace(stderrCapBuf.String())
 		if msg == "" {
 			msg = runErr.Error()
 		}
-		return PackResult{ExitCode: code, ErrorMessage: msg}, runErr
+		return PackResult{ExitCode: code, Stderr: msg, ErrorMessage: msg}, runErr
 	}
 	return PackResult{ExitCode: 0}, nil
 }
@@ -341,102 +374,142 @@ func DecodeVMWorkerRequest(raw []byte) (VMWorkerRequest, error) {
 }
 
 // EncodeVMWorkerResponse serializes a PackResult into the zero-JSON binary
-// 0x83 OpResponse.Payload:
+// 0x83 OpResponse.Payload matching hanzoai/vm crates/git-worker byte-for-byte:
 //
-//	[exit_code: u32 LE]
-//	[ref_count: u16 LE]([ref_len: u16 LE][ref][old_sha_len: u16 LE][old_sha][new_sha_len: u16 LE][new_sha])*
-//	[digest_count: u16 LE]([digest_len: u16 LE][digest])*
-//	[err_len: u16 LE][err_msg]
+//	[exit_code: i32 LE]
+//	[stderr_len: u16 LE][stderr]
+//	[updated_refs_count: u32 LE]([old_sha_len: u16 LE][old_sha][new_sha_len: u16 LE][new_sha][refname_len: u16 LE][refname])*
+//	[pack_artifacts_count: u32 LE]([kind: u8 (1=.pack,2=.idx,5=.bitmap)][name_len: u16 LE][name][sha256: 32B][size_bytes: u64 LE])*
 func EncodeVMWorkerResponse(r PackResult) ([]byte, error) {
-	if len(r.UpdatedRefs) > 0xFFFF || len(r.PackDigests) > 0xFFFF {
-		return nil, errors.New("git worker: response list exceeds u16 count")
+	if len(r.UpdatedRefs) > maxWorkerResponseItems || len(r.PackArtifacts) > maxWorkerResponseItems {
+		return nil, errors.New("git worker: response list exceeds safety bound")
 	}
-	errMsg := r.ErrorMessage
-	if len(errMsg) > 0xFFFF {
-		errMsg = errMsg[:0xFFFF]
+	stderrText := r.Stderr
+	if stderrText == "" && r.ExitCode != 0 {
+		stderrText = r.ErrorMessage
+	}
+	if len(stderrText) > 0xFFFF {
+		stderrText = stderrText[:0xFFFF]
 	}
 
-	out := make([]byte, 0, 10+len(errMsg)+len(r.UpdatedRefs)*128+len(r.PackDigests)*72)
-	out = binary.LittleEndian.AppendUint32(out, r.ExitCode)
-	out = binary.LittleEndian.AppendUint16(out, uint16(len(r.UpdatedRefs)))
+	out := make([]byte, 0, 14+len(stderrText)+len(r.UpdatedRefs)*128+len(r.PackArtifacts)*96)
+	out = binary.LittleEndian.AppendUint32(out, uint32(r.ExitCode))
+	out = binary.LittleEndian.AppendUint16(out, uint16(len(stderrText)))
+	out = append(out, stderrText...)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(r.UpdatedRefs)))
 	for _, u := range r.UpdatedRefs {
-		if len(u.Ref) > 0xFFFF || len(u.OldSHA) > 0xFFFF || len(u.NewSHA) > 0xFFFF {
+		if len(u.OldSHA) > 0xFFFF || len(u.NewSHA) > 0xFFFF || len(u.Ref) > 0xFFFF {
 			return nil, errors.New("git worker: ref update field exceeds u16 length")
 		}
-		out = binary.LittleEndian.AppendUint16(out, uint16(len(u.Ref)))
-		out = append(out, u.Ref...)
 		out = binary.LittleEndian.AppendUint16(out, uint16(len(u.OldSHA)))
 		out = append(out, u.OldSHA...)
 		out = binary.LittleEndian.AppendUint16(out, uint16(len(u.NewSHA)))
 		out = append(out, u.NewSHA...)
+		out = binary.LittleEndian.AppendUint16(out, uint16(len(u.Ref)))
+		out = append(out, u.Ref...)
 	}
-	out = binary.LittleEndian.AppendUint16(out, uint16(len(r.PackDigests)))
-	for _, d := range r.PackDigests {
-		if len(d) > 0xFFFF {
-			return nil, errors.New("git worker: pack digest exceeds u16 length")
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(r.PackArtifacts)))
+	for _, a := range r.PackArtifacts {
+		if len(a.Name) > 0xFFFF {
+			return nil, errors.New("git worker: pack artifact name exceeds u16 length")
 		}
-		out = binary.LittleEndian.AppendUint16(out, uint16(len(d)))
-		out = append(out, d...)
+		out = append(out, a.Kind)
+		out = binary.LittleEndian.AppendUint16(out, uint16(len(a.Name)))
+		out = append(out, a.Name...)
+		out = append(out, a.SHA256[:]...)
+		out = binary.LittleEndian.AppendUint64(out, a.SizeBytes)
 	}
-	out = binary.LittleEndian.AppendUint16(out, uint16(len(errMsg)))
-	out = append(out, errMsg...)
 	return out, nil
 }
 
-// DecodeVMWorkerResponse parses the binary 0x83 OpResponse.Payload into PackResult.
+// DecodeVMWorkerResponse parses the binary 0x83 OpResponse.Payload matching
+// hanzoai/vm crates/git-worker into PackResult.
 func DecodeVMWorkerResponse(raw []byte) (PackResult, error) {
-	if len(raw) < 6 {
+	if len(raw) < 4+2+4+4 {
 		return PackResult{}, errors.New("git worker: truncated response header")
 	}
 	pos := 0
 	var res PackResult
-	res.ExitCode = binary.LittleEndian.Uint32(raw[pos : pos+4])
+	res.ExitCode = int32(binary.LittleEndian.Uint32(raw[pos : pos+4]))
 	pos += 4
 
-	refCount := int(binary.LittleEndian.Uint16(raw[pos : pos+2]))
-	pos += 2
-	if refCount > 0 {
-		res.UpdatedRefs = make([]RefUpdate, 0, refCount)
-	}
-	for i := 0; i < refCount; i++ {
-		ref, nextPos, err := readU16String(raw, pos, "ref")
-		if err != nil {
-			return PackResult{}, err
-		}
-		oldSHA, nextPos, err := readU16String(raw, nextPos, "old_sha")
-		if err != nil {
-			return PackResult{}, err
-		}
-		newSHA, nextPos, err := readU16String(raw, nextPos, "new_sha")
-		if err != nil {
-			return PackResult{}, err
-		}
-		pos = nextPos
-		res.UpdatedRefs = append(res.UpdatedRefs, RefUpdate{Ref: ref, OldSHA: oldSHA, NewSHA: newSHA})
-	}
-
-	if len(raw) < pos+2 {
-		return PackResult{}, errors.New("git worker: truncated digest_count")
-	}
-	digCount := int(binary.LittleEndian.Uint16(raw[pos : pos+2]))
-	pos += 2
-	if digCount > 0 {
-		res.PackDigests = make([]string, 0, digCount)
-	}
-	for i := 0; i < digCount; i++ {
-		dig, nextPos, err := readU16String(raw, pos, "digest")
-		if err != nil {
-			return PackResult{}, err
-		}
-		pos = nextPos
-		res.PackDigests = append(res.PackDigests, dig)
-	}
-
-	errMsg, _, err := readU16String(raw, pos, "err_msg")
+	stderrText, nextPos, err := readU16String(raw, pos, "stderr")
 	if err != nil {
 		return PackResult{}, err
 	}
-	res.ErrorMessage = errMsg
+	res.Stderr = stderrText
+	if res.ExitCode != 0 {
+		res.ErrorMessage = stderrText
+	}
+	pos = nextPos
+
+	if len(raw) < pos+4 {
+		return PackResult{}, errors.New("git worker: truncated updated_refs_count")
+	}
+	refCount := binary.LittleEndian.Uint32(raw[pos : pos+4])
+	pos += 4
+	if refCount > maxWorkerResponseItems {
+		return PackResult{}, fmt.Errorf("git worker: updated_refs_count %d exceeds limit", refCount)
+	}
+	if refCount > 0 {
+		res.UpdatedRefs = make([]RefUpdate, 0, refCount)
+	}
+	for range refCount {
+		oldSHA, np, err := readU16String(raw, pos, "old_sha")
+		if err != nil {
+			return PackResult{}, err
+		}
+		newSHA, np, err := readU16String(raw, np, "new_sha")
+		if err != nil {
+			return PackResult{}, err
+		}
+		refName, np, err := readU16String(raw, np, "refname")
+		if err != nil {
+			return PackResult{}, err
+		}
+		pos = np
+		res.UpdatedRefs = append(res.UpdatedRefs, RefUpdate{Ref: refName, OldSHA: oldSHA, NewSHA: newSHA})
+	}
+
+	if len(raw) < pos+4 {
+		return PackResult{}, errors.New("git worker: truncated pack_artifacts_count")
+	}
+	artCount := binary.LittleEndian.Uint32(raw[pos : pos+4])
+	pos += 4
+	if artCount > maxWorkerResponseItems {
+		return PackResult{}, fmt.Errorf("git worker: pack_artifacts_count %d exceeds limit", artCount)
+	}
+	if artCount > 0 {
+		res.PackArtifacts = make([]PackArtifact, 0, artCount)
+		res.PackDigests = make([]string, 0, artCount)
+	}
+	for range artCount {
+		if len(raw) < pos+1 {
+			return PackResult{}, errors.New("git worker: truncated pack artifact kind")
+		}
+		kind := raw[pos]
+		pos++
+		name, np, err := readU16String(raw, pos, "artifact_name")
+		if err != nil {
+			return PackResult{}, err
+		}
+		pos = np
+		if len(raw) < pos+32+8 {
+			return PackResult{}, errors.New("git worker: truncated pack artifact sha256/size")
+		}
+		var sha [32]byte
+		copy(sha[:], raw[pos:pos+32])
+		pos += 32
+		sizeBytes := binary.LittleEndian.Uint64(raw[pos : pos+8])
+		pos += 8
+		res.PackArtifacts = append(res.PackArtifacts, PackArtifact{
+			Kind:      kind,
+			Name:      name,
+			SHA256:    sha,
+			SizeBytes: sizeBytes,
+		})
+		res.PackDigests = append(res.PackDigests, hex.EncodeToString(sha[:]))
+	}
 	return res, nil
 }
 
@@ -562,8 +635,8 @@ func (e *vmPackExecutor) execOp(ctx context.Context, opCode uint8, opID string, 
 	if req.StatelessRPC {
 		flags |= VMFlagStatelessRPC
 	}
-	if req.Protocol != "" && safeGitProtocolHeader.MatchString(req.Protocol) {
-		flags |= VMFlagProtocolV2
+	if req.Stdin != nil {
+		flags |= VMFlagHasStdin
 	}
 	s3Endpoint := strings.TrimSpace(req.S3Endpoint)
 	if s3Endpoint == "" {
@@ -708,12 +781,22 @@ func (e *vmPackExecutor) execOp(ctx context.Context, opCode uint8, opID string, 
 				break
 			}
 			if len(frame.Data) > 0 {
-				if frame.Flags&VMStreamFlagStderr != 0 {
+				switch {
+				case frame.Flags&VMStreamFlagArtifact != 0:
+					if req.ArtifactWriter != nil {
+						if _, werr := req.ArtifactWriter.Write(frame.Data); werr != nil {
+							finalErr = fmt.Errorf("git worker: write artifact: %w", werr)
+							break
+						}
+					}
+				case frame.Flags&VMStreamFlagStderr != 0:
 					_, _ = stderrDst.Write(frame.Data)
-				} else if req.Stdout != nil {
-					if _, werr := req.Stdout.Write(frame.Data); werr != nil {
-						finalErr = fmt.Errorf("git worker: write stdout: %w", werr)
-						break
+				default:
+					if req.Stdout != nil {
+						if _, werr := req.Stdout.Write(frame.Data); werr != nil {
+							finalErr = fmt.Errorf("git worker: write stdout: %w", werr)
+							break
+						}
 					}
 				}
 			}
@@ -728,11 +811,14 @@ func (e *vmPackExecutor) execOp(ctx context.Context, opCode uint8, opID string, 
 				finalErr = err
 				break
 			}
+			if decoded.Stderr != "" {
+				_, _ = io.WriteString(stderrDst, decoded.Stderr)
+			}
 			if decoded.ErrorMessage == "" && stderrCapBuf.String() != "" {
 				decoded.ErrorMessage = strings.TrimSpace(stderrCapBuf.String())
 			}
 			if opResp.Status >= 400 && decoded.ExitCode == 0 {
-				decoded.ExitCode = opResp.Status
+				decoded.ExitCode = int32(opResp.Status)
 			}
 			result = decoded
 			if result.ExitCode != 0 {

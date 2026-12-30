@@ -806,6 +806,13 @@ func writeBoundedSSHError(ch ssh.Channel, msg string) {
 	_, _ = io.WriteString(ch.Stderr(), msg)
 }
 
+func sshExitCode(code int32) uint32 {
+	if code < 0 {
+		return 1
+	}
+	return uint32(code)
+}
+
 func (s *SSHServer) runGitExec(ctx context.Context, caller sshCaller, rawCmd, protocol string, ch ssh.Channel) uint32 {
 	service, org, project, repo, err := parseSSHGitExec(rawCmd)
 	if err != nil {
@@ -852,11 +859,11 @@ func (s *SSHServer) runGitExec(ctx context.Context, caller sshCaller, rawCmd, pr
 				writeBoundedSSHError(ch, "fatal: upload-pack failed")
 			}
 			if res.ExitCode != 0 {
-				return res.ExitCode
+				return sshExitCode(res.ExitCode)
 			}
 			return 1
 		}
-		return res.ExitCode
+		return sshExitCode(res.ExitCode)
 	}
 
 	// git-receive-pack: enforce refpolicy on the pkt-line command section BEFORE
@@ -982,7 +989,7 @@ func (s *SSHServer) runGuardedReceivePack(
 			writeBoundedSSHError(ch, "fatal: receive-pack failed")
 		}
 		if res.ExitCode != 0 {
-			return res.ExitCode
+			return sshExitCode(res.ExitCode)
 		}
 		return 1
 	}
@@ -995,7 +1002,7 @@ func (s *SSHServer) runGuardedReceivePack(
 		}
 	}
 
-	return res.ExitCode
+	return sshExitCode(res.ExitCode)
 }
 
 // readSSHCommandSection reads the pkt-line command section up to the flush
