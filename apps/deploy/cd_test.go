@@ -87,6 +87,7 @@ func TestAnAppIsAdoptedReleasedAndPutBack(t *testing.T) {
 	cluster := on(running, config("hanzo", "routes", "a"))
 	s := fakeService()
 	s.State.engine.cluster = func() (live, error) { return cluster, nil }
+	s.State.engine.tenantCluster = s.State.engine.cluster
 	post := func(path, body string, want int) string {
 		t.Helper()
 		code, got := call(t, s, http.MethodPost, "/v1/cd/applications/"+path, body, superHeaders, nil)
@@ -176,6 +177,7 @@ func TestAdoptRefusals(t *testing.T) {
 	cluster := on(owned, config("hanzo", "routes", "a"))
 	s := fakeService()
 	s.State.engine.cluster = func() (live, error) { return cluster, nil }
+	s.State.engine.tenantCluster = s.State.engine.cluster
 	for _, c := range []struct {
 		why, body string
 		want      int

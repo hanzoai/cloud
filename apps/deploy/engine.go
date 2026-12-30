@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,9 +44,10 @@ const (
 func init() { coord.Fence(engineLease) }
 
 type engine struct {
-	wake    chan struct{}
-	cluster func() (live, error)
-	check   func(context.Context, []string) error
+	wake          chan struct{}
+	cluster       func() (live, error)
+	tenantCluster func() (live, error)
+	check         func(context.Context, []string) error
 }
 
 func newEngine() *engine {
@@ -58,8 +60,32 @@ func newEngine() *engine {
 			}
 			return newCluster(cfg)
 		}),
+		tenantCluster: sync.OnceValues(func() (live, error) {
+			cfg, err := tenantEngineRestConfig()
+			if err != nil {
+				return nil, err
+			}
+			return newCluster(cfg)
+		}),
 		check: answers,
 	}
+}
+
+func isTenantNamespace(ns string) bool {
+	return strings.HasPrefix(ns, "tenant-")
+}
+
+// clusterFor selects the isolated deploy client for ns. Tenant namespaces
+// strictly use hanzo-tenant-cd (never platform hanzocd-application-controller);
+// platform namespaces strictly use hanzocd-application-controller.
+func (e *engine) clusterFor(ns string) (live, error) {
+	if isTenantNamespace(ns) {
+		if e.tenantCluster == nil {
+			return nil, errors.New("tenant deploy cluster client is not configured")
+		}
+		return e.tenantCluster()
+	}
+	return e.cluster()
 }
 
 // nudge has the leader look now, whichever replica it is.
@@ -105,14 +131,14 @@ func pass(ctx context.Context, s *cloud.Service[state]) {
 	if len(apps) == 0 {
 		return
 	}
-	c, err := s.State.engine.cluster()
-	if err != nil {
-		s.Log.Error("cd: no cluster", "err", err)
-		return
-	}
 	for _, a := range apps {
 		if ctx.Err() != nil {
 			return
+		}
+		c, err := s.State.engine.clusterFor(a.Namespace)
+		if err != nil {
+			s.Log.Error("cd: no cluster", "app", a.Name, "namespace", a.Namespace, "err", err)
+			continue
 		}
 		ok, err := turn(ctx, s, c, a)
 		if err != nil {
@@ -250,7 +276,10 @@ func worst(ctx context.Context, c live, objs []*unstructured.Unstructured) (stri
 // with the admission policy that admits only CD's workloads), never to the account this
 // internet-facing process runs under. That one holds a single right here: to impersonate
 // this account.
-const engineAccount = "system:serviceaccount:hanzo-cd:hanzocd-application-controller"
+const (
+	engineAccount       = "system:serviceaccount:hanzo-cd:hanzocd-application-controller"
+	tenantEngineAccount = "system:serviceaccount:hanzo-cd:hanzo-tenant-cd"
+)
 
 // asEngineAccount returns cfg acting as engineAccount. A cluster that does not grant the
 // impersonation refuses every call, so nothing falls back to this process's own rights.
@@ -260,13 +289,18 @@ func asEngineAccount(cfg *rest.Config) *rest.Config {
 	return out
 }
 
-// engineRestConfig is the in-cluster service account acting as engineAccount, or
-// KUBECONFIG as itself on a developer's machine: the cluster newClients (deploy.go)
-// talks to.
-func engineRestConfig() (*rest.Config, error) {
+// asTenantEngineAccount returns cfg acting as tenantEngineAccount, which is confined
+// exclusively to tenant-* namespaces by ValidatingAdmissionPolicy/hanzo-tenant-cd-confinement.
+func asTenantEngineAccount(cfg *rest.Config) *rest.Config {
+	out := rest.CopyConfig(cfg)
+	out.Impersonate = rest.ImpersonationConfig{UserName: tenantEngineAccount}
+	return out
+}
+
+func engineRestConfigFor(impersonate func(*rest.Config) *rest.Config) (*rest.Config, error) {
 	cfg, err := rest.InClusterConfig()
 	if err == nil {
-		cfg = asEngineAccount(cfg)
+		cfg = impersonate(cfg)
 	} else {
 		cc := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 			clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{})
@@ -276,4 +310,15 @@ func engineRestConfig() (*rest.Config, error) {
 	}
 	cfg.UserAgent = userAgent
 	return cfg, nil
+}
+
+// engineRestConfig is the in-cluster service account acting as engineAccount, or
+// KUBECONFIG as itself on a developer's machine: the cluster newClients (deploy.go)
+// talks to.
+func engineRestConfig() (*rest.Config, error) {
+	return engineRestConfigFor(asEngineAccount)
+}
+
+func tenantEngineRestConfig() (*rest.Config, error) {
+	return engineRestConfigFor(asTenantEngineAccount)
 }

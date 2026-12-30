@@ -1466,6 +1466,15 @@ func checkTenantPodSecurity(o *unstructured.Unstructured) error {
 			return zip.ErrBadRequest(fmt.Sprintf("%s: runAsUser=0 is not permitted for tenant workloads", id(o)))
 		}
 	}
+	if rc, _ := spec["runtimeClassName"].(string); strings.TrimSpace(rc) == "" {
+		_ = unstructured.SetNestedField(o.Object, "vm", "spec", "template", "spec", "runtimeClassName")
+	} else {
+		switch strings.TrimSpace(rc) {
+		case "vm", "kvm", "hanzo-vm", "visor":
+		default:
+			return zip.ErrBadRequest(fmt.Sprintf("%s: runtimeClassName %q is not permitted for tenant workloads (use vm, kvm, hanzo-vm, or visor)", id(o), rc))
+		}
+	}
 	var secErr error
 	containers(o, func(c map[string]any) {
 		if secErr != nil {

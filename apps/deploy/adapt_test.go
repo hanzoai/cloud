@@ -50,6 +50,7 @@ func TestFrontDoorAdaptersCompileAndRollOut(t *testing.T) {
 	cluster := on()
 	s := fakeService()
 	s.State.engine.cluster = func() (live, error) { return cluster, nil }
+	s.State.engine.tenantCluster = s.State.engine.cluster
 
 	post := func(headers map[string]string, body any, want int) string {
 		t.Helper()
@@ -389,6 +390,7 @@ func TestPeerLifecycleForPlatform(t *testing.T) {
 	cluster := on()
 	s := fakeService()
 	s.State.engine.cluster = func() (live, error) { return cluster, nil }
+	s.State.engine.tenantCluster = s.State.engine.cluster
 	o := ops{s: s}
 	ctx := plane.For(t.Context(), "maxpower")
 

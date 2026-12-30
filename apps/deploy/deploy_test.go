@@ -34,6 +34,7 @@ func fakeService(objs ...runtime.Object) *cloud.Service[state] {
 	}, objs...)
 	e, empty := newEngine(), on()
 	e.cluster = func() (live, error) { return empty, nil } // never the developer's own cluster
+	e.tenantCluster = e.cluster
 	return &cloud.Service[state]{Log: luxlog.New("test"), State: state{dyn: dyn, store: memoryStore(), engine: e}}
 }
 
