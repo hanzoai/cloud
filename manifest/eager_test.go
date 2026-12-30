@@ -161,3 +161,30 @@ func TestNotifyStartsWithTheHost(t *testing.T) {
 	}
 	t.Fatal("notify has no row")
 }
+
+// Cold request-driven embedded apps defer store and route initialization behind
+// lazySlot until first HTTP or internal plane hit, while Eager/Turn/Vital rows
+// never report LazyEmbedded.
+func TestColdEmbeddedAppsAreLazy(t *testing.T) {
+	byName := map[string]App{}
+	for _, a := range Apps {
+		byName[a.Name] = a
+		if (a.Eager || a.Turn || a.Vital || a.Required || a.Coresident) && a.LazyEmbedded() {
+			t.Errorf("%s must not resolve LazyEmbedded", a.Name)
+		}
+	}
+	for _, name := range []string{
+		"kv", "wallet", "framework", "graph", "usage", "code",
+		"entitlement", "index", "research", "referral", "company", "legal", "tax",
+	} {
+		a, ok := byName[name]
+		if !ok {
+			t.Errorf("%s missing from manifest.Apps", name)
+			continue
+		}
+		if !a.LazyEmbedded() {
+			t.Errorf("%s: LazyEmbedded() = false (Embedded=%v Lazy=%v Eager=%v Turn=%v Vital=%v)",
+				name, a.Embedded, a.Lazy, a.Eager, a.Turn, a.Vital)
+		}
+	}
+}

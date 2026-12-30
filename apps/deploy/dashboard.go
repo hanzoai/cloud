@@ -439,6 +439,26 @@ func dashCanI(s *cloud.Service[state], c *zip.Ctx) error {
 
 // ── applications projection ──────────────────────────────────────────────────
 
+// listApplicationsIn is the optional query input for GET /v1/cd/applications.
+type listApplicationsIn struct {
+	// Include is an optional comma-separated list of extra projections to append
+	// (pass "sites" to include the caller org's static sites from the projects app).
+	// Omitted by default so dashboard loads skip scanning hundreds of static sites.
+	Include string `query:"include" json:"include,omitempty"`
+}
+
+func (in *listApplicationsIn) wantsSites() bool {
+	if in == nil || in.Include == "" {
+		return false
+	}
+	for part := range strings.SplitSeq(in.Include, ",") {
+		if strings.EqualFold(strings.TrimSpace(part), "sites") {
+			return true
+		}
+	}
+	return false
+}
+
 // ListDeployApplications returns the fleet as an argocd ApplicationList: one
 // projected Application per operator App CR, carrying the image tag the CR
 // DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled
@@ -448,10 +468,11 @@ func dashCanI(s *cloud.Service[state], c *zip.Ctx) error {
 // It is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a
 // validated org member reads only its own org's tenant namespace and only the App
 // CRs labelled with its org, and anyone else is refused. A cross-tenant CR is
-// never projected into an answer. The CD Applications the caller may see follow,
-// then the sites of the caller's org (or the org a SuperAdmin acts in), each
-// named site-<slug>; sites the projects app cannot answer for are left out.
-func (o ops) listApplications(ctx context.Context, _ *cloud.Unit) (*argoAppList, error) {
+// never projected into an answer. The CD Applications the caller may see follow.
+// Pass ?include=sites to also append the sites of the caller's org (or the org a
+// SuperAdmin acts in), each named site-<slug>; sites the projects app cannot
+// answer for are left out.
+func (o ops) listApplications(ctx context.Context, in *listApplicationsIn) (*argoAppList, error) {
 	sc, err := scopeOf(ctx)
 	if err != nil {
 		return nil, err
@@ -481,8 +502,11 @@ func (o ops) listApplications(ctx context.Context, _ *cloud.Unit) (*argoAppList,
 	for _, a := range cd {
 		list.Items = append(list.Items, projectCDApp(a))
 	}
-	// The caller's org's sites, read from the projects app for the caller (sites.go).
-	list.Items = append(list.Items, o.siteApps(ctx, sc)...)
+	// The caller's org's sites, read from the projects app only when requested via
+	// ?include=sites (sites.go) so normal dashboard loads do not fan out across sites.
+	if in.wantsSites() {
+		list.Items = append(list.Items, o.siteApps(ctx, sc)...)
+	}
 	return &list, nil
 }
 

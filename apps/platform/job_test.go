@@ -751,18 +751,18 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi"},
 		// A lint job, under a core and 900Mi: its CPU request is its use with
 		// headroom, its CPU limit the baseline limit, its memory the floor.
-		{lint, []run{{800, 3000, 900 << 20}}, "6", "8Gi"},
+		{lint, []run{{800, 3000, 900 << 20}}, "4", "8Gi"},
 		// The suite's CPU is what most runs use; its memory its largest peak with
 		// headroom, not what the newest run used.
-		{test, suite, "6", "38400Mi"},
-		{[]string{"linux-amd64"}, nil, "6", "3Gi"},
-		{[]string{"linux-arm64"}, nil, "6", "3Gi"},
-		{[]string{"heavy-linux-amd64"}, nil, "6", "16Gi"},
-		{[]string{"xl-linux-amd64"}, nil, "6", "16Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "6", "3Gi"},
-		{[]string{"ubuntu-latest"}, nil, "6", "3Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "6", "1Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "6", "5Gi"},
+		{test, suite, "4", "38400Mi"},
+		{[]string{"linux-amd64"}, nil, "4", "3Gi"},
+		{[]string{"linux-arm64"}, nil, "4", "3Gi"},
+		{[]string{"heavy-linux-amd64"}, nil, "4", "16Gi"},
+		{[]string{"xl-linux-amd64"}, nil, "4", "16Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "4", "3Gi"},
+		{[]string{"ubuntu-latest"}, nil, "4", "3Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "4", "1Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "4", "5Gi"},
 	} {
 		t.Setenv(runnerRuntimeEnv, "")
 		s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), liveLimits())...)
@@ -1103,7 +1103,7 @@ func TestTheLiveQuotaHoldsSixRunners(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := readRunner(job)
-		if r.shape != (shape{amount{0, 0, 10 * gi}, amount{6000, 16 * gi, 80 * gi}}) {
+		if r.shape != (shape{amount{0, 0, 10 * gi}, amount{4000, 16 * gi, 80 * gi}}) {
 			t.Fatalf("runner %d: %+v, want the baseline", i+1, r.shape)
 		}
 		limits = limits.add(r.shape.lim).add(amount{1000, 32 * mi, 0})
@@ -2046,4 +2046,62 @@ func TestRunnerSecretOwnerPatchRetriesTransientError(t *testing.T) {
 	if len(owners) != 1 || owners[0].UID != job.GetUID() {
 		t.Fatalf("secret ownerReferences = %+v, want UID %s", owners, job.GetUID())
 	}
+}
+
+func TestRunnerCacheEnv(t *testing.T) {
+	t.Run("unset omits cache env vars fail-open", func(t *testing.T) {
+		t.Setenv(buildCacheURLEnv, "")
+		t.Setenv(goCacheProgEnv, "")
+		if got := runnerCacheEnv(); len(got) != 0 {
+			t.Fatalf("runnerCacheEnv() = %v, want empty", got)
+		}
+	})
+
+	t.Run("malformed URL or control chars ignored fail-open", func(t *testing.T) {
+		for _, badURL := range []string{"ftp://cache.internal", "not-a-url", "http://cache.internal/a b", "http://cache.internal\nX=1"} {
+			t.Setenv(buildCacheURLEnv, badURL)
+			t.Setenv(goCacheProgEnv, "gocacheprog\nbad")
+			if got := runnerCacheEnv(); len(got) != 0 {
+				t.Fatalf("url=%q: runnerCacheEnv() = %v, want empty", badURL, got)
+			}
+		}
+	})
+
+	t.Run("valid BUILD_CACHE_URL and GOCACHEPROG wired into Factory runner pod", func(t *testing.T) {
+		t.Setenv(buildCacheURLEnv, "http://buildcache.hanzo.svc:8080")
+		t.Setenv(goCacheProgEnv, "/usr/local/bin/gocacheprog --fail-open")
+		t.Setenv("S3_ACCESS_KEY", "secret-ak")
+		t.Setenv("S3_SECRET_KEY", "secret-sk")
+
+		s := liveService(t)
+		ctx := context.Background()
+		name, err := launch(s, ctx, cloud.JobEvent{
+			Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196910,
+			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai",
+		})
+		if err != nil {
+			t.Fatalf("launch: %v", err)
+		}
+		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
+		envMap := map[string]string{}
+		for _, raw := range containers[0].(map[string]any)["env"].([]any) {
+			m := raw.(map[string]any)
+			if v, ok := m["value"].(string); ok {
+				envMap[m["name"].(string)] = v
+			}
+		}
+		if envMap[buildCacheURLEnv] != "http://buildcache.hanzo.svc:8080" {
+			t.Errorf("%s = %q, want http://buildcache.hanzo.svc:8080", buildCacheURLEnv, envMap[buildCacheURLEnv])
+		}
+		if envMap[goCacheProgEnv] != "/usr/local/bin/gocacheprog --fail-open" {
+			t.Errorf("%s = %q, want /usr/local/bin/gocacheprog --fail-open", goCacheProgEnv, envMap[goCacheProgEnv])
+		}
+		if envMap["S3_ACCESS_KEY"] != "" || envMap["S3_SECRET_KEY"] != "" {
+			t.Fatalf("S3 credentials must never leak into runner pod env: %v", envMap)
+		}
+	})
 }

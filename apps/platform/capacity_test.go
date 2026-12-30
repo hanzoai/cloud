@@ -41,7 +41,7 @@ func TestSize(t *testing.T) {
 		}
 		return rs
 	}
-	base := amount{6000, 16 * gi, 80 * gi}
+	base := amount{4000, 16 * gi, 80 * gi}
 	var mixed []run
 	for i := range 20 {
 		r := run{100, 200, 900 * mi}
@@ -63,27 +63,27 @@ func TestSize(t *testing.T) {
 		{"p90 of mean CPU with headroom, a CPU limit four times it; light runs take the memory floor", ten(1000, 4*gi), top, open,
 			shape{amount{11250, 8 * gi, 10 * gi}, amount{20000, 8 * gi, 80 * gi}}, amount{11250, 8 * gi, 80 * gi}},
 		{"a CPU limit follows the peaks", []run{{1000, 12000, gi}}, top, open,
-			shape{amount{1250, 8 * gi, 10 * gi}, amount{15000, 8 * gi, 80 * gi}}, amount{6000, 8 * gi, 80 * gi}},
+			shape{amount{1250, 8 * gi, 10 * gi}, amount{15000, 8 * gi, 80 * gi}}, amount{4000, 8 * gi, 80 * gi}},
 		{"two heavy runs among eighteen light ones, a light one newest: the memory is the heaviest peak's", mixed, top, open,
-			shape{amount{floorCPU, 38400 * mi, 10 * gi}, amount{6000, 38400 * mi, 80 * gi}}, amount{6000, 38400 * mi, 80 * gi}},
+			shape{amount{floorCPU, 38400 * mi, 10 * gi}, amount{4000, 38400 * mi, 80 * gi}}, amount{4000, 38400 * mi, 80 * gi}},
 		{"an idle workload asks the CPU floor and takes the memory floor", []run{{50, 100, 64 * mi}}, top, open,
-			shape{amount{floorCPU, floorMem, 10 * gi}, amount{6000, floorMem, 80 * gi}}, amount{6000, floorMem, 80 * gi}},
+			shape{amount{floorCPU, floorMem, 10 * gi}, amount{4000, floorMem, 80 * gi}}, amount{4000, floorMem, 80 * gi}},
 		{"a heavy workload takes its peak with headroom, above the baseline", []run{{4000, 8000, 20 * gi}}, top, open,
-			shape{amount{5000, 25 * gi, 10 * gi}, amount{20000, 25 * gi, 80 * gi}}, amount{6000, 25 * gi, 80 * gi}},
+			shape{amount{5000, 25 * gi, 10 * gi}, amount{20000, 25 * gi, 80 * gi}}, amount{5000, 25 * gi, 80 * gi}},
 		{"the LimitRange's max caps request and limit; the memory floor is the peak with half the headroom", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
 			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 45 * gi, 80 * gi}},
 		{"the node's room caps the CPU request, not the CPU limit", []run{{20000, 20000, 4 * gi}}, shape{req: amount{6000, 100 * gi, 300 * gi}, lim: top.lim}, open,
 			shape{amount{6000, 8 * gi, 10 * gi}, amount{20000, 8 * gi, 80 * gi}}, amount{6000, 8 * gi, 80 * gi}},
 		{"the node's room caps the memory, request and limit alike", nil, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
-			shape{amount{1500, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 12 * gi, 80 * gi}},
+			shape{amount{1500, 12 * gi, 10 * gi}, amount{4000, 12 * gi, 80 * gi}}, amount{4000, 12 * gi, 80 * gi}},
 		{"a node's room below the peak caps the memory, not its floor: the peak with half the headroom", []run{{1000, 1000, 20 * gi}}, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
-			shape{amount{1250, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 23040 * mi, 80 * gi}},
+			shape{amount{1250, 12 * gi, 10 * gi}, amount{5000, 12 * gi, 80 * gi}}, amount{4000, 23040 * mi, 80 * gi}},
 		{"the LimitRange's min raises it", nil, top, bounds{min: amount{2000, 20 * gi, 0}, max: boundless, pod: boundless, ratio: boundless},
-			shape{amount{2000, 20 * gi, 10 * gi}, amount{6000, 20 * gi, 80 * gi}}, amount{6000, 20 * gi, 80 * gi}},
+			shape{amount{2000, 20 * gi, 10 * gi}, amount{4000, 20 * gi, 80 * gi}}, amount{4000, 20 * gi, 80 * gi}},
 		{"the LimitRange's ratio raises the CPU request to hold the floor; memory meets any ratio", nil, top, bounds{max: boundless, pod: boundless, ratio: amount{2000, 1000, unbounded}},
-			shape{amount{3000, 16 * gi, 10 * gi}, base}, base},
+			shape{amount{2000, 16 * gi, 10 * gi}, base}, base},
 		{"memory rounds up to a whole MiB", []run{{1000, 1000, 10000*mi + 1}}, top, open,
-			shape{amount{1250, 12501 * mi, 10 * gi}, amount{6000, 12501 * mi, 80 * gi}}, amount{6000, 12501 * mi, 80 * gi}},
+			shape{amount{1250, 12501 * mi, 10 * gi}, amount{5000, 12501 * mi, 80 * gi}}, amount{4000, 12501 * mi, 80 * gi}},
 	} {
 		got, floor := size(c.runs, c.top, c.b, 25)
 		if got != c.want || floor != c.floor {

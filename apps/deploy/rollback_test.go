@@ -33,10 +33,11 @@ const (
 // kept from two deployments, serving the newer one. Like the projects app it
 // answers for the org the call states, and for no other.
 type fakeSites struct {
-	mu      sync.Mutex
-	serving string
-	asked   []client.SiteRollbackIn
-	by      []string
+	mu        sync.Mutex
+	serving   string
+	listCalls int
+	asked     []client.SiteRollbackIn
+	by        []string
 }
 
 func (f *fakeSites) app(history bool) client.SiteApp {
@@ -58,6 +59,9 @@ func standInSites(t *testing.T) *fakeSites {
 	askSites = func(ctx context.Context, in *client.SiteAppsIn) (*client.SiteApps, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if in.Slug == "" {
+			f.listCalls++
+		}
 		if zip.CallerOf(ctx).Org != "hanzo" {
 			if in.Slug != "" {
 				return nil, zip.ErrNotFound("site not found")
@@ -151,16 +155,26 @@ const siteSyncPath = "/v1/cd/applications/site-hanzo-ai/sync"
 // A site is an application of its own org: listed, read and described for its
 // members (and a SuperAdmin acting in that org), and not found for anyone else.
 func TestAnOrgsSitesAreItsApplications(t *testing.T) {
-	standInSites(t)
+	f := standInSites(t)
 	s := fakeService()
 	place(t, s, "hanzo", "hanzo-git", "git"+oneSum)
 
+	// Default list omits static sites and never fans out to the projects app.
 	code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", hanzoMember, nil)
-	if code != http.StatusOK || !strings.Contains(body, `"name":"site-hanzo-ai"`) {
-		t.Fatalf("list as a hanzo member = %d, want site-hanzo-ai in %s", code, body)
+	if code != http.StatusOK || strings.Contains(body, `"name":"site-hanzo-ai"`) {
+		t.Fatalf("default list as a hanzo member = %d, want sites omitted in %s", code, body)
 	}
-	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", acmeMember, nil); code != http.StatusOK || strings.Contains(body, "site-hanzo-ai") {
-		t.Fatalf("list as another org = %d %s, want no hanzo site", code, body)
+	if f.listCalls != 0 {
+		t.Fatalf("default list called askSites %d times, want 0", f.listCalls)
+	}
+
+	// Opt-in ?include=sites appends the caller org's sites, and no other org's.
+	code, body = call(t, s, http.MethodGet, "/v1/cd/applications?include=sites", "", hanzoMember, nil)
+	if code != http.StatusOK || !strings.Contains(body, `"name":"site-hanzo-ai"`) {
+		t.Fatalf("list?include=sites as a hanzo member = %d, want site-hanzo-ai in %s", code, body)
+	}
+	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications?include=sites", "", acmeMember, nil); code != http.StatusOK || strings.Contains(body, "site-hanzo-ai") {
+		t.Fatalf("list?include=sites as another org = %d %s, want no hanzo site", code, body)
 	}
 
 	code, body = call(t, s, http.MethodGet, "/v1/cd/applications/site-hanzo-ai", "", hanzoMember, nil)
@@ -268,7 +282,7 @@ func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 	bot := key("product:deploy", "deploy:rollback")
 	asKey := map[string]string{"X-User-Id": "hanzo/grok-bot-iam", "X-Org-Id": "hanzo"}
 
-	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", asKey, &bot); code != http.StatusOK || !strings.Contains(body, "site-hanzo-ai") {
+	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications?include=sites", "", asKey, &bot); code != http.StatusOK || !strings.Contains(body, "site-hanzo-ai") {
 		t.Fatalf("list = %d %s, want the org's sites", code, body)
 	}
 	if code, body := call(t, s, http.MethodPost, siteSyncPath, rollbackTo(relGood), asKey, &bot); code != http.StatusOK {

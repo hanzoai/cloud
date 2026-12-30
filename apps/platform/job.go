@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,8 +41,10 @@ const (
 	// runnerImageEnv is an optional cluster-manifest image pin when no live
 	// admin.hanzo.ai platform setting overrides RunnerImage. When unset,
 	// SANDBOX_IMAGE (unified Native Hanzo OS Runner) or defaultRunnerImage is used.
-	runnerImageEnv  = "RUNNER_IMAGE"
-	sandboxImageEnv = "SANDBOX_IMAGE"
+	runnerImageEnv   = "RUNNER_IMAGE"
+	sandboxImageEnv  = "SANDBOX_IMAGE"
+	buildCacheURLEnv = "BUILD_CACHE_URL"
+	goCacheProgEnv   = "GOCACHEPROG"
 	// The runner image may live on either registry, so the Job carries both.
 	ghcrPullSecret = "ghcr-secret"
 	ociPullSecret  = "oci-hanzo-ai"
@@ -640,6 +644,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
 				container["env"] = append(container["env"].([]any), envVar(key, workers))
 			}
+			container["env"] = append(container["env"].([]any), runnerCacheEnv()...)
 		}
 		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem
 		if broker != nil {
@@ -729,4 +734,39 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		s.State.pending.remove(s, ctx, pendingForgeKey(ev))
 	}
 	return name, nil
+}
+
+// runnerCacheEnv propagates optional shared build-cache settings (BUILD_CACHE_URL
+// and GOCACHEPROG) into ephemeral Factory runner pods. Both fail open: when unset
+// or malformed they are omitted so builds run cleanly against local cache and
+// never receive S3 credentials or broken cache directives.
+func runnerCacheEnv() []any {
+	var out []any
+	if raw := strings.TrimSpace(os.Getenv(buildCacheURLEnv)); raw != "" {
+		if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && !hasControlOrSpace(raw) {
+			out = append(out, envVar(buildCacheURLEnv, raw))
+		}
+	}
+	if prog := strings.TrimSpace(os.Getenv(goCacheProgEnv)); prog != "" && !hasControl(prog) {
+		out = append(out, envVar(goCacheProgEnv, prog))
+	}
+	return out
+}
+
+func hasControl(s string) bool {
+	for i := range len(s) {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func hasControlOrSpace(s string) bool {
+	for i := range len(s) {
+		if s[i] <= 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
 }

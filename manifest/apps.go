@@ -89,7 +89,7 @@ var Apps = []App{
 	// Qualify, Err) rather than running a second server — one process apart, zero
 	// servers apart. NOT Eager: the endpoint is request-driven, it owns no listener
 	// and no loop, and the plane it dials is another row's to start.
-	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true},
+	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true, Lazy: true},
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.
@@ -274,7 +274,7 @@ var Apps = []App{
 	//
 	// Turn because every sandbox coding run asks it before its agent starts.
 	{Name: "environment", Prefixes: []string{"/v1/environment"}, Turn: true, Embedded: true},
-	{Name: "wallet", Prefixes: []string{"/v1/wallet"}, Embedded: true},
+	{Name: "wallet", Prefixes: []string{"/v1/wallet"}, Embedded: true, Lazy: true},
 	{Name: "x402", Prefixes: []string{"/v1/x402"}, Embedded: true},
 	{Name: "cd", Pkg: "deploy", Prefixes: []string{"/v1/cd"}, Embedded: true},
 	{Name: "function", Pkg: "functions", Prefixes: []string{"/v1/function"}, Embedded: true, Lazy: true},
@@ -288,7 +288,7 @@ var Apps = []App{
 	{Name: "task", Prefixes: []string{"/v1/task"}, Turn: true, Embedded: true},
 	{Name: "template", Prefixes: []string{"/v1/template"}, Embedded: true, Lazy: true},
 	{Name: "blueprint", Prefixes: []string{"/v1/blueprint"}, Embedded: true, Lazy: true},
-	{Name: "framework", Prefixes: []string{"/v1/framework"}, Embedded: true},
+	{Name: "framework", Prefixes: []string{"/v1/framework"}, Embedded: true, Lazy: true},
 
 	{Name: "knowledge", Prefixes: []string{
 		"/v1/knowledge",
@@ -296,7 +296,7 @@ var Apps = []App{
 	// graph is the assertion plane: entities, the relations between them, and
 	// who asserted each one when. It owns /v1/graph outright. GA: it carries
 	// retention (HIP-1198), which was the one thing holding it back.
-	{Name: "graph", Prefixes: []string{"/v1/graph"}, Embedded: true},
+	{Name: "graph", Prefixes: []string{"/v1/graph"}, Embedded: true, Lazy: true},
 	{Name: "help", Prefixes: []string{"/v1/help"}, Embedded: true, Lazy: true},
 	{Name: "patrol", Prefixes: []string{"/v1/patrol"}, Embedded: true, Lazy: true},
 	{Name: "content", Prefixes: []string{"/v1/content"}, Embedded: true, Lazy: true},
@@ -357,7 +357,7 @@ var Apps = []App{
 	// grows in, so they are two rows claiming two disjoint roots, and zip refuses
 	// two owners for one prefix at compose time.
 	{Name: "dataset", Prefixes: []string{"/v1/dataset"}, Embedded: true, Lazy: true},
-	{Name: "usage", Prefixes: []string{"/v1/usage"}, Embedded: true},
+	{Name: "usage", Prefixes: []string{"/v1/usage"}, Embedded: true, Lazy: true},
 	// Eager because the email drip runs here: its schedule and worker live in this
 	// child's own durable engine (apps/marketing/drip.go), so a step comes due only
 	// while the child is up, and a lazy one sends nothing until somebody asks. The
@@ -425,7 +425,7 @@ var Apps = []App{
 	{Name: "sync", Prefixes: []string{"/v1/sync"}, Embedded: true},
 	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},
 	{Name: "captable", Prefixes: []string{"/v1/captable"}, Embedded: true, Lazy: true},
-	{Name: "code", Prefixes: []string{"/v1/code", "/v1/lsp", "/v1/review"}, Embedded: true},
+	{Name: "code", Prefixes: []string{"/v1/code", "/v1/lsp", "/v1/review"}, Embedded: true, Lazy: true},
 	// This row held "/v1/edge/nodes" — a top-level name for something that was never a
 	// product. Four unrelated things wore "edge": the on-device inference runtime
 	// (hanzoai/edge, a binary a customer runs on their own machine, so it has no cloud
@@ -511,7 +511,7 @@ var Apps = []App{
 	// Turn because every chat turn runs here, and it is reached only over the
 	// plane, which the host never sees.
 	{Name: "transport", Prefixes: []string{"/v1/transport"}, Turn: true, Embedded: true},
-	{Name: "entitlement", Prefixes: []string{"/v1/entitlement"}, Embedded: true},
+	{Name: "entitlement", Prefixes: []string{"/v1/entitlement"}, Embedded: true, Lazy: true},
 	// The three file addresses used to be roots of their own — /v1/upload,
 	// /v1/download, /v1/files — because that is the shape the LibreChat code
 	// interpreter's clients compose. They compose them off a CONFIGURABLE base,
@@ -527,7 +527,7 @@ var Apps = []App{
 	// The Web Bot Auth key directory is named exactly, as iam's documents are: crawl
 	// signs every page it fetches and publishes the keys it signs with (#423).
 	{Name: "crawl", Prefixes: []string{"/.well-known/http-message-signatures-directory", "/v1/crawl"}, Turn: true, Embedded: true},
-	{Name: "index", Prefixes: []string{"/v1/index"}, Embedded: true},
+	{Name: "index", Prefixes: []string{"/v1/index"}, Embedded: true, Lazy: true},
 	{Name: "world", Prefixes: []string{"/v1/world"}, Embedded: true, Lazy: true},
 	// web3 is named for the domain and serves none of it under /v1/web3, so the
 	// /v1/<name> default would cover nothing it registers — the apps/plan defect.
@@ -557,7 +557,7 @@ var Apps = []App{
 	// /v1/search/{indexes,stats}. Allocating a search index is a different act and
 	// lives at /v1/provisioning/search.
 	{Name: "search", Prefixes: []string{"/v1/search", "/v1/admin/search", "/v1/seo", "/v1/taxonomy", "/v1/catalog", "/v1/ask"}, Embedded: true, Lazy: true},
-	{Name: "research", Prefixes: []string{"/v1/research"}, Embedded: true},
+	{Name: "research", Prefixes: []string{"/v1/research"}, Embedded: true, Lazy: true},
 	{Name: "science", Prefixes: []string{"/v1/science", "/v1/benchmark", "/v1/eval", "/v1/experiment", "/v1/leaderboard", "/v1/admin/leaderboard", "/v1/zoo"}, Embedded: true, Lazy: true},
 	// Isolated, zero-trust public RLVR task broker, deterministic verifier, and PoAI
 	// credit ledger. Zero shared authority or execution path with /v1/compute/fleet/*.
@@ -621,14 +621,14 @@ var Apps = []App{
 	// Turn (Embedded in-process): resolves org skills and external MCP servers before every coding run harness starts.
 	{Name: "tool", Pkg: "tools", Prefixes: []string{"/v1/tool"}, Turn: true, Embedded: true},
 	{Name: "marketplace", Prefixes: []string{"/v1/marketplace"}, Embedded: true},
-	{Name: "referral", Prefixes: []string{"/v1/admin/referral/bonuses", "/v1/admin/referral/sweep", "/v1/referral"}, Embedded: true},
+	{Name: "referral", Prefixes: []string{"/v1/admin/referral/bonuses", "/v1/admin/referral/sweep", "/v1/referral"}, Embedded: true, Lazy: true},
 	{Name: "guide", Prefixes: []string{"/v1/guide"}, Embedded: true, Lazy: true},
-	{Name: "company", Prefixes: []string{"/v1/company"}, Embedded: true},
-	{Name: "legal", Prefixes: []string{"/v1/legal"}, Embedded: true},
+	{Name: "company", Prefixes: []string{"/v1/company"}, Embedded: true, Lazy: true},
+	{Name: "legal", Prefixes: []string{"/v1/legal"}, Embedded: true, Lazy: true},
 	// W-9s and 1099s between the companies formed here. Beside legal, whose
 	// e-signature it asks for the W-9 certification, and after company, which forms
 	// the entities it serves.
-	{Name: "tax", Prefixes: []string{"/v1/tax"}, Embedded: true},
+	{Name: "tax", Prefixes: []string{"/v1/tax"}, Embedded: true, Lazy: true},
 	// An org as an economic principal: the composed read over company, tax, wallet
 	// and agents, sanctions screening, the clearance a payer asks before it pays,
 	// and the signed statement of which principal an agent answers to. After tax,

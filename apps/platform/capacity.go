@@ -58,8 +58,10 @@ const (
 	// starved.
 	baselineCPU = 1500 // millicores
 	// baselineCPULimit is what a workload with no history may burst to, and the
-	// least any runner may: six cores, all of which cloud's gate uses.
-	baselineCPULimit = 6000
+	// least any runner may: four cores, right-sized so more concurrent ephemeral
+	// runners fit under hanzo-ci-quota (48 CPU limit) while workloads with higher
+	// observed peaks still scale up from history.
+	baselineCPULimit = 4000
 	// Standard Factory Linux jobs peaked at 2.3 GiB in the container. Allow
 	// 25% headroom on a cold start. Charge RuntimeClass overhead separately.
 	standardMem = 3 * gi
