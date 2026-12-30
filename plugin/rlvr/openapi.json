@@ -137,7 +137,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the numeric epoch ID.",
+            "description": "ID is the numeric epoch ID (0 or positive integer).",
             "schema": {
               "type": "string"
             }
@@ -146,7 +146,7 @@
             "name": "recipient",
             "in": "query",
             "required": false,
-            "description": "Recipient is an optional 0x-prefixed 20-byte EVM address to look up in the sealed epoch.",
+            "description": "Recipient is an optional non-zero 0x-prefixed 20-byte EVM address to look up in the sealed epoch.",
             "schema": {
               "type": "string"
             }
@@ -252,8 +252,8 @@
     "/v1/rlvr/tasks/lease": {
       "post": {
         "operationId": "leaseRLVRTask",
-        "summary": "Issues a time-bounded, pull-only verifiable RLVR task lease for an authenticated contributor node, enforcing per-node concurrency caps and rate limits.",
-        "description": "Issues a time-bounded, pull-only verifiable RLVR task lease for an\nauthenticated contributor node, enforcing per-node concurrency caps and rate\nlimits.",
+        "summary": "Issues a time-bounded, pull-only verifiable RLVR task lease for an authenticated contributor, returning 204 No Content when no eligible tasks remain in the active epoch.",
+        "description": "Issues a time-bounded, pull-only verifiable RLVR task lease for an\nauthenticated contributor, returning 204 No Content when no eligible tasks\nremain in the active epoch.",
         "tags": [
           "rlvr"
         ],
@@ -296,8 +296,8 @@
     "/v1/rlvr/tasks/submit": {
       "post": {
         "operationId": "submitRLVRRollout",
-        "summary": "Verifies a contributor's ML-DSA-65 signed rollout receipt, checks lease validity, pinned checkpoint SHA, replay protection, and deterministic answer correctness, quarantines the rollout for offline hanzo-gate review, and awards concave Stake-for-SI PoAI credit.",
-        "description": "Verifies a contributor's ML-DSA-65 signed rollout receipt,\nchecks lease validity, pinned checkpoint SHA, replay protection, and\ndeterministic answer correctness, quarantines the rollout for offline\nhanzo-gate review, and awards concave Stake-for-SI PoAI credit.",
+        "summary": "Verifies a contributor's ML-DSA-65 signed hanzo-rlvr-submit-v2 rollout receipt, checks lease validity, pinned checkpoint SHA, node_id key binding, replay protection, and deterministic answer correctness, quarantines the rollout for offline hanzo-gate review, and awards PoAI credit via the server-side StakeOracle.",
+        "description": "Verifies a contributor's ML-DSA-65 signed hanzo-rlvr-submit-v2\nrollout receipt, checks lease validity, pinned checkpoint SHA, node_id key\nbinding, replay protection, and deterministic answer correctness, quarantines\nthe rollout for offline hanzo-gate review, and awards PoAI credit via the\nserver-side StakeOracle.",
         "tags": [
           "rlvr"
         ],
@@ -562,7 +562,7 @@
             "type": "string"
           },
           "node_id": {
-            "description": "NodeID uniquely identifies the contributor worker node pulling a lease.",
+            "description": "NodeID uniquely identifies the contributor worker node (\"node-\" + hex(sha256(pubKey)[:8])).",
             "type": "string"
           },
           "preferred_model_id": {
@@ -570,7 +570,7 @@
             "type": "string"
           },
           "wallet_address": {
-            "description": "WalletAddress optionally binds a 20-byte 0x-prefixed EVM address for PoAI Merkle claims.",
+            "description": "WalletAddress optionally binds a non-zero 20-byte 0x-prefixed EVM address for PoAI Merkle claims.",
             "type": "string"
           }
         },
@@ -696,11 +696,11 @@
             "type": "string"
           },
           "model_sha": {
-            "description": "ModelSHA must exactly match the lease's pinned_model_sha.",
+            "description": "ModelSHA must exactly match the lease's pinned_model_sha (64 hex chars).",
             "type": "string"
           },
           "node_id": {
-            "description": "NodeID must match the node_id bound to the lease.",
+            "description": "NodeID must match the lease's node_id and equal \"node-\" + hex(sha256(pubKey)[:8]).",
             "type": "string"
           },
           "public_key_b64": {
@@ -720,16 +720,16 @@
             "type": "string"
           },
           "stake_amount": {
-            "description": "StakeAmount is the contributor's declared stake (clamped at MaxStake in the multiplier).",
+            "description": "StakeAmount is ignored for reward issuance; server-side StakeOracle determines effective stake.",
             "format": "double",
             "type": "number"
           },
           "verifier_witness": {
-            "description": "VerifierWitness is the deterministic witness payload whose SHA-256 digest is verified.",
+            "description": "VerifierWitness is the deterministic witness payload (\"sha256:\u003c64-hex\u003e\" or JSON object).",
             "type": "string"
           },
           "wallet_address": {
-            "description": "WalletAddress optionally overrides the 20-byte 0x EVM recipient if none was bound on lease.",
+            "description": "WalletAddress is the optional non-zero 20-byte 0x EVM recipient committed in the v2 signature.",
             "type": "string"
           }
         },
@@ -797,11 +797,19 @@
             "format": "int64",
             "type": "integer"
           },
-          "max_concurrent_leases_per_node": {
+          "max_concurrent_leases_per_contributor": {
             "format": "int64",
             "type": "integer"
           },
           "max_leases_per_window": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_nodes_per_contributor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_rejected_attempts_per_task": {
             "format": "int64",
             "type": "integer"
           },
@@ -836,6 +844,9 @@
             "type": "integer"
           },
           "stake_multiplier_formula": {
+            "type": "string"
+          },
+          "stake_source": {
             "type": "string"
           }
         },

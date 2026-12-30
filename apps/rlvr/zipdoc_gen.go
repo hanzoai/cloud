@@ -16,8 +16,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/rlvr GET /v1/rlvr/epochs/:id/proof", zip.Doc{
 		Description: "Returns the Solidity-compatible Keccak-256 Merkle inclusion proof\nfor a sealed PoAI epoch and recipient address.",
 		Fields: map[string]string{
-			"EpochProofIn.id":        "ID is the numeric epoch ID.",
-			"EpochProofIn.recipient": "Recipient is an optional 0x-prefixed 20-byte EVM address to look up in the sealed epoch.",
+			"EpochProofIn.id":        "ID is the numeric epoch ID (0 or positive integer).",
+			"EpochProofIn.recipient": "Recipient is an optional non-zero 0x-prefixed 20-byte EVM address to look up in the sealed epoch.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/rlvr GET /v1/rlvr/health", zip.Doc{
@@ -30,28 +30,28 @@ func init() {
 		Description: "Seals the active PoAI epoch into a Keccak-256 Merkle root and opens\nthe next epoch (SuperAdmin only).",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/rlvr POST /v1/rlvr/tasks/lease", zip.Doc{
-		Description: "Issues a time-bounded, pull-only verifiable RLVR task lease for an\nauthenticated contributor node, enforcing per-node concurrency caps and rate\nlimits.",
+		Description: "Issues a time-bounded, pull-only verifiable RLVR task lease for an\nauthenticated contributor, returning 204 No Content when no eligible tasks\nremain in the active epoch.",
 		Fields: map[string]string{
 			"LeaseTaskIn.domain":             "Domain optionally filters the pulled task to math, code, tool, or reasoning.",
-			"LeaseTaskIn.node_id":            "NodeID uniquely identifies the contributor worker node pulling a lease.",
+			"LeaseTaskIn.node_id":            "NodeID uniquely identifies the contributor worker node (\"node-\" + hex(sha256(pubKey)[:8])).",
 			"LeaseTaskIn.preferred_model_id": "PreferredModelID optionally selects a specific pinned checkpoint model_id.",
-			"LeaseTaskIn.wallet_address":     "WalletAddress optionally binds a 20-byte 0x-prefixed EVM address for PoAI Merkle claims.",
+			"LeaseTaskIn.wallet_address":     "WalletAddress optionally binds a non-zero 20-byte 0x-prefixed EVM address for PoAI Merkle claims.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/rlvr POST /v1/rlvr/tasks/submit", zip.Doc{
-		Description: "Verifies a contributor's ML-DSA-65 signed rollout receipt,\nchecks lease validity, pinned checkpoint SHA, replay protection, and\ndeterministic answer correctness, quarantines the rollout for offline\nhanzo-gate review, and awards concave Stake-for-SI PoAI credit.",
+		Description: "Verifies a contributor's ML-DSA-65 signed hanzo-rlvr-submit-v2\nrollout receipt, checks lease validity, pinned checkpoint SHA, node_id key\nbinding, replay protection, and deterministic answer correctness, quarantines\nthe rollout for offline hanzo-gate review, and awards PoAI credit via the\nserver-side StakeOracle.",
 		Fields: map[string]string{
 			"SubmitRolloutIn.final_answer":     "FinalAnswer is the final answer checked deterministically by the server verifier.",
 			"SubmitRolloutIn.lease_id":         "LeaseID is the active lease issued by POST /v1/rlvr/tasks/lease.",
-			"SubmitRolloutIn.model_sha":        "ModelSHA must exactly match the lease's pinned_model_sha.",
-			"SubmitRolloutIn.node_id":          "NodeID must match the node_id bound to the lease.",
+			"SubmitRolloutIn.model_sha":        "ModelSHA must exactly match the lease's pinned_model_sha (64 hex chars).",
+			"SubmitRolloutIn.node_id":          "NodeID must match the lease's node_id and equal \"node-\" + hex(sha256(pubKey)[:8]).",
 			"SubmitRolloutIn.public_key_b64":   "PublicKeyB64 is the standard base64-encoded 1952-byte FIPS 204 ML-DSA-65 public key.",
 			"SubmitRolloutIn.reasoning_trace":  "ReasoningTrace is the contributor's chain-of-thought rollout trace.",
 			"SubmitRolloutIn.signature_alg":    "SignatureAlg must be \"ML-DSA-65\".",
 			"SubmitRolloutIn.signature_b64":    "SignatureB64 is the standard base64-encoded 3309-byte FIPS 204 ML-DSA-65 signature.",
-			"SubmitRolloutIn.stake_amount":     "StakeAmount is the contributor's declared stake (clamped at MaxStake in the multiplier).",
-			"SubmitRolloutIn.verifier_witness": "VerifierWitness is the deterministic witness payload whose SHA-256 digest is verified.",
-			"SubmitRolloutIn.wallet_address":   "WalletAddress optionally overrides the 20-byte 0x EVM recipient if none was bound on lease.",
+			"SubmitRolloutIn.stake_amount":     "StakeAmount is ignored for reward issuance; server-side StakeOracle determines effective stake.",
+			"SubmitRolloutIn.verifier_witness": "VerifierWitness is the deterministic witness payload (\"sha256:<64-hex>\" or JSON object).",
+			"SubmitRolloutIn.wallet_address":   "WalletAddress is the optional non-zero 20-byte 0x EVM recipient committed in the v2 signature.",
 		},
 	})
 }

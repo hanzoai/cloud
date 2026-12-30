@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"sync"
@@ -38,20 +39,27 @@ import (
 
 // Domain errors mapped by HTTP handlers to exact status codes.
 var (
+	ErrEmptyEpoch          = errors.New("rlvr: cannot seal an empty epoch with zero credited leaves")
+	ErrPlaceholderContract = errors.New("rlvr: RLVR_SETTLEMENT_CONTRACT must be configured to a non-placeholder deployed address before sealing")
+
 	errNotFound          = errors.New("rlvr: not found")
 	errForbidden         = errors.New("rlvr: forbidden")
-	errRateLimited       = errors.New("rlvr: node lease rate limit exceeded")
-	errConcurrencyCap    = errors.New("rlvr: node concurrent lease limit reached")
-	errNoAvailableTasks  = errors.New("rlvr: no available tasks for node in requested domain")
+	errRateLimited       = errors.New("rlvr: contributor lease rate limit exceeded")
+	errConcurrencyCap    = errors.New("rlvr: contributor concurrent lease limit reached")
+	errNodeLimitExceeded = errors.New("rlvr: contributor distinct node limit reached")
+	errNoAvailableTasks  = errors.New("rlvr: no available tasks for contributor in requested domain")
+	errTaskExhausted     = errors.New("rlvr: rejected attempt limit reached for task in current epoch")
 	errLeaseExpired      = errors.New("rlvr: lease expired")
 	errLeaseConsumed     = errors.New("rlvr: lease already consumed")
-	errDuplicateSubmit   = errors.New("rlvr: duplicate verified submission for task and node in epoch")
+	errDuplicateSubmit   = errors.New("rlvr: duplicate verified submission for task and contributor in epoch")
 	errModelSHAMismatch  = errors.New("rlvr: model_sha does not match lease pinned_model_sha")
 	errInvalidSignature  = errors.New("rlvr: ML-DSA-65 signature verification failed")
 	errVerificationFail  = errors.New("rlvr: deterministic answer verification failed")
 	errEpochNotSealed    = errors.New("rlvr: epoch is still open and not sealed")
 	errBadInput          = errors.New("rlvr: invalid input")
 )
+
+const maxRateBuckets = 65_536
 
 const rlvrSchemaSQL = `
 CREATE TABLE IF NOT EXISTS rlvr_epochs (
@@ -66,6 +74,16 @@ CREATE TABLE IF NOT EXISTS rlvr_epochs (
   opened_at           TEXT NOT NULL,
   sealed_at           TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS rlvr_node_keys (
+  org_id          TEXT NOT NULL,
+  contributor_id  TEXT NOT NULL,
+  node_id         TEXT NOT NULL,
+  public_key_sha256 TEXT NOT NULL,
+  first_seen_at   TEXT NOT NULL,
+  PRIMARY KEY (org_id, contributor_id, node_id)
+);
+CREATE INDEX IF NOT EXISTS ix_rlvr_node_keys_contrib ON rlvr_node_keys(org_id, contributor_id);
 
 CREATE TABLE IF NOT EXISTS rlvr_leases (
   lease_id         TEXT PRIMARY KEY,
@@ -83,8 +101,8 @@ CREATE TABLE IF NOT EXISTS rlvr_leases (
   status           TEXT NOT NULL DEFAULT 'active',
   consumed_at      INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS ix_rlvr_leases_node_status ON rlvr_leases(node_id, status, expires_at);
-CREATE INDEX IF NOT EXISTS ix_rlvr_leases_contributor ON rlvr_leases(contributor_id, epoch_id);
+CREATE INDEX IF NOT EXISTS ix_rlvr_leases_contrib_status ON rlvr_leases(org_id, contributor_id, status, expires_at);
+CREATE INDEX IF NOT EXISTS ix_rlvr_leases_contrib_task ON rlvr_leases(org_id, contributor_id, epoch_id, task_id, status);
 
 CREATE TABLE IF NOT EXISTS verified_rollouts (
   rollout_id          TEXT PRIMARY KEY,
@@ -112,22 +130,22 @@ CREATE TABLE IF NOT EXISTS verified_rollouts (
   spot_check_seed     TEXT NOT NULL,
   promotion_state     TEXT NOT NULL DEFAULT 'quarantined_for_gate',
   verified_at         TEXT NOT NULL,
-  UNIQUE(epoch_id, task_id, node_id)
+  UNIQUE(epoch_id, task_id, contributor_id, org_id)
 );
-CREATE INDEX IF NOT EXISTS ix_verified_rollouts_contrib ON verified_rollouts(contributor_id, epoch_id);
+CREATE INDEX IF NOT EXISTS ix_verified_rollouts_contrib ON verified_rollouts(org_id, contributor_id, epoch_id);
 CREATE INDEX IF NOT EXISTS ix_verified_rollouts_epoch ON verified_rollouts(epoch_id, promotion_state);
 
 CREATE TABLE IF NOT EXISTS rlvr_epoch_credits (
   epoch_id              INTEGER NOT NULL,
-  contributor_id        TEXT NOT NULL,
   org_id                TEXT NOT NULL,
+  contributor_id        TEXT NOT NULL,
   recipient_address     TEXT NOT NULL,
   verified_rollouts     INTEGER NOT NULL DEFAULT 0,
   spot_checked_rollouts INTEGER NOT NULL DEFAULT 0,
   credit_wei            TEXT NOT NULL DEFAULT '0',
-  PRIMARY KEY (epoch_id, recipient_address)
+  PRIMARY KEY (epoch_id, org_id, contributor_id, recipient_address)
 );
-CREATE INDEX IF NOT EXISTS ix_rlvr_epoch_credits_contrib ON rlvr_epoch_credits(contributor_id, epoch_id);
+CREATE INDEX IF NOT EXISTS ix_rlvr_epoch_credits_contrib ON rlvr_epoch_credits(org_id, contributor_id, epoch_id);
 
 CREATE TABLE IF NOT EXISTS rlvr_epoch_proofs (
   epoch_id          INTEGER NOT NULL,
@@ -141,25 +159,30 @@ CREATE TABLE IF NOT EXISTS rlvr_epoch_proofs (
 );
 `
 
-// Store owns the isolated RLVR SQLite/SQL persistence, per-node lease rate
-// limiter, deterministic task bank, and atomic PoAI credit/epoch ledger.
+// Store owns the isolated RLVR SQLite/SQL persistence, per-contributor lease
+// rate limiter, deterministic task bank, and atomic PoAI credit/epoch ledger.
 type Store struct {
-	mu                 sync.Mutex
-	db                 *sql.DB
-	ownsDB             bool
-	now                func() time.Time
-	leaseTTL           time.Duration
-	maxConcurrent      int
-	maxPerWindow       int
-	rateWindow         time.Duration
-	spotCheckRateBPS   uint16
-	chainID            uint64
-	settlementContract string
-	checkpoints        []PinnedCheckpoint
-	tasks              []TaskSpec
-	tasksByID          map[string]TaskSpec
-	leaseCursor        int
-	nodeRateLog        map[string][]time.Time
+	mu                       sync.Mutex
+	db                       *sql.DB
+	ownsDB                   bool
+	now                      func() time.Time
+	leaseTTL                 time.Duration
+	maxConcurrent            int
+	maxPerWindow             int
+	rateWindow               time.Duration
+	maxNodesPerContributor   int
+	maxRejectedPerTask       int
+	spotCheckRateBPS         uint16
+	chainID                  uint64
+	settlementContract       string
+	allowPlaceholderContract bool
+	stakeOracle              StakeOracle
+	checkpoints              []PinnedCheckpoint
+	tasks                    []TaskSpec
+	tasksByID                map[string]TaskSpec
+	leaseCursor              int
+	rateLog                  map[string][]time.Time
+	lastRateSweep            time.Time
 }
 
 func openStore(opt Options) (*Store, error) {
@@ -173,7 +196,7 @@ func openStore(opt Options) (*Store, error) {
 	}
 	maxConc := opt.MaxConcurrentLeasesPerNode
 	if maxConc <= 0 {
-		maxConc = DefaultMaxConcurrentLeasesPerNode
+		maxConc = DefaultMaxConcurrentLeasesPerContributor
 	}
 	maxPerWin := opt.MaxLeasesPerWindow
 	if maxPerWin <= 0 {
@@ -182,6 +205,14 @@ func openStore(opt Options) (*Store, error) {
 	rateWin := opt.RateWindow
 	if rateWin <= 0 {
 		rateWin = DefaultRateWindow
+	}
+	maxNodes := opt.MaxNodesPerContributor
+	if maxNodes <= 0 {
+		maxNodes = DefaultMaxNodesPerContributor
+	}
+	maxRej := opt.MaxRejectedAttemptsPerTask
+	if maxRej <= 0 {
+		maxRej = DefaultMaxRejectedAttemptsPerTask
 	}
 	spotRate := DefaultSpotCheckRateBPS
 	if opt.SpotCheckRateBPS != nil {
@@ -199,6 +230,11 @@ func openStore(opt Options) (*Store, error) {
 		return nil, fmt.Errorf("rlvr: invalid settlement contract %q: %w", contract, err)
 	} else {
 		contract = norm
+	}
+
+	oracle := opt.StakeOracle
+	if oracle == nil {
+		oracle = ZeroStakeOracle{}
 	}
 
 	checkpoints := opt.PinnedCheckpoints
@@ -240,20 +276,24 @@ func openStore(opt Options) (*Store, error) {
 	}
 
 	st := &Store{
-		db:                 db,
-		ownsDB:             ownsDB,
-		now:                nowFn,
-		leaseTTL:           leaseTTL,
-		maxConcurrent:      maxConc,
-		maxPerWindow:       maxPerWin,
-		rateWindow:         rateWin,
-		spotCheckRateBPS:   spotRate,
-		chainID:            chainID,
-		settlementContract: contract,
-		checkpoints:        append([]PinnedCheckpoint(nil), checkpoints...),
-		tasks:              append([]TaskSpec(nil), tasks...),
-		tasksByID:          tasksByID,
-		nodeRateLog:        make(map[string][]time.Time),
+		db:                       db,
+		ownsDB:                   ownsDB,
+		now:                      nowFn,
+		leaseTTL:                 leaseTTL,
+		maxConcurrent:            maxConc,
+		maxPerWindow:             maxPerWin,
+		rateWindow:               rateWin,
+		maxNodesPerContributor:   maxNodes,
+		maxRejectedPerTask:       maxRej,
+		spotCheckRateBPS:         spotRate,
+		chainID:                  chainID,
+		settlementContract:       contract,
+		allowPlaceholderContract: opt.AllowPlaceholderContract,
+		stakeOracle:              oracle,
+		checkpoints:              append([]PinnedCheckpoint(nil), checkpoints...),
+		tasks:                    append([]TaskSpec(nil), tasks...),
+		tasksByID:                tasksByID,
+		rateLog:                  make(map[string][]time.Time),
 	}
 	if err := st.migrate(); err != nil {
 		if ownsDB {
@@ -351,21 +391,28 @@ func (s *Store) activeEpochLocked(ctx context.Context) (epochID uint64, salt []b
 }
 
 func (s *Store) verifierPolicy() VerifierPolicy {
+	stakeSource := "server_stake_oracle"
+	if _, isZero := s.stakeOracle.(ZeroStakeOracle); isZero {
+		stakeSource = "zero_default_until_onchain_oracle"
+	}
 	return VerifierPolicy{
-		SignatureAlg:             SignatureAlgMLDSA65,
-		SignatureDomain:          RolloutSigningDomain,
-		PromotionState:           PromotionStateQuarantined,
-		AutoMergeEnabled:         false,
-		PullOnly:                 true,
-		SpotCheckRateBPS:         s.spotCheckRateBPS,
-		MaxConcurrentPerNode:     s.maxConcurrent,
-		MaxLeasesPerWindow:       s.maxPerWindow,
-		LeaseTTLSeconds:          int64(s.leaseTTL.Seconds()),
-		MaxStake:                 MaxStake,
-		StakeMultiplierFormula:   "1.0 + 0.25 * ln(1 + min(stake, MAX_STAKE))",
-		MerkleChainID:            s.chainID,
-		SettlementContract:       s.settlementContract,
-		MerkleLeafEncodingSchema: "keccak256(keccak256(abi.encode(chainId, settlementContract, epochId, recipientAddress, amountWei)))",
+		SignatureAlg:               SignatureAlgMLDSA65,
+		SignatureDomain:            RolloutSigningDomain,
+		PromotionState:             PromotionStateQuarantined,
+		AutoMergeEnabled:           false,
+		PullOnly:                   true,
+		SpotCheckRateBPS:           s.spotCheckRateBPS,
+		MaxConcurrentPerContrib:    s.maxConcurrent,
+		MaxLeasesPerWindow:         s.maxPerWindow,
+		MaxNodesPerContributor:     s.maxNodesPerContributor,
+		MaxRejectedAttemptsPerTask: s.maxRejectedPerTask,
+		LeaseTTLSeconds:            int64(s.leaseTTL.Seconds()),
+		MaxStake:                   MaxStake,
+		StakeMultiplierFormula:     "1.0 + 0.25 * ln(1 + min(stake, MAX_STAKE))",
+		StakeSource:                stakeSource,
+		MerkleChainID:              s.chainID,
+		SettlementContract:         s.settlementContract,
+		MerkleLeafEncodingSchema:   "keccak256(keccak256(abi.encode(chainId, settlementContract, epochId, recipientAddress, amountWei)))",
 	}
 }
 
@@ -385,10 +432,10 @@ func (s *Store) Status(ctx context.Context) (*StatusOut, error) {
 	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rlvr_leases WHERE status = ? AND expires_at > ?`, LeaseStatusActive, nowUnix).Scan(&activeLeases)
 	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rlvr_epochs WHERE status = ?`, EpochStatusSealed).Scan(&sealedEpochs)
 	_ = s.db.QueryRowContext(ctx, `
-		SELECT COUNT(DISTINCT contributor_id) FROM (
-			SELECT contributor_id FROM verified_rollouts
+		SELECT COUNT(*) FROM (
+			SELECT org_id, contributor_id FROM verified_rollouts
 			UNION
-			SELECT contributor_id FROM rlvr_leases WHERE status = ? AND expires_at > ?
+			SELECT org_id, contributor_id FROM rlvr_leases WHERE status = ? AND expires_at > ?
 		)`, LeaseStatusActive, nowUnix).Scan(&activeContributors)
 
 	return &StatusOut{
@@ -420,6 +467,17 @@ func validateNodeID(nodeID string) (string, error) {
 	return id, nil
 }
 
+func validateHexSHA256(s string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(s))
+	if len(trimmed) != 64 {
+		return "", fmt.Errorf("%w: model_sha must be 64 hex characters", errBadInput)
+	}
+	if _, err := hex.DecodeString(trimmed); err != nil {
+		return "", fmt.Errorf("%w: model_sha must be valid hex", errBadInput)
+	}
+	return trimmed, nil
+}
+
 func (s *Store) selectCheckpointLocked(preferredModelID string) (PinnedCheckpoint, error) {
 	want := strings.TrimSpace(preferredModelID)
 	if want == "" {
@@ -433,9 +491,35 @@ func (s *Store) selectCheckpointLocked(preferredModelID string) (PinnedCheckpoin
 	return PinnedCheckpoint{}, fmt.Errorf("%w: model %q is not in pinned_checkpoints", errBadInput, want)
 }
 
-func (s *Store) checkAndRecordRateLimitLocked(nodeID string, now time.Time) bool {
+func contributorBucketKey(orgID, contributorID string) string {
+	return orgID + "\x00" + contributorID
+}
+
+func (s *Store) sweepRateLogLocked(now time.Time) {
 	cutoff := now.Add(-s.rateWindow)
-	hist := s.nodeRateLog[nodeID]
+	for k, hist := range s.rateLog {
+		kept := hist[:0]
+		for _, ts := range hist {
+			if ts.After(cutoff) {
+				kept = append(kept, ts)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.rateLog, k)
+		} else {
+			s.rateLog[k] = kept
+		}
+	}
+	s.lastRateSweep = now
+}
+
+func (s *Store) checkAndRecordRateLimitLocked(orgID, contributorID string, now time.Time) bool {
+	if s.lastRateSweep.IsZero() || now.Sub(s.lastRateSweep) >= s.rateWindow || len(s.rateLog) >= maxRateBuckets {
+		s.sweepRateLogLocked(now)
+	}
+	key := contributorBucketKey(orgID, contributorID)
+	cutoff := now.Add(-s.rateWindow)
+	hist := s.rateLog[key]
 	kept := hist[:0]
 	for _, ts := range hist {
 		if ts.After(cutoff) {
@@ -443,16 +527,20 @@ func (s *Store) checkAndRecordRateLimitLocked(nodeID string, now time.Time) bool
 		}
 	}
 	if len(kept) >= s.maxPerWindow {
-		s.nodeRateLog[nodeID] = kept
+		s.rateLog[key] = kept
+		return false
+	}
+	if _, exists := s.rateLog[key]; !exists && len(s.rateLog) >= maxRateBuckets {
 		return false
 	}
 	kept = append(kept, now)
-	s.nodeRateLog[nodeID] = kept
+	s.rateLog[key] = kept
 	return true
 }
 
 // LeaseTask issues a bounded, pull-only RLVR task lease for an authenticated
-// contributor node while enforcing per-node concurrency caps and rate limits.
+// contributor while enforcing per-(org_id, contributor_id) concurrency caps,
+// rate limits, distinct node caps, and ground-truth grinding caps.
 func (s *Store) LeaseTask(ctx context.Context, contributorID, orgID string, in LeaseTaskIn) (*LeaseTaskOut, error) {
 	nodeID, err := validateNodeID(in.NodeID)
 	if err != nil {
@@ -481,14 +569,44 @@ func (s *Store) LeaseTask(ctx context.Context, contributorID, orgID string, in L
 	now := s.now().UTC()
 	nowUnix := now.Unix()
 
-	if !s.checkAndRecordRateLimitLocked(nodeID, now) {
+	if !s.checkAndRecordRateLimitLocked(orgID, contributorID, now) {
 		return nil, errRateLimited
 	}
 
+	// Enforce per-(org_id, contributor_id) distinct node cap before leasing.
+	var knownNode int
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM rlvr_node_keys WHERE org_id = ? AND contributor_id = ? AND node_id = ?`,
+		orgID, contributorID, nodeID,
+	).Scan(&knownNode); err != nil {
+		return nil, err
+	}
+	if knownNode == 0 {
+		var totalNodes int
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT COUNT(DISTINCT node_id) FROM (
+				SELECT node_id FROM rlvr_node_keys WHERE org_id = ? AND contributor_id = ?
+				UNION
+				SELECT node_id FROM rlvr_leases WHERE org_id = ? AND contributor_id = ? AND status = ? AND expires_at > ?
+			)`, orgID, contributorID, orgID, contributorID, LeaseStatusActive, nowUnix,
+		).Scan(&totalNodes); err != nil {
+			return nil, err
+		}
+		var activeForNode int
+		_ = s.db.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM rlvr_leases WHERE org_id = ? AND contributor_id = ? AND node_id = ? AND status = ? AND expires_at > ?`,
+			orgID, contributorID, nodeID, LeaseStatusActive, nowUnix,
+		).Scan(&activeForNode)
+		if activeForNode == 0 && totalNodes >= s.maxNodesPerContributor {
+			return nil, errNodeLimitExceeded
+		}
+	}
+
+	// Enforce per-(org_id, contributor_id) active lease concurrency cap.
 	var activeCount int
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM rlvr_leases WHERE node_id = ? AND status = ? AND expires_at > ?`,
-		nodeID, LeaseStatusActive, nowUnix,
+		SELECT COUNT(*) FROM rlvr_leases WHERE org_id = ? AND contributor_id = ? AND status = ? AND expires_at > ?`,
+		orgID, contributorID, LeaseStatusActive, nowUnix,
 	).Scan(&activeCount); err != nil {
 		return nil, err
 	}
@@ -501,13 +619,20 @@ func (s *Store) LeaseTask(ctx context.Context, contributorID, orgID string, in L
 		return nil, err
 	}
 
-	// Avoid assigning tasks this node already verified or currently holds active in this epoch.
+	// Exclude tasks this (org_id, contributor_id) already verified, currently
+	// holds active, or exhausted via rejected attempts in this epoch.
 	busyTasks := map[string]bool{}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT task_id FROM verified_rollouts WHERE epoch_id = ? AND node_id = ?
+		SELECT task_id FROM verified_rollouts WHERE epoch_id = ? AND org_id = ? AND contributor_id = ?
 		UNION
-		SELECT task_id FROM rlvr_leases WHERE epoch_id = ? AND node_id = ? AND status = ? AND expires_at > ?`,
-		int64(epochID), nodeID, int64(epochID), nodeID, LeaseStatusActive, nowUnix,
+		SELECT task_id FROM rlvr_leases WHERE epoch_id = ? AND org_id = ? AND contributor_id = ? AND status = ? AND expires_at > ?
+		UNION
+		SELECT task_id FROM rlvr_leases
+		WHERE epoch_id = ? AND org_id = ? AND contributor_id = ? AND status = ?
+		GROUP BY task_id HAVING COUNT(*) >= ?`,
+		int64(epochID), orgID, contributorID,
+		int64(epochID), orgID, contributorID, LeaseStatusActive, nowUnix,
+		int64(epochID), orgID, contributorID, LeaseStatusRejected, s.maxRejectedPerTask,
 	)
 	if err != nil {
 		return nil, err
@@ -573,12 +698,15 @@ func (s *Store) LeaseTask(ctx context.Context, contributorID, orgID string, in L
 }
 
 // SubmitRollout verifies lease ownership, expiry, pinned model SHA, ML-DSA-65
-// signature, replay protection, and deterministic answer correctness, then
-// quarantines the verified rollout and accrues PoAI credit.
+// signature with cryptographic node_id binding and TOFU pinning, replay
+// protection, and deterministic answer correctness (outside s.mu.Lock()), then
+// atomically quarantines the verified rollout and accrues PoAI credit via the
+// server-side StakeOracle.
 func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, in SubmitRolloutIn) (*SubmitRolloutOut, error) {
+	// Pre-decode validation outside the lock.
 	leaseID := strings.TrimSpace(in.LeaseID)
-	if leaseID == "" {
-		return nil, fmt.Errorf("%w: lease_id is required", errBadInput)
+	if len(leaseID) == 0 || len(leaseID) > MaxLeaseIDLen {
+		return nil, fmt.Errorf("%w: lease_id must be 1..%d chars", errBadInput, MaxLeaseIDLen)
 	}
 	nodeID, err := validateNodeID(in.NodeID)
 	if err != nil {
@@ -586,6 +714,18 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	}
 	if strings.TrimSpace(in.SignatureAlg) != SignatureAlgMLDSA65 {
 		return nil, fmt.Errorf("%w: signature_alg must be %q", errBadInput, SignatureAlgMLDSA65)
+	}
+	pkTrim := strings.TrimSpace(in.PublicKeyB64)
+	if len(pkTrim) == 0 || len(pkTrim) > MaxPublicKeyB64Len {
+		return nil, fmt.Errorf("%w: public_key_b64 must be 1..%d chars", errBadInput, MaxPublicKeyB64Len)
+	}
+	sigTrim := strings.TrimSpace(in.SignatureB64)
+	if len(sigTrim) == 0 || len(sigTrim) > MaxSignatureB64Len {
+		return nil, fmt.Errorf("%w: signature_b64 must be 1..%d chars", errBadInput, MaxSignatureB64Len)
+	}
+	gotSHA, err := validateHexSHA256(in.ModelSHA)
+	if err != nil {
+		return nil, err
 	}
 	if len(in.ReasoningTrace) == 0 || len(in.ReasoningTrace) > MaxReasoningTraceSize {
 		return nil, fmt.Errorf("%w: reasoning_trace must be 1..%d bytes", errBadInput, MaxReasoningTraceSize)
@@ -596,9 +736,8 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	if len(in.VerifierWitness) == 0 || len(in.VerifierWitness) > MaxVerifierWitness {
 		return nil, fmt.Errorf("%w: verifier_witness must be 1..%d bytes", errBadInput, MaxVerifierWitness)
 	}
-	stakeMicro, err := StakeToMicro(in.StakeAmount)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", errBadInput, err)
+	if math.IsNaN(in.StakeAmount) || math.IsInf(in.StakeAmount, 0) || in.StakeAmount < 0 {
+		return nil, fmt.Errorf("%w: stake_amount must be a finite non-negative number", errBadInput)
 	}
 
 	var reqWalletNorm string
@@ -609,9 +748,7 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		}
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+	// Phase 1: Brief lock to read lease metadata and validate lease/checkpoint bounds.
 	var (
 		taskID         string
 		domain         string
@@ -623,7 +760,10 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		epochIDInt     int64
 		expiresAtUnix  int64
 		leaseStatus    string
+		task           TaskSpec
+		taskOK         bool
 	)
+	s.mu.Lock()
 	err = s.db.QueryRowContext(ctx, `
 		SELECT task_id, domain, contributor_id, org_id, node_id, wallet_address,
 		       pinned_model_sha, epoch_id, expires_at, status
@@ -632,6 +772,12 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		&taskID, &domain, &leaseContrib, &leaseOrg, &leaseNodeID, &leaseWallet,
 		&pinnedModelSHA, &epochIDInt, &expiresAtUnix, &leaseStatus,
 	)
+	nowPhase1 := s.now().UTC()
+	if err == nil {
+		task, taskOK = s.tasksByID[taskID]
+	}
+	s.mu.Unlock()
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNotFound
 	}
@@ -648,20 +794,23 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	if leaseStatus != LeaseStatusActive {
 		return nil, errLeaseConsumed
 	}
-
-	now := s.now().UTC()
-	if now.Unix() > expiresAtUnix {
+	if nowPhase1.Unix() > expiresAtUnix {
 		return nil, errLeaseExpired
 	}
+	if leaseWallet != "" && reqWalletNorm != "" && leaseWallet != reqWalletNorm {
+		return nil, fmt.Errorf("%w: wallet_address does not match lease-bound wallet", errBadInput)
+	}
 
-	gotSHA := strings.ToLower(strings.TrimSpace(in.ModelSHA))
 	wantSHA := strings.ToLower(strings.TrimSpace(pinnedModelSHA))
 	if len(gotSHA) != len(wantSHA) || subtle.ConstantTimeCompare([]byte(gotSHA), []byte(wantSHA)) != 1 {
 		return nil, errModelSHAMismatch
 	}
+	if !taskOK {
+		return nil, fmt.Errorf("%w: unknown task %q", errNotFound, taskID)
+	}
 
-	// Verify real FIPS 204 ML-DSA-65 signature BEFORE consuming the lease so an
-	// unauthenticated or corrupted signature cannot grief a valid lease holder.
+	// Phase 2 (UNLOCKED): Run FIPS 204 ML-DSA-65 verification, deterministic
+	// verifier grading, and server-side StakeOracle lookup outside s.mu.Lock().
 	signingPayload := RolloutSigningPayload{
 		LeaseID:         leaseID,
 		TaskID:          taskID,
@@ -670,20 +819,13 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		ReasoningTrace:  in.ReasoningTrace,
 		FinalAnswer:     in.FinalAnswer,
 		VerifierWitness: in.VerifierWitness,
-		StakeMicro:      stakeMicro,
+		WalletAddress:   reqWalletNorm,
 	}
-	pubRaw, pubSHA, receiptDigest, sigErr := VerifyRolloutSignature(in.PublicKeyB64, in.SignatureB64, signingPayload)
+	pubRaw, pubSHA, receiptDigest, sigErr := VerifyRolloutSignature(pkTrim, sigTrim, signingPayload)
 	if sigErr != nil {
 		return nil, fmt.Errorf("%w: %v", errInvalidSignature, sigErr)
 	}
 
-	task, ok := s.tasksByID[taskID]
-	if !ok {
-		return nil, fmt.Errorf("%w: unknown task %q", errNotFound, taskID)
-	}
-
-	// Resolve recipient address: lease-bound wallet wins, else submit wallet,
-	// else deterministic 20-byte EVM address derived from ML-DSA-65 public key.
 	recipientAddr := leaseWallet
 	if recipientAddr == "" {
 		recipientAddr = reqWalletNorm
@@ -691,42 +833,31 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	if recipientAddr == "" {
 		recipientAddr = DeriveRecipientAddress(pubRaw)
 	}
-
-	// Ensure the epoch referenced by the lease is still open; if it was sealed
-	// while the lease was in flight, credit accrues into the current active epoch.
-	targetEpochID := uint64(epochIDInt)
-	var epochStatus, epochSaltHex string
-	err = s.db.QueryRowContext(ctx, `SELECT status, epoch_salt_hex FROM rlvr_epochs WHERE epoch_id = ?`, epochIDInt).Scan(&epochStatus, &epochSaltHex)
-	if err != nil {
-		return nil, err
-	}
-	var epochSalt []byte
-	if epochStatus != EpochStatusOpen {
-		targetEpochID, epochSalt, err = s.activeEpochLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
+	// Defensive non-zero check on resolved recipient address.
+	if _, norm, err := ParseEVMAddress(recipientAddr); err != nil {
+		return nil, fmt.Errorf("%w: resolved recipient address invalid: %v", errBadInput, err)
 	} else {
-		epochSalt, err = hex.DecodeString(epochSaltHex)
+		recipientAddr = norm
+	}
+
+	verRes := VerifyRollout(task, in.ReasoningTrace, in.FinalAnswer, in.VerifierWitness)
+
+	var oracleStake float64
+	if verRes.Passed {
+		oracleStake, err = s.stakeOracle.EffectiveStake(ctx, contributorID, orgID, recipientAddr)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("rlvr stake oracle: %w", err)
 		}
 	}
 
-	// Check idempotency / duplicate task-node submission in target epoch.
-	var dupCount int
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM verified_rollouts WHERE epoch_id = ? AND task_id = ? AND node_id = ?`,
-		int64(targetEpochID), taskID, nodeID,
-	).Scan(&dupCount); err != nil {
-		return nil, err
-	}
-	if dupCount > 0 {
-		return nil, errDuplicateSubmit
-	}
+	// Phase 3: Atomic commit under s.mu.Lock() + SQL transaction with CAS lease transition.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	// Deterministic server-side answer verification.
-	verRes := VerifyRollout(task, in.ReasoningTrace, in.FinalAnswer, in.VerifierWitness)
+	now := s.now().UTC()
+	if now.Unix() > expiresAtUnix {
+		return nil, errLeaseExpired
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -734,13 +865,106 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if !verRes.Passed {
-		// Mark lease rejected so a single lease cannot be brute-forced. Zero credit awarded.
+	// Re-check lease status inside tx before mutating anything.
+	var curLeaseStatus string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM rlvr_leases WHERE lease_id = ?`, leaseID).Scan(&curLeaseStatus); err != nil {
+		return nil, err
+	}
+	if curLeaseStatus != LeaseStatusActive {
+		return nil, errLeaseConsumed
+	}
+
+	// Enforce TOFU node key pinning and distinct node cap scoped to (org_id, contributor_id).
+	var pinnedKeySHA string
+	err = tx.QueryRowContext(ctx, `
+		SELECT public_key_sha256 FROM rlvr_node_keys WHERE org_id = ? AND contributor_id = ? AND node_id = ?`,
+		orgID, contributorID, nodeID,
+	).Scan(&pinnedKeySHA)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		var registeredNodes int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM rlvr_node_keys WHERE org_id = ? AND contributor_id = ?`,
+			orgID, contributorID,
+		).Scan(&registeredNodes); err != nil {
+			return nil, err
+		}
+		if registeredNodes >= s.maxNodesPerContributor {
+			return nil, errNodeLimitExceeded
+		}
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE rlvr_leases SET status = ?, consumed_at = ? WHERE lease_id = ? AND status = ?`,
-			LeaseStatusRejected, now.Unix(), leaseID, LeaseStatusActive,
+			INSERT INTO rlvr_node_keys (org_id, contributor_id, node_id, public_key_sha256, first_seen_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			orgID, contributorID, nodeID, pubSHA, now.Format(time.RFC3339),
 		); err != nil {
 			return nil, err
+		}
+	case err != nil:
+		return nil, err
+	default:
+		if subtle.ConstantTimeCompare([]byte(pinnedKeySHA), []byte(pubSHA)) != 1 {
+			return nil, fmt.Errorf("%w: node_id %q is pinned to a different ML-DSA-65 public key", errForbidden, nodeID)
+		}
+	}
+
+	// Resolve target open epoch inside tx.
+	targetEpochID := uint64(epochIDInt)
+	var epochStatus, epochSaltHex string
+	if err := tx.QueryRowContext(ctx, `SELECT status, epoch_salt_hex FROM rlvr_epochs WHERE epoch_id = ?`, epochIDInt).Scan(&epochStatus, &epochSaltHex); err != nil {
+		return nil, err
+	}
+	var epochSalt []byte
+	if epochStatus != EpochStatusOpen {
+		var openID int64
+		if err := tx.QueryRowContext(ctx, `
+			SELECT epoch_id, epoch_salt_hex FROM rlvr_epochs WHERE status = ? ORDER BY epoch_id DESC LIMIT 1`,
+			EpochStatusOpen,
+		).Scan(&openID, &epochSaltHex); err != nil {
+			return nil, err
+		}
+		targetEpochID = uint64(openID)
+	}
+	epochSalt, err = hex.DecodeString(epochSaltHex)
+	if err != nil {
+		return nil, err
+	}
+
+	// Enforce per-(org_id, contributor_id) task uniqueness in epoch (defeats node_id Sybil farming).
+	var dupCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM verified_rollouts WHERE epoch_id = ? AND task_id = ? AND contributor_id = ? AND org_id = ?`,
+		int64(targetEpochID), taskID, contributorID, orgID,
+	).Scan(&dupCount); err != nil {
+		return nil, err
+	}
+	if dupCount > 0 {
+		return nil, errDuplicateSubmit
+	}
+
+	// Enforce ground-truth grinding cap per (org_id, contributor_id, epoch_id, task_id).
+	var rejectedCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM rlvr_leases
+		WHERE epoch_id = ? AND org_id = ? AND contributor_id = ? AND task_id = ? AND status = ?`,
+		int64(targetEpochID), orgID, contributorID, taskID, LeaseStatusRejected,
+	).Scan(&rejectedCount); err != nil {
+		return nil, err
+	}
+	if rejectedCount >= s.maxRejectedPerTask {
+		return nil, errTaskExhausted
+	}
+
+	if !verRes.Passed {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE rlvr_leases SET status = ?, consumed_at = ? WHERE lease_id = ? AND status = ?`,
+			LeaseStatusRejected, now.Unix(), leaseID, LeaseStatusActive,
+		)
+		if err != nil {
+			return nil, err
+		}
+		affected, _ := res.RowsAffected()
+		if affected != 1 {
+			return nil, errLeaseConsumed
 		}
 		if err := tx.Commit(); err != nil {
 			return nil, err
@@ -748,7 +972,7 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		return nil, fmt.Errorf("%w: %s", errVerificationFail, verRes.Reason)
 	}
 
-	// Mark lease verified atomically.
+	// CAS lease -> verified.
 	res, err := tx.ExecContext(ctx, `
 		UPDATE rlvr_leases SET status = ?, consumed_at = ? WHERE lease_id = ? AND status = ?`,
 		LeaseStatusVerified, now.Unix(), leaseID, LeaseStatusActive,
@@ -761,16 +985,14 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		return nil, errLeaseConsumed
 	}
 
-	// Deterministic anti-cheat spot-check scheduling.
 	spotRequired, spotSeed := ShouldSpotCheck(epochSalt, leaseID, taskID, nodeID, receiptDigest, s.spotCheckRateBPS)
 
-	// Concave, strictly capped Stake-for-SI PoAI credit calculation.
 	baseMicro := task.BaseRewardMicroAI
 	if baseMicro == 0 {
 		baseMicro = DefaultBaseRewardMicroAI
 	}
-	rewardWei, mult := ComputeRewardWei(BaseRewardWei(baseMicro), in.StakeAmount)
-	effStake := EffectiveStake(in.StakeAmount)
+	effStake := EffectiveStake(oracleStake)
+	rewardWei, mult := ComputeRewardWei(BaseRewardWei(baseMicro), effStake)
 
 	rolloutSuffix, err := randomHex(16)
 	if err != nil {
@@ -793,7 +1015,7 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 			spot_check_required, spot_check_seed, promotion_state, verified_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rolloutID, leaseID, int64(targetEpochID), taskID, domain, contributorID, orgID,
-		nodeID, recipientAddr, pubSHA, SignatureAlgMLDSA65, strings.TrimSpace(in.SignatureB64),
+		nodeID, recipientAddr, pubSHA, SignatureAlgMLDSA65, sigTrim,
 		gotSHA, in.ReasoningTrace, in.FinalAnswer, in.VerifierWitness, verRes.WitnessSHA256,
 		receiptDigest, effStake, mult, rewardWei.String(),
 		spotInt, spotSeed, PromotionStateQuarantined, verifiedAtStr,
@@ -804,22 +1026,25 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		return nil, err
 	}
 
-	// Upsert PoAI credit ledger row for (targetEpochID, recipientAddr).
-	var existingContrib, existingCreditStr string
+	// Upsert PoAI credit ledger row keyed by (epoch_id, org_id, contributor_id, recipient_address).
+	// Because each contributor has its own primary key partition, another contributor
+	// specifying the same wallet_address can NEVER lock out this contributor.
+	var existingCreditStr string
 	var existingRollouts, existingSpot int64
 	err = tx.QueryRowContext(ctx, `
-		SELECT contributor_id, credit_wei, verified_rollouts, spot_checked_rollouts
-		FROM rlvr_epoch_credits WHERE epoch_id = ? AND recipient_address = ?`,
-		int64(targetEpochID), recipientAddr,
-	).Scan(&existingContrib, &existingCreditStr, &existingRollouts, &existingSpot)
+		SELECT credit_wei, verified_rollouts, spot_checked_rollouts
+		FROM rlvr_epoch_credits
+		WHERE epoch_id = ? AND org_id = ? AND contributor_id = ? AND recipient_address = ?`,
+		int64(targetEpochID), orgID, contributorID, recipientAddr,
+	).Scan(&existingCreditStr, &existingRollouts, &existingSpot)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO rlvr_epoch_credits (
-				epoch_id, contributor_id, org_id, recipient_address,
+				epoch_id, org_id, contributor_id, recipient_address,
 				verified_rollouts, spot_checked_rollouts, credit_wei
 			) VALUES (?, ?, ?, ?, 1, ?, ?)`,
-			int64(targetEpochID), contributorID, orgID, recipientAddr,
+			int64(targetEpochID), orgID, contributorID, recipientAddr,
 			int64(spotInt), rewardWei.String(),
 		); err != nil {
 			return nil, err
@@ -827,9 +1052,6 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 	case err != nil:
 		return nil, err
 	default:
-		if existingContrib != contributorID {
-			return nil, fmt.Errorf("%w: recipient_address %s is already bound to another contributor in epoch %d", errForbidden, recipientAddr, targetEpochID)
-		}
 		prev, ok := new(big.Int).SetString(existingCreditStr, 10)
 		if !ok {
 			prev = big.NewInt(0)
@@ -838,15 +1060,14 @@ func (s *Store) SubmitRollout(ctx context.Context, contributorID, orgID string, 
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE rlvr_epoch_credits
 			SET verified_rollouts = ?, spot_checked_rollouts = ?, credit_wei = ?
-			WHERE epoch_id = ? AND recipient_address = ?`,
+			WHERE epoch_id = ? AND org_id = ? AND contributor_id = ? AND recipient_address = ?`,
 			existingRollouts+1, existingSpot+int64(spotInt), next.String(),
-			int64(targetEpochID), recipientAddr,
+			int64(targetEpochID), orgID, contributorID, recipientAddr,
 		); err != nil {
 			return nil, err
 		}
 	}
 
-	// Keep epoch total_credit_wei current.
 	var epochTotalStr string
 	if err := tx.QueryRowContext(ctx, `SELECT total_credit_wei FROM rlvr_epochs WHERE epoch_id = ?`, int64(targetEpochID)).Scan(&epochTotalStr); err != nil {
 		return nil, err
@@ -893,9 +1114,9 @@ func (s *Store) Credits(ctx context.Context, contributorID, orgID string) (*Cred
 		       c.spot_checked_rollouts, c.credit_wei, e.merkle_root
 		FROM rlvr_epoch_credits c
 		JOIN rlvr_epochs e ON e.epoch_id = c.epoch_id
-		WHERE c.contributor_id = ? AND c.org_id = ?
-		ORDER BY c.epoch_id ASC`,
-		contributorID, orgID,
+		WHERE c.org_id = ? AND c.contributor_id = ?
+		ORDER BY c.epoch_id ASC, c.recipient_address ASC`,
+		orgID, contributorID,
 	)
 	if err != nil {
 		return nil, err
@@ -966,27 +1187,56 @@ func (s *Store) Credits(ctx context.Context, contributorID, orgID string) (*Cred
 	}, nil
 }
 
-// SealActiveEpoch seals the current open epoch, computes its deterministic
-// Solidity-compatible Keccak-256 Merkle tree, persists all inclusion proofs,
-// and opens the next epoch.
+// SealActiveEpoch transactionally snapshots the current open epoch's credits,
+// aggregates payouts by unique non-zero recipient_address, computes the
+// deterministic PoAISettlementV1 Keccak-256 Merkle tree, guards the epoch
+// transition with a CAS UPDATE, persists all inclusion proofs, and opens the
+// next epoch in ONE SQL transaction.
 func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
+	if _, _, err := ParseEVMAddress(s.settlementContract); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrPlaceholderContract, err)
+	}
+	if !s.allowPlaceholderContract && strings.EqualFold(s.settlementContract, DefaultSettlementContract) {
+		return nil, ErrPlaceholderContract
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	epochID, _, err := s.activeEpochLocked(ctx)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = tx.Rollback() }()
 
-	rows, err := s.db.QueryContext(ctx, `
+	var epochIDInt int64
+	var openedAt string
+	err = tx.QueryRowContext(ctx, `
+		SELECT epoch_id, opened_at FROM rlvr_epochs WHERE status = ? ORDER BY epoch_id DESC LIMIT 1`,
+		EpochStatusOpen,
+	).Scan(&epochIDInt, &openedAt)
+	if err != nil {
+		return nil, err
+	}
+	epochID := uint64(epochIDInt)
+
+	rows, err := tx.QueryContext(ctx, `
 		SELECT contributor_id, recipient_address, credit_wei
 		FROM rlvr_epoch_credits
-		WHERE epoch_id = ?`, int64(epochID),
+		WHERE epoch_id = ?
+		ORDER BY recipient_address ASC, contributor_id ASC`, epochIDInt,
 	)
 	if err != nil {
 		return nil, err
 	}
-	var inputs []MerkleLeafInput
+
+	// Aggregate by unique normalized non-zero recipient_address so cross-contributor
+	// shared wallets sum cleanly into one Merkle leaf and never cause DoS or duplicates.
+	type aggEntry struct {
+		contributorID string
+		amount        *big.Int
+	}
+	byRecipient := make(map[string]*aggEntry)
 	total := big.NewInt(0)
 	for rows.Next() {
 		var contrib, recipient, creditStr string
@@ -994,22 +1244,43 @@ func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
 			_ = rows.Close()
 			return nil, err
 		}
+		_, normAddr, err := ParseEVMAddress(recipient)
+		if err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("corrupt recipient address in epoch %d: %w", epochID, err)
+		}
 		amt, ok := new(big.Int).SetString(creditStr, 10)
 		if !ok || amt.Sign() <= 0 {
 			continue
 		}
 		total.Add(total, amt)
-		inputs = append(inputs, MerkleLeafInput{
-			ContributorID:    contrib,
-			RecipientAddress: recipient,
-			AmountWei:        amt,
-		})
+		if existing, exists := byRecipient[normAddr]; exists {
+			existing.amount.Add(existing.amount, amt)
+		} else {
+			byRecipient[normAddr] = &aggEntry{
+				contributorID: contrib,
+				amount:        new(big.Int).Set(amt),
+			}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
 		return nil, err
 	}
 	_ = rows.Close()
+
+	if len(byRecipient) == 0 {
+		return nil, ErrEmptyEpoch
+	}
+
+	inputs := make([]MerkleLeafInput, 0, len(byRecipient))
+	for addr, agg := range byRecipient {
+		inputs = append(inputs, MerkleLeafInput{
+			ContributorID:    agg.contributorID,
+			RecipientAddress: addr,
+			AmountWei:        agg.amount,
+		})
+	}
 
 	tree, err := BuildMerkleTree(s.chainID, s.settlementContract, epochID, inputs)
 	if err != nil {
@@ -1023,20 +1294,19 @@ func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
 		return nil, err
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.ExecContext(ctx, `
+	res, err := tx.ExecContext(ctx, `
 		UPDATE rlvr_epochs
 		SET status = ?, merkle_root = ?, leaf_count = ?, total_credit_wei = ?, sealed_at = ?
 		WHERE epoch_id = ? AND status = ?`,
 		EpochStatusSealed, tree.RootHex, int64(len(tree.Leaves)), total.String(), nowStr,
-		int64(epochID), EpochStatusOpen,
-	); err != nil {
+		epochIDInt, EpochStatusOpen,
+	)
+	if err != nil {
 		return nil, err
+	}
+	affected, _ := res.RowsAffected()
+	if affected != 1 {
+		return nil, errEpochNotSealed
 	}
 
 	for _, lf := range tree.Leaves {
@@ -1049,7 +1319,7 @@ func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
 				epoch_id, recipient_address, contributor_id, amount_wei,
 				leaf_index, leaf_hex, proof_json
 			) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			int64(epochID), lf.RecipientAddress, lf.ContributorID, lf.AmountWei,
+			epochIDInt, lf.RecipientAddress, lf.ContributorID, lf.AmountWei,
 			lf.LeafIndex, lf.LeafHex, string(proofJSON),
 		); err != nil {
 			return nil, err
@@ -1061,11 +1331,6 @@ func (s *Store) SealActiveEpoch(ctx context.Context) (*SealEpochOut, error) {
 		VALUES (?, ?, ?, ?, ?, ?)`,
 		int64(nextEpochID), EpochStatusOpen, nextSaltHex, int64(s.chainID), s.settlementContract, nowStr,
 	); err != nil {
-		return nil, err
-	}
-
-	var openedAt string
-	if err := tx.QueryRowContext(ctx, `SELECT opened_at FROM rlvr_epochs WHERE epoch_id = ?`, int64(epochID)).Scan(&openedAt); err != nil {
 		return nil, err
 	}
 
@@ -1133,8 +1398,8 @@ func (s *Store) ListEpochs(ctx context.Context) (*EpochsOut, error) {
 }
 
 // EpochProof returns the exact Keccak-256 Merkle inclusion proof for a sealed
-// epoch and recipient address (or authenticated contributor).
-func (s *Store) EpochProof(ctx context.Context, epochID uint64, recipientAddr, contributorID string) (*EpochProofOut, error) {
+// epoch and recipient address (or authenticated org_id + contributor_id).
+func (s *Store) EpochProof(ctx context.Context, epochID uint64, recipientAddr, contributorID, orgID string) (*EpochProofOut, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1158,32 +1423,40 @@ func (s *Store) EpochProof(ctx context.Context, epochID uint64, recipientAddr, c
 		return nil, errEpochNotSealed
 	}
 
-	var (
-		normRecipient string
-		amountWei     string
-		leafIndex     int
-		leafHex       string
-		proofJSON     string
-	)
+	var normRecipient string
 	if strings.TrimSpace(recipientAddr) != "" {
 		_, normRecipient, err = ParseEVMAddress(recipientAddr)
 		if err != nil {
 			return nil, fmt.Errorf("%w: recipient: %v", errBadInput, err)
 		}
+	} else if strings.TrimSpace(contributorID) != "" && strings.TrimSpace(orgID) != "" {
 		err = s.db.QueryRowContext(ctx, `
-			SELECT recipient_address, amount_wei, leaf_index, leaf_hex, proof_json
-			FROM rlvr_epoch_proofs WHERE epoch_id = ? AND recipient_address = ?`,
-			int64(epochID), normRecipient,
-		).Scan(&normRecipient, &amountWei, &leafIndex, &leafHex, &proofJSON)
-	} else if strings.TrimSpace(contributorID) != "" {
-		err = s.db.QueryRowContext(ctx, `
-			SELECT recipient_address, amount_wei, leaf_index, leaf_hex, proof_json
-			FROM rlvr_epoch_proofs WHERE epoch_id = ? AND contributor_id = ? ORDER BY leaf_index ASC LIMIT 1`,
-			int64(epochID), strings.TrimSpace(contributorID),
-		).Scan(&normRecipient, &amountWei, &leafIndex, &leafHex, &proofJSON)
+			SELECT recipient_address FROM rlvr_epoch_credits
+			WHERE epoch_id = ? AND org_id = ? AND contributor_id = ?
+			ORDER BY recipient_address ASC LIMIT 1`,
+			int64(epochID), strings.TrimSpace(orgID), strings.TrimSpace(contributorID),
+		).Scan(&normRecipient)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		return nil, fmt.Errorf("%w: recipient query param or authenticated contributor required", errBadInput)
 	}
+
+	var (
+		amountWei string
+		leafIndex int
+		leafHex   string
+		proofJSON string
+	)
+	err = s.db.QueryRowContext(ctx, `
+		SELECT amount_wei, leaf_index, leaf_hex, proof_json
+		FROM rlvr_epoch_proofs WHERE epoch_id = ? AND recipient_address = ?`,
+		int64(epochID), normRecipient,
+	).Scan(&amountWei, &leafIndex, &leafHex, &proofJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNotFound
 	}

@@ -17,15 +17,20 @@ package rlvr
 import (
 	"context"
 	"crypto/mldsa"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
@@ -61,10 +66,57 @@ var (
 	mounted   []*Service
 )
 
-// Use mounts the isolated /v1/rlvr subsystem onto app per HIP-0106.
+func loadOrCreateLedgerKey(dataDir string) (*mldsa.PrivateKey, error) {
+	if seedHex := strings.TrimSpace(env.Or("RLVR_LEDGER_KEY_SEED", "")); seedHex != "" {
+		seed, err := hex.DecodeString(seedHex)
+		if err != nil || len(seed) != mldsa.PrivateKeySize {
+			return nil, fmt.Errorf("rlvr: RLVR_LEDGER_KEY_SEED must be %d hex bytes (%d hex chars)", mldsa.PrivateKeySize, mldsa.PrivateKeySize*2)
+		}
+		return mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	}
+	if strings.TrimSpace(dataDir) != "" {
+		seedPath := filepath.Join(dataDir, "rlvr_ledger.seed")
+		if raw, err := os.ReadFile(seedPath); err == nil {
+			seed, decErr := hex.DecodeString(strings.TrimSpace(string(raw)))
+			if decErr == nil && len(seed) == mldsa.PrivateKeySize {
+				return mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+			}
+		}
+		seed := make([]byte, mldsa.PrivateKeySize)
+		if _, err := rand.Read(seed); err != nil {
+			return nil, fmt.Errorf("rlvr: generate ledger seed: %w", err)
+		}
+		if err := os.MkdirAll(dataDir, 0o700); err == nil {
+			_ = os.WriteFile(seedPath, []byte(hex.EncodeToString(seed)+"\n"), 0o600)
+		}
+		return mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	}
+	return mldsa.GenerateKey(mldsa.MLDSA65())
+}
+
+// Use mounts the isolated /v1/rlvr subsystem onto app per HIP-0106, reading
+// RLVR_SETTLEMENT_CONTRACT, RLVR_CHAIN_ID, and RLVR_LEDGER_KEY_SEED from the
+// deployment environment.
 func Use(app cloud.Router, deps cloud.Deps) error {
-	_, err := UseWithOptions(app, deps, Options{
-		DataDir: cloud.DataDir(),
+	chainID := HanzoMainnetChainID
+	if raw := strings.TrimSpace(env.Or("RLVR_CHAIN_ID", "")); raw != "" {
+		parsed, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || parsed == 0 {
+			return fmt.Errorf("rlvr.Use: invalid RLVR_CHAIN_ID %q", raw)
+		}
+		chainID = parsed
+	}
+	contract := strings.TrimSpace(env.Or("RLVR_SETTLEMENT_CONTRACT", DefaultSettlementContract))
+	dataDir := cloud.DataDir()
+	ledgerKey, err := loadOrCreateLedgerKey(dataDir)
+	if err != nil {
+		return fmt.Errorf("rlvr.Use: %w", err)
+	}
+	_, err = UseWithOptions(app, deps, Options{
+		DataDir:            dataDir,
+		ChainID:            chainID,
+		SettlementContract: contract,
+		LedgerKey:          ledgerKey,
 	})
 	return err
 }
@@ -128,11 +180,14 @@ func routes(app cloud.Router, s *cloud.Service[*Service]) {
 	g.Get("/epochs", o.listEpochs, zip.WithOperationID("listRLVREpochs"), zip.WithTags("rlvr"))
 	g.Get("/epochs/:id/proof", o.epochProof, zip.WithOperationID("getRLVREpochProof"), zip.WithTags("rlvr"))
 
-	// Authenticated contributor endpoints — fail closed before decoding request bodies.
-	auth := app.Group("/v1/rlvr").With(requireContributor)
-	auth.Post("/tasks/lease", o.leaseTask, zip.WithOperationID("leaseRLVRTask"), zip.WithTags("rlvr"))
-	auth.Post("/tasks/submit", o.submitRollout, zip.WithOperationID("submitRLVRRollout"), zip.WithTags("rlvr"))
-	auth.Get("/credits", o.credits, zip.WithOperationID("getRLVRCredits"), zip.WithTags("rlvr"))
+	// Authenticated contributor task endpoints — enforce auth AND 256 KiB body cap before decoding.
+	tasks := app.Group("/v1/rlvr").With(requireContributorAndLimit(MaxTaskBodyBytes))
+	tasks.Post("/tasks/lease", o.leaseTask, zip.WithOperationID("leaseRLVRTask"), zip.WithTags("rlvr"))
+	tasks.Post("/tasks/submit", o.submitRollout, zip.WithOperationID("submitRLVRRollout"), zip.WithTags("rlvr"))
+
+	// Authenticated contributor credit balance endpoint.
+	credits := app.Group("/v1/rlvr").With(requireContributor)
+	credits.Get("/credits", o.credits, zip.WithOperationID("getRLVRCredits"), zip.WithTags("rlvr"))
 
 	// Operator-only epoch sealing endpoint (SuperAdmin required).
 	admin := app.Group("/v1/rlvr").With(requireSuper)
@@ -148,6 +203,20 @@ func requireContributor(next zip.Handler) zip.Handler {
 	}
 }
 
+func requireContributorAndLimit(maxBytes int) func(zip.Handler) zip.Handler {
+	return func(next zip.Handler) zip.Handler {
+		return func(c *zip.Ctx) error {
+			if _, ok := principal.Org(c); !ok || strings.TrimSpace(c.User()) == "" {
+				return principal.Refused(c)
+			}
+			if len(c.Body()) > maxBytes {
+				return zip.Errorf(http.StatusRequestEntityTooLarge, "request body exceeds maximum allowed size of %d bytes", maxBytes)
+			}
+			return next(c)
+		}
+	}
+}
+
 func requireSuper(next zip.Handler) zip.Handler {
 	return func(c *zip.Ctx) error {
 		if !principal.Super(c) {
@@ -160,11 +229,11 @@ func requireSuper(next zip.Handler) zip.Handler {
 func contributorFromContext(ctx context.Context) (contributorID, orgID string, err error) {
 	if c, ok := cloud.Request(ctx); ok {
 		org, valid := principal.Org(c)
-		user := strings.TrimSpace(c.User())
+		user := strings.Clone(strings.TrimSpace(c.User()))
 		if !valid || user == "" {
 			return "", "", principal.Refused(c)
 		}
-		return user, org, nil
+		return user, strings.Clone(org), nil
 	}
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -174,20 +243,22 @@ func contributorFromContext(ctx context.Context) (contributorID, orgID string, e
 	if !ok || strings.TrimSpace(sub) == "" {
 		return "", "", principal.RefusedFrom(ctx)
 	}
-	return strings.TrimSpace(sub), org, nil
+	return strings.Clone(strings.TrimSpace(sub)), strings.Clone(org), nil
 }
 
-func optionalContributorFromContext(ctx context.Context) string {
+func optionalContributorFromContext(ctx context.Context) (contributorID, orgID string) {
 	if c, ok := cloud.Request(ctx); ok {
-		if _, valid := principal.Org(c); valid {
-			return strings.TrimSpace(c.User())
+		if org, valid := principal.Org(c); valid {
+			return strings.Clone(strings.TrimSpace(c.User())), strings.Clone(org)
 		}
-		return ""
+		return "", ""
 	}
-	if sub, ok := principal.SubjectFrom(ctx); ok {
-		return strings.TrimSpace(sub)
+	org, okOrg := principal.OrgFrom(ctx)
+	sub, okSub := principal.SubjectFrom(ctx)
+	if okOrg && okSub {
+		return strings.Clone(strings.TrimSpace(sub)), strings.Clone(org)
 	}
-	return ""
+	return "", ""
 }
 
 func mapStoreError(err error) error {
@@ -202,12 +273,14 @@ func mapStoreError(err error) error {
 		return zip.ErrForbidden(err.Error())
 	case errors.Is(err, errInvalidSignature):
 		return zip.ErrUnauthorized(err.Error())
-	case errors.Is(err, errRateLimited), errors.Is(err, errConcurrencyCap):
+	case errors.Is(err, errRateLimited), errors.Is(err, errConcurrencyCap), errors.Is(err, errNodeLimitExceeded):
 		return zip.Errorf(http.StatusTooManyRequests, "%s", err.Error())
 	case errors.Is(err, errLeaseExpired):
 		return zip.Errorf(http.StatusGone, "%s", err.Error())
-	case errors.Is(err, errLeaseConsumed), errors.Is(err, errDuplicateSubmit), errors.Is(err, errEpochNotSealed), errors.Is(err, errNoAvailableTasks):
+	case errors.Is(err, errLeaseConsumed), errors.Is(err, errDuplicateSubmit), errors.Is(err, errEpochNotSealed), errors.Is(err, errTaskExhausted), errors.Is(err, ErrEmptyEpoch):
 		return zip.Errorf(http.StatusConflict, "%s", err.Error())
+	case errors.Is(err, ErrPlaceholderContract):
+		return zip.Errorf(http.StatusPreconditionFailed, "%s", err.Error())
 	case errors.Is(err, errModelSHAMismatch), errors.Is(err, errVerificationFail):
 		return zip.Errorf(http.StatusUnprocessableEntity, "%s", err.Error())
 	default:
@@ -237,8 +310,8 @@ func (o ops) status(ctx context.Context, _ *noIn) (*StatusOut, error) {
 }
 
 // leaseTask issues a time-bounded, pull-only verifiable RLVR task lease for an
-// authenticated contributor node, enforcing per-node concurrency caps and rate
-// limits.
+// authenticated contributor, returning 204 No Content when no eligible tasks
+// remain in the active epoch.
 func (o ops) leaseTask(ctx context.Context, in *LeaseTaskIn) (*LeaseTaskOut, error) {
 	contributorID, orgID, err := contributorFromContext(ctx)
 	if err != nil {
@@ -248,16 +321,20 @@ func (o ops) leaseTask(ctx context.Context, in *LeaseTaskIn) (*LeaseTaskOut, err
 		return nil, zip.ErrBadRequest("request body is required")
 	}
 	out, err := o.s.State.store.LeaseTask(ctx, contributorID, orgID, *in)
+	if errors.Is(err, errNoAvailableTasks) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, mapStoreError(err)
 	}
 	return out, nil
 }
 
-// submitRollout verifies a contributor's ML-DSA-65 signed rollout receipt,
-// checks lease validity, pinned checkpoint SHA, replay protection, and
-// deterministic answer correctness, quarantines the rollout for offline
-// hanzo-gate review, and awards concave Stake-for-SI PoAI credit.
+// submitRollout verifies a contributor's ML-DSA-65 signed hanzo-rlvr-submit-v2
+// rollout receipt, checks lease validity, pinned checkpoint SHA, node_id key
+// binding, replay protection, and deterministic answer correctness, quarantines
+// the rollout for offline hanzo-gate review, and awards PoAI credit via the
+// server-side StakeOracle.
 func (o ops) submitRollout(ctx context.Context, in *SubmitRolloutIn) (*SubmitRolloutOut, error) {
 	contributorID, orgID, err := contributorFromContext(ctx)
 	if err != nil {
@@ -310,11 +387,11 @@ func (o ops) epochProof(ctx context.Context, in *EpochProofIn) (*EpochProofOut, 
 		return nil, zip.ErrBadRequest("epoch id is required")
 	}
 	epID, err := strconv.ParseUint(strings.TrimSpace(in.ID), 10, 64)
-	if err != nil || epID == 0 {
-		return nil, zip.ErrBadRequest("epoch id must be a positive integer")
+	if err != nil {
+		return nil, zip.ErrBadRequest("epoch id must be a non-negative integer")
 	}
-	contrib := optionalContributorFromContext(ctx)
-	out, err := o.s.State.store.EpochProof(ctx, epID, in.Recipient, contrib)
+	contrib, org := optionalContributorFromContext(ctx)
+	out, err := o.s.State.store.EpochProof(ctx, epID, in.Recipient, contrib, org)
 	if err != nil {
 		return nil, mapStoreError(err)
 	}

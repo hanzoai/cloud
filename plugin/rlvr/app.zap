@@ -134,18 +134,19 @@ interface rlvr {
     # checkpoints, deterministic verifier policy, and verified rollout counts.
     getRLVRStatus() returns (rep: StatusOut)
     # Issues a time-bounded, pull-only verifiable RLVR task lease for an
-    # authenticated contributor node, enforcing per-node concurrency caps and rate
-    # limits.
+    # authenticated contributor, returning 204 No Content when no eligible tasks
+    # remain in the active epoch.
     leaseRLVRTask(req: LeaseTaskIn) returns (rep: LeaseTaskOut)
     # Returns all sealed and active PoAI settlement epochs.
     listRLVREpochs() returns (rep: EpochsOut)
     # Seals the active PoAI epoch into a Keccak-256 Merkle root and opens
     # the next epoch (SuperAdmin only).
     sealRLVREpoch() returns (rep: SealEpochOut)
-    # Verifies a contributor's ML-DSA-65 signed rollout receipt,
-    # checks lease validity, pinned checkpoint SHA, replay protection, and
-    # deterministic answer correctness, quarantines the rollout for offline
-    # hanzo-gate review, and awards concave Stake-for-SI PoAI credit.
+    # Verifies a contributor's ML-DSA-65 signed hanzo-rlvr-submit-v2
+    # rollout receipt, checks lease validity, pinned checkpoint SHA, node_id key
+    # binding, replay protection, and deterministic answer correctness, quarantines
+    # the rollout for offline hanzo-gate review, and awards PoAI credit via the
+    # server-side StakeOracle.
     submitRLVRRollout(req: SubmitRolloutIn) returns (rep: SubmitRolloutOut)
 }
 

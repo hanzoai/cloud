@@ -22,13 +22,21 @@
 //   - Strictly pull-only task leasing: contributors pull declarative,
 //     verifiable RLVR prompts (math, code, tool, reasoning) pinned to
 //     canonical Zen checkpoints and never receive arbitrary commands.
-//   - Every submitted rollout is authenticated with FIPS 204 ML-DSA-65 over a
-//     domain-separated canonical binary payload, verified deterministically
-//     server-side, scheduled for anti-cheat logprob spot-checking via
-//     per-epoch HMAC seeds, and quarantined with promotion_state =
-//     "quarantined_for_gate" (never auto-merged into model weights).
-//   - PoAI credits use a concave, strictly capped Stake-for-SI multiplier
-//     (1.0 + 0.25 * ln(1 + min(stake, MAX_STAKE))) and seal into deterministic
-//     Keccak-256 Merkle epochs matching Solidity PoAISettlementV1.sol:
+//   - Quotas, rate limits, ground-truth grinding caps, and per-epoch task
+//     deduplication are keyed by authenticated (org_id, contributor_id), never
+//     by caller-supplied node_id, defeating node_id Sybil farming and cross-user
+//     quota squatting.
+//   - Every submitted rollout is authenticated with FIPS 204 ML-DSA-65 over the
+//     canonical hanzo-rlvr-submit-v2 payload with cryptographic node_id binding
+//     (node_id == "node-" + hex(sha256(pubRaw)[:8])) and TOFU key pinning,
+//     verified deterministically server-side outside the global mutex, scheduled
+//     for anti-cheat logprob spot-checking via per-epoch HMAC seeds, and
+//     quarantined with promotion_state = "quarantined_for_gate" (never
+//     auto-merged into model weights).
+//   - PoAI credits use a server-side StakeOracle (default ZeroStakeOracle ->
+//     multiplier 1.0, never trusting self-reported stake_amount) with concave
+//     capped Stake-for-SI multiplier (1.0 + 0.25 * ln(1 + min(stake, MAX_STAKE)))
+//     and seal transactionally into deterministic Keccak-256 Merkle epochs
+//     matching Solidity PoAISettlementV1.sol:
 //     keccak256(keccak256(abi.encode(chainId, settlementContract, epochId, recipientAddress, amountWei))).
 package rlvr

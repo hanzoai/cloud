@@ -15,6 +15,7 @@
 package rlvr
 
 import (
+	"context"
 	"crypto/mldsa"
 	"database/sql"
 	"time"
@@ -26,10 +27,12 @@ const (
 	SignatureAlgMLDSA65 = "ML-DSA-65"
 
 	// RolloutSigningDomain is the canonical domain prefix for ML-DSA-65
-	// contributor rollout receipt signatures matching Blue RLVR-Node:
-	//   "hanzo-rlvr-submit-v1\n" + lease_id + "\n" + task_id + "\n" +
-	//   node_id + "\n" + model_sha + "\n" + sha256_hex(final_answer)
-	RolloutSigningDomain = "hanzo-rlvr-submit-v1"
+	// contributor rollout receipt signatures matching Blue RLVR-Node (hanzod):
+	//   "hanzo-rlvr-submit-v2\n" + lease_id + "\n" + task_id + "\n" +
+	//   node_id + "\n" + model_sha + "\n" + sha256_hex(final_answer) + "\n" +
+	//   sha256_hex(reasoning_trace) + "\n" + sha256_hex(verifier_witness) + "\n" +
+	//   normalized_lowercase_0x_wallet_or_empty
+	RolloutSigningDomain = "hanzo-rlvr-submit-v2"
 
 	// CreditAttestationDomain is the FIPS 204 ML-DSA context string and binary
 	// domain separator for server-signed PoAI credit balance responses.
@@ -43,8 +46,9 @@ const (
 	// HanzoMainnetChainID is the canonical EIP-155 chain ID for Hanzo L1.
 	HanzoMainnetChainID uint64 = 36963
 
-	// DefaultSettlementContract is the canonical Hanzo Mainnet PoAI/PoUI
-	// settlement contract placeholder encoded in Keccak-256 Merkle leaves.
+	// DefaultSettlementContract is the placeholder settlement contract address.
+	// Production SealActiveEpoch fails closed until RLVR_SETTLEMENT_CONTRACT is
+	// configured to a real non-placeholder deployed address.
 	DefaultSettlementContract = "0xc591B82e48bFeCC1c649925FCD11ae90018fd66F"
 
 	// MaxStake is the hard cap applied inside the concave Stake-for-SI
@@ -61,21 +65,35 @@ const (
 	// DefaultLeaseTTL bounds how long a contributor holds a pulled task lease.
 	DefaultLeaseTTL = 15 * time.Minute
 
-	// DefaultMaxConcurrentLeasesPerNode caps active open leases per node_id.
-	DefaultMaxConcurrentLeasesPerNode = 4
+	// DefaultMaxConcurrentLeasesPerContributor caps active open leases per
+	// authenticated (org_id, contributor_id).
+	DefaultMaxConcurrentLeasesPerContributor = 4
 
-	// DefaultMaxLeasesPerWindow caps lease requests per node_id per rate window.
+	// DefaultMaxLeasesPerWindow caps lease requests per (org_id, contributor_id)
+	// per sliding rate window.
 	DefaultMaxLeasesPerWindow = 30
 
-	// DefaultRateWindow is the sliding window duration for per-node lease limits.
+	// DefaultRateWindow is the sliding window duration for contributor lease limits.
 	DefaultRateWindow = time.Minute
+
+	// DefaultMaxNodesPerContributor caps distinct registered nodes per
+	// authenticated (org_id, contributor_id).
+	DefaultMaxNodesPerContributor = 16
+
+	// DefaultMaxRejectedAttemptsPerTask caps rejected submissions per
+	// (org_id, contributor_id, epoch_id, task_id) to prevent ground-truth grinding.
+	DefaultMaxRejectedAttemptsPerTask = 2
 
 	// DefaultSpotCheckRateBPS schedules 10% (1000 / 10000) of verified rollouts
 	// for independent anti-cheat logprob auditing.
 	DefaultSpotCheckRateBPS uint16 = 1000
 
-	// Input payload limits to prevent unbounded memory allocations.
+	// Strict pre-decode input caps to prevent unbounded memory/CPU exhaustion.
+	MaxTaskBodyBytes      = 256 * 1024
+	MaxLeaseIDLen         = 64
 	MaxNodeIDLen          = 128
+	MaxPublicKeyB64Len    = 2624
+	MaxSignatureB64Len    = 4432
 	MaxReasoningTraceSize = 64 * 1024
 	MaxFinalAnswerSize    = 16 * 1024
 	MaxVerifierWitness    = 32 * 1024
@@ -101,6 +119,21 @@ const (
 	LeaseStatusVerified = "verified"
 	LeaseStatusRejected = "rejected"
 )
+
+// StakeOracle supplies verified server-side stake balances for the Stake-for-SI
+// reward multiplier. Caller-supplied stake_amount is never trusted.
+type StakeOracle interface {
+	EffectiveStake(ctx context.Context, contributorID, orgID, recipientAddr string) (float64, error)
+}
+
+// ZeroStakeOracle is the fail-safe default StakeOracle that returns 0 stake
+// (multiplier = 1.0) until wired to verified on-chain staking snapshots.
+type ZeroStakeOracle struct{}
+
+// EffectiveStake returns 0.0 so unverified callers cannot inflate rewards.
+func (ZeroStakeOracle) EffectiveStake(_ context.Context, _, _, _ string) (float64, error) {
+	return 0, nil
+}
 
 // PinnedCheckpoint describes an approved public Zen model checkpoint that
 // contributors must run to earn PoAI credit.
@@ -129,39 +162,46 @@ func DefaultPinnedCheckpoints() []PinnedCheckpoint {
 // VerifierPolicy publishes the active broker verification, quarantine, and
 // PoAI settlement rules.
 type VerifierPolicy struct {
-	SignatureAlg             string  `json:"signature_alg"`
-	SignatureDomain          string  `json:"signature_domain"`
-	PromotionState           string  `json:"promotion_state"`
-	AutoMergeEnabled         bool    `json:"auto_merge_enabled"`
-	PullOnly                 bool    `json:"pull_only"`
-	SpotCheckRateBPS         uint16  `json:"spot_check_rate_bps"`
-	MaxConcurrentPerNode     int     `json:"max_concurrent_leases_per_node"`
-	MaxLeasesPerWindow       int     `json:"max_leases_per_window"`
-	LeaseTTLSeconds          int64   `json:"lease_ttl_seconds"`
-	MaxStake                 float64 `json:"max_stake"`
-	StakeMultiplierFormula   string  `json:"stake_multiplier_formula"`
-	MerkleChainID            uint64  `json:"merkle_chain_id"`
-	SettlementContract       string  `json:"settlement_contract"`
-	MerkleLeafEncodingSchema string  `json:"merkle_leaf_encoding"`
+	SignatureAlg               string  `json:"signature_alg"`
+	SignatureDomain            string  `json:"signature_domain"`
+	PromotionState             string  `json:"promotion_state"`
+	AutoMergeEnabled           bool    `json:"auto_merge_enabled"`
+	PullOnly                   bool    `json:"pull_only"`
+	SpotCheckRateBPS           uint16  `json:"spot_check_rate_bps"`
+	MaxConcurrentPerContrib    int     `json:"max_concurrent_leases_per_contributor"`
+	MaxLeasesPerWindow         int     `json:"max_leases_per_window"`
+	MaxNodesPerContributor     int     `json:"max_nodes_per_contributor"`
+	MaxRejectedAttemptsPerTask int     `json:"max_rejected_attempts_per_task"`
+	LeaseTTLSeconds            int64   `json:"lease_ttl_seconds"`
+	MaxStake                   float64 `json:"max_stake"`
+	StakeMultiplierFormula     string  `json:"stake_multiplier_formula"`
+	StakeSource                string  `json:"stake_source"`
+	MerkleChainID              uint64  `json:"merkle_chain_id"`
+	SettlementContract         string  `json:"settlement_contract"`
+	MerkleLeafEncodingSchema   string  `json:"merkle_leaf_encoding"`
 }
 
 // Options configures UseWithOptions for production overrides and deterministic
 // unit/adversarial tests.
 type Options struct {
-	DB                        *sql.DB
-	DataDir                   string
-	MemoryOnly                bool
-	Now                       func() time.Time
-	LeaseTTL                  time.Duration
-	MaxConcurrentLeasesPerNode int
-	MaxLeasesPerWindow        int
-	RateWindow                time.Duration
-	SpotCheckRateBPS          *uint16
-	ChainID                   uint64
-	SettlementContract        string
-	PinnedCheckpoints         []PinnedCheckpoint
-	Tasks                     []TaskSpec
-	LedgerKey                 *mldsa.PrivateKey
+	DB                         *sql.DB
+	DataDir                    string
+	MemoryOnly                 bool
+	Now                        func() time.Time
+	LeaseTTL                   time.Duration
+	MaxConcurrentLeasesPerNode int // Alias for per-contributor cap for compatibility with tests
+	MaxLeasesPerWindow         int
+	RateWindow                 time.Duration
+	MaxNodesPerContributor     int
+	MaxRejectedAttemptsPerTask int
+	SpotCheckRateBPS           *uint16
+	ChainID                    uint64
+	SettlementContract         string
+	AllowPlaceholderContract   bool
+	PinnedCheckpoints          []PinnedCheckpoint
+	Tasks                      []TaskSpec
+	LedgerKey                  *mldsa.PrivateKey
+	StakeOracle                StakeOracle
 }
 
 type noIn struct{}
@@ -175,28 +215,28 @@ type HealthOut struct {
 
 // StatusOut is returned by GET /v1/rlvr/status.
 type StatusOut struct {
-	OK                bool               `json:"ok"`
-	Status            string             `json:"status"`
-	Subsystem         string             `json:"subsystem"`
-	ActiveEpochID     uint64             `json:"active_epoch_id"`
-	PinnedCheckpoints []PinnedCheckpoint `json:"pinned_checkpoints"`
-	VerifierPolicy    VerifierPolicy     `json:"verifier_policy"`
-	ActiveContributors int64             `json:"active_contributors"`
-	VerifiedRollouts  int64              `json:"verified_rollouts"`
-	ActiveLeases      int64              `json:"active_leases"`
-	SealedEpochs      int64              `json:"sealed_epochs"`
-	TaskPoolSize      int                `json:"task_pool_size"`
+	OK                 bool               `json:"ok"`
+	Status             string             `json:"status"`
+	Subsystem          string             `json:"subsystem"`
+	ActiveEpochID      uint64             `json:"active_epoch_id"`
+	PinnedCheckpoints  []PinnedCheckpoint `json:"pinned_checkpoints"`
+	VerifierPolicy     VerifierPolicy     `json:"verifier_policy"`
+	ActiveContributors int64              `json:"active_contributors"`
+	VerifiedRollouts   int64              `json:"verified_rollouts"`
+	ActiveLeases       int64              `json:"active_leases"`
+	SealedEpochs       int64              `json:"sealed_epochs"`
+	TaskPoolSize       int                `json:"task_pool_size"`
 }
 
 // LeaseTaskIn is the request body for POST /v1/rlvr/tasks/lease.
 type LeaseTaskIn struct {
-	// NodeID uniquely identifies the contributor worker node pulling a lease.
+	// NodeID uniquely identifies the contributor worker node ("node-" + hex(sha256(pubKey)[:8])).
 	NodeID string `json:"node_id" url:"-"`
 	// Domain optionally filters the pulled task to math, code, tool, or reasoning.
 	Domain string `json:"domain,omitempty" url:"-"`
 	// PreferredModelID optionally selects a specific pinned checkpoint model_id.
 	PreferredModelID string `json:"preferred_model_id,omitempty" url:"-"`
-	// WalletAddress optionally binds a 20-byte 0x-prefixed EVM address for PoAI Merkle claims.
+	// WalletAddress optionally binds a non-zero 20-byte 0x-prefixed EVM address for PoAI Merkle claims.
 	WalletAddress string `json:"wallet_address,omitempty" url:"-"`
 }
 
@@ -218,7 +258,7 @@ type LeaseTaskOut struct {
 type SubmitRolloutIn struct {
 	// LeaseID is the active lease issued by POST /v1/rlvr/tasks/lease.
 	LeaseID string `json:"lease_id" url:"-"`
-	// NodeID must match the node_id bound to the lease.
+	// NodeID must match the lease's node_id and equal "node-" + hex(sha256(pubKey)[:8]).
 	NodeID string `json:"node_id" url:"-"`
 	// PublicKeyB64 is the standard base64-encoded 1952-byte FIPS 204 ML-DSA-65 public key.
 	PublicKeyB64 string `json:"public_key_b64" url:"-"`
@@ -226,17 +266,17 @@ type SubmitRolloutIn struct {
 	SignatureAlg string `json:"signature_alg" url:"-"`
 	// SignatureB64 is the standard base64-encoded 3309-byte FIPS 204 ML-DSA-65 signature.
 	SignatureB64 string `json:"signature_b64" url:"-"`
-	// ModelSHA must exactly match the lease's pinned_model_sha.
+	// ModelSHA must exactly match the lease's pinned_model_sha (64 hex chars).
 	ModelSHA string `json:"model_sha" url:"-"`
 	// ReasoningTrace is the contributor's chain-of-thought rollout trace.
 	ReasoningTrace string `json:"reasoning_trace" url:"-"`
 	// FinalAnswer is the final answer checked deterministically by the server verifier.
 	FinalAnswer string `json:"final_answer" url:"-"`
-	// VerifierWitness is the deterministic witness payload whose SHA-256 digest is verified.
+	// VerifierWitness is the deterministic witness payload ("sha256:<64-hex>" or JSON object).
 	VerifierWitness string `json:"verifier_witness" url:"-"`
-	// StakeAmount is the contributor's declared stake (clamped at MaxStake in the multiplier).
-	StakeAmount float64 `json:"stake_amount" url:"-"`
-	// WalletAddress optionally overrides the 20-byte 0x EVM recipient if none was bound on lease.
+	// StakeAmount is ignored for reward issuance; server-side StakeOracle determines effective stake.
+	StakeAmount float64 `json:"stake_amount,omitempty" url:"-"`
+	// WalletAddress is the optional non-zero 20-byte 0x EVM recipient committed in the v2 signature.
 	WalletAddress string `json:"wallet_address,omitempty" url:"-"`
 }
 
@@ -310,9 +350,9 @@ type EpochsOut struct {
 
 // EpochProofIn binds path and query parameters for GET /v1/rlvr/epochs/:id/proof.
 type EpochProofIn struct {
-	// ID is the numeric epoch ID.
+	// ID is the numeric epoch ID (0 or positive integer).
 	ID string `json:"id" path:"id"`
-	// Recipient is an optional 0x-prefixed 20-byte EVM address to look up in the sealed epoch.
+	// Recipient is an optional non-zero 0x-prefixed 20-byte EVM address to look up in the sealed epoch.
 	Recipient string `json:"recipient,omitempty" query:"recipient"`
 }
 
@@ -331,6 +371,6 @@ type EpochProofOut struct {
 
 // SealEpochOut is returned by POST /v1/rlvr/epochs/seal.
 type SealEpochOut struct {
-	SealedEpoch   EpochSummary `json:"sealed_epoch"`
-	NextEpochID   uint64       `json:"next_epoch_id"`
+	SealedEpoch EpochSummary `json:"sealed_epoch"`
+	NextEpochID uint64       `json:"next_epoch_id"`
 }

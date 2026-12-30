@@ -34,6 +34,11 @@ const (
 	VerifyNumeric       VerifierMode = "numeric"
 	VerifyCanonicalJSON VerifierMode = "canonical_json"
 	VerifyExactText     VerifierMode = "exact_text"
+
+	maxNumericLiteralLen = 64
+	maxScientificExp     = 308
+	maxJSONDepth         = 32
+	maxJSONNodes         = 4096
 )
 
 // TaskSpec defines one curated verifiable RLVR task held server-side.
@@ -221,11 +226,8 @@ func VerifyRollout(task TaskSpec, reasoningTrace, finalAnswer, witness string) V
 }
 
 func verifyWitnessStructure(requiredKey, witness string) error {
-	if requiredKey == "" {
-		return nil
-	}
-	// Accept either a JSON object containing requiredKey (non-nil/non-false)
-	// or a canonical "sha256:<64-hex>" witness digest commitment.
+	// Always accept canonical "sha256:<64-hex>" witness digest commitments
+	// across all task domains (aligned with Blue RLVR-Node hanzod).
 	if strings.HasPrefix(witness, "sha256:") {
 		h := strings.TrimPrefix(witness, "sha256:")
 		if len(h) == 64 {
@@ -235,9 +237,12 @@ func verifyWitnessStructure(requiredKey, witness string) error {
 		}
 		return errors.New("invalid sha256 verifier_witness digest")
 	}
+	if requiredKey == "" {
+		return nil
+	}
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(witness), &obj); err != nil {
-		return fmt.Errorf("verifier_witness must be a JSON object containing %q or a sha256:<hex> digest", requiredKey)
+		return fmt.Errorf("verifier_witness must be a sha256:<64-hex> digest or a JSON object containing %q", requiredKey)
 	}
 	val, ok := obj[requiredKey]
 	if !ok || val == nil {
@@ -261,9 +266,44 @@ func unwrapBoxed(s string) string {
 	return s
 }
 
+// isSafeNumericLiteral bounds numeric string length and scientific-notation
+// exponents BEFORE passing input to big.Rat.SetString, defeating exponent-bomb
+// CPU/OOM DoS (e.g. "1e100000000").
+func isSafeNumericLiteral(s string) bool {
+	if len(s) == 0 || len(s) > maxNumericLiteralLen {
+		return false
+	}
+	if strings.Count(s, "/") > 1 {
+		return false
+	}
+	if num, den, hasSlash := strings.Cut(s, "/"); hasSlash {
+		if len(num) == 0 || len(den) == 0 || len(num) > 32 || len(den) > 32 {
+			return false
+		}
+		if strings.ContainsAny(s, "eE") {
+			return false
+		}
+		return true
+	}
+	if idx := strings.IndexAny(s, "eE"); idx >= 0 {
+		expStr := s[idx+1:]
+		if len(expStr) == 0 || len(expStr) > 5 {
+			return false
+		}
+		expVal, err := strconv.Atoi(expStr)
+		if err != nil || expVal < -maxScientificExp || expVal > maxScientificExp {
+			return false
+		}
+	}
+	return true
+}
+
 func parseRationalOrFloat(s string) (*big.Rat, float64, error) {
 	s = unwrapBoxed(s)
 	s = strings.ReplaceAll(s, ",", "")
+	if !isSafeNumericLiteral(s) {
+		return nil, 0, errors.New("numeric literal exceeds safe length or exponent bounds")
+	}
 	if r, ok := new(big.Rat).SetString(s); ok {
 		f, _ := r.Float64()
 		return r, f, nil
@@ -300,7 +340,6 @@ func matchCanonicalJSON(gotStr, wantStr string) bool {
 	if err := decGot.Decode(&gotVal); err != nil {
 		return false
 	}
-	// Reject trailing garbage after the JSON value.
 	if decGot.More() {
 		return false
 	}
@@ -314,30 +353,59 @@ func matchCanonicalJSON(gotStr, wantStr string) bool {
 	if err := decWant.Decode(&wantVal); err != nil {
 		return false
 	}
-	return reflect.DeepEqual(canonicalizeJSONNumbers(gotVal), canonicalizeJSONNumbers(wantVal))
+	gotNodes := 0
+	canonGot, ok := canonicalizeJSONNumbers(gotVal, 0, &gotNodes)
+	if !ok {
+		return false
+	}
+	wantNodes := 0
+	canonWant, ok := canonicalizeJSONNumbers(wantVal, 0, &wantNodes)
+	if !ok {
+		return false
+	}
+	return reflect.DeepEqual(canonGot, canonWant)
 }
 
-func canonicalizeJSONNumbers(v any) any {
+func canonicalizeJSONNumbers(v any, depth int, nodes *int) (any, bool) {
+	if depth > maxJSONDepth {
+		return nil, false
+	}
+	*nodes++
+	if *nodes > maxJSONNodes {
+		return nil, false
+	}
 	switch x := v.(type) {
 	case json.Number:
-		if r, ok := new(big.Rat).SetString(x.String()); ok {
-			return r.RatString()
+		raw := x.String()
+		if !isSafeNumericLiteral(raw) {
+			return nil, false
 		}
-		return x.String()
+		if r, ok := new(big.Rat).SetString(raw); ok {
+			return r.RatString(), true
+		}
+		return raw, true
 	case []any:
 		out := make([]any, len(x))
 		for i := range x {
-			out[i] = canonicalizeJSONNumbers(x[i])
+			c, ok := canonicalizeJSONNumbers(x[i], depth+1, nodes)
+			if !ok {
+				return nil, false
+			}
+			out[i] = c
 		}
-		return out
+		return out, true
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {
-			out[k] = canonicalizeJSONNumbers(val)
+			c, ok := canonicalizeJSONNumbers(val, depth+1, nodes)
+			if !ok {
+				return nil, false
+			}
+			out[k] = c
 		}
-		return out
+		return out, true
 	default:
-		return v
+		return v, true
 	}
 }
 
