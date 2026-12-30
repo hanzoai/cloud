@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,7 +14,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/text"
 
 	"hanzo.ai/cloud/sdk"
@@ -58,6 +64,7 @@ type state struct {
 	life     context.Context
 	end      context.CancelFunc
 	arriving *sync.WaitGroup
+	sshSrv   *SSHServer
 }
 
 // storeFor resolves the caller's org-scoped repo-metadata store, opening the
@@ -301,7 +308,127 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// when a coding run targets a repository pushed directly to Hanzo Git (home_rpc.go).
 	exposeHome()
 
+	// Optionally start the embedded Git-only SSH server on the git manifest row's
+	// Wire listener (:2222 / zip socket + ".wire") when explicitly configured.
+	if sshEnabled() {
+		if err := startEmbeddedSSH(s); err != nil {
+			s.State.end()
+			mounted.Store(nil)
+			return fmt.Errorf("git.Use: start embedded ssh: %w", err)
+		}
+	}
+
 	b.Log.Info("git mounted", "brand", cloud.Brand(), "storage", "osfs", "root", gitRoot, "zap", "/zap")
+	return nil
+}
+
+func sshEnabled() bool {
+	if strings.TrimSpace(env.Or("GIT_SSH_HOST_KEY", "")) != "" ||
+		strings.TrimSpace(env.Or("GIT_SSH_CA_KEY", "")) != "" {
+		return true
+	}
+	v := strings.TrimSpace(env.Or("GIT_SSH_ENABLED", ""))
+	return strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+}
+
+func readKeyMaterial(raw string) ([]byte, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	if !strings.Contains(trimmed, "\n") && !strings.HasPrefix(trimmed, "-----BEGIN ") &&
+		!strings.HasPrefix(trimmed, "ssh-") && !strings.HasPrefix(trimmed, "ecdsa-") && !strings.HasPrefix(trimmed, "sk-") {
+		if b, err := os.ReadFile(trimmed); err == nil {
+			return b, nil
+		}
+	}
+	return []byte(trimmed), nil
+}
+
+func parseSSHHostSigners(raw string) ([]ssh.Signer, error) {
+	b, err := readKeyMaterial(raw)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	signer, err := ssh.ParsePrivateKey(b)
+	if err != nil {
+		return nil, fmt.Errorf("parse GIT_SSH_HOST_KEY: %w", err)
+	}
+	return []ssh.Signer{signer}, nil
+}
+
+func parseSSHUserCAs(raw string) ([]ssh.PublicKey, error) {
+	b, err := readKeyMaterial(raw)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	var keys []ssh.PublicKey
+	rest := b
+	for len(strings.TrimSpace(string(rest))) > 0 {
+		pub, _, _, next, err := ssh.ParseAuthorizedKey(rest)
+		if err != nil {
+			return nil, fmt.Errorf("parse GIT_SSH_CA_KEY: %w", err)
+		}
+		keys = append(keys, pub)
+		rest = next
+	}
+	return keys, nil
+}
+
+func startEmbeddedSSH(s *cloud.Service[state]) error {
+	signers, err := parseSSHHostSigners(env.Or("GIT_SSH_HOST_KEY", ""))
+	if err != nil {
+		return err
+	}
+	userCAs, err := parseSSHUserCAs(env.Or("GIT_SSH_CA_KEY", ""))
+	if err != nil {
+		return err
+	}
+
+	var exec packExecutor
+	if workerAddr := strings.TrimSpace(env.Or("GIT_WORKER_ZAP_ADDR", "")); workerAddr != "" {
+		vmExec, err := NewVMPackExecutor(VMPackExecutorConfig{
+			Addr:       workerAddr,
+			S3Endpoint: strings.TrimSpace(env.Or("GIT_WORKER_S3_ENDPOINT", "")),
+			Logger:     s.Log,
+		})
+		if err != nil {
+			return fmt.Errorf("init git-worker executor: %w", err)
+		}
+		exec = vmExec
+	}
+
+	row, ok := manifest.Named("git")
+	if !ok {
+		return errors.New("manifest row \"git\" not found")
+	}
+	ln, where, err := row.Listen()
+	if err != nil {
+		return fmt.Errorf("listen git wire port: %w", err)
+	}
+
+	srv, err := NewSSHServer(SSHServerConfig{
+		Addr:        where,
+		HostSigners: signers,
+		UserCAs:     userCAs,
+		Executor:    exec,
+		Resolver:    NewServiceRepoResolver(s),
+		S3Endpoint:  strings.TrimSpace(env.Or("GIT_WORKER_S3_ENDPOINT", "")),
+		Logger:      s.Log,
+	})
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+
+	s.State.sshSrv = srv
+	go func() {
+		if err := srv.Serve(s.State.life, ln); err != nil {
+			readiness.Degraded("git-ssh", err)
+			s.Log.Error("git ssh server exited", "err", err)
+		}
+	}()
+	s.Log.Info("git ssh serving", "listen", where, "port", row.Port(), "user_cas", len(userCAs))
 	return nil
 }
 
@@ -904,16 +1031,20 @@ func foldProject(p string) string {
 	return p
 }
 
-// Shutdown closes every open store. Idempotent.
+// Shutdown closes every open store and stops the embedded Git SSH server. Idempotent.
 func Shutdown() error {
 	s := mounted.Load()
 	if s == nil {
 		return nil
 	}
+	var sshErr error
+	if s.State.sshSrv != nil {
+		sshErr = s.State.sshSrv.Close()
+	}
 	s.State.end()
 	s.State.arriving.Wait()
 	s.State.vault.sweeping.Wait()
-	err := errors.Join(s.State.stores.CloseAll(), s.State.objects.CloseAll(), s.State.metrics.close())
+	err := errors.Join(sshErr, s.State.stores.CloseAll(), s.State.objects.CloseAll(), s.State.metrics.close())
 	mounted.Store(nil)
 	return err
 }

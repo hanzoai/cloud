@@ -717,3 +717,54 @@ func (m *inMemoryQuasarTransport) Call(_ context.Context, _ string, op uint16, p
 		return hanzodlease.ZAPLeaseResponse{}, errors.New("unknown op")
 	}
 }
+
+func TestGitUseWiresEmbeddedSSH(t *testing.T) {
+	// Default (unset): sshEnabled() is false and git.Use does NOT bind SSH.
+	t.Setenv("GIT_SSH_ENABLED", "")
+	t.Setenv("GIT_SSH_HOST_KEY", "")
+	t.Setenv("GIT_SSH_CA_KEY", "")
+	if sshEnabled() {
+		t.Fatal("sshEnabled() = true with empty env, want false")
+	}
+
+	// Enabled via GIT_SSH_ENABLED=true over a test unix zip socket (row.Listen -> sock + ".wire").
+	sockDir, err := os.MkdirTemp("/tmp", "gitssh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(sockDir)
+	sock := filepath.Join(sockDir, "git.sock")
+
+	t.Setenv("ZIP_ADDR", sock)
+	t.Setenv("GIT_SSH_ENABLED", "true")
+	if !sshEnabled() {
+		t.Fatal("sshEnabled() = false with GIT_SSH_ENABLED=true")
+	}
+
+	_ = mountApp(t)
+	s := mounted.Load()
+	if s == nil || s.State.sshSrv == nil {
+		t.Fatalf("expected embedded SSHServer mounted when GIT_SSH_ENABLED=true")
+	}
+	wirePath := sock + ".wire"
+	if got := s.State.sshSrv.Addr(); got != wirePath {
+		t.Fatalf("sshSrv.Addr() = %q, want %q", got, wirePath)
+	}
+
+	// Verify SSH banner is live on the unix wire socket.
+	c, err := net.DialTimeout("unix", wirePath, 2*time.Second)
+	if err != nil {
+		t.Fatalf("dial git wire ssh socket %s: %v", wirePath, err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	banner := make([]byte, 64)
+	n, err := c.Read(banner)
+	_ = c.Close()
+	if err != nil || !strings.HasPrefix(string(banner[:n]), sshServerVersion) {
+		t.Fatalf("SSH banner = %q (err=%v), want prefix %q", string(banner[:n]), err, sshServerVersion)
+	}
+
+	if err := Shutdown(); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+}

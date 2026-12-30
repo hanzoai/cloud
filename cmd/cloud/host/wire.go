@@ -65,7 +65,7 @@ func serveWireFor(app *zip.App, apps []manifest.App, rt *pluginRuntime) {
 		}
 	}
 	for _, a := range apps {
-		if a.Wire == 0 || a.Coresident {
+		if a.Wire == 0 || a.Coresident || a.InProcess() {
 			continue
 		}
 		port := a.Port()

@@ -21,6 +21,10 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
+
+	"hanzo.ai/cloud/sdk"
 )
 
 // ── In-memory OCIStore for deterministic unit tests ─────────────────────────
@@ -945,5 +949,51 @@ func TestOCICatalogIsOrgScoped(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"acme/api"`) || strings.Contains(rec.Body.String(), "globex") {
 		t.Fatalf("catalog leaked or missed repos: %s", rec.Body.String())
+	}
+}
+
+func TestRegistryUseMountsOCIWhenEnabled(t *testing.T) {
+	// Default (OCI_V2_ENABLED unset): /v2/ is not mounted.
+	t.Setenv("OCI_V2_ENABLED", "")
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	appOff := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
+	compose(appOff)
+	if err := Use(appOff, cloud.Deps{}); err != nil {
+		t.Fatalf("Use(off): %v", err)
+	}
+	respOff, err := appOff.Test(httptest.NewRequest(http.MethodGet, "/v2/", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("appOff.Test(/v2/): %v", err)
+	}
+	_ = respOff.Body.Close()
+	if respOff.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /v2/ with OCI_V2_ENABLED unset = %d, want 404", respOff.StatusCode)
+	}
+
+	// Enabled (OCI_V2_ENABLED=true): /v2/ serves OCI Distribution v2 challenge header.
+	prevFactory := OCIFactory
+	t.Cleanup(func() { OCIFactory = prevFactory })
+	OCIFactory = func(cloud.Deps) (*OCIServer, error) {
+		return NewOCIServer(OCIConfig{
+			Store:      NewMemoryOCIStore(),
+			SigningKey: []byte("test-oci-mount-key-32-bytes-long!!"),
+		})
+	}
+	t.Setenv("OCI_V2_ENABLED", "true")
+	appOn := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
+	compose(appOn)
+	if err := Use(appOn, cloud.Deps{}); err != nil {
+		t.Fatalf("Use(on): %v", err)
+	}
+	respOn, err := appOn.Test(httptest.NewRequest(http.MethodGet, "/v2/", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("appOn.Test(/v2/): %v", err)
+	}
+	_ = respOn.Body.Close()
+	if respOn.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("GET /v2/ with OCI_V2_ENABLED=true = %d, want 401 challenge", respOn.StatusCode)
+	}
+	if got := respOn.Header.Get(ociAPIVersionHeader); got != ociAPIVersionValue {
+		t.Fatalf("%s = %q, want %q", ociAPIVersionHeader, got, ociAPIVersionValue)
 	}
 }

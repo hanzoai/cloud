@@ -90,6 +90,9 @@ var Apps = []App{
 	// servers apart. NOT Eager: the endpoint is request-driven, it owns no listener
 	// and no loop, and the plane it dials is another row's to start.
 	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true, Lazy: true},
+	// Lazy behind its Wire port: the host owns :6379 and the first RESP2/RESP3
+	// connection starts the stateless adapter (App.Wire) over hanzod ZapDB :9182.
+	{Name: "resp", Prefixes: []string{"/v1/resp"}, Wire: 6379},
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.
@@ -420,7 +423,7 @@ var Apps = []App{
 	// meeting none of the principal middleware. Same app, because a run and the
 	// daemon that executes it are one subsystem and one store; separate roots,
 	// because a poll loop must not sit behind a gate designed for a session.
-	{Name: "git", Prefixes: []string{"/v1/git", "/v1/runner", "/v1/admin/git"}, Embedded: true},
+	{Name: "git", Prefixes: []string{"/v1/git", "/v1/runner", "/v1/admin/git"}, Wire: 2222, Embedded: true},
 	// Lazy: periodic reconcile scheduler is disabled by default (CLOUD_SYNC_RECONCILE_INTERVAL); webhook and manual triggers wake on demand.
 	{Name: "sync", Prefixes: []string{"/v1/sync"}, Embedded: true},
 	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},

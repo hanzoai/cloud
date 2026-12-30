@@ -28,7 +28,7 @@ app = $(if $(wildcard $(ROOT)/apps/$1/Makefile), \
         $(MAKE) --no-print-directory -f $(ROOT)/mk/plugin.mk ROOT=$(ROOT) APPS=$1)
 
 # These need a pubsub broker to mount, so they are built but not described.
-OPENAPI_NEEDS_BROKER := kafka amqp
+OPENAPI_NEEDS_BROKER := kafka amqp resp
 
 # Coresident apps mount only on a sibling's router: built, not described.
 CORESIDENT := $(shell sed -n 's/.*{Name: "\([^"]*\)".*Coresident: true.*/\1/p' $(ROOT)/manifest/apps.go)

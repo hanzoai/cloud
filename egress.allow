@@ -7,7 +7,7 @@ apps/base listen
 apps/commerce capture
 apps/dev dial tls
 apps/event driver
-apps/git exec
+apps/git dial exec listen tls
 apps/kms tls transport
 apps/kv driver
 apps/o11y capture dial listen sql
@@ -104,6 +104,7 @@ plugin/reference link-nats link-pg link-tls
 plugin/referral link-nats link-pg link-tls
 plugin/registry link-nats link-pg link-tls
 plugin/research link-nats link-pg link-tls
+plugin/resp link-nats link-pg link-tls
 plugin/reward link-nats link-pg link-tls
 plugin/s3 dial link-aws link-nats link-pg link-tls listen
 plugin/sandbox link-nats link-pg link-tls link-ws
