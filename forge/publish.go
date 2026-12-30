@@ -24,6 +24,9 @@ import (
 // maxBranches bounds how many published branches a commit is looked for on.
 const maxBranches = 10
 
+// glob reports whether Hanzo Factory reads the rule name as a pattern.
+func glob(name string) bool { return strings.ContainsAny(name, "*?[]{}") }
+
 // Published is the commit ref names now when owner/repo publishes it: the
 // default branch, a protected branch, or a tag or a full commit one of those
 // contains. "" with a nil error is no. An error is Hanzo Factory not answering,
@@ -78,6 +81,8 @@ func (c *Client) head(ctx context.Context, owner, repo, def, name string) (sha s
 		return "", true, nil
 	case name == def:
 		return sha, true, nil
+	case glob(name):
+		return "", true, nil
 	}
 	_, err = c.rule(ctx, owner, repo, name)
 	switch {
@@ -122,7 +127,7 @@ func (c *Client) contained(ctx context.Context, owner, repo, def, sha string) (s
 	}
 	names := []string{def}
 	for _, r := range rules {
-		if n := r.pattern(); !strings.ContainsAny(n, "*?[") && !slices.Contains(names, n) {
+		if n := r.pattern(); !glob(n) && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}

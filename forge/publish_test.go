@@ -22,15 +22,17 @@ var (
 	pubOrphan  = strings.Repeat("6", 40)
 	pubFork    = strings.Repeat("7", 40)
 	pubTag     = strings.Repeat("8", 40)
+	pubBrace   = strings.Repeat("9", 40)
 )
 
 // standPublished is hanzoai/app: default branch main, a rule naming release/1, the
-// `**` rule a synced repository carries, and an unprotected branch side.
+// `**` rule a synced repository carries, an unprotected branch side, and a branch
+// spelled like the glob rule {main,next}.
 func standPublished(t *testing.T) *Client {
 	t.Helper()
-	heads := map[string]string{"main": pubTip, "release/1": pubRelease, "side": pubSide}
-	holds := map[string][]string{pubTip: {pubTip, pubOld}, pubRelease: {pubRelease, pubPatch}}
-	known := []string{pubTip, pubOld, pubSide, pubRelease, pubPatch, pubOrphan}
+	heads := map[string]string{"main": pubTip, "release/1": pubRelease, "side": pubSide, "{main,next}": pubBrace}
+	holds := map[string][]string{pubTip: {pubTip, pubOld}, pubRelease: {pubRelease, pubPatch}, pubBrace: {pubBrace}}
+	known := []string{pubTip, pubOld, pubSide, pubRelease, pubPatch, pubOrphan, pubBrace}
 	tags := map[string]string{"v1": pubOld, "v2": pubSide}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,9 +47,11 @@ func standPublished(t *testing.T) *Client {
 		case strings.HasPrefix(p, "/branches/") && heads[p[len("/branches/"):]] != "":
 			reply(map[string]any{"commit": map[string]any{"id": heads[p[len("/branches/"):]]}})
 		case p == "/branch_protections":
-			reply([]map[string]any{{"rule_name": "release/1"}, {"rule_name": "**"}})
+			reply([]map[string]any{{"rule_name": "release/1"}, {"rule_name": "**"}, {"rule_name": "{main,next}"}})
 		case p == "/branch_protections/release/1":
 			reply(map[string]any{"rule_name": "release/1"})
+		case p == "/branch_protections/{main,next}":
+			reply(map[string]any{"rule_name": "{main,next}"})
 		case strings.HasPrefix(p, "/git/refs/tags/") && tags[p[len("/git/refs/tags/"):]] != "":
 			name := p[len("/git/refs/tags/"):]
 			if name == "v1" { // an annotated tag
@@ -95,9 +99,12 @@ func TestPublishedIsOnlyWhatTheRepositoryPublishesFrom(t *testing.T) {
 		{pubPatch, pubPatch},
 		{"v1", pubOld},
 		{"refs/tags/v1", pubOld},
-		{"v2", ""},      // a tag on a commit only an unprotected branch holds
-		{"side", ""},    // the ** rule protects nothing here
-		{pubSide, ""},   // nor the commit on it
+		{"v2", ""},          // a tag on a commit only an unprotected branch holds
+		{"side", ""},        // the ** rule protects nothing here
+		{pubSide, ""},       // nor the commit on it
+		{"{main,next}", ""}, // a glob names no branch, even one spelled like it
+		{"refs/heads/{main,next}", ""},
+		{pubBrace, ""},
 		{pubOrphan, ""}, // no history in common
 		{pubFork, ""},   // a commit the repository does not hold
 		{"refs/pull/7/head", ""},
