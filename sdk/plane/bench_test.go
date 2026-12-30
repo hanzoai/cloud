@@ -20,8 +20,8 @@ import (
 
 	"github.com/valyala/fasthttp"
 	luxlog "lux.network/log"
+	zaplib "lux.network/zap"
 	zaptransport "zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 	"zap-proto.io/zip"
 )
 
@@ -147,7 +147,7 @@ func BenchmarkPlaneCallUnixSocket(b *testing.B) {
 	}
 }
 
-func BenchmarkALPNZapStreamUnary(b *testing.B) {
+func BenchmarkNativePQZAPUnary(b *testing.B) {
 	dir := b.TempDir()
 	caFile, srvCertFile, srvKeyFile, caPool, cliPair := genPlaneMLDSA65PKIForBench(b, dir)
 
@@ -166,47 +166,42 @@ func BenchmarkALPNZapStreamUnary(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	srv := &alpnZAPServer{addr: addr, handler: handler}
+	srv := &nativePQZAPServer{addr: addr, handler: handler}
 	go func() { _ = srv.serve(rawLn, tlsCfg) }()
 	defer srv.Close()
 
-	cliTLS := &tls.Config{
-		Certificates: []tls.Certificate{cliPair},
-		RootCAs:      caPool,
-		NextProtos:   []string{ZapStreamALPN},
-	}
-	conn, err := zaptransport.DialStripedPurePQ("tcp", addr, cliTLS, 2)
+	cliTLS := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{cliPair},
+		RootCAs:                caPool,
+		ServerName:             "127.0.0.1",
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
+	})
+	conn, err := tls.Dial("tcp", addr, cliTLS)
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer conn.Close()
 
-	freq := fasthttp.AcquireRequest()
-	defer fasthttp.ReleaseRequest(freq)
-	freq.Header.SetMethod(fasthttp.MethodPost)
-	freq.SetRequestURI("/v1/echo")
-	freq.SetBodyString("hello-zap-stream-payload")
-	frame, err := zaphttp.MarshalRequest(freq)
-	if err != nil {
-		b.Fatal(err)
-	}
+	br := bufio.NewReaderSize(conn, zapConnReadBufSize)
+	reqBytes := buildTestOpRequest("POST /v1/echo", "", nil, []byte("hello-native-pq-zap-payload"))
+	var rbuf, wbuf []byte
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		s, err := conn.OpenStream(zapStreamMethodHTTP, frame)
+		wbuf, err = writeNativeZAPFrame(conn, wbuf, reqBytes)
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := s.Recv(); err != nil {
-			_ = s.CloseSend()
+		rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
+		if err != nil {
 			b.Fatal(err)
 		}
-		_ = s.CloseSend()
 	}
 }
 
-func BenchmarkALPNZapStreamSSE(b *testing.B) {
+func BenchmarkNativePQZAPSSE(b *testing.B) {
 	dir := b.TempDir()
 	caFile, srvCertFile, srvKeyFile, caPool, cliPair := genPlaneMLDSA65PKIForBench(b, dir)
 
@@ -230,48 +225,54 @@ func BenchmarkALPNZapStreamSSE(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	srv := &alpnZAPServer{addr: addr, handler: handler}
+	srv := &nativePQZAPServer{addr: addr, handler: handler}
 	go func() { _ = srv.serve(rawLn, tlsCfg) }()
 	defer srv.Close()
 
-	cliTLS := &tls.Config{
-		Certificates: []tls.Certificate{cliPair},
-		RootCAs:      caPool,
-		NextProtos:   []string{ZapStreamALPN},
-	}
-	conn, err := zaptransport.DialStripedPurePQ("tcp", addr, cliTLS, 2)
+	cliTLS := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{cliPair},
+		RootCAs:                caPool,
+		ServerName:             "127.0.0.1",
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
+	})
+	conn, err := tls.Dial("tcp", addr, cliTLS)
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer conn.Close()
 
-	freq := fasthttp.AcquireRequest()
-	defer fasthttp.ReleaseRequest(freq)
-	freq.Header.SetMethod(fasthttp.MethodGet)
-	freq.SetRequestURI("/v1/sse")
-	frame, err := zaphttp.MarshalRequest(freq)
-	if err != nil {
-		b.Fatal(err)
-	}
+	br := bufio.NewReaderSize(conn, zapConnReadBufSize)
+	reqBytes := buildTestOpRequest("GET /v1/sse", "bench-s", nil, nil)
+	var rbuf, wbuf []byte
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		s, err := conn.OpenStream(zapStreamMethodHTTP, frame)
+		wbuf, err = writeNativeZAPFrame(conn, wbuf, reqBytes)
+		if err != nil {
+			b.Fatal(err)
+		}
+		// Head OpResponse
+		rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
 		if err != nil {
 			b.Fatal(err)
 		}
 		for {
-			f, err := s.Recv()
+			rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
 			if err != nil {
-				_ = s.CloseSend()
 				b.Fatal(err)
 			}
-			if ft, _ := zaphttp.FrameTypeOf(f); ft == zaphttp.FrameEnd {
+			msg, err := zaplib.Parse(rbuf)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, flags, _, err := readTestStreamFrame(msg); err != nil {
+				b.Fatal(err)
+			} else if flags&streamFlagEnd != 0 {
 				break
 			}
 		}
-		_ = s.CloseSend()
 	}
 }
 

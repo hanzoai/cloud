@@ -3,7 +3,12 @@
 package plane
 
 import (
+	"bufio"
 	"context"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -20,26 +25,54 @@ import (
 
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/fabric"
-	zap "zap-proto.io/go"
+	zaplib "lux.network/zap"
 	zaptransport "zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 	"zap-proto.io/zip"
 )
 
 const (
-	// ZapStreamALPN is the canonical ALPN protocol identifier for multiplexed
-	// HTTP-over-ZAP streams over Pure-PQ mTLS 1.3 (zap-proto.io/go/transport).
-	ZapStreamALPN = "zap-stream/1"
-
-	// zapStreamMethodHTTP is the RPC stream method ordinal carrying
-	// zap-proto.io/http binary frames on ALPN "zap-stream/1".
-	zapStreamMethodHTTP uint32 = 1
-
 	envZAPTLSCert = "HANZO_ZAP_TLS_CERT"
 	envZAPTLSKey  = "HANZO_ZAP_TLS_KEY"
 	envZAPTLSCA   = "HANZO_ZAP_TLS_CA"
 
 	zapHandshakeTimeout = 10 * time.Second
+	zapConnReadBufSize  = 16 << 10
+	maxNativeZAPFrame   = uint32(64 << 20)
+
+	// Pure Native Binary PQ ZAP wire message types (upper byte of ZAP flags),
+	// bit-identical to hanzo.ai/cloud/sdk/zt, hanzo-ingress, and hanzoai/s3.
+	msgTypeOpRequest   uint16 = 0x82
+	msgTypeOpResponse  uint16 = 0x83
+	msgTypeStreamFrame uint16 = 0x84
+
+	edgeFlagStreaming uint32 = 1 << 2
+	streamFlagData    uint32 = 1 << 0
+	streamFlagEnd     uint32 = 1 << 1
+	streamFlagSSE     uint32 = 1 << 3
+
+	// Fixed aligned offsets for OpRequest / OpResponse / StreamFrame in lux.network/zap.
+	opReqIsAdmin     = 0
+	opReqEdgeFlags   = 4
+	opReqPermissions = 8
+	opReqOpID        = 16
+	opReqTenantID    = 24
+	opReqUserID      = 32
+	opReqStreamID    = 40
+	opReqHeaders     = 48
+	opReqPayload     = 56
+	opReqSlotSize    = 64
+
+	opRespStatus    = 0
+	opRespEdgeFlags = 4
+	opRespHeaders   = 8
+	opRespPayload   = 16
+	opRespSlotSize  = 24
+
+	sfSeq      = 0
+	sfFlags    = 8
+	sfStreamID = 16
+	sfData     = 24
+	sfSlotSize = 32
 )
 
 // newPlaneZAPServer constructs the ZAP server for addr.
@@ -50,9 +83,8 @@ const (
 //     local dev and fail-closed non-loopback plaintext refusal).
 //   - TCP with resolved Pure-PQ credentials (HANZO_ZAP_TLS_{CERT,KEY,CA},
 //     HANZO_PQ_TLS_DIR, or fabric.DefaultPQTLSPath) serves unconditional
-//     Pure-PQ mTLS 1.3 (ML-KEM-1024 + FIPS 204 ML-DSA) with ALPN dispatch:
-//   - ALPN "zap-stream/1" → zap-proto.io/go/transport multiplexed HTTP-over-ZAP
-//   - empty ALPN ""       → legacy zap-proto.io/http server (zero breakage)
+//     Pure Native Binary PQ ZAP (0x82/0x83/0x84, NextProtos nil) directly over
+//     Strict Pure-PQ mTLS 1.3 (ML-KEM-1024 + FIPS 204 ML-DSA-65/87).
 func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 	if Network(addr) == "unix" {
 		return zip.NewZAPServer(addr, h)
@@ -61,12 +93,9 @@ func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 	keyVal := strings.TrimSpace(os.Getenv(envZAPTLSKey))
 	caVal := strings.TrimSpace(os.Getenv(envZAPTLSCA))
 	if certVal == "" && keyVal == "" && caVal == "" {
-		// Delegate to fabric.ResolvePQTLSFiles (the canonical resolver backing
-		// sdk/zt.ResolvePQTLSFiles) so HANZO_PQ_TLS_DIR and fabric.DefaultPQTLSPath
-		// (/etc/hanzo/pq-zap-tls) are auto-loaded with zero env vars.
 		resolved, err := fabric.ResolvePQTLSFiles(fabric.PQTLSFiles{})
 		if err != nil {
-			return &alpnZAPServer{
+			return &nativePQZAPServer{
 				addr:       addr,
 				handler:    h,
 				resolveErr: fmt.Errorf("plane: resolve ZAP Pure-PQ mTLS bundle for %q: %w", addr, err),
@@ -77,7 +106,7 @@ func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 		}
 		certVal, keyVal, caVal = resolved.CertFile, resolved.KeyFile, resolved.CAFile
 	}
-	return &alpnZAPServer{
+	return &nativePQZAPServer{
 		addr:    addr,
 		handler: h,
 		certVal: certVal,
@@ -86,7 +115,7 @@ func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 	}
 }
 
-type alpnZAPServer struct {
+type nativePQZAPServer struct {
 	addr       string
 	handler    fasthttp.RequestHandler
 	certVal    string
@@ -94,15 +123,13 @@ type alpnZAPServer struct {
 	caVal      string
 	resolveErr error
 
-	mu       sync.Mutex
-	ln       net.Listener
-	legacyLn *chanListener
-	legacy   *zaphttp.Server
-	muxSrvs  map[*zaptransport.Server]struct{}
-	closed   bool
+	mu     sync.Mutex
+	ln     net.Listener
+	conns  map[net.Conn]struct{}
+	closed bool
 }
 
-func (s *alpnZAPServer) ListenAndServe() error {
+func (s *nativePQZAPServer) ListenAndServe() error {
 	if s.resolveErr != nil {
 		return s.resolveErr
 	}
@@ -117,24 +144,16 @@ func (s *alpnZAPServer) ListenAndServe() error {
 	return s.serve(ln, tlsCfg)
 }
 
-func (s *alpnZAPServer) serve(ln net.Listener, tlsCfg *tls.Config) error {
-	legacyLn := newChanListener(ln.Addr())
-	legacySrv := &zaphttp.Server{Handler: s.handler}
-
+func (s *nativePQZAPServer) serve(ln net.Listener, tlsCfg *tls.Config) error {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		_ = ln.Close()
-		_ = legacyLn.Close()
 		return nil
 	}
 	s.ln = ln
-	s.legacyLn = legacyLn
-	s.legacy = legacySrv
-	s.muxSrvs = make(map[*zaptransport.Server]struct{})
+	s.conns = make(map[net.Conn]struct{})
 	s.mu.Unlock()
-
-	go func() { _ = legacySrv.Serve(legacyLn) }()
 
 	for {
 		raw, err := ln.Accept()
@@ -151,13 +170,19 @@ func (s *alpnZAPServer) serve(ln net.Listener, tlsCfg *tls.Config) error {
 			}
 			return err
 		}
-		go s.handleConn(raw, tlsCfg, legacyLn)
+		go s.handleConn(raw, tlsCfg)
 	}
 }
 
-func (s *alpnZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config, legacyLn *chanListener) {
+var nativeCtxPool = sync.Pool{
+	New: func() any { return new(fasthttp.RequestCtx) },
+}
+
+func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 	if tc, ok := raw.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
+		_ = tc.SetKeepAlive(true)
+		_ = tc.SetKeepAlivePeriod(30 * time.Second)
 	}
 	tc := tls.Server(raw, tlsCfg)
 	ctx, cancel := context.WithTimeout(context.Background(), zapHandshakeTimeout)
@@ -168,96 +193,103 @@ func (s *alpnZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config, legacyLn *c
 		return
 	}
 	st := tc.ConnectionState()
+	if err := checkPlaneTLSStateNoP256(&st); err != nil {
+		_ = tc.Close()
+		return
+	}
 	if err := zaptransport.VerifyPurePQTLSState(&st); err != nil {
 		_ = tc.Close()
 		return
 	}
 
-	switch st.NegotiatedProtocol {
-	case ZapStreamALPN:
-		peer := &peerAddrConn{local: tc.LocalAddr(), remote: tc.RemoteAddr()}
-		var muxSrv *zaptransport.Server
-		var rmOnce sync.Once
-		onClose := func() {
-			rmOnce.Do(func() {
-				s.mu.Lock()
-				delete(s.muxSrvs, muxSrv)
-				s.mu.Unlock()
-			})
-		}
-		wrapped := &closeHookConn{Conn: tc, onClose: onClose}
-		oneLn := newOneConnListener(wrapped)
-
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		_ = tc.Close()
+		return
+	}
+	s.conns[tc] = struct{}{}
+	s.mu.Unlock()
+	defer func() {
 		s.mu.Lock()
-		if s.closed {
-			s.mu.Unlock()
-			_ = tc.Close()
+		delete(s.conns, tc)
+		s.mu.Unlock()
+		_ = tc.Close()
+	}()
+
+	peer := &peerAddrConn{local: tc.LocalAddr(), remote: tc.RemoteAddr()}
+	br := bufio.NewReaderSize(tc, zapConnReadBufSize)
+	var rbuf, wbuf []byte
+
+	for {
+		rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
+		if err != nil {
 			return
 		}
-		muxSrv = zaptransport.ServeStream(oneLn, nil, func(method uint32, init []byte, stream zaptransport.Stream) {
-			s.serveStream(peer, method, init, stream)
-		})
-		s.muxSrvs[muxSrv] = struct{}{}
-		s.mu.Unlock()
-
-	case "":
-		if !legacyLn.deliver(tc) {
-			_ = tc.Close()
+		msg, err := zaplib.Parse(rbuf)
+		if err != nil {
+			wbuf, _ = writeNativeZAPFrame(tc, wbuf, buildNativeOpResponse(fasthttp.StatusBadRequest, 0,
+				[]nativeHeaderPair{{Key: "Content-Type", Value: "text/plain; charset=utf-8"}},
+				[]byte("malformed ZAP frame: "+err.Error())))
+			return
 		}
-
-	default:
-		_ = tc.Close()
+		opReq, err := readNativeOpRequest(msg)
+		if err != nil {
+			wbuf, _ = writeNativeZAPFrame(tc, wbuf, buildNativeOpResponse(fasthttp.StatusBadRequest, 0,
+				[]nativeHeaderPair{{Key: "Content-Type", Value: "text/plain; charset=utf-8"}},
+				[]byte("malformed OpRequest: "+err.Error())))
+			continue
+		}
+		var writeErr error
+		wbuf, writeErr = s.serveOp(tc, peer, opReq, wbuf)
+		if writeErr != nil {
+			return
+		}
 	}
 }
 
-const streamBufMaxPool = 64 * 1024
-
-var (
-	streamCtxPool = sync.Pool{
-		New: func() any { return new(fasthttp.RequestCtx) },
-	}
-	streamBufPool = sync.Pool{
-		New: func() any {
-			b := make([]byte, 0, 4096)
-			return &b
-		},
-	}
-	streamChunkWriterPool = sync.Pool{
-		New: func() any {
-			return &zapStreamChunkWriter{buf: make([]byte, 0, 4096)}
-		},
-	}
-	zapStreamEndFrame = zaphttp.MarshalEnd(nil)
-)
-
-func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, stream zaptransport.Stream) {
-	if method != zapStreamMethodHTTP {
-		return
-	}
-	ctx := streamCtxPool.Get().(*fasthttp.RequestCtx)
+func (s *nativePQZAPServer) serveOp(w io.Writer, peer net.Conn, opReq nativeOpRequest, wbuf []byte) ([]byte, error) {
+	ctx := nativeCtxPool.Get().(*fasthttp.RequestCtx)
 	ctx.Init2(peer, nil, false)
 	defer func() {
 		_ = ctx.Response.CloseBodyStream()
 		ctx.Request.Reset()
 		ctx.Response.Reset()
-		streamCtxPool.Put(ctx)
+		nativeCtxPool.Put(ctx)
 	}()
 
-	if err := zaphttp.UnmarshalRequest(init, &ctx.Request); err != nil {
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.Response.Header.SetContentType("text/plain; charset=utf-8")
-		ctx.Response.SetBodyString("malformed request frame: " + err.Error())
-		bp := streamBufPool.Get().(*[]byte)
-		if frame, merr := zaphttp.AppendResponse((*bp)[:0], &ctx.Response); merr == nil {
-			_ = stream.Send(frame)
-			if cap(frame) <= streamBufMaxPool {
-				*bp = frame[:0]
-				streamBufPool.Put(bp)
+	method, uri, ok := strings.Cut(opReq.OpID, " ")
+	if !ok {
+		method = fasthttp.MethodGet
+		uri = opReq.OpID
+	}
+	if method == "" {
+		method = fasthttp.MethodGet
+	}
+	if uri == "" {
+		uri = "/"
+	}
+	ctx.Request.Header.SetMethod(method)
+	ctx.Request.SetRequestURI(uri)
+
+	if len(opReq.Headers) > 0 {
+		seen := make(map[string]struct{}, len(opReq.Headers))
+		for _, kv := range opReq.Headers {
+			if strings.EqualFold(kv.Key, "Host") {
+				ctx.Request.Header.SetHost(kv.Value)
+				continue
 			}
-		} else {
-			streamBufPool.Put(bp)
+			lk := strings.ToLower(kv.Key)
+			if _, dup := seen[lk]; !dup {
+				seen[lk] = struct{}{}
+				ctx.Request.Header.Set(kv.Key, kv.Value)
+			} else {
+				ctx.Request.Header.Add(kv.Key, kv.Value)
+			}
 		}
-		return
+	}
+	if len(opReq.Payload) > 0 {
+		ctx.Request.SetBodyRaw(opReq.Payload)
 	}
 
 	func() {
@@ -265,54 +297,53 @@ func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, s
 			if r := recover(); r != nil {
 				ctx.Response.Reset()
 				ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
-				log.Printf("plane zap-stream: handler panic on %s %s: %v", ctx.Method(), ctx.RequestURI(), r)
+				log.Printf("plane native-pq-zap: handler panic on %s %s: %v", ctx.Method(), ctx.RequestURI(), r)
 			}
 		}()
 		s.handler(ctx)
 	}()
 
-	if ctx.Response.IsBodyStream() {
-		head, err := zaphttp.MarshalResponseHead(&ctx.Response)
-		if err != nil {
-			return
-		}
-		if err := stream.Send(head); err != nil {
-			return
-		}
-		cw := streamChunkWriterPool.Get().(*zapStreamChunkWriter)
-		cw.stream = stream
-		cw.err = nil
-		err = ctx.Response.BodyWriteTo(cw)
-		cwErr := cw.err
-		cw.stream = nil
-		cw.err = nil
-		if cap(cw.buf) > streamBufMaxPool {
-			cw.buf = nil
-		} else {
-			cw.buf = cw.buf[:0]
-		}
-		streamChunkWriterPool.Put(cw)
-		if err != nil || cwErr != nil {
-			return
-		}
-		_ = stream.Send(zapStreamEndFrame)
-		return
+	hdrs := collectFastHTTPRespHeaders(&ctx.Response.Header)
+	status := uint32(ctx.Response.StatusCode())
+	if status == 0 {
+		status = fasthttp.StatusOK
 	}
 
-	bp := streamBufPool.Get().(*[]byte)
-	frame, err := zaphttp.AppendResponse((*bp)[:0], &ctx.Response)
-	if err != nil {
-		streamBufPool.Put(bp)
-		return
+	if ctx.Response.IsBodyStream() {
+		head := buildNativeOpResponse(status, edgeFlagStreaming, hdrs, nil)
+		var err error
+		wbuf, err = writeNativeZAPFrame(w, wbuf, head)
+		if err != nil {
+			return wbuf, err
+		}
+		chunkFlags := streamFlagData
+		if strings.HasPrefix(strings.ToLower(string(ctx.Response.Header.ContentType())), "text/event-stream") {
+			chunkFlags |= streamFlagSSE
+		}
+		cw := &nativeZAPStreamWriter{
+			w:        w,
+			wbuf:     wbuf,
+			streamID: opReq.StreamID,
+			flags:    chunkFlags,
+		}
+		err = ctx.Response.BodyWriteTo(cw)
+		wbuf = cw.wbuf
+		if err != nil {
+			return wbuf, err
+		}
+		if cw.err != nil {
+			return wbuf, cw.err
+		}
+		cw.seq++
+		endBytes := buildNativeStreamFrame(opReq.StreamID, cw.seq, streamFlagEnd, nil)
+		return writeNativeZAPFrame(w, wbuf, endBytes)
 	}
-	_ = stream.Send(frame)
-	if cap(frame) <= streamBufMaxPool {
-		*bp = frame[:0]
-		streamBufPool.Put(bp)
-	}
+
+	respBytes := buildNativeOpResponse(status, 0, hdrs, ctx.Response.Body())
+	return writeNativeZAPFrame(w, wbuf, respBytes)
 }
 
-func (s *alpnZAPServer) Close() error {
+func (s *nativePQZAPServer) Close() error {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -320,13 +351,11 @@ func (s *alpnZAPServer) Close() error {
 	}
 	s.closed = true
 	ln := s.ln
-	legacyLn := s.legacyLn
-	legacy := s.legacy
-	muxSrvs := make([]*zaptransport.Server, 0, len(s.muxSrvs))
-	for ms := range s.muxSrvs {
-		muxSrvs = append(muxSrvs, ms)
+	conns := make([]net.Conn, 0, len(s.conns))
+	for c := range s.conns {
+		conns = append(conns, c)
 	}
-	s.muxSrvs = nil
+	s.conns = nil
 	s.mu.Unlock()
 
 	var firstErr error
@@ -335,67 +364,249 @@ func (s *alpnZAPServer) Close() error {
 			firstErr = err
 		}
 	}
-	if legacyLn != nil {
-		_ = legacyLn.Close()
-	}
-	if legacy != nil {
-		_ = legacy.Close()
-	}
-	for _, ms := range muxSrvs {
-		_ = ms.Close()
+	for _, c := range conns {
+		_ = c.Close()
 	}
 	return firstErr
 }
 
-type zapStreamChunkWriter struct {
-	stream zaptransport.Stream
-	buf    []byte
-	err    error
+type nativeZAPStreamWriter struct {
+	w        io.Writer
+	wbuf     []byte
+	streamID string
+	flags    uint32
+	seq      uint64
+	err      error
 }
 
-// appendZAPDataFrame encodes a ZAP-HTTP FrameData chunk into dst with zero
-// allocations (byte-identical to zaphttp.MarshalData).
-func appendZAPDataFrame(dst, chunk []byte) []byte {
-	const fixedLen = zap.HeaderSize + 8
-	total := fixedLen + len(chunk)
-	start := len(dst)
-	dst = append(dst,
-		'Z', 'A', 'P', 0,
-		byte(zap.Version), byte(zap.Version>>8),
-		0, byte(zaphttp.FrameData),
-		byte(zap.HeaderSize), 0, 0, 0,
-		0, 0, 0, 0,
-		0, 0, 0, 0,
-		0, 0, 0, 0,
-	)
-	binary.LittleEndian.PutUint32(dst[start+12:], uint32(total))
-	if len(chunk) > 0 {
-		binary.LittleEndian.PutUint32(dst[start+16:], 8)
-		binary.LittleEndian.PutUint32(dst[start+20:], uint32(len(chunk)))
-		dst = append(dst, chunk...)
-	}
-	return dst
-}
-
-func (w *zapStreamChunkWriter) Write(p []byte) (int, error) {
+func (w *nativeZAPStreamWriter) Write(p []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err
-	}
-	if err := w.stream.Context().Err(); err != nil {
-		w.err = err
-		return 0, err
 	}
 	if len(p) == 0 {
 		return 0, nil
 	}
-	// stream.Send writes or copies frame synchronously before returning, so
-	// reusing w.buf across chunks eliminates per-chunk heap allocations.
-	w.buf = appendZAPDataFrame(w.buf[:0], p)
-	if err := w.stream.Send(w.buf); err != nil {
+	w.seq++
+	raw := buildNativeStreamFrame(w.streamID, w.seq, w.flags, p)
+	var err error
+	w.wbuf, err = writeNativeZAPFrame(w.w, w.wbuf, raw)
+	if err != nil {
 		w.err = err
 		return 0, err
 	}
 	return len(p), nil
+}
+
+type nativeHeaderPair struct {
+	Key   string
+	Value string
+}
+
+type nativeOpRequest struct {
+	OpID     string
+	StreamID string
+	Headers  []nativeHeaderPair
+	Payload  []byte
+}
+
+func collectFastHTTPRespHeaders(h *fasthttp.ResponseHeader) []nativeHeaderPair {
+	pairs := make([]nativeHeaderPair, 0, 8)
+	h.VisitAll(func(k, v []byte) {
+		pairs = append(pairs, nativeHeaderPair{Key: string(k), Value: string(v)})
+	})
+	return pairs
+}
+
+func encodeNativeHeadersBinary(dst []byte, pairs []nativeHeaderPair) []byte {
+	n := len(pairs)
+	if n > 0xffff {
+		n = 0xffff
+	}
+	dst = binary.LittleEndian.AppendUint16(dst, uint16(n))
+	for i := 0; i < n; i++ {
+		k, v := pairs[i].Key, pairs[i].Value
+		if len(k) > 0xffff {
+			k = k[:0xffff]
+		}
+		if len(v) > 0xffff {
+			v = v[:0xffff]
+		}
+		dst = binary.LittleEndian.AppendUint16(dst, uint16(len(k)))
+		dst = append(dst, k...)
+		dst = binary.LittleEndian.AppendUint16(dst, uint16(len(v)))
+		dst = append(dst, v...)
+	}
+	return dst
+}
+
+func decodeNativeHeadersBinary(src []byte) ([]nativeHeaderPair, error) {
+	if len(src) == 0 {
+		return nil, nil
+	}
+	if len(src) < 2 {
+		return nil, errors.New("plane zap: truncated binary headers count")
+	}
+	count := int(binary.LittleEndian.Uint16(src[:2]))
+	off := 2
+	out := make([]nativeHeaderPair, 0, count)
+	for i := 0; i < count; i++ {
+		if off+2 > len(src) {
+			return nil, errors.New("plane zap: truncated header key length")
+		}
+		kl := int(binary.LittleEndian.Uint16(src[off : off+2]))
+		off += 2
+		if off+kl+2 > len(src) {
+			return nil, errors.New("plane zap: truncated header key")
+		}
+		k := string(src[off : off+kl])
+		off += kl
+		vl := int(binary.LittleEndian.Uint16(src[off : off+2]))
+		off += 2
+		if off+vl > len(src) {
+			return nil, errors.New("plane zap: truncated header value")
+		}
+		v := string(src[off : off+vl])
+		off += vl
+		out = append(out, nativeHeaderPair{Key: k, Value: v})
+	}
+	return out, nil
+}
+
+func readNativeOpRequest(msg *zaplib.Message) (nativeOpRequest, error) {
+	if msg == nil {
+		return nativeOpRequest{}, errors.New("plane zap: nil ZAP message")
+	}
+	if mt := msg.Flags() >> 8; mt != msgTypeOpRequest {
+		return nativeOpRequest{}, fmt.Errorf("plane zap: unexpected message type 0x%02x, want 0x%02x", mt, msgTypeOpRequest)
+	}
+	root := msg.Root()
+	hdrs, err := decodeNativeHeadersBinary(root.Bytes(opReqHeaders))
+	if err != nil {
+		return nativeOpRequest{}, err
+	}
+	return nativeOpRequest{
+		OpID:     root.Text(opReqOpID),
+		StreamID: root.Text(opReqStreamID),
+		Headers:  hdrs,
+		Payload:  root.Bytes(opReqPayload),
+	}, nil
+}
+
+func buildNativeOpResponse(status, edgeFlags uint32, hdrs []nativeHeaderPair, payload []byte) []byte {
+	if status == 0 {
+		status = fasthttp.StatusOK
+	}
+	hdrBytes := encodeNativeHeadersBinary(make([]byte, 0, len(hdrs)*32+2), hdrs)
+	b := zaplib.NewBuilder(opRespSlotSize + len(hdrBytes) + len(payload) + 64)
+	ob := b.StartObject(opRespSlotSize)
+	ob.SetUint32(opRespStatus, status)
+	ob.SetUint32(opRespEdgeFlags, edgeFlags)
+	if len(hdrBytes) > 0 {
+		ob.SetBytes(opRespHeaders, hdrBytes)
+	}
+	if len(payload) > 0 {
+		ob.SetBytes(opRespPayload, payload)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(msgTypeOpResponse << 8)
+}
+
+func buildNativeStreamFrame(streamID string, seq uint64, flags uint32, data []byte) []byte {
+	b := zaplib.NewBuilder(sfSlotSize + len(streamID) + len(data) + 32)
+	ob := b.StartObject(sfSlotSize)
+	ob.SetUint64(sfSeq, seq)
+	ob.SetUint32(sfFlags, flags)
+	ob.SetText(sfStreamID, streamID)
+	if len(data) > 0 {
+		ob.SetBytes(sfData, data)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(msgTypeStreamFrame << 8)
+}
+
+func readNativeZAPFrameInto(r *bufio.Reader, buf []byte, maxFrame uint32) ([]byte, error) {
+	if maxFrame == 0 {
+		maxFrame = maxNativeZAPFrame
+	}
+	hdr, err := r.Peek(4)
+	if err != nil {
+		return buf, err
+	}
+	n := binary.BigEndian.Uint32(hdr)
+	if _, err := r.Discard(4); err != nil {
+		return buf, err
+	}
+	if n == 0 {
+		return buf, errors.New("plane zap: zero-length frame")
+	}
+	if n > maxFrame {
+		return buf, fmt.Errorf("plane zap: frame size %d exceeds max=%d", n, maxFrame)
+	}
+	if uint32(cap(buf)) < n {
+		buf = make([]byte, n)
+	} else {
+		buf = buf[:n]
+	}
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return buf, err
+	}
+	return buf, nil
+}
+
+func writeNativeZAPFrame(w io.Writer, wbuf []byte, raw []byte) ([]byte, error) {
+	if len(raw) == 0 || uint64(len(raw)) > uint64(maxNativeZAPFrame) {
+		return wbuf, fmt.Errorf("plane zap: invalid outgoing frame size %d", len(raw))
+	}
+	wbuf = wbuf[:0]
+	wbuf = binary.BigEndian.AppendUint32(wbuf, uint32(len(raw)))
+	wbuf = append(wbuf, raw...)
+	_, err := w.Write(wbuf)
+	return wbuf, err
+}
+
+func isPlaneBannedP256PubKey(pub any) bool {
+	switch k := pub.(type) {
+	case *ecdsa.PublicKey:
+		return k != nil && k.Curve == elliptic.P256()
+	case *ecdh.PublicKey:
+		return k != nil && k.Curve() == ecdh.P256()
+	default:
+		return false
+	}
+}
+
+func checkPlaneTLSStateNoP256(st *tls.ConnectionState) error {
+	if st == nil {
+		return nil
+	}
+	if st.CurveID == tls.CurveP256 || st.CurveID == tls.SecP256r1MLKEM768 {
+		return fmt.Errorf("%w: plane zap negotiated banned NIST P-256 curve %v", zaptransport.ErrPurePQRequired, st.CurveID)
+	}
+	for i, cert := range st.PeerCertificates {
+		if cert != nil && isPlaneBannedP256PubKey(cert.PublicKey) {
+			return fmt.Errorf("%w: plane zap peer cert[%d] uses banned NIST P-256", zaptransport.ErrPurePQRequired, i)
+		}
+	}
+	return nil
+}
+
+func verifyPlaneStrictMLDSACert(cert *x509.Certificate, label string) error {
+	if cert == nil {
+		return fmt.Errorf("%w: plane: nil %s", zaptransport.ErrPurePQRequired, label)
+	}
+	if isPlaneBannedP256PubKey(cert.PublicKey) {
+		return fmt.Errorf("%w: plane: %s uses banned NIST P-256", zaptransport.ErrPurePQRequired, label)
+	}
+	if cert.PublicKeyAlgorithm != x509.MLDSA || !zaptransport.IsPQCert(cert) {
+		return fmt.Errorf("%w: plane: %s uses %v/%v, want FIPS 204 ML-DSA",
+			zaptransport.ErrPurePQRequired, label, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
+	}
+	if pub, ok := cert.PublicKey.(*mldsa.PublicKey); ok && pub != nil {
+		if pub.Parameters() != mldsa.MLDSA65() && pub.Parameters() != mldsa.MLDSA87() {
+			return fmt.Errorf("%w: plane: %s must use ML-DSA-65 or ML-DSA-87", zaptransport.ErrPurePQRequired, label)
+		}
+	}
+	return nil
 }
 
 func loadPurePQServerTLSConfig(addr, certVal, keyVal, caVal string) (*tls.Config, error) {
@@ -428,9 +639,8 @@ func loadPurePQServerTLSConfig(addr, certVal, keyVal, caVal string) (*tls.Config
 		if err != nil {
 			return nil, fmt.Errorf("%w: plane: parse server certificate[%d]: %v", zaptransport.ErrPurePQRequired, i, err)
 		}
-		if !zaptransport.IsPQCert(parsed) {
-			return nil, fmt.Errorf("%w: plane: server certificate[%d] uses %v/%v, want FIPS 204 ML-DSA",
-				zaptransport.ErrPurePQRequired, i, parsed.PublicKeyAlgorithm, parsed.SignatureAlgorithm)
+		if err := verifyPlaneStrictMLDSACert(parsed, fmt.Sprintf("server certificate[%d]", i)); err != nil {
+			return nil, err
 		}
 	}
 
@@ -439,13 +649,25 @@ func loadPurePQServerTLSConfig(addr, certVal, keyVal, caVal string) (*tls.Config
 		return nil, err
 	}
 
-	return zaptransport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{cert},
-		ClientCAs:    caPool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		MinVersion:   tls.VersionTLS13,
-		NextProtos:   []string{ZapStreamALPN},
-	}), nil
+	cfg := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{cert},
+		ClientCAs:              caPool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		MinVersion:             tls.VersionTLS13,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
+	})
+	prevVerify := cfg.VerifyConnection
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if err := checkPlaneTLSStateNoP256(&cs); err != nil {
+			return err
+		}
+		if prevVerify != nil {
+			return prevVerify(cs)
+		}
+		return nil
+	}
+	return cfg, nil
 }
 
 func readPEMOrFile(val, envName string) ([]byte, error) {
@@ -476,9 +698,8 @@ func parsePurePQCAPool(caPEM []byte) (*x509.CertPool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: plane: parse CA certificate[%d]: %v", zaptransport.ErrPurePQRequired, found, err)
 		}
-		if !zaptransport.IsPQCert(parsed) {
-			return nil, fmt.Errorf("%w: plane: CA certificate[%d] uses %v/%v, want FIPS 204 ML-DSA",
-				zaptransport.ErrPurePQRequired, found, parsed.PublicKeyAlgorithm, parsed.SignatureAlgorithm)
+		if err := verifyPlaneStrictMLDSACert(parsed, fmt.Sprintf("CA certificate[%d]", found)); err != nil {
+			return nil, err
 		}
 		pool.AddCert(parsed)
 		found++
@@ -489,99 +710,8 @@ func parsePurePQCAPool(caPEM []byte) (*x509.CertPool, error) {
 	return pool, nil
 }
 
-// chanListener adapts accepted connections into a net.Listener for zaphttp.Server.
-type chanListener struct {
-	addr   net.Addr
-	conns  chan net.Conn
-	closed chan struct{}
-	once   sync.Once
-}
-
-func newChanListener(addr net.Addr) *chanListener {
-	return &chanListener{
-		addr:   addr,
-		conns:  make(chan net.Conn, 64),
-		closed: make(chan struct{}),
-	}
-}
-
-func (l *chanListener) deliver(c net.Conn) bool {
-	select {
-	case l.conns <- c:
-		return true
-	case <-l.closed:
-		return false
-	}
-}
-
-func (l *chanListener) Accept() (net.Conn, error) {
-	select {
-	case c := <-l.conns:
-		return c, nil
-	case <-l.closed:
-		return nil, net.ErrClosed
-	}
-}
-
-func (l *chanListener) Close() error {
-	l.once.Do(func() { close(l.closed) })
-	return nil
-}
-
-func (l *chanListener) Addr() net.Addr { return l.addr }
-
-// oneConnListener hands one already-handshaked *tls.Conn to zaptransport.ServeStream
-// and immediately returns net.ErrClosed on the second Accept so acceptLoop exits
-// without holding an idle goroutine for the lifetime of the connection.
-type oneConnListener struct {
-	addr net.Addr
-	mu   sync.Mutex
-	conn net.Conn
-}
-
-func newOneConnListener(c net.Conn) *oneConnListener {
-	return &oneConnListener{addr: c.LocalAddr(), conn: c}
-}
-
-func (l *oneConnListener) Accept() (net.Conn, error) {
-	l.mu.Lock()
-	c := l.conn
-	l.conn = nil
-	l.mu.Unlock()
-	if c == nil {
-		return nil, net.ErrClosed
-	}
-	return c, nil
-}
-
-func (l *oneConnListener) Close() error {
-	l.mu.Lock()
-	c := l.conn
-	l.conn = nil
-	l.mu.Unlock()
-	if c != nil {
-		return c.Close()
-	}
-	return nil
-}
-
-func (l *oneConnListener) Addr() net.Addr { return l.addr }
-
-type closeHookConn struct {
-	net.Conn
-	onClose func()
-}
-
-func (c *closeHookConn) Close() error {
-	err := c.Conn.Close()
-	if c.onClose != nil {
-		c.onClose()
-	}
-	return err
-}
-
 // peerAddrConn supplies LocalAddr/RemoteAddr to fasthttp.RequestCtx.Init2
-// without touching the underlying multiplexed TLS connection.
+// without touching the underlying TLS connection.
 type peerAddrConn struct {
 	local  net.Addr
 	remote net.Addr

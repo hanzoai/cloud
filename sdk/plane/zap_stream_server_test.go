@@ -5,7 +5,6 @@ package plane
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
@@ -13,11 +12,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"io"
 	"math/big"
 	"net"
 	"os"
@@ -30,8 +27,8 @@ import (
 
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/fabric"
+	zaplib "lux.network/zap"
 	zaptransport "zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 )
 
 func genPlaneMLDSA65PKI(t *testing.T, dir string) (caFile, srvCertFile, srvKeyFile, cliCertFile, cliKeyFile string, caPool *x509.CertPool, cliPair tls.Certificate) {
@@ -106,7 +103,43 @@ func genPlaneMLDSA65PKI(t *testing.T, dir string) (caFile, srvCertFile, srvKeyFi
 	return
 }
 
-func TestALPNZapStreamServer_PurePQMuxUnarySSEAndLegacyCompat(t *testing.T) {
+func buildTestOpRequest(opID, streamID string, hdrs []nativeHeaderPair, payload []byte) []byte {
+	hdrBytes := encodeNativeHeadersBinary(make([]byte, 0, len(hdrs)*32+2), hdrs)
+	b := zaplib.NewBuilder(opReqSlotSize + len(opID) + len(streamID) + len(hdrBytes) + len(payload) + 64)
+	ob := b.StartObject(opReqSlotSize)
+	ob.SetText(opReqOpID, opID)
+	ob.SetText(opReqStreamID, streamID)
+	if len(hdrBytes) > 0 {
+		ob.SetBytes(opReqHeaders, hdrBytes)
+	}
+	if len(payload) > 0 {
+		ob.SetBytes(opReqPayload, payload)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(msgTypeOpRequest << 8)
+}
+
+func readTestOpResponse(msg *zaplib.Message) (status, edgeFlags uint32, hdrs []nativeHeaderPair, payload []byte, err error) {
+	if msg == nil || (msg.Flags()>>8) != msgTypeOpResponse {
+		return 0, 0, nil, nil, fmt.Errorf("unexpected response message type")
+	}
+	root := msg.Root()
+	hdrs, err = decodeNativeHeadersBinary(root.Bytes(opRespHeaders))
+	if err != nil {
+		return 0, 0, nil, nil, err
+	}
+	return root.Uint32(opRespStatus), root.Uint32(opRespEdgeFlags), hdrs, root.Bytes(opRespPayload), nil
+}
+
+func readTestStreamFrame(msg *zaplib.Message) (seq uint64, flags uint32, data []byte, err error) {
+	if msg == nil || (msg.Flags()>>8) != msgTypeStreamFrame {
+		return 0, 0, nil, fmt.Errorf("unexpected stream frame type")
+	}
+	root := msg.Root()
+	return root.Uint64(sfSeq), root.Uint32(sfFlags), root.Bytes(sfData), nil
+}
+
+func TestNativePQZAPServer_UnarySSEAndStrictFailClosed(t *testing.T) {
 	dir := t.TempDir()
 	caFile, srvCertFile, srvKeyFile, _, _, caPool, cliPair := genPlaneMLDSA65PKI(t, dir)
 
@@ -120,8 +153,6 @@ func TestALPNZapStreamServer_PurePQMuxUnarySSEAndLegacyCompat(t *testing.T) {
 			ctx.SetStatusCode(fasthttp.StatusCreated)
 			ctx.Response.Header.Set("Content-Type", "application/json")
 			ctx.Response.Header.Set("X-Server", "cloud-9653")
-			_ = ctx.Response.Header.AddTrailer("X-Trail")
-			ctx.Response.Header.Set("X-Trail", "ok")
 			b, _ := json.Marshal(map[string]string{
 				"method": string(ctx.Method()),
 				"xff":    string(ctx.Request.Header.Peek("X-Forwarded-For")),
@@ -154,173 +185,130 @@ func TestALPNZapStreamServer_PurePQMuxUnarySSEAndLegacyCompat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadPurePQServerTLSConfig: %v", err)
 	}
-	srv := &alpnZAPServer{addr: addr, handler: handler}
+	srv := &nativePQZAPServer{addr: addr, handler: handler}
 	go func() { _ = srv.serve(rawLn, tlsCfg) }()
 	defer srv.Close()
 
-	// 1. Striped Pure-PQ mTLS 1.3 client with ALPN "zap-stream/1": 50 concurrent unary + SSE calls.
-	cliTLS := &tls.Config{
-		Certificates: []tls.Certificate{cliPair},
-		RootCAs:      caPool,
-		NextProtos:   []string{ZapStreamALPN},
-	}
-	conn, err := zaptransport.DialStripedPurePQ("tcp", addr, cliTLS, 4)
-	if err != nil {
-		t.Fatalf("DialStripedPurePQ: %v", err)
-	}
-	defer conn.Close()
-
-	st := conn.TLS()
-	if st == nil || st.CurveID != tls.MLKEM1024 || st.NegotiatedProtocol != ZapStreamALPN {
-		t.Fatalf("unexpected TLS state: %+v", st)
-	}
+	// 1. 32 concurrent Pure-PQ mTLS 1.3 connections (NextProtos nil, ML-KEM-1024)
+	// exercising persistent reuse across both unary and streaming SSE calls.
+	cliTLS := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{cliPair},
+		RootCAs:                caPool,
+		ServerName:             "127.0.0.1",
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
+	})
 
 	var wg sync.WaitGroup
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 32; i++ {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			freq := fasthttp.AcquireRequest()
-			defer fasthttp.ReleaseRequest(freq)
-			if idx%3 == 0 {
-				freq.Header.SetMethod(fasthttp.MethodGet)
-				freq.SetRequestURI("/v1/sse?id=" + strconv.Itoa(idx))
-				frame, err := zaphttp.MarshalRequest(freq)
-				if err != nil {
-					t.Errorf("marshal sse req: %v", err)
-					return
-				}
-				s, err := conn.OpenStream(zapStreamMethodHTTP, frame)
-				if err != nil {
-					t.Errorf("open sse stream %d: %v", idx, err)
-					return
-				}
-				defer s.CloseSend()
-				headFrame, err := s.Recv()
-				if err != nil {
-					t.Errorf("recv sse head %d: %v", idx, err)
-					return
-				}
-				ft, err := zaphttp.FrameTypeOf(headFrame)
-				if err != nil || ft != zaphttp.FrameResponseHead {
-					t.Errorf("sse %d head frame type = %#x, err=%v", idx, ft, err)
-					return
-				}
-				var got bytes.Buffer
-				var sawEnd bool
-				for {
-					f, err := s.Recv()
-					if err != nil {
-						t.Errorf("sse %d recv: %v", idx, err)
-						return
-					}
-					sft, _ := zaphttp.FrameTypeOf(f)
-					if sft == zaphttp.FrameEnd {
-						sawEnd = true
-						break
-					}
-					chunk, err := zaphttp.DataChunkOf(f)
-					if err != nil {
-						t.Errorf("sse %d chunk: %v", idx, err)
-						return
-					}
-					got.Write(chunk)
-				}
-				want := fmt.Sprintf("data: %d-1\n\ndata: %d-2\n\n", idx, idx)
-				if !sawEnd || got.String() != want {
-					t.Errorf("sse %d got=%q sawEnd=%v want=%q", idx, got.String(), sawEnd, want)
-				}
+			tc, err := tls.Dial("tcp", addr, cliTLS)
+			if err != nil {
+				t.Errorf("conn %d dial: %v", idx, err)
 				return
 			}
+			defer tc.Close()
+			st := tc.ConnectionState()
+			if st.CurveID != tls.MLKEM1024 || st.NegotiatedProtocol != "" {
+				t.Errorf("conn %d unexpected TLS state: curve=%v alpn=%q", idx, st.CurveID, st.NegotiatedProtocol)
+				return
+			}
+			br := bufio.NewReader(tc)
+			var rbuf, wbuf []byte
 
+			// Unary POST /v1/echo
 			payload := "hello-" + strconv.Itoa(idx)
-			freq.Header.SetMethod(fasthttp.MethodPost)
-			freq.SetRequestURI("/v1/echo")
-			freq.Header.Set("X-Forwarded-For", "198.51.100.7")
-			freq.SetBodyString(payload)
-			frame, err := zaphttp.MarshalRequest(freq)
+			reqBytes := buildTestOpRequest("POST /v1/echo", "", []nativeHeaderPair{
+				{Key: "X-Forwarded-For", Value: "198.51.100.7"},
+			}, []byte(payload))
+			wbuf, err = writeNativeZAPFrame(tc, wbuf, reqBytes)
 			if err != nil {
-				t.Errorf("marshal unary req: %v", err)
+				t.Errorf("conn %d write unary: %v", idx, err)
 				return
 			}
-			s, err := conn.OpenStream(zapStreamMethodHTTP, frame)
+			rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
 			if err != nil {
-				t.Errorf("open unary stream %d: %v", idx, err)
+				t.Errorf("conn %d read unary: %v", idx, err)
 				return
 			}
-			defer s.CloseSend()
-			respFrame, err := s.Recv()
+			msg, err := zaplib.Parse(rbuf)
 			if err != nil {
-				t.Errorf("recv unary %d: %v", idx, err)
+				t.Errorf("conn %d parse unary: %v", idx, err)
 				return
 			}
-			fresp := fasthttp.AcquireResponse()
-			defer fasthttp.ReleaseResponse(fresp)
-			if err := zaphttp.UnmarshalResponse(respFrame, fresp); err != nil {
-				t.Errorf("unmarshal unary %d: %v", idx, err)
-				return
-			}
-			if fresp.StatusCode() != fasthttp.StatusCreated {
-				t.Errorf("status %d = %d, want 201", idx, fresp.StatusCode())
+			status, edgeFlags, _, body, err := readTestOpResponse(msg)
+			if err != nil || status != fasthttp.StatusCreated || edgeFlags != 0 {
+				t.Errorf("conn %d unary resp status=%d flags=%d err=%v", idx, status, edgeFlags, err)
 				return
 			}
 			var out map[string]string
-			if err := json.Unmarshal(fresp.Body(), &out); err != nil {
-				t.Errorf("json %d: %v", idx, err)
+			if err := json.Unmarshal(body, &out); err != nil {
+				t.Errorf("conn %d json: %v", idx, err)
 				return
 			}
 			if out["body"] != payload || out["xff"] != "198.51.100.7" || !strings.HasPrefix(out["remote"], "127.0.0.1:") {
-				t.Errorf("echo %d = %+v", idx, out)
+				t.Errorf("conn %d echo = %+v", idx, out)
+			}
+
+			// Reused connection: streaming GET /v1/sse?id=<idx>
+			sseReq := buildTestOpRequest("GET /v1/sse?id="+strconv.Itoa(idx), "s-"+strconv.Itoa(idx), nil, nil)
+			wbuf, err = writeNativeZAPFrame(tc, wbuf, sseReq)
+			if err != nil {
+				t.Errorf("conn %d write sse: %v", idx, err)
+				return
+			}
+			rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
+			if err != nil {
+				t.Errorf("conn %d read sse head: %v", idx, err)
+				return
+			}
+			hmsg, err := zaplib.Parse(rbuf)
+			if err != nil {
+				t.Errorf("conn %d parse sse head: %v", idx, err)
+				return
+			}
+			status, edgeFlags, _, _, err = readTestOpResponse(hmsg)
+			if err != nil || status != fasthttp.StatusOK || edgeFlags&edgeFlagStreaming == 0 {
+				t.Errorf("conn %d sse head status=%d flags=%d err=%v", idx, status, edgeFlags, err)
+				return
+			}
+			var got bytes.Buffer
+			var sawEnd bool
+			for {
+				rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
+				if err != nil {
+					t.Errorf("conn %d read sse chunk: %v", idx, err)
+					return
+				}
+				fmsg, err := zaplib.Parse(rbuf)
+				if err != nil {
+					t.Errorf("conn %d parse sse chunk: %v", idx, err)
+					return
+				}
+				_, flags, chunk, err := readTestStreamFrame(fmsg)
+				if err != nil {
+					t.Errorf("conn %d decode sse chunk: %v", idx, err)
+					return
+				}
+				if len(chunk) > 0 {
+					got.Write(chunk)
+				}
+				if flags&streamFlagEnd != 0 {
+					sawEnd = true
+					break
+				}
+			}
+			want := fmt.Sprintf("data: %d-1\n\ndata: %d-2\n\n", idx, idx)
+			if !sawEnd || got.String() != want {
+				t.Errorf("conn %d sse got=%q sawEnd=%v want=%q", idx, got.String(), sawEnd, want)
 			}
 		}(i)
 	}
 	wg.Wait()
 
-	// 2. Legacy empty-ALPN Pure-PQ zaphttp client works on the SAME listener.
-	legacyTLS := zaptransport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{cliPair},
-		RootCAs:      caPool,
-		ServerName:   "127.0.0.1",
-	})
-	rawLegacy, err := (&tls.Dialer{Config: legacyTLS}).DialContext(context.Background(), "tcp", addr)
-	if err != nil {
-		t.Fatalf("legacy Pure-PQ dial: %v", err)
-	}
-	defer rawLegacy.Close()
-	req := fasthttp.AcquireRequest()
-	defer fasthttp.ReleaseRequest(req)
-	req.Header.SetMethod(fasthttp.MethodPost)
-	req.SetRequestURI("/v1/echo")
-	req.SetBodyString("legacy-ok")
-	wire, err := zaphttp.MarshalRequest(req)
-	if err != nil {
-		t.Fatalf("marshal legacy req: %v", err)
-	}
-	var hdr [4]byte
-	binary.BigEndian.PutUint32(hdr[:], uint32(len(wire)))
-	if _, err := rawLegacy.Write(hdr[:]); err != nil {
-		t.Fatalf("write legacy hdr: %v", err)
-	}
-	if _, err := rawLegacy.Write(wire); err != nil {
-		t.Fatalf("write legacy wire: %v", err)
-	}
-	if _, err := io.ReadFull(rawLegacy, hdr[:]); err != nil {
-		t.Fatalf("read legacy resp hdr: %v", err)
-	}
-	respBuf := make([]byte, binary.BigEndian.Uint32(hdr[:]))
-	if _, err := io.ReadFull(rawLegacy, respBuf); err != nil {
-		t.Fatalf("read legacy resp body: %v", err)
-	}
-	lresp := fasthttp.AcquireResponse()
-	defer fasthttp.ReleaseResponse(lresp)
-	if err := zaphttp.UnmarshalResponse(respBuf, lresp); err != nil {
-		t.Fatalf("unmarshal legacy resp: %v", err)
-	}
-	if !strings.Contains(string(lresp.Body()), "legacy-ok") {
-		t.Fatalf("legacy resp = %q, want legacy-ok", lresp.Body())
-	}
-
-	// 3. Classical X25519 / hybrid X25519MLKEM768 / ECDSA client certs MUST be rejected!
+	// 2. Classical X25519 / hybrid X25519MLKEM768 / ECDSA P-256 client certs MUST be rejected!
 	ecKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ecTpl := &x509.Certificate{
 		SerialNumber: big.NewInt(99),
@@ -338,27 +326,23 @@ func TestALPNZapStreamServer_PurePQMuxUnarySSEAndLegacyCompat(t *testing.T) {
 			RootCAs:          caPool,
 			MinVersion:       tls.VersionTLS13,
 			CurvePreferences: []tls.CurveID{tls.X25519},
-			NextProtos:       []string{ZapStreamALPN},
 		},
 		"hybrid-x25519mlkem768": {
 			Certificates:     []tls.Certificate{cliPair},
 			RootCAs:          caPool,
 			MinVersion:       tls.VersionTLS13,
 			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
-			NextProtos:       []string{ZapStreamALPN},
 		},
 		"ecdsa-client-cert": {
 			Certificates:     []tls.Certificate{ecPair},
 			RootCAs:          caPool,
 			MinVersion:       tls.VersionTLS13,
 			CurvePreferences: []tls.CurveID{tls.MLKEM1024},
-			NextProtos:       []string{ZapStreamALPN},
 		},
 	}
 	for name, cfg := range badConfigs {
 		c, err := tls.Dial("tcp", addr, cfg)
 		if err == nil {
-			// TLS 1.3 post-handshake client-cert alert arrives on first read.
 			_ = c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 			var one [1]byte
 			_, rerr := c.Read(one[:])
@@ -370,10 +354,9 @@ func TestALPNZapStreamServer_PurePQMuxUnarySSEAndLegacyCompat(t *testing.T) {
 	}
 }
 
-func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
+func TestNativePQZAPServer_DefaultPQTLSPathFallback(t *testing.T) {
 	dir := t.TempDir()
-	caFile, srvCertFile, srvKeyFile, _, _, caPool, cliPair := genPlaneMLDSA65PKI(t, dir)
-	// Place server keypair at canonical tls.crt/tls.key alongside ca.crt.
+	_, srvCertFile, srvKeyFile, _, _, caPool, cliPair := genPlaneMLDSA65PKI(t, dir)
 	certBytes, err := os.ReadFile(srvCertFile)
 	if err != nil {
 		t.Fatal(err)
@@ -388,7 +371,6 @@ func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tls.key"), keyBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_ = caFile
 
 	t.Setenv(envZAPTLSCert, "")
 	t.Setenv(envZAPTLSKey, "")
@@ -396,7 +378,6 @@ func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
 	t.Setenv("HANZO_PQ_TLS_DIR", "")
 	t.Cleanup(fabric.SetDefaultPQTLSPathForTest(dir))
 
-	// Reserve a free loopback port, then let newPlaneZAPServer bind it.
 	probeLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -408,56 +389,52 @@ func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
 		ctx.SetStatusCode(fasthttp.StatusOK)
 		ctx.SetBodyString("zero-env-ok")
 	})
-	if _, ok := srv.(*alpnZAPServer); !ok {
-		t.Fatalf("expected *alpnZAPServer from DefaultPQTLSPath, got %T", srv)
+	if _, ok := srv.(*nativePQZAPServer); !ok {
+		t.Fatalf("expected *nativePQZAPServer from DefaultPQTLSPath, got %T", srv)
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 	t.Cleanup(func() { _ = srv.Close() })
 
-	cliTLS := &tls.Config{
-		Certificates: []tls.Certificate{cliPair},
-		RootCAs:      caPool,
-		NextProtos:   []string{ZapStreamALPN},
-	}
-	var conn zaptransport.Conn
+	cliTLS := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{cliPair},
+		RootCAs:                caPool,
+		ServerName:             "127.0.0.1",
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
+	})
+	var conn *tls.Conn
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		conn, err = zaptransport.DialStripedPurePQ("tcp", addr, cliTLS, 1)
+		conn, err = tls.Dial("tcp", addr, cliTLS)
 		if err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("DialStripedPurePQ zero-env server: %v", err)
+			t.Fatalf("dial zero-env Pure-PQ ZAP server: %v", err)
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
 	defer conn.Close()
 
-	freq := fasthttp.AcquireRequest()
-	defer fasthttp.ReleaseRequest(freq)
-	freq.Header.SetMethod(fasthttp.MethodGet)
-	freq.SetRequestURI("/ping")
-	frame, err := zaphttp.MarshalRequest(freq)
+	reqBytes := buildTestOpRequest("GET /ping", "", nil, nil)
+	if _, err := writeNativeZAPFrame(conn, nil, reqBytes); err != nil {
+		t.Fatalf("write ping: %v", err)
+	}
+	respBuf, err := readNativeZAPFrameInto(bufio.NewReader(conn), nil, maxNativeZAPFrame)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read ping: %v", err)
 	}
-	s, err := conn.OpenStream(zapStreamMethodHTTP, frame)
+	msg, err := zaplib.Parse(respBuf)
 	if err != nil {
-		t.Fatalf("OpenStream: %v", err)
+		t.Fatalf("parse ping: %v", err)
 	}
-	defer s.CloseSend()
-	respFrame, err := s.Recv()
+	_, _, _, body, err := readTestOpResponse(msg)
 	if err != nil {
-		t.Fatalf("Recv: %v", err)
+		t.Fatalf("decode ping: %v", err)
 	}
-	fresp := fasthttp.AcquireResponse()
-	defer fasthttp.ReleaseResponse(fresp)
-	if err := zaphttp.UnmarshalResponse(respFrame, fresp); err != nil {
-		t.Fatalf("UnmarshalResponse: %v", err)
-	}
-	if string(fresp.Body()) != "zero-env-ok" {
-		t.Fatalf("body = %q, want zero-env-ok", fresp.Body())
+	if string(body) != "zero-env-ok" {
+		t.Fatalf("body = %q, want zero-env-ok", body)
 	}
 
 	// Partial keypair in DefaultPQTLSPath MUST fail closed on ListenAndServe.
@@ -475,23 +452,7 @@ func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
 	// Absent DefaultPQTLSPath delegates cleanly to zip.NewZAPServer.
 	t.Cleanup(fabric.SetDefaultPQTLSPathForTest(filepath.Join(t.TempDir(), "missing")))
 	plainSrv := newPlaneZAPServer("127.0.0.1:0", func(*fasthttp.RequestCtx) {})
-	if _, isALPN := plainSrv.(*alpnZAPServer); isALPN {
-		t.Fatalf("expected zip.NewZAPServer when no TLS bundle exists, got *alpnZAPServer")
-	}
-}
-
-func TestAppendZAPDataFrameMatchesMarshalData(t *testing.T) {
-	for _, chunk := range [][]byte{
-		nil,
-		{},
-		[]byte("x"),
-		[]byte("data: token-chunk-payload-0123456789abcdef\n\n"),
-		bytes.Repeat([]byte("a"), 4096),
-	} {
-		want := zaphttp.MarshalData(chunk)
-		got := appendZAPDataFrame(nil, chunk)
-		if !bytes.Equal(got, want) {
-			t.Fatalf("len=%d mismatch:\n got %x\nwant %x", len(chunk), got, want)
-		}
+	if _, isNative := plainSrv.(*nativePQZAPServer); isNative {
+		t.Fatalf("expected zip.NewZAPServer when no TLS bundle exists, got *nativePQZAPServer")
 	}
 }

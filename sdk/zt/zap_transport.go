@@ -497,6 +497,19 @@ type cachedZAPPQTLS struct {
 	cfg                                   *tls.Config
 }
 
+// PurePQZAPOptions configures optional credential env-var precedence, default
+// SNI, injected TLS config, or ZT circuit dialing on PurePQZAPTransport.
+type PurePQZAPOptions struct {
+	CertEnvs          []string
+	KeyEnvs           []string
+	CAEnvs            []string
+	ServerNameEnvs    []string
+	DefaultServerName string
+	Getenv            func(string) string
+	TLSConfig         *tls.Config
+	DialZT            func(context.Context, string) (net.Conn, error)
+}
+
 // PurePQZAPTransport is a pooled http.RoundTripper carrying zero-JSON Pure
 // Native Binary PQ ZAP (MsgTypeOpRequest 0x82 / MsgTypeOpResponse 0x83 /
 // MsgTypeStreamFrame 0x84) directly over Strict Pure-PQ mTLS 1.3
@@ -518,23 +531,81 @@ type PurePQZAPTransport struct {
 	dialTimeout  time.Duration
 	streamSeq    atomic.Uint64
 
+	certEnvs          []string
+	keyEnvs           []string
+	caEnvs            []string
+	serverNameEnvs    []string
+	defaultServerName string
+	getenvFn          func(string) string
+	tlsConfig         *tls.Config
+	dialZTFn          func(context.Context, string) (net.Conn, error)
+
 	tlsMu       sync.RWMutex
 	tlsCache    map[string]*cachedZAPPQTLS
 	tlsCacheTTL time.Duration
+	tlsLoads    atomic.Int64
 }
 
 // NewPurePQZAPTransport returns a pooled Pure Native Binary PQ ZAP RoundTripper
 // loading credentials via ResolvePQTLSFiles (HANZO_ZAP_TLS_{CERT,KEY,CA},
 // HANZO_PQ_TLS_DIR, and canonical /etc/hanzo/pq-zap-tls).
 func NewPurePQZAPTransport() *PurePQZAPTransport {
-	return &PurePQZAPTransport{
-		pools:        make(map[string]*nativeZAPPool),
-		maxIdleConns: defaultZAPMaxIdleConns,
-		maxFrame:     DefaultMaxZAPFrameSize,
-		dialTimeout:  defaultZAPDialTimeout,
-		tlsCache:     make(map[string]*cachedZAPPQTLS),
-		tlsCacheTTL:  defaultZAPTLSCacheTTL,
+	return NewPurePQZAPTransportWithOptions(PurePQZAPOptions{})
+}
+
+// NewPurePQZAPTransportWithOptions returns a pooled Pure Native Binary PQ ZAP
+// RoundTripper configured with opts.
+func NewPurePQZAPTransportWithOptions(opts PurePQZAPOptions) *PurePQZAPTransport {
+	certEnvs := opts.CertEnvs
+	if len(certEnvs) == 0 {
+		certEnvs = []string{envHanzoZAPTLSCert}
 	}
+	keyEnvs := opts.KeyEnvs
+	if len(keyEnvs) == 0 {
+		keyEnvs = []string{envHanzoZAPTLSKey}
+	}
+	caEnvs := opts.CAEnvs
+	if len(caEnvs) == 0 {
+		caEnvs = []string{envHanzoZAPTLSCA}
+	}
+	serverNameEnvs := opts.ServerNameEnvs
+	if len(serverNameEnvs) == 0 {
+		serverNameEnvs = []string{"HANZO_ZAP_TLS_SERVER_NAME", envZAPTLSServerName}
+	}
+	return &PurePQZAPTransport{
+		pools:             make(map[string]*nativeZAPPool),
+		maxIdleConns:      defaultZAPMaxIdleConns,
+		maxFrame:          DefaultMaxZAPFrameSize,
+		dialTimeout:       defaultZAPDialTimeout,
+		certEnvs:          certEnvs,
+		keyEnvs:           keyEnvs,
+		caEnvs:            caEnvs,
+		serverNameEnvs:    serverNameEnvs,
+		defaultServerName: strings.TrimSpace(opts.DefaultServerName),
+		getenvFn:          opts.Getenv,
+		tlsConfig:         opts.TLSConfig,
+		dialZTFn:          opts.DialZT,
+		tlsCache:          make(map[string]*cachedZAPPQTLS),
+		tlsCacheTTL:       defaultZAPTLSCacheTTL,
+	}
+}
+
+// TLSLoads returns the number of fresh Pure-PQ TLS configs constructed by z.
+func (z *PurePQZAPTransport) TLSLoads() int64 { return z.tlsLoads.Load() }
+
+// ForTarget returns an http.RoundTripper that dials targetAddr over Pure Native
+// Binary PQ ZAP while preserving the caller's original request Host and URI.
+func (z *PurePQZAPTransport) ForTarget(targetAddr string) http.RoundTripper {
+	return &zapTargetRoundTripper{base: z, targetAddr: targetAddr}
+}
+
+type zapTargetRoundTripper struct {
+	base       *PurePQZAPTransport
+	targetAddr string
+}
+
+func (t *zapTargetRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.base.RoundTripTo(req, t.targetAddr)
 }
 
 // RoundTrip sends req as a zero-JSON typed binary OpRequest (0x82) over Strict
@@ -544,10 +615,22 @@ func (z *PurePQZAPTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if req == nil || req.URL == nil {
 		return nil, errors.New("zt zap: nil request or URL")
 	}
+	return z.roundTripTo(req, req.URL.Host, false)
+}
+
+// RoundTripTo executes req against targetAddr over Pure Native Binary PQ ZAP
+// while keeping req.Host / req.URL.Host as the logical Host header.
+func (z *PurePQZAPTransport) RoundTripTo(req *http.Request, targetAddr string) (*http.Response, error) {
+	return z.roundTripTo(req, targetAddr, true)
+}
+
+func (z *PurePQZAPTransport) roundTripTo(req *http.Request, addr string, explicitTarget bool) (*http.Response, error) {
+	if req == nil || req.URL == nil {
+		return nil, errors.New("zt zap: nil request or URL")
+	}
 	if IsZapHTTPScheme(req.URL.Scheme) {
 		return nil, fmt.Errorf("%w: scheme=%q", ErrZapHTTPForbidden, req.URL.Scheme)
 	}
-	addr := req.URL.Host
 	if addr == "" {
 		return nil, fmt.Errorf("zt zap: empty host in %q", req.URL.String())
 	}
@@ -556,7 +639,7 @@ func (z *PurePQZAPTransport) RoundTrip(req *http.Request) (*http.Response, error
 		return nil, context.Cause(ctx)
 	}
 
-	opReq, err := z.httpRequestToOp(req)
+	opReq, err := z.httpRequestToOp(req, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -565,11 +648,15 @@ func (z *PurePQZAPTransport) RoundTrip(req *http.Request) (*http.Response, error
 		return nil, fmt.Errorf("zt zap: invalid request frame size %d", len(wireBytes))
 	}
 
-	ztSvc, _ := ServiceName(req.URL.Scheme + "://" + addr)
+	svcURL := req.URL.Scheme + "://" + addr
+	if explicitTarget {
+		svcURL = "zap+pq://" + addr
+	}
+	ztSvc, _ := ServiceName(svcURL)
 	pool := z.poolFor(addr, ztSvc)
 
 	for attempt := 0; attempt < 2; attempt++ {
-		pc, reused, err := z.acquireConn(ctx, pool)
+		pc, reused, err := z.acquireConn(ctx, pool, attempt > 0)
 		if err != nil {
 			return nil, err
 		}
@@ -578,6 +665,7 @@ func (z *PurePQZAPTransport) RoundTrip(req *http.Request) (*http.Response, error
 			return resp, nil
 		}
 		if attempt == 0 && reused && stale && ctx.Err() == nil {
+			z.flushPoolIdle(pool)
 			continue
 		}
 		return nil, err
@@ -796,6 +884,8 @@ func (b *nativeZAPStreamBody) abortLocked() {
 	}
 }
 
+const streamCloseDrainLimit = 64 << 10
+
 func (b *nativeZAPStreamBody) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -805,6 +895,37 @@ func (b *nativeZAPStreamBody) Close() error {
 	if b.eof {
 		b.closed = true
 		return nil
+	}
+	// Drain a small trailing StreamFlagEnd (e.g. when json.NewDecoder stops at
+	// '}' before reading the terminal End frame) so the Pure-PQ mTLS connection
+	// returns cleanly to the idle pool instead of forcing a new PQ handshake.
+	if b.pc != nil && b.ctx.Err() == nil {
+		_ = b.pc.c.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		drained := 0
+		for drained <= streamCloseDrainLimit {
+			var err error
+			b.pc.rbuf, err = ReadZapFrameInto(b.pc.br, b.pc.rbuf, b.z.frameLimit())
+			if err != nil {
+				break
+			}
+			msg, err := zaplib.Parse(b.pc.rbuf)
+			if err != nil {
+				break
+			}
+			frame, err := ReadStreamFrame(msg)
+			if err != nil {
+				break
+			}
+			drained += len(frame.Data)
+			if frame.Flags&StreamFlagEnd != 0 {
+				b.closed = true
+				b.finishCleanLocked()
+				return nil
+			}
+			if frame.Flags&StreamFlagCancel != 0 {
+				break
+			}
+		}
 	}
 	b.abortLocked()
 	return nil
@@ -817,7 +938,7 @@ func (z *PurePQZAPTransport) frameLimit() uint32 {
 	return DefaultMaxZAPFrameSize
 }
 
-func (z *PurePQZAPTransport) httpRequestToOp(req *http.Request) (OpRequest, error) {
+func (z *PurePQZAPTransport) httpRequestToOp(req *http.Request, targetAddr string) (OpRequest, error) {
 	maxBody := int64(z.frameLimit())
 	var payload []byte
 	if req.Body != nil && req.Body != http.NoBody {
@@ -848,6 +969,9 @@ func (z *PurePQZAPTransport) httpRequestToOp(req *http.Request) (OpRequest, erro
 	host := req.Host
 	if host == "" {
 		host = req.URL.Host
+	}
+	if host == "" {
+		host = targetAddr
 	}
 	if host != "" {
 		pairs = append(pairs, HeaderPair{Key: "Host", Value: host})
@@ -898,16 +1022,18 @@ func (z *PurePQZAPTransport) poolFor(addr, ztSvc string) *nativeZAPPool {
 	return p
 }
 
-func (z *PurePQZAPTransport) acquireConn(ctx context.Context, pool *nativeZAPPool) (*nativePQPooledConn, bool, error) {
-	pool.mu.Lock()
-	if n := len(pool.idle); n > 0 {
-		pc := pool.idle[n-1]
-		pool.idle[n-1] = nil
-		pool.idle = pool.idle[:n-1]
+func (z *PurePQZAPTransport) acquireConn(ctx context.Context, pool *nativeZAPPool, forceFresh bool) (*nativePQPooledConn, bool, error) {
+	if !forceFresh {
+		pool.mu.Lock()
+		if n := len(pool.idle); n > 0 {
+			pc := pool.idle[n-1]
+			pool.idle[n-1] = nil
+			pool.idle = pool.idle[:n-1]
+			pool.mu.Unlock()
+			return pc, true, nil
+		}
 		pool.mu.Unlock()
-		return pc, true, nil
 	}
-	pool.mu.Unlock()
 
 	conn, err := z.dialPurePQ(ctx, pool.addr, pool.ztSvc)
 	if err != nil {
@@ -917,6 +1043,16 @@ func (z *PurePQZAPTransport) acquireConn(ctx context.Context, pool *nativeZAPPoo
 		c:  conn,
 		br: bufio.NewReaderSize(conn, zapConnReadBufSize),
 	}, false, nil
+}
+
+func (z *PurePQZAPTransport) flushPoolIdle(pool *nativeZAPPool) {
+	pool.mu.Lock()
+	conns := pool.idle
+	pool.idle = nil
+	pool.mu.Unlock()
+	for _, pc := range conns {
+		_ = pc.c.Close()
+	}
 }
 
 func (z *PurePQZAPTransport) releaseConn(pool *nativeZAPPool, pc *nativePQPooledConn) {
@@ -934,15 +1070,88 @@ func (z *PurePQZAPTransport) releaseConn(pool *nativeZAPPool, pc *nativePQPooled
 	pool.mu.Unlock()
 }
 
+func (z *PurePQZAPTransport) firstEnv(names []string) string {
+	get := z.getenvFn
+	if get == nil {
+		get = os.Getenv
+	}
+	for _, n := range names {
+		if v := strings.TrimSpace(get(n)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func (z *PurePQZAPTransport) hardenInjectedTLS(addr, ztSvc string) (*tls.Config, error) {
+	cacheKey := "injected|" + addr + "|" + ztSvc
+	z.tlsMu.RLock()
+	if cached := z.tlsCache[cacheKey]; cached != nil {
+		cfg := cached.cfg
+		z.tlsMu.RUnlock()
+		return cfg, nil
+	}
+	z.tlsMu.RUnlock()
+
+	z.tlsMu.Lock()
+	defer z.tlsMu.Unlock()
+	if cached := z.tlsCache[cacheKey]; cached != nil {
+		return cached.cfg, nil
+	}
+	if z.tlsConfig.InsecureSkipVerify {
+		return nil, errors.New("refusing InsecureSkipVerify on Pure-PQ ZAP transport")
+	}
+	for i := range z.tlsConfig.Certificates {
+		if err := verifyZAPPQClientCert(z.tlsConfig.Certificates[i]); err != nil {
+			return nil, err
+		}
+	}
+	base := z.tlsConfig.Clone()
+	base.SessionTicketsDisabled = true
+	base.NextProtos = nil
+	if base.ServerName == "" {
+		var cert tls.Certificate
+		if len(base.Certificates) > 0 {
+			cert = base.Certificates[0]
+		}
+		dialHost := ztSvc
+		if dialHost == "" {
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				host = addr
+			}
+			dialHost = host
+		}
+		base.ServerName = MeshServerName(dialHost, cert)
+	}
+	cfg := transport.PurePQTLSConfig(base)
+	prevVerify := cfg.VerifyConnection
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if err := checkZAPTLSStateNoP256(&cs); err != nil {
+			return fmt.Errorf("%w: %w", transport.ErrPurePQRequired, err)
+		}
+		if prevVerify != nil {
+			return prevVerify(cs)
+		}
+		return nil
+	}
+	z.tlsLoads.Add(1)
+	z.tlsCache[cacheKey] = &cachedZAPPQTLS{cfg: cfg, checkedAt: time.Now()}
+	return cfg, nil
+}
+
 func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, error) {
-	serverNameHint := strings.TrimSpace(os.Getenv("HANZO_ZAP_TLS_SERVER_NAME"))
+	if z.tlsConfig != nil {
+		return z.hardenInjectedTLS(addr, ztSvc)
+	}
+	serverNameHint := z.firstEnv(z.serverNameEnvs)
 	if serverNameHint == "" {
-		serverNameHint = strings.TrimSpace(os.Getenv(envZAPTLSServerName))
+		serverNameHint = z.defaultServerName
 	}
 	resolved, err := ResolvePQTLSFiles(PQTLSFiles{
-		CertFile:   strings.TrimSpace(os.Getenv(envHanzoZAPTLSCert)),
-		KeyFile:    strings.TrimSpace(os.Getenv(envHanzoZAPTLSKey)),
-		CAFile:     strings.TrimSpace(os.Getenv(envHanzoZAPTLSCA)),
+		CertFile:   z.firstEnv(z.certEnvs),
+		KeyFile:    z.firstEnv(z.keyEnvs),
+		CAFile:     z.firstEnv(z.caEnvs),
 		ServerName: serverNameHint,
 	})
 	if err != nil {
@@ -951,7 +1160,12 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 	certFile, keyFile, caFile := resolved.CertFile, resolved.KeyFile, resolved.CAFile
 	if certFile == "" || keyFile == "" || caFile == "" {
 		return nil, fmt.Errorf("%w: zt zap requires Pure-PQ mTLS cert, key, and CA (set %s, %s, %s, %s, or mount %s)",
-			transport.ErrPurePQRequired, envHanzoZAPTLSCert, envHanzoZAPTLSKey, envHanzoZAPTLSCA, envHanzoPQTLSDir, DefaultPQTLSPath)
+			transport.ErrPurePQRequired,
+			strings.Join(z.certEnvs, "/"),
+			strings.Join(z.keyEnvs, "/"),
+			strings.Join(z.caEnvs, "/"),
+			envHanzoPQTLSDir,
+			DefaultPQTLSPath)
 	}
 
 	envServerName := resolved.ServerName
@@ -1051,6 +1265,7 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 		}
 		return nil
 	}
+	z.tlsLoads.Add(1)
 	z.tlsCache[cacheKey] = &cachedZAPPQTLS{
 		certFile:   certFile,
 		keyFile:    keyFile,
@@ -1083,7 +1298,11 @@ func (z *PurePQZAPTransport) dialPurePQ(ctx context.Context, addr, ztSvc string)
 
 	var rawConn net.Conn
 	if ztSvc != "" {
-		rawConn, err = DialContext(dctx, ztSvc)
+		dialZT := z.dialZTFn
+		if dialZT == nil {
+			dialZT = DialContext
+		}
+		rawConn, err = dialZT(dctx, ztSvc)
 		if err != nil {
 			return nil, fmt.Errorf("zt zap: dial %s: %w", ztSvc, err)
 		}

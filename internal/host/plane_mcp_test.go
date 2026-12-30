@@ -13,7 +13,7 @@ import (
 
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/cloud/manifest"
-	zaphttp "zap-proto.io/http"
+	"hanzo.ai/cloud/sdk/plane"
 	zapmcp "zap-proto.io/mcp"
 	"zap-proto.io/zip"
 )
@@ -98,7 +98,7 @@ func frames(t *testing.T, sock, ctype string, body []byte) (int, string, []byte)
 	req.Header.Set(zip.HeaderOrg, "hanzo")
 	req.Header.Set(zip.HeaderUser, "hanzo/z@hanzo.ai")
 	req.SetBody(body)
-	if err := zaphttp.Dial("unix", sock).Do(req, resp); err != nil {
+	if err := plane.Transport().Dial(sock).Do(req, resp); err != nil {
 		t.Fatalf("POST %s at %s: %v", manifest.MCPPath, sock, err)
 	}
 	return resp.StatusCode(), string(resp.Header.ContentType()), append([]byte(nil), resp.Body()...)

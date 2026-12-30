@@ -1,6 +1,7 @@
 package cloudflare
 
 import (
+	"bufio"
 	"context"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -9,23 +10,95 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/valyala/fasthttp"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	luxlog "lux.network/log"
+	zaplib "lux.network/zap"
 	"zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 )
+
+func startCloudflareNativePQZAPServer(t *testing.T, srvTLS *tls.Config, handler func(op cloudzt.OpRequest, send func(raw []byte) error)) string {
+	t.Helper()
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqLn := transport.WrapPurePQListener(rawLn, srvTLS)
+	t.Cleanup(func() { _ = pqLn.Close() })
+
+	go func() {
+		for {
+			c, err := pqLn.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				if tc, ok := nc.(*tls.Conn); ok {
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+				}
+				br := bufio.NewReader(nc)
+				var rbuf, wbuf []byte
+				for {
+					var err error
+					rbuf, err = cloudzt.ReadZapFrameInto(br, rbuf, cloudzt.DefaultMaxZAPFrameSize)
+					if err != nil {
+						return
+					}
+					msg, err := zaplib.Parse(rbuf)
+					if err != nil {
+						return
+					}
+					op, err := cloudzt.ReadOpRequest(msg)
+					if err != nil {
+						return
+					}
+					send := func(raw []byte) error {
+						var werr error
+						wbuf, werr = cloudzt.WriteZapFrame(nc, wbuf, raw)
+						return werr
+					}
+					handler(op, send)
+				}
+			}(c)
+		}
+	}()
+	return rawLn.Addr().String()
+}
+
+func cfOpPath(op cloudzt.OpRequest) string {
+	_, uri, ok := strings.Cut(op.OpID, " ")
+	if !ok {
+		uri = op.OpID
+	}
+	if i := strings.IndexByte(uri, '?'); i >= 0 {
+		return uri[:i]
+	}
+	return uri
+}
+
+func cfOpHeader(op cloudzt.OpRequest, key string) string {
+	for _, kv := range op.Headers {
+		if strings.EqualFold(kv.Key, key) {
+			return kv.Value
+		}
+	}
+	return ""
+}
 
 func TestEdgeRoutesViaEgressWithIAMJWTAndNoCFToken(t *testing.T) {
 	var iamCalls atomic.Int32
@@ -187,41 +260,43 @@ func TestEdgeEgressPurePQZAPTransport(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
 	srvTLS := transport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{srvPair},
-		ClientCAs:    pool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
+		Certificates:           []tls.Certificate{srvPair},
+		ClientCAs:              pool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 	})
 
-	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pqLn := tls.NewListener(rawLn, srvTLS)
+	var mu sync.Mutex
 	var gotPath, gotAuth string
-	zapSrv := &zaphttp.Server{
-		Handler: func(ctx *fasthttp.RequestCtx) {
-			gotPath = string(ctx.Path())
-			gotAuth = string(ctx.Request.Header.Peek("Authorization"))
-			ctx.SetContentType("application/json")
-			ctx.SetStatusCode(http.StatusOK)
-			_, _ = ctx.WriteString(`{"success":true,"result":{"id":"pq-purge-1"}}`)
-		},
-	}
-	go func() { _ = zapSrv.Serve(pqLn) }()
-	defer func() {
-		_ = zapSrv.Close()
-		_ = pqLn.Close()
-	}()
+	addr := startCloudflareNativePQZAPServer(t, srvTLS, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		mu.Lock()
+		gotPath = cfOpPath(op)
+		gotAuth = cfOpHeader(op, "Authorization")
+		mu.Unlock()
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status: http.StatusOK,
+			Headers: []cloudzt.HeaderPair{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Payload: []byte(`{"success":true,"result":{"id":"pq-purge-1"}}`),
+		}))
+	})
 
 	t.Setenv("CF_API_TOKEN", "")
 	t.Setenv("CF_ZONE_ID", "zone-pq")
-	t.Setenv("EGRESS_URL", "zap+pq://"+rawLn.Addr().String())
+	t.Setenv("EGRESS_URL", "zap+pq://"+addr)
 	t.Setenv("EGRESS_ENFORCE", "true")
 	t.Setenv("EGRESS_TOKEN", "pq-jwt-cf")
 	t.Setenv("EGRESS_CLIENT_ID", "")
 	t.Setenv("EGRESS_CLIENT_SECRET", "")
 	t.Setenv("IAM_CLIENT_ID", "")
 	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("EGRESS_TLS_CERT", "")
+	t.Setenv("EGRESS_TLS_KEY", "")
+	t.Setenv("EGRESS_TLS_CA", "")
+	t.Setenv("EGRESS_TLS_SERVER_NAME", "")
+	t.Setenv("ZAP_TLS_SERVER_NAME", "")
 	t.Setenv("HANZO_ZAP_TLS_CERT", certPath)
 	t.Setenv("HANZO_ZAP_TLS_KEY", keyPath)
 	t.Setenv("HANZO_ZAP_TLS_CA", caPath)
@@ -231,11 +306,21 @@ func TestEdgeEgressPurePQZAPTransport(t *testing.T) {
 	if err := edge.PurgeTags(context.Background(), "site-hanzo-pq"); err != nil {
 		t.Fatalf("PurgeTags over Pure-PQ ZAP failed: %v", err)
 	}
-	if gotPath != "/v1/route/cloudflare/client/v4/zones/zone-pq/purge_cache" {
-		t.Fatalf("ZAP path = %q, want /v1/route/cloudflare/client/v4/zones/zone-pq/purge_cache", gotPath)
+	mu.Lock()
+	p, a := gotPath, gotAuth
+	mu.Unlock()
+	if p != "/v1/route/cloudflare/client/v4/zones/zone-pq/purge_cache" {
+		t.Fatalf("ZAP path = %q, want /v1/route/cloudflare/client/v4/zones/zone-pq/purge_cache", p)
 	}
-	if gotAuth != "Bearer pq-jwt-cf" {
-		t.Fatalf("ZAP Authorization = %q, want Bearer pq-jwt-cf", gotAuth)
+	if a != "Bearer pq-jwt-cf" {
+		t.Fatalf("ZAP Authorization = %q, want Bearer pq-jwt-cf", a)
+	}
+
+	// Legacy ZAP-HTTP/1.0 schemes MUST fail closed.
+	for _, bad := range []string{"zap-http://127.0.0.1:9653", "zap+http://127.0.0.1:9653", "zaphttp://127.0.0.1:9653"} {
+		if _, err := parseEgressBaseURL(bad); !errors.Is(err, cloudzt.ErrZapHTTPForbidden) {
+			t.Fatalf("parseEgressBaseURL(%q) err = %v, want ErrZapHTTPForbidden", bad, err)
+		}
 	}
 }
 
@@ -259,7 +344,6 @@ func TestCloudflareEgress_ZTServiceParsingAndPurePQDial(t *testing.T) {
 		}
 	}
 
-	// Mint ML-DSA-65 mesh cert matching Secret/hanzo-pq-zap-tls (CN=hanzo-pq-zap.internal).
 	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
@@ -325,34 +409,28 @@ func TestCloudflareEgress_ZTServiceParsingAndPurePQDial(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
 	srvTLS := transport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{meshPair},
-		ClientCAs:    pool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
+		Certificates:           []tls.Certificate{meshPair},
+		ClientCAs:              pool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 	})
 
-	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pqLn := tls.NewListener(rawLn, srvTLS)
 	var mu sync.Mutex
 	var gotPath, gotAuth string
-	zapSrv := &zaphttp.Server{
-		Handler: func(ctx *fasthttp.RequestCtx) {
-			mu.Lock()
-			gotPath = string(ctx.Path())
-			gotAuth = string(ctx.Request.Header.Peek("Authorization"))
-			mu.Unlock()
-			ctx.SetContentType("application/json")
-			ctx.SetStatusCode(http.StatusOK)
-			_, _ = ctx.WriteString(`{"success":true,"result":{"id":"zt-purge-1"}}`)
-		},
-	}
-	go func() { _ = zapSrv.Serve(pqLn) }()
-	defer func() {
-		_ = zapSrv.Close()
-		_ = pqLn.Close()
-	}()
+	addr := startCloudflareNativePQZAPServer(t, srvTLS, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		mu.Lock()
+		gotPath = cfOpPath(op)
+		gotAuth = cfOpHeader(op, "Authorization")
+		mu.Unlock()
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status: http.StatusOK,
+			Headers: []cloudzt.HeaderPair{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Payload: []byte(`{"success":true,"result":{"id":"zt-purge-1"}}`),
+		}))
+	})
 
 	t.Setenv("CF_API_TOKEN", "")
 	t.Setenv("CF_ZONE_ID", "zone-zt")
@@ -366,9 +444,11 @@ func TestCloudflareEgress_ZTServiceParsingAndPurePQDial(t *testing.T) {
 	t.Setenv("EGRESS_TLS_CERT", "")
 	t.Setenv("EGRESS_TLS_KEY", "")
 	t.Setenv("EGRESS_TLS_CA", "")
+	t.Setenv("EGRESS_TLS_SERVER_NAME", "")
 	t.Setenv("HANZO_ZAP_TLS_CERT", "")
 	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("ZAP_TLS_SERVER_NAME", "")
 	t.Setenv("HANZO_PQ_TLS_DIR", dir)
 
 	if !EgressConfigured() || !EgressEnforced() {
@@ -383,15 +463,12 @@ func TestCloudflareEgress_ZTServiceParsingAndPurePQDial(t *testing.T) {
 	var dialed []string
 	rt := edge.client.Transport.(*egressRoundTripper)
 	rt.zapOnce.Do(func() {
-		rt.zap = &purePQZAPTransport{
-			pools: make(map[string]*zaphttp.Transport),
-			ztDial: func(ctx context.Context, service string) (net.Conn, error) {
-				dialMu.Lock()
-				dialed = append(dialed, service)
-				dialMu.Unlock()
-				return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", rawLn.Addr().String())
-			},
-		}
+		rt.zap = newCloudflareZAPTransport(func(ctx context.Context, service string) (net.Conn, error) {
+			dialMu.Lock()
+			dialed = append(dialed, service)
+			dialMu.Unlock()
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", addr)
+		})
 	})
 
 	if err := edge.PurgeTags(context.Background(), "site-hanzo-zt"); err != nil {
@@ -601,30 +678,22 @@ func TestEgressDefaultPQTLSPathFallback(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
 	srvTLS := transport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{pair},
-		ClientCAs:    pool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
+		Certificates:           []tls.Certificate{pair},
+		ClientCAs:              pool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 	})
-	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pqLn := tls.NewListener(rawLn, srvTLS)
-	zapSrv := &zaphttp.Server{
-		Handler: func(ctx *fasthttp.RequestCtx) {
-			ctx.SetStatusCode(http.StatusOK)
-			_, _ = ctx.WriteString(`{"success":true,"result":{"id":"default-pq"}}`)
-		},
-	}
-	go func() { _ = zapSrv.Serve(pqLn) }()
-	defer func() {
-		_ = zapSrv.Close()
-		_ = pqLn.Close()
-	}()
+	addr := startCloudflareNativePQZAPServer(t, srvTLS, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status:  http.StatusOK,
+			Payload: []byte(`{"success":true,"result":{"id":"default-pq"}}`),
+		}))
+	})
 
 	// 2. ZAP egress also auto-loads from fabric.DefaultPQTLSPath with zero TLS env vars.
 	rt := newEgressRoundTripper(nil)
-	req, err := http.NewRequest(http.MethodPost, "zap+pq://"+rawLn.Addr().String()+"/v1/route/cloudflare/client/v4/zones/z/purge_cache", nil)
+	req, err := http.NewRequest(http.MethodPost, "zap+pq://"+addr+"/v1/route/cloudflare/client/v4/zones/z/purge_cache", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,8 +713,9 @@ func TestEgressDefaultPQTLSPathFallback(t *testing.T) {
 	if err != nil || cfg != nil {
 		t.Fatalf("absent default dir: got (%v, %v), want (nil, nil)", cfg, err)
 	}
-	z := &purePQZAPTransport{pools: make(map[string]*zaphttp.Transport)}
-	if _, err := z.dialPurePQZAP(context.Background(), "tcp", rawLn.Addr().String(), ""); err == nil {
-		t.Fatal("expected ZAP dial to fail closed when default PQ TLS dir is absent")
+	z := newCloudflareZAPTransport(nil)
+	defer func() { _ = z.Close() }()
+	if _, err := z.RoundTrip(req); err == nil || !errors.Is(err, transport.ErrPurePQRequired) {
+		t.Fatalf("expected ZAP RoundTrip to fail closed with ErrPurePQRequired when default PQ TLS dir is absent, got %v", err)
 	}
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/plane"
-	zaphttp "zap-proto.io/http"
 	zapmcp "zap-proto.io/mcp"
 	"zap-proto.io/zip"
 )
@@ -257,18 +256,16 @@ func unframe(b []byte) ([]byte, error) {
 // dialing per ask turns every hop into a fresh connect. Keyed by address rather
 // than by name because a reloaded child gets a new socket and must not be
 // reached through the old one's pool.
-var clients sync.Map // addr -> *zaphttp.Transport
+var clients sync.Map // addr -> zip.Client
 
-func clientFor(addr string) *zaphttp.Transport {
+func clientFor(addr string) zip.Client {
 	if c, ok := clients.Load(addr); ok {
-		return c.(*zaphttp.Transport)
+		return c.(zip.Client)
 	}
-	// A tools/call RUNS the operation, and a completion outlasts the transport's
-	// 30s default: the model answers, is paid for, and the hop has already hung
-	// up. plane.ReadCeiling is the one answer to how long a call between our own
-	// processes may take (sdk/plane).
-	t := zaphttp.Dial(plane.Network(addr), addr)
-	t.SetReadTimeout(plane.ReadCeiling)
+	// A tools/call RUNS the operation, and a completion outlasts a short default:
+	// plane.Transport().Dial configures plane.ReadCeiling (and respects context
+	// deadlines on DoContext) for calls between our own processes.
+	t := plane.Transport().Dial(addr)
 	c, _ := clients.LoadOrStore(addr, t)
-	return c.(*zaphttp.Transport)
+	return c.(zip.Client)
 }

@@ -93,8 +93,7 @@ func widenPlaneReadDeadline() { zip.RegisterTransport("zap", Transport()) }
 //
 // Serve uses newPlaneZAPServer so unix SocketMode and fail-closed Pure-PQ mTLS
 // enforcement on non-loopback TCP listeners (e.g. 0.0.0.0:9653) are preserved
-// while adding ALPN "zap-stream/1" multiplexed HTTP-over-ZAP support alongside
-// legacy zaphttp framing.
+// with Pure Native Binary PQ ZAP (0x82/0x83/0x84, NextProtos nil).
 func Transport() zip.Transport {
 	return zip.Transport{
 		Serve: newPlaneZAPServer,

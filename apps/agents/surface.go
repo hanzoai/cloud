@@ -65,7 +65,6 @@ import (
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/text"
-	zaphttp "zap-proto.io/http"
 	"zap-proto.io/zip"
 )
 
@@ -425,7 +424,13 @@ func ask(ctx context.Context, org, actor string, body []byte) (json.RawMessage, 
 	}
 	req.SetBody(body)
 
-	if err := transport(addr).DoContext(ctx, req, resp); err != nil {
+	callCtx := ctx
+	if _, ok := callCtx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		callCtx, cancel = context.WithTimeout(callCtx, toolRunBudget)
+		defer cancel()
+	}
+	if err := transport(addr).DoContext(callCtx, req, resp); err != nil {
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
@@ -472,18 +477,15 @@ func socket() (string, error) {
 // one: a transport holds a connection pool, so dialing per ask turns every tool
 // call into a fresh connect. Keyed by address rather than kept in a single var
 // because a test points the run directory somewhere else.
-var pool sync.Map // addr -> *zaphttp.Transport
+var pool sync.Map // addr -> zip.ContextClient
 
-func transport(addr string) *zaphttp.Transport {
+func transport(addr string) zip.ContextClient {
 	if c, ok := pool.Load(addr); ok {
-		return c.(*zaphttp.Transport)
+		return c.(zip.ContextClient)
 	}
-	t := zaphttp.Dial("unix", addr)
-	// The whole run's ceiling, not the library's 30s. A tools/list is a fan-out
-	// across every composed app and the first ask of a cold one pays that app's
-	// startup, so a transport that gave up sooner than the run does would report
-	// an outage for a surface that was merely waking up.
-	t.SetReadTimeout(toolRunBudget)
+	// plane.Transport().Dial returns a ContextClient whose bounded transport
+	// follows the caller's deadline (toolRunBudget when ctx carries none).
+	t := plane.Transport().Dial(addr).(zip.ContextClient)
 	c, _ := pool.LoadOrStore(addr, t)
-	return c.(*zaphttp.Transport)
+	return c.(zip.ContextClient)
 }

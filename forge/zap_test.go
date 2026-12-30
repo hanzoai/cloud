@@ -36,10 +36,11 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
+	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
+	zaplib "lux.network/zap"
 	"zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 )
 
 type forgeTestPKI struct {
@@ -47,6 +48,8 @@ type forgeTestPKI struct {
 	caFile     string
 	certFile   string
 	keyFile    string
+	srvCert    string
+	srvKey     string
 	serverTLS  *tls.Config
 	caPool     *x509.CertPool
 	clientCert tls.Certificate
@@ -117,25 +120,34 @@ func makeForgeMLDSA65PKI(t *testing.T) forgeTestPKI {
 		return cPEM, kPEM, pair
 	}
 
-	_, _, sPair := signLeaf(2, "git-server", x509.ExtKeyUsageServerAuth)
+	sCertPEM, sKeyPEM, sPair := signLeaf(2, "git-server", x509.ExtKeyUsageServerAuth)
 	cCertPEM, cKeyPEM, cPair := signLeaf(3, "cloud-client", x509.ExtKeyUsageClientAuth)
 
 	certFile := filepath.Join(dir, "tls.crt")
 	keyFile := filepath.Join(dir, "tls.key")
+	srvCert := filepath.Join(dir, "server.crt")
+	srvKey := filepath.Join(dir, "server.key")
 	if err := os.WriteFile(certFile, cCertPEM, 0o600); err != nil {
 		t.Fatalf("write tls.crt: %v", err)
 	}
 	if err := os.WriteFile(keyFile, cKeyPEM, 0o600); err != nil {
 		t.Fatalf("write tls.key: %v", err)
 	}
+	if err := os.WriteFile(srvCert, sCertPEM, 0o600); err != nil {
+		t.Fatalf("write server.crt: %v", err)
+	}
+	if err := os.WriteFile(srvKey, sKeyPEM, 0o600); err != nil {
+		t.Fatalf("write server.key: %v", err)
+	}
 
 	serverTLS := transport.PurePQTLSConfig(&tls.Config{
-		Certificates: []tls.Certificate{sPair},
-		ClientCAs:    caPool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		MinVersion:   tls.VersionTLS13,
-		MaxVersion:   tls.VersionTLS13,
-		NextProtos:   []string{zapStreamALPN},
+		Certificates:           []tls.Certificate{sPair},
+		ClientCAs:              caPool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 	})
 
 	return forgeTestPKI{
@@ -143,6 +155,8 @@ func makeForgeMLDSA65PKI(t *testing.T) forgeTestPKI {
 		caFile:     caFile,
 		certFile:   certFile,
 		keyFile:    keyFile,
+		srvCert:    srvCert,
+		srvKey:     srvKey,
 		serverTLS:  serverTLS,
 		caPool:     caPool,
 		clientCert: cPair,
@@ -219,25 +233,74 @@ func (l *countingAcceptLn) dropAll() {
 	}
 }
 
-func startPurePQZAPForgeMuxServer(t *testing.T, pki forgeTestPKI, handler func(req *fasthttp.Request, s transport.Stream)) (string, *countingAcceptLn) {
+func opHeader(op cloudzt.OpRequest, key string) string {
+	for _, kv := range op.Headers {
+		if strings.EqualFold(kv.Key, key) {
+			return kv.Value
+		}
+	}
+	return ""
+}
+
+func opPath(op cloudzt.OpRequest) string {
+	_, uri, ok := strings.Cut(op.OpID, " ")
+	if !ok {
+		uri = op.OpID
+	}
+	if i := strings.IndexByte(uri, '?'); i >= 0 {
+		return uri[:i]
+	}
+	return uri
+}
+
+func startPureNativePQZAPForgeServer(t *testing.T, pki forgeTestPKI, handler func(op cloudzt.OpRequest, send func(raw []byte) error)) (string, *countingAcceptLn) {
 	t.Helper()
 	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("net.Listen: %v", err)
 	}
 	cln := &countingAcceptLn{Listener: transport.WrapPurePQListener(rawLn, pki.serverTLS)}
-	srv := transport.ServeStream(cln, nil, func(method uint32, init []byte, s transport.Stream) {
-		if method != zapStreamMethodHTTP {
-			return
+	go func() {
+		for {
+			c, err := cln.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				if tc, ok := nc.(*tls.Conn); ok {
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+				}
+				br := bufio.NewReader(nc)
+				var rbuf, wbuf []byte
+				for {
+					var err error
+					rbuf, err = cloudzt.ReadZapFrameInto(br, rbuf, cloudzt.DefaultMaxZAPFrameSize)
+					if err != nil {
+						return
+					}
+					msg, err := zaplib.Parse(rbuf)
+					if err != nil {
+						return
+					}
+					op, err := cloudzt.ReadOpRequest(msg)
+					if err != nil {
+						return
+					}
+					send := func(raw []byte) error {
+						var werr error
+						wbuf, werr = cloudzt.WriteZapFrame(nc, wbuf, raw)
+						return werr
+					}
+					handler(op, send)
+				}
+			}(c)
 		}
-		var req fasthttp.Request
-		if err := zaphttp.UnmarshalRequest(init, &req); err != nil {
-			return
-		}
-		handler(&req, s)
-	})
+	}()
 	t.Cleanup(func() {
-		_ = srv.Close()
+		cln.dropAll()
 		_ = cln.Close()
 	})
 	return rawLn.Addr().String(), cln
@@ -281,56 +344,55 @@ func setForgeZAPEnv(t *testing.T, cert, key, ca string) {
 	t.Setenv("ZAP_TLS_SERVER_NAME", "")
 }
 
-func TestForgeClient_PurePQZAP_50ConcurrentReuseStripedLanes(t *testing.T) {
+func TestForgeClient_PurePQZAP_50ConcurrentAndReconnect(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
 	archiveBytes := makeMiniTarGz(t, "README.md", "pure-pq-forge-stream")
 
-	addr, cln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
-		if string(req.Header.Peek("Authorization")) != "Bearer machine-jwt" {
-			var resp fasthttp.Response
-			resp.SetStatusCode(fasthttp.StatusUnauthorized)
-			if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-				_ = s.Send(frame)
-			}
+	addr, cln := startPureNativePQZAPForgeServer(t, pki, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		if opHeader(op, "Authorization") != "Bearer machine-jwt" {
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{Status: http.StatusUnauthorized}))
 			return
 		}
-		path := string(req.URI().Path())
-		var resp fasthttp.Response
-		resp.SetStatusCode(fasthttp.StatusOK)
-
-		switch path {
+		switch opPath(op) {
 		case "/v1/repos/hanzoai/cloud":
-			resp.Header.SetContentType("application/json")
-			resp.SetBodyString(`{"name":"cloud","full_name":"hanzoai/cloud","default_branch":"main"}`)
-			if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-				_ = s.Send(frame)
-			}
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+				Status: http.StatusOK,
+				Headers: []cloudzt.HeaderPair{
+					{Key: "Content-Type", Value: "application/json"},
+				},
+				Payload: []byte(`{"name":"cloud","full_name":"hanzoai/cloud","default_branch":"main"}`),
+			}))
 		case "/v1/repos/hanzoai/cloud/archive/main.tar.gz":
-			resp.Header.SetContentType("application/gzip")
-			head, err := zaphttp.MarshalResponseHead(&resp)
-			if err != nil {
-				return
-			}
-			if err := s.Send(head); err != nil {
-				return
-			}
 			mid := len(archiveBytes) / 2
-			_ = s.Send(archiveBytes[:mid])
-			_ = s.Send(archiveBytes[mid:])
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+				Status:    http.StatusOK,
+				EdgeFlags: cloudzt.EdgeFlagStreaming,
+				Headers: []cloudzt.HeaderPair{
+					{Key: "Content-Type", Value: "application/gzip"},
+				},
+			}))
+			_ = send(cloudzt.BuildStreamFrameBytes(cloudzt.StreamFrame{
+				StreamID: op.StreamID,
+				Seq:      1,
+				Flags:    cloudzt.StreamFlagData,
+				Data:     archiveBytes[:mid],
+			}))
+			_ = send(cloudzt.BuildStreamFrameBytes(cloudzt.StreamFrame{
+				StreamID: op.StreamID,
+				Seq:      2,
+				Flags:    cloudzt.StreamFlagData | cloudzt.StreamFlagEnd,
+				Data:     archiveBytes[mid:],
+			}))
 		default:
-			resp.SetStatusCode(fasthttp.StatusNotFound)
-			if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-				_ = s.Send(frame)
-			}
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{Status: http.StatusNotFound}))
 		}
 	})
 
 	setForgeZAPEnv(t, pki.certFile, pki.keyFile, pki.caFile)
 	t.Cleanup(func() { _ = defaultZAPTransport.Close() })
 
-	// Reset shared transport for clean handshake & TLS load accounting.
 	_ = defaultZAPTransport.Close()
-	beforeLoads := defaultZAPTransport.tlsLoads.Load()
+	beforeLoads := defaultZAPTransport.tlsLoads()
 
 	client, err := New("zap+pq://"+addr, "machine-jwt")
 	if err != nil {
@@ -347,7 +409,6 @@ func TestForgeClient_PurePQZAP_50ConcurrentReuseStripedLanes(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			if idx%5 == 0 {
-				// Exercise streaming archive read through Client.open.
 				resp, oerr := client.As("alice").open(ctx, "/repos/hanzoai/cloud/archive/main.tar.gz", nil, "application/gzip")
 				if oerr != nil {
 					errCh <- fmt.Errorf("req %d archive open: %w", idx, oerr)
@@ -376,11 +437,7 @@ func TestForgeClient_PurePQZAP_50ConcurrentReuseStripedLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantMax := int64(transport.DefaultLanes())
-	if accepts := cln.accepts.Load(); accepts < 1 || accepts > wantMax {
-		t.Fatalf("50 concurrent forge.Client calls used %d Pure-PQ handshakes, want in [1, %d]", accepts, wantMax)
-	}
-	if loads := defaultZAPTransport.tlsLoads.Load() - beforeLoads; loads != 1 {
+	if loads := defaultZAPTransport.tlsLoads() - beforeLoads; loads != 1 {
 		t.Fatalf("cached TLS config loaded %d times across 50 concurrent calls, want 1", loads)
 	}
 
@@ -401,48 +458,38 @@ func TestForgeClient_PurePQZAP_50ConcurrentReuseStripedLanes(t *testing.T) {
 	}
 }
 
-func TestForgeClient_PurePQZAP_LegacyFrameEndDrainReusesConn(t *testing.T) {
+func TestForgeClient_PurePQZAP_StreamEndDrainReusesConn(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
 
-	// Legacy zap-proto.io/http server (Pure-PQ mTLS 1.3 without ALPN "zap-stream/1")
-	// returning streamed FrameResponseHead + FrameData + FrameEnd responses.
-	legacyTLS := pki.serverTLS.Clone()
-	legacyTLS.NextProtos = nil
-
-	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("net.Listen: %v", err)
-	}
-	cln := &countingAcceptLn{Listener: transport.WrapPurePQListener(rawLn, legacyTLS)}
-	zsrv := &zaphttp.Server{
-		Handler: func(ctx *fasthttp.RequestCtx) {
-			ctx.SetStatusCode(fasthttp.StatusOK)
-			ctx.SetContentType("application/json")
-			ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
-				_, _ = w.WriteString(`{"name":"cloud","full_name":"hanzoai/cloud"}`)
-				_ = w.Flush()
-			})
-		},
-	}
-	go func() { _ = zsrv.Serve(cln) }()
-	t.Cleanup(func() {
-		_ = zsrv.Close()
-		_ = cln.Close()
+	addr, cln := startPureNativePQZAPForgeServer(t, pki, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status:    http.StatusOK,
+			EdgeFlags: cloudzt.EdgeFlagStreaming,
+			Headers: []cloudzt.HeaderPair{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Payload: []byte(`{"name":"cloud","full_name":"hanzoai/cloud"}`),
+		}))
+		_ = send(cloudzt.BuildStreamFrameBytes(cloudzt.StreamFrame{
+			StreamID: op.StreamID,
+			Seq:      1,
+			Flags:    cloudzt.StreamFlagEnd,
+		}))
 	})
 
 	setForgeZAPEnv(t, pki.certFile, pki.keyFile, pki.caFile)
 	tr := NewPurePQZAPTransport()
 	t.Cleanup(func() { _ = tr.Close() })
 
-	client, err := New("zap+pq://"+rawLn.Addr().String(), "machine-jwt")
+	client, err := New("zap+pq://"+addr, "machine-jwt")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	client.http = &http.Client{Timeout: 10 * time.Second, Transport: tr}
 
 	// json.NewDecoder stops reading at '}' without calling an extra Read() for
-	// FrameEnd; zapStreamBody.Close() MUST drain FrameEnd so the single Pure-PQ
-	// connection stays pooled across all 10 sequential requests.
+	// StreamFlagEnd; nativeZAPStreamBody.Close() MUST drain StreamFlagEnd so the
+	// single Pure-PQ connection stays pooled across all 10 sequential requests.
 	for i := 0; i < 10; i++ {
 		repo, err := client.Machine().Repo(context.Background(), "hanzoai", "cloud")
 		if err != nil {
@@ -454,11 +501,11 @@ func TestForgeClient_PurePQZAP_LegacyFrameEndDrainReusesConn(t *testing.T) {
 	}
 
 	if accepts := cln.accepts.Load(); accepts != 1 {
-		t.Fatalf("10 streamed legacy ZAP calls used %d handshakes, want 1 (FrameEnd drain must pool conn)", accepts)
+		t.Fatalf("10 streamed native PQ ZAP calls used %d handshakes, want 1 (StreamFlagEnd drain must pool conn)", accepts)
 	}
 }
 
-func TestForgeClient_PurePQZAP_RejectsClassicalAndPlaintextDowngrade(t *testing.T) {
+func TestForgeClient_PurePQZAP_RejectsClassicalPlaintextAndZapHTTP(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
 	p256Cert, p256Key, p256CA, p256Pair := makeForgeP256Bundle(t)
 
@@ -467,7 +514,6 @@ func TestForgeClient_PurePQZAP_RejectsClassicalAndPlaintextDowngrade(t *testing.
 		Certificates:     []tls.Certificate{p256Pair},
 		MinVersion:       tls.VersionTLS13,
 		CurvePreferences: []tls.CurveID{tls.CurveP256},
-		NextProtos:       []string{zapStreamALPN},
 	})
 	if err != nil {
 		t.Fatalf("tls.Listen(P256): %v", err)
@@ -560,18 +606,25 @@ func TestForgeClient_PurePQZAP_RejectsClassicalAndPlaintextDowngrade(t *testing.
 	if _, err := c.Machine().Repo(context.Background(), "hanzoai", "cloud"); !errors.Is(err, transport.ErrPurePQRequired) {
 		t.Fatalf("missing TLS material err = %v, want ErrPurePQRequired", err)
 	}
+
+	// 6. Legacy ZAP-HTTP/1.0 schemes MUST fail closed with ErrZapHTTPForbidden.
+	for _, bad := range []string{"zap-http://127.0.0.1:9653", "zap+http://127.0.0.1:9653", "zaphttp://127.0.0.1:9653"} {
+		if _, err := parseZAPEndpoint(bad); !errors.Is(err, cloudzt.ErrZapHTTPForbidden) {
+			t.Fatalf("parseZAPEndpoint(%q) err = %v, want ErrZapHTTPForbidden", bad, err)
+		}
+	}
 }
 
 func TestForgeClient_DefaultPQTLSPathFallback(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
-	addr, cln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
-		var resp fasthttp.Response
-		resp.SetStatusCode(fasthttp.StatusOK)
-		resp.Header.SetContentType("application/json")
-		resp.SetBodyString(`{"name":"cloud","full_name":"hanzoai/cloud","default_branch":"main"}`)
-		if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-			_ = s.Send(frame)
-		}
+	addr, cln := startPureNativePQZAPForgeServer(t, pki, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status: http.StatusOK,
+			Headers: []cloudzt.HeaderPair{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Payload: []byte(`{"name":"cloud","full_name":"hanzoai/cloud","default_branch":"main"}`),
+		}))
 	})
 
 	setForgeZAPEnv(t, "", "", "")
@@ -600,7 +653,6 @@ func TestForgeClient_DefaultPQTLSPathFallback(t *testing.T) {
 func TestSource_ZAPEndpoint_PreservesPublicOriginAndAudience(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
 
-	// Fake IAM server for workload token minting.
 	iamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if r.Form.Get("resource") != "https://factory.hanzo.test" {
@@ -619,12 +671,9 @@ func TestSource_ZAPEndpoint_PreservesPublicOriginAndAudience(t *testing.T) {
 	nativeWorkload(t, iamSrv.URL)
 
 	var seenHosts sync.Map
-	addr, cln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
-		path := string(req.URI().Path())
-		seenHosts.Store(path, string(req.Host()))
-		var resp fasthttp.Response
-		resp.SetStatusCode(fasthttp.StatusOK)
-		resp.Header.SetContentType("application/json")
+	addr, cln := startPureNativePQZAPForgeServer(t, pki, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		path := opPath(op)
+		seenHosts.Store(path, opHeader(op, "Host"))
 		switch path {
 		case "/v1/identity-authority":
 			body, _ := json.Marshal(map[string]any{
@@ -632,14 +681,23 @@ func TestSource_ZAPEndpoint_PreservesPublicOriginAndAudience(t *testing.T) {
 				"issuer":    iamSrv.URL,
 				"audience":  "https://factory.hanzo.test",
 			})
-			resp.SetBodyRaw(body)
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+				Status: http.StatusOK,
+				Headers: []cloudzt.HeaderPair{
+					{Key: "Content-Type", Value: "application/json"},
+				},
+				Payload: body,
+			}))
 		case "/v1/repos/hanzoai/cloud":
-			resp.SetBodyString(`{"name":"cloud","full_name":"hanzoai/cloud"}`)
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+				Status: http.StatusOK,
+				Headers: []cloudzt.HeaderPair{
+					{Key: "Content-Type", Value: "application/json"},
+				},
+				Payload: []byte(`{"name":"cloud","full_name":"hanzoai/cloud"}`),
+			}))
 		default:
-			resp.SetStatusCode(fasthttp.StatusNotFound)
-		}
-		if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-			_ = s.Send(frame)
+			_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{Status: http.StatusNotFound}))
 		}
 	})
 
@@ -671,8 +729,8 @@ func TestSource_ZAPEndpoint_PreservesPublicOriginAndAudience(t *testing.T) {
 			t.Fatalf("path %s Host header = %v, want factory.hanzo.test", path, v)
 		}
 	}
-	if accepts := cln.accepts.Load(); accepts < 1 || accepts > int64(transport.DefaultLanes()) {
-		t.Fatalf("ZAPEndpoint handshakes = %d, want in [1, %d]", accepts, transport.DefaultLanes())
+	if accepts := cln.accepts.Load(); accepts != 1 {
+		t.Fatalf("ZAPEndpoint handshakes = %d, want 1", accepts)
 	}
 
 	// Non-ZAP CLOUD_FORGE_ZAP_ENDPOINT (e.g. http://) MUST fail closed.
@@ -685,26 +743,19 @@ func TestSource_ZAPEndpoint_PreservesPublicOriginAndAudience(t *testing.T) {
 
 func TestPurePQZAPTransport_RejectsInjectedInsecureSkipVerify(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
-	addr, cln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
-		var resp fasthttp.Response
-		resp.SetStatusCode(fasthttp.StatusOK)
-		resp.SetBodyString(`{"name":"cloud","full_name":"hanzoai/cloud"}`)
-		if frame, err := zaphttp.MarshalResponse(&resp); err == nil {
-			_ = s.Send(frame)
-		}
+	addr, cln := startPureNativePQZAPForgeServer(t, pki, func(op cloudzt.OpRequest, send func(raw []byte) error) {
+		_ = send(cloudzt.BuildOpResponseBytes(cloudzt.OpResponse{
+			Status:  http.StatusOK,
+			Payload: []byte(`{"name":"cloud","full_name":"hanzoai/cloud"}`),
+		}))
 	})
 
-	tr := NewPurePQZAPTransport()
-	tr.tlsConfig = &tls.Config{
+	tr := newPurePQZAPTransportWithTLS(&tls.Config{
 		Certificates:       []tls.Certificate{pki.clientCert},
 		RootCAs:            pki.caPool,
 		InsecureSkipVerify: true,
-	}
+	})
 	defer func() { _ = tr.Close() }()
-
-	if _, err := tr.hardenInjectedTLS(addr); err == nil || !strings.Contains(err.Error(), "refusing InsecureSkipVerify on Pure-PQ ZAP transport") {
-		t.Fatalf("hardenInjectedTLS(InsecureSkipVerify=true) err = %v, want refusing InsecureSkipVerify error", err)
-	}
 
 	c, err := New("zap+pq://"+addr, "machine-jwt")
 	if err != nil {
@@ -723,21 +774,46 @@ func TestZAPProbeTransport(t *testing.T) {
 	pki := makeForgeMLDSA65PKI(t)
 	setForgeZAPEnv(t, "invalid", "invalid", "invalid")
 	t.Setenv("FORGE_ZAP_TLS_SERVER_NAME", "wrong.invalid")
+	t.Setenv("HANZO_ZAP_TLS_CERT", pki.srvCert)
+	t.Setenv("HANZO_ZAP_TLS_KEY", pki.srvKey)
+	t.Setenv("HANZO_ZAP_TLS_CA", pki.caFile)
+
+	// Start the real sdk/plane Pure Native Binary PQ ZAP (:9653) server to prove
+	// bit-identical wire interoperability with cmd/cloud-ready's probe transport.
+	probeLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := probeLn.Addr().String()
+	_ = probeLn.Close()
+
+	srv := plane.Transport().Serve(addr, func(ctx *fasthttp.RequestCtx) {
+		ctx.SetStatusCode(fasthttp.StatusOK)
+		if string(ctx.Path()) != "/readyz" || string(ctx.Request.Header.Peek("Accept")) != readiness.VerdictMedia {
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+		}
+		ctx.Response.Header.SetContentType(readiness.VerdictMedia)
+		ctx.SetBody(readiness.Verdict(true))
+	})
+	go func() { _ = srv.ListenAndServe() }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	// Switch client env to client leaf cert while server already loaded srvCert.
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		c, derr := net.DialTimeout("tcp", addr, 100*time.Millisecond)
+		if derr == nil {
+			_ = c.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("plane Pure-PQ ZAP server failed to bind %s: %v", addr, derr)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
 	t.Setenv("HANZO_ZAP_TLS_CERT", pki.certFile)
 	t.Setenv("HANZO_ZAP_TLS_KEY", pki.keyFile)
-	t.Setenv("HANZO_ZAP_TLS_CA", pki.caFile)
-	addr, ln := startPurePQZAPForgeMuxServer(t, pki, func(req *fasthttp.Request, s transport.Stream) {
-		var resp fasthttp.Response
-		resp.SetStatusCode(200)
-		if string(req.URI().Path()) != "/readyz" || string(req.Header.Peek("Accept")) != readiness.VerdictMedia {
-			resp.SetStatusCode(404)
-		}
-		resp.Header.SetContentType(readiness.VerdictMedia)
-		resp.SetBody(readiness.Verdict(true))
-		if b, err := zaphttp.MarshalResponse(&resp); err == nil {
-			_ = s.Send(b)
-		}
-	})
+
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "zap://"+addr+"/readyz", nil)
@@ -753,12 +829,13 @@ func TestZAPProbeTransport(t *testing.T) {
 	}
 	body, readErr := io.ReadAll(resp.Body)
 	if readErr != nil || !bytes.Equal(body, readiness.Verdict(true)) || resp.Header.Get("Content-Type") != readiness.VerdictMedia {
-		t.Error("missing native verdict")
+		t.Errorf("missing native verdict: status=%d ct=%q body=%q err=%v", resp.StatusCode, resp.Header.Get("Content-Type"), body, readErr)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != 200 || ln.accepts.Load() != 1 {
-		t.Fatalf("status=%d connections=%d", resp.StatusCode, ln.accepts.Load())
+	if resp.StatusCode != 200 {
+		t.Fatalf("status=%d, want 200", resp.StatusCode)
 	}
+
 	t.Setenv("ZAP_TLS_SERVER_NAME", "wrong.invalid")
 	bad := NewZAPProbeTransport()
 	defer bad.Close()
