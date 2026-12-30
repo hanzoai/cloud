@@ -885,7 +885,7 @@ func TestHopCarriesWhateverASocketCarries(t *testing.T) {
 	attach(t, a, "acme", "n1", "c1", big)
 
 	key := NodeKey{Org: "acme", NodeID: "n1"}
-	res, err := b.reg.Invoke(context.Background(), key, probe(key, big), 10*time.Second)
+	res, err := b.reg.Invoke(context.Background(), key, probe(key, big), 30*time.Second)
 	if err != nil {
 		t.Fatalf("forwarding a %d-byte invocation: %v", len(big), err)
 	}

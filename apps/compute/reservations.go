@@ -1202,7 +1202,9 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 	})
 	if err != nil {
 		if !grant.Idempotent {
-			_ = o.State.leases.ReleaseReservation(ctx, org, resID, targets.Nodes(), userID, true)
+			rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = o.State.leases.ReleaseReservation(rbCtx, org, resID, targets.Nodes(), userID, true)
+			cancel()
 		}
 		var conflict *ReservationConflictError
 		if errors.As(err, &conflict) {
@@ -1218,8 +1220,10 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 	))
 	if rerr != nil {
 		if !grant.Idempotent {
-			_ = o.State.leases.ReleaseReservation(ctx, org, resID, targets.Nodes(), userID, true)
-			_, _ = st.release(ctx, resID, userID, true, fencingToken, o.now())
+			rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = o.State.leases.ReleaseReservation(rbCtx, org, resID, targets.Nodes(), userID, true)
+			_, _ = st.release(rbCtx, resID, userID, true, fencingToken, o.now())
+			cancel()
 		}
 		if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
 			return nil, he
@@ -1400,6 +1404,8 @@ func (o ops) deleteFleetReservation(ctx context.Context, in *reservationRef) (*F
 			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable during release")
 		case errors.Is(qerr, ErrStaleFencingToken):
 			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"})
+		case errors.Is(qerr, ErrLeaseExpired):
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "lease_expired", Msg: qerr.Error()})
 		case errors.Is(qerr, ErrLeaseHolderMismatch):
 			return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
 		default:

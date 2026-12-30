@@ -517,11 +517,11 @@ func wrapStoreErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, lease.ErrQuorumLost) {
-		return fmt.Errorf("%w: %v", ErrLeaseQuorumLost, err)
+	if errors.Is(err, lease.ErrQuorumLost) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return fmt.Errorf("%w: %w", ErrLeaseQuorumLost, err)
 	}
 	if errors.Is(err, lease.ErrStaleEpoch) {
-		return fmt.Errorf("%w: %v", ErrStaleFencingToken, err)
+		return fmt.Errorf("%w: %w", ErrStaleFencingToken, err)
 	}
 	return err
 }
@@ -733,8 +733,10 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 	var maxToken uint64
 
 	rollback := func() {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 		for i := len(acquired) - 1; i >= 0; i-- {
-			_ = a.ReleaseDeviceLease(ctx, org, acquired[i].DeviceID, req.Holder, req.ReservationID, true)
+			_ = a.ReleaseDeviceLease(rbCtx, org, acquired[i].DeviceID, req.Holder, req.ReservationID, true)
 		}
 	}
 
@@ -950,13 +952,15 @@ func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, org, reserv
 	}
 	renewed := make([]renewedDevSnapshot, 0, len(preflight))
 	rollbackDevices := func() {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 		for i := len(renewed) - 1; i >= 0; i-- {
 			snap := renewed[i]
 			restored := snap.prevLease
 			// Preserve non-regressive monotonic epoch while restoring the exact
 			// prior expiration window and metadata for the same owner.
 			restored.Epoch = snap.writtenEpoch
-			_, _, _ = a.store.CompareAndSwap(ctx, snap.devKey, snap.writtenModRev, restored)
+			_, _, _ = a.store.CompareAndSwap(rbCtx, snap.devKey, snap.writtenModRev, restored)
 		}
 	}
 
@@ -1192,6 +1196,24 @@ func (a *QuasarLeaseAuthority) ReleaseReservationFenced(ctx context.Context, org
 		}
 		if len(devices) == 0 {
 			devices = resMeta.Targets
+		}
+		if !isSuper && !resMeta.Released && !a.now().Before(rec.Lease.ExpiresAt.UTC()) {
+			for _, dev := range devices {
+				if devKey, kerr := QuasarDeviceLeaseKey(dev); kerr == nil {
+					drec, gerr := a.store.Get(ctx, devKey)
+					if gerr != nil {
+						return 0, wrapStoreErr(gerr)
+					}
+					if drec.Exists {
+						if _, dmeta, derr := decodeFencedLease(devKey, drec); derr == nil {
+							if dmeta.ReservationID != reservationID || (presentedToken > 0 && drec.Lease.Epoch > presentedToken) {
+								return 0, fmt.Errorf("%w: reservation %s expired and superseded on %s", ErrStaleFencingToken, reservationID, dev)
+							}
+						}
+					}
+				}
+			}
+			return 0, ErrLeaseExpired
 		}
 	}
 
