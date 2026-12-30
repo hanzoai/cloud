@@ -628,7 +628,9 @@ func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 		ch:     make(chan net.Conn, 4),
 		closed: make(chan struct{}),
 	}
+	var gotHost atomic.Value
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost.Store(r.Host)
 		if r.Header.Get("Authorization") != "Bearer m2m-zt-token" {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
@@ -670,8 +672,58 @@ func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 		t.Fatalf("ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
 	}
 	ztx.mu.Lock()
-	defer ztx.mu.Unlock()
-	if len(ztx.dialNames) != 1 || ztx.dialNames[0] != "hanzod" {
-		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", ztx.dialNames)
+	dialed := append([]string(nil), ztx.dialNames...)
+	ztx.mu.Unlock()
+	if len(dialed) != 1 || dialed[0] != "hanzod" {
+		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", dialed)
+	}
+	if host, _ := gotHost.Load().(string); host != "127.0.0.1:3690" {
+		t.Fatalf("ZT request Host = %q, want loopback 127.0.0.1:3690 for hanzod HTTP loopback guard", host)
+	}
+
+	// Non-hanzod.zt hosts must preserve their own Host header untouched.
+	customZT := newSandboxBuilderWith("http://custom-hanzod.zt:3690", nil, func(context.Context) (string, error) {
+		return "m2m-zt-token", nil
+	})
+	if done, ok, err := customZT.Result(context.Background(), "sb-custom"); err != nil || done || ok {
+		t.Fatalf("custom ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+	}
+	if host, _ := gotHost.Load().(string); host != "custom-hanzod.zt:3690" {
+		t.Fatalf("custom ZT Host = %q, want custom-hanzod.zt:3690 (unchanged)", host)
+	}
+}
+
+func TestSandboxBuilder_UnavailableMapsTo503(t *testing.T) {
+	fake := newFakeHanzod(t, "tok")
+	fake.createStatus = http.StatusServiceUnavailable
+	sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+		return "tok", nil
+	})
+	_, err := sb.Launch(context.Background(), sandboxBuildRequest{
+		BuildID: "bld_unavail_503",
+		Org:     "acme",
+		Argv:    []string{"buildctl-daemonless.sh", "build"},
+	})
+	if err == nil || !errors.Is(err, errSandboxUnavailable) {
+		t.Fatalf("503 create err = %v, want errSandboxUnavailable", err)
+	}
+	if got := deployErrStatus(err); got != http.StatusServiceUnavailable {
+		t.Fatalf("deployErrStatus(503) = %d, want 503", got)
+	}
+
+	// Transport/dial failure also maps cleanly to 503 Service Unavailable.
+	dead := newSandboxBuilderWith("http://127.0.0.1:1", &http.Client{Timeout: 200 * time.Millisecond}, func(context.Context) (string, error) {
+		return "tok", nil
+	})
+	_, err = dead.Launch(context.Background(), sandboxBuildRequest{
+		BuildID: "bld_unavail_dial",
+		Org:     "acme",
+		Argv:    []string{"buildctl-daemonless.sh", "build"},
+	})
+	if err == nil || !errors.Is(err, errSandboxUnavailable) {
+		t.Fatalf("dial err = %v, want errSandboxUnavailable", err)
+	}
+	if got := deployErrStatus(err); got != http.StatusServiceUnavailable {
+		t.Fatalf("deployErrStatus(dial) = %d, want 503", got)
 	}
 }

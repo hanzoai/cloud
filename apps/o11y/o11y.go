@@ -470,9 +470,16 @@ var (
 
 var errControlStore = errors.New("o11y control store unavailable")
 
-// startRuntime owns one embedded instance. Only opening the control store can
-// be retried safely: no runtime or listeners exist at that point. An authenticated
-// request after the cooldown starts one attempt, even under concurrent load.
+// embeddedRecoveryInterval controls automatic background recovery retries after
+// a pre-start embedded server init failure (errEmbeddedServerInit).
+var (
+	embeddedRecoveryInterval    = 15 * time.Second
+	embeddedRecoveryMaxInterval = 60 * time.Second
+)
+
+// startRuntime owns one embedded instance. Only pre-start failures (opening the
+// control store or constructing the server before runtime.Start) can be retried
+// safely: no runtime services or listeners exist at that point.
 func startRuntime(build func(context.Context) (http.Handler, error)) http.Handler {
 	ctx, cancel := context.WithCancel(context.Background())
 	runtimeInitMu.Lock()
@@ -482,8 +489,11 @@ func startRuntime(build func(context.Context) (http.Handler, error)) http.Handle
 	runtimeInitCancel = cancel
 	runtimeInitMu.Unlock()
 
-	var live atomic.Pointer[http.Handler]
-	var start func()
+	var (
+		live     atomic.Pointer[http.Handler]
+		failures atomic.Int32
+		start    func()
+	)
 	start = func() {
 		runtimeInitMu.Lock()
 		defer runtimeInitMu.Unlock()
@@ -500,6 +510,7 @@ func startRuntime(build func(context.Context) (http.Handler, error)) http.Handle
 				return
 			}
 			if err == nil && h != nil {
+				failures.Store(0)
 				readiness.Clear("o11y-runtime")
 				live.Store(&h)
 				return
@@ -507,8 +518,15 @@ func startRuntime(build func(context.Context) (http.Handler, error)) http.Handle
 
 			cause := startupCause(err)
 			var retry func()
-			if cause == errControlStore {
+			var autoRecover bool
+			switch {
+			case cause == errControlStore || errors.Is(err, errControlStore):
+				cause = errControlStore
 				retry = sync.OnceFunc(start)
+			case errors.Is(err, errEmbeddedServerInit):
+				cause = errEmbeddedServerInit
+				retry = sync.OnceFunc(start)
+				autoRecover = true
 			}
 			luxlog.Default().Error("embedded o11y startup failed", "err", readiness.SanitizeError(err))
 			readiness.Degraded("o11y-runtime", cause)
@@ -523,6 +541,26 @@ func startRuntime(build func(context.Context) (http.Handler, error)) http.Handle
 				_, _ = w.Write([]byte(`{"detail":"the o11y runtime is unavailable","status":503,"title":"Service Unavailable","type":"about:blank"}`))
 			})
 			live.Store(&failed)
+
+			if autoRecover && retry != nil {
+				n := failures.Add(1)
+				delay := embeddedRecoveryInterval
+				for i := int32(1); i < n && delay < embeddedRecoveryMaxInterval; i++ {
+					delay *= 2
+				}
+				if delay > embeddedRecoveryMaxInterval {
+					delay = embeddedRecoveryMaxInterval
+				}
+				go func() {
+					t := time.NewTimer(delay)
+					defer t.Stop()
+					select {
+					case <-ctx.Done():
+					case <-t.C:
+						retry()
+					}
+				}()
+			}
 		}()
 	}
 	start()

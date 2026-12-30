@@ -351,7 +351,7 @@ func deployErrStatus(err error) int {
 		return http.StatusOK
 	case errors.Is(err, errBuildQueueFull):
 		return http.StatusTooManyRequests
-	case errors.Is(err, errTenantProvisioning):
+	case errors.Is(err, errTenantProvisioning), errors.Is(err, errSandboxUnavailable):
 		return http.StatusServiceUnavailable
 	case strings.Contains(err.Error(), "tenant-build-hold"):
 		return http.StatusServiceUnavailable

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/metric/noop"
@@ -40,6 +41,12 @@ const legacyStore = "o11y.db"
 // counted against the source, and only then is the file set aside as o11y.db.carried.
 // A carry that fails leaves the file where it was and the runtime unstarted, so the
 // next start tries again over an empty schema, never over half a copy.
+// controlStorePool records the host-owned locus *sql.DB handed to
+// postgressqlstore.UsePool so buildEmbeddedServer cleanup never closes the
+// shared host pool while still closing any per-attempt SQLStore DB opened by
+// o11y itself.
+var controlStorePool atomic.Pointer[sql.DB]
+
 func openControlStore(ctx context.Context, dataDir string) (bool, error) {
 	if locus.DSN() == "" {
 		return false, nil
@@ -55,6 +62,7 @@ func openControlStore(ctx context.Context, dataDir string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("open the o11y store: %w", err)
 	}
+	controlStorePool.Store(st.DB)
 	postgressqlstore.UsePool(st.DB)
 	return true, nil
 }

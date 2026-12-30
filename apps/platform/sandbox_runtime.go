@@ -140,10 +140,71 @@ func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
 	return sc
 }
 
-// microVMClasses is the single canonical native Hanzo VM RuntimeClass:
-// "vm" (handler "hanzo-vm", backed by hanzo-container / hanzoai/vm) scheduling
-// only on KVM-qualified nodes. Visor, raw runsc, and legacy Kata classes are
-// retired and never admitted.
+// rootlessContext is the securityContext of the container that runs buildkitd,
+// on the estate lane, and the one relaxation of hardenedContainerSecurityContext in
+// this package. A customer's solve never runs it (buildJobSpec).
+// microVMOnly admits it inside the Kata microVM and nowhere else: there the
+// guest kernel answers its syscalls and the VM is the boundary.
+//
+// moby/buildkit:*-rootless starts buildkitd under rootlesskit, which maps the
+// sub-uid range with /usr/bin/newuidmap and newgidmap. In the image those carry
+// file capabilities with the effective bit set (cap_setuid+ep, cap_setgid+ep).
+//
+//   - capabilities: drop ALL, add SETUID and SETGID. The kernel refuses to exec
+//     a binary whose file capabilities exceed the bounding set, so drop ALL alone
+//     fails at `fork/exec /usr/bin/newuidmap: operation not permitted`. Nothing
+//     else is added: a new user namespace starts with a full bounding set of its
+//     own, so buildkitd inside rootlesskit is not limited by this list, and the
+//     image's setuid-root fusermount3 gains SETUID and SETGID and no more.
+//   - allowPrivilegeEscalation true: no_new_privs strips those file capabilities
+//     at exec.
+//   - seccomp and AppArmor Unconfined: rootlesskit unshares user and mount
+//     namespaces and mounts, which the runtime default profiles refuse a process
+//     without CAP_SYS_ADMIN. Inside kata-clh neither is enforced today, so every
+//     RuntimeDefault in these pods is inert: the shim runs
+//     disable_guest_seccomp=true (Seccomp: 0 in a RuntimeDefault companion,
+//     probed) until universe's kata-seccomp.toml reaches dgx and van, and the
+//     guest kernel has no AppArmor to enforce.
+//
+// It stays non-root (uid/gid 1000) and unprivileged.
+func rootlessContext() map[string]any {
+	sc := map[string]any{
+		"privileged":               false,
+		"allowPrivilegeEscalation": true,
+		"runAsNonRoot":             true,
+		"runAsUser":                buildkitUID,
+		"runAsGroup":               buildkitGID,
+		"capabilities":             map[string]any{"drop": []any{"ALL"}, "add": []any{"SETUID", "SETGID"}},
+		"seccompProfile":           map[string]any{"type": "Unconfined"},
+	}
+	if !platformAppArmorOmit() {
+		sc["appArmorProfile"] = map[string]any{"type": "Unconfined"}
+	}
+	return sc
+}
+
+// processSandboxOff is buildkitd's flag to run RUN steps in its own PID
+// namespace instead of a fresh one. A fresh one needs a new procfs mount, which
+// the kernel refuses under the container's masked /proc. Unmasking takes procMount
+// Unmasked, which the API admits only with hostUsers false, and the kubelet
+// refuses hostUsers false on kata-clh: containerd advertises user namespaces for
+// its runc handlers only (node status runtimeHandlers: kata-clh userNamespaces
+// false on dgx and van; "RuntimeClass handler kata-clh does not support user
+// namespaces", probed). So the sandbox stays off.
+//
+// What a RUN step reaches with it off: not buildkitd or anything outside
+// rootlesskit, whose capabilities it lacks or whose user namespace it is not in
+// (EPERM on their /proc/<pid>/environ and root, probed). It does share the PID
+// namespace, user and capabilities of every other RUN step of the solve, so it
+// can read their /proc/<pid>/environ and /proc/<pid>/root (a sibling's
+// --mount=type=secret under /run/secrets) and kill them. Only an estate build,
+// whose Dockerfile is the fabric's own, runs with it (buildJobSpec).
+const processSandboxOff = "--oci-worker-no-process-sandbox"
+
+// microVMClasses is the single canonical native Hanzo VM RuntimeClass that may
+// relax a container: "vm" (handler "hanzo-vm", backed by hanzo-container /
+// hanzoai/vm) scheduling only on KVM-qualified nodes. Visor, raw runsc, and
+// legacy Kata classes are retired and never admitted.
 var microVMClasses = map[string]bool{
 	vmRuntime: true,
 }
