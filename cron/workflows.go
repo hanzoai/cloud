@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	tasks "hanzo.ai/tasks/pkg/tasks"
 
 	robfig "github.com/robfig/cron/v3"
@@ -167,9 +169,21 @@ var planeOps = map[string]func(context.Context) error{
 	},
 }
 
-// httpDo is swappable for tests; production is a plain client (the per-poke
-// timeout comes from the request context).
-var httpDo = http.DefaultClient.Do
+var (
+	cronHTTPOnce   sync.Once
+	cronHTTPClient *http.Client
+)
+
+func defaultCronHTTPDo(req *http.Request) (*http.Response, error) {
+	cronHTTPOnce.Do(func() {
+		cronHTTPClient = &http.Client{Transport: cloudzt.HTTPTransport(nil)}
+	})
+	return cronHTTPClient.Do(req)
+}
+
+// httpDo is swappable for tests; production uses a ZT- and Pure Native Binary
+// PQ ZAP-aware client (the per-poke timeout comes from the request context).
+var httpDo = defaultCronHTTPDo
 
 // PokeActivity resolves the entry's current poke.json and performs the HTTP
 // call. Non-2xx is an error so the run fails visibly in the console.

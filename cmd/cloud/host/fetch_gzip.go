@@ -238,7 +238,7 @@ func isInternalHTTPTargetWithAliases(req *http.Request, aliases map[string]struc
 	if req == nil || req.URL == nil {
 		return false
 	}
-	if strings.EqualFold(req.URL.Scheme, "zt") {
+	if strings.EqualFold(req.URL.Scheme, "zt") || cloudzt.IsZAPScheme(req.URL.Scheme) {
 		return true
 	}
 	if _, ok := s3driver.InternalZAPEndpoint(req.URL.Host); ok {

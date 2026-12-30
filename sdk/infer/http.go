@@ -24,6 +24,7 @@ import (
 	"golang.org/x/oauth2"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/supply"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 // aiTracer emits the LLM/agent GenAI spans (OTel gen_ai.* semantic conventions)
@@ -233,6 +234,9 @@ func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper)
 	// tokens already paid for are thrown away. Every call below derives its own
 	// deadline from the caller's context instead, which is the one place that
 	// knows what is being waited for.
+	if rt == nil {
+		rt = cloudzt.WrapZAPTransport(nil)
+	}
 	hc := &http.Client{Transport: rt}
 	cfg := openai.DefaultConfig(apiKey)
 	cfg.BaseURL = base
@@ -280,7 +284,10 @@ func HTTPM2MOn(baseURL, tokenURL, clientID, clientSecret string, defaultModel Mo
 	// oauth2.NewClient copies the minting client's Timeout onto the client it
 	// returns, which cut every M2M completion and stream at 30s while the model
 	// went on generating for nobody.
-	mint := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: tokenTimeout})
+	if rt == nil {
+		rt = cloudzt.WrapZAPTransport(nil)
+	}
+	mint := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: tokenTimeout, Transport: cloudzt.WrapZAPTransport(nil)})
 	authed := &http.Client{Transport: &oauth2.Transport{Source: iam.ClientCredentials(mint, clientID, clientSecret, tokenURL, ""), Base: rt}}
 	cfg := openai.DefaultConfig("") // empty authToken → go-openai adds no header
 	cfg.BaseURL = base

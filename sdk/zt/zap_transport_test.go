@@ -1,0 +1,442 @@
+// Copyright 2026 Hanzo AI Inc. All Rights Reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+
+package zt
+
+import (
+	"bufio"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	sdkzt "github.com/hanzozt/sdk-golang/zt"
+	"github.com/hanzozt/sdk-golang/zt/edge"
+	zaplib "lux.network/zap"
+	"zap-proto.io/go/transport"
+)
+
+type testPQBundle struct {
+	dir        string
+	caPath     string
+	cliCert    string
+	cliKey     string
+	srvPair    tls.Certificate
+	caPool     *x509.CertPool
+	serverName string
+}
+
+func makeTestPQBundle(t *testing.T, serverName string) testPQBundle {
+	t.Helper()
+	dir := t.TempDir()
+	now := time.Now()
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "hanzo-zt-test-ca"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.PublicKey(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+	caPath := filepath.Join(dir, "ca.crt")
+	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	makePair := func(cn string, serial int64, ext []x509.ExtKeyUsage) (tls.Certificate, string, string) {
+		k, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			DNSNames:     []string{cn, "localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  ext,
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, k.PublicKey(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kDER, err := x509.MarshalPKCS8PrivateKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+		kPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kDER})
+		cp := filepath.Join(dir, cn+".crt")
+		kp := filepath.Join(dir, cn+".key")
+		if err := os.WriteFile(cp, cPEM, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(kp, kPEM, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		pair, err := tls.X509KeyPair(cPEM, kPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pair, cp, kp
+	}
+
+	srvPair, _, _ := makePair(serverName, 2, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth})
+	_, cliCert, cliKey := makePair(serverName, 3, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth})
+	return testPQBundle{
+		dir:        dir,
+		caPath:     caPath,
+		cliCert:    cliCert,
+		cliKey:     cliKey,
+		srvPair:    srvPair,
+		caPool:     caPool,
+		serverName: serverName,
+	}
+}
+
+func (b testPQBundle) setEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv(envHanzoZAPTLSCert, b.cliCert)
+	t.Setenv(envHanzoZAPTLSKey, b.cliKey)
+	t.Setenv(envHanzoZAPTLSCA, b.caPath)
+	t.Setenv(envZAPTLSServerName, b.serverName)
+	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "")
+	t.Cleanup(func() { _ = defaultPurePQZAP.Close() })
+}
+
+func startPureNativePQZAPServer(t *testing.T, b testPQBundle, fn func(op OpRequest, send func(raw []byte) error)) string {
+	t.Helper()
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvTLS := transport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{b.srvPair},
+		ClientCAs:              b.caPool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		SessionTicketsDisabled: true,
+	})
+	pqLn := transport.WrapPurePQListener(rawLn, srvTLS)
+	t.Cleanup(func() { _ = pqLn.Close() })
+
+	go func() {
+		for {
+			c, err := pqLn.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				if tc, ok := nc.(*tls.Conn); ok {
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+				}
+				br := bufio.NewReader(nc)
+				var rbuf, wbuf []byte
+				for {
+					var err error
+					rbuf, err = ReadZapFrameInto(br, rbuf, DefaultMaxZAPFrameSize)
+					if err != nil {
+						return
+					}
+					msg, err := zaplib.Parse(rbuf)
+					if err != nil {
+						return
+					}
+					op, err := ReadOpRequest(msg)
+					if err != nil {
+						return
+					}
+					send := func(raw []byte) error {
+						var werr error
+						wbuf, werr = WriteZapFrame(nc, wbuf, raw)
+						return werr
+					}
+					fn(op, send)
+				}
+			}(c)
+		}
+	}()
+	return rawLn.Addr().String()
+}
+
+func TestHTTPClient_PureNativePQZAP_UnaryAndStreaming(t *testing.T) {
+	b := makeTestPQBundle(t, MeshInternalSNI)
+	b.setEnv(t)
+
+	addr := startPureNativePQZAPServer(t, b, func(op OpRequest, send func(raw []byte) error) {
+		switch op.OpID {
+		case "GET /v1/models":
+			_ = send(BuildOpResponseBytes(OpResponse{
+				Status: http.StatusOK,
+				Headers: []HeaderPair{
+					{Key: "Content-Type", Value: "application/json"},
+				},
+				Payload: []byte(`{"object":"list","data":[{"id":"zen7-35b-a3b"}]}`),
+			}))
+		case "POST /v1/chat/completions":
+			_ = send(BuildOpResponseBytes(OpResponse{
+				Status:    http.StatusOK,
+				EdgeFlags: EdgeFlagStreaming,
+				Headers: []HeaderPair{
+					{Key: "Content-Type", Value: "text/event-stream"},
+				},
+				Payload: []byte("data: {\"delta\":\"hello \"}\n\n"),
+			}))
+			_ = send(BuildStreamFrameBytes(StreamFrame{
+				StreamID: op.StreamID,
+				Seq:      1,
+				Flags:    StreamFlagData | StreamFlagSSE,
+				Data:     []byte("data: {\"delta\":\"native-pq\"}\n\n"),
+			}))
+			_ = send(BuildStreamFrameBytes(StreamFrame{
+				StreamID: op.StreamID,
+				Seq:      2,
+				Flags:    StreamFlagEnd,
+			}))
+		}
+	})
+
+	cli := HTTPClient(5 * time.Second)
+
+	resp, err := cli.Get("zap+native+pq://" + addr + "/v1/models")
+	if err != nil {
+		t.Fatalf("HTTPClient.Get(zap+native+pq://): %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "zen7-35b-a3b") {
+		t.Fatalf("unary zap+native+pq response = %d %s", resp.StatusCode, string(body))
+	}
+
+	// Second request over zap+pq:// exercises pooled Pure-PQ connection + incremental streaming.
+	sReq, _ := http.NewRequest(http.MethodPost, "zap+pq://"+addr+"/v1/chat/completions", strings.NewReader(`{"stream":true}`))
+	sReq.Header.Set("Accept", "text/event-stream")
+	sReq.Header.Set("Content-Type", "application/json")
+	sResp, err := cli.Do(sReq)
+	if err != nil {
+		t.Fatalf("HTTPClient.Do(zap+pq:// stream): %v", err)
+	}
+	sBody, _ := io.ReadAll(sResp.Body)
+	_ = sResp.Body.Close()
+	if sResp.StatusCode != http.StatusOK || !strings.Contains(string(sBody), "hello ") || !strings.Contains(string(sBody), "native-pq") {
+		t.Fatalf("streamed zap+pq response = %d %s", sResp.StatusCode, string(sBody))
+	}
+}
+
+type dialingFakeZTX struct {
+	sdkzt.Context
+	targetAddr string
+	dialed     atomic.Value
+}
+
+func (f *dialingFakeZTX) Authenticate() error { return nil }
+func (f *dialingFakeZTX) Close()              {}
+func (f *dialingFakeZTX) Dial(serviceName string) (edge.Conn, error) {
+	f.dialed.Store(serviceName)
+	c, err := net.DialTimeout("tcp", f.targetAddr, 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	return fakeEdgeConn{nc: c}, nil
+}
+func (f *dialingFakeZTX) DialWithOptions(serviceName string, _ *sdkzt.DialOptions) (edge.Conn, error) {
+	return f.Dial(serviceName)
+}
+
+func (f fakeEdgeConn) Read(b []byte) (int, error)         { return f.nc.Read(b) }
+func (f fakeEdgeConn) Write(b []byte) (int, error)        { return f.nc.Write(b) }
+func (f fakeEdgeConn) LocalAddr() net.Addr                { return f.nc.LocalAddr() }
+func (f fakeEdgeConn) RemoteAddr() net.Addr               { return f.nc.RemoteAddr() }
+func (f fakeEdgeConn) SetDeadline(t time.Time) error      { return f.nc.SetDeadline(t) }
+func (f fakeEdgeConn) SetReadDeadline(t time.Time) error  { return f.nc.SetReadDeadline(t) }
+func (f fakeEdgeConn) SetWriteDeadline(t time.Time) error { return f.nc.SetWriteDeadline(t) }
+
+func TestHTTPClient_PureNativePQZAP_RoutesDotZTOverFabric(t *testing.T) {
+	b := makeTestPQBundle(t, MeshInternalSNI)
+	b.setEnv(t)
+	t.Setenv(envZAPTLSServerName, "")
+
+	addr := startPureNativePQZAPServer(t, b, func(op OpRequest, send func(raw []byte) error) {
+		_ = send(BuildOpResponseBytes(OpResponse{
+			Status:  http.StatusOK,
+			Payload: []byte("zt-native-pq-ok:" + op.OpID),
+		}))
+	})
+
+	ztx := &dialingFakeZTX{targetAddr: addr}
+	installFakeFabric(t, func() (sdkzt.Context, error) { return ztx, nil })
+
+	resp, err := HTTPClient(5 * time.Second).Get("zap+native+pq://dgx.zt:36901/v1/models")
+	if err != nil {
+		t.Fatalf("HTTPClient.Get(zap+native+pq://dgx.zt:36901/v1/models): %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if got, _ := ztx.dialed.Load().(string); got != "dgx" {
+		t.Fatalf("ZT dialed service = %q, want %q", got, "dgx")
+	}
+	if resp.StatusCode != http.StatusOK || string(body) != "zt-native-pq-ok:GET /v1/models" {
+		t.Fatalf("zt zap+native+pq response = %d %q", resp.StatusCode, string(body))
+	}
+}
+
+func TestPurePQZAPTransport_FailClosedChecks(t *testing.T) {
+	t.Run("rejects legacy zap-http scheme fail-closed", func(t *testing.T) {
+		cli := HTTPClient(5 * time.Second)
+		for _, bad := range []string{"zap-http://127.0.0.1:9653/v1/models", "zap+http://127.0.0.1:9653/v1/models", "zaphttp://127.0.0.1:9653/v1/models"} {
+			_, err := cli.Get(bad)
+			if err == nil || !errors.Is(err, ErrZapHTTPForbidden) {
+				t.Fatalf("Get(%q) = %v, want ErrZapHTTPForbidden", bad, err)
+			}
+		}
+	})
+
+	t.Run("missing credentials fails closed", func(t *testing.T) {
+		t.Cleanup(SetDefaultPQTLSPathForTest(t.TempDir()))
+		t.Setenv(envHanzoZAPTLSCert, "")
+		t.Setenv(envHanzoZAPTLSKey, "")
+		t.Setenv(envHanzoZAPTLSCA, "")
+		t.Setenv(envHanzoPQTLSDir, "")
+
+		tr := NewPurePQZAPTransport()
+		req, _ := http.NewRequest(http.MethodGet, "zap+native+pq://127.0.0.1:9653/health", nil)
+		_, err := tr.RoundTrip(req)
+		if err == nil || !errors.Is(err, transport.ErrPurePQRequired) {
+			t.Fatalf("RoundTrip without PQ certs = %v, want ErrPurePQRequired", err)
+		}
+	})
+
+	t.Run("rejects classical ECDSA P-256 server", func(t *testing.T) {
+		b := makeTestPQBundle(t, MeshInternalSNI)
+		b.setEnv(t)
+
+		eck, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(9),
+			Subject:      pkix.Name{CommonName: MeshInternalSNI},
+			DNSNames:     []string{MeshInternalSNI, "localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &eck.PublicKey, eck)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kDER, _ := x509.MarshalPKCS8PrivateKey(eck)
+		ecPair, err := tls.X509KeyPair(
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kDER}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+			Certificates: []tls.Certificate{ecPair},
+			MinVersion:   tls.VersionTLS13,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		go func() {
+			for {
+				c, aerr := ln.Accept()
+				if aerr != nil {
+					return
+				}
+				go func(nc net.Conn) {
+					defer nc.Close()
+					_ = nc.(*tls.Conn).Handshake()
+				}(c)
+			}
+		}()
+
+		tr := NewPurePQZAPTransport()
+		req, _ := http.NewRequest(http.MethodGet, "zap+native+pq://"+ln.Addr().String()+"/health", nil)
+		if _, err := tr.RoundTrip(req); err == nil {
+			t.Fatal("RoundTrip against classical ECDSA P-256 server succeeded, want fail-closed error")
+		}
+	})
+}
+
+func TestWrapZAPTransport_DelegatesHTTPAndRoutesNativePQ(t *testing.T) {
+	b := makeTestPQBundle(t, MeshInternalSNI)
+	b.setEnv(t)
+
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("http-ok"))
+	}))
+	defer httpSrv.Close()
+
+	zapAddr := startPureNativePQZAPServer(t, b, func(op OpRequest, send func(raw []byte) error) {
+		_ = send(BuildOpResponseBytes(OpResponse{
+			Status:  http.StatusOK,
+			Payload: []byte("native-zap-ok"),
+		}))
+	})
+
+	cli := &http.Client{Transport: WrapZAPTransport(nil), Timeout: 5 * time.Second}
+
+	r1, err := cli.Get(httpSrv.URL)
+	if err != nil {
+		t.Fatalf("WrapZAPTransport HTTP: %v", err)
+	}
+	b1, _ := io.ReadAll(r1.Body)
+	_ = r1.Body.Close()
+	if string(b1) != "http-ok" {
+		t.Fatalf("HTTP body = %q, want http-ok", string(b1))
+	}
+
+	r2, err := cli.Get("zap+native+pq://" + zapAddr + "/v1/models")
+	if err != nil {
+		t.Fatalf("WrapZAPTransport zap+native+pq: %v", err)
+	}
+	b2, _ := io.ReadAll(r2.Body)
+	_ = r2.Body.Close()
+	if string(b2) != "native-zap-ok" {
+		t.Fatalf("zap+native+pq body = %q, want native-zap-ok", string(b2))
+	}
+}

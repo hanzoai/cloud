@@ -17,6 +17,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/meter"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"zap-proto.io/zip"
 )
 
@@ -34,6 +35,7 @@ func newEngine() *engine {
 		key:  env.Or("ENGINE_API_KEY", ""),
 		http: &http.Client{
 			Timeout:       10 * time.Minute,
+			Transport:     cloudzt.HTTPTransport(nil),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}

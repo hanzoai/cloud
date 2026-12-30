@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/sdk/env"
-
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"zap-proto.io/zip"
 )
 
@@ -64,8 +64,12 @@ const (
 	maxBody = 4 << 20
 )
 
-// httpClient is the ONE client for every engine call (connection-pooled).
-var httpClient = &http.Client{Timeout: timeout + 5*time.Second}
+// httpClient is the ONE client for every engine call (connection-pooled,
+// supporting *.zt fabric and Pure-PQ mTLS 1.3 zap+pq:// upstreams).
+var httpClient = &http.Client{
+	Timeout:   timeout + 5*time.Second,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // state is this subsystem's own data: none. The engine owns everything; this
 // plane holds no store and runs no goroutine.

@@ -122,16 +122,22 @@ func DialAddr(ctx context.Context, network string, addr string) (net.Conn, error
 	return fabric.DialAddr(ctx, network, addr)
 }
 
-// HTTPClient returns a timed-out *http.Client using the ZT-aware transport.
+// HTTPClient returns a timed-out *http.Client using the ZT- and Pure-PQ-ZAP-aware transport.
 func HTTPClient(timeout time.Duration) *http.Client {
 	if timeout <= 0 {
 		timeout = egress.DefaultTimeout
 	}
-	return fabric.HTTPClient(timeout)
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: HTTPTransport(nil),
+	}
 }
 
 // HTTPTransport returns an *http.Transport whose DialContext routes *.zt and
-// zt://<service> over the hanzozt fabric.
+// zt://<service> over the hanzozt fabric and whose protocol table routes
+// zap+pq:// (and zap*://) over Pure-PQ mTLS 1.3 ZAP.
 func HTTPTransport(base *http.Transport) *http.Transport {
-	return fabric.HTTPTransport(base)
+	tr := fabric.HTTPTransport(base)
+	registerZAPProtocols(tr, defaultPurePQZAP)
+	return tr
 }
