@@ -141,9 +141,24 @@ func (o ops) publishEvent(ev ZooEvent) {
 	}
 }
 
+func isPublicFederatedEvolutionEvent(ev ZooEvent) bool {
+	if isPrivateVisibility(ev.Visibility) {
+		return false
+	}
+	switch ev.Event {
+	case "federated_delta_submitted", "evolution_round_updated":
+		return !isRedactedBaseModel(ev.Generation) && !isRedactedBaseModel(ev.Family)
+	default:
+		return false
+	}
+}
+
 func isPublicZooEvent(ev ZooEvent) bool {
 	if isPrivateVisibility(ev.Visibility) || ev.Event == "agent_heartbeat" || ev.Event == "agent_deregistered" {
 		return false
+	}
+	if isPublicFederatedEvolutionEvent(ev) {
+		return true
 	}
 	if strings.EqualFold(ev.Generation, "ttt") ||
 		isZen8Text(ev.Generation) || isZen8Text(ev.Family) || isZen8Text(ev.Species) {
@@ -200,6 +215,22 @@ func sanitizePublicZooEvent(ev ZooEvent) ZooEvent {
 			u.Actor = sanitizePublicCreator(u.Actor, "hanzo-research")
 			u.ReceiptRef = sanitizePublicText(u.ReceiptRef)
 			if b, err := json.Marshal(u); err == nil {
+				ev.Data = b
+			}
+		}
+	case "federated_delta_submitted":
+		var d EvolutionDeltaReceipt
+		if json.Unmarshal(ev.Data, &d) == nil {
+			d = sanitizePublicEvolutionDelta(d)
+			if b, err := json.Marshal(d); err == nil {
+				ev.Data = b
+			}
+		}
+	case "evolution_round_updated":
+		var r EvolutionRound
+		if json.Unmarshal(ev.Data, &r) == nil {
+			r = sanitizePublicEvolutionRound(r)
+			if b, err := json.Marshal(r); err == nil {
 				ev.Data = b
 			}
 		}
@@ -292,7 +323,7 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 					}
 					ev = sanitizePublicZooEvent(ev)
 					ev.Visibility = "public"
-				} else if !allowPrivResearch {
+				} else if !allowPrivResearch && !isPublicFederatedEvolutionEvent(ev) {
 					if strings.EqualFold(ev.Generation, "ttt") ||
 						isZen8Text(ev.Generation) || isZen8Text(ev.Family) || isZen8Text(ev.Species) ||
 						(len(ev.Data) > 0 && isZen8Text(string(ev.Data))) {
@@ -303,7 +334,7 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 				if err != nil {
 					continue
 				}
-				if !allowPrivResearch && isZen8Text(string(payload)) {
+				if !allowPrivResearch && !isPublicFederatedEvolutionEvent(ev) && isZen8Text(string(payload)) {
 					continue
 				}
 				seq++

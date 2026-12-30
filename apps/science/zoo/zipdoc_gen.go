@@ -73,6 +73,15 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/evaluations", zip.Doc{
 		Description: "Returns visible benchmark evaluation records from the Science Ledger.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/evolution/deltas", zip.Doc{
+		Description: "Serves GET /v1/zoo/evolution/deltas?round_id=...&limit=... — returns\nbounded, strictly sanitized public delta receipts (never raw filesystem paths or PII).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/evolution/rounds", zip.Doc{
+		Description: "Serves GET /v1/zoo/evolution/rounds — public list of Zen 8\nfederated evolution rounds with truthful delta counts and active round pointer.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/evolution/rounds/active", zip.Doc{
+		Description: "Serves GET /v1/zoo/evolution/rounds/active — auto-discovery\nendpoint for opted-in `zoo.network` nodes.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/experiments", zip.Doc{
 		Description: "Returns visible experiment records from the Science Ledger.",
 	})
@@ -283,6 +292,12 @@ func init() {
 			"AgentHeartbeat.phase":         "train | distill | quantize | gate | bench | audit | eval | idle | blocked",
 			"AgentHeartbeat.status":        "active | stale | expired | completed | failed",
 		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/evolution/deltas", zip.Doc{
+		Description: "Serves POST /v1/zoo/evolution/deltas — accepts an authenticated,\nopt-in `zen8-fed-delta/v1` `FederatedDeltaEnvelope`, applies fail-closed privacy,\nschema, CR/LF, SHA-256, non-zero norm, exact NIST FIPS 204 ML-DSA-65 length,\nFrobenius, and 3-way Sybil checks, stores it pending `hanzo-evo federate verify-delta`\n& `aggregate-round`, and publishes `federated_delta_submitted`.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/evolution/rounds", zip.Doc{
+		Description: "Serves POST /v1/zoo/evolution/rounds — strictly admin-authenticated\n(SuperAdmin or hanzo org admin via requireFrontierWriter) to open or update a round.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/audits", zip.Doc{
 		Description: "Upserts a per-weight audit record strictly bound to\nweight_sha256, rejects 2-bit ternary pretenders (422), automatically flags\nstale/copied receipts when measured_sha256 != weight_sha256, and broadcasts\nan event-driven SSE audit_updated event.",
