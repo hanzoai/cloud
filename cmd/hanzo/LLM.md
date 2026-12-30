@@ -29,7 +29,7 @@ Both halves are wired now, and the runtime half does not depend on the build hal
 - `make hanzo` builds it and appends `-X main.version=$(VERSION)` to LDFLAGS
   (`VERSION ?= git describe --tags --always --dirty`). Appended, not folded into
   the `LDFLAGS ?= -s -w` default, so `make LDFLAGS=...` overrides what it always
-  did and still cannot produce an unstamped binary. `make cloud` stamps
+  did and still cannot produce an unstamped binary. `make build` stamps
   `github.com/hanzoai/cloud.Version` the same way, matching what the Dockerfile
   already passed — plugin builds have no version symbol and are untouched.
 

@@ -8,7 +8,7 @@
 #   cp deploy/compose.env.example deploy/compose.env
 #   # edit HANZO_BRAND, HANZO_DOMAIN, HANZO_IAM_ISSUER
 #   Compose Specification reference; native reconciliation is tracked in Universe #187.
-#   For the current Dockerless local CLI quickstart, run make start from the repository root.
+#   For the Dockerless local quickstart, run make up from the repository root.
 #   That quickstart does not yet consume this file or its named volume.
 #
 # Health check:

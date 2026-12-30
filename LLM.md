@@ -31,36 +31,35 @@ Read runner pairing, image and namespace together for each launch. If Hanzo SQL
 cannot supply settings, keep pending jobs and stop that dispatch attempt.
 Validate the native VM handler from the same RuntimeClass list used for placement.
 
-The stack is Go 1.27.1 and `github.com/zap-proto/zip` v1.37.45 (the version the private build runs). A route is a typed op (`app.Get[In, Out](path, fn)`) or, where a handler owns its whole response, a raw one (`app.Raw(method, path, handler)`).
+The stack is Go 1.27.5 and `github.com/zap-proto/zip` v1.37.45 (the version the private build runs). A route is a typed op (`app.Get[In, Out](path, fn)`) or, where a handler owns its whole response, a raw one (`app.Raw(method, path, handler)`).
 
 ```bash
-make dev      # CGO_ENABLED=0 go build ./cmd/cloud, mints .dev/master.key (0600), serves 127.0.0.1:8080
-make build    # CGO_ENABLED=0 go build -o cloud ./cmd/cloud
-make test     # CGO_ENABLED=0 go test ./...
-make vet      # CGO_ENABLED=0 go vet ./...
+make setup    # check tools, Go version, sign-in
+make up       # this checkout on 127.0.0.1:8080 as devnet (never mainnet); make down, status, logs
+make build    # bin/cloud and bin/confine
+make test     # go test ./..., zipdoc, license and egress gates
+make lint     # go vet and lifted doc comments
 make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 ```
 
 - **Order-dependent `sdk` tests**: `TestMeter_UnconfiguredIsNoop`, `TestMeter_RecordBillsAnExactAmount`, `TestMeter_RecordOwnsTheStringsItRetains`, `TestRecord_OneActIsChargedOnceInEitherTopology`, `TestRecord_TwoUnnamedActsAreTwoCharges` and `TestRecord_ASandboxLeaseIsCountedPricedOrNot` pass alone and can fail in a full `go test ./sdk`; compare a change's failures against the same run on main.
-- **Public module path**: a build with no credentials and no `GOPRIVATE` resolves every module from the Go proxy and checks it against `go.sum` (the first step of the `check` job runs exactly that). Pin only versions the proxy serves: `curl -s -o /dev/null -w '%{http_code}' https://proxy.golang.org/<module>/@v/<version>.zip` answers 200.
+- **Public module path**: a build with no credentials and no `GOPRIVATE` should resolve every module from the Go proxy and check it against `go.sum` (today `hanzozt/sdk-golang v1.6.6` is tagged on our forge only, which `make setup` reports) (the first step of the `check` job runs exactly that). Pin only versions the proxy serves: `curl -s -o /dev/null -w '%{http_code}' https://proxy.golang.org/<module>/@v/<version>.zip` answers 200.
 - **Pure-Go SQLCipher Encryption at Rest (`CGO_ENABLED=0`)**:
   - `Makefile` and `Dockerfile` build with `CGO_ENABLED=0` so the pure-Go SQLite backend (`cek/`) encrypts all SQLite stores under `CLOUD_KMS_MASTER_KEY_REF` (32 random bytes, base64-encoded) with zero C toolchain dependencies.
   - A default `CGO_ENABLED=1` build links unencrypted C SQLite and refuses to start with a master key unless built with `-tags libsqlite3` against `libsqlcipher` (or run explicitly with `CLOUD_DEV_UNENCRYPTED=1`).
-- **Optional Rust Flag Evaluator**:
-  - `make native` builds `native/flags/Cargo.toml`; linking it requires `CGO_ENABLED=1 make build TAGS=flags_native` (plus `libsqlite3` linked against `libsqlcipher` if encryption is required).
 
 ## Listeners & Ports
 
 | Env / Flag | Default | Purpose |
 |---|---|---|
-| `CLOUD_LISTEN` / `-listen` / `PORT` | `:8080` (`make dev`: `127.0.0.1:8080`) | HTTP API (`/v1/*`), MCP (`/mcp`), embedded console |
+| `CLOUD_LISTEN` / `-listen` / `PORT` | `:8080` (`make up`: `127.0.0.1:8080`) | HTTP API (`/v1/*`), MCP (`/mcp`), embedded console |
 | `CLOUD_HEALTH_LISTEN` | `127.0.0.1:9090` | `/healthz`, `/readyz`, `/metrics` |
 | `CLOUD_ZAP_LISTEN` | `127.0.0.1:9653` | Binary ZAP transport exposing the same typed ops |
 
-## OCI Container Image & `hanzo up`
+## OCI Container Image & `hanzo cloud up`
 
 - [`Dockerfile`](Dockerfile) builds a multi-arch (`linux/amd64`, `linux/arm64`) static `CGO_ENABLED=0` `/cloud` binary on `gcr.io/distroless/static-debian12:nonroot` (`USER 65532:65532`, `VOLUME ["/var/lib/cloud"]`).
-- [`hanzo.yml`](hanzo.yml) declares the image (`images:`), and [`.hanzo/workflows/cicd.yml`](.hanzo/workflows/cicd.yml) runs on Hanzo Factory: hanzoai/ci build.yml gates `test:` and hands the image to the build door (`POST api.hanzo.ai/v1/build`), which builds both architectures on the cluster and publishes public **`ghcr.io/hanzoai/cloud:<semver>`** plus `sha-<short>` on every main push, and `:<tag>` + `:latest` on a `v*` tag. Nothing GitHub-hosted builds it. `hanzo up` (`github.com/hanzoai/cli`) pulls the image anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
+- [`hanzo.yml`](hanzo.yml) declares the image (`images:`), and [`.hanzo/workflows/cicd.yml`](.hanzo/workflows/cicd.yml) runs on Hanzo Factory: hanzoai/ci build.yml gates `test:` and hands the image to the build door (`POST api.hanzo.ai/v1/build`), which builds both architectures on the cluster and publishes public **`ghcr.io/hanzoai/cloud:<semver>`** plus `sha-<short>` on every main push, and `:<tag>` + `:latest` on a `v*` tag. Nothing GitHub-hosted builds it. `hanzo cloud up` (`github.com/hanzoai/cli`) pulls the image anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
 
 ## Architecture Invariants
 
@@ -70,7 +69,7 @@ status reports unchecked objects when the copy budget runs out. A restore
 test is still required before deleting older backups.
 
 1. **Typed Operations Only**: Declare operations as typed ops so a single registration projects simultaneously into REST routes, `/v1/openapi.json`, `/mcp` JSON-RPC tools, CLI commands, and SDKs. Never add untyped ad-hoc HTTP handlers for API operations.
-2. **Namespace Isolation**: Authenticated requests (JWTs verified against `{CLOUD_IAM_ISSUER}/v1/iam/.well-known/jwks`) run inside the token's `owner` org namespace; unauthenticated requests operate in the local namespace (`""`), which is why `make dev` binds `127.0.0.1`.
+2. **Namespace Isolation**: Authenticated requests (JWTs verified against `{CLOUD_IAM_ISSUER}/v1/iam/.well-known/jwks`) run inside the token's `owner` org namespace; unauthenticated requests operate in the local namespace (`""`), which is why `make up` binds `127.0.0.1`.
 3. **Staged Subsystems**: Subsystems that execute arbitrary code, alter ingress, or mount optional reference apps (`functions`, `iam`, `ingress`, `fanclub`) only mount when explicitly listed in `CLOUD_ENABLE_STAGED`.
 4. **Fail-Closed External Integrations**: Optional sibling services (`S3_*`, `HANZO_DNS_URL`, `CODE_EXEC_UPSTREAM`, `CLOUD_AI_BASE_URL`, `CLOUD_AI_ZAP_ADDR`) report 503 clearly when unconfigured rather than faking success.
 5. **Public-Only Repository Guard**: `.githooks/pre-push` enforces that `github.com/hanzoai/cloud` carries zero commits from non-public remotes and zero non-public Go module imports (`Apache-2.0 OR MIT`).
@@ -105,7 +104,7 @@ A gated plugin's outbound HTTP goes to the host over its session (`sdk/egress`: 
 - **Records.** One `Call` per call: child, verified org, user, request id, method, host, status, bytes, time, reuse. Never path, query, headers or bodies. Metrics for all; the audit chain for all (`Audit.All`).
 - **Gating.** `egress.InstallRuntime(apps...)` runs at plugin start (`listenAll`) and replaces `http.DefaultTransport` only when every app the process serves has a row in `manifest.Egress`. `go run ./cmd/egress -ungated` lists the apps with none: they keep their own connections, and each is on `egress.allow` until it has a real policy.
 - **Enforcement.** `go run ./cmd/egress` fails on a plugin that dials, listens, speaks TLS, opens a database, bus or mail connection, runs a network tool, or links crypto/tls or a driver, unless `egress.allow` lists it. The file only shrinks. It is an inventory, not a sandbox: a runtime block (no network namespace, no `connect` outside the session socket, no child exec) is what makes the rule hold; see the PR.
-- **The block.** The host starts every plugin through `cmd/confine` (beside the host; `make cloud`, the image and `make local` build it), which puts `internal/confine`'s block on the process and becomes the plugin. Linux: `no_new_privs` and one seccomp filter on every thread, inherited by everything the plugin runs: `socket` is allowed for AF_UNIX and the read-only routing netlink only; io_uring, ptrace, process_vm_*, pidfd_getfd, bpf, namespaces, mounts and foreign ABIs are refused; descriptors above 2 are closed. A refusal returns EPERM at once, is named (app, call) in the host's log and counted in `hanzo_plugin_network_refused_total`. macOS: a sandbox profile (refusals are the system's, not counted; name resolution still works through the system resolver). Windows: no block. An app listed in `manifest.Network` runs without it; the list only shrinks (`ceiling`), and there is no switch that turns the block off. Apps embedded in the host are not plugin processes and are not blocked. Not stopped on Linux: a unix socket the plugin can reach (path or abstract name in a shared network namespace), a descriptor a peer sends it, a same-user process's memory under /proc where ptrace_scope is 0, the kernel.
+- **The block.** The host starts every plugin through `cmd/confine` (beside the host; `make build`, the image and `make local-image` build it), which puts `internal/confine`'s block on the process and becomes the plugin. Linux: `no_new_privs` and one seccomp filter on every thread, inherited by everything the plugin runs: `socket` is allowed for AF_UNIX and the read-only routing netlink only; io_uring, ptrace, process_vm_*, pidfd_getfd, bpf, namespaces, mounts and foreign ABIs are refused; descriptors above 2 are closed. A refusal returns EPERM at once, is named (app, call) in the host's log and counted in `hanzo_plugin_network_refused_total`. macOS: a sandbox profile (refusals are the system's, not counted; name resolution still works through the system resolver). Windows: no block. An app listed in `manifest.Network` runs without it; the list only shrinks (`ceiling`), and there is no switch that turns the block off. Apps embedded in the host are not plugin processes and are not blocked. Not stopped on Linux: a unix socket the plugin can reach (path or abstract name in a shared network namespace), a descriptor a peer sends it, a same-user process's memory under /proc where ptrace_scope is 0, the kernel.
 - A private target (a sibling service) is not egress: the gate refuses it. Reach it as a plane op.
 
 ## Apps: one source each

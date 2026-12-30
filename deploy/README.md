@@ -9,21 +9,20 @@ Reference deployment manifests for the unified Hanzo Cloud binary
 
 Kubernetes deploys live in universe.
 
-## Local quick start (Hanzo CLI)
+## Local quick start
 
-From the repository root, with the primary Hanzo CLI installed and authenticated:
+From the repository root:
 
 ```bash
-make start
+make up
 make status
 make logs
-make stop
+make down
 ```
 
-This boots the CLI's current local k3s Cloud workload with the private pinned
-Cloud image. It does not yet consume the Compose file, apply its environment
-overrides, or implement its persistent named volume. Treat it as a disposable
-development instance. The Compose Specification manifest remains a reference
+This runs the checkout as native binaries on loopback (devnet, data in `.dev/`). It
+does not consume the Compose file, apply its environment overrides, or use its named
+volume. The Compose Specification manifest remains a reference
 for native Compose support in [Universe #187](https://github.com/hanzo-inc/universe/issues/187).
 For production, use the canonical Universe GitOps deployment.
 
