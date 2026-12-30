@@ -428,32 +428,32 @@ func TestGrant_DefaultDenyForUnknownIdentities(t *testing.T) {
 }
 
 // No document has ever loaded — the pod rolled before its mount existed, or
-// every mount it saw was refused and nothing was kept. This release changes no
-// verdict until a declaration says to, so the rule each caller had decides and
-// the gap is measured on the chain rather than served as an outage.
-func TestGrant_NoDeclarationMeasures(t *testing.T) {
+// every mount it saw was refused and nothing was kept. Cold boot FAILS CLOSED:
+// ungranted apps and members are denied, while SuperAdmin still operates with
+// full audit trail. Only an explicitly loaded `enforce: false` policy stands down.
+func TestGrant_NoDeclarationFailsClosed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		bare := newGrantWorld(t, "", true)
 		op := machine("hanzo-operator", "hanzo")
-		bare.read(t, "operator, no grant document", "attendant/HANZO_TOKEN?env=prod", op, nil).isValue(t, valHanzoToken)
+		bare.read(t, "operator, no grant document (fail-closed)", "attendant/HANZO_TOKEN?env=prod", op, nil).isStatus(t, 403)
 		bare.read(t, "member, no grant document", "attendant/HANZO_TOKEN?env=prod", member, nil).refused(t, noOrgScope)
-		bare.call(t, "member writes, no grant document (old rule)", "POST", "/v1/kms/secrets", member, nil,
+		bare.call(t, "member writes, no grant document", "POST", "/v1/kms/secrets", member, nil,
 			`{"name":"X","env":"prod","value":"v"}`).isStatus(t, 403)
 		bare.read(t, "SuperAdmin, no grant document", "attendant/HANZO_TOKEN?env=prod", superAdmin, inHanzo).
 			isValue(t, valHanzoToken)
 
 		rows := bare.kmsRecords(t, "kms.read")
-		var would, super int
+		var denied, super int
 		for _, r := range rows {
 			switch {
-			case strings.HasPrefix(r.Outcome.Reason, "would-deny: no grant covers holder "):
-				would++
+			case r.Outcome.Result == "deny":
+				denied++
 			case strings.HasPrefix(r.Outcome.Reason, "superadmin "):
 				super++
 			}
 		}
-		if would != 1 || super != 1 {
-			t.Fatalf("want the operator's would-deny read and one SuperAdmin read on the chain, got %d and %d: %s", would, super, mustJSON(t, rows))
+		if denied != 1 || super != 1 {
+			t.Fatalf("want the operator's fail-closed denial and one SuperAdmin read on the chain, got %d and %d: %s", denied, super, mustJSON(t, rows))
 		}
 	})
 }
@@ -480,8 +480,8 @@ func TestGrant_HealthNamesTheLiveDeclaration(t *testing.T) {
 			t.Fatal(err)
 		}
 		body = decode(t, resp.Body)
-		if _, ok := body["policy"]; ok || body["enforcing"] != false || body["refused"] != "absent" {
-			t.Fatalf("health with no declaration = %v, want no policy, not enforcing, the mount absent", body)
+		if _, ok := body["policy"]; ok || body["enforcing"] != true || body["refused"] != "absent" {
+			t.Fatalf("health with no declaration = %v, want no policy, enforcing=true (fail-closed), the mount absent", body)
 		}
 	})
 }

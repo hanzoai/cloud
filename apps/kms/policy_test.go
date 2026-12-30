@@ -3,11 +3,14 @@
 package kms
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"hanzo.ai/cloud/sdk"
+	kmsstore "lux.network/kms/pkg/store"
 	luxlog "lux.network/log"
 )
 
@@ -112,8 +115,8 @@ func TestAllowIsExactOnEveryAxis(t *testing.T) {
 	}
 
 	var none *Policy
-	if none.Allow("hanzo-pkg", "hanzo", Read, "/pkg", "htpasswd", "prod") || none.Enforcing() {
-		t.Error("no document grants nothing and measures: enforcement is a document that says so")
+	if none.Allow("hanzo-pkg", "hanzo", Read, "/pkg", "htpasswd", "prod") || !none.Enforcing() {
+		t.Error("no document must grant nothing and fail closed (Enforcing=true)")
 	}
 	soft, err := ParsePolicy([]byte("enforce: false\n" + policyDoc))
 	if err != nil {
@@ -157,8 +160,8 @@ func TestGrantsKeepTheLastGoodDeclaration(t *testing.T) {
 	log := luxlog.NewNoOpLogger()
 
 	g := newGrants(f, memKeeper{}, log)
-	if live, enforcing, refused := g.status(); live != "" || enforcing || refused != markAbsent {
-		t.Fatalf("no file: live=%q enforcing=%v refused=%q", live, enforcing, refused)
+	if live, enforcing, refused := g.status(); live != "" || !enforcing || refused != markAbsent {
+		t.Fatalf("no file: live=%q enforcing=%v refused=%q (want enforcing=true fail-closed)", live, enforcing, refused)
 	}
 
 	writeDoc(t, f, policyDoc)
@@ -242,12 +245,17 @@ func TestARestartOntoARefusedMountKeepsTheLastGoodDeclaration(t *testing.T) {
 		})
 	}
 
-	// With nothing kept, an unusable mount MEASURES: this release changes no
-	// verdict until a declaration it can read says to.
+	// With nothing kept, an unusable mount FAILS CLOSED: enforcement is true
+	// unless an explicit `enforce: false` declaration was loaded.
 	f := filepath.Join(t.TempDir(), "grants.yaml")
 	writeDoc(t, f, typo)
-	if p := newGrants(f, memKeeper{}, log).policy(); p != nil || p.Enforcing() {
-		t.Fatalf("a refused mount with nothing kept must measure, got %+v", p)
+	if p := newGrants(f, memKeeper{}, log).policy(); p != nil || !p.Enforcing() {
+		t.Fatalf("a refused mount with nothing kept must fail closed (Enforcing=true), got %+v", p)
+	}
+	// A nil *grants receiver also fails closed.
+	var nilGrants *grants
+	if _, enforcing, _ := nilGrants.status(); !enforcing {
+		t.Fatal("nil *grants status must report enforcing=true (fail closed)")
 	}
 	// A kept copy that does not parse is no copy.
 	kept := memKeeper{keptPath + "/" + keptName + "@" + keptEnv: []byte("grants: [{holder: ''}]")}
@@ -306,5 +314,22 @@ func TestGrantsReReadUnderConcurrentReaders(t *testing.T) {
 			t.Fatalf("a reader saw no declaration, or one missing its grant: %+v", p)
 		}
 		_, _, _ = g.status()
+	}
+}
+
+// secretStore.put must return ErrInvalidKey (never nil-pointer panic) when
+// dbFor returns (nil, nil) for an unnameable org path.
+func TestSecretStorePutNilDBReturnsErrInvalidKey(t *testing.T) {
+	st := newSecretStore(cloud.Base{DataDir: t.TempDir()}, false)
+	t.Cleanup(func() { _ = st.close() })
+	err := st.put(&kmsstore.Secret{
+		Path:       "/orgs/../escape/app",
+		Env:        "prod",
+		Name:       "API_KEY",
+		Ciphertext: []byte("ct"),
+		WrappedDEK: []byte("dek"),
+	})
+	if !errors.Is(err, ErrInvalidKey) {
+		t.Fatalf("put with unnameable org path = %v, want ErrInvalidKey", err)
 	}
 }

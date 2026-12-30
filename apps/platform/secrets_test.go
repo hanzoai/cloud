@@ -208,7 +208,7 @@ func TestKMSSecretRef_Injective(t *testing.T) {
 func TestKMSSecretCR_Shape(t *testing.T) {
 	k := &k8sClient{kmsSync: newKMSSyncConfig()}
 	cr := k.kmsSecretCR("tenant-maxpower", "maxpower", "api", []string{"API_KEY", "DB_PASSWORD"})
-	if got, _, _ := unstructured.NestedString(cr.Object, "apiVersion"); got != "secrets.lux.network/v1alpha1" {
+	if got, _, _ := unstructured.NestedString(cr.Object, "apiVersion"); got != "kms.hanzo.ai/v1" {
 		t.Fatalf("apiVersion: %s", got)
 	}
 	if got, _, _ := unstructured.NestedString(cr.Object, "kind"); got != "KMSSecret" {

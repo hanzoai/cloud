@@ -532,7 +532,7 @@ func runArtifactScripts(t *testing.T, src, name, run, out string) artifactIndex 
 	if err != nil {
 		t.Fatalf("publish: %v\n%s", err, o)
 	}
-	raw, rerr := os.ReadFile(filepath.Join(w, "dist", "binaries.json"))
+	raw, rerr := os.ReadFile(filepath.Join(w, "binaries.json"))
 	if rerr != nil {
 		t.Fatalf("no index written: %v\n%s", rerr, o)
 	}
@@ -542,6 +542,107 @@ func runArtifactScripts(t *testing.T, src, name, run, out string) artifactIndex 
 	}
 	t.Logf("index: %s", raw)
 	return idx
+}
+
+func TestArtifactHardening_SymlinkRejectionRODistAndPodSecurity(t *testing.T) {
+	kit.Tool(t, "sha256sum")
+
+	// 1. Pod spec hardening: vm runtimeClass, enableServiceLinks=false,
+	// appArmorProfile=RuntimeDefault, read-only /w/dist on publish, and
+	// explicit resources.limits.memory on prepare, build-*, and publish.
+	k := fakeK8s()
+	bins := []binarySpec{
+		{Name: "cloud", Main: "./cmd/cloud", Platforms: []string{"linux/amd64"}},
+	}
+	if err := bins[0].validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	job := k.artifactJobSpec("pf-artifact-hard", estate, "hanzo", "https://github.com/hanzoai/cloud",
+		"v1.0.0", "v1.0.0", "https://s3.hanzo.ai/plugins/hanzoai/cloud/v1.0.0", "http://s3/plugins/hanzoai/cloud/v1.0.0", bins)
+	pod := podSpec(job.Object)
+	if got := pod["runtimeClassName"]; got != "vm" {
+		t.Fatalf("runtimeClassName = %v, want vm", got)
+	}
+	if got, found, _ := unstructured.NestedBool(pod, "enableServiceLinks"); !found || got {
+		t.Fatalf("enableServiceLinks = %v (found=%v), want false", got, found)
+	}
+	if got, _, _ := unstructured.NestedString(pod, "securityContext", "appArmorProfile", "type"); got != "RuntimeDefault" {
+		t.Fatalf("pod appArmorProfile = %q, want RuntimeDefault", got)
+	}
+	if got, _, _ := unstructured.NestedString(pod, "securityContext", "seccompProfile", "type"); got != "RuntimeDefault" {
+		t.Fatalf("pod seccompProfile = %q, want RuntimeDefault", got)
+	}
+
+	inits, _, _ := unstructured.NestedSlice(pod, "initContainers")
+	mains, _, _ := unstructured.NestedSlice(pod, "containers")
+	for _, raw := range slices.Concat(inits, mains) {
+		c := raw.(map[string]any)
+		memLim, _, _ := unstructured.NestedString(c, "resources", "limits", "memory")
+		if memLim == "" {
+			t.Errorf("container %v missing resources.limits.memory", c["name"])
+		}
+	}
+	pub := mains[0].(map[string]any)
+	foundRODist := false
+	for _, raw := range pub["volumeMounts"].([]any) {
+		m := raw.(map[string]any)
+		if m["mountPath"] == "/w/dist" && m["subPath"] == "dist" && m["readOnly"] == true {
+			foundRODist = true
+		}
+	}
+	if !foundRODist {
+		t.Fatalf("publish container must mount /w/dist read-only (subPath=dist): %v", pub["volumeMounts"])
+	}
+
+	// 2. Publish script rejects symlinks, rejects invalid filenames, escapes
+	// JSON metacharacters in meta.txt, and never writes to /w/dist (read-only).
+	w := t.TempDir()
+	dist := filepath.Join(w, "dist")
+	if err := os.MkdirAll(dist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secretFile := filepath.Join(t.TempDir(), "secret.txt")
+	write(t, secretFile, "TOP_SECRET_EXFIL_PAYLOAD\n")
+	write(t, filepath.Join(dist, "app-linux-amd64"), "legit-binary\n")
+	write(t, filepath.Join(dist, "bad name;id"), "bad-filename-payload\n")
+	if err := os.Symlink(secretFile, filepath.Join(dist, "exfil-link")); err != nil {
+		t.Fatal(err)
+	}
+	// Inject quotes and backslashes into meta.txt fields to verify safe JSON escaping.
+	write(t, filepath.Join(w, "meta.txt"), "app-linux-amd64\tlinux\tamd64\tapp\"\\quoted\n")
+	// Make dist read-only so any write attempt into /w/dist fails immediately.
+	if err := os.Chmod(dist, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dist, 0o755) })
+
+	store := newObjectStore(t)
+	out, err := publishArtifacts(t, w, store)
+	if err != nil {
+		t.Fatalf("publish on read-only dist failed: %v\n%s", err, out)
+	}
+	store.mu.Lock()
+	_, uploadedLink := store.objects["exfil-link"]
+	_, uploadedBad := store.objects["bad name;id"]
+	_, uploadedGood := store.objects["app-linux-amd64"]
+	idxRaw := store.objects["binaries.json"]
+	store.mu.Unlock()
+	if uploadedLink {
+		t.Fatal("symlink in /w/dist was exfiltrated to object store")
+	}
+	if uploadedBad {
+		t.Fatal("invalid filename in /w/dist was uploaded to object store")
+	}
+	if !uploadedGood {
+		t.Fatal("valid regular file was not uploaded")
+	}
+	var idx artifactIndex
+	if err := json.Unmarshal(idxRaw, &idx); err != nil {
+		t.Fatalf("binaries.json is not valid JSON after meta.txt escaping: %v\n%s", err, idxRaw)
+	}
+	if len(idx.Binaries) != 1 || idx.Binaries[0].Name != `app"\quoted` {
+		t.Fatalf("unexpected binaries index: %+v", idx.Binaries)
+	}
 }
 
 func buildArtifacts(t *testing.T, src, name, run, out string) string {

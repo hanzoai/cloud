@@ -230,6 +230,9 @@ func (s *secretStore) put(sec *kmsstore.Secret) error {
 	if err != nil {
 		return err
 	}
+	if db == nil {
+		return ErrInvalidKey
+	}
 	now := time.Now().Unix()
 	ctx, cancel := bounded()
 	defer cancel()

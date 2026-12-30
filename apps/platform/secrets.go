@@ -18,8 +18,8 @@
 //     references. It is the ONE privileged step; when unavailable it degrades to
 //     an honest "pending" (never a shared reader), so no cross-tenant identity is
 //     ever created.
-//  3. DECLARE — cloud writes a canonical KMSSecret CR (secrets.lux.network/
-//     v1alpha1) into tenant-<org> pointing the operator at /v1/kms/orgs/<org>/
+//  3. DECLARE — cloud writes a canonical KMSSecret CR (kms.hanzo.ai/v1) into
+//     tenant-<org> pointing the operator at /v1/kms/orgs/<org>/
 //     secrets/platform/<app> (projectSlug=<org>, explicit keys). The operator logs
 //     in with the per-tenant creds (/v1/kms/auth/login → IAM), reads each key back
 //     from cloud's KMS, and materializes the managed Secret `<app>-env`. Cloud's
@@ -64,7 +64,7 @@ import (
 // kmsSecretsGVR is the kms-operator-canonical KMSSecret CR — the ONE operator-
 // driven bridge from a KMS scope to a namespaced k8s Secret. cloud writes one per
 // app that has secret env; the cluster-wide kms-operator reconciles it.
-var kmsSecretsGVR = schema.GroupVersionResource{Group: "secrets.lux.network", Version: "v1alpha1", Resource: "kmssecrets"}
+var kmsSecretsGVR = schema.GroupVersionResource{Group: "kms.hanzo.ai", Version: "v1", Resource: "kmssecrets"}
 
 // kmsSyncConfig is the operator-facing config the KMSSecret CR carries: the KMS
 // ROOT the operator talks to (hostAPI — the operator appends /v1/kms/auth/login
@@ -547,7 +547,7 @@ func (k *k8sClient) applyTenantKMSAuthSecret(ctx context.Context, org, clientID,
 func (k *k8sClient) kmsSecretCR(ns, org, appSlug string, keys []string) *unstructured.Unstructured {
 	c := k.kmsSync
 	return &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "secrets.lux.network/v1alpha1",
+		"apiVersion": "kms.hanzo.ai/v1",
 		"kind":       "KMSSecret",
 		"metadata": map[string]any{
 			"name":      managedSecretName(appSlug),
