@@ -645,7 +645,7 @@ func build(s *cloud.Service[state], ctx context.Context, l lane, org string, sup
 	req.Image = strings.TrimSpace(req.Image)
 	ref := cmp.Or(strings.TrimSpace(req.SHA), strings.TrimSpace(req.Ref), strings.TrimSpace(req.Branch), "main")
 	// An estate build builds a repository org holds at a ref it publishes from,
-	// and builds rev, the commit that ref named when GitHub was asked; any other
+	// and builds rev, the commit that ref named when it was judged; any other
 	// builds as a customer's (ownLane), recorded and charged as one, at ref. The
 	// ref still names what the build publishes.
 	l, rev := ownLane(ctx, l, org, req.Repo, ref)

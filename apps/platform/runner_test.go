@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -574,12 +575,41 @@ func TestRunnerBuild_SuperAdminAtHomeEstateAllowedAndNonAdminConfined(t *testing
 	})
 }
 
-// publishing is a GitHub that says every ref is one its repository publishes
-// from, for a test of an estate build about something else: the estate lane
-// takes GitHub's word on the ref (ownLane).
+// publishing is a GitHub and a Factory that say every ref is one its repository
+// publishes from, for a test of an estate build about something else: the estate
+// lane takes the judge's word on the ref (ownLane).
 func publishing(t *testing.T) {
 	t.Helper()
 	serveGitHubPeer(t, &githubPeer{trusted: func(_, _, _ string) string { return "branch" }})
+	standFactory(t, func(w http.ResponseWriter, r *http.Request) {
+		_, branch, ok := strings.Cut(r.URL.Path, "/branches/")
+		switch {
+		case ok:
+			_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]any{"id": commitOf(branch)}})
+		case strings.Contains(r.URL.Path, "/branch_protections/"):
+			_, _ = w.Write([]byte(`{}`))
+		case strings.HasSuffix(r.URL.Path, "/branch_protections"):
+			_, _ = w.Write([]byte(`[]`))
+		case strings.Contains(r.URL.Path, "/compare/"):
+			_, _ = w.Write([]byte(`{"total_commits":0}`))
+		default:
+			_, _ = w.Write([]byte(`{"default_branch":"main"}`))
+		}
+	})
+}
+
+// standFactory answers the platform's Factory client with h.
+func standFactory(t *testing.T, h http.HandlerFunc) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c, err := forge.New(srv.URL, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := factory
+	factory = func(context.Context) (*forge.Client, error) { return c, nil }
+	t.Cleanup(func() { factory = was })
 }
 
 // publishesFrom is luxfi/node, zooai/node and lux-cpp/node as GitHub answers for
@@ -822,7 +852,7 @@ func TestOwnLaneBindsTheCommitAndLogsEveryDemotion(t *testing.T) {
 		{"a commit main holds", &githubPeer{trusted: publishesFrom}, estate, repo, trustedSHA, estate, trustedSHA, ""},
 		{"a pull request's ref", &githubPeer{trusted: publishesFrom}, estate, repo, "refs/pull/7/head", customer, "refs/pull/7/head", "not one the repository publishes from"},
 		{"a trusted answer naming no commit", &githubPeer{trusted: publishesFrom, bare: true}, estate, repo, "main", customer, "main", "named no commit"},
-		{"no provider", nil, estate, repo, "main", customer, "main", "GitHub did not judge the ref"},
+		{"no provider", nil, estate, repo, "main", customer, "main", "the ref could not be judged"},
 		{"another org's repository", &githubPeer{trusted: publishesFrom}, estate, "https://github.com/luxfi/node", "main", customer, "main", "not under a namespace the org owns"},
 		{"a host that is not the estate's", &githubPeer{trusted: publishesFrom}, estate, "https://gitlab.com/zooai/node", "main", customer, "main", "not on a host that carries the estate's"},
 		{"a customer's build", &githubPeer{trusted: publishesFrom}, customer, repo, "main", customer, "main", ""},
