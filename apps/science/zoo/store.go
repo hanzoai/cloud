@@ -145,6 +145,54 @@ CREATE TABLE IF NOT EXISTS zoo_agent_heartbeats (
 );
 
 CREATE INDEX IF NOT EXISTS idx_zoo_agent_heartbeats_org ON zoo_agent_heartbeats(org, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS zoo_evolution_rounds (
+	round_id                TEXT PRIMARY KEY,
+	model_id                TEXT NOT NULL DEFAULT 'zen8',
+	family                  TEXT NOT NULL DEFAULT 'zen',
+	generation              TEXT NOT NULL DEFAULT 'zen8',
+	status                  TEXT NOT NULL DEFAULT 'active',
+	base_checkpoint_sha256  TEXT NOT NULL DEFAULT '',
+	promotion_gate          TEXT NOT NULL DEFAULT '12/12 hanzo-gate + blind SEI v1.0',
+	min_cosine              REAL NOT NULL DEFAULT 0.25,
+	max_rel_frob            REAL NOT NULL DEFAULT 0.05,
+	trim_fraction           REAL NOT NULL DEFAULT 0.2,
+	max_norm_ratio          REAL NOT NULL DEFAULT 5.0,
+	target_subspace         TEXT NOT NULL DEFAULT '',
+	description             TEXT NOT NULL DEFAULT '',
+	created_at              TEXT NOT NULL DEFAULT '',
+	updated_at              TEXT NOT NULL DEFAULT '',
+	updated_by              TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS zoo_evolution_deltas (
+	id                       TEXT PRIMARY KEY,
+	round_id                 TEXT NOT NULL,
+	schema_version           TEXT NOT NULL DEFAULT 'zen8-fed-delta/v1',
+	base_checkpoint_sha256   TEXT NOT NULL,
+	contributor_node_id      TEXT NOT NULL,
+	contributor_node_id_norm TEXT NOT NULL,
+	contributor_actor        TEXT NOT NULL DEFAULT '',
+	opt_in_consent           INTEGER NOT NULL DEFAULT 1,
+	payload_sha256           TEXT NOT NULL,
+	payload_encoding         TEXT NOT NULL DEFAULT 'safetensors',
+	max_rel_frob             REAL NOT NULL DEFAULT 0.0,
+	observed_l2_norm         REAL NOT NULL DEFAULT 0.0,
+	hardware_arch            TEXT NOT NULL DEFAULT '',
+	local_eval_summary_json  TEXT NOT NULL DEFAULT '{}',
+	ml_dsa_65_pubkey_hex     TEXT NOT NULL DEFAULT '',
+	signature_hex            TEXT NOT NULL DEFAULT '',
+	organization             TEXT NOT NULL DEFAULT 'Hanzo AI, Inc. · San Francisco, CA',
+	url                      TEXT NOT NULL DEFAULT 'https://hanzo.ai',
+	status                   TEXT NOT NULL DEFAULT 'pending_verification',
+	created_at               TEXT NOT NULL DEFAULT '',
+	received_at              TEXT NOT NULL DEFAULT '',
+	UNIQUE (round_id, contributor_node_id_norm),
+	UNIQUE (round_id, payload_sha256)
+);
+
+CREATE INDEX IF NOT EXISTS idx_zoo_evolution_deltas_round ON zoo_evolution_deltas(round_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_zoo_evolution_deltas_pubkey ON zoo_evolution_deltas(round_id, ml_dsa_65_pubkey_hex);
 `
 
 // GenerationOverride holds durable mutable overrides layered on top of the
@@ -228,6 +276,7 @@ type zooStore struct {
 	log      interface{ Warn(string, ...any) }
 	now      func() time.Time
 	leaseMu  sync.Mutex
+	evoMu    sync.Mutex
 
 	memMu         sync.RWMutex
 	memStates     map[string]map[string]GenerationOverride // org -> "family/gen" -> override
@@ -235,6 +284,8 @@ type zooStore struct {
 	memLeases     map[string]map[string]leaseRow           // org -> "family/gen/track" -> leaseRow
 	memAudits     map[string]map[string]WeightAudit        // org -> "family/gen/artifact_key" -> audit
 	memHeartbeats map[string]map[string]AgentHeartbeat     // org -> agent_id -> heartbeat
+	memEvoRounds  map[string]EvolutionRound                // round_id -> round override
+	memEvoDeltas  map[string][]EvolutionDeltaRecord        // round_id -> submitted deltas
 }
 
 func newZooStore(b cloud.Base, opt Options) (*zooStore, error) {
@@ -250,6 +301,8 @@ func newZooStore(b cloud.Base, opt Options) (*zooStore, error) {
 		memLeases:     map[string]map[string]leaseRow{},
 		memAudits:     map[string]map[string]WeightAudit{},
 		memHeartbeats: map[string]map[string]AgentHeartbeat{},
+		memEvoRounds:  map[string]EvolutionRound{},
+		memEvoDeltas:  map[string][]EvolutionDeltaRecord{},
 	}
 	if opt.DB != nil {
 		db, err := initSQLZooDB(opt.DB, false)
