@@ -1364,11 +1364,18 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/meta/messaging/send", o.metaDMSend)
 	g.Post("/facebook/dm", o.facebookDMSend)
 	g.Post("/instagram/dm", o.instagramDMSend)
-	// X (Twitter) Direct Messaging (x_dm.go). Literal, so matched before /:provider.
+	// X (Twitter) Direct Messaging (x_dm.go). Event-driven CRC & webhooks (zero polling).
 	g.Raw(http.MethodGet, "/x/dm/webhook", cloud.Handle(s, xDMCRC))
 	g.Raw(http.MethodPost, "/x/dm/webhook", cloud.Terminal(cloud.Handle(s, xDMWebhook)))
 	g.Post("/x/dm", o.xDMSend)
-	g.Post("/x/dm/sync", o.xDMSync)
+	// Event-driven social webhooks: YouTube WebSub, TikTok, LinkedIn, Threads (zero polling).
+	g.Raw(http.MethodGet, "/youtube/webhook", cloud.Handle(s, youtubeWebhookVerify))
+	g.Raw(http.MethodPost, "/youtube/webhook", cloud.Terminal(cloud.Handle(s, youtubeWebhook)))
+	g.Raw(http.MethodPost, "/tiktok/webhook", cloud.Terminal(cloud.Handle(s, tiktokWebhook)))
+	g.Raw(http.MethodGet, "/linkedin/webhook", cloud.Handle(s, linkedinWebhookVerify))
+	g.Raw(http.MethodPost, "/linkedin/webhook", cloud.Terminal(cloud.Handle(s, linkedinWebhook)))
+	g.Raw(http.MethodGet, "/threads/webhook", cloud.Handle(s, threadsWebhookVerify))
+	g.Raw(http.MethodPost, "/threads/webhook", cloud.Terminal(cloud.Handle(s, threadsWebhook)))
 	g.Raw(http.MethodGet, "/telegram/link", cloud.Handle(s, telegramLink))
 	g.Raw(http.MethodGet, "/telegram/link/auth", cloud.Handle(s, telegramLinkAuth))
 	g.Raw(http.MethodGet, "/telegram/link/callback", cloud.Handle(s, telegramLinkCallback))

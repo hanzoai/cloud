@@ -256,6 +256,25 @@ func metaMessagingWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		emitMetaDMInteraction(s, org, "in", m.Surface, m.RecipientID, m.SenderID, m.MessageID, m.Text, at)
 		delivered++
 	}
+	if changes, cerr := ParseMetaPageChanges(body); cerr == nil {
+		for _, ev := range changes {
+			org, ok := OrgForExternalID(ev.Surface, ev.AccountID)
+			if !ok {
+				continue
+			}
+			at := time.Now().UTC()
+			if ev.Timestamp > 0 {
+				sec := ev.Timestamp
+				if sec > 1e12 {
+					sec /= 1000
+				}
+				at = time.Unix(sec, 0).UTC()
+			}
+			title := fmt.Sprintf("%s Page %s", strings.ToUpper(ev.Surface[:1])+ev.Surface[1:], ev.Field)
+			emitSocialWebhookInteraction(s, org, ev.Surface, ev.AccountID, ev.ActorID, ev.ActorName, ev.ExternalID, title, ev.Text, ev.Permalink, at)
+			delivered++
+		}
+	}
 	return c.JSON(http.StatusOK, map[string]any{"received": len(msgs), "delivered": delivered})
 }
 

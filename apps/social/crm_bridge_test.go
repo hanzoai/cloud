@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 func TestMirrorSocialChannelsAndPostsToBaseCRM(t *testing.T) {
@@ -103,4 +105,51 @@ func TestMirrorSocialChannelsAndPostsToBaseCRM(t *testing.T) {
 			t.Fatalf("missing mirrored records fb=%v yt=%v tt=%v post=%v", sawFB, sawYT, sawTT, sawPost)
 		}
 	})
+}
+
+func TestSocialLifecycleEventsEmitted(t *testing.T) {
+	ctx := context.Background()
+	prevList, prevUpsert := socialBaseListFn, socialBaseUpsertFn
+	socialBaseListFn = nil
+	socialBaseUpsertFn = nil
+	t.Cleanup(func() {
+		socialBaseListFn, socialBaseUpsertFn = prevList, prevUpsert
+		cloud.ResetLifecycleSubscribers()
+	})
+
+	var (
+		mu   sync.Mutex
+		seen = map[cloud.LifecycleKind]string{}
+	)
+	done := make(chan struct{}, 3)
+	cloud.RegisterLifecycleSubscriber(func(_ context.Context, ev cloud.LifecycleEvent) {
+		mu.Lock()
+		seen[ev.Kind] = ev.Org + ":" + ev.Detail
+		mu.Unlock()
+		done <- struct{}{}
+	})
+
+	mirrorChannelAsync(ctx, "acme", socialAccount{ID: "ch_yt", Provider: "youtube", ExternalID: "UC99", Handle: "hanzoai"})
+	mirrorPostAsync(ctx, "acme", socialPost{ID: "post_tt_1", Channel: "tiktok"}, "https://tiktok.com/@hanzo/video/1")
+	emitSocialLifecycle(ctx, cloud.LifecycleKind("social.channel.disconnected"), "acme", "facebook:pg_42")
+
+	for range 3 {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for social lifecycle events, got %v", seen)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if seen["social.channel.connected"] != "acme:youtube:UC99" {
+		t.Fatalf("connected event = %q", seen["social.channel.connected"])
+	}
+	if seen["social.post.published"] != "acme:tiktok:post_tt_1" {
+		t.Fatalf("published event = %q", seen["social.post.published"])
+	}
+	if seen["social.channel.disconnected"] != "acme:facebook:pg_42" {
+		t.Fatalf("disconnected event = %q", seen["social.channel.disconnected"])
+	}
 }

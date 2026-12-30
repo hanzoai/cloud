@@ -24,7 +24,7 @@ func xSignWebhook(secret string, body []byte) string {
 	return "sha256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func TestXDM_SendSyncWebhookAndBaseCRMMirror(t *testing.T) {
+func TestXDM_SendWebhookAndBaseCRMMirror(t *testing.T) {
 	spy := installCRMCaptureSpy(t)
 	var baseMu sync.Mutex
 	var baseUpserts []*client.BaseUpsertIn
@@ -49,36 +49,15 @@ func TestXDM_SendSyncWebhookAndBaseCRMMirror(t *testing.T) {
 		lastAuth = r.Header.Get("Authorization")
 		lastPath = a.Key
 		mu.Unlock()
-		switch {
-		case strings.HasPrefix(a.Key, "POST /dm_conversations/with/224499/messages"):
+		if strings.HasPrefix(a.Key, "POST /dm_conversations/with/224499/messages") {
 			say(w, `{"data":{"dm_conversation_id":"conv_x_1","dm_event_id":"ev_x_out_1"}}`)
-		case strings.HasPrefix(a.Key, "GET /dm_events"):
-			say(w, `{
-				"data": [
-					{
-						"id": "ev_x_in_2",
-						"event_type": "MessageCreate",
-						"text": "Interested in Hanzo Cloud deployment",
-						"created_at": "2026-12-29T10:00:00Z",
-						"dm_conversation_id": "conv_x_2",
-						"sender_id": "990011",
-						"participant_ids": ["1500", "990011"]
-					}
-				],
-				"includes": {
-					"users": [
-						{"id": "990011", "username": "devbuilder", "name": "Dev Builder"}
-					]
-				}
-			}`)
-		default:
-			refuse(w, http.StatusNotFound, "unknown")
+			return
 		}
+		refuse(w, http.StatusNotFound, "unknown")
 	})
 	swap(t, &xDMBaseURL, srv.URL)
 	app := newApp(t, newKMS(t))
 
-	// Connect an X account for acme.
 	xConn := Connection{Org: "acme", Provider: "x", ExternalID: "1500", Label: "1500", AccountLabel: "acmehq"}
 	if err := kmsPut(mounted, custodyPath(registry["x"], "acme", xConn.Label), accessSecret, []byte("secret-x-tok")); err != nil {
 		t.Fatal(err)
@@ -109,20 +88,7 @@ func TestXDM_SendSyncWebhookAndBaseCRMMirror(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// 2. X DM polling sync.
-	syncRes := req(t, app, http.MethodPost, "/v1/provider/x/dm/sync", "acme", map[string]any{"max_results": 25})
-	if syncRes.Code != http.StatusOK {
-		t.Fatalf("POST /v1/provider/x/dm/sync = %d (%s)", syncRes.Code, syncRes.Body)
-	}
-	var syncOut xDMSyncOut
-	if err := json.Unmarshal(syncRes.Body, &syncOut); err != nil {
-		t.Fatalf("decode sync out: %v", err)
-	}
-	if syncOut.Synced != 1 || len(syncOut.Events) != 1 || syncOut.Events[0].CounterpartyHandle != "devbuilder" {
-		t.Fatalf("unexpected sync out = %+v", syncOut)
-	}
-
-	// 3. X Account Activity CRC & Signed Webhook.
+	// 2. Event-driven X Account Activity CRC & Signed Webhook (inbound + outbound echo).
 	const whSecret = "x_webhook_secret_123"
 	t.Setenv("X_WEBHOOK_SECRET", whSecret)
 	crcRes := req(t, app, http.MethodGet, "/v1/provider/x/dm/webhook?crc_token="+url.QueryEscape("challenge_xyz"), "", nil)
@@ -158,12 +124,12 @@ func TestXDM_SendSyncWebhookAndBaseCRMMirror(t *testing.T) {
 		t.Fatalf("signed webhook want 200, got %d", resp.StatusCode)
 	}
 
-	// Verify all 3 DMs captured into framework CRM AND Base CRM (people + activities).
+	// Verify both event-driven paths captured into framework CRM AND Base CRM (people + activities).
 	waitFor(t, 2*time.Second, func() bool {
 		baseMu.Lock()
 		n := len(baseUpserts)
 		baseMu.Unlock()
-		return spy.countEvents() == 3 && n >= 6
+		return spy.countEvents() == 2 && n >= 4
 	})
 
 	baseMu.Lock()
@@ -179,7 +145,7 @@ func TestXDM_SendSyncWebhookAndBaseCRMMirror(t *testing.T) {
 			}
 		}
 	}
-	if len(seenActs) != 3 {
-		t.Fatalf("want 3 Base CRM x_dm activities, got %d: %v", len(seenActs), seenActs)
+	if len(seenActs) != 2 {
+		t.Fatalf("want 2 Base CRM x_dm activities, got %d: %v", len(seenActs), seenActs)
 	}
 }

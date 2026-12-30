@@ -136,9 +136,22 @@ func hasBaseCRMInstalled(ctx context.Context) bool {
 	return err == nil
 }
 
+func emitSocialLifecycle(ctx context.Context, kind cloud.LifecycleKind, org, detail string) {
+	if org == "" {
+		return
+	}
+	cloud.EmitLifecycle(cloud.For(context.WithoutCancel(ctx), org), cloud.LifecycleEvent{
+		Kind:   kind,
+		Org:    org,
+		Detail: detail,
+	})
+}
+
 func mirrorChannelAsync(ctx context.Context, org string, a socialAccount) {
 	listFn := socialBaseListFn
 	upsertFn := socialBaseUpsertFn
+	detail := strings.ToLower(strings.TrimSpace(a.Provider)) + ":" + cmp.Or(strings.TrimSpace(a.ExternalID), strings.TrimSpace(a.Handle), a.ID)
+	emitSocialLifecycle(ctx, cloud.LifecycleKind("social.channel.connected"), org, detail)
 	bg, cancel := context.WithTimeout(cloud.For(context.WithoutCancel(ctx), org), 3*time.Second)
 	go func() {
 		defer cancel()
@@ -149,6 +162,8 @@ func mirrorChannelAsync(ctx context.Context, org string, a socialAccount) {
 func mirrorPostAsync(ctx context.Context, org string, p socialPost, postURL string) {
 	listFn := socialBaseListFn
 	upsertFn := socialBaseUpsertFn
+	detail := strings.ToLower(strings.TrimSpace(p.Channel)) + ":" + p.ID
+	emitSocialLifecycle(ctx, cloud.LifecycleKind("social.post.published"), org, detail)
 	bg, cancel := context.WithTimeout(cloud.For(context.WithoutCancel(ctx), org), 3*time.Second)
 	go func() {
 		defer cancel()

@@ -581,6 +581,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/user/callback", zip.Doc{
 		Description: "Is where Google returns the person. It verifies the state,\nburns its nonce, and parks the code for the return page to complete; it\nexchanges nothing. PUBLIC and state-authed, like every OAuth return, and raw\nbecause it answers a browser with a redirect.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/linkedin/webhook", zip.Doc{
+		Description: "Answers LinkedIn webhook CRC challenge requests.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/meta/messaging/webhook", zip.Doc{
 		Description: "Answers Meta's subscription verification GET challenge\nfor Page Messenger and Instagram Direct webhooks.",
 	})
@@ -685,6 +688,9 @@ func init() {
 			"slackMessagesOut.next_cursor": "NextCursor continues this query; never assume one page is the whole history.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/threads/webhook", zip.Doc{
+		Description: "Echoes Meta Threads webhook verification challenges.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/twitter/callback", zip.Doc{
 		Description: "Completes an X consent that arrived on the twitter spelling of the callback.\nThe consent URL this process sends is /v1/provider/x/callback. The X app is\nalso registered at this address, so a browser sent there still finishes the\nsame flow. State is signed for provider x, and the answer is a redirect.",
 	})
@@ -701,6 +707,9 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/x/dm/webhook", zip.Doc{
 		Description: "Answers X Account Activity API CRC verification challenges using HMAC-SHA256.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/youtube/webhook", zip.Doc{
+		Description: "Echoes PubSubHubbub / WebSub subscription challenges\nfor YouTube Channel push notifications.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PATCH /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
 		Description: "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
@@ -1554,6 +1563,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/webhook", zip.Doc{
 		Description: "Verifies and processes one delivery. It answers a benign 200 for\neverything it does not act on (unknown organization, other types, a remove) so\nLinear does not retry-storm; a bad or stale signature is 401, a sink failure 502.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linkedin/webhook", zip.Doc{
+		Description: "Verifies X-LI-Signature and forwards LinkedIn Page/Lead events into CRM.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/meta/messaging/send", zip.Doc{
 		Description: "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane.",
 		Fields: map[string]string{
@@ -1676,6 +1688,12 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/telegram/webhook", zip.Doc{
 		Description: "Is the Bot API webhook (setWebhook url:\nhttps://{domain}/v1/provider/telegram/webhook). It constant-time-verifies the\nsecret token, parses the update, and either binds a chat (/start <code>) or routes\nan @hanzo trigger to an on-behalf-of agent run — always acking 200 fast and doing\nbilled work async, deduped durably on update_id.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/threads/webhook", zip.Doc{
+		Description: "Verifies X-Hub-Signature-256 and records Threads replies/mentions in CRM.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/tiktok/webhook", zip.Doc{
+		Description: "Verifies TikTok-Signature (t=<unix>,s=<hmac_sha256_hex>) over\n`<timestamp>.<raw_body>` or `<raw_body>` and pushes TikTok video/comment events to CRM.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/groups", zip.Doc{
 		Description: "Creates a group on the org's WhatsApp number and returns\nits invite link.\n\nOrg admin, because the group speaks as the org's number and the invite link\nadmits anyone who holds it.",
 		Fields: map[string]string{
@@ -1701,27 +1719,11 @@ func init() {
 			"xDMSendOut.recipient_id":    "RecipientID is the recipient's X user ID.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm/sync", zip.Doc{
-		Description: "Synchronizes recent X direct messages into the caller organization's\nCRM timeline.",
-		Fields: map[string]string{
-			"xDMEventItem.conversation_id":     "ConversationID identifies the X DM thread.",
-			"xDMEventItem.counterparty_handle": "CounterpartyHandle is the resolved @username of the other participant when expanded.",
-			"xDMEventItem.counterparty_name":   "CounterpartyName is the resolved display name of the other participant when expanded.",
-			"xDMEventItem.created_at":          "CreatedAt is the RFC3339 timestamp of the DM event.",
-			"xDMEventItem.direction":           "Direction is \"in\" for inbound messages and \"out\" for outbound messages.",
-			"xDMEventItem.event_id":            "EventID is the unique X DM event identifier.",
-			"xDMEventItem.sender_id":           "SenderID is the X user ID of the sender.",
-			"xDMEventItem.text":                "Text is the plain-text DM message body.",
-			"xDMSyncIn.account_id":             "AccountID selects which connected X account to sync when multiple accounts exist.",
-			"xDMSyncIn.max_results":            "MaxResults bounds how many recent DM events are fetched from X API v2 (1..100).",
-			"xDMSyncOut.account_id":            "AccountID is the connected X account external ID that was synced.",
-			"xDMSyncOut.events":                "Events holds the synchronized DM summaries.",
-			"xDMSyncOut.provider":              "Provider identifies the messaging network (\"x\").",
-			"xDMSyncOut.synced":                "Synced is the number of DM events forwarded to CRM during this sync.",
-		},
-	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm/webhook", zip.Doc{
-		Description: "Verifies X Account Activity signatures and captures inbound/outbound\nX DM events into CRM.",
+		Description: "Verifies X Account Activity signatures and captures inbound/outbound\nX DM events into CRM in real time (zero polling).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/youtube/webhook", zip.Doc{
+		Description: "Receives signed WebSub Atom XML notifications when a connected\nYouTube Channel publishes or updates a video and records it in CRM (zero polling).",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PUT /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Sets or clears the custom domain (cname) and updates HTTPS\nenforcement, build type, or source. ONLY the provided fields are sent to GitHub,\nso an update never resets a setting the caller did not mention.",

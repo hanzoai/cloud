@@ -1,7 +1,7 @@
 package provider
 
-// x_dm.go — X (Twitter) Direct Messages API v2 egress, polling sync, org HTTP
-// endpoints, and signed X Account Activity CRC/webhook receiver.
+// x_dm.go — X (Twitter) Direct Messages API v2 event-driven egress,
+// Account Activity CRC verification, and signed webhook receiver (zero polling).
 
 import (
 	"bytes"
@@ -56,46 +56,6 @@ type xDMSendOut struct {
 	MessageID string `json:"message_id,omitempty"`
 	// ConversationID is the X dm_conversation_id returned on delivery.
 	ConversationID string `json:"conversation_id,omitempty"`
-}
-
-// xDMSyncIn requests an on-demand sync of recent X Direct Message events into CRM.
-type xDMSyncIn struct {
-	// AccountID selects which connected X account to sync when multiple accounts exist.
-	AccountID string `json:"account_id,omitempty" url:"-"`
-	// MaxResults bounds how many recent DM events are fetched from X API v2 (1..100).
-	MaxResults int `json:"max_results,omitempty" url:"-"`
-}
-
-// xDMEventItem summarizes a single synchronized X Direct Message event.
-type xDMEventItem struct {
-	// EventID is the unique X DM event identifier.
-	EventID string `json:"event_id"`
-	// ConversationID identifies the X DM thread.
-	ConversationID string `json:"conversation_id,omitempty"`
-	// Direction is "in" for inbound messages and "out" for outbound messages.
-	Direction string `json:"direction"`
-	// SenderID is the X user ID of the sender.
-	SenderID string `json:"sender_id,omitempty"`
-	// CounterpartyHandle is the resolved @username of the other participant when expanded.
-	CounterpartyHandle string `json:"counterparty_handle,omitempty"`
-	// CounterpartyName is the resolved display name of the other participant when expanded.
-	CounterpartyName string `json:"counterparty_name,omitempty"`
-	// Text is the plain-text DM message body.
-	Text string `json:"text"`
-	// CreatedAt is the RFC3339 timestamp of the DM event.
-	CreatedAt string `json:"created_at,omitempty"`
-}
-
-// xDMSyncOut reports the result of syncing recent X DM events into CRM.
-type xDMSyncOut struct {
-	// Provider identifies the messaging network ("x").
-	Provider string `json:"provider"`
-	// AccountID is the connected X account external ID that was synced.
-	AccountID string `json:"account_id,omitempty"`
-	// Synced is the number of DM events forwarded to CRM during this sync.
-	Synced int `json:"synced"`
-	// Events holds the synchronized DM summaries.
-	Events []xDMEventItem `json:"events"`
 }
 
 type xDMSendResult struct {
@@ -161,121 +121,6 @@ func SendXDM(ctx context.Context, org, accountID, recipientID, text string) (xDM
 	}, nil
 }
 
-// SyncXDMs fetches recent X DM events for an org's connected X account via
-// GET /2/dm_events and mirrors each message into CRM.
-func SyncXDMs(ctx context.Context, org, accountID string, maxResults int) (string, []xDMEventItem, error) {
-	if mounted == nil {
-		return "", nil, errors.New("provider service not mounted")
-	}
-	if maxResults <= 0 {
-		maxResults = 50
-	} else if maxResults > 100 {
-		maxResults = 100
-	}
-	tok, conn, err := tokenAndConn(mounted, ctx, org, xProvider, accountID)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: %v", errXNotConnected, err)
-	}
-	if len(tok) == 0 {
-		return "", nil, errXNotConnected
-	}
-
-	u := strings.TrimRight(xDMBaseURL, "/") + "/dm_events?" + url.Values{
-		"dm_event.fields": {"id,text,event_type,created_at,dm_conversation_id,sender_id,participant_ids"},
-		"expansions":      {"sender_id,participant_ids"},
-		"user.fields":     {"id,username,name"},
-		"max_results":     {strconv.Itoa(maxResults)},
-	}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return "", nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+string(tok))
-
-	res, err := postClient.Do(req)
-	if err != nil {
-		return "", nil, fmt.Errorf("x dm sync failed: %w", err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, 2<<20))
-	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-		return "", nil, fmt.Errorf("x dm sync unauthorized (%d): verify dm.read scope on the connected X app", res.StatusCode)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return "", nil, fmt.Errorf("x dm sync failed (%d): %s", res.StatusCode, strings.TrimSpace(string(raw)))
-	}
-
-	var parsed struct {
-		Data []struct {
-			ID             string   `json:"id"`
-			Text           string   `json:"text"`
-			EventType      string   `json:"event_type"`
-			CreatedAt      string   `json:"created_at"`
-			ConversationID string   `json:"dm_conversation_id"`
-			SenderID       string   `json:"sender_id"`
-			ParticipantIDs []string `json:"participant_ids"`
-		} `json:"data"`
-		Includes struct {
-			Users []struct {
-				ID       string `json:"id"`
-				Username string `json:"username"`
-				Name     string `json:"name"`
-			} `json:"users"`
-		} `json:"includes"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return "", nil, fmt.Errorf("x dm sync decode failed: %w", err)
-	}
-
-	type xUser struct{ username, name string }
-	users := make(map[string]xUser, len(parsed.Includes.Users))
-	for _, u := range parsed.Includes.Users {
-		users[u.ID] = xUser{username: u.Username, name: u.Name}
-	}
-
-	acctID := cmp.Or(conn.ExternalID, conn.Label, accountID)
-	out := make([]xDMEventItem, 0, len(parsed.Data))
-	for _, ev := range parsed.Data {
-		if strings.TrimSpace(ev.Text) == "" {
-			continue
-		}
-		if ev.EventType != "" && ev.EventType != "MessageCreate" {
-			continue
-		}
-		dir := "in"
-		counterpartyID := ev.SenderID
-		if ev.SenderID != "" && ev.SenderID == conn.ExternalID {
-			dir = "out"
-			for _, pid := range ev.ParticipantIDs {
-				if pid != "" && pid != conn.ExternalID {
-					counterpartyID = pid
-					break
-				}
-			}
-		}
-		if counterpartyID == "" {
-			counterpartyID = ev.ConversationID
-		}
-		uinfo := users[counterpartyID]
-		at := time.Now().UTC()
-		if ts, err := time.Parse(time.RFC3339, ev.CreatedAt); err == nil {
-			at = ts.UTC()
-		}
-		emitXDMInteraction(mounted, org, dir, acctID, counterpartyID, uinfo.username, uinfo.name, ev.ID, ev.ConversationID, ev.Text, at)
-		out = append(out, xDMEventItem{
-			EventID:            ev.ID,
-			ConversationID:     ev.ConversationID,
-			Direction:          dir,
-			SenderID:           ev.SenderID,
-			CounterpartyHandle: uinfo.username,
-			CounterpartyName:   uinfo.name,
-			Text:               ev.Text,
-			CreatedAt:          at.Format(time.RFC3339),
-		})
-	}
-	return acctID, out, nil
-}
-
 // xDMSend sends a direct message over the caller organization's connected X
 // (Twitter) account and captures the outbound interaction into CRM.
 func (o ops) xDMSend(ctx context.Context, in *xDMSendIn) (*xDMSendOut, error) {
@@ -302,34 +147,6 @@ func (o ops) xDMSend(ctx context.Context, in *xDMSendIn) (*xDMSendOut, error) {
 	}, nil
 }
 
-// xDMSync synchronizes recent X direct messages into the caller organization's
-// CRM timeline.
-func (o ops) xDMSync(ctx context.Context, in *xDMSyncIn) (*xDMSyncOut, error) {
-	org, err := principal.Acting(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var acct string
-	var maxRes int
-	if in != nil {
-		acct = in.AccountID
-		maxRes = in.MaxResults
-	}
-	acctID, events, err := SyncXDMs(ctx, org, acct, maxRes)
-	if err != nil {
-		if errors.Is(err, errXNotConnected) {
-			return nil, zip.Errorf(http.StatusFailedDependency, "%s", err.Error())
-		}
-		return nil, zip.Errorf(http.StatusBadGateway, "%s", err.Error())
-	}
-	return &xDMSyncOut{
-		Provider:  xProvider,
-		AccountID: acctID,
-		Synced:    len(events),
-		Events:    events,
-	}, nil
-}
-
 func xWebhookSigningSecret() string {
 	return cmp.Or(env.Or("X_WEBHOOK_SECRET", ""), env.Or("TWITTER_WEBHOOK_SECRET", ""), xCreds().ClientSecret)
 }
@@ -352,7 +169,7 @@ func xDMCRC(s *cloud.Service[state], c *zip.Ctx) error {
 }
 
 // xDMWebhook verifies X Account Activity signatures and captures inbound/outbound
-// X DM events into CRM.
+// X DM events into CRM in real time (zero polling).
 func xDMWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	secret := xWebhookSigningSecret()
 	if secret == "" {
