@@ -554,7 +554,7 @@
       "delete": {
         "operationId": "delete_network_mesh_nodes_by_nodeid",
         "summary": "Removes a node from the caller organization's mesh pool and answers 204.",
-        "description": "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Requires organization admin authority (HIP-0527 §2).",
+        "description": "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Only admin org owners may delete mainnet, testnet,\ndevnet, validator, or hanzod core nodes; validated non-admin hanzo org\nmembers may delete only their own oss-free community nodes; non-hanzo orgs\nrequire organization admin authority (HIP-0527 §2).",
         "tags": [
           "network"
         ],
@@ -590,7 +590,7 @@
       "put": {
         "operationId": "put_network_mesh_nodes_by_nodeid",
         "summary": "Registers or refreshes a node heartbeat in the organization's HIP-1473 mesh pool.",
-        "description": "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, and health status, stamping\nthe server's UTC heartbeat time and owning organization from the validated\nIAM principal. Requires organization admin authority (including audited\n/v1/iam/assume sessions per HIP-0527 §2).",
+        "description": "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, workload tier, operational\nrole, target network, and health status, stamping the server's UTC heartbeat\ntime, owning organization, and validated IAM owner subject. Enforces fail-closed\nRBAC: only admin org owners may register or update mainnet/testnet/devnet or\nvalidator/hanzod core nodes; validated non-admin hanzo org members may opt in\nand manage strictly their own community/oss-free nodes (excluding\ntrusted-enterprise); non-hanzo orgs require organization admin authority\n(including audited /v1/iam/assume sessions per HIP-0527 §2).",
         "tags": [
           "network"
         ],
@@ -1874,6 +1874,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "network": {
+            "description": "Network optionally declares the target network: oss, mainnet, testnet, or\ndevnet. Production networks (mainnet, testnet, devnet) are restricted\nstrictly to admin org owners.",
+            "type": "string"
+          },
+          "node_role": {
+            "description": "NodeRole optionally declares the node's operational role: compute, oss,\nvalidator, or hanzod. Roles validator and hanzod are restricted strictly\nto admin org owners.",
+            "type": "string"
+          },
           "opted_in": {
             "description": "OptedIn records explicit contributor opt-in to the community compute pool.",
             "type": "boolean"
@@ -1909,6 +1917,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "workload_tier": {
+            "description": "WorkloadTier optionally declares the node's workload eligibility tier:\noss-free (default for community nodes), org, paid, or production.\nNon-admin callers are restricted to oss-free community workloads.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1949,6 +1961,14 @@
             "description": "MemoryGB is the device's declared memory capacity in gigabytes.",
             "format": "int64",
             "type": "integer"
+          },
+          "network": {
+            "description": "Network records the node's target network when specified.",
+            "type": "string"
+          },
+          "node_role": {
+            "description": "NodeRole records the node's operational role when specified.",
+            "type": "string"
           },
           "opted_in": {
             "description": "OptedIn reports whether the device is currently opted into the cohort.",
@@ -2002,6 +2022,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "workload_tier": {
+            "description": "WorkloadTier records the enforced community workload tier policy\n(oss-free for community contributor nodes).",
+            "type": "string"
           },
           "zen8_beta_unlocked": {
             "description": "Zen8BetaUnlocked reports whether this device currently unlocks \"zen8-beta\".",
@@ -2734,8 +2758,16 @@
             "description": "FailureDomain identifies the node's independent failure domain (zone,\nhost, ISP, or ASN, e.g. \"us-west-1/asn-15169\"). Required.",
             "type": "string"
           },
+          "network": {
+            "description": "Network optionally declares the target network: oss, mainnet, testnet, or\ndevnet (empty when unspecified). Production networks (mainnet, testnet,\ndevnet) are restricted strictly to admin org owners.",
+            "type": "string"
+          },
           "nodeId": {
             "description": "NodeID is the node's unique identifier within the organization, bound\nfrom the :nodeId path segment.",
+            "type": "string"
+          },
+          "nodeRole": {
+            "description": "NodeRole optionally declares the node's operational role: compute, oss,\nvalidator, or hanzod. Roles validator and hanzod are restricted strictly\nto admin org owners.",
             "type": "string"
           },
           "platform": {
@@ -2752,11 +2784,15 @@
             "type": "number"
           },
           "trustTier": {
-            "description": "TrustTier classifies node ownership and isolation boundary: personal\n(default), org, community, or cloud.",
+            "description": "TrustTier classifies node ownership and isolation boundary: personal\n(default for org admins), org, community (default and required for\nnon-admin hanzo org members), or cloud.",
             "type": "string"
           },
           "version": {
             "description": "Version is an optional node agent version string (composable with\napps/node sessions).",
+            "type": "string"
+          },
+          "workloadTier": {
+            "description": "WorkloadTier optionally classifies the node's workload eligibility tier:\noss-free, org, paid, or production. Non-admin hanzo org members are\nrestricted strictly to oss-free (default when omitted).",
             "type": "string"
           }
         },
@@ -2804,12 +2840,24 @@
             "description": "LastHeartbeatAt is the UTC RFC3339 timestamp of the most recent heartbeat.",
             "type": "string"
           },
+          "network": {
+            "description": "Network is the node's target network: oss, mainnet, testnet, or devnet.",
+            "type": "string"
+          },
           "nodeId": {
             "description": "NodeID is the node's unique identifier within the organization.",
             "type": "string"
           },
+          "nodeRole": {
+            "description": "NodeRole is the node's operational role: compute, oss, validator, or hanzod.",
+            "type": "string"
+          },
           "org": {
             "description": "Org is the validated organization owning this node registration.",
+            "type": "string"
+          },
+          "ownerSubject": {
+            "description": "OwnerSubject is the validated IAM subject that registered and owns this\nnode registration.",
             "type": "string"
           },
           "platform": {
@@ -2835,6 +2883,10 @@
           },
           "version": {
             "description": "Version is the optional node agent version string.",
+            "type": "string"
+          },
+          "workloadTier": {
+            "description": "WorkloadTier is the node's workload eligibility tier: oss-free, org, paid,\nor production.",
             "type": "string"
           }
         },

@@ -254,7 +254,7 @@ func TestCanonicalSurfaceEndpointsAndHonestEmptyState(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("GET /v1/zoo/claims = %d: %s", st, rawClaims)
 	}
-	var claims ClaimsOut
+	var claims ZooClaimsOut
 	if err := json.Unmarshal(rawClaims, &claims); err != nil || claims.Total == 0 {
 		t.Fatalf("unexpected claims: err=%v out=%+v", err, claims)
 	}

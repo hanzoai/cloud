@@ -1186,8 +1186,8 @@ func (o ops) listPapers(ctx context.Context, in *PapersIn) (*PapersOut, error) {
 	}, nil
 }
 
-// ClaimsIn filters GET /v1/zoo/claims.
-type ClaimsIn struct {
+// ZooClaimsIn filters GET /v1/zoo/claims.
+type ZooClaimsIn struct {
 	Model          string `json:"model"`
 	Track          string `json:"track"`
 	Kind           string `json:"kind"` // editorial | confirmed_improvement | falsified
@@ -1216,8 +1216,8 @@ type ZooClaimEntry struct {
 	Visibility      string   `json:"visibility"`
 }
 
-// ClaimsOut is returned by GET /v1/zoo/claims.
-type ClaimsOut struct {
+// ZooClaimsOut is returned by GET /v1/zoo/claims.
+type ZooClaimsOut struct {
 	Visibility string          `json:"visibility"`
 	Data       []ZooClaimEntry `json:"data"`
 	Total      int             `json:"total"`
@@ -1225,9 +1225,9 @@ type ClaimsOut struct {
 
 // listClaims returns curated editorial claims (excluding private Zen 8 on
 // public reads) and verified scientific discovery claims from the Science Ledger.
-func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
+func (o ops) listClaims(ctx context.Context, in *ZooClaimsIn) (*ZooClaimsOut, error) {
 	if in == nil {
-		in = &ClaimsIn{}
+		in = &ZooClaimsIn{}
 	}
 	org, allowPrivate, err := authorizeScope(ctx, in.Org, in.IncludePrivate)
 	if err != nil {
@@ -1344,7 +1344,7 @@ func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
 		}
 		return data[i].ID < data[j].ID
 	})
-	return &ClaimsOut{
+	return &ZooClaimsOut{
 		Visibility: visibilityLabel(allowPrivate),
 		Data:       data,
 		Total:      len(data),

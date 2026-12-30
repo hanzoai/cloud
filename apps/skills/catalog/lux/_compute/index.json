@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 10,
   "skills": [
     {
       "description": "Read compute clusters: Returns the caller org's clusters from both sources: the managed clusters projected from Visor's node pools, and the BYO clusters attached to the caller's project..",
@@ -58,6 +58,14 @@
       "service": "compute",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/compute_providers/SKILL.md"
+    },
+    {
+      "description": "Read compute receipts: Returns the caller org's cryptographically signed ML-DSA-65 compute execution receipts (reservation grants, renewals, releases, GPU job claims, execution completions, and cancellations) from the read-side index..",
+      "digest": "sha256:e9fc8b5b1e9ea35f417fbb1cc9748090d4d63ce20f76dd6a0e5c560505169876",
+      "name": "compute_receipts",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_receipts/SKILL.md"
     },
     {
       "description": "Read compute regions: Lists the regions a machine can be launched in..",

@@ -157,7 +157,7 @@
     },
     {
       "name": "compute",
-      "skill_count": 9,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_compute/index.json"
     },
     {
@@ -677,11 +677,11 @@
     },
     {
       "name": "zoo",
-      "skill_count": 17,
+      "skill_count": 33,
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 820,
+  "skill_count": 837,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -1721,7 +1721,7 @@
     },
     {
       "description": "Read build build: Answers one build: its status, and for a failed build the reason..",
-      "digest": "sha256:081215fea4323ce45fa79936d0cc8266d31bfc4aeff9dce57ed2b45267c9f244",
+      "digest": "sha256:5d6bf8c18c867c22fb48f976eba373603c1dc3e55a923ba1f61c291e9bba47dc",
       "name": "build_build",
       "service": "build",
       "type": "skill-md",
@@ -2563,6 +2563,14 @@
       "service": "compute",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/compute_providers/SKILL.md"
+    },
+    {
+      "description": "Read compute receipts: Returns the caller org's cryptographically signed ML-DSA-65 compute execution receipts (reservation grants, renewals, releases, GPU job claims, execution completions, and cancellations) from the read-side index..",
+      "digest": "sha256:2c9f38a652790a347804a4ec68141b455013980ff5c0cc1ee85c35ed4150bdcf",
+      "name": "compute_receipts",
+      "service": "compute",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/compute_receipts/SKILL.md"
     },
     {
       "description": "Read compute regions: Lists the regions a machine can be launched in..",
@@ -6587,7 +6595,7 @@
     },
     {
       "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Zoo Factory — the address to clone it from, its default branch and whether it is in ste",
-      "digest": "sha256:be2cb8420428d1c4c5efd778cfe399ae9d124a335cc7f005a2b996927cbdaddb",
+      "digest": "sha256:3836f0206bd161595997e6f359f568f2dfd043f14f451f104281d748b1645e7f",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",
@@ -7293,6 +7301,14 @@
       "url": "/.well-known/agent-skills/x402_settlements/SKILL.md"
     },
     {
+      "description": "Read zoo benchmarks: Returns canonical benchmark specifications and live observed run coverage from the Science Ledger..",
+      "digest": "sha256:b86ce3187231609504d366b5e9f7d6a01e3a210c06c418eed720daec6bb9422f",
+      "name": "zoo_benchmarks",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_benchmarks/SKILL.md"
+    },
+    {
       "description": "Read zoo chain: Returns live on-chain Zoo/Zoo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Zoo chain settled, and ZIP links..",
       "digest": "sha256:8ce2c00893c5ce7ad8e4d42add9b45728a39b42b54c3f7e714a7c9c22e1f01d6",
       "name": "zoo_chain",
@@ -7301,12 +7317,36 @@
       "url": "/.well-known/agent-skills/zoo_chain/SKILL.md"
     },
     {
+      "description": "Read zoo challenges: Returns open scientific challenges and benchmark tracks grounded in live Science Ledger studies and benchmarks..",
+      "digest": "sha256:d92e95b2c48f3f4fff03c6fae2308f8ceb4897f4d164e2ec38f9d9fee0703a04",
+      "name": "zoo_challenges",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_challenges/SKILL.md"
+    },
+    {
+      "description": "Read zoo claims: Returns curated editorial claims (excluding private Zen 8 on public reads) and verified scientific discovery claims from the Science Ledger..",
+      "digest": "sha256:c6057d675e86bd647e1bd4d8ccb75fc2a9326a6bd40467b8cb71bd8bd49f0756",
+      "name": "zoo_claims",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_claims/SKILL.md"
+    },
+    {
       "description": "Read zoo commons: Returns the unified zoo.network Open Network Social Commons feed across all shareable AI artifact kinds (weight, mem, agent, dataset, policy, system, study)., Returns one Open Network Social Commons artifact by ID..",
       "digest": "sha256:6cd5e8543a35eb76658eec4890771461a55999d80838b83fd1a812908ca40c87",
       "name": "zoo_commons",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_commons/SKILL.md"
+    },
+    {
+      "description": "Read zoo contributions: Returns verified scientific, commons, and on-chain PoAI contributions..",
+      "digest": "sha256:e9d4d29ccc14bdb136d6ca175d4136b83596bea37d5e89aeccb7e398c0804823",
+      "name": "zoo_contributions",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_contributions/SKILL.md"
     },
     {
       "description": "Read zoo dashboard: Serve the Zoo × Zoo Global AI Zoo Dashboard.",
@@ -7323,6 +7363,22 @@
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_datasets/SKILL.md"
+    },
+    {
+      "description": "Read zoo evaluations: Returns visible benchmark evaluation records from the Science Ledger..",
+      "digest": "sha256:91c62867c2ae94811f135c9b4b7a59383bdc8b883bce17a95183e26b94e39359",
+      "name": "zoo_evaluations",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_evaluations/SKILL.md"
+    },
+    {
+      "description": "Read zoo experiments: Returns visible experiment records from the Science Ledger..",
+      "digest": "sha256:40fdffd5ab8feff6e6e104d1d22105db1c973adc382a39efbdcda817babc2aaf",
+      "name": "zoo_experiments",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_experiments/SKILL.md"
     },
     {
       "description": "Read zoo families: Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents) with generation counts, release readiness, format coverage, and 12/12 hanzo-gate dual-format status., Returns full detail for one canonical AI species, including e",
@@ -7365,6 +7421,14 @@
       "url": "/.well-known/agent-skills/zoo_health/SKILL.md"
     },
     {
+      "description": "Read zoo hypotheses: Returns registered research hypotheses/studies from the Science Ledger with linked run, confirmation, falsification, and replication counts..",
+      "digest": "sha256:16710d8eb93cf76aa9c72e57b148b8e9495b8158de9c60c71a9a78587cee89b2",
+      "name": "zoo_hypotheses",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_hypotheses/SKILL.md"
+    },
+    {
       "description": "Read zoo memory banks: Returns cross-model Shared Memory Banks mountable across compatible Zoo models and monetizable on zoo.network., Returns one Shared Memory Bank by ID, enforcing scope visibility..",
       "digest": "sha256:ae5c407ce6b2c113602d977df850e6960806ca0bf91b9f250706ae234bcb0789",
       "name": "zoo_memory-banks",
@@ -7374,11 +7438,27 @@
     },
     {
       "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, sha",
-      "digest": "sha256:92bc85cd3dbdd5b43ca21a88dcf1c9cf8ac838591fbd367f9de3723d4bead848",
+      "digest": "sha256:a0b154478d8b2e27787dbb91744edc3364dd4c6f8d3edb92c0a71e43e1ff8398",
       "name": "zoo_models",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_models/SKILL.md"
+    },
+    {
+      "description": "Read zoo network: Returns the unified Open Intelligence Network overview across commons, federated DSO rounds, contributions, challenges, verifications, PoAI rewards, and live chain state..",
+      "digest": "sha256:150508c533a48abc0cd72d89a4b81c870b91d8004a2f65a00c596a7391474656",
+      "name": "zoo_network",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_network/SKILL.md"
+    },
+    {
+      "description": "Read zoo optimizations: Returns recorded model, quantization, evolution, and inference optimization runs/experiments from the Science Ledger..",
+      "digest": "sha256:e529bf530fe37dcb43d0bf917202ef061ccd72d3c4e29241e52c2a951e32cc7c",
+      "name": "zoo_optimizations",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_optimizations/SKILL.md"
     },
     {
       "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
@@ -7389,12 +7469,52 @@
       "url": "/.well-known/agent-skills/zoo_overview/SKILL.md"
     },
     {
+      "description": "Read zoo papers: Returns recorded papers, manuscript artifacts, and benchmark citations from the Science Ledger (returns empty list when none are recorded)..",
+      "digest": "sha256:1c78cb758adbfe889a72e14053bcaab3c3c4bf3a504a4c6e2d353424ffde2ea6",
+      "name": "zoo_papers",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_papers/SKILL.md"
+    },
+    {
+      "description": "Read zoo receipts: Returns verifiable gate receipts (publicly gated behind dual-format certification + publish_gate_receipts), weight audit digests, Science Ledger evidence/artifact digests, and on-chain PoAI anchors..",
+      "digest": "sha256:d077f60664039ee16df7ba7f4353c9348b5ef1fd814b8a822a9832456b0e5644",
+      "name": "zoo_receipts",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_receipts/SKILL.md"
+    },
+    {
       "description": "Read zoo release index: Returns the complete flat and lineage-indexed Release Audit Matrix across every visible AI species and generation (Zen 1–8 + specialist species), combining catalog weights, per-weight audit checks, active leases, and confirmation sign-offs while strictly e",
       "digest": "sha256:774b3a912576235ad6da8c4e27646e8b73a767548ca1df0af5629b828d8036b3",
       "name": "zoo_release-index",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_release-index/SKILL.md"
+    },
+    {
+      "description": "Read zoo releases: Returns model release certification records derived strictly from paired G1-G12 gates, matching artifact revision, and publication policy..",
+      "digest": "sha256:ef20d4c6ad2281f474af7b2c49fc5cebd7415004f31cc2dc7b306cbc37c39fd2",
+      "name": "zoo_releases",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_releases/SKILL.md"
+    },
+    {
+      "description": "Read zoo replications: Returns independent replication runs from the Science Ledger..",
+      "digest": "sha256:6c98964b5a7fac7b6491fa1800fc29a29557dc1ac5f85abf9ff5bad1f3dda1dc",
+      "name": "zoo_replications",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_replications/SKILL.md"
+    },
+    {
+      "description": "Read zoo rewards: Returns settled on-chain PoAI rewards and Science Ledger scientific credit entries (crediting both confirmed improvements and falsifications without fabricating token payouts)..",
+      "digest": "sha256:78b6b0056ead20fdfa26c47afbef4f0142145ac1dd240bdc0d8ac08572fa1288",
+      "name": "zoo_rewards",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_rewards/SKILL.md"
     },
     {
       "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
@@ -7406,11 +7526,19 @@
     },
     {
       "description": "Read zoo specimens: Returns one model specimen or checkpoint by ID with parameter counts (null when unknown), observed weights metadata, dataset tags, explicit parent lineage, lineage policy, DAO governance, benchmarks, and recent runs., Performs a cycle-safe upstream BFS walk ov",
-      "digest": "sha256:34a6302d25cffbbbcb666d784cc6c476b3069eb0d4e45906c31466f1bf97a920",
+      "digest": "sha256:81484c1d7ac1e0a653bd05b36dd7d5c7f8b90222f5878965176c149931fee5db",
       "name": "zoo_specimens",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
+    },
+    {
+      "description": "Read zoo stream: Stream live Zoo events as Server-Sent Events.",
+      "digest": "sha256:359aa75cac4eca63cc69d2b146b99baa8f8f75f561c92d75f7a824f656738a08",
+      "name": "zoo_stream",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_stream/SKILL.md"
     },
     {
       "description": "Read zoo updates: Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads..",
@@ -7419,6 +7547,14 @@
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_updates/SKILL.md"
+    },
+    {
+      "description": "Read zoo verifications: Returns independent weight audit, provenance, replication, and on-chain PoAI verification records..",
+      "digest": "sha256:c88fdb9f5c14bd7720f35381e48ca4cbb36bf1352946140bcbc700bd545e266b",
+      "name": "zoo_verifications",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_verifications/SKILL.md"
     },
     {
       "description": "Read zoo zoo: Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes)..",

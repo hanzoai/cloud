@@ -150,6 +150,19 @@ struct BenchmarkSummaryOut {
     Total   i64         @8
 }
 
+struct BenchmarksIn {
+    Project        text @0
+    Q              text @8
+    Org            text @16
+    IncludePrivate bool @24
+}
+
+struct BenchmarksOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct BetaBoard {
     Rows      list<bytes> @0
     You       bytes       @8
@@ -231,6 +244,20 @@ struct ChainOut {
     Governance   bytes       @72
 }
 
+struct ChallengesIn {
+    Status         text @0
+    Domain         text @8
+    Q              text @16
+    Org            text @24
+    IncludePrivate bool @32
+}
+
+struct ChallengesOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct ClaimLeaseIn {
     Family     text @0
     Gen        text @8
@@ -290,6 +317,21 @@ struct ConfirmWeightAuditIn {
     Note         text @48
 }
 
+struct ContributionsIn {
+    Kind           text @0
+    Contributor    text @8
+    Domain         text @16
+    Q              text @24
+    Org            text @32
+    IncludePrivate bool @40
+}
+
+struct ContributionsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct DAOAllocationUpdate {
     DAODefaultPct i64 @0
 }
@@ -302,6 +344,39 @@ struct DatasetsIn {
 }
 
 struct DatasetsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
+struct EvaluationsIn {
+    Model          text @0
+    Benchmark      text @8
+    Study          text @16
+    Split          text @24
+    Outcome        text @32
+    Q              text @40
+    Org            text @48
+    IncludePrivate bool @56
+}
+
+struct EvaluationsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
+struct ExperimentsIn {
+    Project        text @0
+    Kind           text @8
+    Subject        text @16
+    Status         text @24
+    Q              text @32
+    Org            text @40
+    IncludePrivate bool @48
+}
+
+struct ExperimentsOut {
     Visibility text        @0
     Data       list<bytes> @8
     Total      i64         @16
@@ -370,6 +445,20 @@ struct HealthOut {
     Upstreams bytes @16
 }
 
+struct HypothesesIn {
+    Project        text @0
+    Status         text @8
+    Q              text @16
+    Org            text @24
+    IncludePrivate bool @32
+}
+
+struct HypothesesOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct LeaderboardView {
     Scope     text        @0
     Subject   text        @8
@@ -425,6 +514,18 @@ struct MemoryBanksOut {
     Total      i64         @16
 }
 
+struct ModelArtifactsOut {
+    Visibility   text        @0
+    ID           text        @8
+    Name         text        @16
+    Family       text        @24
+    Status       text        @32
+    Availability text        @40
+    Certified    bool        @48
+    Data         list<bytes> @56
+    Total        i64         @64
+}
+
 struct ModelIDIn {
     ID             text @0
     Org            text @8
@@ -438,6 +539,52 @@ struct ModelsIn {
     Q              text @24
     Org            text @32
     IncludePrivate bool @40
+}
+
+struct NetworkOut {
+    Visibility         text  @0
+    Network            text  @8
+    ChainID            i64   @16
+    HanzoChainID       i64   @24
+    Asset              text  @32
+    Chain              bytes @40
+    Federated          bytes @48
+    CommonsTotal       i64   @56
+    MemoryBanksTotal   i64   @64
+    ContributionsTotal i64   @72
+    ChallengesTotal    i64   @80
+    VerificationsTotal i64   @88
+    RewardsTotal       i64   @96
+    Governance         bytes @104
+    Endpoints          bytes @112
+}
+
+struct OptimizationsIn {
+    Model          text @0
+    Domain         text @8
+    Study          text @16
+    Q              text @24
+    Org            text @32
+    IncludePrivate bool @40
+}
+
+struct OptimizationsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
+struct PapersIn {
+    Study          text @0
+    Q              text @8
+    Org            text @16
+    IncludePrivate bool @24
+}
+
+struct PapersOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
 }
 
 struct PayoutsOut {
@@ -489,6 +636,21 @@ struct PulseView {
     Missing   list<text>  @80
 }
 
+struct ReceiptsIn {
+    Kind           text @0
+    Model          text @8
+    RunID          text @16
+    Q              text @24
+    Org            text @32
+    IncludePrivate bool @40
+}
+
+struct ReceiptsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct ReleaseIndexIn {
     Species        text @0
     Family         text @8
@@ -517,6 +679,23 @@ struct ReleaseLeaseIn {
     Force        bool @56
 }
 
+struct ReleasesIn {
+    Family         text @0
+    Model          text @8
+    Status         text @16
+    Certified      text @24
+    Q              text @32
+    Org            text @40
+    IncludePrivate bool @48
+}
+
+struct ReleasesOut {
+    Visibility text        @0
+    Summary    bytes       @8
+    Data       list<bytes> @16
+    Total      i64         @24
+}
+
 struct RenewLeaseIn {
     Family       text @0
     Gen          text @8
@@ -531,6 +710,20 @@ struct RenewLeaseIn {
     JobID        text @80
 }
 
+struct ReplicationsIn {
+    Model          text @0
+    Benchmark      text @8
+    ReplicatedFrom text @16
+    Org            text @24
+    IncludePrivate bool @32
+}
+
+struct ReplicationsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct ResearchAllocationUpdate {
     ResearchAllocationPct i64 @0
 }
@@ -541,6 +734,26 @@ struct ResearchAllocationView {
     DAODefaultPct         i64  @16
     Source                text @24
     UpdatedAt             i64  @32
+}
+
+struct RewardsIn {
+    Status         text @0
+    Kind           text @8
+    Recipient      text @16
+    Org            text @24
+    IncludePrivate bool @32
+}
+
+struct RewardsOut {
+    Visibility       text        @0
+    Asset            text        @8
+    ChainID          i64         @16
+    CreatorShareBPS  i64         @24
+    ProtocolShareBPS i64         @32
+    SettledOnChain   i64         @40
+    LedgerRecorded   i64         @48
+    Data             list<bytes> @56
+    Total            i64         @64
 }
 
 struct RunsIn {
@@ -692,6 +905,20 @@ struct UpsertWeightAuditIn {
     Checks        bytes     @136
 }
 
+struct VerificationsIn {
+    Kind           text @0
+    Status         text @8
+    Model          text @16
+    Org            text @24
+    IncludePrivate bool @32
+}
+
+struct VerificationsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
+}
+
 struct WeightAuditOut {
     Visibility text  @0
     Audit      bytes @8
@@ -707,6 +934,21 @@ struct ZooAncestorsOut {
     MergedParents      list<text>  @48
     MaxDepth           i64         @56
     LineageSummary     bytes       @64
+}
+
+struct ZooClaimsIn {
+    Model          text @0
+    Track          text @8
+    Kind           text @16
+    Q              text @24
+    Org            text @32
+    IncludePrivate bool @40
+}
+
+struct ZooClaimsOut {
+    Visibility text        @0
+    Data       list<bytes> @8
+    Total      i64         @16
 }
 
 struct ZooDescendantsIn {
@@ -732,11 +974,13 @@ struct ZooGateUpdateIn {
     Label            text        @16
     Role             text        @24
     GateBinary       text        @32
-    CheckpointSHA256 text        @40
-    HardwareClass    text        @48
-    HFRepo           text        @56
-    Gates            list<bytes> @64
-    Note             text        @72
+    ArtifactRevision text        @40
+    CheckpointSHA256 text        @48
+    HardwareClass    text        @56
+    HFRepo           text        @64
+    Certified        list<bool>  @72
+    Gates            list<bytes> @80
+    Note             text        @88
 }
 
 struct ZooGenerationDetailIn {
@@ -787,13 +1031,14 @@ struct ZooSpecimenIDIn {
 struct ZooStatusUpdateIn {
     ID            text       @0
     Status        text       @8
-    Owner         text       @16
-    ETA           text       @24
-    Blockers      list<text> @32
-    ActiveJobID   list<text> @40
-    HardwareClass text       @48
-    Notes         list<text> @56
-    Summary       text       @64
+    Certified     list<bool> @16
+    Owner         text       @24
+    ETA           text       @32
+    Blockers      list<text> @40
+    ActiveJobID   list<text> @48
+    HardwareClass text       @56
+    Notes         list<text> @64
+    Summary       text       @72
 }
 
 struct ZooUpdateEntry {
@@ -1596,15 +1841,30 @@ interface science {
     # generations zen1..zen8, specialist family counts, recent updates, and
     # hardware classes). Browsers sending Accept: text/html receive the dashboard.
     get_zoo(req: ScopeIn) returns (rep: ZooHomeOut)
+    # Returns canonical benchmark specifications and live observed
+    # run coverage from the Science Ledger.
+    get_zoo_benchmarks(req: BenchmarksIn) returns (rep: BenchmarksOut)
     # Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL
     # cached, graceful degradation on timeout), the newest Proof-of-AI claims the
     # Hanzo chain settled, and ZIP links.
     get_zoo_chain() returns (rep: ChainOut)
+    # Returns open scientific challenges and benchmark tracks
+    # grounded in live Science Ledger studies and benchmarks.
+    get_zoo_challenges(req: ChallengesIn) returns (rep: ChallengesOut)
+    # Returns curated editorial claims (excluding private Zen 8 on
+    # public reads) and verified scientific discovery claims from the Science Ledger.
+    get_zoo_claims(req: ZooClaimsIn) returns (rep: ZooClaimsOut)
     # Returns one Open Network Social Commons artifact by ID.
     get_zoo_commons_by_id(req: CommonsIDIn) returns (rep: CommonsArtifact)
+    # Returns verified scientific, commons, and on-chain PoAI contributions.
+    get_zoo_contributions(req: ContributionsIn) returns (rep: ContributionsOut)
     # Indexes training & evaluation datasets referenced across visible
     # research studies, benchmarks, runs, and artifacts.
     get_zoo_datasets(req: DatasetsIn) returns (rep: DatasetsOut)
+    # Returns visible benchmark evaluation records from the Science Ledger.
+    get_zoo_evaluations(req: EvaluationsIn) returns (rep: EvaluationsOut)
+    # Returns visible experiment records from the Science Ledger.
+    get_zoo_experiments(req: ExperimentsIn) returns (rep: ExperimentsOut)
     # Returns open network federated training & DSO status (ZIP-0410 /
     # ZIP-0423), honestly distinguishing spec_and_reference from live_rounds.
     get_zoo_federated(req: ScopeIn) returns (rep: FederatedOut)
@@ -1617,16 +1877,47 @@ interface science {
     # Reports liveness of /v1/zoo and live readiness of its composed
     # upstream sources (research, models, and chain).
     get_zoo_health() returns (rep: HealthOut)
+    # Returns registered research hypotheses/studies from the Science
+    # Ledger with linked run, confirmation, falsification, and replication counts.
+    get_zoo_hypotheses(req: HypothesesIn) returns (rep: HypothesesOut)
     # Returns cross-model Shared Memory Banks mountable across
     # compatible Zoo models and monetizable on zoo.network.
     get_zoo_memory_banks(req: MemoryBanksIn) returns (rep: MemoryBanksOut)
     # Returns one Shared Memory Bank by ID, enforcing scope visibility.
     get_zoo_memory_banks_by_id(req: MemoryBankIDIn) returns (rep: MemoryBank)
+    # Returns verified formats, weight audits, HF repositories,
+    # and linked Science Ledger artifacts for one model ID. Strictly redacts
+    # private Zen 8 on public reads.
+    get_zoo_models_by_id_artifacts(req: ModelIDIn) returns (rep: ModelArtifactsOut)
+    # Returns the unified Open Intelligence Network overview across
+    # commons, federated DSO rounds, contributions, challenges, verifications,
+    # PoAI rewards, and live chain state.
+    get_zoo_network(req: ScopeIn) returns (rep: NetworkOut)
+    # Returns recorded model, quantization, evolution, and
+    # inference optimization runs/experiments from the Science Ledger.
+    get_zoo_optimizations(req: OptimizationsIn) returns (rep: OptimizationsOut)
+    # Returns recorded papers, manuscript artifacts, and benchmark
+    # citations from the Science Ledger (returns empty list when none are recorded).
+    get_zoo_papers(req: PapersIn) returns (rep: PapersOut)
+    # Returns verifiable gate receipts (publicly gated behind
+    # dual-format certification + publish_gate_receipts), weight audit digests,
+    # Science Ledger evidence/artifact digests, and on-chain PoAI anchors.
+    get_zoo_receipts(req: ReceiptsIn) returns (rep: ReceiptsOut)
     # Returns the complete flat and lineage-indexed Release Audit
     # Matrix across every visible AI species and generation (Zen 1–8 + specialist
     # species), combining catalog weights, per-weight audit checks, active leases,
     # and confirmation sign-offs while strictly enforcing privacy isolation.
     get_zoo_release_index(req: ReleaseIndexIn) returns (rep: ReleaseIndexOut)
+    # Returns model release certification records derived strictly
+    # from paired G1-G12 gates, matching artifact revision, and publication policy.
+    # Strictly excludes private Zen 8 on public reads.
+    get_zoo_releases(req: ReleasesIn) returns (rep: ReleasesOut)
+    # Returns independent replication runs from the Science Ledger.
+    get_zoo_replications(req: ReplicationsIn) returns (rep: ReplicationsOut)
+    # Returns settled on-chain PoAI rewards and Science Ledger
+    # scientific credit entries (crediting both confirmed improvements and
+    # falsifications without fabricating token payouts).
+    get_zoo_rewards(req: RewardsIn) returns (rep: RewardsOut)
     # Provides a filterable, cursor-paginated explorer across all visible
     # training, evolution, inference, systems, memory, federated, and benchmark runs.
     get_zoo_runs(req: RunsIn) returns (rep: RunsOut)
@@ -1638,6 +1929,9 @@ interface science {
     # specimens (finetune, adapter, merge, quantized), supporting optional
     # ?relation= filtering (returns 422 on invalid relation).
     get_zoo_specimens_by_id_descendants(req: ZooDescendantsIn) returns (rep: ZooDescendantsOut)
+    # Returns independent weight audit, provenance, replication,
+    # and on-chain PoAI verification records.
+    get_zoo_verifications(req: VerificationsIn) returns (rep: VerificationsOut)
     # Records a verified bug report or bounty PR award on the leaderboard,
     # opts the recipient's handle into public listing, and sends a celebratory email
     # announcing their points, AI credits, and updated leaderboard rank. SuperAdmin only.
@@ -1916,7 +2210,7 @@ interface science {
 }
 
 # ---------------------------------------------------------------------
-# 85 op(s) here. What follows is what this schema does not carry.
+# 101 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (5) — the value does not cross, and nothing fails:
 #   Preset.At  time.Time  (empty message)
@@ -1925,7 +2219,7 @@ interface science {
 #   scoreFilter.page  eval.page  (promoted, not carried)
 #   traceFilter.page  eval.page  (promoted, not carried)
 #
-# blocked (35) — the op is absent; the field has no wire form:
+# blocked (36) — the op is absent; the field has no wire form:
 #   delete_zoo_models_by_id_publish_by_claim_id  ModelDetailOut.Model  zoo.ZooModel  (reaches one)
 #   get_eval_datasets  datasetList.Data  []eval.datasetView  (no wire form)
 #   get_eval_datasets_by_name  datasetView.Metadata  map[string]interface {}  (map)
@@ -1944,6 +2238,7 @@ interface science {
 #   get_zoo_models  ModelsOut.ByFamily  map[string]int  (map)
 #   get_zoo_models  ModelsOut.Data  []zoo.ZooModel  (no wire form)
 #   get_zoo_models_by_id  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
+#   get_zoo_models_by_id_lineage  ModelLineageOut.Specimen  zoo.ZooSpecimenOut  (reaches one)
 #   get_zoo_overview  OverviewOut.Models  zoo.ModelFamilySummary  (reaches one)
 #   get_zoo_specimens_by_id  ZooSpecimenOut.Benchmarks  map[string]zoo.BenchmarkScore  (map)
 #   get_zoo_updates  UpdatesOut.Data  []zoo.StatusUpdate  (no wire form)
@@ -1962,7 +2257,7 @@ interface science {
 #   post_zoo_models_by_id_status  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   put_zoo_families_by_family_generations_by_gen  GenerationDetailOut  zoo.GenerationDetailOut  (reaches one)
 #
-# opaque (122) — crosses, arrives without its name:
+# opaque (142) — crosses, arrives without its name:
 #   ActivityView.Days  leaderboard.ActivityPoint (list element)
 #   ActivityView.Totals  leaderboard.ActivityTotals
 #   AgentHeartbeatIn.AgentHeartbeat  zoo.AgentHeartbeat
@@ -1976,6 +2271,7 @@ interface science {
 #   BenchmarkSubmitOut.Receipt  leaderboard.PoAIReceipt
 #   BenchmarkSubmitOut.Submission  leaderboard.BenchmarkEntry
 #   BenchmarkSummaryOut.Cohorts  leaderboard.HardwareSummaryRow (list element)
+#   BenchmarksOut.Data  zoo.ZooBenchmarkSummary (list element)
 #   BetaBoard.Rows  leaderboard.BetaRow (list element)
 #   BetaBoard.You  leaderboard.BetaRow
 #   Board.ByModel  eval.ModelStat (list element)
@@ -1997,8 +2293,12 @@ interface science {
 #   ChainOut.QChain  zoo.QChainState
 #   ChainOut.Quasar  zoo.QuasarState
 #   ChainOut.ZooMainnet  zoo.ChainNetworkState
+#   ChallengesOut.Data  zoo.ZooChallenge (list element)
 #   CommonsArtifact.Monetization  zoo.MonetizationSpec
+#   ContributionsOut.Data  zoo.ZooContribution (list element)
 #   DatasetsOut.Data  zoo.ZooDataset (list element)
+#   EvaluationsOut.Data  zoo.ZooEvaluation (list element)
+#   ExperimentsOut.Data  zoo.ZooExperiment (list element)
 #   FederatedOut.Aggregation  zoo.AggregationStatus
 #   FederatedOut.Rounds  zoo.FederatedRound (list element)
 #   FederatedOut.Specifications  zoo.ZIPSpec (list element)
@@ -2009,11 +2309,19 @@ interface science {
 #   GalaxyView.Center  leaderboard.GalaxyCenter
 #   GalaxyView.Stars  leaderboard.GalaxyStars
 #   HealthOut.Upstreams  zoo.HealthUpstreams
+#   HypothesesOut.Data  zoo.ZooHypothesis (list element)
 #   LeaderboardView.Rows  leaderboard.LeaderboardRow (list element)
 #   LeaderboardView.Self  leaderboard.SelfRank
 #   LeaseOut.Lease  zoo.GenerationLease
 #   MemoryBank.Monetization  zoo.MonetizationSpec
 #   MemoryBanksOut.Data  zoo.MemoryBank (list element)
+#   ModelArtifactsOut.Data  zoo.ModelArtifactEntry (list element)
+#   NetworkOut.Chain  zoo.ChainOverview
+#   NetworkOut.Endpoints  zoo.NetworkEndpoints
+#   NetworkOut.Federated  zoo.FederatedOverview
+#   NetworkOut.Governance  zoo.GovernanceLinks
+#   OptimizationsOut.Data  zoo.ZooOptimization (list element)
+#   PapersOut.Data  zoo.ZooPaper (list element)
 #   PayoutsOut.Allocation  leaderboard.ResearchAllocationView
 #   PayoutsOut.Receipts  leaderboard.PoAIReceipt (list element)
 #   Preset.At  time.Time
@@ -2025,9 +2333,14 @@ interface science {
 #   PulseView.Tokens  leaderboard.PulseSeries
 #   PulseView.Tries  leaderboard.PulseTally (list element)
 #   PulseView.Variety  leaderboard.PulseSeries
+#   ReceiptsOut.Data  zoo.ZooReceipt (list element)
 #   ReleaseIndexOut.ByLineage  zoo.ReleaseIndexGroup (list element)
 #   ReleaseIndexOut.Data  zoo.ReleaseIndexEntry (list element)
 #   ReleaseIndexOut.Summary  zoo.ReleaseIndexSummary
+#   ReleasesOut.Data  zoo.ZooReleaseEntry (list element)
+#   ReleasesOut.Summary  zoo.ReleasesSummary
+#   ReplicationsOut.Data  zoo.ZooReplication (list element)
+#   RewardsOut.Data  zoo.ZooRewardEntry (list element)
 #   RunsOut.Data  zoo.ZooRun (list element)
 #   StandingView.Rows  leaderboard.StandingRow (list element)
 #   StandingView.Self  leaderboard.StandingSelf
@@ -2038,10 +2351,12 @@ interface science {
 #   Trial.Arms  experiment.Arm (list element)
 #   UpdateGenerationIn.Formats  zoo.FormatVariant (list element)
 #   UpsertWeightAuditIn.Checks  zoo.WeightAuditChecks
+#   VerificationsOut.Data  zoo.ZooVerification (list element)
 #   WeightAuditOut.Audit  zoo.WeightAudit
 #   ZooAncestorsOut.Ancestors  zoo.ZooAncestorNode (list element)
 #   ZooAncestorsOut.Edges  zoo.ZooLineageEdge (list element)
 #   ZooAncestorsOut.LineageSummary  zoo.ZooLineageSummary
+#   ZooClaimsOut.Data  zoo.ZooClaimEntry (list element)
 #   ZooDescendantsOut.CountsByRelation  zoo.ZooRelationCounts
 #   ZooDescendantsOut.Descendants  zoo.ZooDescendantNode (list element)
 #   ZooDescendantsOut.Edges  zoo.ZooLineageEdge (list element)

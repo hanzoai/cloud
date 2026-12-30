@@ -263,3 +263,104 @@ func TestAChildCannotReachAnotherOrgsKeys(t *testing.T) {
 		}
 	}
 }
+
+type memValBackend struct {
+	coord.Backend
+	mu sync.Mutex
+	m  map[string][]byte
+}
+
+func (v *memValBackend) Get(_ context.Context, k string) ([]byte, bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	b, ok := v.m[k]
+	if !ok {
+		return nil, false, nil
+	}
+	return append([]byte(nil), b...), true, nil
+}
+
+func (v *memValBackend) Set(_ context.Context, k string, val []byte, _ time.Duration) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.m == nil {
+		v.m = map[string][]byte{}
+	}
+	v.m[k] = append([]byte(nil), val...)
+	return nil
+}
+
+func (v *memValBackend) Renew(_ context.Context, k string, val []byte, _ time.Duration) (bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.m == nil {
+		v.m = map[string][]byte{}
+	}
+	if cur, ok := v.m[k]; ok && string(cur) != string(val) {
+		return false, nil
+	}
+	v.m[k] = append([]byte(nil), val...)
+	return true, nil
+}
+
+func (v *memValBackend) Release(_ context.Context, k string, val []byte) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if cur, ok := v.m[k]; ok && string(cur) == string(val) {
+		delete(v.m, k)
+	}
+	return nil
+}
+
+func (v *memValBackend) Delete(_ context.Context, k string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	delete(v.m, k)
+	return nil
+}
+
+func (v *memValBackend) Ping(context.Context) error { return nil }
+
+func TestRelayValuesSetGetRenewDeleteReleasePing(t *testing.T) {
+	pod := coord.NewMemory().Pod("host")
+	t.Cleanup(func() { pod.Close(context.Background()) })
+	b, bus := pod.Backing()
+	mb := &memValBackend{Backend: b}
+	spaces := func(app string) []string { return []string{app} }
+	srv := New(mb, bus, pod.Prefix(), spaces, spaces)
+	sock := sessions(t, srv)
+	conn := link.Dial(sock)
+	t.Cleanup(func() { _ = conn.Close() })
+	cl := NewClient(conn)
+	t.Cleanup(cl.Close)
+
+	ctx := context.Background()
+	key := pod.Prefix() + "val:app:item"
+	if err := cl.Set(ctx, key, []byte("v1"), time.Minute); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if got, ok, err := cl.Get(ctx, key); err != nil || !ok || string(got) != "v1" {
+		t.Fatalf("Get = (%q, %v, %v), want (v1, true, nil)", got, ok, err)
+	}
+	if ok, err := cl.Renew(ctx, key, []byte("v1"), 2*time.Minute); err != nil || !ok {
+		t.Fatalf("Renew = (%v, %v), want (true, nil)", ok, err)
+	}
+	if err := cl.Delete(ctx, key); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, ok, err := cl.Get(ctx, key); err != nil || ok {
+		t.Fatalf("Get after Delete = (%v, %v), want (false, nil)", ok, err)
+	}
+	if err := cl.Set(ctx, key, []byte("v2"), time.Minute); err != nil {
+		t.Fatalf("Set v2: %v", err)
+	}
+	if err := cl.Release(ctx, key, []byte("v2")); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	if _, ok, err := cl.Get(ctx, key); err != nil || ok {
+		t.Fatalf("Get after Release = (%v, %v), want (false, nil)", ok, err)
+	}
+	if err := cl.Ping(ctx); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+}

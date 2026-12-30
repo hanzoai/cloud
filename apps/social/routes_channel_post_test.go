@@ -154,12 +154,46 @@ func TestUnifiedChannelAndPostLifecycle(t *testing.T) {
 		t.Fatalf("GET /v1/post/:id/analytics = %d (%s)", code, postAn)
 	}
 
+	// List available providers and inspect + update a connected channel.
+	code, provBody := req(t, app, http.MethodGet, "/v1/channel/providers", "hanzo", nil)
+	if code != http.StatusOK || !bytes.Contains(provBody, []byte("linkedin")) {
+		t.Fatalf("GET /v1/channel/providers = %d (%s)", code, provBody)
+	}
+	code, chGetBody := req(t, app, http.MethodGet, "/v1/channel/"+c1.Channel.ID, "hanzo", nil)
+	if code != http.StatusOK || !bytes.Contains(chGetBody, []byte(c1.Channel.ID)) {
+		t.Fatalf("GET /v1/channel/:id = %d (%s)", code, chGetBody)
+	}
+	code, chUpdBody := req(t, app, http.MethodPut, "/v1/channel/"+c1.Channel.ID, "hanzo", map[string]any{
+		"name":     "Antje Worring Updated",
+		"disabled": false,
+	})
+	if code != http.StatusOK || !bytes.Contains(chUpdBody, []byte("Antje Worring Updated")) {
+		t.Fatalf("PUT /v1/channel/:id = %d (%s)", code, chUpdBody)
+	}
+
 	// Reassign c3 group via PUT /v1/channel/:id/group.
 	code, updBody := req(t, app, http.MethodPut, "/v1/channel/"+c3.Channel.ID+"/group", "hanzo", map[string]any{
 		"group": "Brand Core",
 	})
 	if code != http.StatusOK || !bytes.Contains(updBody, []byte("Brand Core")) {
 		t.Fatalf("setGroup = %d (%s)", code, updBody)
+	}
+
+	// GET + PUT /v1/post/:id, plus POST /v1/post/:id/publish (fails closed when no upstream credentials exist, or records publish attempt).
+	code, postGetBody := req(t, app, http.MethodGet, "/v1/post/"+created.ID, "hanzo", nil)
+	if code != http.StatusOK || !bytes.Contains(postGetBody, []byte("Patched Hanzo Cloud social API")) {
+		t.Fatalf("GET /v1/post/:id = %d (%s)", code, postGetBody)
+	}
+	code, postPutBody := req(t, app, http.MethodPut, "/v1/post/"+created.ID, "hanzo", map[string]any{
+		"content": "Replaced Hanzo Cloud social API",
+		"status":  "draft",
+	})
+	if code != http.StatusOK || !bytes.Contains(postPutBody, []byte("Replaced Hanzo Cloud social API")) {
+		t.Fatalf("PUT /v1/post/:id = %d (%s)", code, postPutBody)
+	}
+	code, _ = req(t, app, http.MethodPost, "/v1/post/"+created.ID+"/publish", "hanzo", nil)
+	if code != http.StatusOK && code != http.StatusServiceUnavailable {
+		t.Fatalf("POST /v1/post/:id/publish unexpected status = %d", code)
 	}
 
 	// Delete post & channel -> 204.

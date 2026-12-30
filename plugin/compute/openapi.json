@@ -852,6 +852,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fencing_token",
+            "in": "query",
+            "required": false,
+            "description": "FencingToken is the current monotonic Quasar fencing token required for non-SuperAdmin release (also accepted via X-Fencing-Token header).",
+            "schema": {
+              "format": "uint64",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -867,6 +877,79 @@
                   "org": "hanzo",
                   "released_at": "2026-12-19T09:04:00Z",
                   "status": "released",
+                  "targets": [
+                    "dev_0123456789abcdef0123456789abcdef"
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.FleetReservation"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/compute/fleet/reservations/{id}/renew": {
+      "post": {
+        "operationId": "renewFleetReservation",
+        "summary": "Extends an active fleet machine reservation in Quasar and strictly advances its monotonic fencing token.",
+        "description": "Extends an active fleet machine reservation in Quasar and\nstrictly advances its monotonic fencing token. A caller presenting a zero, stale,\nor superseded fencing token is rejected fail-closed with 409 Conflict; expired\nreservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum\nloss fails closed with 503 Service Unavailable.",
+        "tags": [
+          "compute"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the reservation identifier bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "duration_seconds": 900,
+                "fencing_token": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.renewReservationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "created_at": "2026-12-19T09:00:00Z",
+                  "exclusive": true,
+                  "expires_at": "2026-12-19T09:30:00Z",
+                  "fencing_token": 2,
+                  "holder": "z@hanzo.ai",
+                  "id": "res-a1b2c3d4e5f60708",
+                  "lease_key": "/hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708",
+                  "org": "hanzo",
+                  "status": "active",
                   "targets": [
                     "dev_0123456789abcdef0123456789abcdef"
                   ]
@@ -1915,6 +1998,92 @@
         "x-tool": true
       }
     },
+    "/v1/compute/receipts": {
+      "get": {
+        "operationId": "listComputeReceipts",
+        "summary": "Returns the caller org's cryptographically signed ML-DSA-65 compute execution receipts (reservation grants, renewals, releases, GPU job claims, execution completions, and cancellations) from the read-side index.",
+        "description": "Returns the caller org's cryptographically signed ML-DSA-65\ncompute execution receipts (reservation grants, renewals, releases, GPU job\nclaims, execution completions, and cancellations) from the read-side index.\nEach returned envelope is self-verifying offline via VerifyMLDSA65 without SQL.",
+        "tags": [
+          "compute"
+        ],
+        "parameters": [
+          {
+            "name": "service_kind",
+            "in": "query",
+            "required": false,
+            "description": "ServiceKind narrows results to one receipt class (\"reservation\", \"compute\", or \"cancellation\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lease_id",
+            "in": "query",
+            "required": false,
+            "description": "LeaseID narrows results to one reservation id or job id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "query",
+            "required": false,
+            "description": "JobID narrows results to one GPU job id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "device_id",
+            "in": "query",
+            "required": false,
+            "description": "DeviceID narrows results to one compute device id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of signed receipts returned (default 100, max 500).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "receipts": [],
+                  "total": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.computeReceiptList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/compute/regions": {
       "get": {
         "operationId": "get_compute_regions",
@@ -2106,6 +2275,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fencing_token",
+            "in": "query",
+            "required": false,
+            "description": "FencingToken is the current monotonic Quasar fencing token required for non-SuperAdmin release (also accepted via X-Fencing-Token header).",
+            "schema": {
+              "format": "uint64",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2121,6 +2300,79 @@
                   "org": "hanzo",
                   "released_at": "2026-12-19T09:04:00Z",
                   "status": "released",
+                  "targets": [
+                    "dev_0123456789abcdef0123456789abcdef"
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.FleetReservation"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/compute/reservations/{id}/renew": {
+      "post": {
+        "operationId": "renewComputeReservation",
+        "summary": "Extends an active fleet machine reservation in Quasar and strictly advances its monotonic fencing token.",
+        "description": "Extends an active fleet machine reservation in Quasar and\nstrictly advances its monotonic fencing token. A caller presenting a zero, stale,\nor superseded fencing token is rejected fail-closed with 409 Conflict; expired\nreservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum\nloss fails closed with 503 Service Unavailable.",
+        "tags": [
+          "compute"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the reservation identifier bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "duration_seconds": 900,
+                "fencing_token": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.renewReservationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "created_at": "2026-12-19T09:00:00Z",
+                  "exclusive": true,
+                  "expires_at": "2026-12-19T09:30:00Z",
+                  "fencing_token": 2,
+                  "holder": "z@hanzo.ai",
+                  "id": "res-a1b2c3d4e5f60708",
+                  "lease_key": "/hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708",
+                  "org": "hanzo",
+                  "status": "active",
                   "targets": [
                     "dev_0123456789abcdef0123456789abcdef"
                   ]
@@ -3290,6 +3542,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fencing_token",
+            "in": "query",
+            "required": false,
+            "description": "FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.",
+            "schema": {
+              "format": "uint64",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -3414,6 +3676,220 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/compute.jobCanceled"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/gpus/queue/{id}/claim": {
+      "post": {
+        "operationId": "claimGpuQueueJob",
+        "summary": "Acquires an exclusive Quasar-backed lease with a strictly monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim receipt.",
+        "description": "Acquires an exclusive Quasar-backed lease with a strictly\nmonotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim\nreceipt. Duplicate claims by contending workers fail closed with 409 Conflict;\nexpired leases may be re-claimed with a strictly higher fencing token.",
+        "tags": [
+          "gpus"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "lease_seconds": 120,
+                "worker_id": "worker-1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.gpuJobClaimReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "attempt": 1,
+                  "fencing_token": 1,
+                  "job_id": "job-1",
+                  "lease_key": "/hanzo/ha/compute/orgs/hanzo/jobs/job-1",
+                  "org": "hanzo",
+                  "run_id": "job-1",
+                  "state": "claimed",
+                  "worker_id": "worker-1"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.gpuJobLeaseOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/gpus/queue/{id}/complete": {
+      "post": {
+        "operationId": "completeGpuQueueJob",
+        "summary": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\") gated by the worker's current monotonic Quasar fencing token and emits an idempotent FIPS 204 ML-DSA-65 signed execution completion receipt.",
+        "description": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\")\ngated by the worker's current monotonic Quasar fencing token and emits an\nidempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain\nstale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.",
+        "tags": [
+          "gpus"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "duration_ms": 4200,
+                "fencing_token": 2,
+                "gpu_seconds": 4.2,
+                "result": {
+                  "exitCode": 0
+                },
+                "status": "succeeded",
+                "worker_id": "worker-1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.gpuJobCompleteReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "attempt": 1,
+                  "fencing_token": 3,
+                  "job_id": "job-1",
+                  "lease_key": "/hanzo/ha/compute/orgs/hanzo/jobs/job-1",
+                  "org": "hanzo",
+                  "run_id": "job-1",
+                  "state": "completed",
+                  "worker_id": "worker-1"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.gpuJobLeaseOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/gpus/queue/{id}/renew": {
+      "post": {
+        "operationId": "renewGpuQueueJob",
+        "summary": "Extends an active Quasar GPU job lease and strictly advances its monotonic fencing token.",
+        "description": "Extends an active Quasar GPU job lease and strictly advances\nits monotonic fencing token. Workers presenting a zero, stale, or superseded\nfencing token or an expired lease are rejected fail-closed with 409 Conflict.",
+        "tags": [
+          "gpus"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "fencing_token": 1,
+                "lease_seconds": 120,
+                "worker_id": "worker-1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.gpuJobRenewReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "attempt": 1,
+                  "fencing_token": 2,
+                  "job_id": "job-1",
+                  "lease_key": "/hanzo/ha/compute/orgs/hanzo/jobs/job-1",
+                  "org": "hanzo",
+                  "run_id": "job-1",
+                  "state": "claimed",
+                  "worker_id": "worker-1"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.gpuJobLeaseOut"
                 }
               }
             },
@@ -4870,6 +5346,194 @@
         },
         "type": "object"
       },
+      "compute.ComputeReceiptConsumption": {
+        "properties": {
+          "duration_ms": {
+            "description": "DurationMS is the measured wall-clock execution or lease duration in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gpu_seconds": {
+            "description": "GPUSeconds is the measured accelerator runtime in GPU-seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Metrics carries optional structured scalar telemetry bound into the receipt digest.",
+            "type": "object"
+          },
+          "unit_name": {
+            "description": "UnitName labels Units (e.g. \"device\", \"job_attempt\").",
+            "type": "string"
+          },
+          "units": {
+            "description": "Units is the resource unit quantity accounted by this receipt (e.g. target device count).",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ComputeReceiptEnvelope": {
+        "properties": {
+          "attempt_id": {
+            "description": "AttemptID identifies the job attempt number or reservation transition sequence.",
+            "type": "string"
+          },
+          "consumption": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptConsumption",
+            "description": "Consumption records measured execution or lease resource usage."
+          },
+          "device_id": {
+            "description": "DeviceID identifies the targeted compute device (or primary device for multi-device leases).",
+            "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the strictly monotonic Quasar fencing epoch authorizing this transition.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "finality": {
+            "description": "Finality is the current receipt finality state (\"pending\", \"recorded\", or \"verified\").",
+            "type": "string"
+          },
+          "input_commitment": {
+            "description": "InputCommitment is the 64-hex SHA3-256 digest of the canonical transition request inputs.",
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "IssuedAt is the UTC timestamp derived from the authoritative Quasar transition.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "JobID identifies the GPU job when this receipt attests to a job claim, completion, or cancellation.",
+            "type": "string"
+          },
+          "lease_id": {
+            "description": "LeaseID identifies the reservation or job lease identifier.",
+            "type": "string"
+          },
+          "lease_key": {
+            "description": "LeaseKey is the canonical Quasar consensus key (\"/hanzo/ha/compute/...\").",
+            "type": "string"
+          },
+          "network_id": {
+            "description": "NetworkID identifies the compute coordination network (\"hanzo-compute\").",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "OrgID is the owning IAM organization slug.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "Outcome is the transition outcome (\"placed\", \"succeeded\", \"failed\", \"canceled\", or \"expired\").",
+            "type": "string"
+          },
+          "output_commitment": {
+            "description": "OutputCommitment is the 64-hex SHA3-256 digest of the canonical grant or execution result.",
+            "type": "string"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptPricing",
+            "description": "Pricing records optional account attribution for economic settlement."
+          },
+          "protocol_version": {
+            "description": "ProtocolVersion is the canonical receipt schema version (\"hanzo.receipt/v1\").",
+            "type": "string"
+          },
+          "provider_id": {
+            "description": "ProviderID identifies the issuing compute control plane (\"hanzo-cloud-compute\").",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the deterministic content-addressed identifier (\"rcpt-\" + 32 hex chars of SHA3-256).",
+            "type": "string"
+          },
+          "service_kind": {
+            "description": "ServiceKind classifies the compute transition (\"reservation\", \"compute\", or \"cancellation\").",
+            "type": "string"
+          },
+          "signature": {
+            "contentEncoding": "base64",
+            "description": "Signature is the FIPS 204 ML-DSA-65 signature over CanonicalSignBytes.",
+            "type": "string"
+          },
+          "signature_alg": {
+            "description": "SignatureAlg is always \"ML-DSA-65\" (FIPS 204).",
+            "type": "string"
+          },
+          "signer_key_id": {
+            "description": "SignerKeyID is the deterministic identifier of the ML-DSA-65 signing key.",
+            "type": "string"
+          },
+          "signer_public_key": {
+            "contentEncoding": "base64",
+            "description": "SignerPublicKey is the raw FIPS 204 ML-DSA-65 public key bytes verifying Signature.",
+            "type": "string"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptVerification",
+            "description": "Verification records the Quasar epoch, verifier id, and evidence digest."
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the claiming worker or reservation holder.",
+            "type": "string"
+          },
+          "workload_commitment": {
+            "description": "WorkloadCommitment is the 64-hex SHA3-256 digest binding targets, reservation, or job identity.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ComputeReceiptPricing": {
+        "properties": {
+          "amount_decimal": {
+            "description": "AmountDecimal is the exact non-negative decimal USD amount when priced.",
+            "type": "string"
+          },
+          "currency": {
+            "description": "Currency is the ISO/unit currency code when priced (omitted for unpriced coordination receipts).",
+            "type": "string"
+          },
+          "payee_account": {
+            "description": "PayeeAccount identifies the provider or worker account credited for the execution.",
+            "type": "string"
+          },
+          "payer_account": {
+            "description": "PayerAccount identifies the org or holder account billed for the execution.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ComputeReceiptVerification": {
+        "properties": {
+          "evidence_digest": {
+            "description": "EvidenceDigest is the 64-hex SHA3-256 commitment over the underlying transition metadata.",
+            "type": "string"
+          },
+          "method": {
+            "description": "Method names the consensus and cryptographic verification mechanism (e.g. \"quasar-fenced-mldsa65\").",
+            "type": "string"
+          },
+          "quasar_epoch": {
+            "description": "QuasarEpoch is the authoritative monotonic Quasar lease epoch verified at emission.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "verifier_id": {
+            "description": "VerifierID identifies the compute authority node that certified the Quasar transition.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "compute.Device": {
         "properties": {
           "accelerator": {
@@ -5212,6 +5876,10 @@
           "reason": {
             "description": "Reason is the optional caller-supplied purpose for the reservation.",
             "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt attesting to this lease transition."
           },
           "released_at": {
             "description": "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
@@ -6389,6 +7057,23 @@
         },
         "type": "object"
       },
+      "compute.computeReceiptList": {
+        "properties": {
+          "receipts": {
+            "description": "Receipts lists verified ML-DSA-65 signed execution receipts ordered newest-first.",
+            "items": {
+              "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is the number of signed receipts returned.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "compute.createClusterReq": {
         "properties": {
           "name": {
@@ -6926,6 +7611,189 @@
         },
         "type": "object"
       },
+      "compute.gpuJobClaimReq": {
+        "properties": {
+          "device_fencing_token": {
+            "description": "DeviceFencingToken optionally pins the expected monotonic Quasar fencing token of the targeted device reservation.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "DeviceID optionally binds the claim to one linked device id (\"dev_...\"), enforcing active Quasar device reservations.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey makes duplicate claim retries by the same worker return the existing active lease and signed receipt instead of 409.",
+            "type": "string"
+          },
+          "lease_seconds": {
+            "description": "LeaseSeconds bounds the initial exclusive claim lease duration in seconds (default 120, min 10, max 3600).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reservation_id": {
+            "description": "ReservationID authorizes execution on a device held under an active exclusive reservation.",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "RunID optionally identifies the workflow run execution; defaults to ID when omitted.",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the claiming compute worker node; defaults to the authenticated principal when omitted.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuJobCompleteReq": {
+        "properties": {
+          "duration_ms": {
+            "description": "DurationMS is the measured execution duration in milliseconds recorded in the signed receipt.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_message": {
+            "description": "ErrorMessage records the failure reason when Status is \"failed\".",
+            "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the worker's current monotonic Quasar fencing token; split-brain workers with lower tokens are rejected fail-closed with 409 Conflict.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "gpu_seconds": {
+            "description": "GPUSeconds is the measured accelerator runtime in GPU-seconds recorded in the signed receipt.",
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey makes identical completion retries by the committing worker return the original signed receipt idempotently.",
+            "type": "string"
+          },
+          "result": {
+            "description": "Result is the optional canonical JSON execution output bound into the signed receipt's SHA3-256 output_commitment."
+          },
+          "status": {
+            "description": "Status is the terminal execution outcome: \"succeeded\" (default) or \"failed\".",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the worker committing completion; defaults to the authenticated principal when omitted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fencing_token"
+        ],
+        "type": "object"
+      },
+      "compute.gpuJobLeaseOut": {
+        "properties": {
+          "attempt": {
+            "description": "Attempt is the 1-based execution attempt number, incremented on each re-claim after expiry.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "claimed_at": {
+            "description": "ClaimedAt is the RFC3339 UTC timestamp when the current attempt was claimed.",
+            "type": "string"
+          },
+          "completed_at": {
+            "description": "CompletedAt is the RFC3339 UTC timestamp when the job reached a terminal state.",
+            "type": "string"
+          },
+          "device_fencing_token": {
+            "description": "DeviceFencingToken is the Quasar device lease epoch verified at claim time, when device-pinned.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "DeviceID is the targeted compute device id when device-pinned.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "ExpiresAt is the RFC3339 UTC timestamp when an active claim lease expires.",
+            "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the strictly monotonic Quasar fencing epoch authorizing this lease state.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "job_id": {
+            "description": "JobID is the GPU job identifier.",
+            "type": "string"
+          },
+          "lease_key": {
+            "description": "LeaseKey is the canonical org-scoped Quasar consensus key (\"/hanzo/ha/compute/orgs/\u003corg\u003e/jobs/\u003cjob_id\u003e\").",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the owning IAM organization slug.",
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt emitted for claim or completion transitions."
+          },
+          "reservation_id": {
+            "description": "ReservationID is the authorizing reservation id when bound to a reserved device.",
+            "type": "string"
+          },
+          "result_digest": {
+            "description": "ResultDigest is the 64-hex SHA3-256 digest of the canonical completion output.",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "RunID identifies this execution of the job.",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is the closed job lease lifecycle state: claimed, completed, failed, or canceled.",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the worker holding or completing the exclusive job lease.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuJobRenewReq": {
+        "properties": {
+          "fencing_token": {
+            "description": "FencingToken is the worker's current monotonic Quasar fencing token; zero or stale tokens are rejected fail-closed with 409 Conflict.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the GPU job identifier bound from the URL path.",
+            "type": "string"
+          },
+          "lease_seconds": {
+            "description": "LeaseSeconds bounds the renewed lease duration in seconds (default 120, min 10, max 3600).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the worker holding the active claim; defaults to the authenticated principal when omitted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fencing_token"
+        ],
+        "type": "object"
+      },
       "compute.gpuList": {
         "properties": {
           "gpus": {
@@ -7338,6 +8206,11 @@
       },
       "compute.jobCancel": {
         "properties": {
+          "fencing_token": {
+            "description": "FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.",
+            "format": "uint64",
+            "type": "integer"
+          },
           "id": {
             "description": "ID is the job (activity) id, from the URL path.",
             "type": "string"
@@ -7358,6 +8231,19 @@
           "canceled": {
             "description": "Canceled is the job id that was canceled.",
             "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "lease_key": {
+            "description": "LeaseKey is the canonical Quasar job lease key that was fenced.",
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt."
           },
           "run": {
             "description": "Run is the run id the cancel was applied to.",
@@ -8149,6 +9035,28 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "compute.renewReservationIn": {
+        "properties": {
+          "duration_seconds": {
+            "description": "DurationSeconds bounds the renewed lease window in seconds (default 900, min 60, max 3600).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the current monotonic Quasar fencing token for this reservation; stale or zero tokens are rejected fail-closed.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the reservation identifier bound from the URL path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fencing_token"
+        ],
         "type": "object"
       },
       "compute.reservationList": {

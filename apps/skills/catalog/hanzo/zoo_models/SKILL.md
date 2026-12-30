@@ -16,6 +16,8 @@ Public — no credential required.
 
 - `GET https://api.hanzo.ai/v1/zoo/models` — Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks.
 - `GET https://api.hanzo.ai/v1/zoo/models/{id}` — Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, shared memory banks, 12-gate format status, provenance, and chronological updates (strictly redacting Zen 8 internals on public reads).
+- `GET https://api.hanzo.ai/v1/zoo/models/{id}/artifacts` — Returns verified formats, weight audits, HF repositories, and linked Science Ledger artifacts for one model ID.
+- `GET https://api.hanzo.ai/v1/zoo/models/{id}/lineage` — Returns provenance, upstream ancestors, and downstream descendants for one model ID.
 
 ## Parameters
 
@@ -33,6 +35,8 @@ Public — no credential required.
 
 - `/v1/zoo/models` → `science.ModelsOut` object with fields: `by_family`, `data`, `total`, `visibility`.
 - `/v1/zoo/models/{id}` → `science.ModelDetailOut` object with fields: `model`, `provenance`, `updates`, `visibility`.
+- `/v1/zoo/models/{id}/artifacts` → JSON object.
+- `/v1/zoo/models/{id}/lineage` → JSON object.
 
 ## Example
 

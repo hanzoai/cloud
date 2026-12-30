@@ -21,6 +21,21 @@ struct CodeRun {
     RuntimeSessionHint text        @48
 }
 
+struct TestResult {
+    Ok         bool @0
+    ExitCode   i64  @8
+    Lang       text @16
+    Runner     text @24
+    Passed     i64  @32
+    Failed     i64  @40
+    Skipped    i64  @48
+    DurationMS i64  @56
+    PeakRSSKiB i64  @64
+    Stdout     text @72
+    Stderr     text @80
+    SessionID  text @88
+}
+
 struct sessionRef {
     SID text @0
 }
@@ -40,8 +55,9 @@ interface exec {
     get_exec_files_by_sid(req: sessionRef)
     # Executes a program in a throwaway sandbox and answers with what it printed
     # and what it left behind.
-    # `lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,
-    # php, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a
+    # `lang` names one of the fifteen the sandbox image carries — py, js, jsx, ts,
+    # tsx, bash, r, php, go, rs, c, cpp, java, d, f90 (with js/jsx/ts/tsx executed
+    # natively by Bun) — and `code` is the whole program, not a
     # fragment: a compiled language is compiled and then run, an interpreted one is
     # interpreted, and `args` becomes the program's own argv either way. Nothing is
     # installed for you; the image is the environment.
@@ -67,6 +83,9 @@ interface exec {
 
 # ---------------------------------------------------------------------
 # 2 op(s) here. What follows is what this schema does not carry.
+#
+# blocked (1) — the op is absent; the field has no wire form:
+#   post_test  TestRun.Env  map[string]string  (map)
 #
 # opaque (2) — crosses, arrives without its name:
 #   CodeResult.Files  exec.CodeFile (list element)

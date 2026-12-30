@@ -412,6 +412,29 @@ struct runnerBuildResp {
     Tags       list<text> @64
     Reason     text       @72
     Digest     text       @80
+    Ok         list<bool> @88
+    Mode       text       @96
+    Lang       text       @104
+    ExitCode   list<i64>  @112
+    DurationMS i64        @120
+    PeakRSSKiB i64        @128
+    OutputDir  text       @136
+    Artifacts  list<text> @144
+    Stdout     text       @152
+    Stderr     text       @160
+    SessionID  text       @168
+}
+
+struct serveResp {
+    Ok        bool @0
+    Mode      text @8
+    Lang      text @16
+    URL       text @24
+    SessionID text @32
+    Status    text @40
+    Port      i64  @48
+    Stdout    text @56
+    Stderr    text @64
 }
 
 struct setEnvReq {
@@ -845,9 +868,11 @@ interface platform {
 # ---------------------------------------------------------------------
 # 43 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (2) — the op is absent; the field has no wire form:
+# blocked (4) — the op is absent; the field has no wire form:
 #   get_platform_capabilities  CapabilitiesDocument.Capabilities  map[string]openapi.CapabilityStatus  (map)
 #   post_build  runnerBuildReq.Args  map[string]string  (map)
+#   post_build  runnerBuildReq.Env  map[string]string  (map)
+#   post_serve  serveReq.Env  map[string]string  (map)
 #
 # opaque (38) — crosses, arrives without its name:
 #   AppView.Drift  platform.Verdict

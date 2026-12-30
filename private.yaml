@@ -21040,6 +21040,255 @@ components:
             $ref: '#/components/schemas/cd.CDApp'
           type: array
       type: object
+    cd.DeployApplyIn:
+      properties:
+        app:
+          description: App is the DNS-1123 application slug.
+          type: string
+        chart:
+          $ref: '#/components/schemas/cd.DeployChartSpec'
+          description: Chart is the Helm v3 chart specification when Kind is chart.
+        commit:
+          description: Commit records the source commit SHA this release was built
+            from.
+          type: string
+        compose:
+          description: Compose is raw Docker Compose YAML when Kind is compose.
+          type: string
+        fn:
+          $ref: '#/components/schemas/cd.DeployFnSpec'
+          description: Fn is the serverless function specification when Kind is fn.
+        image:
+          $ref: '#/components/schemas/cd.DeployImageSpec'
+          description: Image is the Docker/OCI workload specification when Kind is
+            image.
+        kind:
+          description: 'Kind selects the front-door adapter: image, fn, compose, chart,
+            or k8s (defaults to image).'
+          type: string
+        manifests:
+          description: Manifests is raw multi-document Kubernetes YAML or JSON when
+            Kind is k8s.
+          type: string
+        namespace:
+          description: Namespace is the target namespace (SuperAdmin only; tenants
+            always target tenant-<org>).
+          type: string
+        note:
+          description: Note records why this release was created.
+          type: string
+        probe:
+          description: Probe are optional HTTP/HTTPS readiness URLs watched during
+            rollout.
+          items:
+            type: string
+          type: array
+        project:
+          description: Project is the IAM project slug (defaults to "default").
+          type: string
+      type: object
+    cd.DeployApplyOut:
+      properties:
+        app:
+          description: App is the canonical CD app name in deploy_apps.
+          type: string
+        kind:
+          description: Kind is the front-door adapter that compiled the release.
+          type: string
+        namespace:
+          description: Namespace is the Kubernetes namespace the release targets.
+          type: string
+        objects:
+          description: Objects is the number of Kubernetes objects compiled into the
+            release.
+          format: int64
+          type: integer
+        release:
+          description: Release is the monotonically increasing release number queued
+            in deploy_releases.
+          format: int64
+          type: integer
+        state:
+          description: State is the release state (pending when newly queued).
+          type: string
+      type: object
+    cd.DeployChartSpec:
+      properties:
+        archive:
+          description: Archive is an optional base64-encoded .tgz Helm v3 chart archive.
+          type: string
+        chart:
+          description: Chart is the chart name (defaults to "app" for the built-in
+            charts/app renderer).
+          type: string
+        releaseName:
+          description: ReleaseName overrides the Helm .Release.Name (defaults to the
+            app name).
+          type: string
+        templates:
+          additionalProperties:
+            type: string
+          description: |-
+            Templates maps chart-relative template paths (e.g. templates/deployment.yaml,
+            Chart.yaml, values.yaml) to their UTF-8 contents for customer Helm v3 charts.
+          type: object
+        values:
+          description: Values is the YAML values document merged onto the chart defaults.
+          type: string
+      type: object
+    cd.DeployEnvSpec:
+      properties:
+        name:
+          description: Name is the environment variable name inside the container.
+          type: string
+        secretKey:
+          description: SecretKey is the key within SecretName to project into Name.
+          type: string
+        secretName:
+          description: SecretName is the name of the KMS-synced Kubernetes Secret
+            in the app's namespace.
+          type: string
+        value:
+          description: Value is the plaintext value when not backed by a KMS-synced
+            Secret.
+          type: string
+      type: object
+    cd.DeployFnSpec:
+      properties:
+        apex:
+          description: Apex is the platform apps apex for wildcard TLS detection.
+          type: string
+        concurrency:
+          description: Concurrency is the optional per-pod request concurrency target
+            annotation.
+          format: int64
+          type: integer
+        env:
+          description: Env are the function environment variables (plain or SecretKeyRef).
+          items:
+            $ref: '#/components/schemas/cd.DeployEnvSpec'
+          type: array
+        handler:
+          description: Handler is the optional function entrypoint identifier.
+          type: string
+        hosts:
+          description: Hosts are optional ingress hostnames routed to the function
+            Service.
+          items:
+            type: string
+          type: array
+        image:
+          description: Image is the built OCI image reference for the function.
+          type: string
+        imagePullSecrets:
+          description: ImagePullSecrets are the Kubernetes Secret names used to pull
+            private OCI images.
+          items:
+            type: string
+          type: array
+        maxScale:
+          description: MaxScale is the autoscaling maximum replicas when >0.
+          format: int64
+          type: integer
+        minScale:
+          description: MinScale is the minimum replica floor (defaults to 1).
+          format: int64
+          type: integer
+        port:
+          description: Port is the container HTTP port (defaults to 8080).
+          format: int64
+          type: integer
+        route:
+          description: Route is the HTTP invocation path (defaults to /v1/functions/<app>/invoke).
+          type: string
+        runtime:
+          description: Runtime is the optional language/runtime label (e.g. go, node,
+            python, rust).
+          type: string
+        timeoutSeconds:
+          description: TimeoutSeconds is the per-invocation timeout annotation in
+            seconds.
+          format: int64
+          type: integer
+      type: object
+    cd.DeployImageSpec:
+      properties:
+        apex:
+          description: Apex is the platform apps apex; single-label hosts under it
+            ride the wildcard cert.
+          type: string
+        args:
+          description: Args overrides the container arguments when non-empty.
+          items:
+            type: string
+          type: array
+        command:
+          description: Command overrides the container entrypoint when non-empty.
+          items:
+            type: string
+          type: array
+        cpuLimit:
+          description: CPULimit is the optional CPU limit quantity (e.g. "500m").
+          type: string
+        cpuRequest:
+          description: CPURequest is the optional CPU request quantity (e.g. "100m").
+          type: string
+        env:
+          description: Env are the container environment variables (plain or SecretKeyRef).
+          items:
+            $ref: '#/components/schemas/cd.DeployEnvSpec'
+          type: array
+        hosts:
+          description: Hosts are the active ingress hostnames routed to the workload's
+            Service.
+          items:
+            type: string
+          type: array
+        image:
+          description: Image is the OCI container image reference (repository:tag
+            or repository@sha256:...).
+          type: string
+        imagePullSecrets:
+          description: ImagePullSecrets are the Kubernetes Secret names used to pull
+            private OCI images.
+          items:
+            type: string
+          type: array
+        maxScale:
+          description: MaxScale is the HorizontalPodAutoscaler maximum replica ceiling;
+            >0 emits an HPA.
+          format: int64
+          type: integer
+        memoryLimit:
+          description: MemoryLimit is the optional memory limit quantity (e.g. "512Mi").
+          type: string
+        memoryRequest:
+          description: MemoryRequest is the optional memory request quantity (e.g.
+            "128Mi").
+          type: string
+        minScale:
+          description: MinScale is the HorizontalPodAutoscaler minimum replica floor
+            when MaxScale > 0.
+          format: int64
+          type: integer
+        port:
+          description: Port is the container HTTP port (defaults to 8080 when zero).
+          format: int64
+          type: integer
+        replicas:
+          description: Replicas is the desired replica count (defaults to 1 when zero
+            and MaxScale == 0).
+          format: int64
+          type: integer
+        storagePVC:
+          description: StoragePVC is an optional existing PersistentVolumeClaim name
+            mounted at /data.
+          type: string
+        strategy:
+          description: Strategy is the Deployment rollout strategy (RollingUpdate
+            or Recreate).
+          type: string
+      type: object
     cd.FailedJob:
       properties:
         failing:
@@ -24692,6 +24941,172 @@ components:
           $ref: '#/components/schemas/compute.AccountsTotal'
           description: Total is the honest sum across the rows.
       type: object
+    compute.ComputeReceiptConsumption:
+      properties:
+        duration_ms:
+          description: DurationMS is the measured wall-clock execution or lease duration
+            in milliseconds.
+          format: int64
+          type: integer
+        gpu_seconds:
+          description: GPUSeconds is the measured accelerator runtime in GPU-seconds.
+          format: double
+          type: number
+        metrics:
+          additionalProperties:
+            format: double
+            type: number
+          description: Metrics carries optional structured scalar telemetry bound
+            into the receipt digest.
+          type: object
+        unit_name:
+          description: UnitName labels Units (e.g. "device", "job_attempt").
+          type: string
+        units:
+          description: Units is the resource unit quantity accounted by this receipt
+            (e.g. target device count).
+          format: double
+          type: number
+      type: object
+    compute.ComputeReceiptEnvelope:
+      properties:
+        attempt_id:
+          description: AttemptID identifies the job attempt number or reservation
+            transition sequence.
+          type: string
+        consumption:
+          $ref: '#/components/schemas/compute.ComputeReceiptConsumption'
+          description: Consumption records measured execution or lease resource usage.
+        device_id:
+          description: DeviceID identifies the targeted compute device (or primary
+            device for multi-device leases).
+          type: string
+        fencing_token:
+          description: FencingToken is the strictly monotonic Quasar fencing epoch
+            authorizing this transition.
+          format: uint64
+          type: integer
+        finality:
+          description: Finality is the current receipt finality state ("pending",
+            "recorded", or "verified").
+          type: string
+        input_commitment:
+          description: InputCommitment is the 64-hex SHA3-256 digest of the canonical
+            transition request inputs.
+          type: string
+        issued_at:
+          description: IssuedAt is the UTC timestamp derived from the authoritative
+            Quasar transition.
+          format: date-time
+          type: string
+        job_id:
+          description: JobID identifies the GPU job when this receipt attests to a
+            job claim, completion, or cancellation.
+          type: string
+        lease_id:
+          description: LeaseID identifies the reservation or job lease identifier.
+          type: string
+        lease_key:
+          description: LeaseKey is the canonical Quasar consensus key ("/hanzo/ha/compute/...").
+          type: string
+        network_id:
+          description: NetworkID identifies the compute coordination network ("hanzo-compute").
+          type: string
+        org_id:
+          description: OrgID is the owning IAM organization slug.
+          type: string
+        outcome:
+          description: Outcome is the transition outcome ("placed", "succeeded", "failed",
+            "canceled", or "expired").
+          type: string
+        output_commitment:
+          description: OutputCommitment is the 64-hex SHA3-256 digest of the canonical
+            grant or execution result.
+          type: string
+        pricing:
+          $ref: '#/components/schemas/compute.ComputeReceiptPricing'
+          description: Pricing records optional account attribution for economic settlement.
+        protocol_version:
+          description: ProtocolVersion is the canonical receipt schema version ("hanzo.receipt/v1").
+          type: string
+        provider_id:
+          description: ProviderID identifies the issuing compute control plane ("hanzo-cloud-compute").
+          type: string
+        receipt_id:
+          description: ReceiptID is the deterministic content-addressed identifier
+            ("rcpt-" + 32 hex chars of SHA3-256).
+          type: string
+        service_kind:
+          description: ServiceKind classifies the compute transition ("reservation",
+            "compute", or "cancellation").
+          type: string
+        signature:
+          contentEncoding: base64
+          description: Signature is the FIPS 204 ML-DSA-65 signature over CanonicalSignBytes.
+          type: string
+        signature_alg:
+          description: SignatureAlg is always "ML-DSA-65" (FIPS 204).
+          type: string
+        signer_key_id:
+          description: SignerKeyID is the deterministic identifier of the ML-DSA-65
+            signing key.
+          type: string
+        signer_public_key:
+          contentEncoding: base64
+          description: SignerPublicKey is the raw FIPS 204 ML-DSA-65 public key bytes
+            verifying Signature.
+          type: string
+        verification:
+          $ref: '#/components/schemas/compute.ComputeReceiptVerification'
+          description: Verification records the Quasar epoch, verifier id, and evidence
+            digest.
+        worker_id:
+          description: WorkerID identifies the claiming worker or reservation holder.
+          type: string
+        workload_commitment:
+          description: WorkloadCommitment is the 64-hex SHA3-256 digest binding targets,
+            reservation, or job identity.
+          type: string
+      type: object
+    compute.ComputeReceiptPricing:
+      properties:
+        amount_decimal:
+          description: AmountDecimal is the exact non-negative decimal USD amount
+            when priced.
+          type: string
+        currency:
+          description: Currency is the ISO/unit currency code when priced (omitted
+            for unpriced coordination receipts).
+          type: string
+        payee_account:
+          description: PayeeAccount identifies the provider or worker account credited
+            for the execution.
+          type: string
+        payer_account:
+          description: PayerAccount identifies the org or holder account billed for
+            the execution.
+          type: string
+      type: object
+    compute.ComputeReceiptVerification:
+      properties:
+        evidence_digest:
+          description: EvidenceDigest is the 64-hex SHA3-256 commitment over the underlying
+            transition metadata.
+          type: string
+        method:
+          description: Method names the consensus and cryptographic verification mechanism
+            (e.g. "quasar-fenced-mldsa65").
+          type: string
+        quasar_epoch:
+          description: QuasarEpoch is the authoritative monotonic Quasar lease epoch
+            verified at emission.
+          format: uint64
+          type: integer
+        verifier_id:
+          description: VerifierID identifies the compute authority node that certified
+            the Quasar transition.
+          type: string
+      type: object
     compute.Device:
       properties:
         accelerator:
@@ -25002,6 +25417,10 @@ components:
         reason:
           description: Reason is the optional caller-supplied purpose for the reservation.
           type: string
+        receipt:
+          $ref: '#/components/schemas/compute.ComputeReceiptEnvelope'
+          description: Receipt is the FIPS 204 ML-DSA-65 signed execution receipt
+            attesting to this lease transition.
         released_at:
           description: ReleasedAt is the RFC3339 UTC timestamp when the lease was
             released early, omitted otherwise.
@@ -26121,6 +26540,19 @@ components:
             file, not that the cluster is reachable this second.
           type: string
       type: object
+    compute.computeReceiptList:
+      properties:
+        receipts:
+          description: Receipts lists verified ML-DSA-65 signed execution receipts
+            ordered newest-first.
+          items:
+            $ref: '#/components/schemas/compute.ComputeReceiptEnvelope'
+          type: array
+        total:
+          description: Total is the number of signed receipts returned.
+          format: int64
+          type: integer
+      type: object
     compute.createClusterReq:
       properties:
         name:
@@ -26661,6 +27093,171 @@ components:
             deterministically inferred from species, model, label, or job id).
           type: string
       type: object
+    compute.gpuJobClaimReq:
+      properties:
+        device_fencing_token:
+          description: DeviceFencingToken optionally pins the expected monotonic Quasar
+            fencing token of the targeted device reservation.
+          format: uint64
+          type: integer
+        device_id:
+          description: DeviceID optionally binds the claim to one linked device id
+            ("dev_..."), enforcing active Quasar device reservations.
+          type: string
+        id:
+          description: ID is the GPU job identifier bound from the URL path.
+          type: string
+        idempotency_key:
+          description: IdempotencyKey makes duplicate claim retries by the same worker
+            return the existing active lease and signed receipt instead of 409.
+          type: string
+        lease_seconds:
+          description: LeaseSeconds bounds the initial exclusive claim lease duration
+            in seconds (default 120, min 10, max 3600).
+          format: int64
+          type: integer
+        reservation_id:
+          description: ReservationID authorizes execution on a device held under an
+            active exclusive reservation.
+          type: string
+        run_id:
+          description: RunID optionally identifies the workflow run execution; defaults
+            to ID when omitted.
+          type: string
+        worker_id:
+          description: WorkerID identifies the claiming compute worker node; defaults
+            to the authenticated principal when omitted.
+          type: string
+      type: object
+    compute.gpuJobCompleteReq:
+      properties:
+        duration_ms:
+          description: DurationMS is the measured execution duration in milliseconds
+            recorded in the signed receipt.
+          format: int64
+          type: integer
+        error_message:
+          description: ErrorMessage records the failure reason when Status is "failed".
+          type: string
+        fencing_token:
+          description: FencingToken is the worker's current monotonic Quasar fencing
+            token; split-brain workers with lower tokens are rejected fail-closed
+            with 409 Conflict.
+          format: uint64
+          type: integer
+        gpu_seconds:
+          description: GPUSeconds is the measured accelerator runtime in GPU-seconds
+            recorded in the signed receipt.
+          format: double
+          type: number
+        id:
+          description: ID is the GPU job identifier bound from the URL path.
+          type: string
+        idempotency_key:
+          description: IdempotencyKey makes identical completion retries by the committing
+            worker return the original signed receipt idempotently.
+          type: string
+        result:
+          description: Result is the optional canonical JSON execution output bound
+            into the signed receipt's SHA3-256 output_commitment.
+        status:
+          description: 'Status is the terminal execution outcome: "succeeded" (default)
+            or "failed".'
+          type: string
+        worker_id:
+          description: WorkerID identifies the worker committing completion; defaults
+            to the authenticated principal when omitted.
+          type: string
+      required:
+      - fencing_token
+      type: object
+    compute.gpuJobLeaseOut:
+      properties:
+        attempt:
+          description: Attempt is the 1-based execution attempt number, incremented
+            on each re-claim after expiry.
+          format: int64
+          type: integer
+        claimed_at:
+          description: ClaimedAt is the RFC3339 UTC timestamp when the current attempt
+            was claimed.
+          type: string
+        completed_at:
+          description: CompletedAt is the RFC3339 UTC timestamp when the job reached
+            a terminal state.
+          type: string
+        device_fencing_token:
+          description: DeviceFencingToken is the Quasar device lease epoch verified
+            at claim time, when device-pinned.
+          format: uint64
+          type: integer
+        device_id:
+          description: DeviceID is the targeted compute device id when device-pinned.
+          type: string
+        expires_at:
+          description: ExpiresAt is the RFC3339 UTC timestamp when an active claim
+            lease expires.
+          type: string
+        fencing_token:
+          description: FencingToken is the strictly monotonic Quasar fencing epoch
+            authorizing this lease state.
+          format: uint64
+          type: integer
+        job_id:
+          description: JobID is the GPU job identifier.
+          type: string
+        lease_key:
+          description: LeaseKey is the canonical org-scoped Quasar consensus key ("/hanzo/ha/compute/orgs/<org>/jobs/<job_id>").
+          type: string
+        org:
+          description: Org is the owning IAM organization slug.
+          type: string
+        receipt:
+          $ref: '#/components/schemas/compute.ComputeReceiptEnvelope'
+          description: Receipt is the FIPS 204 ML-DSA-65 signed execution receipt
+            emitted for claim or completion transitions.
+        reservation_id:
+          description: ReservationID is the authorizing reservation id when bound
+            to a reserved device.
+          type: string
+        result_digest:
+          description: ResultDigest is the 64-hex SHA3-256 digest of the canonical
+            completion output.
+          type: string
+        run_id:
+          description: RunID identifies this execution of the job.
+          type: string
+        state:
+          description: 'State is the closed job lease lifecycle state: claimed, completed,
+            failed, or canceled.'
+          type: string
+        worker_id:
+          description: WorkerID identifies the worker holding or completing the exclusive
+            job lease.
+          type: string
+      type: object
+    compute.gpuJobRenewReq:
+      properties:
+        fencing_token:
+          description: FencingToken is the worker's current monotonic Quasar fencing
+            token; zero or stale tokens are rejected fail-closed with 409 Conflict.
+          format: uint64
+          type: integer
+        id:
+          description: ID is the GPU job identifier bound from the URL path.
+          type: string
+        lease_seconds:
+          description: LeaseSeconds bounds the renewed lease duration in seconds (default
+            120, min 10, max 3600).
+          format: int64
+          type: integer
+        worker_id:
+          description: WorkerID identifies the worker holding the active claim; defaults
+            to the authenticated principal when omitted.
+          type: string
+      required:
+      - fencing_token
+      type: object
     compute.gpuList:
       properties:
         gpus:
@@ -27086,6 +27683,11 @@ components:
       type: object
     compute.jobCancel:
       properties:
+        fencing_token:
+          description: FencingToken optionally pins the minimum expected Quasar job
+            lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.
+          format: uint64
+          type: integer
         id:
           description: ID is the job (activity) id, from the URL path.
           type: string
@@ -27104,6 +27706,17 @@ components:
         canceled:
           description: Canceled is the job id that was canceled.
           type: string
+        fencing_token:
+          description: FencingToken is the authoritative post-cancel Quasar fencing
+            epoch that fences out any active worker.
+          format: uint64
+          type: integer
+        lease_key:
+          description: LeaseKey is the canonical Quasar job lease key that was fenced.
+          type: string
+        receipt:
+          $ref: '#/components/schemas/compute.ComputeReceiptEnvelope'
+          description: Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt.
         run:
           description: Run is the run id the cancel was applied to.
           type: string
@@ -27878,6 +28491,24 @@ components:
         windowStart:
           description: WindowStart is when the measured window opened, RFC 3339 UTC.
           type: string
+      type: object
+    compute.renewReservationIn:
+      properties:
+        duration_seconds:
+          description: DurationSeconds bounds the renewed lease window in seconds
+            (default 900, min 60, max 3600).
+          format: int64
+          type: integer
+        fencing_token:
+          description: FencingToken is the current monotonic Quasar fencing token
+            for this reservation; stale or zero tokens are rejected fail-closed.
+          format: uint64
+          type: integer
+        id:
+          description: ID is the reservation identifier bound from the URL path.
+          type: string
+      required:
+      - fencing_token
       type: object
     compute.reservationList:
       properties:
@@ -33684,8 +34315,9 @@ components:
         lang:
           description: |-
             Lang selects the toolchain, and with it the filename the code is written to
-            and the line that runs it: py, js, ts, bash, r, php, go, rs, c, cpp, java, d,
-            f90. Anything else is refused rather than guessed at — a run in the wrong
+            and the line that runs it: py, js, jsx, ts, tsx, bash, r, php, go, rs, c,
+            cpp, java, d, f90. JavaScript and TypeScript (js, jsx, ts, tsx) execute on
+            Bun. Anything else is refused rather than guessed at — a run in the wrong
             language fails somewhere deep in a compiler, which reads as an outage.
           type: string
         runtime_session_hint:
@@ -33710,6 +34342,107 @@ components:
       required:
       - lang
       - code
+      type: object
+    exec.TestResult:
+      properties:
+        duration_ms:
+          description: DurationMS is the wall-clock duration of the test run in milliseconds.
+          format: int64
+          type: integer
+        exit_code:
+          description: ExitCode is the test runner's process exit status (0 on pass).
+          format: int64
+          type: integer
+        failed:
+          description: Failed is the count of failing tests parsed from runner output.
+          format: int64
+          type: integer
+        lang:
+          description: 'Lang is the canonical toolchain that ran: bun, go, rust, or
+            python.'
+          type: string
+        ok:
+          description: Ok is true when the test runner exited with status 0.
+          type: boolean
+        passed:
+          description: Passed is the count of passing tests parsed from runner output.
+          format: int64
+          type: integer
+        peak_rss_kib:
+          description: |-
+            PeakRSSKiB is the peak resident set size of the test process in KiB when
+            measurable inside the sandbox.
+          format: int64
+          type: integer
+        runner:
+          description: |-
+            Runner is the test command executed (for example "bun test",
+            "go test -json ./...", "cargo test", or "uv run pytest").
+          type: string
+        session_id:
+          description: SessionID is the tenant sandbox session id that executed the
+            tests.
+          type: string
+        skipped:
+          description: Skipped is the count of skipped or ignored tests parsed from
+            runner output.
+          format: int64
+          type: integer
+        stderr:
+          description: Stderr is the standard error captured from the test runner.
+          type: string
+        stdout:
+          description: Stdout is the standard output captured from the test runner.
+          type: string
+      type: object
+    exec.TestRun:
+      properties:
+        args:
+          description: Args are additional arguments appended verbatim to the test
+            runner's argv.
+          items:
+            type: string
+          type: array
+        dir:
+          description: |-
+            Dir is an optional relative subdirectory within the repository or sandbox
+            workspace in which to execute tests. Must not be absolute or contain '..'.
+          type: string
+        env:
+          additionalProperties:
+            type: string
+          description: |-
+            Env sets extra environment variables for the test process. Keys must match
+            ^[A-Za-z_][A-Za-z0-9_]*$.
+          type: object
+        filter:
+          description: |-
+            Filter narrows executed tests: test pattern for bun test, -run for go test,
+            name filter for cargo test, or -k for pytest. Leading '-' and shell
+            metacharacters are rejected.
+          type: string
+        lang:
+          description: |-
+            Lang selects the test toolchain: bun (or ts, js, tsx, jsx), go, rust (or rs),
+            or python (or py). Omitting lang auto-detects from workspace files
+            (bun.lock/bun.lockb/package.json -> bun test, go.mod -> go test -json ./...,
+            Cargo.toml -> cargo test, pyproject.toml -> uv run pytest).
+          type: string
+        ref:
+          description: Ref is an optional git branch, tag, or commit SHA checked out
+            when Repo is set.
+          type: string
+        repo:
+          description: |-
+            Repo is an optional HTTPS git repository URL cloned into the sandbox before
+            running tests. Must use https with no embedded credentials or shell
+            metacharacters.
+          type: string
+        session_id:
+          description: |-
+            SessionID resumes an existing tenant sandbox instead of leasing a fresh one,
+            keeping dependencies and build outputs warm across runs.
+          type: string
       type: object
     exec.listing:
       properties:
@@ -42202,13 +42935,6 @@ components:
             as the person it acts for, normalized. Only the account whose VERIFIED email is
             this address may approve the registration; empty on every other row.
           type: string
-        minter:
-          description: |-
-            Minter is the account ("owner/name") whose administrator filed a runner credential
-            (internal/oidc runner.go). Every exchange of the credential asks again whether it
-            still holds the owner role of the organization the runner is for; empty on every
-            other row, and a credential that names none exchanges for nothing.
-          type: string
         name:
           type: string
         nonce:
@@ -50030,6 +50756,18 @@ components:
             used to deterministically classify its hardware tier.
           format: int64
           type: integer
+        network:
+          description: |-
+            Network optionally declares the target network: oss, mainnet, testnet, or
+            devnet. Production networks (mainnet, testnet, devnet) are restricted
+            strictly to admin org owners.
+          type: string
+        node_role:
+          description: |-
+            NodeRole optionally declares the node's operational role: compute, oss,
+            validator, or hanzod. Roles validator and hanzod are restricted strictly
+            to admin org owners.
+          type: string
         opted_in:
           description: OptedIn records explicit contributor opt-in to the community
             compute pool.
@@ -50071,6 +50809,12 @@ components:
           items:
             type: string
           type: array
+        workload_tier:
+          description: |-
+            WorkloadTier optionally declares the node's workload eligibility tier:
+            oss-free (default for community nodes), org, paid, or production.
+            Non-admin callers are restricted to oss-free community workloads.
+          type: string
       type: object
     network.CommunityNodeView:
       properties:
@@ -50110,6 +50854,12 @@ components:
           description: MemoryGB is the device's declared memory capacity in gigabytes.
           format: int64
           type: integer
+        network:
+          description: Network records the node's target network when specified.
+          type: string
+        node_role:
+          description: NodeRole records the node's operational role when specified.
+          type: string
         opted_in:
           description: OptedIn reports whether the device is currently opted into
             the cohort.
@@ -50161,6 +50911,11 @@ components:
           items:
             type: string
           type: array
+        workload_tier:
+          description: |-
+            WorkloadTier records the enforced community workload tier policy
+            (oss-free for community contributor nodes).
+          type: string
         zen8_beta_unlocked:
           description: Zen8BetaUnlocked reports whether this device currently unlocks
             "zen8-beta".
@@ -50823,10 +51578,22 @@ components:
             FailureDomain identifies the node's independent failure domain (zone,
             host, ISP, or ASN, e.g. "us-west-1/asn-15169"). Required.
           type: string
+        network:
+          description: |-
+            Network optionally declares the target network: oss, mainnet, testnet, or
+            devnet (empty when unspecified). Production networks (mainnet, testnet,
+            devnet) are restricted strictly to admin org owners.
+          type: string
         nodeId:
           description: |-
             NodeID is the node's unique identifier within the organization, bound
             from the :nodeId path segment.
+          type: string
+        nodeRole:
+          description: |-
+            NodeRole optionally declares the node's operational role: compute, oss,
+            validator, or hanzod. Roles validator and hanzod are restricted strictly
+            to admin org owners.
           type: string
         platform:
           description: |-
@@ -50847,12 +51614,19 @@ components:
         trustTier:
           description: |-
             TrustTier classifies node ownership and isolation boundary: personal
-            (default), org, community, or cloud.
+            (default for org admins), org, community (default and required for
+            non-admin hanzo org members), or cloud.
           type: string
         version:
           description: |-
             Version is an optional node agent version string (composable with
             apps/node sessions).
+          type: string
+        workloadTier:
+          description: |-
+            WorkloadTier optionally classifies the node's workload eligibility tier:
+            oss-free, org, paid, or production. Non-admin hanzo org members are
+            restricted strictly to oss-free (default when omitted).
           type: string
       type: object
     network.MeshNodeList:
@@ -50891,11 +51665,24 @@ components:
           description: LastHeartbeatAt is the UTC RFC3339 timestamp of the most recent
             heartbeat.
           type: string
+        network:
+          description: 'Network is the node''s target network: oss, mainnet, testnet,
+            or devnet.'
+          type: string
         nodeId:
           description: NodeID is the node's unique identifier within the organization.
           type: string
+        nodeRole:
+          description: 'NodeRole is the node''s operational role: compute, oss, validator,
+            or hanzod.'
+          type: string
         org:
           description: Org is the validated organization owning this node registration.
+          type: string
+        ownerSubject:
+          description: |-
+            OwnerSubject is the validated IAM subject that registered and owns this
+            node registration.
           type: string
         platform:
           description: Platform is the optional OS/architecture reported by the node.
@@ -50919,6 +51706,11 @@ components:
           type: string
         version:
           description: Version is the optional node agent version string.
+          type: string
+        workloadTier:
+          description: |-
+            WorkloadTier is the node's workload eligibility tier: oss-free, org, paid,
+            or production.
           type: string
       type: object
     network.MeshPermissions:
@@ -67645,8 +68437,18 @@ components:
           description: Bucket mirrors hanzo.yml's `bucket:` — where the artifact lane
             publishes.
           type: string
+        command:
+          description: |-
+            Command overrides the default language build command on the native sandbox
+            lane (for example "bun run build:docs").
+          type: string
         context:
           description: Context is the build context path within the repo.
+          type: string
+        dir:
+          description: |-
+            Dir is an optional relative subdirectory within the repository or sandbox
+            workspace to build on the native sandbox lane.
           type: string
         dockerTarget:
           description: DockerTarget is the multi-stage build target to stop at.
@@ -67655,10 +68457,29 @@ components:
           description: Dockerfile is the path to build from; empty uses the zero-config
             frontend.
           type: string
+        env:
+          additionalProperties:
+            type: string
+          description: |-
+            Env supplies additional environment variables for a native sandbox build.
+            Keys must match ^[A-Za-z_][A-Za-z0-9_]*$.
+          type: object
         image:
           description: |-
             Image is the output image ref to push. Required on the image lane, and it
             must target a registry namespace the caller's org owns.
+          type: string
+        kind:
+          description: |-
+            Kind selects the build mode: bun, site, static, or native run directly in a
+            warm tenant sandbox (bypassing BuildKit); container, image, or buildkit
+            route to the cluster BuildKit launcher.
+          type: string
+        lang:
+          description: |-
+            Lang selects the toolchain on the native sandbox lane: bun (or ts, js, tsx,
+            jsx), go, rust (or rs), or python (or py). Empty auto-detects from lockfile
+            or project manifest.
           type: string
         os:
           description: OS is the target operating system for the artifact lane.
@@ -67678,6 +68499,11 @@ components:
         repo:
           description: Repo is the repository clone URL to build. Required on the
             image lane.
+          type: string
+        session_id:
+          description: |-
+            SessionID resumes an existing warm tenant sandbox for the native build lane
+            instead of leasing a fresh one.
           type: string
         sha:
           description: SHA is the commit to pin; it wins over Ref and Branch.
@@ -67702,6 +68528,12 @@ components:
       type: object
     platform.runnerBuildResp:
       properties:
+        artifacts:
+          description: Artifacts lists relative paths of files produced in OutputDir
+            (bounded).
+          items:
+            type: string
+          type: array
         buildJobId:
           description: BuildJobID is the queued build's id, and what its progress
             is read by.
@@ -67712,12 +68544,48 @@ components:
             once the build succeeds so callers can pin private and public images without
             a separate GHCR read:packages credential.
           type: string
+        duration_ms:
+          description: DurationMS is the wall-clock duration of a native sandbox build
+            in milliseconds.
+          format: int64
+          type: integer
+        exit_code:
+          description: ExitCode is the build process exit status on the native sandbox
+            lane.
+          format: int64
+          type: integer
         image:
           description: Image is the ref the image lane will push.
           type: string
         index:
           description: Index is the binaries.json URL the artifact lane will publish.
           type: string
+        lang:
+          description: |-
+            Lang is the canonical toolchain used on the native sandbox lane (bun, go,
+            rust, or python).
+          type: string
+        mode:
+          description: |-
+            Mode identifies the build execution lane: "sandbox" for warm native sandbox
+            builds or "buildkit" for cluster BuildKit jobs.
+          type: string
+        ok:
+          description: |-
+            Ok reports whether a synchronous native sandbox build exited with status 0.
+            Omitted for asynchronous queued BuildKit jobs.
+          type: boolean
+        output_dir:
+          description: |-
+            OutputDir is the detected output directory produced by a native sandbox build
+            (for example out, dist, .next, build, target/release, or bin).
+          type: string
+        peak_rss_kib:
+          description: |-
+            PeakRSSKiB is the peak resident set size of the build process in KiB when
+            measurable inside the sandbox.
+          format: int64
+          type: integer
         platforms:
           description: Platforms are the architectures the image lane will publish,
             echoed back.
@@ -67739,11 +68607,24 @@ components:
         runnerPool:
           description: RunnerPool is the runner class the build was placed on.
           type: string
+        session_id:
+          description: |-
+            SessionID is the warm tenant sandbox session id holding the build workspace
+            and outputs for follow-up /v1/test or /v1/serve calls.
+          type: string
         status:
           description: |-
             Status is `queued` while the build waits its turn, `building` once it runs, then
-            `succeeded` or `failed`. The POST answers `queued`: a build that is accepted has
-            not run. A build is never refused for the others running.
+            `succeeded` or `failed`. The POST answers `queued` on BuildKit or `succeeded`/`failed`
+            on the synchronous sandbox lane.
+          type: string
+        stderr:
+          description: Stderr is the standard error captured from a native sandbox
+            build.
+          type: string
+        stdout:
+          description: Stdout is the standard output captured from a native sandbox
+            build.
           type: string
         tags:
           description: |-
@@ -67755,6 +68636,102 @@ components:
           type: array
         target:
           description: Target is the multi-stage build target, echoed back.
+          type: string
+      type: object
+    platform.serveReq:
+      properties:
+        dir:
+          description: |-
+            Dir is an optional relative subdirectory inside the repository or sandbox
+            workspace to serve from (for example "out", "dist", or a package folder).
+          type: string
+        domain:
+          description: |-
+            Domain is an optional site slug or hostname (for example "docs" or
+            "docs.hanzo.app") used for static edge site lookup and preview URLs.
+          type: string
+        entrypoint:
+          description: |-
+            Entrypoint is an optional relative file or package path to execute (for
+            example "server.ts", "index.ts", or "./cmd/api"). Defaults per language.
+          type: string
+        env:
+          additionalProperties:
+            type: string
+          description: |-
+            Env supplies additional environment variables to the runtime process. Keys
+            must match ^[A-Za-z_][A-Za-z0-9_]*$.
+          type: object
+        lang:
+          description: |-
+            Lang selects the runtime toolchain: bun (or ts, js, tsx, jsx), go, rust (or
+            rs), python (or py), or static. Empty auto-detects from the workspace.
+          type: string
+        mode:
+          description: |-
+            Mode selects how the workload is served: "static" (zero-compute edge serve
+            via apps/sites) or "sandbox" (warm tenant sandbox runtime via bun/go/cargo).
+            Empty auto-selects static when a published site or static output directory
+            exists with no dynamic entrypoint, else sandbox.
+          type: string
+        port:
+          description: |-
+            Port is the TCP listening port inside the sandbox (1-65535). Defaults to
+            3000 for Bun and 8080 for Go, Rust, and Python.
+          format: int64
+          type: integer
+        ref:
+          description: Ref is an optional git branch, tag, or commit SHA checked out
+            when Repo is set.
+          type: string
+        repo:
+          description: |-
+            Repo is an optional HTTPS git repository URL cloned into the tenant sandbox
+            before serving. Must target an allowlisted git host with no credentials.
+          type: string
+        session_id:
+          description: |-
+            SessionID resumes an existing warm tenant sandbox (such as one returned by
+            POST /v1/build) instead of leasing a new one.
+          type: string
+      type: object
+    platform.serveResp:
+      properties:
+        lang:
+          description: 'Lang is the canonical runtime language: static, bun, go, rust,
+            or python.'
+          type: string
+        mode:
+          description: 'Mode is the serving lane used: "static" (edge sites) or "sandbox"
+            (warm runtime).'
+          type: string
+        ok:
+          description: Ok is true when the static site or runtime server is serving
+            cleanly.
+          type: boolean
+        port:
+          description: Port is the listening port for sandbox runtime mode.
+          format: int64
+          type: integer
+        session_id:
+          description: |-
+            SessionID is the warm tenant sandbox session id hosting the runtime (empty
+            for pure edge-only static site resolution).
+          type: string
+        status:
+          description: 'Status is the current serving state: "serving" or "failed".'
+          type: string
+        stderr:
+          description: Stderr is startup standard error captured from the runtime
+            process, if any.
+          type: string
+        stdout:
+          description: Stdout is startup standard output captured from the runtime
+            process, if any.
+          type: string
+        url:
+          description: URL is the live HTTPS address for the served site or runtime
+            preview.
           type: string
       type: object
     platform.setEnvReq:
@@ -81609,6 +82586,18 @@ components:
           format: int64
           type: integer
       type: object
+    science.BenchmarksOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooBenchmarkSummary'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.BetaBoard:
       properties:
         of:
@@ -82136,6 +83125,18 @@ components:
           format: uint64
           type: integer
       type: object
+    science.ChallengesOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooChallenge'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.Claim:
       properties:
         benchmark:
@@ -82373,6 +83374,18 @@ components:
         weight_sha256:
           type: string
       type: object
+    science.ContributionsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooContribution'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.DAOAllocationUpdate:
       properties:
         dao_default_pct:
@@ -82403,6 +83416,18 @@ components:
         visibility:
           type: string
       type: object
+    science.EvaluationsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooEvaluation'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.ExpectedRunState:
       properties:
         benchmarkId:
@@ -82426,6 +83451,18 @@ components:
         status:
           description: Status is complete, missing, planned, running, partial, failed,
             inconsistent, or aborted.
+          type: string
+      type: object
+    science.ExperimentsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooExperiment'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
           type: string
       type: object
     science.FamiliesOut:
@@ -83026,6 +84063,18 @@ components:
         research:
           $ref: '#/components/schemas/science.UpstreamStatus'
       type: object
+    science.HypothesesOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooHypothesis'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.IntegrityAttestation:
       properties:
         evidence_refs:
@@ -83428,8 +84477,7 @@ components:
       type: object
     science.ModelDetailOut:
       properties:
-        model:
-          $ref: '#/components/schemas/science.ZooModel'
+        model: {}
         provenance:
           $ref: '#/components/schemas/science.ZooModelProvenance'
         updates:
@@ -83464,41 +84512,6 @@ components:
           description: |-
             Trend is the change from the first run to the last, absent when there has
             only been one. It answers the question a list of points makes you compute.
-          format: double
-          type: number
-      type: object
-    science.ModelPricing:
-      properties:
-        completion_per_1m_usd:
-          format: double
-          type: number
-        free:
-          type: boolean
-        prompt_per_1m_usd:
-          format: double
-          type: number
-      type: object
-    science.ModelRadar:
-      properties:
-        coding:
-          format: double
-          type: number
-        continual_learning:
-          format: double
-          type: number
-        efficiency:
-          format: double
-          type: number
-        math:
-          format: double
-          type: number
-        safety:
-          format: double
-          type: number
-        science:
-          format: double
-          type: number
-        speed:
           format: double
           type: number
       type: object
@@ -83559,21 +84572,6 @@ components:
           format: int64
           type: integer
       type: object
-    science.ModelTelemetry:
-      properties:
-        kv_cache_gb:
-          format: double
-          type: number
-        rss_gb:
-          format: double
-          type: number
-        tok_per_sec:
-          format: double
-          type: number
-        ttft_ms:
-          format: double
-          type: number
-      type: object
     science.ModelsOut:
       properties:
         by_family:
@@ -83582,8 +84580,7 @@ components:
             type: integer
           type: object
         data:
-          items:
-            $ref: '#/components/schemas/science.ZooModel'
+          items: {}
           type: array
         total:
           format: int64
@@ -83613,6 +84610,64 @@ components:
           format: int64
           type: integer
         settlement_status:
+          type: string
+      type: object
+    science.NetworkEndpoints:
+      properties:
+        chain:
+          type: string
+        challenges:
+          type: string
+        commons:
+          type: string
+        contributions:
+          type: string
+        federated:
+          type: string
+        rewards:
+          type: string
+        verifications:
+          type: string
+      type: object
+    science.NetworkOut:
+      properties:
+        asset:
+          type: string
+        chain:
+          $ref: '#/components/schemas/science.ChainOverview'
+        chain_id:
+          format: int64
+          type: integer
+        challenges_total:
+          format: int64
+          type: integer
+        commons_total:
+          format: int64
+          type: integer
+        contributions_total:
+          format: int64
+          type: integer
+        endpoints:
+          $ref: '#/components/schemas/science.NetworkEndpoints'
+        federated:
+          $ref: '#/components/schemas/science.FederatedOverview'
+        governance:
+          $ref: '#/components/schemas/science.GovernanceLinks'
+        hanzo_chain_id:
+          format: int64
+          type: integer
+        memory_banks_total:
+          format: int64
+          type: integer
+        network:
+          type: string
+        rewards_total:
+          format: int64
+          type: integer
+        verifications_total:
+          format: int64
+          type: integer
+        visibility:
           type: string
       type: object
     science.Operation:
@@ -83696,6 +84751,18 @@ components:
             type: string
           type: array
       type: object
+    science.OptimizationsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooOptimization'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.Outcome:
       properties:
         control:
@@ -83770,6 +84837,18 @@ components:
         specimens_endpoint:
           type: string
         studies_total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
+    science.PapersOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooPaper'
+          type: array
+        total:
           format: int64
           type: integer
         visibility:
@@ -84079,40 +85158,6 @@ components:
           format: int64
           type: integer
       type: object
-    science.PublicationState:
-      properties:
-        publish_gate_receipts:
-          type: boolean
-        published_claims:
-          items:
-            $ref: '#/components/schemas/science.PublishedClaim'
-          type: array
-        published_summary:
-          type: string
-        updated_at:
-          type: string
-      type: object
-    science.PublishedClaim:
-      properties:
-        id:
-          type: string
-        label:
-          type: string
-        methodology:
-          type: string
-        published_at:
-          type: string
-        published_by:
-          type: string
-        receipt_ref:
-          type: string
-        track:
-          description: '"weight_only" | "adaptive_zen8" | "architecture" | "efficiency"
-            | "safety"'
-          type: string
-        value:
-          type: string
-      type: object
     science.PulseSeries:
       properties:
         days:
@@ -84309,6 +85354,18 @@ components:
             occurred.
           type: string
       type: object
+    science.ReceiptsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooReceipt'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.ReleaseIndexEntry:
       properties:
         audit:
@@ -84415,6 +85472,35 @@ components:
         track:
           type: string
       type: object
+    science.ReleasesOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooReleaseEntry'
+          type: array
+        summary:
+          $ref: '#/components/schemas/science.ReleasesSummary'
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
+    science.ReleasesSummary:
+      properties:
+        certified:
+          format: int64
+          type: integer
+        confirmed_audits:
+          format: int64
+          type: integer
+        in_qualification:
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      type: object
     science.RenewLeaseIn:
       properties:
         agent_id:
@@ -84440,6 +85526,18 @@ components:
           format: int64
           type: integer
         work:
+          type: string
+      type: object
+    science.ReplicationsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooReplication'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
           type: string
       type: object
     science.ResearchAllocationUpdate:
@@ -84476,6 +85574,35 @@ components:
             was last updated.
           format: int64
           type: integer
+      type: object
+    science.RewardsOut:
+      properties:
+        asset:
+          type: string
+        chain_id:
+          format: int64
+          type: integer
+        creator_share_bps:
+          format: int64
+          type: integer
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooRewardEntry'
+          type: array
+        ledger_recorded:
+          format: int64
+          type: integer
+        protocol_share_bps:
+          format: int64
+          type: integer
+        settled_on_chain:
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
       type: object
     science.Run:
       properties:
@@ -85319,6 +86446,18 @@ components:
           description: Status is ready, degraded, or unavailable.
           type: string
       type: object
+    science.VerificationsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooVerification'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
     science.WeightAudit:
       properties:
         artifact_key:
@@ -85502,6 +86641,166 @@ components:
         status:
           type: string
       type: object
+    science.ZooBenchmarkSummary:
+      properties:
+        citation:
+          type: string
+        dataset:
+          type: string
+        id:
+          type: string
+        latest_when:
+          type: string
+        license:
+          type: string
+        metric:
+          type: string
+        metrics:
+          items:
+            type: string
+          type: array
+        models_evaluated:
+          items:
+            type: string
+          type: array
+        notes:
+          type: string
+        observed_runs:
+          format: int64
+          type: integer
+        origin:
+          type: string
+        project:
+          type: string
+        splits:
+          items:
+            $ref: '#/components/schemas/science.DatasetSplit'
+          type: array
+        title:
+          type: string
+        version:
+          type: string
+        visibility:
+          type: string
+      type: object
+    science.ZooChallenge:
+      properties:
+        benchmarks:
+          items:
+            type: string
+          type: array
+        domain:
+          type: string
+        governance_url:
+          type: string
+        id:
+          type: string
+        kind:
+          description: study | benchmark
+          type: string
+        question:
+          type: string
+        status:
+          description: open | answered | active
+          type: string
+        submissions:
+          format: int64
+          type: integer
+        title:
+          type: string
+        verified_runs:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+        when:
+          type: string
+      type: object
+    science.ZooClaimEntry:
+      properties:
+        benchmark:
+          type: string
+        evidence_refs:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        kind:
+          description: editorial | confirmed_improvement | falsified
+          type: string
+        label:
+          type: string
+        methodology:
+          type: string
+        model:
+          type: string
+        provenance_clean:
+          type: boolean
+        published_at:
+          type: string
+        published_by:
+          type: string
+        receipt_ref:
+          type: string
+        run_id:
+          type: string
+        study:
+          type: string
+        track:
+          type: string
+        value:
+          type: string
+        visibility:
+          type: string
+      type: object
+    science.ZooClaimsOut:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/science.ZooClaimEntry'
+          type: array
+        total:
+          format: int64
+          type: integer
+        visibility:
+          type: string
+      type: object
+    science.ZooContribution:
+      properties:
+        artifact_sha256:
+          type: string
+        contributor:
+          type: string
+        created_at:
+          type: string
+        domain:
+          type: string
+        evidence_refs:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        kind:
+          description: run | commons | poai_anchor
+          type: string
+        model:
+          type: string
+        outcome:
+          type: string
+        scientific_credit:
+          format: int64
+          type: integer
+        study:
+          type: string
+        title:
+          type: string
+        tx_hash:
+          type: string
+        visibility:
+          type: string
+      type: object
     science.ZooDataset:
       properties:
         artifact_sha256s:
@@ -85591,6 +86890,51 @@ components:
         visibility:
           type: string
       type: object
+    science.ZooEvaluation:
+      properties:
+        answered:
+          format: int64
+          type: integer
+        baseline:
+          type: boolean
+        benchmark:
+          type: string
+        completion:
+          type: string
+        ended:
+          type: string
+        evidence_refs:
+          items:
+            type: string
+          type: array
+        holdout_blind:
+          type: boolean
+        id:
+          type: string
+        measures:
+          items:
+            $ref: '#/components/schemas/science.ZooMeasure'
+          type: array
+        model:
+          type: string
+        outcome:
+          type: string
+        provenance_clean:
+          type: boolean
+        questions:
+          format: int64
+          type: integer
+        split:
+          type: string
+        study:
+          type: string
+        version:
+          type: string
+        visibility:
+          type: string
+        when:
+          type: string
+      type: object
     science.ZooEvolutionSummary:
       properties:
         adapter:
@@ -85608,6 +86952,40 @@ components:
         verified_runs:
           format: int64
           type: integer
+      type: object
+    science.ZooExperiment:
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        metric:
+          type: string
+        "n":
+          format: int64
+          type: integer
+        n_total:
+          format: int64
+          type: integer
+        project:
+          type: string
+        status:
+          type: string
+        subject:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        task:
+          type: string
+        timestamp:
+          type: string
+        value:
+          format: double
+          type: number
+        visibility:
+          type: string
       type: object
     science.ZooFamilyGovernance:
       properties:
@@ -85648,9 +87026,15 @@ components:
       type: object
     science.ZooGatePatch:
       properties:
+        artifact_revision:
+          type: string
+        certified:
+          type: boolean
         detail:
           type: string
         gate:
+          type: string
+        measured_sha256:
           type: string
         receipt_ref:
           type: string
@@ -85659,27 +87043,6 @@ components:
           type: number
         status:
           description: pass | fail | running | pending | blocked
-          type: string
-      type: object
-    science.ZooGateResult:
-      properties:
-        description:
-          type: string
-        detail:
-          type: string
-        gate:
-          type: string
-        name:
-          type: string
-        receipt_ref:
-          type: string
-        score:
-          format: double
-          type: number
-        status:
-          description: pass | fail | running | pending | blocked
-          type: string
-        updated_at:
           type: string
       type: object
     science.ZooGateSpec:
@@ -85693,6 +87056,10 @@ components:
       type: object
     science.ZooGateUpdateIn:
       properties:
+        artifact_revision:
+          type: string
+        certified:
+          type: boolean
         checkpoint_sha256:
           type: string
         format:
@@ -85741,11 +87108,9 @@ components:
       type: object
     science.ZooGenerationDetailOut:
       properties:
-        generation:
-          $ref: '#/components/schemas/science.ZooGenerationSummary'
+        generation: {}
         models:
-          items:
-            $ref: '#/components/schemas/science.ZooModel'
+          items: {}
           type: array
         updates:
           items:
@@ -85754,63 +87119,13 @@ components:
         visibility:
           type: string
       type: object
-    science.ZooGenerationSummary:
-      properties:
-        availability:
-          type: string
-        blockers:
-          items:
-            type: string
-          type: array
-        description:
-          type: string
-        eta:
-          type: string
-        formats_passed:
-          format: int64
-          type: integer
-        formats_total:
-          format: int64
-          type: integer
-        gates_passed:
-          format: int64
-          type: integer
-        gates_total:
-          format: int64
-          type: integer
-        generation:
-          format: int64
-          type: integer
-        id:
-          type: string
-        kind:
-          description: core | specialist
-          type: string
-        models_certified:
-          format: int64
-          type: integer
-        models_total:
-          format: int64
-          type: integer
-        name:
-          type: string
-        open_blockers:
-          format: int64
-          type: integer
-        status:
-          type: string
-        visibility:
-          type: string
-      type: object
     science.ZooGenerationsOut:
       properties:
         core:
-          items:
-            $ref: '#/components/schemas/science.ZooGenerationSummary'
+          items: {}
           type: array
         specialists:
-          items:
-            $ref: '#/components/schemas/science.ZooGenerationSummary'
+          items: {}
           type: array
         total:
           format: int64
@@ -85845,8 +87160,7 @@ components:
         generated_at:
           type: string
         generations:
-          items:
-            $ref: '#/components/schemas/science.ZooGenerationSummary'
+          items: {}
           type: array
         gpu:
           $ref: '#/components/schemas/science.ZooGPUSummary'
@@ -85859,10 +87173,49 @@ components:
             $ref: '#/components/schemas/science.ZooUpdateEntry'
           type: array
         specialists:
-          items:
-            $ref: '#/components/schemas/science.ZooGenerationSummary'
+          items: {}
           type: array
         visibility:
+          type: string
+      type: object
+    science.ZooHypothesis:
+      properties:
+        benchmarks:
+          items:
+            type: string
+          type: array
+        confirmed_improvements:
+          format: int64
+          type: integer
+        falsifications:
+          format: int64
+          type: integer
+        finding:
+          type: string
+        id:
+          type: string
+        models:
+          items:
+            type: string
+          type: array
+        project:
+          type: string
+        replications:
+          format: int64
+          type: integer
+        runs_total:
+          format: int64
+          type: integer
+        statement:
+          type: string
+        status:
+          description: confirmed | falsified | testing | recorded
+          type: string
+        title:
+          type: string
+        visibility:
+          type: string
+        when:
           type: string
       type: object
     science.ZooKPIs:
@@ -85956,141 +87309,6 @@ components:
           format: double
           type: number
       type: object
-    science.ZooModel:
-      properties:
-        active_job_id:
-          type: string
-        architecture:
-          type: string
-        availability:
-          type: string
-        benchmarks:
-          additionalProperties:
-            $ref: '#/components/schemas/science.BenchmarkScore'
-          type: object
-        blockers:
-          items:
-            type: string
-          type: array
-        capabilities:
-          items:
-            type: string
-          type: array
-        certified:
-          type: boolean
-        context_length:
-          format: int64
-          type: integer
-        eta:
-          type: string
-        family:
-          type: string
-        family_slug:
-          type: string
-        formats:
-          items:
-            $ref: '#/components/schemas/science.ZooModelFormat'
-          type: array
-        foundation:
-          type: string
-        gates_summary:
-          $ref: '#/components/schemas/science.ZooGatesSummary'
-        generation:
-          format: int64
-          type: integer
-        hardware_class:
-          type: string
-        hf_repos:
-          items:
-            type: string
-          type: array
-        id:
-          type: string
-        license:
-          type: string
-        looping_mode:
-          type: string
-        name:
-          type: string
-        notes:
-          type: string
-        owner:
-          type: string
-        paired_required:
-          type: boolean
-        pricing:
-          $ref: '#/components/schemas/science.ModelPricing'
-        publication:
-          $ref: '#/components/schemas/science.PublicationState'
-        publish_gate_receipts:
-          type: boolean
-        published_claims:
-          items:
-            $ref: '#/components/schemas/science.PublishedClaim'
-          type: array
-        published_summary:
-          type: string
-        radar:
-          $ref: '#/components/schemas/science.ModelRadar'
-        recent_runs:
-          items:
-            $ref: '#/components/schemas/science.zoo.RunRef'
-          type: array
-        shared_memory_banks:
-          items:
-            $ref: '#/components/schemas/science.MemoryBankRef'
-          type: array
-        shared_weights:
-          type: boolean
-        shared_weights_base:
-          type: string
-        status:
-          type: string
-        telemetry:
-          $ref: '#/components/schemas/science.ModelTelemetry'
-        thinking_mode:
-          type: string
-        tier:
-          type: string
-        updated_at:
-          type: string
-        visibility:
-          type: string
-      type: object
-    science.ZooModelFormat:
-      properties:
-        certified:
-          type: boolean
-        checkpoint_sha256:
-          type: string
-        format:
-          type: string
-        gate_binary:
-          type: string
-        gates:
-          items:
-            $ref: '#/components/schemas/science.ZooGateResult'
-          type: array
-        gates_passed:
-          format: int64
-          type: integer
-        gates_total:
-          format: int64
-          type: integer
-        hardware_class:
-          type: string
-        hf_repo:
-          type: string
-        label:
-          type: string
-        required_for_cert:
-          type: boolean
-        role:
-          description: master | quantized | specialist
-          type: string
-        updated_at:
-          type: string
-      type: object
     science.ZooModelProvenance:
       properties:
         foundation:
@@ -86109,6 +87327,70 @@ components:
           type: string
         shared_weights:
           type: boolean
+      type: object
+    science.ZooOptimization:
+      properties:
+        benchmark:
+          type: string
+        candidate:
+          type: string
+        commit:
+          type: string
+        completion:
+          type: string
+        domain:
+          type: string
+        id:
+          type: string
+        kind:
+          description: run | experiment
+          type: string
+        measures:
+          items:
+            $ref: '#/components/schemas/science.ZooMeasure'
+          type: array
+        model:
+          type: string
+        notes:
+          type: string
+        outcome:
+          type: string
+        study:
+          type: string
+        visibility:
+          type: string
+        when:
+          type: string
+      type: object
+    science.ZooPaper:
+      properties:
+        authors:
+          items:
+            type: string
+          type: array
+        benchmark:
+          type: string
+        citation:
+          type: string
+        id:
+          type: string
+        kind:
+          description: artifact | study_report | benchmark_citation
+          type: string
+        media_type:
+          type: string
+        published_at:
+          type: string
+        ref:
+          type: string
+        sha256:
+          type: string
+        study:
+          type: string
+        title:
+          type: string
+        visibility:
+          type: string
       type: object
     science.ZooPublishClaimIn:
       properties:
@@ -86168,6 +87450,39 @@ components:
             "zoo.public")).
           type: string
       type: object
+    science.ZooReceipt:
+      properties:
+        artifact_revision:
+          type: string
+        chain_id:
+          format: int64
+          type: integer
+        format:
+          type: string
+        gate:
+          type: string
+        id:
+          type: string
+        kind:
+          description: gate | weight_audit | evidence | artifact | poai_anchor
+          type: string
+        model:
+          type: string
+        receipt_ref:
+          type: string
+        recorded_at:
+          type: string
+        run_id:
+          type: string
+        sha256:
+          type: string
+        status:
+          type: string
+        tx_hash:
+          type: string
+        visibility:
+          type: string
+      type: object
     science.ZooRelationCounts:
       properties:
         adapter:
@@ -86182,6 +87497,122 @@ components:
         quantized:
           format: int64
           type: integer
+      type: object
+    science.ZooReleaseEntry:
+      properties:
+        availability:
+          type: string
+        certified:
+          type: boolean
+        confirmed_audits:
+          format: int64
+          type: integer
+        family:
+          type: string
+        family_slug:
+          type: string
+        gates_summary:
+          $ref: '#/components/schemas/science.ZooGatesSummary'
+        hf_repos:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        license:
+          type: string
+        name:
+          type: string
+        paired_required:
+          type: boolean
+        publish_gate_receipts:
+          type: boolean
+        status:
+          type: string
+        tier:
+          type: string
+        updated_at:
+          type: string
+        visibility:
+          type: string
+      type: object
+    science.ZooReplication:
+      properties:
+        benchmark:
+          type: string
+        completion:
+          type: string
+        evidence_refs:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        measures:
+          items:
+            $ref: '#/components/schemas/science.ZooMeasure'
+          type: array
+        model:
+          type: string
+        outcome:
+          type: string
+        provenance_clean:
+          type: boolean
+        replicated_from:
+          type: string
+        run_id:
+          type: string
+        scientist:
+          type: string
+        study:
+          type: string
+        visibility:
+          type: string
+        when:
+          type: string
+      type: object
+    science.ZooRewardEntry:
+      properties:
+        asset:
+          type: string
+        chain_id:
+          format: int64
+          type: integer
+        claim:
+          type: string
+        creator_share_bps:
+          format: int64
+          type: integer
+        id:
+          type: string
+        kind:
+          description: poai_anchor | confirmed_improvement | falsification
+          type: string
+        protocol_share_bps:
+          format: int64
+          type: integer
+        provider:
+          type: string
+        provider_wei:
+          type: string
+        recipient:
+          type: string
+        run_id:
+          type: string
+        scientific_credit:
+          format: int64
+          type: integer
+        settled_at:
+          type: string
+        settlement_status:
+          description: settled_on_chain | ledger_recorded
+          type: string
+        tx_hash:
+          type: string
+        user_wei:
+          type: string
+        visibility:
+          type: string
       type: object
     science.ZooRun:
       properties:
@@ -86328,6 +87759,8 @@ components:
           items:
             type: string
           type: array
+        certified:
+          type: boolean
         eta:
           type: string
         hardware_class:
@@ -86380,6 +87813,39 @@ components:
         receipt_ref:
           type: string
         title:
+          type: string
+        visibility:
+          type: string
+      type: object
+    science.ZooVerification:
+      properties:
+        artifact_sha256:
+          type: string
+        evidence_refs:
+          items:
+            type: string
+          type: array
+        holdout_blind:
+          type: boolean
+        id:
+          type: string
+        kind:
+          description: weight_audit | run_provenance | replication | poai_anchor
+          type: string
+        model:
+          type: string
+        provenance_clean:
+          type: boolean
+        run_id:
+          type: string
+        sha_verified:
+          type: boolean
+        status:
+          description: verified | pending | failed | stale | falsified
+          type: string
+        verified_at:
+          type: string
+        verifier:
           type: string
         visibility:
           type: string
@@ -127424,6 +128890,12 @@ paths:
               $ref: '#/components/schemas/platform.runnerBuildReq'
         required: true
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/platform.runnerBuildResp'
+          description: ok
         "202":
           content:
             application/json:
@@ -130158,6 +131630,47 @@ paths:
       summary: 'Returns the argocd ClusterList of the destinations the caller''s applications
         reconcile into: one entry per distinct destination server, carrying the count
         of applications reconciling into it.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/deploy:
+    post:
+      description: |-
+        Compiles a Docker/OCI image, serverless function (fn), Docker Compose
+        file, Helm v3 chart, or Kubernetes YAML manifest into a canonical /v1/cd release
+        (deploy_apps / deploy_releases) and wakes the CD leader to roll it out.
+
+        Every caller is scoped from its validated Hanzo IAM identity: a validated org
+        member deploys exclusively into its own tenant-<org> namespace and can never
+        target platform namespaces (hanzo, lux, zoo, admin, kube-*) or cluster-scoped
+        resources. Secrets are always refused (secrets live in KMS and are referenced via
+        secretKeyRef). Returns the queued release number, namespace, and compiled object
+        count.
+      operationId: post_cd_deploy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cd.DeployApplyIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.DeployApplyOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Compiles a Docker/OCI image, serverless function (fn), Docker Compose
+        file, Helm v3 chart, or Kubernetes YAML manifest into a canonical /v1/cd release
+        (deploy_apps / deploy_releases) and wakes the CD leader to roll it out.
       tags:
       - cd
       x-app: cd
@@ -143019,6 +144532,14 @@ paths:
         required: true
         schema:
           type: string
+      - description: FencingToken is the current monotonic Quasar fencing token required
+          for non-SuperAdmin release (also accepted via X-Fencing-Token header).
+        in: query
+        name: fencing_token
+        required: false
+        schema:
+          format: uint64
+          type: integer
       responses:
         "200":
           content:
@@ -143044,6 +144565,63 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Immediately releases an active fleet machine reservation.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/compute/fleet/reservations/{id}/renew:
+    post:
+      description: |-
+        Extends an active fleet machine reservation in Quasar and
+        strictly advances its monotonic fencing token. A caller presenting a zero, stale,
+        or superseded fencing token is rejected fail-closed with 409 Conflict; expired
+        reservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum
+        loss fails closed with 503 Service Unavailable.
+      operationId: renewFleetReservation
+      parameters:
+      - description: ID is the reservation identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              duration_seconds: 900
+              fencing_token: 1
+            schema:
+              $ref: '#/components/schemas/compute.renewReservationIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-19T09:00:00Z"
+                exclusive: true
+                expires_at: "2026-12-19T09:30:00Z"
+                fencing_token: 2
+                holder: z@hanzo.ai
+                id: res-a1b2c3d4e5f60708
+                lease_key: /hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708
+                org: hanzo
+                status: active
+                targets:
+                - dev_0123456789abcdef0123456789abcdef
+              schema:
+                $ref: '#/components/schemas/compute.FleetReservation'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Extends an active fleet machine reservation in Quasar and strictly
+        advances its monotonic fencing token.
       tags:
       - compute
       x-app: compute
@@ -143864,6 +145442,72 @@ paths:
       x-app: compute
       x-public: true
       x-tool: true
+  /v1/compute/receipts:
+    get:
+      description: |-
+        Returns the caller org's cryptographically signed ML-DSA-65
+        compute execution receipts (reservation grants, renewals, releases, GPU job
+        claims, execution completions, and cancellations) from the read-side index.
+        Each returned envelope is self-verifying offline via VerifyMLDSA65 without SQL.
+      operationId: listComputeReceipts
+      parameters:
+      - description: ServiceKind narrows results to one receipt class ("reservation",
+          "compute", or "cancellation").
+        in: query
+        name: service_kind
+        required: false
+        schema:
+          type: string
+      - description: LeaseID narrows results to one reservation id or job id.
+        in: query
+        name: lease_id
+        required: false
+        schema:
+          type: string
+      - description: JobID narrows results to one GPU job id.
+        in: query
+        name: job_id
+        required: false
+        schema:
+          type: string
+      - description: DeviceID narrows results to one compute device id.
+        in: query
+        name: device_id
+        required: false
+        schema:
+          type: string
+      - description: Limit bounds the maximum number of signed receipts returned (default
+          100, max 500).
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                receipts: []
+                total: 0
+              schema:
+                $ref: '#/components/schemas/compute.computeReceiptList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the caller org's cryptographically signed ML-DSA-65 compute
+        execution receipts (reservation grants, renewals, releases, GPU job claims,
+        execution completions, and cancellations) from the read-side index.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
   /v1/compute/regions:
     get:
       description: |-
@@ -144022,6 +145666,14 @@ paths:
         required: true
         schema:
           type: string
+      - description: FencingToken is the current monotonic Quasar fencing token required
+          for non-SuperAdmin release (also accepted via X-Fencing-Token header).
+        in: query
+        name: fencing_token
+        required: false
+        schema:
+          format: uint64
+          type: integer
       responses:
         "200":
           content:
@@ -144047,6 +145699,63 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Immediately releases an active fleet machine reservation.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/compute/reservations/{id}/renew:
+    post:
+      description: |-
+        Extends an active fleet machine reservation in Quasar and
+        strictly advances its monotonic fencing token. A caller presenting a zero, stale,
+        or superseded fencing token is rejected fail-closed with 409 Conflict; expired
+        reservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum
+        loss fails closed with 503 Service Unavailable.
+      operationId: renewComputeReservation
+      parameters:
+      - description: ID is the reservation identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              duration_seconds: 900
+              fencing_token: 1
+            schema:
+              $ref: '#/components/schemas/compute.renewReservationIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                created_at: "2026-12-19T09:00:00Z"
+                exclusive: true
+                expires_at: "2026-12-19T09:30:00Z"
+                fencing_token: 2
+                holder: z@hanzo.ai
+                id: res-a1b2c3d4e5f60708
+                lease_key: /hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708
+                org: hanzo
+                status: active
+                targets:
+                - dev_0123456789abcdef0123456789abcdef
+              schema:
+                $ref: '#/components/schemas/compute.FleetReservation'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Extends an active fleet machine reservation in Quasar and strictly
+        advances its monotonic fencing token.
       tags:
       - compute
       x-app: compute
@@ -152598,8 +154307,9 @@ paths:
         Executes a program in a throwaway sandbox and answers with what it printed
         and what it left behind.
 
-        `lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,
-        php, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a
+        `lang` names one of the fifteen the sandbox image carries — py, js, jsx, ts,
+        tsx, bash, r, php, go, rs, c, cpp, java, d, f90 (with js/jsx/ts/tsx executed
+        natively by Bun) — and `code` is the whole program, not a
         fragment: a compiled language is compiled and then run, an interpreted one is
         interpreted, and `args` becomes the program's own argv either way. Nothing is
         installed for you; the image is the environment.
@@ -159329,6 +161039,14 @@ paths:
         required: false
         schema:
           type: string
+      - description: FencingToken optionally pins the minimum expected Quasar job
+          lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.
+        in: query
+        name: fencing_token
+        required: false
+        schema:
+          format: uint64
+          type: integer
       responses:
         "200":
           content:
@@ -159431,6 +161149,171 @@ paths:
           description: refused
       summary: Cancels a queued or running job on the caller org's GPU queue, checking
         canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/queue/{id}/claim:
+    post:
+      description: |-
+        Acquires an exclusive Quasar-backed lease with a strictly
+        monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim
+        receipt. Duplicate claims by contending workers fail closed with 409 Conflict;
+        expired leases may be re-claimed with a strictly higher fencing token.
+      operationId: claimGpuQueueJob
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              lease_seconds: 120
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobClaimReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 1
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: claimed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Acquires an exclusive Quasar-backed lease with a strictly monotonic
+        fencing token for one GPU job and emits an ML-DSA-65 signed claim receipt.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/queue/{id}/complete:
+    post:
+      description: |-
+        Commits a terminal GPU job outcome ("succeeded" or "failed")
+        gated by the worker's current monotonic Quasar fencing token and emits an
+        idempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain
+        stale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.
+      operationId: completeGpuQueueJob
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              duration_ms: 4200
+              fencing_token: 2
+              gpu_seconds: 4.2
+              result:
+                exitCode: 0
+              status: succeeded
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobCompleteReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 3
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: completed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Commits a terminal GPU job outcome ("succeeded" or "failed") gated
+        by the worker's current monotonic Quasar fencing token and emits an idempotent
+        FIPS 204 ML-DSA-65 signed execution completion receipt.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/queue/{id}/renew:
+    post:
+      description: |-
+        Extends an active Quasar GPU job lease and strictly advances
+        its monotonic fencing token. Workers presenting a zero, stale, or superseded
+        fencing token or an expired lease are rejected fail-closed with 409 Conflict.
+      operationId: renewGpuQueueJob
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              fencing_token: 1
+              lease_seconds: 120
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobRenewReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 2
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: claimed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Extends an active Quasar GPU job lease and strictly advances its monotonic
+        fencing token.
       tags:
       - compute
       x-app: compute
@@ -178605,7 +180488,10 @@ paths:
       description: |-
         Removes a node from the caller organization's mesh pool and
         answers 204. A node belonging to another organization or absent from this
-        organization returns 404. Requires organization admin authority (HIP-0527 §2).
+        organization returns 404. Only admin org owners may delete mainnet, testnet,
+        devnet, validator, or hanzod core nodes; validated non-admin hanzo org
+        members may delete only their own oss-free community nodes; non-hanzo orgs
+        require organization admin authority (HIP-0527 §2).
       operationId: delete_network_mesh_nodes_by_nodeid
       parameters:
       - description: |-
@@ -178638,10 +180524,14 @@ paths:
         HIP-1473 mesh pool.
 
         Records the node's failure domain, supported execution classes, storage
-        capacity, daily availability hours, trust tier, and health status, stamping
-        the server's UTC heartbeat time and owning organization from the validated
-        IAM principal. Requires organization admin authority (including audited
-        /v1/iam/assume sessions per HIP-0527 §2).
+        capacity, daily availability hours, trust tier, workload tier, operational
+        role, target network, and health status, stamping the server's UTC heartbeat
+        time, owning organization, and validated IAM owner subject. Enforces fail-closed
+        RBAC: only admin org owners may register or update mainnet/testnet/devnet or
+        validator/hanzod core nodes; validated non-admin hanzo org members may opt in
+        and manage strictly their own community/oss-free nodes (excluding
+        trusted-enterprise); non-hanzo orgs require organization admin authority
+        (including audited /v1/iam/assume sessions per HIP-0527 §2).
       operationId: put_network_mesh_nodes_by_nodeid
       parameters:
       - description: |-
@@ -214180,6 +216070,47 @@ paths:
       x-app: search
       x-public: true
       x-tool: true
+  /v1/serve:
+    post:
+      description: |-
+        Serves a static site or runtime application in the caller's tenant.
+
+        In `static` mode (or when a published org site / static `out/` directory is
+        resolved with no dynamic entrypoint), it composes over `apps/sites` via the
+        tenant-pinned site resolver for zero-compute edge serving.
+
+        In `sandbox` mode, it launches the workload inside the caller's warm tenant
+        sandbox (`bun run` / `Bun.serve()` for TS/JS, `go run .`, `cargo run`, or
+        `uv run`) using strictly positional argv with zero shell interpolation.
+
+        Requires a validated IAM principal; every site lookup and sandbox lease is
+        strictly scoped to the caller's validated organization.
+      operationId: post_serve
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/platform.serveReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/platform.serveResp'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Serve a static site or runtime application
+      tags:
+      - platform
+      x-app: platform
+      x-public: true
+      x-tool: true
   /v1/settings/{product}:
     get:
       description: |-
@@ -216539,6 +218470,24 @@ paths:
         required: false
         schema:
           type: boolean
+      - description: |-
+          Limit bounds how many syncs are returned and enriched. Zero returns every
+          sync in the org; positive values are capped at 500.
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: |-
+          Offset skips the first Offset syncs in the org's listing before applying
+          Limit. Negative values are treated as zero.
+        in: query
+        name: offset
+        required: false
+        schema:
+          format: int64
+          type: integer
       responses:
         "200":
           content:
@@ -221191,6 +223140,50 @@ paths:
       tags:
       - template
       x-app: template
+      x-public: true
+      x-tool: true
+  /v1/test:
+    post:
+      description: |-
+        Runs a project test suite inside the caller's warm tenant sandbox.
+
+        When `lang` is omitted, the workspace is inspected for canonical manifest files:
+        `bun.lock`/`bun.lockb`/`package.json` runs `bun test`, `go.mod` runs
+        `go test -json ./...`, `Cargo.toml` runs `cargo test`, and `pyproject.toml`
+        runs `uv run pytest`.
+
+        Every user-supplied argument (`dir`, `filter`, `args`, `env`, `repo`, `ref`) is
+        strictly validated and passed via positional argv with zero shell interpolation.
+        A test suite that fails exits non-zero and answers HTTP 200 with `ok: false`,
+        `exit_code`, parsed counts (`passed`, `failed`, `skipped`), `duration_ms`, and
+        `peak_rss_kib` when measurable.
+
+        Requires a validated IAM principal; the sandbox is leased strictly for the
+        caller's validated org and subject.
+      operationId: post_test
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/exec.TestRun'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/exec.TestResult'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Run a project test suite in a warm tenant sandbox
+      tags:
+      - exec
+      x-app: exec
       x-public: true
       x-tool: true
   /v1/threads:
@@ -226934,6 +228927,54 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/benchmarks:
+    get:
+      description: |-
+        Returns canonical benchmark specifications and live observed
+        run coverage from the Science Ledger.
+      operationId: get_zoo_benchmarks
+      parameters:
+      - in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.BenchmarksOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns canonical benchmark specifications and live observed run coverage
+        from the Science Ledger.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
   /v1/zoo/chain:
     get:
       description: |-
@@ -226958,6 +228999,118 @@ paths:
       summary: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s
         TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims
         the Hanzo chain settled, and ZIP links.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/challenges:
+    get:
+      description: |-
+        Returns open scientific challenges and benchmark tracks
+        grounded in live Science Ledger studies and benchmarks.
+      operationId: get_zoo_challenges
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: domain
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ChallengesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns open scientific challenges and benchmark tracks grounded in
+        live Science Ledger studies and benchmarks.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/claims:
+    get:
+      description: |-
+        Returns curated editorial claims (excluding private Zen 8 on
+        public reads) and verified scientific discovery claims from the Science Ledger.
+      operationId: get_zoo_claims
+      parameters:
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: track
+        required: false
+        schema:
+          type: string
+      - description: editorial | confirmed_improvement | falsified
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ZooClaimsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns curated editorial claims (excluding private Zen 8 on public
+        reads) and verified scientific discovery claims from the Science Ledger.
       tags:
       - science
       x-app: science
@@ -227058,6 +229211,62 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/contributions:
+    get:
+      description: Returns verified scientific, commons, and on-chain PoAI contributions.
+      operationId: get_zoo_contributions
+      parameters:
+      - description: run | commons | poai_anchor
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: contributor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: domain
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ContributionsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns verified scientific, commons, and on-chain PoAI contributions.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
   /v1/zoo/dashboard:
     get:
       description: Self-contained interactive dark research dashboard covering all
@@ -227122,6 +229331,131 @@ paths:
       security: []
       summary: Indexes training & evaluation datasets referenced across visible research
         studies, benchmarks, runs, and artifacts.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/evaluations:
+    get:
+      description: Returns visible benchmark evaluation records from the Science Ledger.
+      operationId: get_zoo_evaluations
+      parameters:
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: benchmark
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: study
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: split
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: outcome
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.EvaluationsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns visible benchmark evaluation records from the Science Ledger.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/experiments:
+    get:
+      description: Returns visible experiment records from the Science Ledger.
+      operationId: get_zoo_experiments
+      parameters:
+      - in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: subject
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ExperimentsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns visible experiment records from the Science Ledger.
       tags:
       - science
       x-app: science
@@ -227805,6 +230139,59 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/hypotheses:
+    get:
+      description: |-
+        Returns registered research hypotheses/studies from the Science
+        Ledger with linked run, confirmation, falsification, and replication counts.
+      operationId: get_zoo_hypotheses
+      parameters:
+      - in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.HypothesesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns registered research hypotheses/studies from the Science Ledger
+        with linked run, confirmation, falsification, and replication counts.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
   /v1/zoo/memory-banks:
     get:
       description: |-
@@ -228003,6 +230390,49 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/models/{id}/artifacts:
+    get:
+      description: |-
+        Returns verified formats, weight audits, HF repositories,
+        and linked Science Ledger artifacts for one model ID. Strictly redacts
+        private Zen 8 on public reads.
+      operationId: get_zoo_models_by_id_artifacts
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: {}
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns verified formats, weight audits, HF repositories, and linked
+        Science Ledger artifacts for one model ID.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
   /v1/zoo/models/{id}/gates:
     post:
       description: |-
@@ -228038,6 +230468,48 @@ paths:
       summary: Upserts one or more one-gate (G1..G12) results for a model format,
         recomputes GatesPassed and strict dual-format Certified status, persists the
         receipt, appends an update, and publishes a gate_updated SSE event.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/models/{id}/lineage:
+    get:
+      description: |-
+        Returns provenance, upstream ancestors, and downstream
+        descendants for one model ID. Strictly redacts private Zen 8 on public reads.
+      operationId: get_zoo_models_by_id_lineage
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: {}
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns provenance, upstream ancestors, and downstream descendants
+        for one model ID.
       tags:
       - science
       x-app: science
@@ -228163,6 +230635,111 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/network:
+    get:
+      description: |-
+        Returns the unified Open Intelligence Network overview across
+        commons, federated DSO rounds, contributions, challenges, verifications,
+        PoAI rewards, and live chain state.
+      operationId: get_zoo_network
+      parameters:
+      - description: |-
+          Org optionally selects the target organization (defaults to the public org
+          "hanzo" for public reads, or the caller's acting org when authenticated).
+        in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - description: |-
+          IncludePrivate requests private lab runs, studies, datasets, and org/personal
+          memory banks. Refused 403 unless the caller is a SuperAdmin (owner=="admin")
+          or authenticated into the target organization.
+        in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.NetworkOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns the unified Open Intelligence Network overview across commons,
+        federated DSO rounds, contributions, challenges, verifications, PoAI rewards,
+        and live chain state.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/optimizations:
+    get:
+      description: |-
+        Returns recorded model, quantization, evolution, and
+        inference optimization runs/experiments from the Science Ledger.
+      operationId: get_zoo_optimizations
+      parameters:
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: domain
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: study
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.OptimizationsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns recorded model, quantization, evolution, and inference optimization
+        runs/experiments from the Science Ledger.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
   /v1/zoo/overview:
     get:
       description: |-
@@ -228205,6 +230782,115 @@ paths:
       summary: Returns the aggregated Zoo summary across models, studies, runs, datasets,
         verified discoveries, Satori milestones, federated DSO status, shared memory
         banks / social commons, and live chain state.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/papers:
+    get:
+      description: |-
+        Returns recorded papers, manuscript artifacts, and benchmark
+        citations from the Science Ledger (returns empty list when none are recorded).
+      operationId: get_zoo_papers
+      parameters:
+      - in: query
+        name: study
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.PapersOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns recorded papers, manuscript artifacts, and benchmark citations
+        from the Science Ledger (returns empty list when none are recorded).
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/receipts:
+    get:
+      description: |-
+        Returns verifiable gate receipts (publicly gated behind
+        dual-format certification + publish_gate_receipts), weight audit digests,
+        Science Ledger evidence/artifact digests, and on-chain PoAI anchors.
+      operationId: get_zoo_receipts
+      parameters:
+      - description: gate | weight_audit | evidence | artifact | poai_anchor
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: run_id
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ReceiptsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns verifiable gate receipts (publicly gated behind dual-format
+        certification + publish_gate_receipts), weight audit digests, Science Ledger
+        evidence/artifact digests, and on-chain PoAI anchors.
       tags:
       - science
       x-app: science
@@ -228267,6 +230953,177 @@ paths:
         across every visible AI species and generation (Zen 1–8 + specialist species),
         combining catalog weights, per-weight audit checks, active leases, and confirmation
         sign-offs while strictly enforcing privacy isolation.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/releases:
+    get:
+      description: |-
+        Returns model release certification records derived strictly
+        from paired G1-G12 gates, matching artifact revision, and publication policy.
+        Strictly excludes private Zen 8 on public reads.
+      operationId: get_zoo_releases
+      parameters:
+      - in: query
+        name: family
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: certified
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ReleasesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns model release certification records derived strictly from paired
+        G1-G12 gates, matching artifact revision, and publication policy.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/replications:
+    get:
+      description: Returns independent replication runs from the Science Ledger.
+      operationId: get_zoo_replications
+      parameters:
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: benchmark
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: replicated_from
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.ReplicationsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns independent replication runs from the Science Ledger.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/rewards:
+    get:
+      description: |-
+        Returns settled on-chain PoAI rewards and Science Ledger
+        scientific credit entries (crediting both confirmed improvements and
+        falsifications without fabricating token payouts).
+      operationId: get_zoo_rewards
+      parameters:
+      - description: settled_on_chain | ledger_recorded
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: poai_anchor | confirmed_improvement | falsification
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: recipient
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.RewardsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns settled on-chain PoAI rewards and Science Ledger scientific
+        credit entries (crediting both confirmed improvements and falsifications without
+        fabricating token payouts).
       tags:
       - science
       x-app: science
@@ -228398,6 +231255,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns one model specimen or checkpoint by ID with parameter counts
         (null when unknown), observed weights metadata, dataset tags, explicit parent
         lineage, lineage policy, DAO governance, benchmarks, and recent runs.
@@ -228447,6 +231305,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Performs a cycle-safe upstream BFS walk over a specimen's base models,
         merged parents, and pretraining corpora with transitive license and decontamination
         summaries.
@@ -228503,6 +231362,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Performs a cycle-safe downstream walk over derived specimens (finetune,
         adapter, merge, quantized), supporting optional ?relation= filtering (returns
         422 on invalid relation).
@@ -228511,6 +231371,28 @@ paths:
       x-app: science
       x-public: true
       x-tool: true
+  /v1/zoo/stream:
+    get:
+      description: Streams sanitized public Zoo events (updates, gate milestones,
+        releases) over text/event-stream backed directly by sdk/bus. Private research
+        events (including Zen 8, internal hostnames, LAN IPs, and fleet heartbeats)
+        are never emitted on the public stream. Passing ?include_private=true requires
+        an authenticated organization member or SuperAdmin caller (403 otherwise).
+      operationId: get_zoo_stream
+      responses:
+        2XX:
+          content:
+            text/event-stream:
+              schema:
+                format: binary
+                type: string
+          description: Success
+      security: []
+      summary: Stream live Zoo events as Server-Sent Events
+      tags:
+      - science
+      x-app: science
+      x-public: true
   /v1/zoo/updates:
     get:
       description: |-
@@ -228603,6 +231485,60 @@ paths:
           description: refused
       summary: Appends a chronological milestone or operator update to the shared
         Zoo feed and broadcasts an update_posted event to live SSE clients.
+      tags:
+      - science
+      x-app: science
+      x-public: true
+      x-tool: true
+  /v1/zoo/verifications:
+    get:
+      description: |-
+        Returns independent weight audit, provenance, replication,
+        and on-chain PoAI verification records.
+      operationId: get_zoo_verifications
+      parameters:
+      - description: weight_audit | run_provenance | replication | poai_anchor
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: model
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: include_private
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/science.VerificationsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Returns independent weight audit, provenance, replication, and on-chain
+        PoAI verification records.
       tags:
       - science
       x-app: science

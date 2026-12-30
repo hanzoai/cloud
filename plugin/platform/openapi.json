@@ -24,6 +24,9 @@
     },
     {
       "name": "platform"
+    },
+    {
+      "name": "serve"
     }
   ],
   "paths": {
@@ -120,6 +123,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/platform.runnerBuildResp"
+                }
+              }
+            },
+            "description": "ok"
+          },
           "202": {
             "content": {
               "application/json": {
@@ -2379,6 +2392,50 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/serve": {
+      "post": {
+        "operationId": "post_serve",
+        "summary": "Serve a static site or runtime application",
+        "description": "Serves a static site or runtime application in the caller's tenant.\n\nIn `static` mode (or when a published org site / static `out/` directory is\nresolved with no dynamic entrypoint), it composes over `apps/sites` via the\ntenant-pinned site resolver for zero-compute edge serving.\n\nIn `sandbox` mode, it launches the workload inside the caller's warm tenant\nsandbox (`bun run` / `Bun.serve()` for TS/JS, `go run .`, `cargo run`, or\n`uv run`) using strictly positional argv with zero shell interpolation.\n\nRequires a validated IAM principal; every site lookup and sandbox lease is\nstrictly scoped to the caller's validated organization.",
+        "tags": [
+          "serve"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/platform.serveReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/platform.serveResp"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
@@ -4533,8 +4590,16 @@
             "description": "Bucket mirrors hanzo.yml's `bucket:` — where the artifact lane publishes.",
             "type": "string"
           },
+          "command": {
+            "description": "Command overrides the default language build command on the native sandbox\nlane (for example \"bun run build:docs\").",
+            "type": "string"
+          },
           "context": {
             "description": "Context is the build context path within the repo.",
+            "type": "string"
+          },
+          "dir": {
+            "description": "Dir is an optional relative subdirectory within the repository or sandbox\nworkspace to build on the native sandbox lane.",
             "type": "string"
           },
           "dockerTarget": {
@@ -4545,8 +4610,23 @@
             "description": "Dockerfile is the path to build from; empty uses the zero-config frontend.",
             "type": "string"
           },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Env supplies additional environment variables for a native sandbox build.\nKeys must match ^[A-Za-z_][A-Za-z0-9_]*$.",
+            "type": "object"
+          },
           "image": {
             "description": "Image is the output image ref to push. Required on the image lane, and it\nmust target a registry namespace the caller's org owns.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind selects the build mode: bun, site, static, or native run directly in a\nwarm tenant sandbox (bypassing BuildKit); container, image, or buildkit\nroute to the cluster BuildKit launcher.",
+            "type": "string"
+          },
+          "lang": {
+            "description": "Lang selects the toolchain on the native sandbox lane: bun (or ts, js, tsx,\njsx), go, rust (or rs), or python (or py). Empty auto-detects from lockfile\nor project manifest.",
             "type": "string"
           },
           "os": {
@@ -4566,6 +4646,10 @@
           },
           "repo": {
             "description": "Repo is the repository clone URL to build. Required on the image lane.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID resumes an existing warm tenant sandbox for the native build lane\ninstead of leasing a fresh one.",
             "type": "string"
           },
           "sha": {
@@ -4588,6 +4672,13 @@
       },
       "platform.runnerBuildResp": {
         "properties": {
+          "artifacts": {
+            "description": "Artifacts lists relative paths of files produced in OutputDir (bounded).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "buildJobId": {
             "description": "BuildJobID is the queued build's id, and what its progress is read by.",
             "type": "string"
@@ -4596,6 +4687,16 @@
             "description": "Digest is the pushed OCI manifest or index digest (`sha256:...`), populated\nonce the build succeeds so callers can pin private and public images without\na separate GHCR read:packages credential.",
             "type": "string"
           },
+          "duration_ms": {
+            "description": "DurationMS is the wall-clock duration of a native sandbox build in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "exit_code": {
+            "description": "ExitCode is the build process exit status on the native sandbox lane.",
+            "format": "int64",
+            "type": "integer"
+          },
           "image": {
             "description": "Image is the ref the image lane will push.",
             "type": "string"
@@ -4603,6 +4704,27 @@
           "index": {
             "description": "Index is the binaries.json URL the artifact lane will publish.",
             "type": "string"
+          },
+          "lang": {
+            "description": "Lang is the canonical toolchain used on the native sandbox lane (bun, go,\nrust, or python).",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode identifies the build execution lane: \"sandbox\" for warm native sandbox\nbuilds or \"buildkit\" for cluster BuildKit jobs.",
+            "type": "string"
+          },
+          "ok": {
+            "description": "Ok reports whether a synchronous native sandbox build exited with status 0.\nOmitted for asynchronous queued BuildKit jobs.",
+            "type": "boolean"
+          },
+          "output_dir": {
+            "description": "OutputDir is the detected output directory produced by a native sandbox build\n(for example out, dist, .next, build, target/release, or bin).",
+            "type": "string"
+          },
+          "peak_rss_kib": {
+            "description": "PeakRSSKiB is the peak resident set size of the build process in KiB when\nmeasurable inside the sandbox.",
+            "format": "int64",
+            "type": "integer"
           },
           "platforms": {
             "description": "Platforms are the architectures the image lane will publish, echoed back.",
@@ -4624,8 +4746,20 @@
             "description": "RunnerPool is the runner class the build was placed on.",
             "type": "string"
           },
+          "session_id": {
+            "description": "SessionID is the warm tenant sandbox session id holding the build workspace\nand outputs for follow-up /v1/test or /v1/serve calls.",
+            "type": "string"
+          },
           "status": {
-            "description": "Status is `queued` while the build waits its turn, `building` once it runs, then\n`succeeded` or `failed`. The POST answers `queued`: a build that is accepted has\nnot run. A build is never refused for the others running.",
+            "description": "Status is `queued` while the build waits its turn, `building` once it runs, then\n`succeeded` or `failed`. The POST answers `queued` on BuildKit or `succeeded`/`failed`\non the synchronous sandbox lane.",
+            "type": "string"
+          },
+          "stderr": {
+            "description": "Stderr is the standard error captured from a native sandbox build.",
+            "type": "string"
+          },
+          "stdout": {
+            "description": "Stdout is the standard output captured from a native sandbox build.",
             "type": "string"
           },
           "tags": {
@@ -4637,6 +4771,97 @@
           },
           "target": {
             "description": "Target is the multi-stage build target, echoed back.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "platform.serveReq": {
+        "properties": {
+          "dir": {
+            "description": "Dir is an optional relative subdirectory inside the repository or sandbox\nworkspace to serve from (for example \"out\", \"dist\", or a package folder).",
+            "type": "string"
+          },
+          "domain": {
+            "description": "Domain is an optional site slug or hostname (for example \"docs\" or\n\"docs.hanzo.app\") used for static edge site lookup and preview URLs.",
+            "type": "string"
+          },
+          "entrypoint": {
+            "description": "Entrypoint is an optional relative file or package path to execute (for\nexample \"server.ts\", \"index.ts\", or \"./cmd/api\"). Defaults per language.",
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Env supplies additional environment variables to the runtime process. Keys\nmust match ^[A-Za-z_][A-Za-z0-9_]*$.",
+            "type": "object"
+          },
+          "lang": {
+            "description": "Lang selects the runtime toolchain: bun (or ts, js, tsx, jsx), go, rust (or\nrs), python (or py), or static. Empty auto-detects from the workspace.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode selects how the workload is served: \"static\" (zero-compute edge serve\nvia apps/sites) or \"sandbox\" (warm tenant sandbox runtime via bun/go/cargo).\nEmpty auto-selects static when a published site or static output directory\nexists with no dynamic entrypoint, else sandbox.",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port is the TCP listening port inside the sandbox (1-65535). Defaults to\n3000 for Bun and 8080 for Go, Rust, and Python.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ref": {
+            "description": "Ref is an optional git branch, tag, or commit SHA checked out when Repo is set.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is an optional HTTPS git repository URL cloned into the tenant sandbox\nbefore serving. Must target an allowlisted git host with no credentials.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID resumes an existing warm tenant sandbox (such as one returned by\nPOST /v1/build) instead of leasing a new one.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "platform.serveResp": {
+        "properties": {
+          "lang": {
+            "description": "Lang is the canonical runtime language: static, bun, go, rust, or python.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode is the serving lane used: \"static\" (edge sites) or \"sandbox\" (warm runtime).",
+            "type": "string"
+          },
+          "ok": {
+            "description": "Ok is true when the static site or runtime server is serving cleanly.",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "Port is the listening port for sandbox runtime mode.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "session_id": {
+            "description": "SessionID is the warm tenant sandbox session id hosting the runtime (empty\nfor pure edge-only static site resolution).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the current serving state: \"serving\" or \"failed\".",
+            "type": "string"
+          },
+          "stderr": {
+            "description": "Stderr is startup standard error captured from the runtime process, if any.",
+            "type": "string"
+          },
+          "stdout": {
+            "description": "Stdout is startup standard output captured from the runtime process, if any.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is the live HTTPS address for the served site or runtime preview.",
             "type": "string"
           }
         },

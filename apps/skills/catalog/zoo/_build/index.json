@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read build build: Answers one build: its status, and for a failed build the reason..",
-      "digest": "sha256:081215fea4323ce45fa79936d0cc8266d31bfc4aeff9dce57ed2b45267c9f244",
+      "digest": "sha256:5d6bf8c18c867c22fb48f976eba373603c1dc3e55a923ba1f61c291e9bba47dc",
       "name": "build_build",
       "service": "build",
       "type": "skill-md",

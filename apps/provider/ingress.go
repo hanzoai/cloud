@@ -77,8 +77,11 @@ func emitIngress(ctx context.Context, s *cloud.Service[state], org string, in In
 	}
 	// Detached, with its own bounded context, so the billed webhook path is never
 	// delayed. No request-scoped context crosses the hop — everything the consumer
-	// needs rides the event.
+	// needs rides the event. Tracked by syncWG so Shutdown drains in-flight
+	// ingress dispatches before closing the store and clearing mounted.
+	syncWG.Add(1)
 	go func() {
+		defer syncWG.Done()
 		defer channelLim.release(org)
 		// A PANIC HERE IS A DROPPED MESSAGE, and it used to be a SILENT one.
 		//

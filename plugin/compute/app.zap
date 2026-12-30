@@ -145,21 +145,6 @@ struct DeviceShare {
     ShareScope text @8
 }
 
-struct FleetReservation {
-    ID           text       @0
-    Org          text       @8
-    Holder       text       @16
-    Targets      list<text> @24
-    Exclusive    bool       @32
-    Reason       text       @40
-    CreatedAt    text       @48
-    ExpiresAt    text       @56
-    ReleasedAt   text       @64
-    Status       text       @72
-    FencingToken u64        @80
-    LeaseKey     text       @88
-}
-
 struct FleetRevoke {
     IDs list<text> @0
 }
@@ -346,6 +331,14 @@ struct clusterView {
     AmdGPU        i64         @88
 }
 
+struct computeReceiptFilter {
+    ServiceKind text @0
+    LeaseID     text @8
+    JobID       text @16
+    DeviceID    text @24
+    Limit       i64  @32
+}
+
 struct createClusterReq {
     Name     text  @0
     Region   text  @8
@@ -392,6 +385,36 @@ struct enrollReq {
 struct fleetBoard {
     Units    list<bytes> @0
     Degraded list<bytes> @8
+}
+
+struct gpuJobClaimReq {
+    ID                 text @0
+    RunID              text @8
+    WorkerID           text @16
+    DeviceID           text @24
+    ReservationID      text @32
+    DeviceFencingToken u64  @40
+    LeaseSeconds       i64  @48
+    IdempotencyKey     text @56
+}
+
+struct gpuJobCompleteReq {
+    ID             text  @0
+    WorkerID       text  @8
+    FencingToken   u64   @16
+    Status         text  @24
+    Result         bytes @32
+    ErrorMessage   text  @40
+    DurationMS     i64   @48
+    GPUSeconds     f64   @56
+    IdempotencyKey text  @64
+}
+
+struct gpuJobRenewReq {
+    ID           text @0
+    WorkerID     text @8
+    FencingToken u64  @16
+    LeaseSeconds i64  @24
 }
 
 struct gpuList {
@@ -486,14 +509,10 @@ struct invokeView {
 }
 
 struct jobCancel {
-    ID     text @0
-    Run    text @8
-    Reason text @16
-}
-
-struct jobCanceled {
-    Canceled text @0
-    Run      text @8
+    ID           text @0
+    Run          text @8
+    Reason       text @16
+    FencingToken u64  @24
 }
 
 struct jobFilter {
@@ -694,14 +713,15 @@ struct providerView {
     CreatedTime    text @72
 }
 
-struct reservationList {
-    Reservations list<bytes> @0
-    Availability list<bytes> @8
-    Total        i64         @16
+struct renewReservationIn {
+    ID              text @0
+    FencingToken    u64  @8
+    DurationSeconds i64  @16
 }
 
 struct reservationRef {
-    ID text @0
+    ID           text @0
+    FencingToken u64  @8
 }
 
 struct revokeResp {
@@ -853,35 +873,6 @@ interface compute {
     # machine is recorded as running that Agent's @hanzo/bot runtime. The owning org is
     # the validated tenant, never a client field.
     bindMachineAgent(req: bindAgentReq) returns (rep: agentBinding)
-    # Cancels a queued or running job in the caller's org, through the
-    # workflow app, which lets a caller cancel what they sent, what is on a machine they
-    # own, and, for an org admin, anything on the org's queues. A job that is another
-    # person's is 404, exactly like one in another tenant's shard or one that never
-    # existed. An already-finished job is 409.
-    cancelFleetJob(req: jobCancel) returns (rep: jobCanceled)
-    # Cancels a queued or running job on the caller org's GPU queue,
-    # checking canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
-    cancelGpuQueueJob(req: jobCancel) returns (rep: jobCanceled)
-    # Atomically acquires a timeboxed reservation across 1 to 16
-    # fleet machines in the caller's org, each named by its device id. The caller must own
-    # each machine, or be an admin of the org for a machine of the org's fleet; a machine
-    # of another person is refused 403 and an id the org does not hold 400.
-    # Targets are sorted canonically before lock acquisition inside a
-    # single serialized transaction, so contending multi-node requests (the same ids in
-    # either order) never deadlock: one receives 201 Created and the other receives
-    # 409 Conflict carrying blocking_reservation_ids, conflicting_targets,
-    # earliest_available_at, and retry_after_seconds. Expired leases auto-evict on access.
-    createComputeReservation(req: createReservationIn) returns (rep: FleetReservation)
-    # Atomically acquires a timeboxed reservation across 1 to 16
-    # fleet machines in the caller's org, each named by its device id. The caller must own
-    # each machine, or be an admin of the org for a machine of the org's fleet; a machine
-    # of another person is refused 403 and an id the org does not hold 400.
-    # Targets are sorted canonically before lock acquisition inside a
-    # single serialized transaction, so contending multi-node requests (the same ids in
-    # either order) never deadlock: one receives 201 Created and the other receives
-    # 409 Conflict carrying blocking_reservation_ids, conflicting_targets,
-    # earliest_available_at, and retry_after_seconds. Expired leases auto-evict on access.
-    createFleetReservation(req: createReservationIn) returns (rep: FleetReservation)
     # Provisions a DOKS cluster for the caller's org and answers 201.
     # ADMIN-GATED — a SuperAdmin, or an OrgAdmin of the caller's own org — because
     # provisioning spends real infrastructure on the house account. The request is
@@ -895,19 +886,6 @@ interface compute {
     # Removes a BYOC cloud provider from the caller's org in Cloud's
     # native Postgres compute store. Admin-gated. Answers 204.
     deleteComputeProvider(req: providerRef)
-    # Immediately releases an active fleet machine reservation.
-    # Only the authenticated holder who acquired the reservation or a platform SuperAdmin
-    # may release it; other callers receive 403 Forbidden. Releasing an already-released
-    # or expired reservation is idempotent.
-    deleteComputeReservation(req: reservationRef) returns (rep: FleetReservation)
-    # Immediately releases an active fleet machine reservation.
-    # Only the authenticated holder who acquired the reservation or a platform SuperAdmin
-    # may release it; other callers receive 403 Forbidden. Releasing an already-released
-    # or expired reservation is idempotent.
-    deleteFleetReservation(req: reservationRef) returns (rep: FleetReservation)
-    # Cancels a queued or running job on the caller org's GPU queue,
-    # checking canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
-    deleteGpuQueueJob(req: jobCancel) returns (rep: jobCanceled)
     # Destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like
     # create. Visor scopes the delete to the org (refuses a foreign id), so this can
     # only ever remove the caller org's own cluster.
@@ -1103,10 +1081,6 @@ interface compute {
     # Returns every BYOC cloud provider registered under the caller's
     # org in Cloud's native Postgres compute store. Secret material is never returned.
     listComputeProviders() returns (rep: providerList)
-    # Returns the caller org's active fleet machine reservations
-    # (or full history when include_expired=true) alongside computed per-target
-    # availability and next_free_at timestamps.
-    listComputeReservations(req: listReservationsIn) returns (rep: reservationList)
     # Returns every compute unit the caller's org has, from every source, each
     # carrying its latest utilization: agent run-targets, the BYO machines that dialed
     # in, attached BYO clusters and Visor-provisioned machines.
@@ -1116,10 +1090,6 @@ interface compute {
     # another's row. BYO GPU units also carry their gpu-jobs queue depth. Every source
     # is folded in independently: a broken one costs its own rows and nothing else.
     listFleet() returns (rep: fleetBoard)
-    # Returns the caller org's active fleet machine reservations
-    # (or full history when include_expired=true) alongside computed per-target
-    # availability and next_free_at timestamps.
-    listFleetReservations(req: listReservationsIn) returns (rep: reservationList)
     # Returns the caller org's utilization series, oldest first.
     # A rejected narrower is a 400 carrying its own reason (the vocabulary is ours and
     # safe to echo); a warehouse failure is logged and answered 503 "unavailable",
@@ -1328,21 +1298,37 @@ interface compute {
 }
 
 # ---------------------------------------------------------------------
-# 79 op(s) here. What follows is what this schema does not carry.
+# 70 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   clusterDetailView.clusterView  compute.clusterView  (promoted, not carried)
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
-# blocked (6) — the op is absent; the field has no wire form:
+# blocked (22) — the op is absent; the field has no wire form:
+#   cancelFleetJob  jobCanceled.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   cancelGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
+#   claimGpuQueueJob  gpuJobLeaseOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   completeGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
+#   createComputeReservation  FleetReservation.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   createFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   deleteComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   deleteFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   deleteGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
 #   getFleetJob  gpuJob.Progress  compute.gpuProgress  (reaches one)
 #   getGpuQueueJob  gpuJob  compute.gpuJob  (reaches one)
 #   getOrgGpu  gpuDetail.ActiveJob  compute.gpuJob  (reaches one)
+#   getOrgGpu  gpuDetail.ActiveReservation  compute.FleetReservation  (reaches one)
+#   listComputeReceipts  computeReceiptList.Receipts  []compute.ComputeReceiptEnvelope  (no wire form)
+#   listComputeReservations  reservationList.Reservations  []compute.FleetReservation  (no wire form)
 #   listFleetJobs  jobList.Jobs  []compute.gpuJob  (no wire form)
+#   listFleetReservations  reservationList  compute.reservationList  (reaches one)
 #   listGpuAlerts  gpuAlertList.Alerts  []interface {}  (no wire form)
 #   listGpuQueue  jobList  compute.jobList  (reaches one)
+#   renewComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   renewFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   renewGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
 #
-# opaque (45) — crosses, arrives without its name:
+# opaque (43) — crosses, arrives without its name:
 #   AccountList.Accounts  device.Account (list element)
 #   AccountsUsage.Accounts  link.RoutedUsage (list element)
 #   AccountsUsage.Total  link.AccountsTotal
@@ -1378,8 +1364,6 @@ interface compute {
 #   orgGPUList.Degraded  compute.sourceFailure (list element)
 #   orgGPUList.GPUs  compute.GPU (list element)
 #   providerList.Providers  compute.providerView (list element)
-#   reservationList.Availability  compute.TargetAvailability (list element)
-#   reservationList.Reservations  compute.FleetReservation (list element)
 #   revokeResp.Links  link.linkView (list element)
 #   sampleList.Samples  compute.sampleView (list element)
 #   siAtHomeStatusOut.Contracts  node.siAtHomeContractsView

@@ -135,6 +135,12 @@ func misfiled(path, app string) (string, bool) {
 	case app == "code" && (r == "/v1/lsp" || r == "/v1/review"):
 		// /v1/lsp and /v1/review are folded into code (Wave 3).
 		return r, false
+	case app == "platform" && r == "/v1/serve":
+		// /v1/serve is the canonical language-agnostic project serve verb hosted alongside /v1/build inside platform.
+		return r, false
+	case app == "exec" && r == "/v1/test":
+		// /v1/test is the canonical language-agnostic test verb hosted alongside /v1/exec inside exec.
+		return r, false
 	case app == "openapi" && Host(path):
 		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known
 		// alias and command projection, the agent MCP server, and the index a client
