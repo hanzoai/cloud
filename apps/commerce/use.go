@@ -441,6 +441,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		commerceV1.Use(iammiddleware.IAMTokenRequired())
 		commercestore.RouteCore(commerceV1, commercemid.TokenRequired())
 		exposeStorefront(app)
+		mountSource(commerceV1)
 
 		// Platform-admin catalog CMS on the SAME group: GET/POST/PUT/DELETE
 		// /v1/commerce/catalog/entries + POST /v1/commerce/catalog/seed. setupRoutes wires only the
