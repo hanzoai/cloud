@@ -54,6 +54,10 @@ test:
       set -euo pipefail
       GOWORK=off go test -p 2 -count=1 -mod=readonly -run '^TestQueuedJob' ./forge
       GOWORK=off go test -p 2 -count=1 -run '^Test(Queue|CapacityEvents|ViewRoom|OtherPodsCPU|TheLiveQuota|ForgePendingQueue|Place|Stranded|ARunnerPodsState|ARunnerRequiresHanzoVM|RunnerRuntimeHanzoVM|AForgeRunner|SandboxRuntimeFailsClosed)' ./apps/platform
+  - name: ref-judge
+    run: |
+      GOWORK=off go test -p 2 -count=1 -run '^TestPublished' ./forge
+      GOWORK=off go test -p 2 -count=1 -run '^Test(AFactory|OwnLane|OnlyTheOrgs|APushOf|EstateBuildIsHanded|ACustomerBuild|BuildKitAndArtifact)' ./apps/platform
   - name: license
     run: |
       set -euo pipefail

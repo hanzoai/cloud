@@ -363,3 +363,12 @@ The service account needs: `runtimeclasses` get, `nodes` and `pods` list in ever
 `resourcequotas` and `limitranges` list.
 At start, `checkRunnerGrants` asks the apiserver for each and logs an Error naming every one it lacks
 and what fails without it.
+
+## The host a build clones from judges its ref
+
+An estate build builds only a ref its repository publishes from (`ownLane`): the default
+branch, a protected branch, or a tag or full commit one of those contains. Hanzo Factory
+judges its own address (`forge.Client.Published`), GitHub judges github.com
+(`publishedCommit`, also what `githubRead` asks). The build runs the commit the judge
+named. No answer, a refusal or a timeout is a customer's build, logged with why. On
+Hanzo Factory a protected branch is one a rule names exactly; a glob protects nothing.

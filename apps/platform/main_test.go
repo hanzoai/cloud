@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -19,5 +21,7 @@ func TestMain(m *testing.M) {
 	door.image = mintImage
 	door.forge = forge.Authority{Origin: "https://factory.hanzo.ai", Audience: "https://factory.hanzo.ai", Advertised: true}
 	door.at = time.Now().Add(24 * time.Hour)
+	// No Factory answers unless a test stands one (standFactory).
+	factory = func(context.Context) (*forge.Client, error) { return nil, errors.New("no Factory in this test") }
 	os.Exit(m.Run())
 }

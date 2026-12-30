@@ -964,8 +964,8 @@ func githubReadRepo(org, repoURL string) (owner, name string, ok bool) {
 // that ref with the secret mounted, so the ref decides whose code holds the
 // credential — a pull request's ref, an unprotected branch or a commit only a fork
 // holds is written by whoever opened it, not by the repository's maintainers.
-// Its callers hold an estate build, whose ref ownLane has already bound to the
-// commit GitHub named.
+// Its callers hold an estate build, whose ref ownLane has already bound to a
+// commit.
 //
 // The ref is judged by GitHub, through the App's own installation on the
 // repository (provider's integrations_github_ref), and every doubt withholds: an
@@ -1099,22 +1099,46 @@ func laneOf(org string, staff bool) lane {
 	return customer
 }
 
+// factory is the deployment's Factory client.
+var factory = func(ctx context.Context) (*forge.Client, error) { return forge.Dial(ctx, cloud.KMSPeer{}) }
+
+// factoryCommit asks Hanzo Factory whether ref is one owner/name publishes from
+// (forge.Client.Published) and answers the commit it names now. "" is no: the
+// Factory's no with a nil error, and no client, a refusal and a timeout with the
+// error that says which.
+func factoryCommit(ctx context.Context, owner, name, ref string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, grantBudget)
+	defer cancel()
+	c, err := factory(ctx)
+	if err != nil {
+		return "", err
+	}
+	commit, err := c.Published(ctx, owner, name, ref)
+	if errors.Is(err, forge.ErrCredentialRejected) {
+		forge.Invalidate()
+	}
+	if err != nil {
+		return "", err
+	}
+	return commit, nil
+}
+
 // ownLane is l for a build of repoURL at ref charged to org, and the ref the
 // build then runs. An estate build builds a repository org itself holds, on a
 // host that carries the estate's repositories (estateSource) under a namespace
 // org owns (repoOwnerInOrg), at a ref that repository publishes from
 // (refPublished). Its Dockerfile is then written by those the org lets write it:
-// a pull request's ref, an unprotected branch, or a commit GitHub serves through
-// the repository only because a fork holds it, is written by whoever opened it.
+// a pull request's ref, an unprotected branch, or a commit only a fork holds, is
+// written by whoever opened it.
 // Any other build is a customer's, whoever asked: staff of org building someone
 // else's Dockerfile hand it nothing of the estate's.
 //
-// An estate build runs the commit the ref named when GitHub was asked, never the
+// An estate build runs the commit the ref named when it was judged, never the
 // name: a branch pushed or a tag moved between this answer and the clone moves
-// nothing the build runs, and Hanzo Factory that serves the estate's repositories
-// serves that commit or fails the clone. Every estate build demoted to a
-// customer's is logged with why, an unanswered GitHub above all: a demotion is a
-// build that runs, uncredentialed, where its owner expected the estate's lane.
+// nothing the build runs, and the host that serves the repository serves that
+// commit or fails the clone. Every estate build demoted to a customer's is logged
+// with why, an unanswered judge above all: a demotion is a build that runs,
+// uncredentialed, where its owner expected the estate's lane.
 func ownLane(ctx context.Context, l lane, org, repoURL, ref string) (lane, string) {
 	if l != estate {
 		return l, ref
@@ -1132,7 +1156,7 @@ func ownLane(ctx context.Context, l lane, org, repoURL, ref string) (lane, strin
 		}
 		why = "the ref is not one the repository publishes from"
 		if err != nil {
-			why = "GitHub did not judge the ref: " + text.OneLine(err.Error())
+			why = "the ref could not be judged: " + text.OneLine(err.Error())
 		}
 	}
 	luxlog.Default().Warn("platform: an estate build runs as a customer's",
@@ -1148,11 +1172,15 @@ func repoKey(u string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(u, "/"), ".git")
 }
 
-// refPublished resolves ref to a published commit SHA via the platform GitHub App installation.
+// refPublished resolves ref to a published commit SHA, as judged by the host the
+// build clones from: Hanzo Factory for its own address, GitHub for github.com.
 func refPublished(ctx context.Context, org, repoURL, ref string) (string, error) {
 	owner, name, ok := strings.Cut(repoSlug("https://"+repoKey(repoURL)), "/")
 	if !ok || strings.TrimSpace(ref) == "" {
 		return "", nil
+	}
+	if gitHost(repoURL) == forgeHost {
+		return factoryCommit(ctx, owner, name, ref)
 	}
 	return publishedCommit(ctx, org, owner, name, ref)
 }
