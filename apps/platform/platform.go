@@ -361,9 +361,14 @@ func routes(app cloud.Router, s *cloud.Service[state], mountCapabilities ...bool
 	// nothing to do with building — and get a 404 nobody could explain from the
 	// address alone. One concept, one service, addressed where its name says.
 	b := app.Group("/v1/build")
-	b.Post("", o.runnerBuild, zip.WithStatus(http.StatusAccepted))
-	b.Get("/:id", o.getBuild)
+	b.Post("", o.runnerBuild, zip.WithStatus(http.StatusOK, http.StatusAccepted))
+	b.Get("/:id", o.getBuild, zip.WithStatus(http.StatusOK))
 	b.Get("/:id/logs", o.getBuildLog)
+
+	// Canonical language-agnostic serve verb: static zero-compute edge serve
+	// (apps/sites) or warm sandbox runtime (Bun, Go, Rust, Python).
+	app.Post("/v1/serve", o.serve,
+		zip.WithSummary("Serve a static site or runtime application"))
 
 	// Live operator-managed platform settings for admin.hanzo.ai (settings.go).
 	// SuperAdmin-only (owner == "admin", person credential), backed by hanzo-sql.
