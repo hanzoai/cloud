@@ -1,9 +1,10 @@
 package zoo
 
 // frontier_seed.go — canonical seeded Zen 1..8 Frontier LLM & Permanent
-// Specialist catalog with honest 2026-12-27 dual-format 12/12 one-gate state.
-// Zero fractional generations, zero Flash SKUs, zero 125B SKUs, zero internal
-// hostnames or private LAN IPs.
+// Specialist catalog. Every unverified seed format starts with 0 passed gates
+// until real SHA-bound one-gate receipts are recorded. Zero fractional
+// generations, zero Flash SKUs, zero 125B SKUs, zero internal hostnames or
+// private LAN IPs.
 
 import "slices"
 
@@ -124,14 +125,13 @@ func seedFormat(code, label, role string, required bool, hfRepo, hwClass string,
 }
 
 func seedFrontierCoreModels() []ZooModelRecord {
-	p9 := []string{"G1", "G2", "G3", "G4", "G5", "G6", "G8", "G9", "G12"}
 	legacyBF16 := func() []ZooGateResult {
-		return gatesFromPassList(p9, nil, map[string]string{
+		return gatesFromPassList(nil, nil, map[string]string{
 			"G7": "Pending unified one-gate v2 MCP tool-call sweep", "G10": "Pending unified one-gate long-context sweep", "G11": "Pending paired quantized parity check",
 		})
 	}
 	legacyMLX := func() []ZooGateResult {
-		return gatesFromPassList(p9, nil, map[string]string{
+		return gatesFromPassList(nil, nil, map[string]string{
 			"G7": "Pending unified one-gate v2 MCP tool-call sweep", "G10": "Pending unified one-gate long-context sweep", "G11": "Pending BF16->MLX 4-bit KL parity receipt",
 		})
 	}
@@ -144,11 +144,11 @@ func seedFrontierCoreModels() []ZooModelRecord {
 		if isQuant {
 			bl["G11"] = "Blocked pending fresh quantize-down from BF16 master & Gate 11 parity"
 		}
-		return gatesFromPassList(p9, nil, bl)
+		return gatesFromPassList(nil, nil, bl)
 	}
 	ternaryQAT := func() []ZooGateResult {
 		return gatesFromPassList(
-			[]string{"G1", "G2", "G3", "G4", "G5", "G12"},
+			nil,
 			map[string]string{"G11": "BF16-teacher STE/KL QAT recovery required before Gate 11 parity passes"},
 			map[string]string{"G6": "Post-QAT coherence", "G7": "Post-QAT tool use", "G8": "Post-QAT thinking", "G9": "Post-QAT coding", "G10": "Post-QAT long-context"},
 		)
@@ -162,7 +162,7 @@ func seedFrontierCoreModels() []ZooModelRecord {
 		if !isQuant {
 			bl["G11"] = "Awaiting paired quantized format parity receipt to complete dual-format certification"
 		}
-		return gatesFromPassList(p9, nil, bl)
+		return gatesFromPassList(nil, nil, bl)
 	}
 
 	models := []ZooModelRecord{
@@ -574,9 +574,9 @@ func seedSpecialist(id, name, family, slug, arch, hfRepo, status, hwClass string
 	if slices.Contains(caps, "gguf") {
 		fmtCode, fmtLabel = "gguf", "GGUF"
 	}
-	gates := gatesFromPassList([]string{"G1", "G2", "G3", "G5", "G12"}, nil, nil)
+	gates := makeGates(nil, nil)
 	if status == "hold" {
-		gates = gatesFromPassList([]string{"G2", "G12"}, nil, map[string]string{"G1": "On hold — specialist audit pending"})
+		gates = gatesFromPassList(nil, nil, map[string]string{"G1": "On hold — specialist audit pending"})
 	}
 	m := ZooModelRecord{
 		ID: id, Name: name, Family: family, FamilySlug: slug, Tier: "specialist",

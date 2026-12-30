@@ -45,6 +45,18 @@ func doFrontierMethod(t *testing.T, app *zip.App, method, path string, headers m
 	return resp.StatusCode, raw
 }
 
+func passAll12Gates(prefix string) []ZooGatePatch {
+	patches := make([]ZooGatePatch, 0, len(CanonicalOneGates))
+	for _, gs := range CanonicalOneGates {
+		patches = append(patches, ZooGatePatch{
+			Gate:       gs.ID,
+			Status:     "pass",
+			ReceiptRef: "sha256:" + prefix + "-" + strings.ToLower(gs.ID),
+		})
+	}
+	return patches
+}
+
 func doFrontierPOST(t *testing.T, app *zip.App, path string, headers map[string]string, payload any) (int, []byte) {
 	return doFrontierMethod(t, app, http.MethodPost, path, headers, payload)
 }
@@ -206,10 +218,16 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 	}
 
 	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "operator-1", "X-User-Owner": "hanzo"}
-	passRemaining := []ZooGatePatch{
-		{Gate: "G7", Status: "pass", ReceiptRef: "sha256:rcpt-g7"},
-		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:rcpt-g10"},
-		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:rcpt-g11"},
+
+	// 0. Baseline seeded zen1-7b MUST start uncertified with 0/12 gates on both formats.
+	st, rawSeed := doGETHeaders(t, app, "/v1/zoo/models/zen1-7b?include_private=true", writerHdrs)
+	if st != http.StatusOK {
+		t.Fatalf("seed GET zen1-7b = %d: %s", st, rawSeed)
+	}
+	var seedDet ModelDetailOut
+	_ = json.Unmarshal(rawSeed, &seedDet)
+	if seedDet.Model.Certified || seedDet.Model.GatesSummary.MasterPassed != 0 || seedDet.Model.GatesSummary.QuantPassed != 0 {
+		t.Fatalf("expected 0/12 uncertified seed for zen1-7b, got cert=%v summary=%+v", seedDet.Model.Certified, seedDet.Model.GatesSummary)
 	}
 
 	// 1. Pass 12/12 on BF16 ONLY -> MUST NOT set certified=true yet!
@@ -217,15 +235,15 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		Format:           "bf16",
 		GateBinary:       "one-gate",
 		CheckpointSHA256: "sha256:bf16master0001",
-		Gates:            passRemaining,
+		Gates:            passAll12Gates("bf16"),
 	})
 	if st != http.StatusOK {
 		t.Fatalf("BF16 gates POST = %d: %s", st, rawBF16)
 	}
 	var afterBF16 ModelDetailOut
 	_ = json.Unmarshal(rawBF16, &afterBF16)
-	if afterBF16.Model.Certified || afterBF16.Model.GatesSummary.MasterPassed != 12 || afterBF16.Model.GatesSummary.QuantPassed != 9 {
-		t.Fatalf("expected certified=false with 12/12 BF16 and 9/12 quant, got cert=%v summary=%+v", afterBF16.Model.Certified, afterBF16.Model.GatesSummary)
+	if afterBF16.Model.Certified || afterBF16.Model.GatesSummary.MasterPassed != 12 || afterBF16.Model.GatesSummary.QuantPassed != 0 {
+		t.Fatalf("expected certified=false with 12/12 BF16 and 0/12 quant, got cert=%v summary=%+v", afterBF16.Model.Certified, afterBF16.Model.GatesSummary)
 	}
 
 	// 2. Pass 12/12 on paired MLX 4-bit -> BOTH paired formats 12/12 -> certified MUST flip true!
@@ -233,7 +251,7 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		Format:           "mlx-4bit",
 		GateBinary:       "one-gate",
 		CheckpointSHA256: "sha256:mlx4bit0001",
-		Gates:            passRemaining,
+		Gates:            passAll12Gates("mlx"),
 	})
 	if st != http.StatusOK {
 		t.Fatalf("MLX gates POST = %d: %s", st, rawMLX)
@@ -461,14 +479,9 @@ func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
 	}
 
 	// 5. Certify zen1-7b dual-format 12/12, then enable publish_gate_receipts=true -> succeeds (200) & exposes ONLY 12/12 certified formats!
-	passRem := []ZooGatePatch{
-		{Gate: "G7", Status: "pass", ReceiptRef: "sha256:g7"},
-		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:g10"},
-		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:g11"},
-	}
 	for _, fmtName := range []string{"bf16", "mlx-4bit"} {
 		if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
-			Format: fmtName, GateBinary: "one-gate", Gates: passRem,
+			Format: fmtName, GateBinary: "one-gate", CheckpointSHA256: "sha256:pub-" + fmtName, Gates: passAll12Gates("pub-" + fmtName),
 		}); st != http.StatusOK {
 			t.Fatalf("certify %s = %d: %s", fmtName, st, body)
 		}
@@ -504,5 +517,110 @@ func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
 	_ = json.Unmarshal(rawAfterRetract, &afterRetract)
 	if len(afterRetract.Model.PublishedClaims) != 0 || afterRetract.Model.PublishedSummary != summary {
 		t.Fatalf("retraction/summary did not persist across restart: claims=%d summary=%q", len(afterRetract.Model.PublishedClaims), afterRetract.Model.PublishedSummary)
+	}
+}
+
+func TestEmptySHASeedFormatsHaveZeroPassedGates(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	checkModel := func(t *testing.T, source string, m ZooModel) {
+		t.Helper()
+		if m.Certified {
+			t.Errorf("%s model %s has Certified=true with no recorded SHA-bound receipts", source, m.ID)
+		}
+		if m.GatesSummary != nil {
+			if m.GatesSummary.MasterPassed != 0 || m.GatesSummary.QuantPassed != 0 || m.GatesSummary.FormatsCertified != 0 || m.GatesSummary.PairedCertified {
+				t.Errorf("%s model %s has non-zero GatesSummary on unverified seed: %+v", source, m.ID, m.GatesSummary)
+			}
+		}
+		for _, f := range m.Formats {
+			if strings.TrimSpace(f.CheckpointSHA256) == "" {
+				if f.GatesPassed != 0 || f.Certified {
+					t.Errorf("%s model %s format %q has empty CheckpointSHA256 but GatesPassed=%d Certified=%v",
+						source, m.ID, f.Format, f.GatesPassed, f.Certified)
+				}
+				for _, g := range f.Gates {
+					if g.Status == "pass" {
+						t.Errorf("%s model %s format %q gate %s has Status=pass with empty CheckpointSHA256",
+							source, m.ID, f.Format, g.Gate)
+					}
+				}
+			}
+		}
+	}
+
+	// 1. Both public and authenticated /v1/zoo/models MUST have 0 passed gates and Certified=false for empty CheckpointSHA256 formats.
+	for _, tc := range []struct {
+		name string
+		path string
+		hdrs map[string]string
+	}{
+		{"public GET /v1/zoo/models", "/v1/zoo/models", nil},
+		{"private GET /v1/zoo/models?include_private=true", "/v1/zoo/models?include_private=true", superAdminHeaders()},
+	} {
+		st, raw := doGETHeaders(t, app, tc.path, tc.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s status = %d: %s", tc.name, st, raw)
+		}
+		var out ModelsOut
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("unmarshal %s: %v", tc.name, err)
+		}
+		if out.Total == 0 {
+			t.Fatalf("%s returned 0 models", tc.name)
+		}
+		for _, m := range out.Data {
+			checkModel(t, tc.name, m)
+		}
+	}
+
+	// 2. Both public and authenticated /v1/zoo/generations and /v1/zoo/generations/:gen MUST have 0 passed gates for empty CheckpointSHA256 formats.
+	for _, tc := range []struct {
+		name   string
+		suffix string
+		hdrs   map[string]string
+	}{
+		{"public GET /v1/zoo/generations", "", nil},
+		{"private GET /v1/zoo/generations?include_private=true", "?include_private=true", superAdminHeaders()},
+	} {
+		st, raw := doGETHeaders(t, app, "/v1/zoo/generations"+tc.suffix, tc.hdrs)
+		if st != http.StatusOK {
+			t.Fatalf("%s status = %d: %s", tc.name, st, raw)
+		}
+		var gens ZooGenerationsOut
+		if err := json.Unmarshal(raw, &gens); err != nil {
+			t.Fatalf("unmarshal %s: %v", tc.name, err)
+		}
+		allGens := append(append([]ZooGenerationSummary{}, gens.Core...), gens.Specialists...)
+		if len(allGens) != 14 {
+			t.Fatalf("%s returned %d generations, want 14", tc.name, len(allGens))
+		}
+		for _, g := range allGens {
+			if g.GatesPassed != 0 || g.FormatsPassed != 0 || g.ModelsCertified != 0 {
+				t.Errorf("%s generation %s has non-zero seed counts: gates_passed=%d formats_passed=%d models_certified=%d",
+					tc.name, g.ID, g.GatesPassed, g.FormatsPassed, g.ModelsCertified)
+			}
+			detPath := "/v1/zoo/generations/" + g.ID + tc.suffix
+			stDet, rawDet := doGETHeaders(t, app, detPath, tc.hdrs)
+			if stDet != http.StatusOK {
+				t.Fatalf("GET %s status = %d: %s", detPath, stDet, rawDet)
+			}
+			var gd ZooGenerationDetailOut
+			if err := json.Unmarshal(rawDet, &gd); err != nil {
+				t.Fatalf("unmarshal %s: %v", detPath, err)
+			}
+			if gd.Generation.GatesPassed != 0 || gd.Generation.FormatsPassed != 0 || gd.Generation.ModelsCertified != 0 {
+				t.Errorf("GET %s generation summary has non-zero seed counts: %+v", detPath, gd.Generation)
+			}
+			for _, m := range gd.Models {
+				checkModel(t, detPath, m)
+			}
+		}
 	}
 }
