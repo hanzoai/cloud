@@ -112,3 +112,83 @@ func TestEmbeddedStartupDoesNotRestartPartialRuntime(t *testing.T) {
 		}
 	})
 }
+
+func TestEmbeddedServerInitAutoRecoversInBackground(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		defer stopRuntime(context.Background())
+		var attempts atomic.Int32
+		h := startRuntime(func(context.Context) (http.Handler, error) {
+			if attempts.Add(1) <= 2 {
+				return nil, errEmbeddedServerInit
+			}
+			return http.NotFoundHandler(), nil
+		})
+		synctest.Wait()
+		if got := readiness.Degradations()["o11y-runtime"]; got == "" {
+			t.Fatal("initial errEmbeddedServerInit was not reported as degraded")
+		}
+		if attempts.Load() != 1 {
+			t.Fatalf("got %d attempts after initial fail, want 1", attempts.Load())
+		}
+
+		// First background recovery fires after embeddedRecoveryInterval (15s).
+		time.Sleep(embeddedRecoveryInterval)
+		synctest.Wait()
+		if attempts.Load() != 2 {
+			t.Fatalf("got %d attempts after first recovery window, want 2", attempts.Load())
+		}
+		if got := readiness.Degradations()["o11y-runtime"]; got == "" {
+			t.Fatal("expected o11y-runtime still degraded after second failure")
+		}
+
+		// Second background recovery backs off to 2*embeddedRecoveryInterval (30s) and succeeds.
+		time.Sleep(2 * embeddedRecoveryInterval)
+		synctest.Wait()
+		if attempts.Load() != 3 {
+			t.Fatalf("got %d attempts after second recovery window, want 3", attempts.Load())
+		}
+		if got := readiness.Degradations()["o11y-runtime"]; got != "" {
+			t.Fatalf("o11y-runtime remained degraded after recovery: %q", got)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/v1/o11y/logs", nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("recovered handler returned %d, want 404", w.Code)
+		}
+	})
+}
+
+func TestRetryEmbeddedStep(t *testing.T) {
+	orig := embeddedInitBackoffs
+	embeddedInitBackoffs = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { embeddedInitBackoffs = orig })
+
+	t.Run("recovers within retry budget", func(t *testing.T) {
+		var n int
+		err := retryEmbeddedStep(context.Background(), func(context.Context) error {
+			n++
+			if n < 3 {
+				return errors.New("transient")
+			}
+			return nil
+		})
+		if err != nil || n != 3 {
+			t.Fatalf("retryEmbeddedStep = (err=%v, attempts=%d), want (nil, 3)", err, n)
+		}
+	})
+
+	t.Run("stops on context cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var n int
+		err := retryEmbeddedStep(ctx, func(context.Context) error {
+			n++
+			cancel()
+			return errors.New("transient")
+		})
+		if err == nil || n != 1 {
+			t.Fatalf("canceled retryEmbeddedStep = (err=%v, attempts=%d), want (err, 1)", err, n)
+		}
+	})
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/client"
@@ -23,6 +24,42 @@ import (
 // breakdowns complete even for orgs with thousands of metered ticks so windowed
 // spend does not silently truncate below month-to-date.
 const maxLedgerRows = 10000
+
+const (
+	dayLedgerRows  = 1000
+	weekLedgerRows = 3000
+)
+
+// summarySourceTimeout bounds each independent upstream read in GET /v1/usage/summary
+// so a slow commerce ledger scan or datastore stall degrades that source to honest
+// partial/empty data instead of pushing the request into a 30s HTTP 500 timeout.
+// Overridable in tests.
+var (
+	summarySourceTimeout   = 4 * time.Second
+	analyticsSourceTimeout = 10 * time.Second
+)
+
+// ledgerLimitForWindow scales the commerce FinanceTxns page size to the requested
+// window so short windows (1h/24h) avoid scanning and decoding 10,000 ledger rows
+// while 30d+ windows retain the full maxLedgerRows budget.
+func ledgerLimitForWindow(start, end time.Time) int {
+	span := end.Sub(start)
+	switch {
+	case span <= 24*time.Hour:
+		return dayLedgerRows
+	case span <= 7*24*time.Hour:
+		return weekLedgerRows
+	default:
+		return maxLedgerRows
+	}
+}
+
+func withSourceTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	if d <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, d)
+}
 
 // state is the usage subsystem's own data: the commerce S2S reader (spend) and the
 // account-usage warehouse projection (samples + account board). The shared deps
@@ -143,16 +180,39 @@ func (o ops) summary(ctx context.Context, in *usageWindowQuery) (*usageSummary, 
 	}
 	rangeLabel, start, end, interval := w.Label, w.Start, w.End, string(w.Interval)
 
-	// ── Spend (commerce) ── best-effort; unconfigured/unreachable → honest zeros.
-	spend := buildSpendBlock(o.s, ctx, org, start, end, interval)
-
-	// ── LLM totals (warehouse) ── honest-empty when the datastore is not connected.
-	llm, warehouseOK := buildLLMBlock(o.s, ctx, org, start, end)
-	kai := buildKaiBlock(o.s, ctx, org, start, end)
-
-	// ── Account board ── the caller's own linked provider accounts beside the org's
-	// Hanzo-routed usage, over the SAME window; each side degrades independently.
-	accounts := buildAccountsBlock(o.s, ctx, org, user, start, end)
+	// Fan out every independent source concurrently under bounded per-source
+	// timeouts so slow commerce or datastore reads degrade independently in a few
+	// seconds instead of stacking sequentially into a 30s HTTP 500.
+	var (
+		spend       Spend
+		llm         LLM
+		warehouseOK bool
+		kai         Kai
+		accounts    Accounts
+		wg          sync.WaitGroup
+	)
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		spend = buildSpendBlock(o.s, ctx, org, start, end, interval)
+	}()
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		llm, warehouseOK = buildLLMBlock(o.s, sctx, org, start, end)
+	}()
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		kai = buildKaiBlock(o.s, sctx, org, start, end)
+	}()
+	go func() {
+		defer wg.Done()
+		accounts = buildAccountsBlock(o.s, ctx, org, user, start, end)
+	}()
+	wg.Wait()
 
 	// Per-tenant money must never be cached by the browser or an intermediary.
 	noStore(ctx)
@@ -285,7 +345,9 @@ func (o ops) analytics(ctx context.Context, in *usageAnalyticsQuery) (*usageAnal
 		start = floor
 	}
 
-	providers := buildAnalyticsBlock(o.s, ctx, org, start, end)
+	actx, cancel := withSourceTimeout(ctx, analyticsSourceTimeout)
+	defer cancel()
+	providers := buildAnalyticsBlock(o.s, actx, org, start, end)
 
 	// Per-tenant analytics must never be cached by the browser or an intermediary.
 	noStore(ctx)
@@ -415,26 +477,70 @@ func buildAccountsBlock(s *cloud.Service[state], ctx context.Context, org, user 
 			Note: "your org's Hanzo-routed inference; cost of record",
 		},
 	}
-	if rows, ok := s.State.warehouse.AccountTotals(ctx, org, user, start, end); ok {
+	var (
+		acctRows  []Total
+		acctOK    bool
+		hanzoRows []Total
+		hanzoOK   bool
+		wg        sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		acctRows, acctOK = s.State.warehouse.AccountTotals(sctx, org, user, start, end)
+	}()
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		hanzoRows, hanzoOK = s.State.warehouse.HanzoTotals(sctx, org, start, end)
+	}()
+	wg.Wait()
+	if acctOK {
 		a.Account.Available = true
-		for _, t := range rows {
+		for _, t := range acctRows {
 			a.Rows = append(a.Rows, toTotalView(t))
 		}
 	}
-	if rows, ok := s.State.warehouse.HanzoTotals(ctx, org, start, end); ok {
+	if hanzoOK {
 		a.Hanzo.Available = true
-		for _, t := range rows {
+		for _, t := range hanzoRows {
 			a.Rows = append(a.Rows, toTotalView(t))
 		}
 	}
 	return a
 }
 
-// buildSpendBlock reads the commerce rollup + ledger for org and rolls them into
-// the cost roll-up. A commerce error is logged and degrades to honest zeros
-// (Available=false) rather than failing the whole summary.
+// buildSpendBlock reads the commerce rollup + ledger for org concurrently under
+// bounded per-call timeouts and rolls them into the cost roll-up. A commerce error
+// is logged and degrades to honest zeros (Available=false) rather than failing the
+// whole summary; if only the ledger breakdown times out or fails, the authoritative
+// rollup figures are still returned.
 func buildSpendBlock(s *cloud.Service[state], ctx context.Context, org string, start, end time.Time, interval string) Spend {
-	roll, rerr := s.State.commerce.spend(ctx, org)
+	limit := ledgerLimitForWindow(start, end)
+	var (
+		roll rollup
+		rerr error
+		txns []ledgerTxn
+		terr error
+		wg   sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		roll, rerr = s.State.commerce.spend(sctx, org)
+	}()
+	go func() {
+		defer wg.Done()
+		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
+		defer cancel()
+		txns, terr = s.State.commerce.transactions(sctx, org, limit, start, end)
+	}()
+	wg.Wait()
 	if rerr != nil {
 		// ABSENCE IS THE ROUTER'S WORD. A fleet with no commerce has no spend to
 		// show, and that is the honest-empty block. Everything else is an OUTAGE,
@@ -447,7 +553,6 @@ func buildSpendBlock(s *cloud.Service[state], ctx context.Context, org string, s
 		}
 		return buildSpend(false, rollup{}, nil, start, end, interval)
 	}
-	txns, terr := s.State.commerce.transactions(ctx, org, maxLedgerRows)
 	if terr != nil {
 		// The rollup (authoritative totals + wallet) succeeded; only the breakdown
 		// failed. Keep the totals, empty breakdown — still honest, still Available.
@@ -564,8 +669,9 @@ func (ledgerReader) spend(ctx context.Context, org string) (rollup, error) {
 	return rollup{ConsumedCents: consumed, BalanceCents: balance}, nil
 }
 
-// transactions reads the org's ledger entries, newest first, up to limit.
-func (ledgerReader) transactions(ctx context.Context, org string, limit int) ([]ledgerTxn, error) {
+// transactions reads the org's ledger entries, newest first, up to limit,
+// skipping decimal/time decoding for rows outside [start, end).
+func (ledgerReader) transactions(ctx context.Context, org string, limit int, start, end time.Time) ([]ledgerTxn, error) {
 	reply, err := commercepeer.FinanceTxns(cloud.For(ctx, org), &client.TxnsIn{Limit: limit})
 	if err != nil {
 		return nil, err
@@ -573,8 +679,13 @@ func (ledgerReader) transactions(ctx context.Context, org string, limit int) ([]
 	if reply == nil {
 		return nil, errors.New("usage: commerce answered nothing")
 	}
-	rows := make([]ledgerTxn, 0, len(reply.Rows))
+	startUnix := start.UTC().Unix()
+	endUnix := end.UTC().Unix()
+	rows := make([]ledgerTxn, 0, min(len(reply.Rows), 256))
 	for _, t := range reply.Rows {
+		if t.CreatedAt < startUnix || t.CreatedAt >= endUnix {
+			continue
+		}
 		cents, cerr := t.Amount.RoundMinor()
 		if cerr != nil {
 			return nil, fmt.Errorf("usage: ledger entry %s: %w", t.ID, cerr)

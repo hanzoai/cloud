@@ -133,6 +133,13 @@ func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *
 	}
 	server, err := app.NewServer(cfg, sn)
 	if err != nil {
+		if sn != nil && sn.TelemetryStore != nil {
+			if c, ok := sn.TelemetryStore.(interface{ Close() error }); ok {
+				_ = c.Close()
+			} else if ds := sn.TelemetryStore.Datastore(); ds != nil {
+				_ = ds.Close()
+			}
+		}
 		return nil, nil, err
 	}
 	return server, sn, nil
