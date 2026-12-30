@@ -133,16 +133,44 @@ func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *
 	}
 	server, err := app.NewServer(cfg, sn)
 	if err != nil {
-		if sn != nil && sn.TelemetryStore != nil {
-			if c, ok := sn.TelemetryStore.(interface{ Close() error }); ok {
-				_ = c.Close()
-			} else if ds := sn.TelemetryStore.Datastore(); ds != nil {
-				_ = ds.Close()
-			}
-		}
+		closeEmbeddedO11y(sn)
 		return nil, nil, err
 	}
 	return server, sn, nil
+}
+
+// closeEmbeddedO11y releases per-attempt resources opened by o11yrt.New when
+// app.NewServer fails before runtime.Start. It closes TelemetryStore, Cache (if
+// closable), and SQLStore whenever SQLStore owns its own *sql.DB (never closing
+// the shared host-owned locus pool passed to postgressqlstore.UsePool).
+func closeEmbeddedO11y(sn *o11yrt.O11y) {
+	if sn == nil {
+		return
+	}
+	if sn.TelemetryStore != nil {
+		if c, ok := sn.TelemetryStore.(interface{ Close() error }); ok {
+			_ = c.Close()
+		} else if ds := sn.TelemetryStore.Datastore(); ds != nil {
+			_ = ds.Close()
+		}
+	}
+	if sn.Cache != nil {
+		if c, ok := sn.Cache.(interface{ Close() error }); ok {
+			_ = c.Close()
+		} else if c, ok := sn.Cache.(interface{ Close() }); ok {
+			c.Close()
+		}
+	}
+	if sn.SQLStore != nil {
+		hostPool := controlStorePool.Load()
+		if sqldb := sn.SQLStore.SQLDB(); sqldb != nil && sqldb != hostPool {
+			if bdb := sn.SQLStore.BunDB(); bdb != nil {
+				_ = bdb.Close()
+			} else {
+				_ = sqldb.Close()
+			}
+		}
+	}
 }
 
 func newPQMTLSTelemetryStoreProviderFactories() factory.NamedMap[factory.ProviderFactory[telemetrystore.TelemetryStore, telemetrystore.Config]] {

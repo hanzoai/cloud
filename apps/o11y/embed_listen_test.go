@@ -2,6 +2,7 @@ package o11y
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,11 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/readiness"
+	o11ycache "hanzo.ai/o11y/pkg/cache"
+	o11yrt "hanzo.ai/o11y/pkg/o11y"
+	"hanzo.ai/o11y/pkg/sqlstore"
+	"hanzo.ai/o11y/pkg/telemetrystore"
+	"github.com/uptrace/bun"
 )
 
 // The embedded runtime starts no profile listener of its own, and one an
@@ -191,4 +197,69 @@ func TestRetryEmbeddedStep(t *testing.T) {
 			t.Fatalf("canceled retryEmbeddedStep = (err=%v, attempts=%d), want (err, 1)", err, n)
 		}
 	})
+}
+
+type fakeCloserTelemetryStore struct {
+	telemetrystore.TelemetryStore
+	closed atomic.Int32
+}
+
+func (f *fakeCloserTelemetryStore) Close() error {
+	f.closed.Add(1)
+	return nil
+}
+
+type fakeCloserCache struct {
+	o11ycache.Cache
+	closed atomic.Int32
+}
+
+func (f *fakeCloserCache) Close() error {
+	f.closed.Add(1)
+	return nil
+}
+
+type fakeSQLStore struct {
+	sqlstore.SQLStore
+	db *sql.DB
+}
+
+func (f *fakeSQLStore) SQLDB() *sql.DB { return f.db }
+func (f *fakeSQLStore) BunDB() *bun.DB { return nil }
+
+func TestCloseEmbeddedO11yPreservesHostPool(t *testing.T) {
+	ts := &fakeCloserTelemetryStore{}
+	c := &fakeCloserCache{}
+	hostDB, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hostDB.Close()
+
+	prev := controlStorePool.Swap(hostDB)
+	t.Cleanup(func() { controlStorePool.Store(prev) })
+
+	closeEmbeddedO11y(&o11yrt.O11y{
+		TelemetryStore: ts,
+		Cache:          c,
+		SQLStore:       &fakeSQLStore{db: hostDB},
+	})
+	if ts.closed.Load() != 1 || c.closed.Load() != 1 {
+		t.Fatalf("expected TelemetryStore and Cache closed once, got ts=%d cache=%d", ts.closed.Load(), c.closed.Load())
+	}
+	if err := hostDB.Ping(); err != nil {
+		t.Fatalf("host-owned controlStorePool was closed unexpectedly: %v", err)
+	}
+
+	// An unshared per-attempt DB IS closed.
+	ownedDB, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeEmbeddedO11y(&o11yrt.O11y{
+		SQLStore: &fakeSQLStore{db: ownedDB},
+	})
+	if err := ownedDB.Ping(); err == nil {
+		t.Fatal("expected unshared SQLStore DB to be closed")
+	}
 }

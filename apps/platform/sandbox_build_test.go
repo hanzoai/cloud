@@ -672,12 +672,24 @@ func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 		t.Fatalf("ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
 	}
 	ztx.mu.Lock()
-	defer ztx.mu.Unlock()
-	if len(ztx.dialNames) != 1 || ztx.dialNames[0] != "hanzod" {
-		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", ztx.dialNames)
+	dialed := append([]string(nil), ztx.dialNames...)
+	ztx.mu.Unlock()
+	if len(dialed) != 1 || dialed[0] != "hanzod" {
+		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", dialed)
 	}
 	if host, _ := gotHost.Load().(string); host != "127.0.0.1:3690" {
 		t.Fatalf("ZT request Host = %q, want loopback 127.0.0.1:3690 for hanzod HTTP loopback guard", host)
+	}
+
+	// Non-hanzod.zt hosts must preserve their own Host header untouched.
+	customZT := newSandboxBuilderWith("http://custom-hanzod.zt:3690", nil, func(context.Context) (string, error) {
+		return "m2m-zt-token", nil
+	})
+	if done, ok, err := customZT.Result(context.Background(), "sb-custom"); err != nil || done || ok {
+		t.Fatalf("custom ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+	}
+	if host, _ := gotHost.Load().(string); host != "custom-hanzod.zt:3690" {
+		t.Fatalf("custom ZT Host = %q, want custom-hanzod.zt:3690 (unchanged)", host)
 	}
 }
 

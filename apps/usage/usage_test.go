@@ -359,29 +359,62 @@ func TestSummaryRefusesWhatItCannotAnswer(t *testing.T) {
 	}
 }
 
-func TestSummary_WindowScaledLedgerLimit(t *testing.T) {
+func TestSummary_RetainsFullLedgerCapAndCurrentSecondTxn(t *testing.T) {
 	f := &fakeCommerce{}
 	f.serve(t)
 	app := mountApp(t)
 
-	for _, tc := range []struct {
-		rng  string
-		want int
-	}{
-		{"24h", dayLedgerRows},
-		{"7d", weekLedgerRows},
-		{"30d", maxLedgerRows},
-	} {
-		code, body := call(t, app, "/v1/usage/summary?range="+tc.rng, "maxpower/dave", "maxpower")
-		if code != http.StatusOK {
-			t.Fatalf("range %s: want 200, got %d (%s)", tc.rng, code, body)
+	// Active orgs with >1000 ticks in 24h must retain the full maxLedgerRows cap.
+	code, body := call(t, app, "/v1/usage/summary?range=24h", "maxpower/dave", "maxpower")
+	if code != http.StatusOK {
+		t.Fatalf("range 24h: want 200, got %d (%s)", code, body)
+	}
+	f.mu.Lock()
+	got := f.gotLimit
+	f.mu.Unlock()
+	if got != maxLedgerRows {
+		t.Errorf("range 24h: FinanceTxns limit = %d, want %d", got, maxLedgerRows)
+	}
+
+	// Verify current-second transactions (t.CreatedAt == end.Unix() where end has
+	// sub-second nanoseconds) are not dropped by the Unix-second pre-filter.
+	end := time.Now().UTC().Truncate(time.Second).Add(500 * time.Millisecond)
+	start := end.Add(-24 * time.Hour)
+	nowSec := end.Unix()
+	f2 := &fakeCommerce{}
+	f2.gotOrg = map[string]string{}
+	sockDir, err := os.MkdirTemp("", "zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	t.Setenv("ZIP_RUNTIME_DIR", sockDir)
+	plane.Unbind()
+	t.Cleanup(plane.Unbind)
+	cloud.ResetPlane()
+	t.Cleanup(cloud.ResetPlane)
+	p := cloud.Plane()
+	p.Post("/finance/txns", func(ctx context.Context, _ *client.TxnsIn) (*client.Txns, error) {
+		return &client.Txns{Rows: []client.Txn{
+			{ID: "now_sec", Kind: string(finance.KindUsage), Memo: "zen5", Amount: client.Money{Decimal: "1.25", Currency: "USD"}, CreatedAt: nowSec},
+		}}, nil
+	}, zip.WithOperationID(client.FinanceTxns))
+	sock := zip.SocketPath("commerce")
+	go func() { _ = p.Listen(sock) }()
+	t.Cleanup(func() { _ = p.Shutdown() })
+	for range 300 {
+		if c, derr := net.Dial("unix", sock); derr == nil {
+			_ = c.Close()
+			break
 		}
-		f.mu.Lock()
-		got := f.gotLimit
-		f.mu.Unlock()
-		if got != tc.want {
-			t.Errorf("range %s: FinanceTxns limit = %d, want %d", tc.rng, got, tc.want)
-		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	rows, err := (ledgerReader{}).transactions(context.Background(), "maxpower", maxLedgerRows, start, end)
+	if err != nil {
+		t.Fatalf("transactions: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ID != "now_sec" {
+		t.Fatalf("current-second txn dropped: got %+v", rows)
 	}
 }
 

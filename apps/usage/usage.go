@@ -25,11 +25,6 @@ import (
 // spend does not silently truncate below month-to-date.
 const maxLedgerRows = 10000
 
-const (
-	dayLedgerRows  = 1000
-	weekLedgerRows = 3000
-)
-
 // summarySourceTimeout bounds each independent upstream read in GET /v1/usage/summary
 // so a slow commerce ledger scan or datastore stall degrades that source to honest
 // partial/empty data instead of pushing the request into a 30s HTTP 500 timeout.
@@ -38,21 +33,6 @@ var (
 	summarySourceTimeout   = 4 * time.Second
 	analyticsSourceTimeout = 10 * time.Second
 )
-
-// ledgerLimitForWindow scales the commerce FinanceTxns page size to the requested
-// window so short windows (1h/24h) avoid scanning and decoding 10,000 ledger rows
-// while 30d+ windows retain the full maxLedgerRows budget.
-func ledgerLimitForWindow(start, end time.Time) int {
-	span := end.Sub(start)
-	switch {
-	case span <= 24*time.Hour:
-		return dayLedgerRows
-	case span <= 7*24*time.Hour:
-		return weekLedgerRows
-	default:
-		return maxLedgerRows
-	}
-}
 
 func withSourceTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	if d <= 0 {
@@ -519,7 +499,6 @@ func buildAccountsBlock(s *cloud.Service[state], ctx context.Context, org, user 
 // whole summary; if only the ledger breakdown times out or fails, the authoritative
 // rollup figures are still returned.
 func buildSpendBlock(s *cloud.Service[state], ctx context.Context, org string, start, end time.Time, interval string) Spend {
-	limit := ledgerLimitForWindow(start, end)
 	var (
 		roll rollup
 		rerr error
@@ -538,7 +517,7 @@ func buildSpendBlock(s *cloud.Service[state], ctx context.Context, org string, s
 		defer wg.Done()
 		sctx, cancel := withSourceTimeout(ctx, summarySourceTimeout)
 		defer cancel()
-		txns, terr = s.State.commerce.transactions(sctx, org, limit, start, end)
+		txns, terr = s.State.commerce.transactions(sctx, org, maxLedgerRows, start, end)
 	}()
 	wg.Wait()
 	if rerr != nil {
@@ -683,7 +662,10 @@ func (ledgerReader) transactions(ctx context.Context, org string, limit int, sta
 	endUnix := end.UTC().Unix()
 	rows := make([]ledgerTxn, 0, min(len(reply.Rows), 256))
 	for _, t := range reply.Rows {
-		if t.CreatedAt < startUnix || t.CreatedAt >= endUnix {
+		// t.CreatedAt has 1-second resolution while end carries nanoseconds; use
+		// t.CreatedAt > endUnix so current-second entries are not dropped before
+		// buildSpend's exact [start, end) check.
+		if t.CreatedAt < startUnix || t.CreatedAt > endUnix {
 			continue
 		}
 		cents, cerr := t.Amount.RoundMinor()

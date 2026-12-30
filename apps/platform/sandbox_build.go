@@ -712,10 +712,10 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 		return nil, err
 	}
 	// hanzod's loopback HTTP view (daemon/src/http.rs) rejects any non-loopback
-	// Host header with HTTP 421. When dialing over the ZT dark network (hanzod.zt),
+	// Host header with HTTP 421. When dialing hanzod.zt over the ZT dark network,
 	// preserve the ZT URL for routing while presenting the loopback Host header
 	// expected by the host hanzod listener behind the ZT terminator.
-	if cloudzt.IsHost(req.URL.Hostname()) {
+	if strings.EqualFold(req.URL.Hostname(), "hanzod.zt") {
 		port := req.URL.Port()
 		if port == "" {
 			port = "3690"
