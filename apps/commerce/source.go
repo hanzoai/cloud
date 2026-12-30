@@ -1,14 +1,10 @@
 package commerce
 
 import (
-	"net/http"
-
 	"zap-proto.io/zip"
 
 	checkoutapi "hanzo.ai/commerce/api/checkout"
-	commercemid "hanzo.ai/commerce/middleware"
 	commercesource "hanzo.ai/commerce/source"
-	"hanzo.ai/commerce/util/permission"
 )
 
 // mountSource mounts the connected store: /v1/commerce/source/... and the one
@@ -24,8 +20,5 @@ import (
 // also registers confirm, cancel, PayPal and wire, which Cloud does not mount.
 func mountSource(v1 *zip.Group) {
 	commercesource.Route(v1)
-	v1.Group("/checkout").Raw(http.MethodPost, "/sessions",
-		commercemid.AccessControl("*"),
-		commercemid.PublicStorefrontCartOrToken(permission.Admin, permission.Published),
-		checkoutapi.Sessions)
+	checkoutapi.RouteSessions(v1)
 }
