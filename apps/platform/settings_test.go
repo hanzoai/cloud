@@ -44,7 +44,7 @@ func platformSettingsApp(t *testing.T, withAudit bool) (*zip.App, *cloud.Service
 			audit:      trail,
 			k8s:        fakeK8sRaw(lanNodes()...),
 			sitesHost:  defaultSitesHost,
-			credential: sealed,
+			credential: signed,
 		},
 	}
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})

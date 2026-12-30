@@ -952,6 +952,7 @@
    "get_iam_scim_v2_schemas_by_id",
    "get_iam_scim_v2_serviceproviderconfig",
    "get_iam_service-accounts",
+   "get_iam_ssh_ca",
    "get_iam_teams",
    "get_iam_teams_by_name",
    "get_iam_users",

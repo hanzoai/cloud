@@ -19,6 +19,7 @@ import (
 	"hanzo.ai/cloud/k8s"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
@@ -83,8 +84,8 @@ type state struct {
 	pending       forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
 	reconcileWake chan struct{}      // event-driven wake for runBuildReconciler (reconcile.go)
 	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)
-	// credential reads an org's sealed runner credential (broker.go); nil ⇒ KMS
-	credential func(ctx context.Context, ref string) ([]byte, error)
+	// credential signs a job's runner credential (broker.go); nil ⇒ IAM
+	credential func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error)
 }
 
 // mounted is the active service so Shutdown can release the store.

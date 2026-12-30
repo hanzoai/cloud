@@ -3755,6 +3755,11 @@
    "read": true
   },
   {
+   "id": "get_iam_ssh_ca",
+   "doc": "Get the SSH certificate authority public keys",
+   "read": true
+  },
+  {
    "id": "get_iam_teams",
    "doc": "Returns your organization's teams, newest first — each a named set of\npeople that roles and permissions are granted to.\n\nName no organization and it is yours, from your credentials. Name one you\nbelong to and you see its teams; any other is refused.",
    "read": true
@@ -3869,6 +3874,14 @@
   {
    "id": "post_iam_setup",
    "doc": "Bootstrap the initial owner=admin account using the one-time setup token"
+  },
+  {
+   "id": "post_iam_ssh_ca",
+   "doc": "Issue a short-lived SSH user certificate (CA alias)"
+  },
+  {
+   "id": "post_iam_ssh_certificate",
+   "doc": "Issue a short-lived SSH user certificate"
   },
   {
    "id": "post_iam_teams",
@@ -8207,7 +8220,7 @@
   },
   {
    "id": "get_zoo_chain",
-   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
+   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), the newest Proof-of-AI claims the\nHanzo chain settled, and ZIP links.",
    "read": true
   },
   {

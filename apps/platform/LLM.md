@@ -127,9 +127,10 @@ Two things this cost that are worth knowing before the next conversion:
 ## A Factory runner is its org's, and its job cannot read the credential
 
 A Factory runner holds no registration token and no ServiceAccount token. It is the org's: `launch`
-reads the runner credential the org's owner sealed in KMS at `orgs/<org>/forge/runner/credential`
-(`runnerCredential`, acting for that org), and starts no pod, makes no Job and no Secret when the org
-has none (`errNoRunnerCredential`). There is no platform pool to fall back to. The runner and its broker
+asks IAM to sign a credential for this one job (`runnerCredential`, `client.IAMRunner`, acting for the
+org). It ends with the job (`runnerDeadline`); nobody mints one, KMS holds none and none is renewed. Every
+org has a runner the same way; forbidding its `<org>-runner` account in IAM turns its runners off, and
+`launch` then starts no pod and makes no Job and no Secret. There is no platform pool to fall back to. The runner and its broker
 register with the Factory this deployment dials (`forgeURL`, from `forgeHost`): the `URL` on a job's event
 is not read, because the broker sends the credential to the address it is given.
 

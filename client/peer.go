@@ -1231,6 +1231,11 @@ const (
 	// probe which orgs exist.
 	IAMOrg = "iam_org"
 
+	// IAMRunner is the credential one CI job's runner signs in to the Factory with, signed
+	// for the caller's org as the runner starts and good for the job's life. The org is
+	// the caller's: an input names none.
+	IAMRunner = "iam_runner"
+
 	// AdminAuditAppend appends one record to the deployment's audit trail. admin
 	// holds the trail — the one store /v1/admin/audit reads — and is its one
 	// writer, so every other process hands its records here. An append that did
@@ -8336,4 +8341,16 @@ type PlanePostAnalyticsOut struct {
 	ReleaseURL string                 `json:"releaseUrl,omitempty"`
 	ExternalID string                 `json:"externalId,omitempty"`
 	Metrics    []PlaneAnalyticsMetric `json:"metrics"`
+}
+
+// RunnerIn asks for the credential of one CI job's runner. It names no org: the job is the
+// caller's.
+type RunnerIn struct {
+	// Seconds is how long the job may run, and so how long the credential lasts.
+	Seconds int64 `json:"seconds"`
+}
+
+// RunnerOut is that credential.
+type RunnerOut struct {
+	Credential string `json:"credential"`
 }

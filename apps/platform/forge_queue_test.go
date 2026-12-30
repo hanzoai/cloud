@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
@@ -603,20 +604,20 @@ func TestForgePendingQueueSurvivesSettingsOutage(t *testing.T) {
 	if err := s.State.store.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reads := 0
-	s.State.credential = func(ctx context.Context, ref string) ([]byte, error) {
-		reads++
-		return sealed(ctx, ref)
+	signs := 0
+	s.State.credential = func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error) {
+		signs++
+		return signed(ctx, in)
 	}
 	if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errRunnerSettings) || errors.Is(err, cloud.ErrRunnerRefused) {
 		t.Fatalf("settings failure reported as %v", err)
 	}
-	if n := drainForgePending(s, ctx, 1); n != 0 || q.len() != 1 || reads != 0 {
-		t.Fatalf("outage: launched %d, pending %d, credential reads %d", n, q.len(), reads)
+	if n := drainForgePending(s, ctx, 1); n != 0 || q.len() != 1 || signs != 0 {
+		t.Fatalf("outage: launched %d, pending %d, credentials signed %d", n, q.len(), signs)
 	}
 	s.State.store = healthy
-	if n := drainForgePending(s, ctx, 1); n != 1 || q.len() != 0 || reads != 1 {
-		t.Fatalf("recovery: launched %d, pending %d, credential reads %d", n, q.len(), reads)
+	if n := drainForgePending(s, ctx, 1); n != 1 || q.len() != 0 || signs != 1 {
+		t.Fatalf("recovery: launched %d, pending %d, credentials signed %d", n, q.len(), signs)
 	}
 }
 

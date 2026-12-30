@@ -437,7 +437,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
 	secret := registrationName(name)
 	var env []any
-	credential := ev.Token // a GitHub runner's one-use configuration, or Hanzo Factory runner's runner credential held for its org
+	credential := ev.Token // a GitHub runner's one-use configuration, or the credential IAM signs a Factory job's runner for its org
 	registered := name     // what the runner calls itself to Hanzo Factory
 	switch ev.Provider {
 	case "factory", "forge":
@@ -450,8 +450,8 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		if ev.URL, err = forgeURL(); err != nil {
 			return "", err
 		}
-		// A runner is the org's, started with the runner credential its owner holds for the org, and with none there is
-		// no runner: no platform pool takes the job in its place.
+		// A runner is the org's: IAM signs its credential for this job, and an org IAM gives none has no
+		// runner. No platform pool takes the job in its place.
 		if credential, err = s.State.runnerCredential(ctx, ev.Org); err != nil {
 			return "", fmt.Errorf("runner: %w", err)
 		}
