@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,8 +69,21 @@ type MeshNodeIn struct {
 	// (0 to 24).
 	AvailableHoursPerDay float64 `json:"availableHoursPerDay"`
 	// TrustTier classifies node ownership and isolation boundary: personal
-	// (default), org, community, or cloud.
+	// (default for org admins), org, community (default and required for
+	// non-admin hanzo org members), or cloud.
 	TrustTier string `json:"trustTier,omitempty"`
+	// WorkloadTier optionally classifies the node's workload eligibility tier:
+	// oss-free, org, paid, or production. Non-admin hanzo org members are
+	// restricted strictly to oss-free (default when omitted).
+	WorkloadTier string `json:"workloadTier,omitempty"`
+	// NodeRole optionally declares the node's operational role: compute, oss,
+	// validator, or hanzod. Roles validator and hanzod are restricted strictly
+	// to admin org owners.
+	NodeRole string `json:"nodeRole,omitempty"`
+	// Network optionally declares the target network: oss, mainnet, testnet, or
+	// devnet (empty when unspecified). Production networks (mainnet, testnet,
+	// devnet) are restricted strictly to admin org owners.
+	Network string `json:"network,omitempty"`
 	// Status is the node's reported health state: online (default), degraded,
 	// or offline.
 	Status string `json:"status,omitempty"`
@@ -91,6 +105,9 @@ type MeshNodeView struct {
 	NodeID string `json:"nodeId"`
 	// Org is the validated organization owning this node registration.
 	Org string `json:"org"`
+	// OwnerSubject is the validated IAM subject that registered and owns this
+	// node registration.
+	OwnerSubject string `json:"ownerSubject,omitempty"`
 	// FailureDomain is the node's failure domain (zone, host, ISP, or ASN).
 	FailureDomain string `json:"failureDomain"`
 	// ExecutionClasses lists the runtime classes this node serves.
@@ -101,6 +118,13 @@ type MeshNodeView struct {
 	AvailableHoursPerDay float64 `json:"availableHoursPerDay"`
 	// TrustTier is the node's trust boundary: personal, org, community, or cloud.
 	TrustTier string `json:"trustTier"`
+	// WorkloadTier is the node's workload eligibility tier: oss-free, org, paid,
+	// or production.
+	WorkloadTier string `json:"workloadTier,omitempty"`
+	// NodeRole is the node's operational role: compute, oss, validator, or hanzod.
+	NodeRole string `json:"nodeRole,omitempty"`
+	// Network is the node's target network: oss, mainnet, testnet, or devnet.
+	Network string `json:"network,omitempty"`
 	// Status is the node's live effective status after heartbeat TTL evaluation:
 	// online, degraded, or offline.
 	Status string `json:"status"`
@@ -376,6 +400,67 @@ func meshWriteAccess(ctx context.Context) (string, error) {
 	return org, nil
 }
 
+type meshForbiddenError struct {
+	msg string
+}
+
+func (e meshForbiddenError) Error() string { return e.msg }
+
+type meshNodeCaller struct {
+	org           string
+	subject       string
+	adminOrgOwner bool // principal.SuperFrom(ctx) (owner == "admin") with valid tenant access
+	orgAdmin      bool // cloud.Who(ctx).OrgAdmin
+	hanzoMember   bool // validated non-admin member of the "hanzo" org
+}
+
+// meshNodeWriteAccess enforces production node & OSS/free-tier RBAC on
+// PUT/DELETE /v1/network/mesh/nodes/:nodeId:
+//   - Un-assumed SuperAdmins targeting a non-admin org are refused 403 (HIP-0527 §2).
+//   - admin org owners (principal.SuperFrom acting in admin org or as orgAdmin)
+//     have full authority including mainnet/testnet/devnet hanzod/validator nodes.
+//   - Org admins may manage non-production-validator nodes in their own org.
+//   - Validated non-admin members of the "hanzo" org may opt in and manage ONLY
+//     their own OSS / free-tier community nodes (enforced downstream by subject
+//     ownership and tier/role/network guards).
+//   - Non-admin members of all other organizations are refused 403.
+func meshNodeWriteAccess(ctx context.Context) (meshNodeCaller, error) {
+	org, err := principal.Acting(ctx)
+	if err != nil {
+		return meshNodeCaller{}, err
+	}
+	who := cloud.Who(ctx)
+	isSuper := principal.SuperFrom(ctx)
+	isOrgAdmin := meshOrgAdmin(ctx)
+	if isSuper && !isOrgAdmin && org != authz.AdminOrg {
+		return meshNodeCaller{}, zip.ErrForbidden("HIP-0527 §2: un-assumed SuperAdmin must enter /v1/iam/assume before managing tenant mesh nodes")
+	}
+
+	adminOrgOwner := isSuper && (isOrgAdmin || org == authz.AdminOrg)
+	if !adminOrgOwner && !isOrgAdmin && org != HanzoOrg {
+		return meshNodeCaller{}, zip.ErrForbidden("organization admin authority (or audited /v1/iam/assume session) is required")
+	}
+
+	sub, stable := principal.SubjectFrom(ctx)
+	sub = strings.TrimSpace(sub)
+	hanzoMember := !adminOrgOwner && !isOrgAdmin && org == HanzoOrg
+	if hanzoMember {
+		if !stable || sub == "" {
+			return meshNodeCaller{}, zip.ErrForbidden("a validated IAM subject is required to manage an OSS community node")
+		}
+	} else if sub == "" {
+		sub = strings.TrimSpace(who.User)
+	}
+
+	return meshNodeCaller{
+		org:           org,
+		subject:       sub,
+		adminOrgOwner: adminOrgOwner,
+		orgAdmin:      isOrgAdmin,
+		hanzoMember:   hanzoMember,
+	}, nil
+}
+
 func (o ops) meshNow() time.Time {
 	if o.s.State.now != nil {
 		return o.s.State.now().UTC()
@@ -438,11 +523,15 @@ func toMeshNodeView(r meshNodeRow, now time.Time, ttl time.Duration) MeshNodeVie
 	return MeshNodeView{
 		NodeID:               r.NodeID,
 		Org:                  r.Org,
+		OwnerSubject:         r.OwnerSubject,
 		FailureDomain:        r.FailureDomain,
 		ExecutionClasses:     classes,
 		StorageGB:            r.StorageGB,
 		AvailableHoursPerDay: r.AvailableHoursPerDay,
 		TrustTier:            r.TrustTier,
+		WorkloadTier:         r.WorkloadTier,
+		NodeRole:             r.NodeRole,
+		Network:              r.Network,
 		Status:               eff,
 		ReportedStatus:       r.Status,
 		Healthy:              eff == NodeStatusOnline,
@@ -525,17 +614,22 @@ func buildPublishView(mRow meshManifestRow, stored []meshPlacementRow, nodes []m
 // HIP-1473 mesh pool.
 //
 // Records the node's failure domain, supported execution classes, storage
-// capacity, daily availability hours, trust tier, and health status, stamping
-// the server's UTC heartbeat time and owning organization from the validated
-// IAM principal. Requires organization admin authority (including audited
-// /v1/iam/assume sessions per HIP-0527 §2).
+// capacity, daily availability hours, trust tier, workload tier, operational
+// role, target network, and health status, stamping the server's UTC heartbeat
+// time, owning organization, and validated IAM owner subject. Enforces fail-closed
+// RBAC: only admin org owners may register or update mainnet/testnet/devnet or
+// validator/hanzod core nodes; validated non-admin hanzo org members may opt in
+// and manage strictly their own community/oss-free nodes (excluding
+// trusted-enterprise); non-hanzo orgs require organization admin authority
+// (including audited /v1/iam/assume sessions per HIP-0527 §2).
 //
 // Example: {"nodeId": "node-us-west-1", "failureDomain": "us-west-1/asn-15169", "executionClasses": ["server", "desktop"], "storageGB": 200, "availableHoursPerDay": 24, "trustTier": "community", "status": "online"}
 func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView, error) {
-	org, err := meshWriteAccess(ctx)
+	caller, err := meshNodeWriteAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
+	org := caller.org
 	nodeID, err := validMeshNodeID(in.NodeID)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
@@ -557,13 +651,51 @@ func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView,
 	if math.IsNaN(in.AvailableHoursPerDay) || math.IsInf(in.AvailableHoursPerDay, 0) || in.AvailableHoursPerDay < 0 || in.AvailableHoursPerDay > 24 {
 		return nil, zip.ErrBadRequest("availableHoursPerDay must be between 0 and 24")
 	}
+
 	tier := strings.ToLower(strings.TrimSpace(in.TrustTier))
-	if tier == "" {
-		tier = TrustTierPersonal
-	}
-	if !validTrustTier(tier) {
+	if tier != "" && !validTrustTier(tier) {
 		return nil, zip.ErrBadRequest("trustTier must be one of personal, org, community, cloud")
 	}
+	workloadTier := strings.ToLower(strings.TrimSpace(in.WorkloadTier))
+	if !validWorkloadTier(workloadTier) {
+		return nil, zip.ErrBadRequest("workloadTier must be one of oss-free, org, paid, production")
+	}
+	nodeRole := strings.ToLower(strings.TrimSpace(in.NodeRole))
+	if !validNodeRole(nodeRole) {
+		return nil, zip.ErrBadRequest("nodeRole must be one of compute, oss, validator, hanzod")
+	}
+	netName := strings.ToLower(strings.TrimSpace(in.Network))
+	if !validMeshNetwork(netName) {
+		return nil, zip.ErrBadRequest("network must be one of oss, mainnet, testnet, devnet")
+	}
+
+	// Policy 1: Production admin org owners ONLY for mainnet/testnet/devnet
+	// hanzod / validator core nodes.
+	if isProductionCoreNode(nodeRole, netName) && !caller.adminOrgOwner {
+		return nil, zip.ErrForbidden("only admin org owners may register or manage mainnet, testnet, devnet, validator, or hanzod core nodes")
+	}
+
+	// Policy 2: Validated non-admin hanzo org members are strictly scoped to
+	// OSS / free-tier community nodes (no cloud/org/personal trust tier, no
+	// paid/production/org workload tier, no trusted-enterprise execution class).
+	if caller.hanzoMember {
+		if tier == "" {
+			tier = TrustTierCommunity
+		} else if tier != TrustTierCommunity {
+			return nil, zip.ErrForbidden("hanzo org members may only register community trust-tier OSS nodes")
+		}
+		if workloadTier == "" {
+			workloadTier = WorkloadTierOSSFree
+		} else if workloadTier != WorkloadTierOSSFree {
+			return nil, zip.ErrForbidden("hanzo org members may only register oss-free workload-tier nodes")
+		}
+		if slices.Contains(classes, ExecClassTrustedEnterprise) {
+			return nil, zip.ErrForbidden("hanzo org members cannot claim trusted-enterprise execution class")
+		}
+	} else if tier == "" {
+		tier = TrustTierPersonal
+	}
+
 	status := strings.ToLower(strings.TrimSpace(in.Status))
 	if status == "" {
 		status = NodeStatusOnline
@@ -589,14 +721,18 @@ func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView,
 		return nil, err
 	}
 	now := o.meshNow()
-	saved, err := st.UpsertNode(ctx, meshNodeRow{
+	saved, err := st.UpsertNodeGuarded(ctx, meshNodeRow{
 		NodeID:               nodeID,
 		Org:                  org,
+		OwnerSubject:         caller.subject,
 		FailureDomain:        domain,
 		ExecutionClasses:     classes,
 		StorageGB:            in.StorageGB,
 		AvailableHoursPerDay: in.AvailableHoursPerDay,
 		TrustTier:            tier,
+		WorkloadTier:         workloadTier,
+		NodeRole:             nodeRole,
+		Network:              netName,
 		Status:               status,
 		DisplayName:          displayName,
 		Platform:             platform,
@@ -604,8 +740,28 @@ func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView,
 		LastHeartbeatAt:      now,
 		CreatedAt:            now,
 		UpdatedAt:            now,
+	}, func(existing *meshNodeRow) error {
+		if existing == nil {
+			return nil
+		}
+		if isProductionCoreNode(existing.NodeRole, existing.Network) && !caller.adminOrgOwner {
+			return meshForbiddenError{msg: "only admin org owners may update mainnet, testnet, devnet, validator, or hanzod core nodes"}
+		}
+		if caller.hanzoMember {
+			if existing.OwnerSubject == "" || existing.OwnerSubject != caller.subject {
+				return meshForbiddenError{msg: "hanzo org members may only update their own registered nodes"}
+			}
+			if existing.TrustTier != TrustTierCommunity || (existing.WorkloadTier != "" && existing.WorkloadTier != WorkloadTierOSSFree) {
+				return meshForbiddenError{msg: "hanzo org members may only update oss-free community nodes"}
+			}
+		}
+		return nil
 	})
 	if err != nil {
+		var ferr meshForbiddenError
+		if errors.As(err, &ferr) {
+			return nil, zip.ErrForbidden(ferr.msg)
+		}
 		o.s.Log.Error("network: upsert mesh node failed", "org", org, "nodeId", nodeID, "err", err)
 		return nil, zip.Errorf(http.StatusInternalServerError, "failed to store mesh node")
 	}
@@ -642,12 +798,16 @@ func (o ops) listMeshNodes(ctx context.Context, _ *noIn) (*MeshNodeList, error) 
 
 // deleteMeshNode removes a node from the caller organization's mesh pool and
 // answers 204. A node belonging to another organization or absent from this
-// organization returns 404. Requires organization admin authority (HIP-0527 §2).
+// organization returns 404. Only admin org owners may delete mainnet, testnet,
+// devnet, validator, or hanzod core nodes; validated non-admin hanzo org
+// members may delete only their own oss-free community nodes; non-hanzo orgs
+// require organization admin authority (HIP-0527 §2).
 func (o ops) deleteMeshNode(ctx context.Context, in *MeshNodeRef) (*cloud.Unit, error) {
-	org, err := meshWriteAccess(ctx)
+	caller, err := meshNodeWriteAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
+	org := caller.org
 	nodeID, err := validMeshNodeID(in.NodeID)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
@@ -656,9 +816,26 @@ func (o ops) deleteMeshNode(ctx context.Context, in *MeshNodeRef) (*cloud.Unit, 
 	if err != nil {
 		return nil, err
 	}
-	if err := st.DeleteNode(ctx, nodeID); err != nil {
+	if err := st.DeleteNodeGuarded(ctx, nodeID, func(existing meshNodeRow) error {
+		if isProductionCoreNode(existing.NodeRole, existing.Network) && !caller.adminOrgOwner {
+			return meshForbiddenError{msg: "only admin org owners may delete mainnet, testnet, devnet, validator, or hanzod core nodes"}
+		}
+		if caller.hanzoMember {
+			if existing.OwnerSubject == "" || existing.OwnerSubject != caller.subject {
+				return meshForbiddenError{msg: "hanzo org members may only delete their own registered nodes"}
+			}
+			if existing.TrustTier != TrustTierCommunity || (existing.WorkloadTier != "" && existing.WorkloadTier != WorkloadTierOSSFree) {
+				return meshForbiddenError{msg: "hanzo org members may only delete oss-free community nodes"}
+			}
+		}
+		return nil
+	}); err != nil {
 		if errors.Is(err, errMeshNotFound) {
 			return nil, zip.ErrNotFound("mesh node not found")
+		}
+		var ferr meshForbiddenError
+		if errors.As(err, &ferr) {
+			return nil, zip.ErrForbidden(ferr.msg)
 		}
 		o.s.Log.Error("network: delete mesh node failed", "org", org, "nodeId", nodeID, "err", err)
 		return nil, zip.Errorf(http.StatusInternalServerError, "failed to delete mesh node")

@@ -107,6 +107,18 @@ type CommunityNodeRegisterIn struct {
 	// WorkloadClasses optionally lists supported workload classes (e.g.
 	// confidential_inference, tee_training, tier0_edge).
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// WorkloadTier optionally declares the node's workload eligibility tier:
+	// oss-free (default for community nodes), org, paid, or production.
+	// Non-admin callers are restricted to oss-free community workloads.
+	WorkloadTier string `json:"workload_tier,omitempty"`
+	// NodeRole optionally declares the node's operational role: compute, oss,
+	// validator, or hanzod. Roles validator and hanzod are restricted strictly
+	// to admin org owners.
+	NodeRole string `json:"node_role,omitempty"`
+	// Network optionally declares the target network: oss, mainnet, testnet, or
+	// devnet. Production networks (mainnet, testnet, devnet) are restricted
+	// strictly to admin org owners.
+	Network string `json:"network,omitempty"`
 }
 
 // CommunityNodeView is the registered contributor node profile and current
@@ -161,6 +173,13 @@ type CommunityNodeView struct {
 	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
 	// WorkloadClasses lists supported workload classes advertised by the node.
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// WorkloadTier records the enforced community workload tier policy
+	// (oss-free for community contributor nodes).
+	WorkloadTier string `json:"workload_tier,omitempty"`
+	// NodeRole records the node's operational role when specified.
+	NodeRole string `json:"node_role,omitempty"`
+	// Network records the node's target network when specified.
+	Network string `json:"network,omitempty"`
 }
 
 // CommunityNodeEvaluation is the server-authoritative evaluation of one
@@ -765,6 +784,47 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		return nil, zip.ErrBadRequest("too many heartbeats in a single request")
 	}
 
+	workloadTier := strings.ToLower(strings.TrimSpace(in.WorkloadTier))
+	if !validWorkloadTier(workloadTier) {
+		return nil, zip.ErrBadRequest("workload_tier must be one of oss-free, org, paid, production")
+	}
+	nodeRole := strings.ToLower(strings.TrimSpace(in.NodeRole))
+	if !validNodeRole(nodeRole) {
+		return nil, zip.ErrBadRequest("node_role must be one of compute, oss, validator, hanzod")
+	}
+	netName := strings.ToLower(strings.TrimSpace(in.Network))
+	if !validMeshNetwork(netName) {
+		return nil, zip.ErrBadRequest("network must be one of oss, mainnet, testnet, devnet")
+	}
+
+	// Enforce production core/validator RBAC: only admin org owners
+	// (principal.SuperFrom) may register mainnet/testnet/devnet or
+	// validator/hanzod nodes.
+	if isProductionCoreNode(nodeRole, netName) && !isSuper {
+		return nil, zip.ErrForbidden("only admin org owners may register mainnet, testnet, devnet, validator, or hanzod core nodes")
+	}
+
+	// Community pool enforces oss-free tier policy for non-admin callers
+	// (including hanzo org members opting into OSS/free-tier compute).
+	if !isSuper {
+		if callerOrg == HanzoOrg && !meshOrgAdmin(ctx) {
+			if workloadTier == "" {
+				workloadTier = WorkloadTierOSSFree
+			} else if workloadTier != WorkloadTierOSSFree {
+				return nil, zip.ErrForbidden("hanzo org members may only register oss-free community nodes")
+			}
+		} else {
+			if workloadTier == WorkloadTierProduction || workloadTier == WorkloadTierPaid {
+				return nil, zip.ErrForbidden("community node pool does not permit paid or production workload tiers for non-admin callers")
+			}
+			if workloadTier == "" {
+				workloadTier = WorkloadTierOSSFree
+			}
+		}
+	} else if workloadTier == "" {
+		workloadTier = WorkloadTierOSSFree
+	}
+
 	reqOrg := strings.TrimSpace(in.OrgID)
 	orgID := callerOrg
 	if isSuper {
@@ -775,22 +835,32 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		return nil, zip.ErrForbidden("cannot register a community node for another organization")
 	}
 
+	callerSubject := ""
+	if sub, ok := principal.SubjectFrom(ctx); ok && strings.TrimSpace(sub) != "" {
+		callerSubject = strings.TrimSpace(sub)
+	} else {
+		callerSubject = strings.TrimSpace(cloud.Who(ctx).User)
+	}
+
 	st, err := o.openCommunity()
 	if err != nil {
 		return nil, err
 	}
 
-	if existing, _, ok := st.GetNode(deviceID); ok && !isSuper && existing.Device.OrgID != callerOrg {
-		return nil, zip.ErrForbidden("device belongs to another organization")
+	if existing, _, ok := st.GetNode(deviceID); ok && !isSuper {
+		if existing.Device.OrgID != callerOrg {
+			return nil, zip.ErrForbidden("device belongs to another organization")
+		}
+		if callerOrg == HanzoOrg && !meshOrgAdmin(ctx) && existing.Device.OwnerSubject != "" && existing.Device.OwnerSubject != callerSubject {
+			return nil, zip.ErrForbidden("hanzo org members may only update their own registered nodes")
+		}
 	}
 
 	ownerSubject := strings.TrimSpace(in.OwnerSubject)
 	if ownerSubject == "" {
-		if sub, ok := principal.SubjectFrom(ctx); ok && sub != "" {
-			ownerSubject = sub
-		} else {
-			ownerSubject = strings.TrimSpace(cloud.Who(ctx).User)
-		}
+		ownerSubject = callerSubject
+	} else if !isSuper && !meshOrgAdmin(ctx) && ownerSubject != callerSubject {
+		return nil, zip.ErrForbidden("non-admin callers cannot register a node for another owner_subject")
 	}
 
 	hbs := make([]entitlement.Zen8Heartbeat, 0, len(in.Heartbeats))
@@ -822,6 +892,13 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 	workloads, err := normalizeCommunityWorkloadClasses(in.WorkloadClasses)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
+	}
+	if !isSuper {
+		for _, wc := range workloads {
+			if isProductionCoreNode(wc, wc) || wc == ExecClassTrustedEnterprise {
+				return nil, zip.ErrForbidden("non-admin callers cannot claim validator, hanzod, mainnet/testnet/devnet, or trusted-enterprise workload classes")
+			}
+		}
 	}
 
 	node := entitlement.CommunityNode{
@@ -872,6 +949,9 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		AttestationReady:         saved.AttestationReady,
 		CompositeAttestationRoot: saved.CompositeAttestationRoot,
 		WorkloadClasses:          saved.WorkloadClasses,
+		WorkloadTier:             workloadTier,
+		NodeRole:                 nodeRole,
+		Network:                  netName,
 	}, nil
 }
 

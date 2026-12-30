@@ -30,11 +30,15 @@ type meshStore struct {
 type meshNodeRow struct {
 	NodeID               string
 	Org                  string
+	OwnerSubject         string
 	FailureDomain        string
 	ExecutionClasses     []string
 	StorageGB            float64
 	AvailableHoursPerDay float64
 	TrustTier            string
+	WorkloadTier         string
+	NodeRole             string
+	Network              string
 	Status               string
 	DisplayName          string
 	Platform             string
@@ -76,11 +80,15 @@ func openMeshStore(db *sql.DB) (*meshStore, error) {
 CREATE TABLE IF NOT EXISTS mesh_nodes (
   node_id                 TEXT NOT NULL PRIMARY KEY,
   org                     TEXT NOT NULL,
+  owner_subject           TEXT NOT NULL DEFAULT '',
   failure_domain          TEXT NOT NULL,
   execution_classes_json  TEXT NOT NULL,
   storage_gb              DOUBLE PRECISION NOT NULL DEFAULT 0,
   available_hours_per_day DOUBLE PRECISION NOT NULL DEFAULT 0,
   trust_tier              TEXT NOT NULL,
+  workload_tier           TEXT NOT NULL DEFAULT '',
+  node_role               TEXT NOT NULL DEFAULT '',
+  network                 TEXT NOT NULL DEFAULT '',
   status                  TEXT NOT NULL,
   display_name            TEXT NOT NULL DEFAULT '',
   platform                TEXT NOT NULL DEFAULT '',
@@ -140,6 +148,27 @@ CREATE INDEX IF NOT EXISTS ix_mesh_receipt_envelopes_app ON mesh_receipt_envelop
 				return err
 			}
 		}
+		// Backward-compatible additive column migrations for existing mesh_nodes tables
+		// across both SQLite and PostgreSQL without aborting transactions.
+		for _, add := range []struct {
+			column, def string
+		}{
+			{"owner_subject", `TEXT NOT NULL DEFAULT ''`},
+			{"workload_tier", `TEXT NOT NULL DEFAULT ''`},
+			{"node_role", `TEXT NOT NULL DEFAULT ''`},
+			{"network", `TEXT NOT NULL DEFAULT ''`},
+		} {
+			has, err := s.d.HasColumn(ctx, tx, "mesh_nodes", add.column)
+			if err != nil {
+				return fmt.Errorf("migrate check mesh_nodes.%s: %w", add.column, err)
+			}
+			if has {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE mesh_nodes ADD COLUMN `+add.column+` `+add.def); err != nil {
+				return fmt.Errorf("migrate alter mesh_nodes.%s: %w", add.column, err)
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -157,11 +186,19 @@ type sqlQuerier interface {
 }
 
 func (s *meshStore) UpsertNode(ctx context.Context, row meshNodeRow) (meshNodeRow, error) {
+	return s.UpsertNodeGuarded(ctx, row, nil)
+}
+
+func (s *meshStore) UpsertNodeGuarded(ctx context.Context, row meshNodeRow, guard func(existing *meshNodeRow) error) (meshNodeRow, error) {
 	classesJSON, err := json.Marshal(row.ExecutionClasses)
 	if err != nil {
 		return meshNodeRow{}, fmt.Errorf("encode execution classes: %w", err)
 	}
-	if err := dialect.Text(row.NodeID, row.Org, row.FailureDomain, string(classesJSON), row.TrustTier, row.Status, row.DisplayName, row.Platform, row.Version); err != nil {
+	if err := dialect.Text(
+		row.NodeID, row.Org, row.OwnerSubject, row.FailureDomain, string(classesJSON),
+		row.TrustTier, row.WorkloadTier, row.NodeRole, row.Network, row.Status,
+		row.DisplayName, row.Platform, row.Version,
+	); err != nil {
 		return meshNodeRow{}, err
 	}
 
@@ -171,12 +208,24 @@ func (s *meshStore) UpsertNode(ctx context.Context, row meshNodeRow) (meshNodeRo
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var existingCreated int64
-	err = tx.QueryRowContext(ctx, `SELECT created_at FROM mesh_nodes WHERE node_id=$1`, row.NodeID).Scan(&existingCreated)
+	existing, err := queryNode(ctx, tx, row.NodeID)
 	switch {
 	case err == nil:
-		row.CreatedAt = time.UnixMilli(existingCreated).UTC()
-	case errors.Is(err, sql.ErrNoRows):
+		if guard != nil {
+			if gerr := guard(&existing); gerr != nil {
+				return meshNodeRow{}, gerr
+			}
+		}
+		row.CreatedAt = existing.CreatedAt
+		if existing.OwnerSubject != "" {
+			row.OwnerSubject = existing.OwnerSubject
+		}
+	case errors.Is(err, errMeshNotFound):
+		if guard != nil {
+			if gerr := guard(nil); gerr != nil {
+				return meshNodeRow{}, gerr
+			}
+		}
 		if row.CreatedAt.IsZero() {
 			row.CreatedAt = row.UpdatedAt
 		}
@@ -186,25 +235,29 @@ func (s *meshStore) UpsertNode(ctx context.Context, row meshNodeRow) (meshNodeRo
 
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO mesh_nodes (
-  node_id, org, failure_domain, execution_classes_json,
-  storage_gb, available_hours_per_day, trust_tier, status,
+  node_id, org, owner_subject, failure_domain, execution_classes_json,
+  storage_gb, available_hours_per_day, trust_tier, workload_tier, node_role, network, status,
   display_name, platform, version, last_heartbeat_at, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 ON CONFLICT(node_id) DO UPDATE SET
   org = excluded.org,
+  owner_subject = excluded.owner_subject,
   failure_domain = excluded.failure_domain,
   execution_classes_json = excluded.execution_classes_json,
   storage_gb = excluded.storage_gb,
   available_hours_per_day = excluded.available_hours_per_day,
   trust_tier = excluded.trust_tier,
+  workload_tier = excluded.workload_tier,
+  node_role = excluded.node_role,
+  network = excluded.network,
   status = excluded.status,
   display_name = excluded.display_name,
   platform = excluded.platform,
   version = excluded.version,
   last_heartbeat_at = excluded.last_heartbeat_at,
   updated_at = excluded.updated_at`,
-		row.NodeID, row.Org, row.FailureDomain, string(classesJSON),
-		row.StorageGB, row.AvailableHoursPerDay, row.TrustTier, row.Status,
+		row.NodeID, row.Org, row.OwnerSubject, row.FailureDomain, string(classesJSON),
+		row.StorageGB, row.AvailableHoursPerDay, row.TrustTier, row.WorkloadTier, row.NodeRole, row.Network, row.Status,
 		row.DisplayName, row.Platform, row.Version,
 		row.LastHeartbeatAt.UTC().UnixMilli(), row.CreatedAt.UTC().UnixMilli(), row.UpdatedAt.UTC().UnixMilli())
 	if err != nil {
@@ -217,6 +270,10 @@ ON CONFLICT(node_id) DO UPDATE SET
 }
 
 func (s *meshStore) DeleteNode(ctx context.Context, nodeID string) error {
+	return s.DeleteNodeGuarded(ctx, nodeID, nil)
+}
+
+func (s *meshStore) DeleteNodeGuarded(ctx context.Context, nodeID string, guard func(existing meshNodeRow) error) error {
 	if err := dialect.Text(nodeID); err != nil {
 		return err
 	}
@@ -225,6 +282,16 @@ func (s *meshStore) DeleteNode(ctx context.Context, nodeID string) error {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if guard != nil {
+		existing, err := queryNode(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		if gerr := guard(existing); gerr != nil {
+			return gerr
+		}
+	}
 
 	res, err := tx.ExecContext(ctx, `DELETE FROM mesh_nodes WHERE node_id=$1`, nodeID)
 	if err != nil {
@@ -247,10 +314,38 @@ func (s *meshStore) ListNodes(ctx context.Context) ([]meshNodeRow, error) {
 	return queryNodes(ctx, s.db)
 }
 
+func queryNode(ctx context.Context, q sqlQuerier, nodeID string) (meshNodeRow, error) {
+	var r meshNodeRow
+	var classesJSON string
+	var lastHB, created, updated int64
+	err := q.QueryRowContext(ctx, `
+SELECT node_id, org, owner_subject, failure_domain, execution_classes_json,
+       storage_gb, available_hours_per_day, trust_tier, workload_tier, node_role, network, status,
+       display_name, platform, version, last_heartbeat_at, created_at, updated_at
+FROM mesh_nodes WHERE node_id=$1`, nodeID).Scan(
+		&r.NodeID, &r.Org, &r.OwnerSubject, &r.FailureDomain, &classesJSON,
+		&r.StorageGB, &r.AvailableHoursPerDay, &r.TrustTier, &r.WorkloadTier, &r.NodeRole, &r.Network, &r.Status,
+		&r.DisplayName, &r.Platform, &r.Version, &lastHB, &created, &updated,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return meshNodeRow{}, errMeshNotFound
+	}
+	if err != nil {
+		return meshNodeRow{}, fmt.Errorf("get node: %w", err)
+	}
+	if err := json.Unmarshal([]byte(classesJSON), &r.ExecutionClasses); err != nil {
+		return meshNodeRow{}, fmt.Errorf("decode node execution classes: %w", err)
+	}
+	r.LastHeartbeatAt = time.UnixMilli(lastHB).UTC()
+	r.CreatedAt = time.UnixMilli(created).UTC()
+	r.UpdatedAt = time.UnixMilli(updated).UTC()
+	return r, nil
+}
+
 func queryNodes(ctx context.Context, q sqlQuerier) ([]meshNodeRow, error) {
 	rows, err := q.QueryContext(ctx, `
-SELECT node_id, org, failure_domain, execution_classes_json,
-       storage_gb, available_hours_per_day, trust_tier, status,
+SELECT node_id, org, owner_subject, failure_domain, execution_classes_json,
+       storage_gb, available_hours_per_day, trust_tier, workload_tier, node_role, network, status,
        display_name, platform, version, last_heartbeat_at, created_at, updated_at
 FROM mesh_nodes ORDER BY node_id ASC`)
 	if err != nil {
@@ -264,8 +359,8 @@ FROM mesh_nodes ORDER BY node_id ASC`)
 		var classesJSON string
 		var lastHB, created, updated int64
 		if err := rows.Scan(
-			&r.NodeID, &r.Org, &r.FailureDomain, &classesJSON,
-			&r.StorageGB, &r.AvailableHoursPerDay, &r.TrustTier, &r.Status,
+			&r.NodeID, &r.Org, &r.OwnerSubject, &r.FailureDomain, &classesJSON,
+			&r.StorageGB, &r.AvailableHoursPerDay, &r.TrustTier, &r.WorkloadTier, &r.NodeRole, &r.Network, &r.Status,
 			&r.DisplayName, &r.Platform, &r.Version, &lastHB, &created, &updated,
 		); err != nil {
 			return nil, fmt.Errorf("scan node: %w", err)
