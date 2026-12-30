@@ -75,7 +75,7 @@ func TestPinsLeaveRoomUnderWarm(t *testing.T) {
 	t.Logf("%d pinned, ceiling %d: %d processes left for lazy apps", pinned, warm, warm-pinned)
 }
 
-// The reservation `make dev` states (e2e/run.sh, BOOT_ONLY) starts only the Eager
+// A laptop reservation (4720 MiB) starts only the Eager
 // and Vital apps with the host, and its ceiling holds them and a whole turn at once.
 func TestALaptopStartsTheTurnPathOnFirstUse(t *testing.T) {
 	const laptop = 4720 // 4 GiB held 23; workflow's cron pinned with the turn path makes 24, admin's trail 25, notify 26, auto's clock 27

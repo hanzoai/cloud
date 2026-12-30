@@ -151,7 +151,7 @@ func main() {
 		ProjectID:      "proj_billing_v2",
 		TaskID:         "task_bench_01",
 		ForgeOrigin:    "https://git.hanzo.ai",
-		IAMIssuer:      "https://hanzo.id",
+		IAMIssuer:      "https://hanzo.ai",
 		IAMAudience:    "https://git.hanzo.ai",
 		StartedOn:      now.Add(-5 * time.Second),
 		FinishedOn:     now,

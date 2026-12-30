@@ -33,7 +33,7 @@ type Config struct {
 // CLOUD_SITES_FIRST_PARTY_*, where which policy applied depended on which process
 // a request reached.
 //
-//	CLOUD_CONSOLE_SITE   the console site's slug          (default hanzo-console)
+//	CLOUD_CONSOLE_SITE   the console site's slug, or off  (default hanzo-console)
 //	CLOUD_CONSOLE_ORG    the org that owns it             (default: the sites
 //	                     first-party org, CLOUD_SITES_FIRSTPARTY_ORG, itself
 //	                     defaulting to hanzo)
@@ -46,9 +46,17 @@ type Config struct {
 func ConfigFromEnv() Config {
 	return Config{
 		Org:  env.Or("CLOUD_CONSOLE_ORG", sites.ConfigFromEnv("").FirstPartyOrg),
-		Slug: env.Or("CLOUD_CONSOLE_SITE", "hanzo-console"),
+		Slug: slug(env.Or("CLOUD_CONSOLE_SITE", "hanzo-console")),
 		Poll: pollFromEnv(),
 	}
+}
+
+// slug is the console site's name, or "" for CLOUD_CONSOLE_SITE=off: no console.
+func slug(name string) string {
+	if name == "off" {
+		return ""
+	}
+	return name
 }
 
 // defaultPoll is how long a `hanzo sites publish` takes to reach every process.

@@ -111,7 +111,7 @@ RUN set -eu; \
     [ -z "$back" ] || { echo "DISTROLESS-GATE FAIL: runtime rootfs pulled back $back"; exit 1; }; \
     [ ! -e /rootfs/bin/sh ] || { echo "DISTROLESS-GATE FAIL: /bin/sh is in runtime rootfs"; exit 1; }
 
-# ── runtime: base image for `make local` (`cmd/pack` lays local binaries on top) ─
+# ── runtime: base image for `make local-image` (`cmd/pack` lays local binaries on top) ─
 FROM rootfs AS shimmed
 RUN set -eu; \
     apk add --no-cache --root /rootfs \

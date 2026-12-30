@@ -148,7 +148,7 @@ func init() {
 		Creds:       func() OAuthConfig { return OAuthConfig{} },
 		Verify:      awsVerify,
 		Fields: []Field{
-			{Name: awsRoleARNSecret, Label: "OIDC Role ARN", Secret: false, Required: false, Help: "Recommended: cross-account IAM Role ARN (arn:aws:iam::<account>:role/<name>) trusting hanzo.id OIDC."},
+			{Name: awsRoleARNSecret, Label: "OIDC Role ARN", Secret: false, Required: false, Help: "Recommended: cross-account IAM Role ARN (arn:aws:iam::<account>:role/<name>) trusting hanzo.ai OIDC."},
 			{Name: awsAccessKeyIDSecret, Label: "Access Key ID", Secret: false, Required: false, Help: "IAM Access Key ID (leave empty when using an OIDC Role ARN)."},
 			{Name: awsSecretAccessKeySecret, Label: "Secret Access Key", Secret: true, Required: false, Help: "IAM Secret Access Key (verified live via sts:GetCallerIdentity before sealing)."},
 			{Name: awsRegionSecret, Label: "Region", Secret: false, Required: false, Default: "us-east-1", Help: "Default AWS region (e.g. us-east-1)."},

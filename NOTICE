@@ -677,7 +677,7 @@ Hanzo Tasks has diverged substantially from upstream Temporal:
   - The engine runs in-process: tasks.Embed(ctx, EmbedConfig{...}) embeds it
     directly in the unified Hanzo cloud binary for durable cron and batch
     execution.
-  - Authentication is Hanzo IAM (hanzo.id OIDC): tasksd verifies bearer JWTs
+  - Authentication is Hanzo IAM (hanzo.ai OIDC): tasksd verifies bearer JWTs
     against IAM JWKS, strips inbound identity headers, and mints X-Org-Id,
     X-User-Id, and X-User-Email from validated claims (pkg/auth).
   - Persistence is embedded SQLite via github.com/hanzoai/sqlite — a

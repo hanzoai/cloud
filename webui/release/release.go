@@ -111,6 +111,10 @@ func New(cfg Config, log luxlog.Logger) *Source {
 // Prime reads the active release now, bounded by first, so the first browser
 // does not pay the mount.
 func (s *Source) Prime(ctx context.Context) error {
+	if s.cfg.Slug == "" {
+		s.log.Info("console off: no console site is configured")
+		return nil
+	}
 	boot, done := context.WithTimeout(ctx, first)
 	defer done()
 	if _, err := s.refresh(boot); err != nil {

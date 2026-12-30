@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vm-host.sh — what hanzo-vm needs from this host before `make start` boots it.
+# vm-host.sh — what hanzo-vm needs from this host before `make local-image` boots it.
 #
 #   make vm-host           check, and name what is missing
 #   make vm-host-install   install the pinned cloud-hypervisor into ~/.local/bin

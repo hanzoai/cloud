@@ -413,7 +413,7 @@ func TestLoopbackOrigin(t *testing.T) {
 }
 
 // TestLocalDevLoopbackIsCredentialedOnlyInDev: in local dev (`hanzo up` sets
-// IAM_DEV_BOOTSTRAP=1 and IAM_DEV_HOST_RELATIVE=1; `make dev` sets
+// IAM_DEV_BOOTSTRAP=1 and IAM_DEV_HOST_RELATIVE=1; a source run may set only
 // IAM_DEV_HOST_RELATIVE=1), loopback origins receive credentialed CORS so cross-port
 // and localhost-vs-127.0.0.1 browser fetches with credentials/sendBeacon succeed.
 // Production (unset dev vars, OR CLOUD_ENV=mainnet|prod|production) NEVER admits

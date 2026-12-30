@@ -28,7 +28,7 @@
 
 ## 2. Matched Baselines & Canonical Stack Boundaries
 
-Canonical stack boundaries remain intact: `vfs -> hanzoai/s3 -> visor`, Cloud owning lifecycle and billing, Forge (`git.hanzo.ai`, `forge.Authority`) owning repositories and Actions runs, IAM (`https://hanzo.id`) issuing OIDC assertions, Enso routing models, Zen generating outputs, and Kai returning structured decisions.
+Canonical stack boundaries remain intact: `vfs -> hanzoai/s3 -> visor`, Cloud owning lifecycle and billing, Forge (`git.hanzo.ai`, `forge.Authority`) owning repositories and Actions runs, IAM (`https://hanzo.ai`) issuing OIDC assertions, Enso routing models, Zen generating outputs, and Kai returning structured decisions.
 
 1. **Upstream Baseline (Unsigned SHA-256 Sidecar)**: `VerifyUnsignedSHA256Baseline` verifies only `sha256(artifact) == expectedHex`. It cannot detect storage-level artifact+checksum substitution, tampered `source_revision`, unapproved `toolchain` or `runtime_digest`, untrusted builders, or cross-tenant provenance replay.
 2. **Matched Hanzo SLSA v1.2 + Cosign Baselines**:

@@ -284,7 +284,7 @@ func TestSourceFallsBackToTheDialedOriginOnlyWithoutTheField(t *testing.T) {
 // audience to bind a token to, so discovery refuses it before anything is asked.
 func TestDiscoverRefusesAHostWithNoOrigin(t *testing.T) {
 	for _, host := range []string{"", "http://forge.internal:3000"} {
-		if _, err := Discover(t.Context(), nil, host, "https://hanzo.id"); err == nil {
+		if _, err := Discover(t.Context(), nil, host, "https://hanzo.ai"); err == nil {
 			t.Fatalf("Discover(%q) answered; a token for it would carry no Factory audience", host)
 		}
 	}

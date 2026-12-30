@@ -1,6 +1,6 @@
 // Command pack lays binaries built on this machine on the runtime image, as an OCI
 // image layout a container runtime can import. It is how a checkout becomes an
-// image without docker and without a registry (`make local`).
+// image without docker and without a registry (`make local-image`).
 //
 // The image it writes has the release's shape and none of the release's bytes:
 //

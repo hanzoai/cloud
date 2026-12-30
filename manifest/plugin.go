@@ -370,7 +370,7 @@ func (a App) Pinned() bool { return a.Eager || a.Vital || (a.Turn && TurnPinned(
 //
 // It is read off the reservation because that is the one fact about its own size
 // a deployment already states. Below it, the turn path starts on first use and
-// only the Eager and Vital apps start with the host. `make dev` states 4720 MiB, a
+// only the Eager and Vital apps start with the host. A laptop reservation of 4720 MiB is a
 // ceiling of 63, which holds the pinned apps and a whole turn at once, so a turn
 // pays each cold start once and evicts nothing.
 func TurnPinned() bool { return requestMiB(os.Getenv(memoryRequestEnv)) >= defaultRequestMiB }

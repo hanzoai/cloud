@@ -158,8 +158,8 @@ func TestCoreBinaryBootSmoke(t *testing.T) {
 	cmd := exec.Command(bin, "--listen", httpAddr, "--zap", zapAddr)
 	cmd.Env = append(os.Environ(),
 		"CLOUD_BRAND=hanzo",
-		"CLOUD_IAM_ISSUER=https://hanzo.id",
-		"IAM_ISSUER=https://hanzo.id",
+		"CLOUD_IAM_ISSUER=https://hanzo.ai",
+		"IAM_ISSUER=https://hanzo.ai",
 		"CLOUD_DATA_DIR="+dataDir,
 		"ZIP_RUNTIME_DIR="+runDir,
 		"CLOUD_MASTER_KEY="+key,

@@ -199,8 +199,8 @@ func TestRunRejectsInvalidProfileConfig(t *testing.T) {
 
 func TestFullProfileRouteRegistryNoCollisions(t *testing.T) {
 	t.Setenv("CLOUD_BRAND", "hanzo")
-	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.id")
-	t.Setenv("IAM_ISSUER", "https://hanzo.id")
+	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.ai")
+	t.Setenv("IAM_ISSUER", "https://hanzo.ai")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
 	t.Setenv("CLOUD_MASTER_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")))
@@ -247,8 +247,8 @@ func TestV1HealthEndpointAndCoreRegistryNoCollisions(t *testing.T) {
 
 	// Verify core profile also passes VerifyRegistry with health(app) registered.
 	t.Setenv("CLOUD_BRAND", "hanzo")
-	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.id")
-	t.Setenv("IAM_ISSUER", "https://hanzo.id")
+	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.ai")
+	t.Setenv("IAM_ISSUER", "https://hanzo.ai")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
 	t.Setenv("CLOUD_MASTER_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")))

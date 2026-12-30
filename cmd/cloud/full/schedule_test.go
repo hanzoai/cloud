@@ -28,7 +28,7 @@ import (
 	"hanzo.ai/cloud/sdk/oidctest"
 )
 
-const issuer = "https://hanzo.id"
+const issuer = "https://hanzo.ai"
 
 // composed is the Cloud with every app that serves a schedulable route, behind
 // the production chain, and a signer for a member's delegated token.

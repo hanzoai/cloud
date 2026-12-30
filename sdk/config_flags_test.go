@@ -29,7 +29,7 @@ func TestLoadConfig_DoesNotPanicWhenFlagsPreRegistered(t *testing.T) {
 	t.Setenv("CLOUD_BRAND", "hanzo")
 	t.Setenv("CLOUD_DOMAIN", "api-test.hanzo.ai")
 	t.Setenv("CLOUD_DATA_DIR", "/tmp/cloud-flag-test")
-	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.id")
+	t.Setenv("CLOUD_IAM_ISSUER", "https://iam.example.test")
 
 	cfg := LoadConfig()
 	if cfg.Brand != "hanzo" {
@@ -41,7 +41,7 @@ func TestLoadConfig_DoesNotPanicWhenFlagsPreRegistered(t *testing.T) {
 	if cfg.DataDir != "/tmp/cloud-flag-test" {
 		t.Errorf("DataDir = %q, want %q", cfg.DataDir, "/tmp/cloud-flag-test")
 	}
-	if cfg.IAMIssuer != "https://hanzo.id" {
-		t.Errorf("IAMIssuer = %q, want %q", cfg.IAMIssuer, "https://hanzo.id")
+	if cfg.IAMIssuer != "https://iam.example.test" {
+		t.Errorf("IAMIssuer = %q, want %q", cfg.IAMIssuer, "https://iam.example.test")
 	}
 }

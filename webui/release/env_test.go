@@ -51,3 +51,10 @@ func TestPollRefusesATypo(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleOff(t *testing.T) {
+	t.Setenv("CLOUD_CONSOLE_SITE", "off")
+	if got := ConfigFromEnv().Slug; got != "" {
+		t.Fatalf("Slug = %q, want none", got)
+	}
+}

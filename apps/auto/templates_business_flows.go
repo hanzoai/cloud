@@ -73,7 +73,7 @@ var businessFlowCatalog = []BusinessFlowSpec{
 		Key:           "hanzo-ops-synthetic-qualify",
 		Folder:        "ops",
 		Name:          "Synthetic Production Qualification",
-		Description:   "Hourly end-to-end production qualification across api.hanzo.ai, hanzo.id, hanzo.app, factory.hanzo.ai, status.hanzo.ai, and /v1/models with agentic triage and Hanzo Inbox escalation on regression.",
+		Description:   "Hourly end-to-end production qualification across api.hanzo.ai, hanzo.ai, hanzo.app, factory.hanzo.ai, status.hanzo.ai, and /v1/models with agentic triage and Hanzo Inbox escalation on regression.",
 		Schedule:      Schedule{Kind: KindHourly, At: "00:05", TZ: "UTC"},
 		InboxPriority: "urgent",
 		InboxAction:   "triage_production_regression",
@@ -86,7 +86,7 @@ CHECKS TO EXECUTE (read-only):
 1. Verify HTTP status, TLS validity, and response latency (< 2s p95 target) for:
    - https://api.hanzo.ai/v1/platform/health (and /healthz)
    - https://api.hanzo.ai/v1/models (verify non-empty model catalog including Zen/Enso/Kai entries)
-   - https://hanzo.id (IAM OIDC discovery endpoint /.well-known/openid-configuration)
+   - https://hanzo.ai (IAM OIDC discovery endpoint /.well-known/openid-configuration)
    - https://hanzo.app (200 OK, non-empty HTML shell, no 5xx edge errors)
    - https://factory.hanzo.ai (200 OK, runner/API health)
    - https://status.hanzo.ai (200 OK, check active incident banners)
@@ -139,7 +139,7 @@ STEPS:
 2. Gather corroborating read-only telemetry:
    - Recent deployment revisions and git commits merged in the last 6 hours for the affected service.
    - Pod/container restart counts, OOMKills, CrashLoopBackOff events, and recent error log lines (redacting secrets/PII).
-   - Downstream dependency health (Postgres 18, IAM hanzo.id, KMS, S3, ingress).
+   - Downstream dependency health (Postgres 18, IAM hanzo.ai, KMS, S3, ingress).
 3. Synthesize a structured Incident Triage Brief:
    - Severity (SEV1–SEV3) & customer blast radius
    - Top 2 ranked root-cause hypotheses with supporting evidence
@@ -162,7 +162,7 @@ STEPS:
 Run the daily Hanzo security & IAM posture audit (read-only) and report any hygiene drift or anomalies.
 
 AUDIT SCOPE:
-1. IAM & RBAC (hanzo.id):
+1. IAM & RBAC (hanzo.ai):
    - Verify SuperAdmin predicate integrity (owner == "admin" in reserved org only; no unexpected privilege promotions from brand orgs).
    - List any admin/owner role grants, new OAuth apps, or new service tokens created in the last 24h.
 2. Authentication anomalies:

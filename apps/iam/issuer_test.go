@@ -84,7 +84,7 @@ func TestDiscoveryIssuesAsTheBrandItWasAskedAs(t *testing.T) {
 // A loopback boot pins no issuer — IAM_ISSUER must be https — and opts into
 // host-relative ones instead, so the instance is its own issuer at the address it
 // was reached on. The brand map is not derived there: IAM refuses a map with no
-// default, and deriving one made every identity address on `make dev` answer 503.
+// default, and deriving one made every identity address on `make up` answer 503.
 func TestALoopbackBootIssuesAsItsOwnAddress(t *testing.T) {
 	dir := storeWithSigningCert(t, "cert-loopback")
 	mountSigningKey(t, "cert-loopback")

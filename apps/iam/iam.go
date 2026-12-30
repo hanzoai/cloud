@@ -304,7 +304,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// Only beside a pinned default. IAM refuses a map with no IAM_ISSUER (an unknown
 	// host would have no issuer to fall back to), so deriving one where none is
 	// pinned turned a boot that had opted into host-relative issuers
-	// (IAM_DEV_HOST_RELATIVE, the loopback `make dev`) into 503 on every identity
+	// (IAM_DEV_HOST_RELATIVE, the loopback `make up`) into 503 on every identity
 	// address. With no default and no opt-in IAM still refuses, map or not.
 	if env.Or("IAM_ISSUER_MAP", "") == "" && env.Or("IAM_ISSUER", "") != "" {
 		if b, err := json.Marshal(brand.IssuerByHost()); err == nil {
