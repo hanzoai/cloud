@@ -13,8 +13,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +35,8 @@ const (
 	// snapshot of deferred Factory jobs across restarts and leader handovers.
 	pendingForgeKVNamespace = "platform"
 	pendingForgeKVKey       = "forge-pending"
+	// servedForgeKVKey names when each pool last launched a runner.
+	servedForgeKVKey = "forge-served"
 	// runnerEvictSubject asks the queue lease holder to drop a pending Factory
 	// job immediately when another replica sees in_progress or completed.
 	runnerEvictSubject = "platform:runner:evict"
@@ -55,7 +59,8 @@ type forgeQueue struct {
 	items       map[string]pendingForgeJob
 	attempts    map[string]map[string]struct{} // repo/job → pending attempt keys
 	pools       map[string][]string            // ordered job keys per workload
-	heads       []string                       // oldest key of each pool, in FIFO order
+	heads       []string                       // oldest key of each pool, longest unserved pool first
+	served      map[string]time.Time           // pool → its last launch
 	loaded      bool
 	loadedRound uint64
 }
@@ -133,6 +138,7 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) er
 	q.attempts = map[string]map[string]struct{}{}
 	q.pools = map[string][]string{}
 	q.heads = nil
+	q.loadServedLocked(s, vals, ctx)
 	for key := range q.items {
 		q.indexLocked(key, true)
 	}
@@ -189,14 +195,24 @@ func (q *forgeQueue) readyToDrain(s *cloud.Service[state], ctx context.Context) 
 
 func (q *forgeQueue) expireLocked(now time.Time) bool {
 	before := len(q.items)
-	for len(q.heads) > 0 && now.Sub(q.items[q.heads[0]].QueuedAt) >= pendingForgeTTL {
-		q.indexLocked(q.heads[0], false)
+	for _, head := range slices.Clone(q.heads) {
+		pool := forgeRepoPool(q.items[head].Event)
+		for keys := q.pools[pool]; len(keys) > 0 && now.Sub(q.items[keys[0]].QueuedAt) >= pendingForgeTTL; keys = q.pools[pool] {
+			q.indexLocked(keys[0], false)
+		}
 	}
 	return len(q.items) != before
 }
 
 func forgePool(ev cloud.JobEvent) string {
 	return ev.Org + "/" + workload(ev.Provider, ev.Repo, ev.Labels)
+}
+
+// forgeRepoPool partitions the pending queue per repository within a capacity
+// pool so a repo that pushes frequently cannot starve another repo sharing the
+// same runner workload, while blocked capacity still skips the whole forgePool.
+func forgeRepoPool(ev cloud.JobEvent) string {
+	return forgePool(ev) + "/" + strings.ToLower(ev.Repo)
 }
 
 func (q *forgeQueue) compare(a, b string) int {
@@ -206,16 +222,27 @@ func (q *forgeQueue) compare(a, b string) int {
 	return cmp.Compare(a, b)
 }
 
+// compareHeads puts the pool that has gone longest without a launch first, and
+// pools never launched before that. A newer push replaces a waiting job with a
+// younger one, so ordering pools by the age of their jobs would send a
+// repository to the back at every push and never build it.
+func (q *forgeQueue) compareHeads(a, b string) int {
+	if c := q.served[forgeRepoPool(q.items[a].Event)].Compare(q.served[forgeRepoPool(q.items[b].Event)]); c != 0 {
+		return c
+	}
+	return q.compare(a, b)
+}
+
 // Keep only the first job of each pool eligible. A blocked pool therefore
 // costs one admission attempt regardless of its backlog.
 func (q *forgeQueue) indexLocked(key string, add bool) {
 	ev := q.items[key].Event
 	id := forgeDoneKey(ev.Repo, ev.ID)
-	pool := forgePool(ev)
+	pool := forgeRepoPool(ev)
 	keys := q.pools[pool]
 	i, _ := slices.BinarySearchFunc(keys, key, q.compare)
 	if i == 0 && len(keys) != 0 {
-		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compare)
+		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compareHeads)
 		q.heads = slices.Delete(q.heads, j, j+1)
 	}
 	if add {
@@ -238,7 +265,7 @@ func (q *forgeQueue) indexLocked(key string, add bool) {
 	}
 	q.pools[pool] = keys
 	if i == 0 {
-		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compare)
+		j, _ := slices.BinarySearchFunc(q.heads, keys[0], q.compareHeads)
 		q.heads = slices.Insert(q.heads, j, keys[0])
 	}
 }
@@ -293,6 +320,51 @@ func (q *forgeQueue) enqueueAt(s *cloud.Service[state], ctx context.Context, ev 
 		coord.Wake(s.State.queueWake)
 	}
 	return nil
+}
+
+// loadServedLocked reads when each pool last launched. An unreadable record
+// costs the order between pools and no job. Caller holds q.mu.
+func (q *forgeQueue) loadServedLocked(s *cloud.Service[state], vals *coord.Values, ctx context.Context) {
+	raw, ok, err := vals.Get(ctx, servedForgeKVKey)
+	if err == nil && ok {
+		var served map[string]time.Time
+		if err = json.Unmarshal(raw, &served); err == nil {
+			q.served = served
+		}
+	}
+	if err != nil && s.Log != nil {
+		s.Log.Warn("forge queue: read last launches", "err", err)
+	}
+}
+
+// launch records that ev's pool was served at now and drops ev from the queue.
+// The replica that admits runners holds the queue lease, so it alone writes.
+func (q *forgeQueue) launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent, now time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.loadLocked(s, ctx) != nil {
+		return
+	}
+	// A launch older than any job can wait orders nothing.
+	maps.DeleteFunc(q.served, func(_ string, at time.Time) bool { return now.Sub(at) >= pendingForgeTTL })
+	if q.served == nil {
+		q.served = map[string]time.Time{}
+	}
+	q.served[forgeRepoPool(ev)] = now
+	slices.SortFunc(q.heads, q.compareHeads)
+	if key := pendingForgeKey(ev); q.items[key].Event.ID != 0 {
+		q.indexLocked(key, false)
+		q.saveLocked(s, ctx)
+	}
+	if vals := pendingForgeValues(s); vals != nil {
+		raw, err := json.Marshal(q.served)
+		if err == nil {
+			err = vals.Set(ctx, servedForgeKVKey, raw, pendingForgeTTL)
+		}
+		if err != nil && s.Log != nil {
+			s.Log.Warn("forge queue: persist last launches", "err", err)
+		}
+	}
 }
 
 // remove drops one pending job by exact key.
@@ -397,7 +469,8 @@ func retireJob(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) 
 	}
 }
 
-// drainForgePending launches up to free deferred Factory jobs, oldest first.
+// drainForgePending launches up to free deferred Factory jobs, the longest
+// unserved pool first and each pool's oldest job first.
 // Jobs that launch or hit permanent/already-exists outcomes are removed; jobs
 // still waiting for cluster room stay queued for a later pass.
 func drainForgePending(s *cloud.Service[state], ctx context.Context, free int) int {

@@ -744,25 +744,26 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		labels             []string
 		runs               []run
 		cpuLimit, memLimit string
+		workers            string // one to a core, each with 1.5Gi
 	}{
 		// A release build, 11-12.5 cores on average, all 32 at its peak, 20-30Gi: the
 		// p90 of the mean CPU (12.5 cores) with 25% headroom, a CPU limit four times
 		// it held to evo's 29 cores; its memory its largest peak (30Gi) with headroom.
-		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi"},
+		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi", "25"},
 		// A lint job, under a core and 900Mi: its CPU request is its use with
 		// headroom, its CPU limit the baseline limit, its memory the floor.
-		{lint, []run{{800, 3000, 900 << 20}}, "4", "8Gi"},
+		{lint, []run{{800, 3000, 900 << 20}}, "4", "8Gi", "4"},
 		// The suite's CPU is what most runs use; its memory its largest peak with
 		// headroom, not what the newest run used.
-		{test, suite, "4", "38400Mi"},
-		{[]string{"linux-amd64"}, nil, "4", "3Gi"},
-		{[]string{"linux-arm64"}, nil, "4", "3Gi"},
-		{[]string{"heavy-linux-amd64"}, nil, "4", "16Gi"},
-		{[]string{"xl-linux-amd64"}, nil, "4", "16Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "4", "3Gi"},
-		{[]string{"ubuntu-latest"}, nil, "4", "3Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "4", "1Gi"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "4", "5Gi"},
+		{test, suite, "4", "38400Mi", "4"},
+		{[]string{"linux-amd64"}, nil, "4", "3Gi", "2"},
+		{[]string{"linux-arm64"}, nil, "4", "3Gi", "2"},
+		{[]string{"heavy-linux-amd64"}, nil, "4", "16Gi", "4"},
+		{[]string{"xl-linux-amd64"}, nil, "4", "16Gi", "4"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "4", "3Gi", "2"},
+		{[]string{"ubuntu-latest"}, nil, "4", "3Gi", "2"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "4", "1Gi", "1"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "4", "5Gi", "3"},
 	} {
 		t.Setenv(runnerRuntimeEnv, "")
 		s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), liveLimits())...)
@@ -790,18 +791,14 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		if req["cpu"] != "0" || req["memory"] != "0" || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
 			t.Errorf("%v: %v up to %v, want zero requests up to %s / %s", c.labels, req, lim, c.cpuLimit, c.memLimit)
 		}
-		workers := "2"
-		if c.memLimit == "1Gi" {
-			workers = "1"
-		}
 		env := map[string]any{}
 		for _, raw := range containers[0].(map[string]any)["env"].([]any) {
 			v := raw.(map[string]any)
 			env[v["name"].(string)] = v["value"]
 		}
 		for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
-			if env[key] != workers {
-				t.Errorf("%v %s = %v, want %s", c.labels, key, env[key], workers)
+			if env[key] != c.workers {
+				t.Errorf("%v %s = %v, want %s", c.labels, key, env[key], c.workers)
 			}
 		}
 		if req["ephemeral-storage"] != "10Gi" || lim["ephemeral-storage"] != "80Gi" {

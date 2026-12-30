@@ -640,7 +640,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		// The guest sees the host's cores. Bound default compiler fan-out by
 		// the admitted VM, including when its memory shrank after light runs.
 		if forgeProvider(ev.Provider) {
-			workers := strconv.FormatInt(max(1, min(2, pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
+			workers := strconv.FormatInt(max(1, min(pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
 			for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
 				container["env"] = append(container["env"].([]any), envVar(key, workers))
 			}
@@ -731,7 +731,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		return "", err
 	}
 	if forgeProvider(ev.Provider) {
-		s.State.pending.remove(s, ctx, pendingForgeKey(ev))
+		s.State.pending.launch(s, ctx, ev, time.Now())
 	}
 	return name, nil
 }

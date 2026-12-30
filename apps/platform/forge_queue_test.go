@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -653,5 +654,78 @@ func TestForgePendingQueueSkipsBlockedPool(t *testing.T) {
 	name := cloud.RunnerName("forge", "node", ev.ID, 0)
 	if _, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{}); err != nil {
 		t.Fatalf("arm64 job never ran: %v", err)
+	}
+}
+
+// A repository whose waiting build is replaced at every push still gets its
+// turn, and one that was just served waits behind the others.
+func TestForgePendingQueueServesTheLongestUnservedPool(t *testing.T) {
+	ctx := context.Background()
+	start := time.Now()
+	job := func(repo string, id int64) cloud.JobEvent {
+		return cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/" + repo, ID: id, Labels: []string{"linux-amd64"}}
+	}
+	var q forgeQueue
+	add := func(ev cloud.JobEvent, at time.Duration) {
+		t.Helper()
+		if err := q.enqueueAt(nil, ctx, ev, start.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := func(want int64) cloud.JobEvent {
+		t.Helper()
+		entry, ok := q.next(nil, ctx, nil)
+		if !ok || entry.job.Event.ID != want {
+			t.Fatalf("next = %+v, want job %d", entry, want)
+		}
+		return entry.job.Event
+	}
+
+	add(job("cloud", 1), 0)
+	add(job("cloud", 2), time.Second)
+	add(job("git", 3), 2*time.Second)
+	q.launch(nil, ctx, head(1), start.Add(3*time.Second)) // neither was served: the oldest job goes
+
+	// A push replaces git's build with one younger than everything waiting.
+	q.evict(nil, ctx, "hanzoai/git", 3)
+	add(job("git", 4), 4*time.Second)
+	q.launch(nil, ctx, head(4), start.Add(5*time.Second))
+
+	// Both were served, cloud longer ago.
+	add(job("git", 5), 6*time.Second)
+	q.launch(nil, ctx, head(2), start.Add(7*time.Second))
+	q.launch(nil, ctx, head(5), start.Add(8*time.Second))
+	if q.len()+len(q.pools)+len(q.heads) != 0 {
+		t.Fatalf("queue kept %d jobs, %d pools, %d heads", q.len(), len(q.pools), len(q.heads))
+	}
+}
+
+// Forgetting launches too old to matter reorders the pools they belonged to.
+func TestForgePendingQueueStaysOrderedAsLaunchesAge(t *testing.T) {
+	ctx := context.Background()
+	start := time.Now()
+	var q forgeQueue
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "factory", Labels: []string{"linux-amd64"}}
+	for i, repo := range []string{"a", "b", "c"} {
+		ev.Repo, ev.ID = "hanzoai/"+repo, int64(10+i)
+		q.launch(nil, ctx, ev, start.Add(time.Duration(i)*time.Second-pendingForgeTTL))
+	}
+	for i, repo := range []string{"c", "b", "a"} {
+		ev.Repo, ev.ID = "hanzoai/"+repo, int64(20+i)
+		if err := q.enqueueAt(nil, ctx, ev, start.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ev.Repo, ev.ID = "hanzoai/d", 30
+	q.launch(nil, ctx, ev, start.Add(time.Minute))
+	if !slices.IsSortedFunc(q.heads, q.compareHeads) || len(q.heads) != 3 {
+		t.Fatalf("heads out of order: %v", q.heads)
+	}
+	for _, id := range []int64{20, 21, 22} {
+		entry, ok := q.next(nil, ctx, nil)
+		if !ok || entry.job.Event.ID != id {
+			t.Fatalf("next = %+v, want job %d", entry, id)
+		}
+		q.launch(nil, ctx, entry.job.Event, start.Add(2*time.Minute))
 	}
 }
