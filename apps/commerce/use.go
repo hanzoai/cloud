@@ -19,8 +19,9 @@ import (
 	financeclient "hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/funds"
 	"hanzo.ai/cloud/sdk"
-	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/dialect"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/plane"
 	commercemod "hanzo.ai/commerce"
@@ -349,7 +350,9 @@ func Use(app *zip.App, deps cloud.Deps) error {
 				DataDir: dataDir,
 				// A shopper signs in with the IAM this deployment signs people in with.
 				Issuer: cloudiam.Issuer(),
-				Seam:    seam(dataDir, lg),
+				// Every address commerce sends out begins here: this deployment's own API.
+				PublicURL: brand.Self(),
+				Seam:      seam(dataDir, lg),
 				// The module's Base (its cache and settings): two schemas of hanzo-sql and a
 				// bucket when the deployment keeps its state there, else the files (base.go).
 				Base: bh,

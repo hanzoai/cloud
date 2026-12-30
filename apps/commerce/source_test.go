@@ -64,17 +64,19 @@ func TestSourceAndCheckoutSessionAreMounted(t *testing.T) {
 	}
 }
 
-// Commerce refuses a shopper signed in anywhere but the issuer it is handed, so
-// it is handed the one this deployment runs as.
-func TestCommerceIsHandedTheDeploymentsIssuer(t *testing.T) {
+// Commerce refuses a shopper signed in anywhere but the issuer it is handed, and
+// sends out no address but the public URL it is handed: both are this
+// deployment's own.
+func TestCommerceIsHandedTheDeploymentsAddresses(t *testing.T) {
 	t.Setenv("CLOUD_BRAND", "hanzo")
 	t.Setenv("CLOUD_IAM_ISSUER", "https://id.example")
+	t.Setenv("CLOUD_DOMAIN", "127.0.0.1:8080")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	embed := embedCommerceFn
 	t.Cleanup(func() { embedCommerceFn = embed })
-	handed := ""
+	handed, public := "", ""
 	embedCommerceFn = func(ctx context.Context, cfg commercemod.EmbedConfig) (*commercemod.Embedded, error) {
-		handed = cfg.Issuer
+		handed, public = cfg.Issuer, cfg.PublicURL
 		return embed(ctx, cfg)
 	}
 	if err := Use(zip.New(zip.Config{Logger: luxlog.New("issuer")}), cloud.Deps{}); err != nil {
@@ -83,5 +85,8 @@ func TestCommerceIsHandedTheDeploymentsIssuer(t *testing.T) {
 	defer stopEmbedded(t)
 	if handed != "https://id.example" {
 		t.Errorf("commerce was handed issuer %q", handed)
+	}
+	if public != "http://127.0.0.1:8080" {
+		t.Errorf("commerce was handed public URL %q", public)
 	}
 }
