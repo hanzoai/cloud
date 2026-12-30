@@ -168,6 +168,7 @@ var noNumber = map[string]bool{
 	"kv":    true, // initialism
 	"ml":    true, // initialism
 	"o11y":  true, // numeronym
+	"rlvr":  true, // initialism
 	"s3":    true, // carries a digit
 	"x402":  true, // names a protocol and a status code
 }

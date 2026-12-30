@@ -559,6 +559,9 @@ var Apps = []App{
 	{Name: "search", Prefixes: []string{"/v1/search", "/v1/admin/search", "/v1/seo", "/v1/taxonomy", "/v1/catalog", "/v1/ask"}, Embedded: true, Lazy: true},
 	{Name: "research", Prefixes: []string{"/v1/research"}, Embedded: true},
 	{Name: "science", Prefixes: []string{"/v1/science", "/v1/benchmark", "/v1/eval", "/v1/experiment", "/v1/leaderboard", "/v1/admin/leaderboard", "/v1/zoo"}, Embedded: true, Lazy: true},
+	// Isolated, zero-trust public RLVR task broker, deterministic verifier, and PoAI
+	// credit ledger. Zero shared authority or execution path with /v1/compute/fleet/*.
+	{Name: "rlvr", Prefixes: []string{"/v1/rlvr"}, Embedded: true, Lazy: true},
 	// train is ga for every org: a job on Hanzo's devices needs funds and a budget
 	// and is stopped by the clock inside them (apps/train/money.go); the engine's
 	// clients are a SuperAdmin's by their own check, not by a stage.

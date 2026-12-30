@@ -36,7 +36,7 @@ var frozen = []string{
 	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl",
 	"index", "world", "bot", "author",
 	"audit", "affiliate", "search",
-	"research", "science", "train", "treasury", "analytics",
+	"research", "science", "rlvr", "train", "treasury", "analytics",
 	"workflow", "auto", "engine", "registry", "tool", "marketplace", "referral",
 	// `agent` is GONE from this sequence on purpose: it was a second app beside
 	// `agents`, one concept with two plugins and a pair of names differing by an
