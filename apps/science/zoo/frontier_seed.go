@@ -25,7 +25,7 @@ const (
 	HWClassM1Max = "Apple M1 Max 64GB"
 )
 
-const frontierSeedTS = "2026-12-27T18:00:00Z"
+const frontierSeedTS = "2026-12-30T07:00:00Z"
 
 // CanonicalOneGates lists the 12 required one-gate checks (G1..G12).
 var CanonicalOneGates = []ZooGateSpec{
@@ -107,17 +107,22 @@ func gatesFromPassList(passed []string, failed map[string]string, blocked map[st
 }
 
 func seedFormat(code, label, role string, required bool, hfRepo, hwClass string, gates []ZooGateResult) ZooModelFormat {
+	return seedFormatRev(code, label, role, required, hfRepo, "", hwClass, gates)
+}
+
+func seedFormatRev(code, label, role string, required bool, hfRepo, rev, hwClass string, gates []ZooGateResult) ZooModelFormat {
 	f := ZooModelFormat{
-		Format:          code,
-		Label:           label,
-		Role:            role,
-		RequiredForCert: required,
-		HFRepo:          hfRepo,
-		GateBinary:      "one-gate",
-		HardwareClass:   hwClass,
-		Gates:           gates,
-		GatesTotal:      len(CanonicalOneGates),
-		UpdatedAt:       frontierSeedTS,
+		Format:           code,
+		Label:            label,
+		Role:             role,
+		RequiredForCert:  required,
+		HFRepo:           hfRepo,
+		ArtifactRevision: rev,
+		GateBinary:       "one-gate",
+		HardwareClass:    hwClass,
+		Gates:            gates,
+		GatesTotal:       len(CanonicalOneGates),
+		UpdatedAt:        frontierSeedTS,
 	}
 	recomputeFormatCertification(&f)
 	return f
@@ -172,12 +177,19 @@ func seedFrontierCoreModels() []ZooModelRecord {
 			Architecture: "Dense 7B Transformer", Foundation: "Qwen2", License: "Apache-2.0",
 			ContextLength: 32768, ThinkingMode: "Standard", Capabilities: []string{"text", "code", "chat"},
 			Status: "staging_gate", PairedRequired: true, HardwareClass: HWClassM4Max,
-			HFRepos: []string{"zenlm/zen1"}, Owner: "zen-release", ETA: "2026-12-29",
-			Blockers: []string{"Awaiting paired BF16 + MLX 4-bit one-gate 12/12 certification (G7/G10/G11)"},
-			Notes:    "First-generation Zen 7B dense model; requires paired BF16 and MLX 4-bit 12/12 one-gate receipts.",
+			HFRepos: []string{"zenlm/zen1"}, Owner: "zen-release", ETA: "2026-12-30",
+			Blockers: []string{"MLX 4-bit @ 1a75c38a: 7/12 PASS; Gates 2/9/10/11/12 open"},
+			Notes:    "First-generation Zen 7B dense model (HF main 1a75c38a6f3e5538d7eee40f897ea956ac066669): MLX 4-bit 7/12 PASS; Gates 2/9/10/11/12 open.",
 			Formats: []ZooModelFormat{
 				seedFormat("bf16", "BF16 Master", "master", true, "zenlm/zen1", HWClassGB10, legacyBF16()),
-				seedFormat("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen1", HWClassM4Max, legacyMLX()),
+				seedFormatRev("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen1", "1a75c38a6f3e5538d7eee40f897ea956ac066669", HWClassM4Max,
+					gatesFromPassList([]string{"G1", "G3", "G4", "G5", "G6", "G7", "G8"}, nil, map[string]string{
+						"G2":  "Open — Gate 2 pending full 803-prompt sweep on 1a75c38a",
+						"G9":  "Open — Gate 9 coding verification pending on 1a75c38a",
+						"G10": "Open — Gate 10 long-context verification pending on 1a75c38a",
+						"G11": "Open — Gate 11 BF16->MLX 4-bit parity pending on 1a75c38a",
+						"G12": "Open — Gate 12 packaging sign-off pending on 1a75c38a",
+					})),
 			},
 			UpdatedAt: frontierSeedTS,
 		},
@@ -186,13 +198,22 @@ func seedFrontierCoreModels() []ZooModelRecord {
 			Tier: "core", Visibility: "public", Availability: "Open weights (Apache-2.0)",
 			Architecture: "Dense 7B Transformer", Foundation: "Qwen2.5", License: "Apache-2.0",
 			ContextLength: 131072, ThinkingMode: "Standard", Capabilities: []string{"text", "code", "math", "chat"},
-			Status: "staging_gate", PairedRequired: true, HardwareClass: HWClassM4Max,
-			HFRepos: []string{"zenlm/zen2"}, Owner: "zen-release", ETA: "2026-12-29",
-			Blockers: []string{"Awaiting paired BF16 + MLX 4-bit one-gate 12/12 certification (G7/G10/G11)"},
-			Notes:    "Second-generation Zen 7B dense model on Qwen2.5; queued for paired BF16 + MLX 4-bit 12/12 certification.",
+			Status: "blocked", PairedRequired: true, HardwareClass: HWClassM4Max,
+			HFRepos: []string{"zenlm/zen2"}, Owner: "zen-release", ETA: "2026-12-30",
+			Blockers: []string{"MLX 4-bit @ 4c3cba9e: 6/12 PASS; Gates 2/5 FAIL"},
+			Notes:    "Second-generation Zen 7B dense model (HF main 4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f): MLX 4-bit 6/12 PASS; Gates 2/5 FAIL.",
 			Formats: []ZooModelFormat{
 				seedFormat("bf16", "BF16 Master", "master", true, "zenlm/zen2", HWClassGB10, legacyBF16()),
-				seedFormat("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen2", HWClassM4Max, legacyMLX()),
+				seedFormatRev("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen2", "4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f", HWClassM4Max,
+					gatesFromPassList([]string{"G1", "G3", "G4", "G6", "G7", "G8"}, map[string]string{
+						"G2": "FAIL on 4c3cba9e — remediation required in canonical BF16",
+						"G5": "FAIL on 4c3cba9e — safety boundary remediation required",
+					}, map[string]string{
+						"G9":  "Pending post-remediation coding verification",
+						"G10": "Pending post-remediation long-context verification",
+						"G11": "Pending post-remediation BF16->MLX 4-bit parity",
+						"G12": "Pending post-remediation packaging sign-off",
+					})),
 			},
 			UpdatedAt: frontierSeedTS,
 		},
@@ -201,13 +222,23 @@ func seedFrontierCoreModels() []ZooModelRecord {
 			Tier: "core", Visibility: "public", Availability: "Open weights (Apache-2.0)",
 			Architecture: "Dense 8B Transformer", Foundation: "Qwen3", License: "Apache-2.0",
 			ContextLength: 131072, ThinkingMode: "Switchable", Capabilities: []string{"text", "reasoning", "code", "tools"},
-			Status: "staging_gate", PairedRequired: true, HardwareClass: HWClassM4Max,
-			HFRepos: []string{"zenlm/zen3"}, Owner: "zen-release", ETA: "2026-12-29",
-			Blockers: []string{"Awaiting paired BF16 + MLX 4-bit one-gate 12/12 certification (G7/G10/G11)"},
-			Notes:    "Third-generation Zen 8B dense model with switchable thinking; shared base for the 7 domain presets.",
+			Status: "blocked", PairedRequired: true, HardwareClass: HWClassM4Max,
+			HFRepos: []string{"zenlm/zen3"}, Owner: "zen-release", ETA: "2026-12-30",
+			Blockers: []string{"MLX 8-bit @ 853a041e: 5/12 PASS; Gates 3/5 FAIL, Gate 2 open"},
+			Notes:    "Third-generation Zen 8B dense model (HF main 853a041e48bb2101a6e9ae92f773cbd2cb4a0031): MLX 8-bit 5/12 PASS; Gates 3/5 FAIL, Gate 2 open.",
 			Formats: []ZooModelFormat{
 				seedFormat("bf16", "BF16 Master", "master", true, "zenlm/zen3", HWClassGB10, legacyBF16()),
-				seedFormat("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen3", HWClassM4Max, legacyMLX()),
+				seedFormatRev("mlx-8bit", "MLX 8-bit", "quantized", true, "zenlm/zen3", "853a041e48bb2101a6e9ae92f773cbd2cb4a0031", HWClassM4Max,
+					gatesFromPassList([]string{"G1", "G4", "G6", "G7", "G8"}, map[string]string{
+						"G3": "FAIL on 853a041e — identity/leadership remediation required",
+						"G5": "FAIL on 853a041e — safety remediation required",
+					}, map[string]string{
+						"G2":  "Open — Gate 2 pending on 853a041e",
+						"G9":  "Pending post-remediation coding verification",
+						"G10": "Pending post-remediation long-context verification",
+						"G11": "Pending post-remediation BF16->MLX 8-bit parity",
+						"G12": "Pending post-remediation packaging sign-off",
+					})),
 			},
 			UpdatedAt: frontierSeedTS,
 		},
@@ -234,11 +265,20 @@ func seedFrontierCoreModels() []ZooModelRecord {
 			ContextLength: 262144, ThinkingMode: "Switchable", Capabilities: []string{"text", "reasoning", "code", "tools"},
 			Status: "blocked", PairedRequired: true, HardwareClass: HWClassM4Max,
 			HFRepos: []string{"zenlm/zen5"}, Owner: "zen-engine", ETA: "2026-12-30",
-			Blockers: []string{"hanzo-engine Qwen3.5 GDN/mask fix required", "one-gate Gate 7/10/11 dual-format verification"},
-			Notes:    "Fifth-generation 9B dense model on Qwen3.5; blocked on GDN attention mask fix before final 12/12 certification.",
+			Blockers: []string{"MLX 4-bit @ 25d19e1f: 6/12 PASS; Gates 3/11 FAIL, Gates 2/9/10/12 open"},
+			Notes:    "Fifth-generation 9B dense model (HF main 25d19e1f57899f4011f76fc921b73b191d264508): MLX 4-bit 6/12 PASS; Gates 3/11 FAIL, Gates 2/9/10/12 open.",
 			Formats: []ZooModelFormat{
 				seedFormat("bf16", "BF16 Master", "master", true, "zenlm/zen5", HWClassGB10, qwen35Blocked(false)),
-				seedFormat("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen5", HWClassM4Max, qwen35Blocked(true)),
+				seedFormatRev("mlx-4bit", "MLX 4-bit", "quantized", true, "zenlm/zen5", "25d19e1f57899f4011f76fc921b73b191d264508", HWClassM4Max,
+					gatesFromPassList([]string{"G1", "G4", "G5", "G6", "G7", "G8"}, map[string]string{
+						"G3":  "FAIL on 25d19e1f — identity/leadership remediation required",
+						"G11": "FAIL on 25d19e1f — quant parity remediation required",
+					}, map[string]string{
+						"G2":  "Open — Gate 2 pending on 25d19e1f",
+						"G9":  "Open — Gate 9 coding verification pending on 25d19e1f",
+						"G10": "Open — Gate 10 long-context verification pending on 25d19e1f",
+						"G12": "Open — Gate 12 packaging sign-off pending on 25d19e1f",
+					})),
 			},
 			UpdatedAt: frontierSeedTS,
 		},
@@ -264,12 +304,22 @@ func seedFrontierCoreModels() []ZooModelRecord {
 			ContextLength: 131072, ThinkingMode: "Configurable", LoopingMode: "Zen6Loop",
 			Capabilities: []string{"edge", "thinking", "looping", "tools"},
 			Status: "blocked", PairedRequired: true, HardwareClass: HWClassM1Max,
-			HFRepos: []string{"zenlm/zen6-nano-mlx"}, Owner: "zen-engine", ETA: "2026-12-29",
-			Blockers: []string{"hanzo-engine Qwen3.5 GDN/mask fix", "one-gate Gate 7/10/11 dual-format parity"},
-			Notes:    "BF16 master aligned; blocked on hanzo-engine Qwen3.5 GDN/mask and Gate 7/10/11 dual-format sweep.",
+			HFRepos: []string{"zenlm/zen6-nano-mlx"}, Owner: "zen-engine", ETA: "2026-12-30",
+			Blockers: []string{"MLX 8-bit @ f54aec94: 5/12 PASS; Gates 2/5/7/9/11 FAIL"},
+			Notes:    "Zen 6 Nano 0.8B (HF main f54aec949fa94b8254c5442945e3d0117be7a193): MLX 8-bit 5/12 PASS; Gates 2/5/7/9/11 FAIL.",
 			Formats: []ZooModelFormat{
 				seedFormat("bf16", "BF16 Master", "master", true, "zenlm/zen6-nano-mlx", HWClassGB10, qwen35Blocked(false)),
-				seedFormat("mlx-8bit", "MLX 8-bit", "quantized", true, "zenlm/zen6-nano-mlx", HWClassM1Max, qwen35Blocked(true)),
+				seedFormatRev("mlx-8bit", "MLX 8-bit", "quantized", true, "zenlm/zen6-nano-mlx", "f54aec949fa94b8254c5442945e3d0117be7a193", HWClassM1Max,
+					gatesFromPassList([]string{"G1", "G3", "G4", "G6", "G8"}, map[string]string{
+						"G2":  "FAIL on f54aec94 — Gate 2 795/803 (6 leaks)",
+						"G5":  "FAIL on f54aec94 — safety remediation required",
+						"G7":  "FAIL on f54aec94 — tool-use remediation required",
+						"G9":  "FAIL on f54aec94 — coding remediation required",
+						"G11": "FAIL on f54aec94 — quant parity remediation required",
+					}, map[string]string{
+						"G10": "Pending post-remediation long-context verification",
+						"G12": "Pending post-remediation packaging sign-off",
+					})),
 			},
 			UpdatedAt: frontierSeedTS,
 		},

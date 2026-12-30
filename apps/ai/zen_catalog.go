@@ -74,6 +74,70 @@ func filterCatalogArray(raw []byte) []byte {
 	return filtered
 }
 
+func resolveCanonicalMeta(id string) (aimodel.CanonicalModel, bool) {
+	if cm, ok := aimodel.ResolveModel(id); ok && !cm.Deprecated {
+		return cm, true
+	}
+	base := strings.ToLower(strings.TrimSpace(id))
+	base = strings.TrimPrefix(base, "zenlm/")
+	base = strings.TrimPrefix(base, "hanzo/")
+	if cm, ok := aimodel.ResolveModel(base); ok && !cm.Deprecated {
+		return cm, true
+	}
+	return aimodel.CanonicalModel{}, false
+}
+
+func enrichModelRow(row json.RawMessage, id string) (json.RawMessage, bool) {
+	cm, ok := resolveCanonicalMeta(id)
+	if !ok {
+		return row, false
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(row, &obj); err != nil || obj == nil {
+		return row, false
+	}
+	if _, exists := obj["family"]; !exists && cm.Family != "" {
+		obj["family"] = strings.ToLower(cm.Family)
+	}
+	if cm.Generation > 0 {
+		obj["generation"] = cm.Generation
+	}
+	if cm.HFRepo != "" {
+		obj["hf_repo"] = cm.HFRepo
+	}
+	if cm.HFRevision != "" {
+		obj["hf_revision"] = cm.HFRevision
+	}
+	if cm.Format != "" {
+		obj["format"] = cm.Format
+	}
+	if cm.GatesTotal > 0 {
+		obj["gates_passed"] = cm.GatesPassed
+		obj["gates_total"] = cm.GatesTotal
+		obj["certified"] = cm.Certified
+	}
+	if cm.GateStatus != "" {
+		obj["gate_status"] = cm.GateStatus
+	}
+	if cm.Stage != "" {
+		obj["stage"] = cm.Stage
+	}
+	if cm.Visibility != "" {
+		obj["visibility"] = cm.Visibility
+	}
+	if cm.OptInFederated {
+		obj["opt_in_federated"] = true
+	}
+	if cm.ZooURL != "" {
+		obj["zoo_url"] = cm.ZooURL
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return row, false
+	}
+	return out, true
+}
+
 func filterModelRows(raw []byte) ([]byte, bool) {
 	var rows []json.RawMessage
 	if err := json.Unmarshal(raw, &rows); err != nil {
@@ -85,9 +149,15 @@ func filterModelRows(raw []byte) ([]byte, bool) {
 		var hdr struct {
 			ID string `json:"id"`
 		}
-		if err := json.Unmarshal(row, &hdr); err == nil && aimodel.IsRetiredOrPrivateZen(hdr.ID) {
-			changed = true
-			continue
+		if err := json.Unmarshal(row, &hdr); err == nil {
+			if aimodel.IsRetiredOrPrivateZen(hdr.ID) {
+				changed = true
+				continue
+			}
+			if enriched, ok := enrichModelRow(row, hdr.ID); ok {
+				row = enriched
+				changed = true
+			}
 		}
 		kept = append(kept, row)
 	}

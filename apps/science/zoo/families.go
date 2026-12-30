@@ -18,13 +18,14 @@ import (
 // ── Validated enums ──────────────────────────────────────────────────────────
 
 var validGenerationStages = map[string]bool{
-	"research": true,
-	"training": true,
-	"qat":      true,
-	"gating":   true,
-	"staged":   true,
-	"public":   true,
-	"private":  true,
+	"research":      true,
+	"live_research": true,
+	"training":      true,
+	"qat":           true,
+	"gating":        true,
+	"staged":        true,
+	"public":        true,
+	"private":       true,
 }
 
 var validUpdateKinds = map[string]bool{

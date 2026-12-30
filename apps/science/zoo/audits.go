@@ -652,6 +652,7 @@ func baselineAuditFromFormat(f FamilySummary, g GenerationRecord, fv FormatVaria
 		ArtifactKey:   artKey,
 		Format:        fv.Format,
 		HFRepo:        fv.HFRepo,
+		HFRevision:    fv.HFRevision,
 		HFURL:         firstNonBlank(fv.HFURL, hfURL(fv.HFRepo)),
 		HFSHA256Match: false,
 		SHAVerified:   false,

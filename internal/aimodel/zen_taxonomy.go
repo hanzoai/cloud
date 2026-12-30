@@ -6,7 +6,7 @@ import (
 )
 
 // Finalized Zen 1-8 public catalog taxonomy rules:
-//   - Eight generations (Zen 1..7 public; Zen 8 private research, never public).
+//   - Eight generations (Zen 1..7 public open weights; Zen 8 public live_research opt-in federated evolution, certified=false).
 //   - No fractional generations (zen3.5, zen4.5, zen5.5, zen5.8, zen6.5, zen7.5).
 //   - No Flash, Max, Bolt, or 125B aliases.
 //   - Only Zen 7 has generation-prefixed -coder and -cyber variants.
@@ -14,7 +14,7 @@ import (
 //     zen-tts, zen-video, zen-director, zen-3d, zen-world, zen-embedding,
 //     zen-reranker, zen-guard, zen-musician, zen-dub-live, zen-translator, ...).
 var (
-	rePrivateZenGen   = regexp.MustCompile(`^zen(?:[89]|[1-9][0-9]+)(?:$|[-\.])`)
+	rePrivateZenGen   = regexp.MustCompile(`^zen(?:9|[1-9][0-9]+)(?:$|[-\.])`)
 	reFractionalZen   = regexp.MustCompile(`^zen[0-9]+\.[0-9]+`)
 	reRetiredZenTier  = regexp.MustCompile(`(?:^|-)(?:flash|max|bolt|125b)(?:$|-)`)
 	reRetiredGenRole  = regexp.MustCompile(`^zen[1-6]-(?:coder|cyber|pro|ultra|turbo|lite|fast|plus)(?:$|-)`)

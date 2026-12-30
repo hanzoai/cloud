@@ -585,14 +585,14 @@ func TestStrictZen8PublicRedactionAcrossAllEndpointsAndSSE(t *testing.T) {
 	})
 	defer func() { _ = Shutdown() }()
 
-	// Seed a private Zen 8 weight audit and Zen 8 update via SuperAdmin so we verify
-	// none of them ever leak on public receipts, releases, lineage, artifacts, or updates.
+	// Seed a private Zen 8 weight audit and private update via SuperAdmin so we verify
+	// private internals never leak on public receipts, releases, lineage, artifacts, or updates.
 	st, _, rawAud := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/audits", map[string]any{
 		"artifact_key":  "bf16:zenlm/zen8-secret-dgx",
 		"format":        "bf16",
 		"hf_repo":       "zenlm/zen8-secret-dgx",
 		"weight_sha256": "deadbeef0008",
-		"visibility":    "public", // forced private
+		"visibility":    "private",
 	}, superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("seed zen8 audit = %d: %s", st, rawAud)
@@ -601,7 +601,7 @@ func TestStrictZen8PublicRedactionAcrossAllEndpointsAndSSE(t *testing.T) {
 		"kind":       "training",
 		"title":      "Zen 8 private wave on dgx.local 192.168.1.42",
 		"body":       "Zen8Loop reached 99.4% sealed holdout",
-		"visibility": "public", // forced private
+		"visibility": "private",
 	}, superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("seed zen8 update = %d: %s", st, rawUpd)
@@ -681,9 +681,9 @@ func TestStrictZen8PublicRedactionAcrossAllEndpointsAndSSE(t *testing.T) {
 		assertStrictZen8RedactedObject(t, "GET /v1/zoo/models/zen8-adaptive-moe/"+sub, obj, "zen8-adaptive-moe", "Zen 8 Adaptive MoE")
 	}
 
-	// 2. Sweep ALL remaining public read endpoints: ZERO Zen 8, ZERO internal hostnames, ZERO LAN IPs, ZERO private metrics!
+	// 2. Sweep ALL remaining public read endpoints: ZERO private Zen 8 secrets, ZERO internal hostnames, ZERO LAN IPs, ZERO private metrics!
 	forbiddenTokens := []string{
-		"zen8", "zen-8", "zen8loop", "zen8-plebank-ckpt", "sealed holdout", "99.4%",
+		"zen8-secret-dgx", "zen8loop", "zen8-plebank-ckpt", "sealed holdout", "99.4%",
 		"dgx.local", "internal.local", "10.0.0.19", "192.168.1.42",
 		"deadbeef0008", "zen8secretref", "zen8plebanksecret",
 	}
@@ -808,7 +808,7 @@ func TestStrictZen8PublicRedactionAcrossAllEndpointsAndSSE(t *testing.T) {
 
 	// Emit private Zen 8 update + private Zen 8 publish FIRST, then a public Zen 6 update!
 	st, _, rawZ8 := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{
-		"kind": "training", "title": "Zen 8 SSE secret dgx.local 192.168.1.42", "visibility": "public",
+		"kind": "training", "title": "Zen 8 SSE secret dgx.local 192.168.1.42", "visibility": "private",
 	}, superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("POST zen8 SSE update = %d: %s", st, rawZ8)

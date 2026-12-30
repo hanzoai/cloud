@@ -497,21 +497,21 @@ func TestPerWeightReleaseAuditsHonestyConfirmationAndIndex(t *testing.T) {
 		t.Fatalf("unexpected confirmed audit: %+v", confOut.Audit)
 	}
 
-	// Submit private Zen 8 audit (MUST stay hidden on public /v1/zoo/release-index).
-	st, _, rawZen8 := doRequest(t, app, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/audits", map[string]any{
-		"artifact_key":  "bf16:zenlm/zen8-internal",
+	// Submit private Satori TTT audit (MUST stay hidden on public /v1/zoo/release-index).
+	st, _, rawPrivAud := doRequest(t, app, http.MethodPost, "/v1/zoo/families/satori/generations/ttt/audits", map[string]any{
+		"artifact_key":  "bf16:zenlm/satori-ttt-internal",
 		"format":        "BF16",
-		"hf_repo":       "zenlm/zen8-internal",
+		"hf_repo":       "zenlm/satori-ttt-internal",
 		"weight_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
-		"visibility":    "public", // forced private because zen8 is private!
+		"visibility":    "public", // forced private because satori/ttt is private!
 	}, superAdminHeaders())
 	if st != http.StatusOK {
-		t.Fatalf("zen8 audit status = %d: %s", st, rawZen8)
+		t.Fatalf("satori/ttt audit status = %d: %s", st, rawPrivAud)
 	}
-	var zen8Out WeightAuditOut
-	_ = json.Unmarshal(rawZen8, &zen8Out)
-	if zen8Out.Audit.Visibility != "private" {
-		t.Fatalf("zen8 audit visibility = %q, want forced private", zen8Out.Audit.Visibility)
+	var privAudOut WeightAuditOut
+	_ = json.Unmarshal(rawPrivAud, &privAudOut)
+	if privAudOut.Audit.Visibility != "private" {
+		t.Fatalf("satori/ttt audit visibility = %q, want forced private", privAudOut.Audit.Visibility)
 	}
 
 	// Verify SQLite persistence across restart!
@@ -521,7 +521,7 @@ func TestPerWeightReleaseAuditsHonestyConfirmationAndIndex(t *testing.T) {
 	app2 := mountSQLZooApp(t, dataDir, nil)
 	defer func() { _ = Shutdown() }()
 
-	// 4. GET /v1/zoo/release-index public: includes confirmed zen7 artifact + full lineage, EXCLUDES zen8!
+	// 4. GET /v1/zoo/release-index public: includes confirmed zen7 artifact + public zen8 live_research, EXCLUDES private satori/ttt!
 	st, _, rawIdx := doRequest(t, app2, http.MethodGet, "/v1/zoo/release-index", nil, nil)
 	if st != http.StatusOK {
 		t.Fatalf("public GET /v1/zoo/release-index status = %d: %s", st, rawIdx)
@@ -531,8 +531,8 @@ func TestPerWeightReleaseAuditsHonestyConfirmationAndIndex(t *testing.T) {
 	if pubIdx.Total == 0 || pubIdx.Summary.ConfirmedArtifacts != 1 || len(pubIdx.ByLineage) < 5 {
 		t.Fatalf("unexpected public release-index: total=%d confirmed=%d lineages=%d", pubIdx.Total, pubIdx.Summary.ConfirmedArtifacts, len(pubIdx.ByLineage))
 	}
-	if strings.Contains(strings.ToLower(string(rawIdx)), "zen8") {
-		t.Fatalf("public /v1/zoo/release-index leaked zen8: %s", rawIdx)
+	if strings.Contains(strings.ToLower(string(rawIdx)), "satori-ttt-internal") {
+		t.Fatalf("public /v1/zoo/release-index leaked private satori/ttt: %s", rawIdx)
 	}
 
 	// Filter ?confirmed=true returns exactly the confirmed zen7 PTQ1_0 artifact.
@@ -546,13 +546,13 @@ func TestPerWeightReleaseAuditsHonestyConfirmationAndIndex(t *testing.T) {
 		t.Fatalf("unexpected confirmed release-index: %+v", confIdx.Data)
 	}
 
-	// Authorized ?include_private=true reveals Zen 8!
-	st, _, rawPrivIdx := doRequest(t, app2, http.MethodGet, "/v1/zoo/release-index?species=zen&include_private=true", nil, superAdminHeaders())
+	// Authorized ?include_private=true reveals private satori/ttt!
+	st, _, rawPrivIdx := doRequest(t, app2, http.MethodGet, "/v1/zoo/release-index?species=satori&include_private=true", nil, superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("private GET /v1/zoo/release-index status = %d: %s", st, rawPrivIdx)
 	}
-	if !strings.Contains(strings.ToLower(string(rawPrivIdx)), "zen8") {
-		t.Fatalf("private /v1/zoo/release-index missing zen8")
+	if !strings.Contains(strings.ToLower(string(rawPrivIdx)), "satori-ttt-internal") {
+		t.Fatalf("private /v1/zoo/release-index missing satori-ttt-internal")
 	}
 }
 
@@ -611,20 +611,20 @@ func TestLeaseAndAuditZAPEventsAndZen8PrivateIsolation(t *testing.T) {
 		return raw
 	}
 
-	// 1. Private Zen 8 lease claim MUST hit privCh and MUST NOT hit pubCh!
-	postJSON("/v1/zoo/families/zen/generations/zen8/claim", map[string]any{
-		"holder": "agent:zen8-secret@dgx",
+	// 1. Private Satori TTT lease claim MUST hit privCh and MUST NOT hit pubCh!
+	postJSON("/v1/zoo/families/satori/generations/ttt/claim", map[string]any{
+		"holder": "agent:satori-secret@dgx",
 		"node":   "dgx.local",
-		"work":   "zen8-adaptive-ttt",
+		"work":   "satori-private-ttt",
 	}, superAdminHeaders())
 
 	select {
 	case ev := <-privCh:
-		if ev.Event != "lease_claimed" || !strings.Contains(string(ev.Data), "zen8") {
-			t.Fatalf("private ZAP expected zen8 lease_claimed, got: %+v", ev)
+		if ev.Event != "lease_claimed" || !strings.Contains(string(ev.Data), "ttt") {
+			t.Fatalf("private ZAP expected satori/ttt lease_claimed, got: %+v", ev)
 		}
 	case <-ctx.Done():
-		t.Fatal("timed out waiting for private zen8 lease_claimed")
+		t.Fatal("timed out waiting for private satori/ttt lease_claimed")
 	}
 
 	// 2. Public Zen 6 claim -> renew -> release MUST reach pubCh in order (with node stripped!) and NEVER contain zen8!

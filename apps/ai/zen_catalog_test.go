@@ -68,7 +68,7 @@ func TestFilterModelsCatalog_LiveZenLineup(t *testing.T) {
 		{"id": "zen7-flash", "owned_by": "zenlm", "class": "ours"},
 		{"id": "zen7-mini", "owned_by": "zenlm", "class": "ours"},
 		{"id": "zen8", "owned_by": "zenlm", "class": "ours"},
-		{"id": "zen8-adaptive-moe", "owned_by": "zenlm", "class": "ours"},
+		{"id": "zen9", "owned_by": "zenlm", "class": "ours"},
 		{"id": "zenlm/zen6-flash", "owned_by": "zenlm", "class": "ours"},
 	}
 
@@ -162,7 +162,7 @@ func TestFilterModelsCatalog_LiveZenLineup(t *testing.T) {
 		"zen-foley", "zen-image", "zen-music", "zen-musician",
 		"zen-ocr", "zen-relational", "zen-scribe", "zen-tabular",
 		"zen-video", "zen-vl", "zen-voice", "zen-voice-mini",
-		"zen6", "zen7", "zen7-coder", "zen7-cyber", "zen7-mini",
+		"zen6", "zen7", "zen7-coder", "zen7-cyber", "zen7-mini", "zen8",
 	}
 	if !slices.Equal(gotZen, wantZen) {
 		t.Fatalf("Zen IDs = %v\nwant    = %v", gotZen, wantZen)
@@ -233,7 +233,7 @@ func TestFilterModelsCatalog_LiveZenLineup(t *testing.T) {
 		t.Fatalf("decode /v1/ai/mcp/models: %v", err)
 	}
 	for _, m := range mcpOut.Models {
-		for _, forbidden := range []string{"zen6-flash", "zen7-flash", "zen6-max", "zen6-coder", "zen3-image", "zen3-tts", "zen-bolt", "zen8"} {
+		for _, forbidden := range []string{"zen6-flash", "zen7-flash", "zen6-max", "zen6-coder", "zen3-image", "zen3-tts", "zen-bolt", "zen9"} {
 			if m.ID == forbidden {
 				t.Errorf("/v1/ai/mcp/models leaked forbidden model %q", m.ID)
 			}
@@ -242,7 +242,7 @@ func TestFilterModelsCatalog_LiveZenLineup(t *testing.T) {
 }
 
 func TestFilterCatalogArray(t *testing.T) {
-	in := []byte(`[{"id":"enso-flash"},{"id":"zenlm/zen6"},{"id":"zenlm/zen6-flash"},{"id":"zen7-flash"},{"id":"zen8-adaptive-moe"},{"id":"zen7"}]`)
+	in := []byte(`[{"id":"enso-flash"},{"id":"zenlm/zen6"},{"id":"zenlm/zen6-flash"},{"id":"zen7-flash"},{"id":"zen9-internal"},{"id":"zen7"}]`)
 	got := filterCatalogArray(in)
 	var rows []struct {
 		ID string `json:"id"`
@@ -257,5 +257,84 @@ func TestFilterCatalogArray(t *testing.T) {
 	want := []string{"enso-flash", "zenlm/zen6", "zen7"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("filterCatalogArray IDs = %v, want %v", ids, want)
+	}
+}
+
+func TestFilterModelsEnvelope_EnrichesZooMetadataAndHFRevisions(t *testing.T) {
+	in := []byte(`{"object":"list","data":[` +
+		`{"id":"zen1","owned_by":"zenlm"},` +
+		`{"id":"zen2","owned_by":"zenlm"},` +
+		`{"id":"zen3","owned_by":"zenlm"},` +
+		`{"id":"zen5","owned_by":"zenlm"},` +
+		`{"id":"zen6-nano-0.8b","owned_by":"zenlm"},` +
+		`{"id":"zen7","owned_by":"zenlm"},` +
+		`{"id":"zen8","owned_by":"zenlm"},` +
+		`{"id":"openai/gpt-4o","owned_by":"openai"}` +
+		`],"models":[]}`)
+
+	got, changed := filterModelsEnvelope(in)
+	if !changed {
+		t.Fatal("expected filterModelsEnvelope to enrich Zen model rows")
+	}
+	var env struct {
+		Data []struct {
+			ID             string `json:"id"`
+			Family         string `json:"family"`
+			Generation     int    `json:"generation"`
+			HFRepo         string `json:"hf_repo"`
+			HFRevision     string `json:"hf_revision"`
+			GatesPassed    int    `json:"gates_passed"`
+			GatesTotal     int    `json:"gates_total"`
+			GateStatus     string `json:"gate_status"`
+			Stage          string `json:"stage"`
+			Visibility     string `json:"visibility"`
+			OptInFederated bool   `json:"opt_in_federated"`
+			Certified      bool   `json:"certified"`
+			ZooURL         string `json:"zoo_url"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(got, &env); err != nil {
+		t.Fatalf("unmarshal enriched envelope: %v", err)
+	}
+	byID := map[string]int{}
+	for i, r := range env.Data {
+		byID[r.ID] = i
+	}
+
+	checks := []struct {
+		id     string
+		gen    int
+		repo   string
+		rev    string
+		passed int
+		zooURL string
+	}{
+		{"zen1", 1, "zenlm/zen1", "1a75c38a6f3e5538d7eee40f897ea956ac066669", 7, "/v1/zoo/models/zen1-7b"},
+		{"zen2", 2, "zenlm/zen2", "4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f", 6, "/v1/zoo/models/zen2-7b"},
+		{"zen3", 3, "zenlm/zen3", "853a041e48bb2101a6e9ae92f773cbd2cb4a0031", 5, "/v1/zoo/models/zen3-8b"},
+		{"zen5", 5, "zenlm/zen5", "25d19e1f57899f4011f76fc921b73b191d264508", 6, "/v1/zoo/models/zen5-nano-9b"},
+		{"zen6-nano-0.8b", 6, "zenlm/zen6-nano-mlx", "f54aec949fa94b8254c5442945e3d0117be7a193", 5, "/v1/zoo/models/zen6-nano-0.8b"},
+		{"zen7", 7, "zenlm/zen7-35b-a3b", "", 0, "/v1/zoo/models/zen7-35b-a3b"},
+	}
+	for _, c := range checks {
+		idx, ok := byID[c.id]
+		if !ok {
+			t.Fatalf("missing model %q", c.id)
+		}
+		r := env.Data[idx]
+		if r.Family != "zen" || r.Generation != c.gen || r.HFRepo != c.repo || r.HFRevision != c.rev ||
+			r.GatesPassed != c.passed || r.GatesTotal != 12 || r.ZooURL != c.zooURL || r.GateStatus == "" || r.Certified {
+			t.Errorf("model %q enriched row = %+v, want gen=%d repo=%q rev=%q passed=%d zoo=%q",
+				c.id, r, c.gen, c.repo, c.rev, c.passed, c.zooURL)
+		}
+	}
+	z8 := env.Data[byID["zen8"]]
+	if z8.Generation != 8 || z8.Stage != "live_research" || z8.Visibility != "public" || !z8.OptInFederated || z8.Certified || z8.ZooURL != "/v1/zoo/families/zen/generations/zen8" {
+		t.Errorf("zen8 enriched row = %+v, want public live_research opt_in_federated=true certified=false", z8)
+	}
+	// Non-Zen third-party model remains untouched.
+	gpt := env.Data[byID["openai/gpt-4o"]]
+	if gpt.HFRepo != "" || gpt.ZooURL != "" || gpt.Generation != 0 {
+		t.Errorf("non-Zen model unexpectedly enriched: %+v", gpt)
 	}
 }

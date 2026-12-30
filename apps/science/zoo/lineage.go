@@ -401,7 +401,7 @@ func scaleParamCount(numStr, unit string) (int64, bool) {
 
 func isValidDescendantRelationFilter(rel string) bool {
 	switch rel {
-	case RelationFinetune, RelationAdapter, RelationMerge, RelationQuantized:
+	case RelationFinetune, RelationAdapter, RelationMerge, RelationQuantized, RelationFederatedDelta:
 		return true
 	default:
 		return false
@@ -418,6 +418,8 @@ func normalizeDerivationRelation(raw string) string {
 		return RelationMerge
 	case RelationQuantized, "quant", "quantize", "gguf", "awq", "gptq", "fp8", "fp4", "int4", "int8":
 		return RelationQuantized
+	case RelationFederatedDelta, "federated-delta", "federated", "dso", "posi":
+		return RelationFederatedDelta
 	case RelationPretrain, "pretraining":
 		return RelationPretrain
 	case RelationRoot, "base":
@@ -515,7 +517,7 @@ func isSafePublicURI(raw string) bool {
 
 func isPrivateRestrictedSpecimenID(id string) bool {
 	low := strings.ToLower(strings.TrimSpace(id))
-	return isRedactedBaseModel(low) || containsAny(low, "zen8", "zen-8", "zen/8")
+	return isRedactedBaseModel(low)
 }
 
 // ── Specimen Graph Construction ──────────────────────────────────────────────

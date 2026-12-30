@@ -55,10 +55,38 @@ func TestCanonicalRegistryAlphabeticalOrderAndMetadata(t *testing.T) {
 		}
 	}
 
-	// Private Zen 8 must never appear in CanonicalRegistry or PickerModels.
+	// Zen 8 is public live_research (opt_in_federated=true, certified=false); Zen 9+ stays private/unlisted.
+	z8, ok := ResolveModel("zen8")
+	if !ok || z8.Stage != "live_research" || z8.Visibility != "public" || !z8.OptInFederated || z8.Certified {
+		t.Fatalf("zen8 must be public live_research opt_in_federated=true certified=false, got ok=%v %+v", ok, z8)
+	}
 	for _, m := range CanonicalRegistry() {
-		if strings.HasPrefix(strings.ToLower(m.ID), "zen8") || strings.Contains(strings.ToLower(m.HFRepo), "zen8") {
-			t.Errorf("private Zen 8 entry leaked into CanonicalRegistry: %+v", m)
+		if strings.HasPrefix(strings.ToLower(m.ID), "zen9") {
+			t.Errorf("unreleased Zen 9 entry leaked into CanonicalRegistry: %+v", m)
+		}
+	}
+
+	// Verify live HF main SHAs, honest gate counts (never bogus 12/12), and zooUrl bindings.
+	wantLive := map[string]struct {
+		repo   string
+		rev    string
+		passed int
+		zooURL string
+	}{
+		"zen1":           {"zenlm/zen1", "1a75c38a6f3e5538d7eee40f897ea956ac066669", 7, "/v1/zoo/models/zen1-7b"},
+		"zen2":           {"zenlm/zen2", "4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f", 6, "/v1/zoo/models/zen2-7b"},
+		"zen3":           {"zenlm/zen3", "853a041e48bb2101a6e9ae92f773cbd2cb4a0031", 5, "/v1/zoo/models/zen3-8b"},
+		"zen5":           {"zenlm/zen5", "25d19e1f57899f4011f76fc921b73b191d264508", 6, "/v1/zoo/models/zen5-nano-9b"},
+		"zen6-nano-0.8b": {"zenlm/zen6-nano-mlx", "f54aec949fa94b8254c5442945e3d0117be7a193", 5, "/v1/zoo/models/zen6-nano-0.8b"},
+	}
+	for id, w := range wantLive {
+		m, ok := ResolveModel(id)
+		if !ok {
+			t.Fatalf("ResolveModel(%q) = false", id)
+		}
+		if m.HFRepo != w.repo || m.HFRevision != w.rev || m.GatesPassed != w.passed || m.GatesTotal != 12 || m.ZooURL != w.zooURL {
+			t.Errorf("model %q = repo:%q rev:%q gates:%d/%d zoo:%q, want %+v",
+				id, m.HFRepo, m.HFRevision, m.GatesPassed, m.GatesTotal, m.ZooURL, w)
 		}
 	}
 }
@@ -110,8 +138,8 @@ func TestIsRetiredOrPrivateZen(t *testing.T) {
 		"zen3-image-max", "zen3-image-sdxl", "zen3-tts-hd",
 		"zen3-embedding", "zen3-reranker", "zen3-vl", "zen3-audio", "zen3-guard", "zen3-omni",
 		"zen4-vl", "zen6-vl",
-		// Private Zen 8+
-		"zen8", "zen8-adaptive-moe", "zenlm/zen8", "zen8-coder", "zen9",
+		// Unreleased Zen 9+
+		"zen9", "zen10",
 	}
 	for _, id := range retiredOrPrivate {
 		if !IsRetiredOrPrivateZen(id) {
@@ -120,13 +148,14 @@ func TestIsRetiredOrPrivateZen(t *testing.T) {
 	}
 
 	allowed := []string{
-		// Finalized public core Zen 1-7
+		// Finalized public core Zen 1-8 (Zen 8 = public live_research, opt_in_federated=true, certified=false)
 		"zen1", "zen1-7b", "zen2", "zen2-7b", "zen3", "zen3-8b",
 		"zen4", "zen4-80b-a3b", "zen5", "zen5-nano-9b", "zen5-35b-a3b",
 		"zen6-nano", "zen6-nano-0.8b", "zen6-nano-2b", "zen6-nano-4b", "zen6-nano-9b",
 		"zen6", "zen6-27b", "zen6-mini", "zen6-mini-2b", "zen6-mini-4b", "zen6-mini-9b", "zen6-mini-27b",
 		"zen7", "zen7-35b-a3b", "zen7-mini", "zen7-mini-35b-a3b",
 		"zen7-coder", "zen7-coder-35b-a3b", "zen7-cyber", "zen7-cyber-35b-a3b",
+		"zen8", "zen8-adaptive-moe", "zenlm/zen8",
 		"zenlm/zen6", "hanzo/zen", "zen-coder",
 		// Permanent specialists (no generation prefix)
 		"zen-image", "zen-image-fast", "zen-image-ssd", "zen-image-edit",

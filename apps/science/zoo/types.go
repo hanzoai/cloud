@@ -29,12 +29,13 @@ const (
 
 // Canonical model derivation relations in the Zoo lineage DAG.
 const (
-	RelationRoot      = "root"
-	RelationFinetune  = "finetune"
-	RelationAdapter   = "adapter"
-	RelationMerge     = "merge"
-	RelationQuantized = "quantized"
-	RelationPretrain  = "pretrain"
+	RelationRoot           = "root"
+	RelationFinetune       = "finetune"
+	RelationAdapter        = "adapter"
+	RelationMerge          = "merge"
+	RelationQuantized      = "quantized"
+	RelationFederatedDelta = "federated_delta"
+	RelationPretrain       = "pretrain"
 )
 
 // Canonical upstream parent kinds in the Zoo lineage DAG.

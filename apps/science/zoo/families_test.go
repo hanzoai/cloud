@@ -107,21 +107,35 @@ func TestGlobalAISpeciesCatalogAndZen8PrivacyRedaction(t *testing.T) {
 		}
 	}
 
-	// 2. Public Zen species MUST list Zen 1..7 and STRICTLY REDACT Zen 8.
+	// 2. Public Zen species MUST list Zen 1..8 with Zen 8 as public live_research (certified=false),
+	//    while private lab tracks (satori/ttt) stay strictly redacted on public reads.
 	zen := gotByID[SpeciesZen]
-	if len(zen.Generations) != 7 {
-		t.Fatalf("public zen generations = %d, want 7 (zen1..zen7)", len(zen.Generations))
+	if len(zen.Generations) != 8 {
+		t.Fatalf("public zen generations = %d, want 8 (zen1..zen8)", len(zen.Generations))
 	}
-	for _, g := range zen.Generations {
-		if g.ID == "zen8" || g.Visibility == "private" {
+	var foundZen8 *GenerationRecord
+	for i := range zen.Generations {
+		g := &zen.Generations[i]
+		if g.Visibility == "private" {
 			t.Fatalf("public /v1/zoo/families leaked private generation %q", g.ID)
 		}
+		if g.ID == "zen8" {
+			foundZen8 = g
+		}
+	}
+	if foundZen8 == nil || foundZen8.Stage != "live_research" || foundZen8.Visibility != "public" || foundZen8.Gate.Certified {
+		t.Fatalf("public zen8 must be stage=live_research visibility=public certified=false, got %+v", foundZen8)
 	}
 
-	// Public GET /v1/zoo/families/zen/generations/zen8 MUST return 404!
+	// Public GET /v1/zoo/families/zen/generations/zen8 returns 200 live_research;
+	// private lab track satori/ttt MUST return 404!
 	st, _, _ = doRequest(t, app, http.MethodGet, "/v1/zoo/families/zen/generations/zen8", nil, nil)
+	if st != http.StatusOK {
+		t.Fatalf("public GET zen8 status = %d, want 200 (public live_research)", st)
+	}
+	st, _, _ = doRequest(t, app, http.MethodGet, "/v1/zoo/families/satori/generations/ttt", nil, nil)
 	if st != http.StatusNotFound {
-		t.Fatalf("public GET zen8 status = %d, want 404", st)
+		t.Fatalf("public GET satori/ttt status = %d, want 404", st)
 	}
 
 	// Zero forbidden upstream names, private cluster hostnames, or 2-bit ternary pretenders anywhere in public payload!
@@ -129,7 +143,7 @@ func TestGlobalAISpeciesCatalogAndZen8PrivacyRedaction(t *testing.T) {
 	for _, forbidden := range []string{
 		"qwen", "kimi", "glm", "alibaba", "moonshot", "zhipu", "laya",
 		"dgx", "evo.local", "isis.local", "ra.local",
-		"pq2_0", "q2_0", "mlx-2bit", "zen8",
+		"pq2_0", "q2_0", "mlx-2bit", "satori-ttt-internal",
 	} {
 		if strings.Contains(pubBody, forbidden) {
 			t.Errorf("public /v1/zoo/families leaked forbidden token %q", forbidden)
@@ -142,7 +156,7 @@ func TestGlobalAISpeciesCatalogAndZen8PrivacyRedaction(t *testing.T) {
 		t.Fatalf("anonymous include_private status = %d, want 403", st)
 	}
 
-	// 4. Authorized SuperAdmin ?include_private=true MUST see Zen 1..8 including Zen 8 and private Satori TTT!
+	// 4. Authorized SuperAdmin ?include_private=true MUST see Zen 1..8 AND private Satori TTT!
 	st, _, rawPriv := doRequest(t, app, http.MethodGet, "/v1/zoo/families?include_private=true", nil, superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("super GET /v1/zoo/families?include_private=true status = %d: %s", st, rawPriv)
@@ -151,19 +165,24 @@ func TestGlobalAISpeciesCatalogAndZen8PrivacyRedaction(t *testing.T) {
 	if err := json.Unmarshal(rawPriv, &privOut); err != nil {
 		t.Fatalf("unmarshal private families: %v", err)
 	}
-	var privZen *FamilySummary
+	var privZen, privSatori *FamilySummary
 	for i := range privOut.Data {
 		if privOut.Data[i].ID == SpeciesZen {
 			privZen = &privOut.Data[i]
-			break
+		}
+		if privOut.Data[i].ID == SpeciesSatori {
+			privSatori = &privOut.Data[i]
 		}
 	}
 	if privZen == nil || len(privZen.Generations) != 8 {
 		t.Fatalf("private zen generations = %d, want 8 (zen1..zen8)", len(privZen.Generations))
 	}
-	st, _, rawZen8 := doRequest(t, app, http.MethodGet, "/v1/zoo/families/zen/generations/zen8?include_private=true", nil, superAdminHeaders())
+	if privSatori == nil || len(privSatori.Generations) != 4 {
+		t.Fatalf("private satori generations = %v, want 4 including private ttt", privSatori)
+	}
+	st, _, rawTTT := doRequest(t, app, http.MethodGet, "/v1/zoo/families/satori/generations/ttt?include_private=true", nil, superAdminHeaders())
 	if st != http.StatusOK {
-		t.Fatalf("super GET zen8 status = %d: %s", st, rawZen8)
+		t.Fatalf("super GET satori/ttt status = %d: %s", st, rawTTT)
 	}
 
 	// 5. Species filter (?species=kai and ?family=jin) + detail endpoints.
@@ -211,15 +230,12 @@ func TestUnifiedModelsIncludeAllSpeciesAndProperClassification(t *testing.T) {
 		t.Fatalf("unmarshal models: %v", err)
 	}
 	for _, fam := range []string{
-		FamilyZen1, FamilyZen2, FamilyZen3, FamilyZen4, FamilyZen5, FamilyZen6, FamilyZen7,
+		FamilyZen1, FamilyZen2, FamilyZen3, FamilyZen4, FamilyZen5, FamilyZen6, FamilyZen7, FamilyZen8,
 		FamilyKai, FamilyEnso, FamilySekai, FamilyJin, FamilySatori, FamilyZoo, FamilySearch, FamilyGuard, FamilyAgents,
 	} {
 		if mOut.ByFamily[fam] == 0 {
 			t.Errorf("public /v1/zoo/models missing family %q (by_family=%+v)", fam, mOut.ByFamily)
 		}
-	}
-	if mOut.ByFamily[FamilyZen8] != 0 {
-		t.Errorf("public /v1/zoo/models leaked Zen 8: count=%d", mOut.ByFamily[FamilyZen8])
 	}
 
 	byID := map[string]ZooModel{}
@@ -345,19 +361,19 @@ func TestWriteAuthSQLPersistenceAndUpdatesFiltering(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("authorized POST zen7 update status = %d: %s", st, rawUpd)
 	}
-	st, _, rawPrivUpd := doRequest(t, app1, http.MethodPost, "/v1/zoo/families/zen/generations/zen8/updates", map[string]any{
+	st, _, rawPrivUpd := doRequest(t, app1, http.MethodPost, "/v1/zoo/families/satori/generations/ttt/updates", map[string]any{
 		"kind":       "training",
-		"title":      "Zen 8 private adaptive wave",
+		"title":      "Satori TTT private adaptive wave",
 		"body":       "Sealed holdout run",
-		"visibility": "public", // forced to private because zen8 is private!
+		"visibility": "public", // forced to private because satori/ttt is private!
 	}, superAdminHeaders())
 	if st != http.StatusOK {
-		t.Fatalf("authorized POST zen8 update status = %d: %s", st, rawPrivUpd)
+		t.Fatalf("authorized POST satori/ttt update status = %d: %s", st, rawPrivUpd)
 	}
 	var privUpdOut PostUpdateOut
 	_ = json.Unmarshal(rawPrivUpd, &privUpdOut)
 	if privUpdOut.Update.Visibility != "private" {
-		t.Fatalf("zen8 update visibility = %q, want forced private", privUpdOut.Update.Visibility)
+		t.Fatalf("satori/ttt update visibility = %q, want forced private", privUpdOut.Update.Visibility)
 	}
 
 	// Close SQL store and remount fresh app against same DataDir to verify real SQL durability!

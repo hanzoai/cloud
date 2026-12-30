@@ -206,10 +206,17 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 	}
 
 	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "operator-1", "X-User-Owner": "hanzo"}
-	passRemaining := []ZooGatePatch{
+	passBF16Remaining := []ZooGatePatch{
 		{Gate: "G7", Status: "pass", ReceiptRef: "sha256:rcpt-g7"},
 		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:rcpt-g10"},
 		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:rcpt-g11"},
+	}
+	passMLXRemaining := []ZooGatePatch{
+		{Gate: "G2", Status: "pass", ReceiptRef: "sha256:rcpt-g2"},
+		{Gate: "G9", Status: "pass", ReceiptRef: "sha256:rcpt-g9"},
+		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:rcpt-g10"},
+		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:rcpt-g11"},
+		{Gate: "G12", Status: "pass", ReceiptRef: "sha256:rcpt-g12"},
 	}
 
 	// 1. Pass 12/12 on BF16 ONLY -> MUST NOT set certified=true yet!
@@ -217,15 +224,15 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		Format:           "bf16",
 		GateBinary:       "one-gate",
 		CheckpointSHA256: "sha256:bf16master0001",
-		Gates:            passRemaining,
+		Gates:            passBF16Remaining,
 	})
 	if st != http.StatusOK {
 		t.Fatalf("BF16 gates POST = %d: %s", st, rawBF16)
 	}
 	var afterBF16 ModelDetailOut
 	_ = json.Unmarshal(rawBF16, &afterBF16)
-	if afterBF16.Model.Certified || afterBF16.Model.GatesSummary.MasterPassed != 12 || afterBF16.Model.GatesSummary.QuantPassed != 9 {
-		t.Fatalf("expected certified=false with 12/12 BF16 and 9/12 quant, got cert=%v summary=%+v", afterBF16.Model.Certified, afterBF16.Model.GatesSummary)
+	if afterBF16.Model.Certified || afterBF16.Model.GatesSummary.MasterPassed != 12 || afterBF16.Model.GatesSummary.QuantPassed != 7 {
+		t.Fatalf("expected certified=false with 12/12 BF16 and 7/12 quant, got cert=%v summary=%+v", afterBF16.Model.Certified, afterBF16.Model.GatesSummary)
 	}
 
 	// 2. Pass 12/12 on paired MLX 4-bit -> BOTH paired formats 12/12 -> certified MUST flip true!
@@ -233,7 +240,7 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		Format:           "mlx-4bit",
 		GateBinary:       "one-gate",
 		CheckpointSHA256: "sha256:mlx4bit0001",
-		Gates:            passRemaining,
+		Gates:            passMLXRemaining,
 	})
 	if st != http.StatusOK {
 		t.Fatalf("MLX gates POST = %d: %s", st, rawMLX)
@@ -461,14 +468,17 @@ func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
 	}
 
 	// 5. Certify zen1-7b dual-format 12/12, then enable publish_gate_receipts=true -> succeeds (200) & exposes ONLY 12/12 certified formats!
-	passRem := []ZooGatePatch{
+	passAllOpen := []ZooGatePatch{
+		{Gate: "G2", Status: "pass", ReceiptRef: "sha256:g2"},
 		{Gate: "G7", Status: "pass", ReceiptRef: "sha256:g7"},
+		{Gate: "G9", Status: "pass", ReceiptRef: "sha256:g9"},
 		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:g10"},
 		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:g11"},
+		{Gate: "G12", Status: "pass", ReceiptRef: "sha256:g12"},
 	}
 	for _, fmtName := range []string{"bf16", "mlx-4bit"} {
 		if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
-			Format: fmtName, GateBinary: "one-gate", Gates: passRem,
+			Format: fmtName, GateBinary: "one-gate", Gates: passAllOpen,
 		}); st != http.StatusOK {
 			t.Fatalf("certify %s = %d: %s", fmtName, st, body)
 		}
