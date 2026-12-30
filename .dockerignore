@@ -9,3 +9,7 @@ cloud
 *.db-wal
 *.dek
 *.lock
+
+**/.env
+**/.env.*
+!**/.env.example

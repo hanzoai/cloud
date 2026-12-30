@@ -11,3 +11,8 @@ node_modules/
 *.dek
 *.cek
 *.cek.lock
+
+# Local secrets: make env writes .env.
+.env
+.env.*
+!.env.example
