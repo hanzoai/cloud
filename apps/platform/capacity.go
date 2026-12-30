@@ -2194,6 +2194,7 @@ func runnerGrants(ns string) []grant {
 		{"", "limitranges", "list", ns, refused},
 		{"batch", "jobs", "create", ns, refused},
 		{"", "secrets", "create", ns, refused},
+		{"", "secrets", "patch", ns, "registration secrets cannot be bound to their Job for garbage collection"},
 		{"batch", "jobs", "get", ns, stuck},
 		{"batch", "jobs", "delete", ns, stuck},
 		{k8s.NodeMetrics.Group, "nodes", "list", "", degraded},

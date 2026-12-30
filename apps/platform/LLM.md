@@ -114,8 +114,9 @@ is not read, because the broker sends the credential to the address it is given.
 The pod is two containers (`broker.go`). The broker, a native sidecar (an init container that restarts
 always) running `/usr/local/bin/runner broker`, mounts the credential read-only at `/run/secrets/hanzo/iam`.
 This avoids the `/var/run` symlink in the runner image. The credential comes from the Job’s own
-Secret (named for the Job with a random part, `registrationName`, created after it
-with the Job as owner, so the garbage collector deletes it with the Job). The runner container, where a
+Secret (named for the Job with a random part, `registrationName`, created before the Job
+so kubelet never hits `FailedMount` on `iam-credential`, then bound with the Job as owner via
+MergePatch so the garbage collector deletes it with the Job). The runner container, where a
 job's steps run, mounts nothing and carries no credential: it reaches the broker on the pod's loopback
 (`HANZO_RUNNER_BROKER`), which forwards each call of the runner protocol, forces the one registration
 to be ephemeral and for this job, and passes on nothing else. The registered name is the Job's name and

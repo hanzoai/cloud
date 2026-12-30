@@ -1888,3 +1888,162 @@ func TestARunnerImageDispatch(t *testing.T) {
 		}
 	})
 }
+
+func TestRunnerSecretCreatedBeforeJobAndOwnerBound(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+
+	var secretCreatedName string
+	var secretCreatedToken string
+	var secretExistedAtJobCreate bool
+	var secretNameAtJobCreate string
+	dyn.PrependReactor("create", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		sec := a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		secretCreatedName = sec.GetName()
+		secretCreatedToken, _, _ = unstructured.NestedString(sec.Object, "stringData", "token")
+		return false, nil, nil
+	})
+	dyn.PrependReactor("create", "jobs", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		job := a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		vols, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "volumes")
+		for _, v := range vols {
+			vm := v.(map[string]any)
+			if vm["name"] == "iam-credential" {
+				secretNameAtJobCreate, _, _ = unstructured.NestedString(vm, "secret", "secretName")
+			}
+		}
+		if secretNameAtJobCreate != "" && secretCreatedName == secretNameAtJobCreate && secretCreatedToken == "hanzo-runner-credential" {
+			secretExistedAtJobCreate = true
+		}
+		return false, nil, nil
+	})
+
+	name, err := launch(s, ctx, cloud.JobEvent{
+		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196821,
+		Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	if !secretExistedAtJobCreate {
+		t.Fatalf("registration secret %q did not exist when Job %q was created (causes FailedMount iam-credential race)", secretNameAtJobCreate, name)
+	}
+	job, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+	sec, err := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, secretNameAtJobCreate, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get secret: %v", err)
+	}
+	owners := sec.GetOwnerReferences()
+	if len(owners) != 1 || owners[0].Kind != "Job" || owners[0].Name != name || owners[0].UID != job.GetUID() || owners[0].BlockOwnerDeletion == nil || !*owners[0].BlockOwnerDeletion {
+		t.Fatalf("secret ownerReferences = %+v, want Job %s (%s) with blockOwnerDeletion=true", owners, name, job.GetUID())
+	}
+}
+
+func TestRunnerSecretDeletedWhenJobCreateFails(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		jobErr  error
+		wantErr error
+	}{
+		{
+			name:   "generic apiserver failure",
+			jobErr: apierrors.NewInternalError(errors.New("resource quota evaluation timed out")),
+		},
+		{
+			name:    "job quota exceeded maps to errTooManyRunners",
+			jobErr:  apierrors.NewForbidden(schema.GroupResource{Group: "batch", Resource: "jobs"}, "", errors.New("exceeded quota: hanzo-ci-quota")),
+			wantErr: errTooManyRunners,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := liveService(t)
+			ctx := context.Background()
+			dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+			var createdSecret string
+			dyn.PrependReactor("create", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
+				createdSecret = a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured).GetName()
+				return false, nil, nil
+			})
+			dyn.PrependReactor("create", "jobs", func(a clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tc.jobErr
+			})
+
+			_, err := launch(s, ctx, cloud.JobEvent{
+				Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196907,
+				Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
+			})
+			if err == nil {
+				t.Fatal("expected launch error when Job create fails")
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if createdSecret == "" {
+				t.Fatal("expected registration secret to be pre-created before Job create")
+			}
+			if _, gerr := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, createdSecret, metav1.GetOptions{}); !apierrors.IsNotFound(gerr) {
+				t.Fatalf("orphaned registration secret %q not deleted after failed Job create: err=%v", createdSecret, gerr)
+			}
+		})
+	}
+}
+
+func TestRunnerLaunchSucceedsWhenSecretOwnerPatchForbidden(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	forbid(s, "patch", "secrets")
+
+	name, err := launch(s, ctx, cloud.JobEvent{
+		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196908,
+		Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
+	})
+	if err != nil {
+		t.Fatalf("launch must succeed even before Role/cloud-runners adds secrets/patch: %v", err)
+	}
+	own := registrationSecret(t, s, name)
+	if _, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, own, metav1.GetOptions{}); err != nil {
+		t.Fatalf("registration secret %q missing after launch: %v", own, err)
+	}
+}
+
+func TestRunnerSecretOwnerPatchRetriesTransientError(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+
+	var attempts int
+	dyn.PrependReactor("patch", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		attempts++
+		if attempts == 1 {
+			return true, nil, apierrors.NewServiceUnavailable("apiserver busy")
+		}
+		return false, nil, nil
+	})
+
+	name, err := launch(s, ctx, cloud.JobEvent{
+		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196909,
+		Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("patch attempts = %d, want 2", attempts)
+	}
+	job, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+	sec, err := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, registrationSecret(t, s, name), metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get secret: %v", err)
+	}
+	owners := sec.GetOwnerReferences()
+	if len(owners) != 1 || owners[0].UID != job.GetUID() {
+		t.Fatalf("secret ownerReferences = %+v, want UID %s", owners, job.GetUID())
+	}
+}

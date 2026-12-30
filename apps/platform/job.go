@@ -17,6 +17,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"zap-proto.io/zip"
 )
 
@@ -235,24 +236,24 @@ func registration(name, secret string) map[string]any {
 	}}
 }
 
-// runnerSecret writes the credential beside its Job, as Secret name. It is
-// created after the Job, because the owner reference needs the Job's uid; a pod
-// that starts first waits in CreateContainerConfigError and the kubelet retries
-// once it exists. The name is the Job's own (registrationName), so a former
-// runner's Secret the garbage collector has not reached yet is never this one.
-func runnerSecret(ctx context.Context, k *k8sClient, ns, name string, job *unstructured.Unstructured, token string) error {
+// createRunnerSecret writes the credential Secret BEFORE its Job is created so
+// kubelet never races MountVolume.SetUp for volume "iam-credential" against a
+// not-yet-created Secret ("secret ... not found", "object ... not registered",
+// or "failed to sync secret cache"). bindRunnerSecretOwner attaches the Job's
+// ownerReference as soon as Job.Create returns the Job's UID. The name is the
+// Job's own (registrationName), so a former runner's Secret the garbage
+// collector has not reached yet is never this one.
+func createRunnerSecret(ctx context.Context, k *k8sClient, ns, name, jobName, token string) error {
 	secret := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Secret",
 		"metadata": map[string]any{
 			"name":      name,
 			"namespace": ns,
-			"labels":    map[string]any{"hanzo.ai/managed-by": "platform"},
-			"ownerReferences": []any{map[string]any{
-				"apiVersion": "batch/v1", "kind": "Job",
-				"name": job.GetName(), "uid": string(job.GetUID()),
-				"blockOwnerDeletion": true,
-			}},
+			"labels": map[string]any{
+				"hanzo.ai/managed-by": "platform",
+				"hanzo.ai/runner-job": jobName,
+			},
 		},
 		"type":       "Opaque",
 		"stringData": map[string]any{"token": token},
@@ -261,6 +262,57 @@ func runnerSecret(ctx context.Context, k *k8sClient, ns, name string, job *unstr
 		return fmt.Errorf("runner: registration secret: %w", err)
 	}
 	return nil
+}
+
+// deleteRunnerSecret deletes a pre-created registration Secret when Job
+// creation fails, ignoring NotFound.
+func deleteRunnerSecret(ctx context.Context, k *k8sClient, ns, name string) error {
+	if err := k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+// bindRunnerSecretOwner attaches the Job's ownerReference onto its pre-created
+// registration Secret so Kubernetes garbage-collects the Secret with its Job.
+// It runs on a detached timeout so caller context cancellation right after
+// Job.Create cannot leave an unowned Secret, and retries transient API errors.
+func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, job *unstructured.Unstructured) error {
+	patch, err := json.Marshal(map[string]any{
+		"metadata": map[string]any{
+			"ownerReferences": []any{map[string]any{
+				"apiVersion":         "batch/v1",
+				"kind":               "Job",
+				"name":               job.GetName(),
+				"uid":                string(job.GetUID()),
+				"blockOwnerDeletion": true,
+			}},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("runner: registration secret owner patch: %w", err)
+	}
+	octx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	var lastErr error
+	for attempt := range 3 {
+		if attempt > 0 {
+			select {
+			case <-octx.Done():
+				return fmt.Errorf("runner: registration secret owner patch: %w", octx.Err())
+			case <-time.After(time.Duration(attempt) * 100 * time.Millisecond):
+			}
+		}
+		_, err = k.dyn.Resource(secretsGVR).Namespace(ns).Patch(octx, name, types.MergePatchType, patch, metav1.PatchOptions{})
+		if err == nil {
+			return nil
+		}
+		if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) {
+			return err
+		}
+		lastErr = err
+	}
+	return fmt.Errorf("runner: registration secret owner patch: %w", lastErr)
 }
 
 // registrationName is the name of runner Job name's registration Secret: the
@@ -605,8 +657,22 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		if err := microVMOnly(pod); err != nil {
 			return fmt.Errorf("runner: %w", err)
 		}
+		// Create the registration Secret BEFORE the Job so it is already in etcd
+		// before job-controller spawns a Pod and kubelet mounts volume
+		// "iam-credential" (eliminating FailedMount not-found / not-registered /
+		// secret-cache-sync races).
+		if err := createRunnerSecret(ctx, k, ns, secret, name, credential); err != nil {
+			return err
+		}
 		created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
 		if err != nil {
+			// Roll back the pre-created Secret so no orphaned credential lingers
+			// when Job creation is refused or fails.
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+			defer cancel()
+			if derr := deleteRunnerSecret(dctx, k, ns, secret); derr != nil {
+				s.Log.Error("runner: orphaned registration secret not deleted after Job create failure", "runner", name, "secret", secret, "err", derr)
+			}
 			// A quota on Jobs themselves (count/jobs.batch) refuses here, and is
 			// capacity like any other: the job waits its turn.
 			if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota") {
@@ -614,17 +680,11 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			}
 			return err
 		}
-		if err := runnerSecret(ctx, k, ns, secret, created, credential); err != nil {
-			// A Job without its credential would start a runner that cannot
-			// register; it goes, and with it the name a later launch needs. ctx
-			// may be what ended (the lease lost, the caller gone), so the delete
-			// runs on its own; a Job it cannot delete is reaped (stranded).
-			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-			defer cancel()
-			if derr := deleteJob(dctx, k, ns, name, created.GetUID()); derr != nil {
-				s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
-			}
-			return err
+		if err := bindRunnerSecretOwner(ctx, k, ns, secret, created); err != nil {
+			// Both Job and Secret exist and the runner can start cleanly; log
+			// without tearing down the Job (including RBAC 403 before
+			// Role/cloud-runners rolls out secrets/patch).
+			s.Log.Warn("runner: registration secret ownerReference not bound", "runner", name, "secret", secret, "err", err)
 		}
 		if !deploy {
 			serves(s, ctx, ev.Org, pick.arch)

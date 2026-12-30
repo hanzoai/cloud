@@ -757,7 +757,7 @@ func TestMissingGrants(t *testing.T) {
 	for _, g := range runnerGrants("hanzo") {
 		asked[g.verb+" "+g.resource] = true
 	}
-	for _, w := range []string{"create jobs", "get jobs", "delete jobs", "create secrets", "list runtimeclasses"} {
+	for _, w := range []string{"create jobs", "get jobs", "delete jobs", "create secrets", "patch secrets", "list runtimeclasses"} {
 		if !asked[w] {
 			t.Errorf("the grant check does not ask %s", w)
 		}
