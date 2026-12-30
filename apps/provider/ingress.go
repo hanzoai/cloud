@@ -406,6 +406,15 @@ func planeChatSend(ctx context.Context, in *client.ChatSendIn) (*client.ChatSend
 		}
 		id, err := SendDiscord(ctx, in.Channel, in.ReplyTo, in.Text)
 		return &client.ChatSendOut{MessageID: id}, err
+	case "facebook":
+		id, err := SendFacebookDM(ctx, in.Org, in.Root, in.Channel, in.Text)
+		return &client.ChatSendOut{MessageID: id}, err
+	case "instagram":
+		id, err := SendInstagramDM(ctx, in.Org, in.Root, in.Channel, in.Text)
+		return &client.ChatSendOut{MessageID: id}, err
+	case "x":
+		sent, err := SendXDM(ctx, in.Org, in.Root, in.Channel, in.Text)
+		return &client.ChatSendOut{MessageID: sent.MessageID}, err
 	case "teams":
 		return &client.ChatSendOut{}, SendTeams(ctx, in.Root, in.Channel, in.Text)
 	case "github":

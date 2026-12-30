@@ -140,7 +140,8 @@ func TestXDM_SendWebhookAndBaseCRMMirror(t *testing.T) {
 			var act map[string]any
 			_ = json.Unmarshal(u.Records[0], &act)
 			seenActs = append(seenActs, act["source_id"].(string))
-			if act["channel"] != "x_dm" || act["kind"] != "dm" {
+			data, _ := act["data"].(map[string]any)
+			if act["channel"] != "x_dm" || act["kind"] != "chat" || (data != nil && data["raw_kind"] != "dm") {
 				t.Fatalf("unexpected Base activity: %+v", act)
 			}
 		}

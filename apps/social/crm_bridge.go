@@ -207,6 +207,14 @@ func mirrorChannelToCRMWith(
 			"status":      cmp.Or(a.Status, "connected"),
 			"channel_id":  a.ID,
 		},
+		"enrichment": map[string]any{
+			"kind":        "social_channel",
+			"provider":    prov,
+			"external_id": a.ExternalID,
+			"handle":      a.Handle,
+			"status":      cmp.Or(a.Status, "connected"),
+			"channel_id":  a.ID,
+		},
 	}
 	if profURL != "" {
 		compRec["domain"] = map[string]any{
@@ -225,7 +233,7 @@ func mirrorChannelToCRMWith(
 	sourceID := "social_channel:" + prov + ":" + key
 	actRec := map[string]any{
 		"id":        deterministicCRMRecordID("activity", sourceID),
-		"kind":      "social",
+		"kind":      "system",
 		"direction": "in",
 		"channel":   prov,
 		"source_id": sourceID,
@@ -236,6 +244,7 @@ func mirrorChannelToCRMWith(
 		"company":   compID,
 		"thread_id": "channel:" + prov + ":" + key,
 		"data": map[string]any{
+			"raw_kind":     "social",
 			"provider":     prov,
 			"external_id":  a.ExternalID,
 			"handle":       a.Handle,
@@ -278,7 +287,7 @@ func mirrorPostToCRMWith(
 	snippet := truncateSocialSnippet(p.Content)
 	actRec := map[string]any{
 		"id":        deterministicCRMRecordID("activity", sourceID),
-		"kind":      "social",
+		"kind":      "chat",
 		"direction": "out",
 		"channel":   prov,
 		"source_id": sourceID,
@@ -288,6 +297,7 @@ func mirrorPostToCRMWith(
 		"at":        time.Now().UTC().Format("2006-01-02 15:04:05.000Z"),
 		"thread_id": cmp.Or(strings.TrimSpace(p.AccountID), "post:"+p.ID),
 		"data": map[string]any{
+			"raw_kind":     "social",
 			"provider":     prov,
 			"post_id":      p.ID,
 			"account_id":   p.AccountID,

@@ -151,9 +151,21 @@ func defaultCRMBaseMirror(ctx context.Context, p crmCapturePayload) {
 		"outreach":  outreach,
 		"contacted": baseStampUTC(p.occurredAt),
 		"source":    p.channel,
-		"socials": map[string]any{
-			platform: handle,
+		"enrichment": map[string]any{
+			"socials": map[string]any{
+				platform: handle,
+			},
 		},
+	}
+	if platform == "linkedin" && handle != "" {
+		liURL := handle
+		if !strings.Contains(liURL, "://") {
+			liURL = "https://www.linkedin.com/in/" + strings.TrimPrefix(liURL, "@")
+		}
+		personRec["linkedin"] = map[string]any{
+			"primaryLinkUrl":   liURL,
+			"primaryLinkLabel": "@" + strings.TrimPrefix(handle, "@"),
+		}
 	}
 	if firstName != "" || lastName != "" {
 		personRec["name"] = map[string]any{
@@ -182,9 +194,10 @@ func defaultCRMBaseMirror(ctx context.Context, p crmCapturePayload) {
 		}
 	}
 	actData := map[string]any{
-		"status": map[string]string{"in": "received", "out": "sent"}[cmp.Or(p.direction, "in")],
+		"status":   map[string]string{"in": "received", "out": "sent"}[cmp.Or(p.direction, "in")],
 		"channel":  p.channel,
 		"provider": platform,
+		"raw_kind": cmp.Or(p.kind, "dm"),
 	}
 	if p.metadata != nil {
 		for k, v := range p.metadata {
@@ -196,7 +209,7 @@ func defaultCRMBaseMirror(ctx context.Context, p crmCapturePayload) {
 	}
 	actRec := map[string]any{
 		"id":        deterministicBaseCRMHash("activity", p.externalID),
-		"kind":      cmp.Or(p.kind, "dm"),
+		"kind":      baseSafeActivityKind(p.kind),
 		"direction": cmp.Or(p.direction, "in"),
 		"channel":   p.channel,
 		"source_id": p.externalID,
@@ -215,5 +228,16 @@ func defaultCRMBaseMirror(ctx context.Context, p crmCapturePayload) {
 			Source:     "webhook",
 			Records:    []json.RawMessage{rawAct},
 		})
+	}
+}
+
+func baseSafeActivityKind(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "email", "sms", "whatsapp", "chat", "call", "meeting", "note", "form", "order", "task", "booking", "system":
+		return strings.ToLower(strings.TrimSpace(raw))
+	case "dm", "social":
+		return "chat"
+	default:
+		return "system"
 	}
 }

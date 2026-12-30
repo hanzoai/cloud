@@ -6,7 +6,6 @@ package provider
 
 import (
 	"cmp"
-	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -156,11 +155,6 @@ func emitSocialWebhookInteraction(s *cloud.Service[state], org, prov, accountID,
 			"body":         strings.TrimSpace(text),
 			"body_snippet": snippet,
 		},
-	})
-	cloud.EmitLifecycle(cloud.For(context.Background(), org), cloud.LifecycleEvent{
-		Kind:   cloud.LifecycleKind("crm.interaction." + prov),
-		Org:    org,
-		Detail: fullExtID,
 	})
 }
 
