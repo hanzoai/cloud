@@ -16,3 +16,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Editor-specific AI rule slop
+.cursorrules
+.windsurfrules
