@@ -16,6 +16,7 @@
    "get_ad_campaigns_by_id",
    "get_ad_summary",
    "post_ad_campaigns",
+   "post_ad_campaigns_by_id_scale",
    "put_ad_campaigns_by_id"
   ]
  },
@@ -952,6 +953,7 @@
    "get_iam_scim_v2_schemas_by_id",
    "get_iam_scim_v2_serviceproviderconfig",
    "get_iam_service-accounts",
+   "get_iam_ssh_ca",
    "get_iam_teams",
    "get_iam_teams_by_name",
    "get_iam_users",
@@ -1682,6 +1684,7 @@
    "post_provider_by_provider_disconnect",
    "post_provider_by_provider_run",
    "post_provider_by_provider_verify",
+   "post_provider_facebook_dm",
    "post_provider_github_fork",
    "post_provider_github_issues_backfill",
    "post_provider_github_repos",
@@ -1699,9 +1702,11 @@
    "post_provider_google_drive_folders",
    "post_provider_google_gmail_drafts",
    "post_provider_google_gmail_send",
+   "post_provider_instagram_dm",
    "post_provider_linear_claim",
    "post_provider_linear_comments",
    "post_provider_linear_issues_backfill",
+   "post_provider_meta_messaging_send",
    "post_provider_mirrors_setup",
    "post_provider_slack_join",
    "post_provider_slack_messages",
@@ -1709,6 +1714,7 @@
    "post_provider_slack_search",
    "post_provider_telegram_connect",
    "post_provider_whatsapp_groups",
+   "post_provider_x_dm",
    "put_provider_github_repos_by_repo_pages",
    "put_provider_slack_messages"
   ]

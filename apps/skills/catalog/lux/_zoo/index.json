@@ -12,8 +12,8 @@
   "skill_count": 17,
   "skills": [
     {
-      "description": "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
-      "digest": "sha256:fb676b7e08f7353bd91143aa19e686910a98d74576cd0b98e1d51a44d6bab325",
+      "description": "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Lux chain settled, and ZIP links..",
+      "digest": "sha256:cf6f792fd83e16dcb3374acce060245b6034c4397c9f8146c15dc5d12ae3a815",
       "name": "zoo_chain",
       "service": "zoo",
       "type": "skill-md",

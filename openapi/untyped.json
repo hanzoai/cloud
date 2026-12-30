@@ -1,5 +1,5 @@
 {
-  "operations": 962,
+  "operations": 971,
   "products": {
     "account": 2,
     "ad": 1,
@@ -40,7 +40,7 @@
     "patrol": 2,
     "platform": 1,
     "project": 3,
-    "provider": 34,
+    "provider": 43,
     "research": 1,
     "reward": 23,
     "s3": 2,

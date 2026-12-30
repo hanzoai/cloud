@@ -467,7 +467,7 @@
     },
     {
       "name": "provider",
-      "skill_count": 13,
+      "skill_count": 18,
       "url": "/.well-known/agent-skills/_provider/index.json"
     },
     {
@@ -681,7 +681,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 815,
+  "skill_count": 820,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -725,7 +725,7 @@
     },
     {
       "description": "Read ad campaigns: Returns the caller org's ad campaigns, most recently updated first, optionally narrowed to one lifecycle status., Returns one of the caller org's campaigns..",
-      "digest": "sha256:3458af6503481351a27d30fc2c09b8beff8a6d47a2965b3d74f6dc0936d21ba1",
+      "digest": "sha256:89a19e806a6aa785ef72bb3d535951b2781cb3e70184056732c85d947c770879",
       "name": "ad_campaigns",
       "service": "ad",
       "type": "skill-md",
@@ -3878,8 +3878,8 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
-      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
-      "digest": "sha256:5958df40e8c447e1823af768bb0425566f38fe3cd24df9a3ca139753512c22a5",
+      "description": "Read iam ssh: Get the SSH certificate authority public keys.",
+      "digest": "sha256:562951c2a6988b4c8d7e2f05619639a19a1ae588fe46d363dce7421a2e7068c6",
       "name": "iam_ssh",
       "service": "iam",
       "type": "skill-md",
@@ -5679,12 +5679,28 @@
       "url": "/.well-known/agent-skills/provider_google/SKILL.md"
     },
     {
+      "description": "Read provider linkedin: Answers LinkedIn webhook CRC challenge requests..",
+      "digest": "sha256:ee76fe9906c971a9d116c7b00a225a52d509ddc9d6bd1fe0fb10eb0ac733e6d3",
+      "name": "provider_linkedin",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_linkedin/SKILL.md"
+    },
+    {
       "description": "Read provider logo: Serves a connector's logo from the catalog..",
       "digest": "sha256:cfaa7e47f977168f874e9398658cf51a9ceb63517892ebb2d7b83bd64c55583a",
       "name": "provider_logo",
       "service": "provider",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/provider_logo/SKILL.md"
+    },
+    {
+      "description": "Read provider meta: Meta Messenger & Instagram DM subscription challenge.",
+      "digest": "sha256:35ca60a6c9589994b3af58cef8c1d5a2ec2a65133852edbda01ab8c159370f50",
+      "name": "provider_meta",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_meta/SKILL.md"
     },
     {
       "description": "Read provider provider: Returns every registered integration provider together with THIS org's connection status for it — the catalog the console's Integrations page renders., Returns ONE provider with this org's connection status — the same view list carries, for a single id..",
@@ -5727,6 +5743,14 @@
       "url": "/.well-known/agent-skills/provider_telegram/SKILL.md"
     },
     {
+      "description": "Read provider threads: Echoes Meta Threads webhook verification challenges..",
+      "digest": "sha256:d109e1bc0065f1e956306f0ae920d95ff7fdfbf03a2a3f7e8d61e9f3c2389204",
+      "name": "provider_threads",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_threads/SKILL.md"
+    },
+    {
       "description": "Read provider twitter: Completes an X consent that arrived on the twitter spelling of the callback..",
       "digest": "sha256:dfd00465b3cebced1665bad29a1b7f95ff78ebb8090f1e08a5bf4625d65f37f9",
       "name": "provider_twitter",
@@ -5741,6 +5765,22 @@
       "service": "provider",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/provider_whatsapp/SKILL.md"
+    },
+    {
+      "description": "Read provider x: Answers X Account Activity API CRC verification challenges using HMAC-SHA256..",
+      "digest": "sha256:73c8ec10b89d783f5844a5f6bef558f0b06627c93c1834af9764b2fad32d0b54",
+      "name": "provider_x",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_x/SKILL.md"
+    },
+    {
+      "description": "Read provider youtube: Echoes PubSubHubbub / WebSub subscription challenges for YouTube Channel push notifications..",
+      "digest": "sha256:a989c93068c687b36159bacbeaeaff41a20b7937269dfcfb4428f265bf72b37e",
+      "name": "provider_youtube",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_youtube/SKILL.md"
     },
     {
       "description": "Read provisioning datastore: Lists the caller org's Lux Datastore warehouses., Returns one Lux Datastore warehouse's metadata..",
@@ -5888,7 +5928,7 @@
     },
     {
       "description": "Read research claims: Returns the org's canonical ResearchClaims newest-first..",
-      "digest": "sha256:602176effc11a1e57f2d0a5b31547c1f6bfd0ef07d7c45323558b0c8d52ea905",
+      "digest": "sha256:725a66b7fef86c3ed8866a5bea9742ac758c1d283f63b2600400aa1939c684ba",
       "name": "research_claims",
       "service": "research",
       "type": "skill-md",
@@ -7253,8 +7293,8 @@
       "url": "/.well-known/agent-skills/x402_settlements/SKILL.md"
     },
     {
-      "description": "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
-      "digest": "sha256:fb676b7e08f7353bd91143aa19e686910a98d74576cd0b98e1d51a44d6bab325",
+      "description": "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Lux chain settled, and ZIP links..",
+      "digest": "sha256:cf6f792fd83e16dcb3374acce060245b6034c4397c9f8146c15dc5d12ae3a815",
       "name": "zoo_chain",
       "service": "zoo",
       "type": "skill-md",

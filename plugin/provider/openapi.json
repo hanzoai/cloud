@@ -3855,6 +3855,26 @@
         "x-public": true
       }
     },
+    "/v1/provider/linkedin/webhook": {
+      "get": {
+        "operationId": "get_provider_linkedin_webhook",
+        "summary": "Answers LinkedIn webhook CRC challenge requests.",
+        "description": "Answers LinkedIn webhook CRC challenge requests.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_provider_linkedin_webhook",
+        "summary": "Verifies X-LI-Signature and forwards LinkedIn Page/Lead events into CRM.",
+        "description": "Verifies X-LI-Signature and forwards LinkedIn Page/Lead events into CRM.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/provider/meta/messaging/send": {
       "post": {
         "operationId": "post_provider_meta_messaging_send",
@@ -4877,6 +4897,37 @@
         "x-public": true
       }
     },
+    "/v1/provider/threads/webhook": {
+      "get": {
+        "operationId": "get_provider_threads_webhook",
+        "summary": "Echoes Meta Threads webhook verification challenges.",
+        "description": "Echoes Meta Threads webhook verification challenges.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_provider_threads_webhook",
+        "summary": "Verifies X-Hub-Signature-256 and records Threads replies/mentions in CRM.",
+        "description": "Verifies X-Hub-Signature-256 and records Threads replies/mentions in CRM.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/provider/tiktok/webhook": {
+      "post": {
+        "operationId": "post_provider_tiktok_webhook",
+        "summary": "Verifies TikTok-Signature (t=\u003cunix\u003e,s=\u003chmac_sha256_hex\u003e) over `\u003ctimestamp\u003e.\u003craw_body\u003e` or `\u003craw_body\u003e` and pushes TikTok video/comment events to CRM.",
+        "description": "Verifies TikTok-Signature (t=\u003cunix\u003e,s=\u003chmac_sha256_hex\u003e) over\n`\u003ctimestamp\u003e.\u003craw_body\u003e` or `\u003craw_body\u003e` and pushes TikTok video/comment events to CRM.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/provider/twitter/callback": {
       "get": {
         "operationId": "get_provider_twitter_callback",
@@ -4989,6 +5040,90 @@
         "operationId": "post_provider_whatsapp_webhook",
         "summary": "WhatsApp Cloud API webhook",
         "description": "One delivery from Meta. Authenticity is the X-Hub-Signature-256 HMAC over the raw body, and it is the whole of it: a message accepted here creates the reply route that authorises this org to answer, so an unsigned delivery would let anyone hand an org a conversation to answer under its own number.\n\nMeta batches (entry × changes × messages) and sends status callbacks — sent/delivered/read — through this same address with no message at all. Those are acknowledged and dropped rather than refused, because a non-2xx is retried with backoff and eventually disables the subscription: the only refusals here are an unconfigured endpoint and a bad signature, which are ours to fix and not Meta's to retry.\n\nThe answer is acknowledged immediately and the work happens afterwards, because every one of these platforms times out a slow webhook. Duplicate deliveries are absorbed durably, so a platform retry of an event that already ran never runs it a second time or bills for it twice. When the agent pool is full nothing at all is recorded and the delivery is refused as retriable, so the message is re-delivered later rather than being lost or half-processed.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/provider/x/dm": {
+      "post": {
+        "operationId": "post_provider_x_dm",
+        "summary": "Sends a direct message over the caller organization's connected X (Twitter) account and captures the outbound interaction into CRM.",
+        "description": "Sends a direct message over the caller organization's connected X\n(Twitter) account and captures the outbound interaction into CRM.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/provider.xDMSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/provider.xDMSendOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/x/dm/webhook": {
+      "get": {
+        "operationId": "get_provider_x_dm_webhook",
+        "summary": "Answers X Account Activity API CRC verification challenges using HMAC-SHA256.",
+        "description": "Answers X Account Activity API CRC verification challenges using HMAC-SHA256.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_provider_x_dm_webhook",
+        "summary": "Verifies X Account Activity signatures and captures inbound/outbound X DM events into CRM in real time (zero polling).",
+        "description": "Verifies X Account Activity signatures and captures inbound/outbound\nX DM events into CRM in real time (zero polling).",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/provider/youtube/webhook": {
+      "get": {
+        "operationId": "get_provider_youtube_webhook",
+        "summary": "Echoes PubSubHubbub / WebSub subscription challenges for YouTube Channel push notifications.",
+        "description": "Echoes PubSubHubbub / WebSub subscription challenges\nfor YouTube Channel push notifications.",
+        "tags": [
+          "provider"
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_provider_youtube_webhook",
+        "summary": "Receives signed WebSub Atom XML notifications when a connected YouTube Channel publishes or updates a video and records it in CRM (zero polling).",
+        "description": "Receives signed WebSub Atom XML notifications when a connected\nYouTube Channel publishes or updates a video and records it in CRM (zero polling).",
         "tags": [
           "provider"
         ],
@@ -5581,6 +5716,14 @@
             "description": "Fields are the named inputs of a credential connector whose form is more\nthan one key (the connector's published fields). Their presence selects\nthe credential path exactly as Token's does. Never logged or echoed.",
             "type": "object"
           },
+          "label": {
+            "description": "Label optionally names the personal slot when Personal is true.",
+            "type": "string"
+          },
+          "personal": {
+            "description": "Personal connects this credential strictly under the calling user's own\npersonal KMS slot (/orgs/{org}/users/{user}/connectors/{provider}/{label})\nrather than the shared org namespace, enabling multiple team members to\neach connect their own LinkedIn/social accounts and multiplex natively.",
+            "type": "boolean"
+          },
           "provider": {
             "description": "Provider is the connector's registry id, from the :provider path segment.",
             "type": "string"
@@ -5657,6 +5800,10 @@
           "label": {
             "description": "Label is the caller's own name for this connection (\"default\", \"work\").",
             "type": "string"
+          },
+          "personal": {
+            "description": "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
+            "type": "boolean"
           },
           "provider": {
             "description": "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
@@ -5784,6 +5931,10 @@
           "account": {
             "description": "Account names ONE account to disconnect — the label the connection carries\n(a GitHub login, for the App) or its platform id (a Page, a channel, a\nboard). Empty disconnects every account the org holds for the provider. An\naccount the org does not hold disconnects nothing.",
             "type": "string"
+          },
+          "personal": {
+            "description": "Personal limits the disconnect strictly to the caller's own personal\nconnection(s) for this provider, allowing non-admin members to revoke their\nown personal tokens safely.",
+            "type": "boolean"
           },
           "provider": {
             "description": "Provider is the connector's registry id, from the :provider path segment.",
@@ -8685,6 +8836,48 @@
           },
           "invite_link": {
             "description": "InviteLink is the link a person opens to join. Anyone holding it can join,\nso it is answered only to an org admin.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.xDMSendIn": {
+        "properties": {
+          "account_id": {
+            "description": "AccountID selects the org's connected X account ID or @username when more than one is connected.",
+            "type": "string"
+          },
+          "recipient_id": {
+            "description": "RecipientID is the recipient's X numeric user ID (or conversation participant ID).",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text is the direct message body delivered to the recipient.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.xDMSendOut": {
+        "properties": {
+          "account_id": {
+            "description": "AccountID is the connected X account external ID that sent the message.",
+            "type": "string"
+          },
+          "conversation_id": {
+            "description": "ConversationID is the X dm_conversation_id returned on delivery.",
+            "type": "string"
+          },
+          "message_id": {
+            "description": "MessageID is the X dm_event_id returned on delivery.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider identifies the messaging network (\"x\").",
+            "type": "string"
+          },
+          "recipient_id": {
+            "description": "RecipientID is the recipient's X user ID.",
             "type": "string"
           }
         },

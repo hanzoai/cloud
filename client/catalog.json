@@ -66,6 +66,10 @@
    "doc": "Registers a new ad campaign for the caller's org and answers\n201 with the stored row. It only records the campaign — nothing is sent to the\nad network until POST /v1/ad/campaigns/{id}/launch runs it. The org is\nstamped by the server from the validated principal, so a body can never place\na campaign in another tenant."
   },
   {
+   "id": "post_ad_campaigns_by_id_scale",
+   "doc": "Evaluates live provider insights (CPA/ROAS/spend) and applies\na bounded daily budget adjustment or safety pause on overspend/underperformance\nfor one launched campaign belonging to the caller's org."
+  },
+  {
    "id": "put_ad_campaigns_by_id",
    "doc": "Replaces the user-owned fields of one of the caller org's\ncampaigns and answers the stored row. It is a full replace, not a patch: every\nfield is written from the request, so an omitted one is cleared. externalId is\nlaunch-owned and is never touched here, so editing a campaign cannot break its\nlink to a live provider execution."
   }
@@ -3755,6 +3759,11 @@
    "read": true
   },
   {
+   "id": "get_iam_ssh_ca",
+   "doc": "Get the SSH certificate authority public keys",
+   "read": true
+  },
+  {
    "id": "get_iam_teams",
    "doc": "Returns your organization's teams, newest first — each a named set of\npeople that roles and permissions are granted to.\n\nName no organization and it is yours, from your credentials. Name one you\nbelong to and you see its teams; any other is refused.",
    "read": true
@@ -3867,8 +3876,20 @@
    "doc": "Makes a role — a named group of people that permissions are granted to.\nGranting to a role rather than to each person is what keeps access correct as\nyour team changes: add someone to the role and they inherit everything it can\ndo. A name already used in your organization is refused."
   },
   {
+   "id": "post_iam_service-accounts_runner",
+   "doc": "Mint a runner credential for an organization"
+  },
+  {
    "id": "post_iam_setup",
    "doc": "Bootstrap the initial owner=admin account using the one-time setup token"
+  },
+  {
+   "id": "post_iam_ssh_ca",
+   "doc": "Issue a short-lived SSH user certificate (CA alias)"
+  },
+  {
+   "id": "post_iam_ssh_certificate",
+   "doc": "Issue a short-lived SSH user certificate"
   },
   {
    "id": "post_iam_teams",
@@ -7043,6 +7064,10 @@
    "doc": "Re-checks a CONNECTED apikey connector's stored credential against the\nprovider, live (`hanzo connector verify`). Org-scoped (any member may check\nstatus); the credential is read from KMS, verified, and NEVER returned or logged.\nA verification failure is reported as {active:false}, not an error — the console/\nCLI renders it. Only apikey providers support verify (OAuth tokens are checked at\nuse, not re-verified here)."
   },
   {
+   "id": "post_provider_facebook_dm",
+   "doc": "Sends a Facebook Page Messenger direct message for the calling\norg via its connected Facebook Page and records the outbound DM interaction."
+  },
+  {
    "id": "post_provider_github_fork",
    "doc": "Forks either an owner-qualified repository (\"owner/repo\", using the\ncaller's connected personal GitHub OAuth token or a matching installation grant)\nor a bare repository name granted to the org's installation.\n\nGitHub's fork is ASYNCHRONOUS: it answers 202 with the target repo and\npopulates it in the background, and it answers the same 202 when the fork\nalready exists. So this reports what GitHub said rather than waiting — a call\nthat blocked until the clone finished would time out on a large repository and\ntell the caller nothing it does not already know."
   },
@@ -7135,6 +7160,10 @@
    "doc": "Forgets the caller's Google connection in this org: the\ngrant is revoked at Google, and the sealed secrets and the row go. It says\nwhether Google confirmed the revocation rather than reporting a success it did\nnot see. Disconnecting what is not connected succeeds."
   },
   {
+   "id": "post_provider_instagram_dm",
+   "doc": "Sends an Instagram Direct message for the calling org via its\nconnected Instagram Professional account and records the outbound DM interaction."
+  },
+  {
    "id": "post_provider_linear_claim",
    "doc": "Binds the caller's Linear organization to the org and seals the\nwebhook secret. The organization is READ from the caller's own key, never taken\nfrom the body: a person can only bind an organization they are a member of. An\norganization another org already holds is refused."
   },
@@ -7145,6 +7174,10 @@
   {
    "id": "post_provider_linear_issues_backfill",
    "doc": "Seeds the native todo with the EXISTING Linear issues the\ncaller's key can see (default state=open); the webhook keeps them live\nthereafter. Synchronous and bounded, idempotent by ExtRef."
+  },
+  {
+   "id": "post_provider_meta_messaging_send",
+   "doc": "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane."
   },
   {
    "id": "post_provider_mirrors_setup",
@@ -7173,6 +7206,10 @@
   {
    "id": "post_provider_whatsapp_groups",
    "doc": "Creates a group on the org's WhatsApp number and returns\nits invite link.\n\nOrg admin, because the group speaks as the org's number and the invite link\nadmits anyone who holds it."
+  },
+  {
+   "id": "post_provider_x_dm",
+   "doc": "Sends a direct message over the caller organization's connected X\n(Twitter) account and captures the outbound interaction into CRM."
   },
   {
    "id": "put_provider_github_repos_by_repo_pages",
@@ -8207,7 +8244,7 @@
   },
   {
    "id": "get_zoo_chain",
-   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
+   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), the newest Proof-of-AI claims the\nHanzo chain settled, and ZIP links.",
    "read": true
   },
   {

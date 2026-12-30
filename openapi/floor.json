@@ -1,9 +1,9 @@
 {
-  "paths": 2408,
-  "operations": 3302,
+  "paths": 2419,
+  "operations": 3318,
   "products": {
     "account": 11,
-    "ad": 7,
+    "ad": 8,
     "affiliate": 19,
     "agent": 90,
     "ai": 339,
@@ -69,7 +69,7 @@
     "principal": 10,
     "project": 31,
     "prompt": 6,
-    "provider": 109,
+    "provider": 124,
     "provisioning": 30,
     "pubsub": 17,
     "reference": 6,

@@ -1,7 +1,7 @@
 ---
 name: zoo_chain
 version: "8.0.0"
-description: "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.."
+description: "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Lux chain settled, and ZIP links.."
 ---
 
 # Lux · ZOO · chain
@@ -14,7 +14,7 @@ Public — no credential required.
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/zoo/chain` — Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+- `GET https://api.lux.network/v1/zoo/chain` — Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Lux chain settled, and ZIP links.
 
 ## Response
 

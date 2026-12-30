@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read ad campaigns: Returns the caller org's ad campaigns, most recently updated first, optionally narrowed to one lifecycle status., Returns one of the caller org's campaigns..",
-      "digest": "sha256:e2d1b1864e1b52a7fbbc2bf5389e7df4df2523f463599c6fd2f5f435486efb22",
+      "digest": "sha256:02c7f8e85a9695f16c781a5160002107fea3b4d85f03e0dedd06e82d8ae55629",
       "name": "ad_campaigns",
       "service": "ad",
       "type": "skill-md",
