@@ -205,7 +205,8 @@ struct RunRef {
 struct RunnersQuery {
     Label          text @0
     Status         text @8
-    IncludeOffline bool @16
+    Plane          text @16
+    IncludeOffline bool @24
 }
 
 struct RunnersResponse {

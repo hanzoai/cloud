@@ -450,6 +450,15 @@
             }
           },
           {
+            "name": "plane",
+            "in": "query",
+            "required": false,
+            "description": "Plane filters runners by trust plane (\"corp-private\" or \"community-oss\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "includeOffline",
             "in": "query",
             "required": false,
@@ -1906,8 +1915,16 @@
             "description": "Online is true when Hanzo Factory heard from the runner within its liveness window.",
             "type": "boolean"
           },
+          "sandbox": {
+            "description": "Sandbox names the runner's microVM isolation runtime (e.g. \"hanzo-vm\").",
+            "type": "string"
+          },
           "status": {
             "description": "Status is online, busy, offline, or disabled.",
+            "type": "string"
+          },
+          "trustPlane": {
+            "description": "TrustPlane classifies the runner's isolation plane (\"corp-private\" or \"community-oss\").",
             "type": "string"
           }
         },

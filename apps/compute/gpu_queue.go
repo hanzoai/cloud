@@ -1338,6 +1338,10 @@ type gpuJobClaimReq struct {
 	LeaseSeconds int `json:"lease_seconds,omitempty"`
 	// IdempotencyKey makes duplicate claim retries by the same worker return the existing active lease and signed receipt instead of 409.
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// TrustPlane optionally declares the claiming worker's trust plane ("corp-private" or "community-oss"); Plane-1 workers are rejected fail-closed on corp-private GPU queues.
+	TrustPlane string `json:"trust_plane,omitempty"`
+	// Sandbox optionally declares the claiming worker's isolation runtime (e.g. "hanzo-vm").
+	Sandbox string `json:"sandbox,omitempty"`
 }
 
 // gpuJobRenewReq extends an active GPU job lease while enforcing the worker's
@@ -1531,6 +1535,18 @@ func (o ops) claimGPUQueueJob(ctx context.Context, in *gpuJobClaimReq) (*gpuJobL
 	workerID, err := resolveWorkerID(c, in.WorkerID)
 	if err != nil {
 		return nil, err
+	}
+	if rawPlane := strings.TrimSpace(in.TrustPlane); rawPlane != "" {
+		parsedPlane, ok := ParseTrustPlane(rawPlane)
+		if !ok {
+			return nil, mapWorkerBeeError(fmt.Errorf("%w: unknown trust_plane %q", ErrPlaneIsolationDenied, rawPlane))
+		}
+		if err := CheckDispatchToWorker(
+			JobIsolationSpec{Org: org, Visibility: "private", WorkloadClass: "gpu-queue"},
+			WorkerIsolationProfile{WorkerID: workerID, TrustPlane: parsedPlane, Sandbox: in.Sandbox},
+		); err != nil {
+			return nil, mapWorkerBeeError(err)
+		}
 	}
 	deviceID := ""
 	if rawDev := strings.TrimSpace(in.DeviceID); rawDev != "" {

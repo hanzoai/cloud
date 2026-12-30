@@ -154,6 +154,19 @@ struct FleetRevoked {
     Missing list<text> @8
 }
 
+struct QuorumDecision {
+    JobID              text       @0
+    OutputDigest       text       @8
+    QuorumRequired     bool       @16
+    QuorumMet          bool       @17
+    Promotable         bool       @18
+    PoAICreditEligible bool       @19
+    Mode               text       @24
+    DistinctWorkers    list<text> @32
+    ReceiptIDs         list<text> @40
+    Reason             text       @48
+}
+
 struct RoutePlan {
     Candidates  list<bytes> @0
     Primary     bytes       @8
@@ -331,6 +344,22 @@ struct clusterView {
     AmdGPU        i64         @88
 }
 
+struct communityReceiptReq {
+    JobID            text  @0
+    WorkerID         text  @8
+    FencingToken     u64   @16
+    Status           text  @24
+    Result           bytes @32
+    ErrorMessage     text  @40
+    DurationMS       i64   @48
+    GPUSeconds       f64   @56
+    WorkloadClass    text  @64
+    PromotionKind    text  @72
+    TeeTier          text  @80
+    AttestationReady bool  @88
+    IdempotencyKey   text  @96
+}
+
 struct computeReceiptFilter {
     ServiceKind text @0
     LeaseID     text @8
@@ -396,6 +425,8 @@ struct gpuJobClaimReq {
     DeviceFencingToken u64  @40
     LeaseSeconds       i64  @48
     IdempotencyKey     text @56
+    TrustPlane         text @64
+    Sandbox            text @72
 }
 
 struct gpuJobCompleteReq {
@@ -1304,9 +1335,12 @@ interface compute {
 #   clusterDetailView.clusterView  compute.clusterView  (promoted, not carried)
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
-# blocked (22) — the op is absent; the field has no wire form:
+# blocked (27) — the op is absent; the field has no wire form:
 #   cancelFleetJob  jobCanceled.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   cancelGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
+#   claimCommunityWork  communityClaimOut.Lease  compute.ScopedCommunityLease  (reaches one)
+#   claimCommunityWork  communityClaimOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   claimCommunityWork  communityClaimReq.Env  map[string]string  (map)
 #   claimGpuQueueJob  gpuJobLeaseOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   completeGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
 #   createComputeReservation  FleetReservation.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
@@ -1327,6 +1361,8 @@ interface compute {
 #   renewComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   renewFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   renewGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
+#   submitCommunityReceipt  communityReceiptOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   verifyCommunityQuorum  communityQuorumVerifyReq.Submissions  []compute.QuorumSubmission  (no wire form)
 #
 # opaque (43) — crosses, arrives without its name:
 #   AccountList.Accounts  device.Account (list element)

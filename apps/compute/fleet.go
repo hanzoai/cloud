@@ -178,8 +178,14 @@ type byoWorker struct {
 	// attestation root per LP-5626.
 	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
 	// WorkloadClasses lists supported workload classes advertised by this worker
-	// (e.g. confidential_inference, tee_training, tier0_edge).
+	// (e.g. confidential_inference, tee_training, tier0_edge, oss-ci, open-research, free-sandbox).
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// TrustPlane identifies the worker's hard trust boundary: "corp-private"
+	// (Plane 0 prod fleet) or "community-oss" (Plane 1 outbound-only worker bee).
+	TrustPlane string `json:"trust_plane,omitempty"`
+	// Sandbox names the worker's workload isolation runtime (e.g. "hanzo-vm"
+	// ephemeral microVM required for Plane-1 community-oss workers).
+	Sandbox string `json:"sandbox,omitempty"`
 	// GPUBusy reports whether local GPU activity (training/eval/lock/utilization)
 	// is currently occupying the accelerator even when the worker accepts claims.
 	GPUBusy bool `json:"gpuBusy,omitempty"`
@@ -230,6 +236,8 @@ type fleetRegistration struct {
 	AttestationReady         bool                 `json:"attestation_ready,omitempty"`
 	CompositeAttestationRoot string               `json:"composite_attestation_root,omitempty"`
 	WorkloadClasses          []string             `json:"workload_classes,omitempty"`
+	TrustPlane               string               `json:"trust_plane,omitempty"`
+	Sandbox                  string               `json:"sandbox,omitempty"`
 }
 
 // heartbeatBusyState decodes optional busy & GPU utilization telemetry attached to
@@ -411,6 +419,8 @@ func byoWorkers(ctx context.Context, org string) []byoWorker {
 			AttestationReady:         reg.AttestationReady,
 			CompositeAttestationRoot: strings.ToLower(strings.TrimSpace(reg.CompositeAttestationRoot)),
 			WorkloadClasses:          reg.WorkloadClasses,
+			TrustPlane:               strings.ToLower(strings.TrimSpace(reg.TrustPlane)),
+			Sandbox:                  strings.ToLower(strings.TrimSpace(reg.Sandbox)),
 		})
 	}
 	return out

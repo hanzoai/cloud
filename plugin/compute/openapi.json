@@ -2431,6 +2431,205 @@
         "x-tool": true
       }
     },
+    "/v1/compute/worker-bees/claim": {
+      "post": {
+        "operationId": "claimCommunityWork",
+        "summary": "Admits an outbound-only Plane-1 community hanzod worker bee to execute an explicitly public, secret-free job in {oss-ci, open-research, free-sandbox}.",
+        "description": "Admits an outbound-only Plane-1 community hanzod worker bee\nto execute an explicitly public, secret-free job in {oss-ci, open-research,\nfree-sandbox}. Rejects private/corp jobs, secret-bearing jobs, and workers\nlacking ephemeral hanzo-vm isolation fail-closed with 403 Forbidden, caps the\nlease to \u003c=15m, and returns a strictly stripped read-only scoped lease plus a\nFIPS 204 ML-DSA-65 claim receipt.",
+        "tags": [
+          "compute"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "clone_url": "https://github.com/hanzoai/cloud.git",
+                "job_id": "oss-ci-42",
+                "lease_seconds": 600,
+                "ref": "main",
+                "repo": "hanzoai/cloud",
+                "sandbox": "hanzo-vm",
+                "visibility": "public",
+                "worker_id": "bee-1",
+                "workload_class": "oss-ci"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.communityClaimReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "lease": {
+                    "fencing_token": 1,
+                    "job_id": "oss-ci-42",
+                    "lease_ttl_seconds": 600,
+                    "trust_plane": "community-oss",
+                    "worker_id": "bee-1",
+                    "workload_class": "oss-ci"
+                  },
+                  "quorum_required": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.communityClaimOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/compute/worker-bees/quorum/verify": {
+      "post": {
+        "operationId": "verifyCommunityQuorum",
+        "summary": "Validates a set of FIPS 204 ML-DSA-65 signed execution receipts offline against the compute plane's trusted public key and reports whether 2-of-2 deterministic digest agreement (or verified TEE exemption) is satisfied for promotion and PoAI credit.",
+        "description": "Validates a set of FIPS 204 ML-DSA-65 signed execution\nreceipts offline against the compute plane's trusted public key and reports\nwhether 2-of-2 deterministic digest agreement (or verified TEE exemption) is\nsatisfied for promotion and PoAI credit.",
+        "tags": [
+          "compute"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "job_id": "rel-1",
+                "promotion_kind": "release",
+                "submissions": [],
+                "workload_class": "oss-ci"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.communityQuorumVerifyReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "distinct_workers": [
+                    "bee-1",
+                    "bee-2"
+                  ],
+                  "job_id": "rel-1",
+                  "mode": "quorum-2-of-2",
+                  "poai_credit_eligible": true,
+                  "promotable": true,
+                  "quorum_met": true,
+                  "quorum_required": true,
+                  "receipt_ids": [
+                    "rcpt-1",
+                    "rcpt-2"
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.QuorumDecision"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/compute/worker-bees/receipts": {
+      "post": {
+        "operationId": "submitCommunityReceipt",
+        "summary": "Commits a Plane-1 worker bee's execution result gated by its Quasar fencing token, mints a FIPS 204 ML-DSA-65 ComputeReceiptEnvelope, and evaluates 2-of-2 deterministic digest quorum (or verified TEE exemption) before granting promotion or PoAI credit eligibility.",
+        "description": "Commits a Plane-1 worker bee's execution result gated\nby its Quasar fencing token, mints a FIPS 204 ML-DSA-65 ComputeReceiptEnvelope,\nand evaluates 2-of-2 deterministic digest quorum (or verified TEE exemption)\nbefore granting promotion or PoAI credit eligibility.",
+        "tags": [
+          "compute"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "fencing_token": 1,
+                "job_id": "oss-ci-42",
+                "result": {
+                  "artifact_sha256": "abc",
+                  "exit_code": 0
+                },
+                "status": "succeeded",
+                "worker_id": "bee-1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.communityReceiptReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "quorum": {
+                    "job_id": "oss-ci-42",
+                    "mode": "single-run",
+                    "promotable": true,
+                    "quorum_met": true
+                  },
+                  "receipt": {
+                    "job_id": "oss-ci-42",
+                    "outcome": "succeeded",
+                    "protocol_version": "hanzo.receipt/v1"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.communityReceiptOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/devices": {
       "get": {
         "operationId": "get_devices",
@@ -5346,6 +5545,35 @@
         },
         "type": "object"
       },
+      "compute.CommunitySandboxPolicy": {
+        "properties": {
+          "ephemeral": {
+            "description": "Ephemeral is always true (fresh microVM per lease).",
+            "type": "boolean"
+          },
+          "host_mounts": {
+            "description": "HostMounts is always false (zero host filesystem mounts).",
+            "type": "boolean"
+          },
+          "network_mode": {
+            "description": "NetworkMode is always \"outbound-https-only\" (no inbound ports, no .zt).",
+            "type": "string"
+          },
+          "runtime": {
+            "description": "Runtime is always \"hanzo-vm\".",
+            "type": "string"
+          },
+          "wipe_on_exit": {
+            "description": "WipeOnExit is always true (microVM rootfs and scratch wiped on exit).",
+            "type": "boolean"
+          },
+          "zt_access": {
+            "description": "ZTAccess is always false (zero ZeroTier corporate fabric access).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "compute.ComputeReceiptConsumption": {
         "properties": {
           "duration_ms": {
@@ -6059,6 +6287,74 @@
         },
         "type": "object"
       },
+      "compute.QuorumDecision": {
+        "properties": {
+          "distinct_workers": {
+            "description": "DistinctWorkers lists the sorted unique verified worker IDs that produced matching digests.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "job_id": {
+            "description": "JobID is the verified job identifier.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode records how verification succeeded: \"single-run\", \"tee-attested\", \"quorum-2-of-2\", or \"pending\".",
+            "type": "string"
+          },
+          "output_digest": {
+            "description": "OutputDigest is the agreed 64-hex SHA3-256 output_commitment across all verified receipts.",
+            "type": "string"
+          },
+          "poai_credit_eligible": {
+            "description": "PoAICreditEligible reports whether the submitting workers are eligible for PoAI credit.",
+            "type": "boolean"
+          },
+          "promotable": {
+            "description": "Promotable reports whether the job result may be promoted (release / open-research).",
+            "type": "boolean"
+          },
+          "quorum_met": {
+            "description": "QuorumMet reports whether the verification threshold was satisfied.",
+            "type": "boolean"
+          },
+          "quorum_required": {
+            "description": "QuorumRequired reports whether 2-of-2 independent workers (or TEE) was required for promotion.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Reason explains why promotion is blocked when Promotable is false.",
+            "type": "string"
+          },
+          "receipt_ids": {
+            "description": "ReceiptIDs lists the verified receipt IDs contributing to this decision.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "compute.QuorumSubmission": {
+        "properties": {
+          "attestation_ready": {
+            "description": "AttestationReady reports whether the executing worker holds a verified hardware attestation quote.",
+            "type": "boolean"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt envelope."
+          },
+          "tee_tier": {
+            "description": "TeeTier is the executing worker's advertised hardware TEE tier (e.g. \"confidential-cc\", \"confidential-tee-io\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "compute.RouteCandidate": {
         "properties": {
           "account": {
@@ -6171,6 +6467,110 @@
             "description": "TotalTokens is the routed total token count.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ScopedCommunityLease": {
+        "properties": {
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Env holds sanitized, strictly non-secret public environment variables.",
+            "type": "object"
+          },
+          "expires_at": {
+            "description": "ExpiresAt is the RFC3339 UTC timestamp when this scoped lease expires (at most 15m after IssuedAt).",
+            "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the monotonic Quasar fencing epoch bound to this worker's execution lease.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "issued_at": {
+            "description": "IssuedAt is the RFC3339 UTC timestamp when this scoped lease was minted.",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "JobID is the claimed job identifier.",
+            "type": "string"
+          },
+          "lease_key": {
+            "description": "LeaseKey is the canonical Quasar lease key for this worker's execution attempt.",
+            "type": "string"
+          },
+          "lease_ttl_seconds": {
+            "description": "LeaseTTLSeconds is the bounded lease duration in seconds (always \u003c= 900).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "$ref": "#/components/schemas/compute.ScopedRepoDescriptor",
+            "description": "Repo is the read-only public repository clone descriptor (absent for non-repo free-sandbox jobs)."
+          },
+          "run_id": {
+            "description": "RunID identifies this execution of the job.",
+            "type": "string"
+          },
+          "sandbox_policy": {
+            "$ref": "#/components/schemas/compute.CommunitySandboxPolicy",
+            "description": "SandboxPolicy states the mandatory hanzo-vm microVM isolation parameters."
+          },
+          "trust_plane": {
+            "description": "TrustPlane is always \"community-oss\".",
+            "type": "string"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/compute.ScopedUploadTarget",
+            "description": "Upload is the short-lived pre-signed HTTPS upload target for logs and artifacts."
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the community worker bee holding this scoped lease.",
+            "type": "string"
+          },
+          "workload_class": {
+            "description": "WorkloadClass is the verified Plane-1 workload class (oss-ci, open-research, or free-sandbox).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ScopedRepoDescriptor": {
+        "properties": {
+          "clone_url": {
+            "description": "CloneURL is the public HTTPS clone URL with any embedded userinfo stripped.",
+            "type": "string"
+          },
+          "commit_sha": {
+            "description": "CommitSHA is the immutable commit SHA to check out when pinned.",
+            "type": "string"
+          },
+          "read_only": {
+            "description": "ReadOnly is always true for Plane-1 community leases.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "Ref is the git branch, tag, or ref to check out.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.ScopedUploadTarget": {
+        "properties": {
+          "artifacts_url": {
+            "description": "ArtifactsURL is the pre-signed public HTTPS endpoint for uploading job artifacts.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "ExpiresAt is the RFC3339 UTC timestamp when pre-signed upload targets expire (always \u003c= lease expiry).",
+            "type": "string"
+          },
+          "logs_url": {
+            "description": "LogsURL is the pre-signed public HTTPS endpoint for uploading job logs.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -6836,6 +7236,10 @@
             "description": "Rocm is the host's ROCm version. AMD hosts report it; empty otherwise.",
             "type": "string"
           },
+          "sandbox": {
+            "description": "Sandbox names the worker's workload isolation runtime (e.g. \"hanzo-vm\"\nephemeral microVM required for Plane-1 community-oss workers).",
+            "type": "string"
+          },
           "status": {
             "description": "Status is \"online\" when the last heartbeat landed within 90s, else\n\"offline\" — so it is a fact about heartbeat freshness, not about the box\nbeing powered on. A worker that has never beaten reads offline.",
             "type": "string"
@@ -6844,12 +7248,16 @@
             "description": "TeeTier classifies the worker's hardware confidential-computing attestation\ntier: confidential-tee-io, confidential-cc, confidential-cpu, public, or\nunattested.",
             "type": "string"
           },
+          "trust_plane": {
+            "description": "TrustPlane identifies the worker's hard trust boundary: \"corp-private\"\n(Plane 0 prod fleet) or \"community-oss\" (Plane 1 outbound-only worker bee).",
+            "type": "string"
+          },
           "version": {
             "description": "Version is the `hanzo` CLI version running on the node. It is what to check\nwhen a worker is missing a field a newer registration reports.",
             "type": "string"
           },
           "workload_classes": {
-            "description": "WorkloadClasses lists supported workload classes advertised by this worker\n(e.g. confidential_inference, tee_training, tier0_edge).",
+            "description": "WorkloadClasses lists supported workload classes advertised by this worker\n(e.g. confidential_inference, tee_training, tier0_edge, oss-ci, open-research, free-sandbox).",
             "items": {
               "type": "string"
             },
@@ -7055,6 +7463,242 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "compute.communityClaimOut": {
+        "properties": {
+          "lease": {
+            "$ref": "#/components/schemas/compute.ScopedCommunityLease",
+            "description": "Lease is the short-lived (\u003c=15m), read-only, secret-stripped execution lease."
+          },
+          "quorum_required": {
+            "description": "QuorumRequired reports whether 2-of-2 independent workers (or verified TEE) is required for promotion.",
+            "type": "boolean"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed claim receipt envelope."
+          }
+        },
+        "type": "object"
+      },
+      "compute.communityClaimReq": {
+        "properties": {
+          "artifacts_url": {
+            "description": "ArtifactsURL is the pre-signed public HTTPS upload URL for job artifacts.",
+            "type": "string"
+          },
+          "attestation_ready": {
+            "description": "AttestationReady reports whether the worker holds a verified hardware attestation quote.",
+            "type": "boolean"
+          },
+          "clone_url": {
+            "description": "CloneURL is the public HTTPS clone URL for the target repository.",
+            "type": "string"
+          },
+          "commit_sha": {
+            "description": "CommitSHA is the immutable commit SHA to check out.",
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Env carries optional public job environment variables (all secret/internal keys are stripped).",
+            "type": "object"
+          },
+          "has_secrets": {
+            "description": "HasSecrets is true if the job carries any org, repo, IAM, or KMS secrets (always rejected on Plane 1).",
+            "type": "boolean"
+          },
+          "host_mounts": {
+            "description": "HostMounts reports whether host mounts are enabled on the worker (must be false).",
+            "type": "boolean"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey makes duplicate claim retries by the same worker idempotent.",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "JobID is the job identifier to claim.",
+            "type": "string"
+          },
+          "lease_seconds": {
+            "description": "LeaseSeconds requests a scoped lease duration in seconds (default 600, hard max 900 / 15m).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "logs_url": {
+            "description": "LogsURL is the pre-signed public HTTPS upload URL for job logs.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the owning organization slug of the target job (defaults to the caller's org).",
+            "type": "string"
+          },
+          "promotion_kind": {
+            "description": "PromotionKind classifies output promotion (\"pr-check\", \"release\", or \"open-research\").",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Ref is the git branch or tag ref to check out.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the public repository slug (\"owner/name\") for OSS CI or research jobs.",
+            "type": "string"
+          },
+          "repo_visibility": {
+            "description": "RepoVisibility optionally states the repository visibility (\"public\" required when set).",
+            "type": "string"
+          },
+          "requested_plane": {
+            "description": "RequestedPlane optionally pins the job to \"corp-private\" (never downgrades to community-oss).",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "RunID optionally identifies the workflow run execution; defaults to JobID.",
+            "type": "string"
+          },
+          "sandbox": {
+            "description": "Sandbox names the worker's isolation runtime (\"hanzo-vm\" is required for Plane-1 claims).",
+            "type": "string"
+          },
+          "tee_tier": {
+            "description": "TeeTier optionally advertises the worker's hardware TEE tier.",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport declares the worker's outbound transport (\"https\" or \"pq-zap\").",
+            "type": "string"
+          },
+          "trust_plane": {
+            "description": "TrustPlane declares the worker's trust plane (defaults to \"community-oss\" on this endpoint).",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Visibility states the job visibility (\"public\" required for Plane-1 admission).",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the claiming community worker bee; defaults to the authenticated principal.",
+            "type": "string"
+          },
+          "workload_class": {
+            "description": "WorkloadClass classifies the job (\"oss-ci\", \"open-research\", or \"free-sandbox\" required on Plane 1).",
+            "type": "string"
+          },
+          "workload_classes": {
+            "description": "WorkloadClasses lists the workload classes this worker supports.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zt_access": {
+            "description": "ZTAccess reports whether the worker has .zt corporate fabric access (must be false).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "compute.communityQuorumVerifyReq": {
+        "properties": {
+          "job_id": {
+            "description": "JobID is the job identifier expected across all submitted receipts.",
+            "type": "string"
+          },
+          "promotion_kind": {
+            "description": "PromotionKind classifies output promotion (\"pr-check\", \"release\", or \"open-research\").",
+            "type": "string"
+          },
+          "submissions": {
+            "description": "Submissions lists the signed execution receipts and optional TEE posture to verify.",
+            "items": {
+              "$ref": "#/components/schemas/compute.QuorumSubmission"
+            },
+            "type": "array"
+          },
+          "workload_class": {
+            "description": "WorkloadClass is the workload class (\"oss-ci\", \"open-research\", or \"free-sandbox\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.communityReceiptOut": {
+        "properties": {
+          "quorum": {
+            "$ref": "#/components/schemas/compute.QuorumDecision",
+            "description": "Quorum is the evaluated deterministic digest quorum decision for this job."
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt envelope."
+          }
+        },
+        "type": "object"
+      },
+      "compute.communityReceiptReq": {
+        "properties": {
+          "attestation_ready": {
+            "description": "AttestationReady reports whether the worker holds a verified hardware attestation quote.",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "description": "DurationMS is the measured execution duration in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_message": {
+            "description": "ErrorMessage records the failure reason when Status is \"failed\".",
+            "type": "string"
+          },
+          "fencing_token": {
+            "description": "FencingToken is the monotonic Quasar fencing token issued on claim.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "gpu_seconds": {
+            "description": "GPUSeconds is the measured accelerator runtime in GPU-seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "idempotency_key": {
+            "description": "IdempotencyKey makes duplicate completion retries idempotent.",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "JobID is the executed job identifier.",
+            "type": "string"
+          },
+          "promotion_kind": {
+            "description": "PromotionKind classifies output promotion (\"pr-check\", \"release\", or \"open-research\").",
+            "type": "string"
+          },
+          "result": {
+            "description": "Result is the canonical JSON execution output hashed into SHA3-256 output_commitment."
+          },
+          "status": {
+            "description": "Status is the execution outcome (\"succeeded\" or \"failed\").",
+            "type": "string"
+          },
+          "tee_tier": {
+            "description": "TeeTier optionally states the worker's hardware TEE tier.",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "WorkerID identifies the submitting community worker bee; defaults to the authenticated principal.",
+            "type": "string"
+          },
+          "workload_class": {
+            "description": "WorkloadClass is the Plane-1 workload class (\"oss-ci\", \"open-research\", or \"free-sandbox\").",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fencing_token"
+        ],
         "type": "object"
       },
       "compute.computeReceiptList": {
@@ -7324,8 +7968,16 @@
             "description": "OS is the operating system the unit runs: linux, darwin or windows. Empty\nwhen the source does not report one — a cluster row does not.",
             "type": "string"
           },
+          "sandbox": {
+            "description": "Sandbox names the unit's workload isolation runtime (e.g. \"hanzo-vm\").",
+            "type": "string"
+          },
           "tee_tier": {
             "description": "TeeTier classifies the unit's hardware confidential-computing attestation\ntier: confidential-tee-io, confidential-cc, confidential-cpu, public, or\nunattested.",
+            "type": "string"
+          },
+          "trust_plane": {
+            "description": "TrustPlane classifies the unit's trust boundary (\"corp-private\" or \"community-oss\").",
             "type": "string"
           },
           "workload_classes": {
@@ -7641,6 +8293,14 @@
           },
           "run_id": {
             "description": "RunID optionally identifies the workflow run execution; defaults to ID when omitted.",
+            "type": "string"
+          },
+          "sandbox": {
+            "description": "Sandbox optionally declares the claiming worker's isolation runtime (e.g. \"hanzo-vm\").",
+            "type": "string"
+          },
+          "trust_plane": {
+            "description": "TrustPlane optionally declares the claiming worker's trust plane (\"corp-private\" or \"community-oss\"); Plane-1 workers are rejected fail-closed on corp-private GPU queues.",
             "type": "string"
           },
           "worker_id": {

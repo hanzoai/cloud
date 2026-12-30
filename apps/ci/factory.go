@@ -238,6 +238,8 @@ type RunnersQuery struct {
 	Label string `json:"label,omitempty"`
 	// Status filters runners by status (online, offline, busy, idle, disabled).
 	Status string `json:"status,omitempty"`
+	// Plane filters runners by trust plane ("corp-private" or "community-oss").
+	Plane string `json:"plane,omitempty"`
 	// IncludeOffline includes offline/stale runners when true; defaults to false
 	// unless Status explicitly requests offline.
 	IncludeOffline bool `json:"includeOffline,omitempty"`
@@ -263,6 +265,10 @@ type RunnerDetail struct {
 	Capacity int `json:"capacity"`
 	// Labels are the runs-on labels advertised by this runner.
 	Labels []string `json:"labels"`
+	// TrustPlane classifies the runner's isolation plane ("corp-private" or "community-oss").
+	TrustPlane string `json:"trustPlane,omitempty"`
+	// Sandbox names the runner's microVM isolation runtime (e.g. "hanzo-vm").
+	Sandbox string `json:"sandbox,omitempty"`
 	// LastOnline is when the runner last contacted Hanzo Factory.
 	LastOnline time.Time `json:"lastOnline,omitempty"`
 	// LastActive is when the runner last executed a job.
@@ -563,6 +569,7 @@ func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, e
 	}
 	wantLabel := strings.TrimSpace(in.Label)
 	wantStatus := strings.ToLower(strings.TrimSpace(in.Status))
+	wantPlane := strings.ToLower(strings.TrimSpace(in.Plane))
 	includeOffline := in.IncludeOffline || wantStatus == "offline" || wantStatus == "disabled"
 
 	resp := &RunnersResponse{
@@ -598,6 +605,10 @@ func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, e
 		if wantLabel != "" && !hasLabel(r.Labels, wantLabel) {
 			continue
 		}
+		trustPlane, sandbox := ClassifyRunnerPlane(r.Labels, r.Ephemeral)
+		if wantPlane != "" && trustPlane != wantPlane {
+			continue
+		}
 		labels := append([]string{}, r.Labels...)
 		if labels == nil {
 			labels = []string{}
@@ -612,6 +623,8 @@ func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, e
 			Ephemeral:  r.Ephemeral,
 			Capacity:   capSlots,
 			Labels:     labels,
+			TrustPlane: trustPlane,
+			Sandbox:    sandbox,
 			LastOnline: r.LastOnline,
 			LastActive: r.LastActive,
 		})

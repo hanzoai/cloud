@@ -78,12 +78,17 @@ type fleetSpec struct {
 	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
 	// WorkloadClasses lists supported workload classes advertised by this unit.
 	WorkloadClasses []string `json:"workload_classes,omitempty"`
+	// TrustPlane classifies the unit's trust boundary ("corp-private" or "community-oss").
+	TrustPlane string `json:"trust_plane,omitempty"`
+	// Sandbox names the unit's workload isolation runtime (e.g. "hanzo-vm").
+	Sandbox string `json:"sandbox,omitempty"`
 }
 
 func (s fleetSpec) empty() bool {
 	return s.OS == "" && s.Arch == "" && s.CPUs == 0 && s.Memory == 0 &&
 		s.GPUs == 0 && s.GPUModel == "" && s.TeeTier == "" &&
-		!s.AttestationReady && s.CompositeAttestationRoot == "" && len(s.WorkloadClasses) == 0
+		!s.AttestationReady && s.CompositeAttestationRoot == "" && len(s.WorkloadClasses) == 0 &&
+		s.TrustPlane == "" && s.Sandbox == ""
 }
 
 // fleetMetrics is a unit's live utilization. `at` is when it was measured — the
@@ -347,6 +352,7 @@ func byoUnit(w byoWorker) fleetUnit {
 		OS: w.Os, Arch: w.Arch, CPUs: w.CPUs, Memory: w.Memory, GPUs: len(w.GPUs),
 		TeeTier: w.TeeTier, AttestationReady: w.AttestationReady,
 		CompositeAttestationRoot: w.CompositeAttestationRoot, WorkloadClasses: w.WorkloadClasses,
+		TrustPlane: w.TrustPlane, Sandbox: w.Sandbox,
 	}
 	if len(w.GPUs) > 0 {
 		sp.GPUModel = w.GPUs[0].Name

@@ -37,6 +37,7 @@ type state struct {
 	reservations *cloud.OrgStore[*reservationStore]
 	leases       *QuasarLeaseAuthority
 	receipts     *ComputeReceiptSigner
+	quorum       *communityQuorumTracker
 	clock        func() time.Time
 }
 
@@ -111,6 +112,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
 			leases:       leases,
 			receipts:     receipts,
+			quorum:       newCommunityQuorumTracker(),
 		},
 	}
 	o := ops{s}
@@ -165,6 +167,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		zip.WithOperationID("deleteComputeReservation"), zip.WithTags("compute"))
 	g.Get("/receipts", o.listComputeReceipts,
 		zip.WithOperationID("listComputeReceipts"), zip.WithTags("compute"))
+	// Outbound-only Plane-1 (community-oss) worker-bee claim, receipt, and
+	// 2-of-2 deterministic digest quorum verification routes.
+	g.Post("/worker-bees/claim", o.claimCommunityWork,
+		zip.WithOperationID("claimCommunityWork"), zip.WithTags("compute"))
+	g.Post("/worker-bees/receipts", o.submitCommunityReceipt,
+		zip.WithOperationID("submitCommunityReceipt"), zip.WithTags("compute"))
+	g.Post("/worker-bees/quorum/verify", o.verifyCommunityQuorum,
+		zip.WithOperationID("verifyCommunityQuorum"), zip.WithTags("compute"))
 	g.Get("/fleet/reservations", o.listFleetReservations,
 		zip.WithOperationID("listFleetReservations"), zip.WithTags("fleet"))
 	g.Post("/fleet/reservations", o.createFleetReservation,
