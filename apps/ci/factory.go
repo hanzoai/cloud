@@ -325,6 +325,18 @@ func (o ops) getRun(ctx context.Context, in *RunRef) (*RunDetail, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.s != nil && o.s.State.native != nil {
+		detail, nerr := o.s.State.native.GetRunDetail(ctx, owner, repoName, runID)
+		if nerr == nil {
+			return detail, nil
+		}
+		if !errors.Is(nerr, ErrRunNotFound) {
+			if errors.Is(nerr, ErrCrossOrgAccess) {
+				return nil, zip.ErrForbidden(nerr.Error())
+			}
+			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
+		}
+	}
 	fc, err := o.forgeClient(ctx)
 	if err != nil {
 		return nil, forgeUpstreamErr(err)
@@ -354,6 +366,18 @@ func (o ops) runJobs(ctx context.Context, in *RunRef) (*RunJobs, error) {
 	runID, owner, repoName, err := o.resolveRunTarget(ctx, viewerOrg, in)
 	if err != nil {
 		return nil, err
+	}
+	if o.s != nil && o.s.State.native != nil {
+		jobsOut, nerr := o.s.State.native.GetRunJobs(ctx, owner, repoName, runID)
+		if nerr == nil {
+			return jobsOut, nil
+		}
+		if !errors.Is(nerr, ErrRunNotFound) {
+			if errors.Is(nerr, ErrCrossOrgAccess) {
+				return nil, zip.ErrForbidden(nerr.Error())
+			}
+			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
+		}
 	}
 	fc, err := o.forgeClient(ctx)
 	if err != nil {
@@ -398,6 +422,21 @@ func (o ops) runLogs(ctx context.Context, in *RunLogsRef) (*RunLogs, error) {
 	runID, owner, repoName, err := o.resolveRunTarget(ctx, viewerOrg, &RunRef{ID: in.ID, Repo: in.Repo})
 	if err != nil {
 		return nil, err
+	}
+	if o.s != nil && o.s.State.native != nil {
+		logsOut, nerr := o.s.State.native.GetRunLogs(ctx, owner, repoName, runID, strings.TrimSpace(in.Job))
+		if nerr == nil {
+			return logsOut, nil
+		}
+		if errors.Is(nerr, ErrJobNotFound) {
+			return nil, zip.ErrNotFound("the run has no matching job logs")
+		}
+		if !errors.Is(nerr, ErrRunNotFound) {
+			if errors.Is(nerr, ErrCrossOrgAccess) {
+				return nil, zip.ErrForbidden(nerr.Error())
+			}
+			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
+		}
 	}
 	fc, err := o.forgeClient(ctx)
 	if err != nil {
@@ -712,6 +751,17 @@ func (o ops) resolveRunTarget(ctx context.Context, viewerOrg string, in *RunRef)
 			return 0, "", "", zip.ErrForbidden("repository namespace is outside the caller's org")
 		}
 		return runID, owner, repoName, nil
+	}
+	// Resolve owner/repo from NativeEngine first when configured.
+	if o.s != nil && o.s.State.native != nil {
+		for _, ns := range allowedNamespaces(viewerOrg) {
+			if owner, repoName, found := o.s.State.native.FindRepoByRunID(ctx, ns, runID); found {
+				if !namespaceAllowed(viewerOrg, owner) {
+					return 0, "", "", zip.ErrForbidden("run is outside the caller's org")
+				}
+				return runID, owner, repoName, nil
+			}
+		}
 	}
 	// Resolve owner/repo from the mounted run snapshot first.
 	if o.s != nil && o.s.State.h != nil {

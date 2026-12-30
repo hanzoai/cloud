@@ -3,6 +3,7 @@ package ci
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -46,6 +47,8 @@ type state struct {
 	webhookSecret func(ctx context.Context) (string, error)
 	// onRecoveryPass is an optional test hook invoked on each leader event-recovery pass.
 	onRecoveryPass func()
+	// native is the Forgejo-free native hanzo.yml CI engine (orm-backed + hanzo-vm dispatch).
+	native *NativeEngine
 }
 
 // coldGate coordinates concurrent callers during cold boot so they wake
@@ -248,10 +251,36 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 		limit = 200
 	}
 
-	// Direct repository query against Hanzo Factory when a specific owner/repo is named.
+	// Direct repository query: prefer NativeEngine (zero external Forgejo dial)
+	// when configured, falling back to forgeClient only when NativeEngine has no
+	// record yet during migration.
 	if owner, repoName, hasRepo := splitRepoArg(wantOrg, wantRepo); hasRepo {
 		if !namespaceAllowed(org, owner) {
 			return nil, zip.ErrForbidden("repository namespace is outside the caller's org")
+		}
+		if o.s != nil && o.s.State.native != nil {
+			nativeOut, nerr := o.s.State.native.ListRunsByRef(ctx, owner, repoName, wantRef)
+			if nerr != nil {
+				if errors.Is(nerr, ErrCrossOrgAccess) {
+					return nil, zip.ErrForbidden(nerr.Error())
+				}
+				return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
+			}
+			filtered := make([]upstream.Execution, 0, len(nativeOut.Executions))
+			for _, ex := range nativeOut.Executions {
+				if !matchesRunFilter(ex, "", "", wantRef, wantSHA, wantStatus, wantConclusion) {
+					continue
+				}
+				filtered = append(filtered, ex)
+			}
+			if len(filtered) > 0 || (o.s.State.dialForge == nil && o.s.State.h == nil) {
+				sortExecutions(filtered)
+				if limit > 0 && len(filtered) > limit {
+					filtered = filtered[:limit]
+				}
+				nativeOut.Executions = filtered
+				return nativeOut, nil
+			}
 		}
 		if fc, err := o.forgeClient(ctx); err == nil {
 			q := forge.RunQuery{Limit: limit}
@@ -294,6 +323,35 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 			return nil, zip.ErrForbidden("requested org is outside the caller's scope")
 		}
 		namespaces = []string{wantOrg}
+	}
+
+	if o.s != nil && o.s.State.native != nil {
+		queryOrgs := namespaces
+		if org == authz.AdminOrg && wantOrg != "" {
+			queryOrgs = []string{wantOrg}
+		}
+		nativeOut, nerr := o.s.State.native.ListRunsForOrgs(ctx, queryOrgs)
+		if nerr != nil {
+			if errors.Is(nerr, ErrCrossOrgAccess) {
+				return nil, zip.ErrForbidden(nerr.Error())
+			}
+			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
+		}
+		filtered := make([]upstream.Execution, 0, len(nativeOut.Executions))
+		for _, ex := range nativeOut.Executions {
+			if !matchesRunFilter(ex, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion) {
+				continue
+			}
+			filtered = append(filtered, ex)
+		}
+		if len(filtered) > 0 || o.s.State.h == nil {
+			sortExecutions(filtered)
+			if limit > 0 && len(filtered) > limit {
+				filtered = filtered[:limit]
+			}
+			nativeOut.Executions = filtered
+			return nativeOut, nil
+		}
 	}
 
 	merged, orgSet, sourceErr, err := o.fetchRuns(ctx, namespaces, org, wantOrg, wantRepo, wantRef, wantSHA, wantStatus, wantConclusion)
