@@ -42,6 +42,8 @@ import (
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/mint"
 	"zap-proto.io/zip"
+
+	luxlog "lux.network/log"
 )
 
 // The reset windows a cap may carry. Calendar-aligned in UTC, so "month" means
@@ -190,6 +192,16 @@ func isBudgetRefusal(err error) bool {
 	return errors.As(err, &he) && he.Code == codeBudgetExceeded
 }
 
+// authorize asks the meter whether payer can spend cents, and says what was
+// asked when it cannot: a 402 alone names neither the account nor the amount.
+func (st *state) authorize(ctx context.Context, payer account.Account, org string, cents int64) error {
+	err := st.bill.Authorize(ctx, payer, "", false, meterKind, cents)
+	if err != nil {
+		luxlog.Default().Warn("agents: spend refused", "org", org, "payer", fmt.Sprintf("%+v", payer), "cents", cents, "kind", meterKind, "err", err)
+	}
+	return err
+}
+
 // afford is THE GATE. It is the only function that decides whether an agent may
 // spend, and every path that spends calls it first.
 //
@@ -202,7 +214,7 @@ func (st *state) afford(ctx context.Context, payer account.Account, sto *Store, 
 	// skips the wallet check so a subscriber with $0 wallet can use their included
 	// allowance; agent/task/session caps below still enforce.
 	if st.bill != nil && !(q.Component == cloud.ComponentModel && cloud.PlanCovers(ctx, payer, a.Org, q.Actor, q.Model, false)) {
-		if err := st.bill.Authorize(ctx, payer, "", false, meterKind, microsToCentsUp(q.Micros)); err != nil {
+		if err := st.authorize(ctx, payer, a.Org, microsToCentsUp(q.Micros)); err != nil {
 			return err
 		}
 	}

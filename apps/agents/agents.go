@@ -1618,7 +1618,7 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 	// taken here so nothing the run starts can pay with it, and settled in place of
 	// the fee's debit once the run has succeeded.
 	pay := takeFeePayment(ctx)
-	if err := s.State.bill.Authorize(ctx, payer, "", false, meterKind, fee); err != nil {
+	if err := s.State.authorize(ctx, payer, a.Org, fee); err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "balance gate denied")
 		return Run{}, &feeRefusal{err: err}
@@ -1729,7 +1729,7 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input string, history []infer.ChatMessage, payer account.Account, actor, requestID, clientIP string) (Run, error) {
 	fee := cloud.ResourceFeeCents(agentFeeEnvPrefix, meterKind)
 	pay := takeFeePayment(ctx)
-	if err := s.State.bill.Authorize(ctx, payer, "", false, meterKind, fee); err != nil {
+	if err := s.State.authorize(ctx, payer, a.Org, fee); err != nil {
 		return Run{}, &feeRefusal{err: err}
 	}
 	sto, err := s.State.storeFor(a.Org)
