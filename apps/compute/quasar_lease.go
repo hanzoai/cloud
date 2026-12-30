@@ -8,7 +8,8 @@
 //
 // Canonical key scheme:
 //   - /hanzo/ha/compute/leases/<device_id>
-//   - /hanzo/ha/compute/reservations/<reservation_id>
+//   - /hanzo/ha/compute/orgs/<org>/reservations/<reservation_id>
+//   - /hanzo/ha/compute/orgs/<org>/jobs/<job_id>
 //
 // In production, QuasarLeaseAuthority is backed by hanzo.ai/ha/hanzodlease.NewStore
 // over native Pure-PQ ZAP (zap+pq://). In local dev and unit tests (when no Quasar
@@ -41,11 +42,16 @@ const (
 	// QuasarDeviceLeasePrefix is the canonical Quasar key prefix for exclusive
 	// per-device compute leases.
 	QuasarDeviceLeasePrefix = "/hanzo/ha/compute/leases/"
-	// QuasarReservationLeasePrefix is the canonical Quasar key prefix for
-	// reservation-scoped coordination records.
+	// QuasarOrgPrefix is the canonical Quasar key prefix for org-scoped
+	// compute coordination records (reservations and GPU jobs).
+	QuasarOrgPrefix = "/hanzo/ha/compute/orgs/"
+	// QuasarReservationLeasePrefix is the legacy unscoped reservation prefix
+	// retained for constant compatibility; canonical keys are org-scoped via
+	// QuasarReservationLeaseKey(org, reservationID).
 	QuasarReservationLeasePrefix = "/hanzo/ha/compute/reservations/"
-	// QuasarJobLeasePrefix is the canonical Quasar key prefix for exclusive
-	// per-job GPU execution leases.
+	// QuasarJobLeasePrefix is the legacy unscoped job prefix retained for
+	// constant compatibility; canonical keys are org-scoped via
+	// QuasarJobLeaseKey(org, jobID).
 	QuasarJobLeasePrefix = "/hanzo/ha/compute/jobs/"
 
 	maxQuasarCASRetries = 8
@@ -82,8 +88,8 @@ type LeaseConflictError struct {
 }
 
 func (e *LeaseConflictError) Error() string {
-	return fmt.Sprintf("device %s already leased by reservation %s (holder=%s, fencing_token=%d) until %s",
-		e.DeviceID, e.BlockingReservationID, e.Holder, e.FencingToken, e.ExpiresAt.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("device %s already leased until %s",
+		e.DeviceID, e.ExpiresAt.UTC().Format(time.RFC3339))
 }
 
 func (e *LeaseConflictError) Unwrap() error { return ErrLeaseConflict }
@@ -108,6 +114,14 @@ func (e *LeaseConflictError) ToReservationConflict(now time.Time) *ReservationCo
 	}
 }
 
+func normalizeQuasarOrg(org string) (string, error) {
+	o := strings.ToLower(strings.TrimSpace(org))
+	if o == "" || strings.ContainsAny(o, "/\\ \t\r\n") || strings.Contains(o, "..") {
+		return "", fmt.Errorf("compute: invalid org %q for lease key", org)
+	}
+	return o, nil
+}
+
 // QuasarDeviceLeaseKey returns the canonical Quasar lease key
 // `/hanzo/ha/compute/leases/<device_id>` for a compute device.
 func QuasarDeviceLeaseKey(deviceID string) (string, error) {
@@ -118,24 +132,32 @@ func QuasarDeviceLeaseKey(deviceID string) (string, error) {
 	return QuasarDeviceLeasePrefix + id, nil
 }
 
-// QuasarReservationLeaseKey returns the canonical Quasar lease key
-// `/hanzo/ha/compute/reservations/<reservation_id>` for a reservation.
-func QuasarReservationLeaseKey(reservationID string) (string, error) {
+// QuasarReservationLeaseKey returns the canonical org-scoped Quasar lease key
+// `/hanzo/ha/compute/orgs/<org>/reservations/<reservation_id>` for a reservation.
+func QuasarReservationLeaseKey(org, reservationID string) (string, error) {
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return "", err
+	}
 	id := strings.TrimSpace(reservationID)
 	if id == "" || strings.ContainsAny(id, "/\\ \t\r\n") || strings.Contains(id, "..") {
 		return "", fmt.Errorf("compute: invalid reservation id %q for lease key", reservationID)
 	}
-	return QuasarReservationLeasePrefix + id, nil
+	return QuasarOrgPrefix + normOrg + "/reservations/" + id, nil
 }
 
-// QuasarJobLeaseKey returns the canonical Quasar lease key
-// `/hanzo/ha/compute/jobs/<job_id>` for a GPU execution job.
-func QuasarJobLeaseKey(jobID string) (string, error) {
+// QuasarJobLeaseKey returns the canonical org-scoped Quasar lease key
+// `/hanzo/ha/compute/orgs/<org>/jobs/<job_id>` for a GPU execution job.
+func QuasarJobLeaseKey(org, jobID string) (string, error) {
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return "", err
+	}
 	id := strings.TrimSpace(jobID)
 	if id == "" || strings.ContainsAny(id, "/\\ \t\r\n") || strings.Contains(id, "..") {
 		return "", fmt.Errorf("compute: invalid job id %q for lease key", jobID)
 	}
-	return QuasarJobLeasePrefix + id, nil
+	return QuasarOrgPrefix + normOrg + "/jobs/" + id, nil
 }
 
 // JobLeaseConflictError is returned when a worker attempts to claim a GPU job
@@ -149,8 +171,8 @@ type JobLeaseConflictError struct {
 }
 
 func (e *JobLeaseConflictError) Error() string {
-	return fmt.Sprintf("job %s already claimed by worker %s (fencing_token=%d) until %s",
-		e.JobID, e.ActiveWorker, e.FencingToken, e.ExpiresAt.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("job %s already claimed until %s",
+		e.JobID, e.ExpiresAt.UTC().Format(time.RFC3339))
 }
 
 func (e *JobLeaseConflictError) Unwrap() error { return ErrLeaseConflict }
@@ -291,6 +313,7 @@ type JobCancelRequest struct {
 	RunID          string
 	DeviceID       string
 	PresentedToken uint64
+	IsSuper        bool
 	Reason         string
 }
 
@@ -538,6 +561,10 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 	if a == nil || a.store == nil {
 		return FencedLease{}, ErrLeaseQuorumLost
 	}
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return FencedLease{}, err
+	}
 	key, err := QuasarDeviceLeaseKey(req.DeviceID)
 	if err != nil {
 		return FencedLease{}, err
@@ -553,6 +580,19 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 		ttl = DefaultLeaseDuration
 	}
 	normDev := strings.ToLower(strings.TrimSpace(req.DeviceID))
+	conflictFor := func(meta quasarLeasePayload, rec lease.Record) *LeaseConflictError {
+		ce := &LeaseConflictError{
+			DeviceID:     normDev,
+			LeaseKey:     key,
+			FencingToken: rec.Lease.Epoch,
+			ExpiresAt:    rec.Lease.ExpiresAt.UTC(),
+		}
+		if strings.EqualFold(strings.TrimSpace(meta.Org), org) {
+			ce.BlockingReservationID = meta.ReservationID
+			ce.Holder = meta.Holder
+		}
+		return ce
+	}
 
 	for attempt := 0; attempt < maxQuasarCASRetries; attempt++ {
 		now := a.now()
@@ -569,36 +609,22 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 			}
 			if isLeaseActive(rec, meta, now) {
 				// Idempotent retry by the same caller + reservation or idempotency key.
-				if meta.Org == req.Org && meta.Holder == req.Holder &&
+				if strings.EqualFold(strings.TrimSpace(meta.Org), org) && meta.Holder == req.Holder &&
 					(meta.ReservationID == req.ReservationID || (req.IdempotencyKey != "" && meta.IdempotencyKey == req.IdempotencyKey)) {
 					if meta.Exclusive == req.Exclusive {
 						return fl, nil
 					}
-					return FencedLease{}, &LeaseConflictError{
-						DeviceID:              normDev,
-						LeaseKey:              key,
-						BlockingReservationID: meta.ReservationID,
-						Holder:                meta.Holder,
-						FencingToken:          rec.Lease.Epoch,
-						ExpiresAt:             rec.Lease.ExpiresAt.UTC(),
-					}
+					return FencedLease{}, conflictFor(meta, rec)
 				}
 				if req.Exclusive || meta.Exclusive {
-					return FencedLease{}, &LeaseConflictError{
-						DeviceID:              normDev,
-						LeaseKey:              key,
-						BlockingReservationID: meta.ReservationID,
-						Holder:                meta.Holder,
-						FencingToken:          rec.Lease.Epoch,
-						ExpiresAt:             rec.Lease.ExpiresAt.UTC(),
-					}
+					return FencedLease{}, conflictFor(meta, rec)
 				}
 			}
 			nextEpoch = rec.Lease.Epoch + 1
 		}
 
 		payload := quasarLeasePayload{
-			Org:            req.Org,
+			Org:            org,
 			DeviceID:       normDev,
 			ReservationID:  req.ReservationID,
 			Holder:         req.Holder,
@@ -614,7 +640,7 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 
 		wl := lease.WriterLease{
 			Key:       key,
-			Node:      leaseOwnerNode(a.nodeID, req.Org, req.Holder, req.ReservationID),
+			Node:      leaseOwnerNode(a.nodeID, org, req.Holder, req.ReservationID),
 			Addr:      a.nodeID,
 			Epoch:     nextEpoch,
 			TTLSec:    max(int(math.Ceil(ttl.Seconds())), 1),
@@ -637,14 +663,7 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 				// Re-check whether a concurrent winner now holds an active exclusive lease.
 				if latest, gerr := a.store.Get(ctx, key); gerr == nil && latest.Exists {
 					if _, lmeta, derr := decodeFencedLease(key, latest); derr == nil && isLeaseActive(latest, lmeta, a.now()) && (req.Exclusive || lmeta.Exclusive) {
-						return FencedLease{}, &LeaseConflictError{
-							DeviceID:              normDev,
-							LeaseKey:              key,
-							BlockingReservationID: lmeta.ReservationID,
-							Holder:                lmeta.Holder,
-							FencingToken:          latest.Lease.Epoch,
-							ExpiresAt:             latest.Lease.ExpiresAt.UTC(),
-						}
+						return FencedLease{}, conflictFor(lmeta, latest)
 					}
 				}
 				continue
@@ -658,14 +677,7 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 		// Lost CAS race: check if the winner holds an active conflicting exclusive lease.
 		if written.Exists {
 			if _, lmeta, derr := decodeFencedLease(key, written); derr == nil && isLeaseActive(written, lmeta, a.now()) && (req.Exclusive || lmeta.Exclusive) {
-				return FencedLease{}, &LeaseConflictError{
-					DeviceID:              normDev,
-					LeaseKey:              key,
-					BlockingReservationID: lmeta.ReservationID,
-					Holder:                lmeta.Holder,
-					FencingToken:          written.Lease.Epoch,
-					ExpiresAt:             written.Lease.ExpiresAt.UTC(),
-				}
+				return FencedLease{}, conflictFor(lmeta, written)
 			}
 		}
 	}
@@ -675,9 +687,9 @@ func (a *QuasarLeaseAuthority) AcquireDeviceLease(ctx context.Context, req Devic
 
 // AcquireReservation atomically acquires exclusive Quasar leases across all
 // requested devices in canonical sorted order and records the parent reservation
-// key `/hanzo/ha/compute/reservations/<reservation_id>`. Any conflict or quorum
-// failure rolls back previously acquired device leases in this call (zero partial
-// holds, zero oversell).
+// key `/hanzo/ha/compute/orgs/<org>/reservations/<reservation_id>`. Any conflict or
+// quorum failure rolls back previously acquired device leases in this call (zero
+// partial holds, zero oversell).
 func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req ReservationLeaseRequest) (ReservationGrant, error) {
 	if a == nil || a.store == nil {
 		return ReservationGrant{}, ErrLeaseQuorumLost
@@ -685,7 +697,11 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 	if len(req.Targets) == 0 {
 		return ReservationGrant{}, errors.New("compute: at least one target device is required")
 	}
-	resKey, err := QuasarReservationLeaseKey(req.ReservationID)
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return ReservationGrant{}, err
+	}
+	resKey, err := QuasarReservationLeaseKey(org, req.ReservationID)
 	if err != nil {
 		return ReservationGrant{}, err
 	}
@@ -718,13 +734,13 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 
 	rollback := func() {
 		for i := len(acquired) - 1; i >= 0; i-- {
-			_ = a.ReleaseDeviceLease(ctx, acquired[i].DeviceID, req.Holder, req.ReservationID, true)
+			_ = a.ReleaseDeviceLease(ctx, org, acquired[i].DeviceID, req.Holder, req.ReservationID, true)
 		}
 	}
 
 	for _, dev := range sortedTargets {
 		fl, acqErr := a.AcquireDeviceLease(ctx, DeviceLeaseRequest{
-			Org:            req.Org,
+			Org:            org,
 			DeviceID:       dev,
 			ReservationID:  req.ReservationID,
 			Holder:         req.Holder,
@@ -738,11 +754,11 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 		}
 		// Idempotent replay hit an existing active lease with the original reservation id.
 		if req.IdempotencyKey != "" && fl.ReservationID != "" && fl.ReservationID != req.ReservationID {
-			if existingKey, kerr := QuasarReservationLeaseKey(fl.ReservationID); kerr == nil {
+			if existingKey, kerr := QuasarReservationLeaseKey(org, fl.ReservationID); kerr == nil {
 				if existingRec, gerr := a.store.Get(ctx, existingKey); gerr == nil && existingRec.Exists {
 					if _, emeta, derr := decodeFencedLease(existingKey, existingRec); derr == nil &&
 						isLeaseActive(existingRec, emeta, a.now()) &&
-						emeta.Org == req.Org && emeta.Holder == req.Holder && emeta.Exclusive == req.Exclusive &&
+						strings.EqualFold(strings.TrimSpace(emeta.Org), org) && emeta.Holder == req.Holder && emeta.Exclusive == req.Exclusive &&
 						slices.Equal(emeta.Targets, sortedTargets) {
 						existingTokens := make(map[string]uint64, len(sortedTargets))
 						existingTokens[dev] = fl.FencingToken
@@ -786,7 +802,7 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 
 	now := a.now()
 	resPayloadBytes, err := json.Marshal(quasarLeasePayload{
-		Org:            req.Org,
+		Org:            org,
 		ReservationID:  req.ReservationID,
 		Holder:         req.Holder,
 		Exclusive:      req.Exclusive,
@@ -808,7 +824,7 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 	resEpoch := max(maxToken, resRec.Lease.Epoch+1)
 	resLease := lease.WriterLease{
 		Key:       resKey,
-		Node:      leaseOwnerNode(a.nodeID, req.Org, req.Holder, req.ReservationID),
+		Node:      leaseOwnerNode(a.nodeID, org, req.Holder, req.ReservationID),
 		Addr:      a.nodeID,
 		Epoch:     resEpoch,
 		TTLSec:    max(int(math.Ceil(ttl.Seconds())), 1),
@@ -843,13 +859,19 @@ func (a *QuasarLeaseAuthority) AcquireReservation(ctx context.Context, req Reser
 
 // RenewReservation atomically extends an active multi-device reservation and
 // strictly advances its monotonic fencing token and every target device's epoch.
-// Rejects zero/stale fencing tokens, expired/released reservations, mismatched
-// holders, and quorum loss fail-closed.
-func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, reservationID, holder string, isSuper bool, presentedToken uint64, ttl time.Duration) (ReservationGrant, error) {
+// Rejects zero/stale fencing tokens, expired/released reservations, cross-org or
+// mismatched holders, and quorum loss fail-closed. If any device or parent CAS
+// fails mid-renewal, previously updated devices are compensated back to their
+// prior expiration window so multi-device split-brain cannot occur.
+func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, org, reservationID, holder string, isSuper bool, presentedToken uint64, ttl time.Duration) (ReservationGrant, error) {
 	if a == nil || a.store == nil {
 		return ReservationGrant{}, ErrLeaseQuorumLost
 	}
-	resKey, err := QuasarReservationLeaseKey(reservationID)
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return ReservationGrant{}, err
+	}
+	resKey, err := QuasarReservationLeaseKey(normOrg, reservationID)
 	if err != nil {
 		return ReservationGrant{}, err
 	}
@@ -872,6 +894,9 @@ func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, reservation
 	if err != nil {
 		return ReservationGrant{}, err
 	}
+	if !strings.EqualFold(strings.TrimSpace(meta.Org), normOrg) {
+		return ReservationGrant{}, ErrLeaseHolderMismatch
+	}
 	if resRec.Lease.Epoch != presentedToken {
 		return ReservationGrant{}, fmt.Errorf("%w: presented=%d current=%d", ErrStaleFencingToken, presentedToken, resRec.Lease.Epoch)
 	}
@@ -882,8 +907,13 @@ func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, reservation
 		return ReservationGrant{}, ErrLeaseHolderMismatch
 	}
 
-	deviceTokens := make(map[string]uint64, len(meta.Targets))
-	var maxDevToken uint64
+	// Preflight-verify every target device before mutating any device lease.
+	type devPreflight struct {
+		dev    string
+		devKey string
+		rec    lease.Record
+	}
+	preflight := make([]devPreflight, 0, len(meta.Targets))
 	for _, dev := range meta.Targets {
 		devKey, kerr := QuasarDeviceLeaseKey(dev)
 		if kerr != nil {
@@ -900,25 +930,60 @@ func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, reservation
 		if derr != nil {
 			return ReservationGrant{}, derr
 		}
+		if !strings.EqualFold(strings.TrimSpace(dmeta.Org), normOrg) {
+			return ReservationGrant{}, ErrLeaseHolderMismatch
+		}
 		if dmeta.Released || !now.Before(drec.Lease.ExpiresAt.UTC()) {
 			return ReservationGrant{}, ErrLeaseExpired
 		}
 		if dmeta.ReservationID != reservationID {
 			return ReservationGrant{}, ErrStaleFencingToken
 		}
-		dnext := drec.Lease
-		dnext.Epoch = drec.Lease.Epoch + 1
+		preflight = append(preflight, devPreflight{dev: dev, devKey: devKey, rec: drec})
+	}
+
+	type renewedDevSnapshot struct {
+		devKey        string
+		prevLease     lease.WriterLease
+		writtenModRev int64
+		writtenEpoch  uint64
+	}
+	renewed := make([]renewedDevSnapshot, 0, len(preflight))
+	rollbackDevices := func() {
+		for i := len(renewed) - 1; i >= 0; i-- {
+			snap := renewed[i]
+			restored := snap.prevLease
+			// Preserve non-regressive monotonic epoch while restoring the exact
+			// prior expiration window and metadata for the same owner.
+			restored.Epoch = snap.writtenEpoch
+			_, _, _ = a.store.CompareAndSwap(ctx, snap.devKey, snap.writtenModRev, restored)
+		}
+	}
+
+	deviceTokens := make(map[string]uint64, len(preflight))
+	var maxDevToken uint64
+	for _, pf := range preflight {
+		dnext := pf.rec.Lease
+		dnext.Epoch = pf.rec.Lease.Epoch + 1
 		dnext.TTLSec = max(int(math.Ceil(ttl.Seconds())), 1)
 		dnext.ExpiresAt = now.Add(ttl)
 		dnext.UpdatedAt = now
-		ok, written, cerr := a.store.CompareAndSwap(ctx, devKey, drec.ModRev, dnext)
+		ok, written, cerr := a.store.CompareAndSwap(ctx, pf.devKey, pf.rec.ModRev, dnext)
 		if cerr != nil {
+			rollbackDevices()
 			return ReservationGrant{}, wrapStoreErr(cerr)
 		}
 		if !ok {
-			return ReservationGrant{}, fmt.Errorf("%w: concurrent renew contention on %s", ErrStaleFencingToken, devKey)
+			rollbackDevices()
+			return ReservationGrant{}, fmt.Errorf("%w: concurrent renew contention on %s", ErrStaleFencingToken, pf.devKey)
 		}
-		deviceTokens[dev] = written.Lease.Epoch
+		renewed = append(renewed, renewedDevSnapshot{
+			devKey:        pf.devKey,
+			prevLease:     pf.rec.Lease,
+			writtenModRev: written.ModRev,
+			writtenEpoch:  written.Lease.Epoch,
+		})
+		deviceTokens[pf.dev] = written.Lease.Epoch
 		if written.Lease.Epoch > maxDevToken {
 			maxDevToken = written.Lease.Epoch
 		}
@@ -931,9 +996,11 @@ func (a *QuasarLeaseAuthority) RenewReservation(ctx context.Context, reservation
 	nextRes.UpdatedAt = now
 	ok, writtenRes, err := a.store.CompareAndSwap(ctx, resKey, resRec.ModRev, nextRes)
 	if err != nil {
+		rollbackDevices()
 		return ReservationGrant{}, wrapStoreErr(err)
 	}
 	if !ok {
+		rollbackDevices()
 		return ReservationGrant{}, fmt.Errorf("%w: concurrent reservation renew on %s", ErrStaleFencingToken, resKey)
 	}
 	return ReservationGrant{
@@ -1007,9 +1074,13 @@ func (a *QuasarLeaseAuthority) RenewDeviceLease(ctx context.Context, deviceID, h
 
 // ReleaseDeviceLease releases a device lease and increments its epoch so any
 // previously issued fencing token is permanently fenced out.
-func (a *QuasarLeaseAuthority) ReleaseDeviceLease(ctx context.Context, deviceID, holder, reservationID string, isSuper bool) error {
+func (a *QuasarLeaseAuthority) ReleaseDeviceLease(ctx context.Context, org, deviceID, holder, reservationID string, isSuper bool) error {
 	if a == nil || a.store == nil {
 		return ErrLeaseQuorumLost
+	}
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return err
 	}
 	key, err := QuasarDeviceLeaseKey(deviceID)
 	if err != nil {
@@ -1032,6 +1103,9 @@ func (a *QuasarLeaseAuthority) ReleaseDeviceLease(ctx context.Context, deviceID,
 		if reservationID != "" && meta.ReservationID != reservationID {
 			// Already superseded by another reservation; nothing to release for this id.
 			return nil
+		}
+		if !strings.EqualFold(strings.TrimSpace(meta.Org), normOrg) {
+			return ErrLeaseHolderMismatch
 		}
 		if !isSuper && meta.Holder != holder {
 			return ErrLeaseHolderMismatch
@@ -1062,21 +1136,29 @@ func (a *QuasarLeaseAuthority) ReleaseDeviceLease(ctx context.Context, deviceID,
 }
 
 // ReleaseReservation releases the reservation key and all associated device leases.
-func (a *QuasarLeaseAuthority) ReleaseReservation(ctx context.Context, reservationID string, devices []string, holder string, isSuper bool) error {
-	_, err := a.ReleaseReservationFenced(ctx, reservationID, devices, holder, isSuper, 0)
+func (a *QuasarLeaseAuthority) ReleaseReservation(ctx context.Context, org, reservationID string, devices []string, holder string, isSuper bool) error {
+	_, err := a.ReleaseReservationFenced(ctx, org, reservationID, devices, holder, isSuper, 0)
 	return err
 }
 
-// ReleaseReservationFenced verifies authorization, quorum, and optional fencing
-// token against Quasar BEFORE releasing the reservation and its target devices,
-// returning the authoritative post-release monotonic fencing epoch.
-func (a *QuasarLeaseAuthority) ReleaseReservationFenced(ctx context.Context, reservationID string, devices []string, holder string, isSuper bool, presentedToken uint64) (uint64, error) {
+// ReleaseReservationFenced verifies org ownership, holder authorization, quorum,
+// and fencing token against Quasar BEFORE releasing the reservation and its target
+// devices, returning the authoritative post-release monotonic fencing epoch.
+// Non-SuperAdmin callers MUST present a positive matching fencing token.
+func (a *QuasarLeaseAuthority) ReleaseReservationFenced(ctx context.Context, org, reservationID string, devices []string, holder string, isSuper bool, presentedToken uint64) (uint64, error) {
 	if a == nil || a.store == nil {
 		return 0, ErrLeaseQuorumLost
 	}
-	resKey, err := QuasarReservationLeaseKey(reservationID)
+	normOrg, err := normalizeQuasarOrg(org)
 	if err != nil {
 		return 0, err
+	}
+	resKey, err := QuasarReservationLeaseKey(normOrg, reservationID)
+	if err != nil {
+		return 0, err
+	}
+	if presentedToken == 0 && !isSuper {
+		return 0, ErrStaleFencingToken
 	}
 	rec, err := a.store.Get(ctx, resKey)
 	if err != nil {
@@ -1094,6 +1176,9 @@ func (a *QuasarLeaseAuthority) ReleaseReservationFenced(ctx context.Context, res
 			return 0, err
 		}
 		resEpoch = rec.Lease.Epoch
+		if !strings.EqualFold(strings.TrimSpace(resMeta.Org), normOrg) {
+			return 0, ErrLeaseHolderMismatch
+		}
 		if !isSuper && resMeta.Holder != holder {
 			return 0, ErrLeaseHolderMismatch
 		}
@@ -1112,7 +1197,7 @@ func (a *QuasarLeaseAuthority) ReleaseReservationFenced(ctx context.Context, res
 
 	var errs []error
 	for _, dev := range devices {
-		if err := a.ReleaseDeviceLease(ctx, dev, holder, reservationID, isSuper); err != nil {
+		if err := a.ReleaseDeviceLease(ctx, normOrg, dev, holder, reservationID, isSuper); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -1207,14 +1292,18 @@ func (a *QuasarLeaseAuthority) ValidateFencingToken(ctx context.Context, deviceI
 }
 
 // CheckDeviceAdmission verifies against Quasar whether a job targeting deviceID
-// may be admitted and returns the authoritative fencing token when an active
-// matching lease holds the device.
-func (a *QuasarLeaseAuthority) CheckDeviceAdmission(ctx context.Context, deviceID, reservationID, callerUser string, isSuper bool, presentedToken uint64) (uint64, error) {
+// may be admitted for org and returns the authoritative fencing token when an
+// active matching lease holds the device.
+func (a *QuasarLeaseAuthority) CheckDeviceAdmission(ctx context.Context, org, deviceID, reservationID, callerUser string, isSuper bool, presentedToken uint64) (uint64, error) {
 	if a == nil || a.store == nil {
 		return 0, ErrLeaseQuorumLost
 	}
 	if strings.TrimSpace(deviceID) == "" {
 		return 0, nil
+	}
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return 0, err
 	}
 	key, err := QuasarDeviceLeaseKey(deviceID)
 	if err != nil {
@@ -1240,6 +1329,15 @@ func (a *QuasarLeaseAuthority) CheckDeviceAdmission(ctx context.Context, deviceI
 			return 0, ErrLeaseExpired
 		}
 		return 0, nil
+	}
+	sameOrg := strings.EqualFold(strings.TrimSpace(meta.Org), normOrg)
+	if !sameOrg {
+		// Never admit a cross-org caller or leak the owning org's reservation metadata.
+		return 0, (&LeaseConflictError{
+			DeviceID:  strings.ToLower(strings.TrimSpace(deviceID)),
+			LeaseKey:  key,
+			ExpiresAt: rec.Lease.ExpiresAt.UTC(),
+		}).ToReservationConflict(now)
 	}
 	if !meta.Exclusive {
 		if presentedToken > 0 && presentedToken != rec.Lease.Epoch {
@@ -1286,7 +1384,7 @@ func (a *QuasarLeaseAuthority) InspectDeviceLease(ctx context.Context, deviceID 
 	return fl, true, nil
 }
 
-// ── GPU Job Exclusive Leases (/hanzo/ha/compute/jobs/<job_id>) ────────────────
+// ── GPU Job Exclusive Leases (/hanzo/ha/compute/orgs/<org>/jobs/<job_id>) ────
 
 func decodeJobLease(key string, rec lease.Record) (JobLease, quasarJobLeasePayload, error) {
 	var meta quasarJobLeasePayload
@@ -1319,9 +1417,10 @@ func decodeJobLease(key string, rec lease.Record) (JobLease, quasarJobLeasePaylo
 }
 
 // ClaimJobLease atomically claims an exclusive Quasar lease on
-// `/hanzo/ha/compute/jobs/<job_id>` with a strictly monotonic fencing token.
+// `/hanzo/ha/compute/orgs/<org>/jobs/<job_id>` with a strictly monotonic fencing token.
 //
 // Guarantees:
+//   - Strictly isolated per org in both Quasar key namespace and payload Org check.
 //   - Prevents duplicate claims while an active lease is unexpired (returns *JobLeaseConflictError),
 //     except for idempotent retries with matching (org, worker_id, idempotency_key).
 //   - When the previous worker's lease has expired, re-claim succeeds with
@@ -1333,17 +1432,17 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 	if a == nil || a.store == nil {
 		return JobLease{}, false, ErrLeaseQuorumLost
 	}
-	key, err := QuasarJobLeaseKey(req.JobID)
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return JobLease{}, false, err
+	}
+	key, err := QuasarJobLeaseKey(org, req.JobID)
 	if err != nil {
 		return JobLease{}, false, err
 	}
 	workerID := strings.TrimSpace(req.WorkerID)
 	if workerID == "" {
 		return JobLease{}, false, errors.New("compute: worker_id is required to claim a gpu job")
-	}
-	org := strings.TrimSpace(req.Org)
-	if org == "" {
-		return JobLease{}, false, errors.New("compute: org is required to claim a gpu job")
 	}
 	ttl := req.TTL
 	if ttl <= 0 {
@@ -1353,7 +1452,7 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 	var devToken uint64
 	if normDev != "" {
 		holder := cmp.Or(strings.TrimSpace(req.Holder), workerID)
-		tok, derr := a.CheckDeviceAdmission(ctx, normDev, strings.TrimSpace(req.ReservationID), holder, req.IsSuper, req.DeviceFencingToken)
+		tok, derr := a.CheckDeviceAdmission(ctx, org, normDev, strings.TrimSpace(req.ReservationID), holder, req.IsSuper, req.DeviceFencingToken)
 		if derr != nil {
 			return JobLease{}, false, derr
 		}
@@ -1380,11 +1479,14 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 			if decErr != nil {
 				return JobLease{}, false, decErr
 			}
+			if !strings.EqualFold(strings.TrimSpace(meta.Org), org) {
+				return JobLease{}, false, ErrLeaseHolderMismatch
+			}
 			if meta.State.isTerminal() {
 				return JobLease{}, false, fmt.Errorf("%w: job %s is %s", ErrJobLeaseTerminal, jobID, meta.State)
 			}
 			if meta.State == JobLeaseClaimed && now.Before(rec.Lease.ExpiresAt.UTC()) {
-				if meta.Org == org && meta.WorkerID == workerID && idem != "" && meta.IdempotencyKey == idem {
+				if meta.WorkerID == workerID && idem != "" && meta.IdempotencyKey == idem {
 					return jl, true, nil
 				}
 				return JobLease{}, false, &JobLeaseConflictError{
@@ -1441,6 +1543,9 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 			if errors.Is(err, lease.ErrStaleEpoch) || errors.Is(err, lease.ErrNotLeaseHolder) {
 				if latest, gerr := a.store.Get(ctx, key); gerr == nil && latest.Exists {
 					if _, lmeta, derr := decodeJobLease(key, latest); derr == nil {
+						if !strings.EqualFold(strings.TrimSpace(lmeta.Org), org) {
+							return JobLease{}, false, ErrLeaseHolderMismatch
+						}
 						if lmeta.State.isTerminal() {
 							return JobLease{}, false, fmt.Errorf("%w: job %s is %s", ErrJobLeaseTerminal, jobID, lmeta.State)
 						}
@@ -1465,6 +1570,9 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 		}
 		if written.Exists {
 			if _, lmeta, derr := decodeJobLease(key, written); derr == nil {
+				if !strings.EqualFold(strings.TrimSpace(lmeta.Org), org) {
+					return JobLease{}, false, ErrLeaseHolderMismatch
+				}
 				if lmeta.State.isTerminal() {
 					return JobLease{}, false, fmt.Errorf("%w: job %s is %s", ErrJobLeaseTerminal, jobID, lmeta.State)
 				}
@@ -1485,12 +1593,16 @@ func (a *QuasarLeaseAuthority) ClaimJobLease(ctx context.Context, req JobClaimRe
 
 // RenewJobLease extends an active GPU job lease and strictly advances its
 // monotonic fencing token. Rejects zero/stale fencing tokens, expired leases,
-// terminal jobs, mismatched workers, and quorum loss fail-closed.
+// terminal jobs, cross-org or mismatched workers, and quorum loss fail-closed.
 func (a *QuasarLeaseAuthority) RenewJobLease(ctx context.Context, req JobRenewRequest) (JobLease, error) {
 	if a == nil || a.store == nil {
 		return JobLease{}, ErrLeaseQuorumLost
 	}
-	key, err := QuasarJobLeaseKey(req.JobID)
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return JobLease{}, err
+	}
+	key, err := QuasarJobLeaseKey(org, req.JobID)
 	if err != nil {
 		return JobLease{}, err
 	}
@@ -1518,6 +1630,9 @@ func (a *QuasarLeaseAuthority) RenewJobLease(ctx context.Context, req JobRenewRe
 	if err != nil {
 		return JobLease{}, err
 	}
+	if !strings.EqualFold(strings.TrimSpace(meta.Org), org) {
+		return JobLease{}, ErrLeaseHolderMismatch
+	}
 	if meta.State.isTerminal() {
 		if req.PresentedToken < rec.Lease.Epoch {
 			return JobLease{}, fmt.Errorf("%w: job %s is %s (presented=%d current=%d)", ErrStaleFencingToken, req.JobID, meta.State, req.PresentedToken, rec.Lease.Epoch)
@@ -1530,7 +1645,7 @@ func (a *QuasarLeaseAuthority) RenewJobLease(ctx context.Context, req JobRenewRe
 	if !now.Before(rec.Lease.ExpiresAt.UTC()) {
 		return JobLease{}, ErrLeaseExpired
 	}
-	if meta.WorkerID != workerID || (req.Org != "" && meta.Org != strings.TrimSpace(req.Org)) {
+	if meta.WorkerID != workerID {
 		return JobLease{}, ErrLeaseHolderMismatch
 	}
 
@@ -1561,7 +1676,11 @@ func (a *QuasarLeaseAuthority) CompleteJobLease(ctx context.Context, req JobComp
 	if a == nil || a.store == nil {
 		return JobLease{}, false, ErrLeaseQuorumLost
 	}
-	key, err := QuasarJobLeaseKey(req.JobID)
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return JobLease{}, false, err
+	}
+	key, err := QuasarJobLeaseKey(org, req.JobID)
 	if err != nil {
 		return JobLease{}, false, err
 	}
@@ -1589,11 +1708,13 @@ func (a *QuasarLeaseAuthority) CompleteJobLease(ctx context.Context, req JobComp
 	if err != nil {
 		return JobLease{}, false, err
 	}
+	if !strings.EqualFold(strings.TrimSpace(meta.Org), org) {
+		return JobLease{}, false, ErrLeaseHolderMismatch
+	}
 	if meta.State.isTerminal() {
 		idem := strings.TrimSpace(req.IdempotencyKey)
 		if meta.State == targetState &&
 			meta.WorkerID == workerID &&
-			(req.Org == "" || meta.Org == strings.TrimSpace(req.Org)) &&
 			meta.CommittedToken == req.PresentedToken &&
 			(meta.ResultDigest == strings.TrimSpace(req.ResultDigest) || (idem != "" && meta.CompleteIdempotencyKey == idem)) {
 			return jl, true, nil
@@ -1606,7 +1727,7 @@ func (a *QuasarLeaseAuthority) CompleteJobLease(ctx context.Context, req JobComp
 	if rec.Lease.Epoch != req.PresentedToken {
 		return JobLease{}, false, fmt.Errorf("%w: presented=%d current=%d", ErrStaleFencingToken, req.PresentedToken, rec.Lease.Epoch)
 	}
-	if meta.WorkerID != workerID || (req.Org != "" && meta.Org != strings.TrimSpace(req.Org)) {
+	if meta.WorkerID != workerID {
 		return JobLease{}, false, ErrLeaseHolderMismatch
 	}
 	if !now.Before(rec.Lease.ExpiresAt.UTC()) {
@@ -1643,17 +1764,22 @@ func (a *QuasarLeaseAuthority) CompleteJobLease(ctx context.Context, req JobComp
 
 // CancelJobLease cancels a GPU job lease in Quasar, strictly advancing its epoch
 // so any active worker holding an older fencing token is permanently fenced out.
+// Enforces org ownership and requires a positive matching fencing token when an
+// existing lease is present unless req.IsSuper is true.
 func (a *QuasarLeaseAuthority) CancelJobLease(ctx context.Context, req JobCancelRequest) (JobLease, bool, error) {
 	if a == nil || a.store == nil {
 		return JobLease{}, false, ErrLeaseQuorumLost
 	}
-	key, err := QuasarJobLeaseKey(req.JobID)
+	org, err := normalizeQuasarOrg(req.Org)
+	if err != nil {
+		return JobLease{}, false, err
+	}
+	key, err := QuasarJobLeaseKey(org, req.JobID)
 	if err != nil {
 		return JobLease{}, false, err
 	}
 	jobID := strings.TrimSpace(req.JobID)
 	runID := cmp.Or(strings.TrimSpace(req.RunID), jobID)
-	org := strings.TrimSpace(req.Org)
 
 	for attempt := 0; attempt < maxQuasarCASRetries; attempt++ {
 		now := a.now()
@@ -1666,11 +1792,22 @@ func (a *QuasarLeaseAuthority) CancelJobLease(ctx context.Context, req JobCancel
 			if decErr != nil {
 				return JobLease{}, false, decErr
 			}
+			if !strings.EqualFold(strings.TrimSpace(meta.Org), org) {
+				return JobLease{}, false, ErrLeaseHolderMismatch
+			}
 			if meta.State == JobLeaseCompleted || meta.State == JobLeaseFailed {
 				return JobLease{}, false, fmt.Errorf("%w: job %s already %s", ErrJobLeaseTerminal, jobID, meta.State)
 			}
-			if req.PresentedToken > 0 && req.PresentedToken < rec.Lease.Epoch {
-				return JobLease{}, false, fmt.Errorf("%w: presented=%d current=%d", ErrStaleFencingToken, req.PresentedToken, rec.Lease.Epoch)
+			if !req.IsSuper && req.PresentedToken == 0 {
+				return JobLease{}, false, ErrStaleFencingToken
+			}
+			if req.PresentedToken > 0 {
+				if meta.State != JobLeaseCanceled && req.PresentedToken != rec.Lease.Epoch {
+					return JobLease{}, false, fmt.Errorf("%w: presented=%d current=%d", ErrStaleFencingToken, req.PresentedToken, rec.Lease.Epoch)
+				}
+				if meta.State == JobLeaseCanceled && req.PresentedToken < rec.Lease.Epoch {
+					return JobLease{}, false, fmt.Errorf("%w: presented=%d current=%d", ErrStaleFencingToken, req.PresentedToken, rec.Lease.Epoch)
+				}
 			}
 			if meta.State == JobLeaseCanceled {
 				return jl, true, nil
@@ -1738,12 +1875,16 @@ func (a *QuasarLeaseAuthority) CancelJobLease(ctx context.Context, req JobCancel
 	return JobLease{}, false, fmt.Errorf("%w: exhausted CAS retries canceling %s", ErrStaleFencingToken, key)
 }
 
-// InspectJobLease returns the current Quasar job lease state for jobID.
-func (a *QuasarLeaseAuthority) InspectJobLease(ctx context.Context, jobID string) (JobLease, bool, error) {
+// InspectJobLease returns the current org-scoped Quasar job lease state for jobID.
+func (a *QuasarLeaseAuthority) InspectJobLease(ctx context.Context, org, jobID string) (JobLease, bool, error) {
 	if a == nil || a.store == nil {
 		return JobLease{}, false, ErrLeaseQuorumLost
 	}
-	key, err := QuasarJobLeaseKey(jobID)
+	normOrg, err := normalizeQuasarOrg(org)
+	if err != nil {
+		return JobLease{}, false, err
+	}
+	key, err := QuasarJobLeaseKey(normOrg, jobID)
 	if err != nil {
 		return JobLease{}, false, err
 	}
@@ -1757,6 +1898,9 @@ func (a *QuasarLeaseAuthority) InspectJobLease(ctx context.Context, jobID string
 	jl, _, err := decodeJobLease(key, rec)
 	if err != nil {
 		return JobLease{}, false, err
+	}
+	if !strings.EqualFold(strings.TrimSpace(jl.Org), normOrg) {
+		return JobLease{}, false, ErrLeaseHolderMismatch
 	}
 	return jl, true, nil
 }

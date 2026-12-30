@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,9 +20,69 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/ha/lease"
 	"hanzo.ai/ha/topology"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
+
+func seedFencingWorkflowPeer(t *testing.T, orgJobs map[string][]tasks.StandaloneActivity) {
+	t.Helper()
+	sockDir, err := os.MkdirTemp("/tmp", "fencingwf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	t.Setenv("ZIP_RUNTIME_DIR", sockDir)
+	plane.Unbind()
+	t.Cleanup(plane.Unbind)
+
+	var mu sync.Mutex
+	byOrg := make(map[string]map[string]tasks.StandaloneActivity, len(orgJobs))
+	for org, list := range orgJobs {
+		m := make(map[string]tasks.StandaloneActivity, len(list))
+		for _, a := range list {
+			m[a.Execution.WorkflowId] = a
+		}
+		byOrg[org] = m
+	}
+
+	wf := zip.New(zip.Config{Logger: luxlog.New("wf")})
+	wf.Post("/workflow/activity", func(ctx context.Context, in *client.ActivityIn) (*client.Activity, error) {
+		org := cloud.Who(ctx).Org
+		mu.Lock()
+		defer mu.Unlock()
+		if m, ok := byOrg[org]; ok {
+			if a, exists := m[in.ID]; exists {
+				b, _ := json.Marshal(a)
+				return &client.Activity{Row: b}, nil
+			}
+		}
+		return nil, zip.ErrNotFound("activity: no such activity")
+	}, zip.WithOperationID(client.WorkflowActivity))
+	wf.Post("/workflow/cancel", func(ctx context.Context, in *client.CancelIn) (*cloud.Unit, error) {
+		org := cloud.Who(ctx).Org
+		mu.Lock()
+		defer mu.Unlock()
+		if m, ok := byOrg[org]; ok {
+			if a, exists := m[in.ID]; exists {
+				a.Status = "ACTIVITY_TASK_STATE_CANCELED"
+				m[in.ID] = a
+				return &cloud.Unit{}, nil
+			}
+		}
+		return nil, zip.ErrNotFound("cancel: no such activity")
+	}, zip.WithOperationID(client.WorkflowCancel))
+
+	sock := zip.SocketPath("workflow")
+	go func() { _ = wf.Listen(sock) }()
+	t.Cleanup(func() { _ = wf.Shutdown() })
+	for range 300 {
+		if _, err := os.Stat(sock); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
 
 func mountComputeFencingApp(t *testing.T, store lease.Store, clock func() time.Time) (*zip.App, *QuasarLeaseAuthority, *ComputeReceiptSigner) {
 	t.Helper()
@@ -115,8 +176,9 @@ func TestQuasarGPUJobConcurrentClaimSingleWinner(t *testing.T) {
 	if winners.Load() != 1 || conflicts.Load() != contenders-1 || otherErrs.Load() != 0 {
 		t.Fatalf("winners=%d conflicts=%d other=%d, want 1/%d/0", winners.Load(), conflicts.Load(), otherErrs.Load(), contenders-1)
 	}
-	if winLease.FencingToken != 1 || winLease.Attempt != 1 || winLease.LeaseKey != QuasarJobLeasePrefix+"job-race-001" {
-		t.Fatalf("unexpected winning job lease: %+v", winLease)
+	wantJobKey, _ := QuasarJobLeaseKey("hanzo", "job-race-001")
+	if winLease.FencingToken != 1 || winLease.Attempt != 1 || winLease.LeaseKey != wantJobKey {
+		t.Fatalf("unexpected winning job lease: %+v (want key %q)", winLease, wantJobKey)
 	}
 }
 
@@ -139,10 +201,18 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	app, _, signer := mountComputeFencingApp(t, nil, clock)
 	pub := signer.PublicKey()
+	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
+		"hanzo": {{
+			Execution: tasks.ExecutionRef{WorkflowId: "job-split-1", RunId: "job-split-1"},
+			Type:      tasks.TypeRef{Name: "research.bench"},
+			TaskQueue: gpuNamespace,
+			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+		}},
+	})
 
 	// 1. Worker A claims job-split-1 -> token 1, attempt 1, signed ML-DSA-65 claim receipt.
 	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-a",
 			"lease_seconds":   60,
 			"idempotency_key": "claim-a-1",
@@ -163,7 +233,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 2. Idempotent retry by Worker A with same idempotency_key returns identical token + ReceiptID.
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-a",
 			"lease_seconds":   60,
 			"idempotency_key": "claim-a-1",
@@ -180,7 +250,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 3. Duplicate claim by Worker B while Worker A's lease is active -> 409 Conflict (job_already_claimed).
 	code, hdr, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
-		"hanzo", "u-w2", "w2@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-b",
 			"lease_seconds": 60,
 		})
@@ -190,7 +260,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 4. Worker A renews with token 1 -> advances strictly to token 2.
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": claimA.FencingToken,
 			"lease_seconds": 60,
@@ -206,7 +276,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// Stale token 1 is now rejected fail-closed (409 Conflict) on renew & complete!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": claimA.FencingToken,
 			"lease_seconds": 60,
@@ -220,7 +290,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// Worker A cannot complete an expired lease even before B re-claims!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
 			"status":        "succeeded",
@@ -232,7 +302,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// Worker B re-claims after expiry -> token 3, attempt 2, new signed claim receipt.
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
-		"hanzo", "u-w2", "w2@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-b",
 			"lease_seconds": 120,
 		})
@@ -250,7 +320,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 6. Split-brain Worker A wakes up and attempts renew & complete with stale token 2 -> REJECTED 409 fail-closed!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
 		})
@@ -258,7 +328,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 		t.Fatalf("split-brain worker A renew = %d (%s), want 409", code, raw)
 	}
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
-		"hanzo", "u-w1", "w1@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
 			"status":        "succeeded",
@@ -270,7 +340,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 7. Worker B commits completion with current token 3 -> succeeds, advances epoch to 4, emits ML-DSA-65 receipt!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
-		"hanzo", "u-w2", "w2@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-b",
 			"fencing_token":   claimB.FencingToken,
 			"status":          "succeeded",
@@ -296,7 +366,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 8. Idempotent completion retry by Worker B returns exact same ReceiptID!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
-		"hanzo", "u-w2", "w2@hanzo.ai", false, nil, map[string]any{
+		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-b",
 			"fencing_token":   claimB.FencingToken,
 			"status":          "succeeded",
@@ -316,14 +386,14 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 
 	// 9. Re-claiming a completed job is rejected 409 (job_terminal).
 	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
-		"hanzo", "u-w3", "w3@hanzo.ai", false, nil, map[string]any{"worker_id": "worker-c"})
+		"hanzo", "worker-c", "w3@hanzo.ai", false, nil, map[string]any{"worker_id": "worker-c"})
 	if code != http.StatusConflict {
 		t.Fatalf("claim on completed job = %d, want 409", code)
 	}
 
 	// 10. Read-side SQL receipt index returns all 3 unique signed receipts; verify offline + replay!
 	code, _, raw = doAs(t, app, http.MethodGet, "/v1/compute/receipts?job_id=job-split-1",
-		"hanzo", "u-w2", "w2@hanzo.ai", false, nil, nil)
+		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, nil)
 	if code != http.StatusOK {
 		t.Fatalf("list receipts = %d (%s), want 200", code, raw)
 	}
@@ -362,7 +432,8 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	if replayDup.DuplicatesSkipped != 1 || replayClean.UniqueReceipts != 3 {
 		t.Fatalf("unexpected replay counts: clean=%+v dup=%+v", replayClean, replayDup)
 	}
-	finalLease := replayClean.Leases[QuasarJobLeasePrefix+"job-split-1"]
+	wantJobKey, _ := QuasarJobLeaseKey("hanzo", "job-split-1")
+	finalLease := replayClean.Leases[wantJobKey]
 	if finalLease == nil || finalLease.Outcome != ReceiptOutcomeSucceeded || finalLease.FencingToken != doneB.FencingToken || finalLease.Holder != "worker-b" {
 		t.Fatalf("unexpected replayed final lease: %+v", finalLease)
 	}
@@ -477,7 +548,9 @@ func TestReservationRenewFencedReleaseAndQuorumLossSafety(t *testing.T) {
 	p2.SetAvailable(false)
 	p3.SetAvailable(false)
 	code, _, raw = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+res1.ID,
-		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, nil)
+		"hanzo", "u-alice", "alice@hanzo.ai", false, map[string]string{
+			"X-Fencing-Token": fmt.Sprintf("%d", res2.FencingToken),
+		}, nil)
 	if code != http.StatusServiceUnavailable {
 		t.Fatalf("delete under quorum loss = %d (%s), want 503", code, raw)
 	}
@@ -519,51 +592,37 @@ func TestGPUJobCancelFencesActiveWorkerAndEmitsSignedReceipt(t *testing.T) {
 	app, _, signer := mountComputeFencingApp(t, nil, func() time.Time { return now })
 	pub := signer.PublicKey()
 
-	sockDir, err := os.MkdirTemp("/tmp", "cancelwf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
-	t.Setenv("ZIP_RUNTIME_DIR", sockDir)
-	plane.Unbind()
-	t.Cleanup(plane.Unbind)
-
-	wf := zip.New(zip.Config{Logger: luxlog.New("wf")})
-	wf.Post("/workflow/cancel", func(_ context.Context, in *client.CancelIn) (*cloud.Unit, error) {
-		return &cloud.Unit{}, nil
-	}, zip.WithOperationID(client.WorkflowCancel))
-	sock := zip.SocketPath("workflow")
-	go func() { _ = wf.Listen(sock) }()
-	t.Cleanup(func() { _ = wf.Shutdown() })
-	for range 300 {
-		if _, err := os.Stat(sock); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
+		"hanzo": {{
+			Execution: tasks.ExecutionRef{WorkflowId: "job-cancel-1", RunId: "job-cancel-1"},
+			Type:      tasks.TypeRef{Name: "research.bench"},
+			TaskQueue: gpuNamespace,
+			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+		}},
+	})
 
 	// Claim job -> token 1, renew -> token 2.
 	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/claim",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"worker_id": "worker-1", "lease_seconds": 120})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim = %d (%s)", code, raw)
 	}
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/renew",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 1})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 1})
 	if code != http.StatusOK {
 		t.Fatalf("renew = %d (%s)", code, raw)
 	}
 
 	// Cancel presenting stale token 1 (< current 2) -> rejected 409!
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/cancel",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "stale-cancel", "fencing_token": 1})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"reason": "stale-cancel", "fencing_token": 1})
 	if code != http.StatusConflict {
 		t.Fatalf("stale cancel = %d (%s), want 409", code, raw)
 	}
 
 	// Cancel presenting current token 2 -> 200 OK, advances epoch to 3, emits signed cancellation receipt.
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/cancel",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "operator-stop", "fencing_token": 2})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"reason": "operator-stop", "fencing_token": 2})
 	if code != http.StatusOK {
 		t.Fatalf("cancel = %d (%s), want 200", code, raw)
 	}
@@ -578,12 +637,12 @@ func TestGPUJobCancelFencesActiveWorkerAndEmitsSignedReceipt(t *testing.T) {
 
 	// Active worker's next renew AND complete with token 2 are BOTH rejected 409 fail-closed!
 	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/renew",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2})
 	if code != http.StatusConflict {
 		t.Fatalf("post-cancel worker renew = %d, want 409", code)
 	}
 	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/complete",
-		"hanzo", "u-w1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2, "status": "succeeded"})
+		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2, "status": "succeeded"})
 	if code != http.StatusConflict {
 		t.Fatalf("post-cancel worker complete = %d, want 409", code)
 	}
@@ -612,8 +671,9 @@ func TestComputeReceiptDeterminismTamperDetectionAndEnvKey(t *testing.T) {
 	}
 
 	ts := time.Date(2026, 12, 29, 23, 30, 0, 0, time.UTC)
+	detKey, _ := QuasarJobLeaseKey("hanzo", "job-det-1")
 	base := buildJobClaimReceipt("node-1", JobLease{
-		LeaseKey:     QuasarJobLeasePrefix + "job-det-1",
+		LeaseKey:     detKey,
 		JobID:        "job-det-1",
 		RunID:        "job-det-1",
 		Org:          "hanzo",
@@ -642,9 +702,12 @@ func TestComputeReceiptDeterminismTamperDetectionAndEnvKey(t *testing.T) {
 		t.Fatalf("non-deterministic ReceiptID: %q vs %q vs %q", r1.ReceiptID, r2.ReceiptID, rOther.ReceiptID)
 	}
 
-	// Self-verifies offline without SQL or expectedPub, AND against s1.PublicKey().
-	if err := r1.VerifyMLDSA65(nil); err != nil {
-		t.Fatalf("self-verify: %v", err)
+	// VerifyMLDSA65(nil) MUST fail closed; explicit trusted pubkey succeeds.
+	if err := r1.VerifyMLDSA65(nil); !errors.Is(err, ErrComputeReceiptSignatureInvalid) {
+		t.Fatalf("VerifyMLDSA65(nil) err = %v, want ErrComputeReceiptSignatureInvalid", err)
+	}
+	if err := r1.VerifySelfSignedForTest(); err != nil {
+		t.Fatalf("VerifySelfSignedForTest: %v", err)
 	}
 	if err := r1.VerifyMLDSA65(s1.PublicKey()); err != nil {
 		t.Fatalf("trusted verify: %v", err)
@@ -681,5 +744,610 @@ func TestComputeReceiptDeterminismTamperDetectionAndEnvKey(t *testing.T) {
 	}
 	if _, err := ReplayComputeReceipts([]ComputeReceiptEnvelope{r1, rLow}, s1.PublicKey()); !errors.Is(err, ErrStaleFencingToken) {
 		t.Fatalf("regressive replay err = %v, want ErrStaleFencingToken", err)
+	}
+}
+
+// ── Adversarial Red-Team Regression Tests (Findings 1–5) ─────────────────────
+
+// Finding 1 [CRITICAL]: Cross-org Quasar job lease hijack, cancellation DoS & device probe.
+func TestRedTeamCrossOrgJobLeaseHijackCancelDoSAndDeviceProbe(t *testing.T) {
+	now := time.Date(2026, 12, 29, 23, 40, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	app, leases, _ := mountComputeFencingApp(t, nil, clock)
+
+	// Org "acme" owns dgx; Org "globex" owns NO devices.
+	stubOrgDevices(t, map[string][]client.HostDevice{
+		"acme":   {dgx},
+		"globex": {},
+	})
+	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
+		"acme": {{
+			Execution: tasks.ExecutionRef{WorkflowId: "job-victim-1", RunId: "job-victim-1"},
+			Type:      tasks.TypeRef{Name: "research.bench"},
+			TaskQueue: gpuQueuePrefix + dgxID,
+			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+		}},
+		"globex": {},
+	})
+
+	// 1. Acme acquires an exclusive reservation on dgx.
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/compute/fleet/reservations",
+		"acme", "u-alice", "alice@acme.io", false, adminOf("acme"), map[string]any{
+			"targets":          []string{dgxID},
+			"duration_seconds": 600,
+			"exclusive":        true,
+		})
+	if code != http.StatusCreated {
+		t.Fatalf("acme create reservation = %d (%s), want 201", code, raw)
+	}
+	var acmeRes FleetReservation
+	_ = json.Unmarshal(raw, &acmeRes)
+
+	// 2. Cross-org device probe via claimGPUQueueJob: Globex tries to claim with Acme's device_id.
+	// MUST be refused 400 by deviceOf BEFORE touching Quasar and MUST NOT leak Acme's reservation ID!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{
+			"device_id": dgxID,
+		})
+	if code != http.StatusBadRequest {
+		t.Fatalf("cross-org device probe claim = %d (%s), want 400", code, raw)
+	}
+	if strings.Contains(string(raw), acmeRes.ID) || strings.Contains(string(raw), "blocking_reservation_ids") {
+		t.Fatalf("cross-org device probe leaked reservation metadata: %s", raw)
+	}
+
+	// 3. Cross-org job hijack via claimGPUQueueJob without device_id: Globex tries to claim Acme's job.
+	// MUST be refused 404 (job does not belong to globex) BEFORE touching Quasar!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{})
+	if code != http.StatusNotFound {
+		t.Fatalf("cross-org job hijack claim = %d (%s), want 404", code, raw)
+	}
+
+	// 4. Acme legitimately claims its job with its reservation -> succeeds at epoch 1 under /orgs/acme/jobs/...
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+		"acme", "u-alice", "alice@acme.io", false, nil, map[string]any{
+			"device_id":      dgxID,
+			"reservation_id": acmeRes.ID,
+		})
+	if code != http.StatusOK {
+		t.Fatalf("acme claim = %d (%s), want 200", code, raw)
+	}
+	var acmeClaim gpuJobLeaseOut
+	_ = json.Unmarshal(raw, &acmeClaim)
+	wantKey, _ := QuasarJobLeaseKey("acme", "job-victim-1")
+	if acmeClaim.LeaseKey != wantKey {
+		t.Fatalf("acme claim lease_key = %q, want org-scoped %q", acmeClaim.LeaseKey, wantKey)
+	}
+
+	// 5. Cross-org cancellation DoS: Globex tries to cancel Acme's job -> 404, Acme's lease is untouched!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/cancel",
+		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{
+			"fencing_token": acmeClaim.FencingToken,
+		})
+	if code != http.StatusNotFound {
+		t.Fatalf("cross-org cancel = %d (%s), want 404", code, raw)
+	}
+
+	// Acme's worker can STILL renew its unaffected job lease!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/renew",
+		"acme", "u-alice", "alice@acme.io", false, nil, map[string]any{
+			"fencing_token": acmeClaim.FencingToken,
+		})
+	if code != http.StatusOK {
+		t.Fatalf("acme renew after cross-org cancel attempt = %d (%s), want 200", code, raw)
+	}
+
+	// 6. Direct Quasar authority cross-org isolation:
+	// Same job_id in two orgs produces independent org-scoped keys with zero interference.
+	ctx := context.Background()
+	jlB, _, err := leases.ClaimJobLease(ctx, JobClaimRequest{
+		Org:      "globex",
+		JobID:    "job-victim-1",
+		WorkerID: "u-mallory",
+		TTL:      time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("globex independent job-id claim failed: %v", err)
+	}
+	wantKeyB, _ := QuasarJobLeaseKey("globex", "job-victim-1")
+	if jlB.LeaseKey != wantKeyB || jlB.LeaseKey == acmeClaim.LeaseKey {
+		t.Fatalf("org key isolation failed: acme=%q globex=%q", acmeClaim.LeaseKey, jlB.LeaseKey)
+	}
+	// Globex canceling its own job-victim-1 MUST NOT affect Acme's job-victim-1!
+	if _, _, err := leases.CancelJobLease(ctx, JobCancelRequest{
+		Org:            "globex",
+		JobID:          "job-victim-1",
+		PresentedToken: jlB.FencingToken,
+	}); err != nil {
+		t.Fatalf("globex cancel own job: %v", err)
+	}
+	acmeJL, ok, err := leases.InspectJobLease(ctx, "acme", "job-victim-1")
+	if err != nil || !ok || acmeJL.State != JobLeaseClaimed {
+		t.Fatalf("acme job lease disturbed by globex cancel: (%+v, %v, %v)", acmeJL, ok, err)
+	}
+	// Cross-org RenewReservation & ReleaseReservationFenced MUST fail closed.
+	if _, err := leases.RenewReservation(ctx, "globex", acmeRes.ID, "u-alice", true, acmeRes.FencingToken, 5*time.Minute); !errors.Is(err, ErrLeaseNotFound) {
+		t.Fatalf("cross-org RenewReservation err = %v, want ErrLeaseNotFound", err)
+	}
+	if _, err := leases.ReleaseReservationFenced(ctx, "globex", acmeRes.ID, []string{dgxID}, "u-alice", true, acmeRes.FencingToken); !errors.Is(err, ErrLeaseHolderMismatch) {
+		t.Fatalf("cross-org ReleaseReservationFenced err = %v, want ErrLeaseHolderMismatch", err)
+	}
+}
+
+// Finding 2 [CRITICAL]: Same-org spoofable worker_id & fencing_token leak in 409 responses.
+func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
+	now := time.Date(2026, 12, 29, 23, 45, 0, 0, time.UTC)
+	app, _, _ := mountComputeFencingApp(t, nil, func() time.Time { return now })
+	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
+		"hanzo": {{
+			Execution: tasks.ExecutionRef{WorkflowId: "job-spoof-1", RunId: "job-spoof-1"},
+			Type:      tasks.TypeRef{Name: "research.bench"},
+			TaskQueue: gpuNamespace,
+			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+		}},
+	})
+
+	// 1. Worker A claims job-spoof-1 as u-worker-a -> token 1.
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+		"hanzo", "u-worker-a", "a@hanzo.ai", false, nil, map[string]any{"lease_seconds": 120})
+	if code != http.StatusOK {
+		t.Fatalf("worker A claim = %d (%s), want 200", code, raw)
+	}
+	var claimA gpuJobLeaseOut
+	_ = json.Unmarshal(raw, &claimA)
+	if claimA.WorkerID != "u-worker-a" || claimA.FencingToken != 1 {
+		t.Fatalf("unexpected claimA: %+v", claimA)
+	}
+
+	// 2. Same-org attacker u-mallory tries duplicate claim -> 409 MUST NOT leak fencing_token or active_worker!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{})
+	if code != http.StatusConflict {
+		t.Fatalf("duplicate claim = %d (%s), want 409", code, raw)
+	}
+	bodyStr := string(raw)
+	for _, secret := range []string{"fencing_token", "active_worker", "u-worker-a"} {
+		if strings.Contains(bodyStr, secret) {
+			t.Fatalf("409 job_already_claimed leaked %q in body: %s", secret, bodyStr)
+		}
+	}
+
+	// 3. Same-org attacker u-mallory tries spoofing worker_id="u-worker-a" on claim, renew, AND complete -> ALL 403!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
+			"worker_id": "u-worker-a",
+		})
+	if code != http.StatusForbidden {
+		t.Fatalf("spoofed worker_id claim = %d (%s), want 403", code, raw)
+	}
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/renew",
+		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
+			"worker_id":     "u-worker-a",
+			"fencing_token": claimA.FencingToken,
+		})
+	if code != http.StatusForbidden {
+		t.Fatalf("spoofed worker_id renew = %d (%s), want 403", code, raw)
+	}
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/complete",
+		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
+			"worker_id":     "u-worker-a",
+			"fencing_token": claimA.FencingToken,
+			"status":        "succeeded",
+			"result":        map[string]any{"forged": true},
+		})
+	if code != http.StatusForbidden {
+		t.Fatalf("spoofed worker_id complete = %d (%s), want 403", code, raw)
+	}
+
+	// 4. Stale token 409 MUST NOT leak the current fencing token epoch ("current=")!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/renew",
+		"hanzo", "u-worker-a", "a@hanzo.ai", false, nil, map[string]any{
+			"fencing_token": 99,
+		})
+	if code != http.StatusConflict {
+		t.Fatalf("wrong token renew = %d (%s), want 409", code, raw)
+	}
+	if strings.Contains(string(raw), "current=") {
+		t.Fatalf("stale_fencing_token 409 leaked current epoch: %s", raw)
+	}
+}
+
+// Finding 3 [HIGH]: Fail-closed nil stores & omitted fencing_token bypass on release/cancel.
+func TestRedTeamFailClosedNilStoresAndOmittedFencingToken(t *testing.T) {
+	// 3a. planeReservationCheck with mountedRes == nil MUST fail closed with 503 (never Reserved:false, nil).
+	prevRes := mountedRes.Swap(nil)
+	t.Cleanup(func() { mountedRes.Store(prevRes) })
+	_, err := planeReservationCheck(cloud.For(context.Background(), "hanzo"), &client.FleetReservationCheckIn{
+		Target: dgxID,
+	})
+	if he, ok := errors.AsType[*zip.HTTPError](err); !ok || he.Status != http.StatusServiceUnavailable {
+		t.Fatalf("planeReservationCheck(nil store) err = %v, want 503", err)
+	}
+
+	// 3b. enqueueGPUJob with o.State.reservations == nil MUST fail closed with 503.
+	now := time.Date(2026, 12, 29, 23, 50, 0, 0, time.UTC)
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	t.Setenv("COMPUTE_URL", "http://127.0.0.1:1")
+	nilResApp := zip.New(zip.Config{Logger: luxlog.New("test")})
+	nilResApp.Use(cloud.Bridge())
+	b := cloud.NewBase(cloud.Deps{}, "visor")
+	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
+	t.Cleanup(func() { _ = stores.CloseAll() })
+	s := &cloud.Service[state]{
+		Base: b,
+		State: state{
+			backend:      newComputeBackend(stores, nil),
+			store:        stores,
+			bill:         cloud.NewMeter(cloud.Deps{}, "compute"),
+			reservations: nil,
+			leases:       NewQuasarLeaseAuthority(nil, "nil-res-test", func() time.Time { return now }),
+			clock:        func() time.Time { return now },
+		},
+	}
+	o := ops{s}
+	nilResApp.Group("/v1/compute").Post("/fleet/jobs", o.submitFleetJob)
+	code, _, raw := doAs(t, nilResApp, http.MethodPost, "/v1/compute/fleet/jobs",
+		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
+			"type":  "echo",
+			"input": map[string]any{"when_idle_only": true},
+		})
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("enqueueGPUJob with nil reservations = %d (%s), want 503", code, raw)
+	}
+
+	// 3c. deleteFleetReservation and cancelJob reject missing/zero fencing_token for normal callers,
+	// while SuperAdmin may force-release/cancel without a token.
+	app, _, _ := mountComputeFencingApp(t, nil, func() time.Time { return now })
+	machines(t, dgx, evo)
+	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
+		"hanzo": {
+			{
+				Execution: tasks.ExecutionRef{WorkflowId: "job-fence-1", RunId: "job-fence-1"},
+				Type:      tasks.TypeRef{Name: "research.bench"},
+				TaskQueue: gpuNamespace,
+				Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+			},
+			{
+				Execution: tasks.ExecutionRef{WorkflowId: "job-fence-2", RunId: "job-fence-2"},
+				Type:      tasks.TypeRef{Name: "research.bench"},
+				TaskQueue: gpuNamespace,
+				Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+			},
+		},
+	})
+
+	// Create reservation -> normal DELETE without X-Fencing-Token / fencing_token MUST fail 400!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/reservations",
+		"hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
+			"targets":          []string{dgxID},
+			"duration_seconds": 300,
+		})
+	if code != http.StatusCreated {
+		t.Fatalf("create res = %d (%s)", code, raw)
+	}
+	var res FleetReservation
+	_ = json.Unmarshal(raw, &res)
+
+	code, _, raw = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+res.ID,
+		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("normal DELETE without fencing token = %d (%s), want 400", code, raw)
+	}
+	// With matching X-Fencing-Token -> 200 OK.
+	code, _, raw = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+res.ID,
+		"hanzo", "u-alice", "alice@hanzo.ai", false, map[string]string{
+			"X-Fencing-Token": fmt.Sprintf("%d", res.FencingToken),
+		}, nil)
+	if code != http.StatusOK {
+		t.Fatalf("normal DELETE with matching fencing token = %d (%s), want 200", code, raw)
+	}
+
+	// Claim job-fence-1 -> normal cancel omitting fencing_token MUST fail 400!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/claim",
+		"hanzo", "u-w1", "", false, nil, map[string]any{"lease_seconds": 120})
+	if code != http.StatusOK {
+		t.Fatalf("claim job-fence-1 = %d (%s)", code, raw)
+	}
+	var cl1 gpuJobLeaseOut
+	_ = json.Unmarshal(raw, &cl1)
+
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "no-token-bypass"})
+	if code != http.StatusBadRequest {
+		t.Fatalf("normal cancel omitting fencing_token = %d (%s), want 400", code, raw)
+	}
+	// Guessed higher token 999 MUST ALSO fail 409!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "guess-high", "fencing_token": 999})
+	if code != http.StatusConflict {
+		t.Fatalf("normal cancel with guessed high token = %d (%s), want 409", code, raw)
+	}
+	// Exact token succeeds!
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "exact", "fencing_token": cl1.FencingToken})
+	if code != http.StatusOK {
+		t.Fatalf("normal cancel with exact token = %d (%s), want 200", code, raw)
+	}
+
+	// SuperAdmin may force-cancel job-fence-2 without a fencing_token.
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-2/claim",
+		"hanzo", "u-w1", "", false, nil, map[string]any{"lease_seconds": 120})
+	if code != http.StatusOK {
+		t.Fatalf("claim job-fence-2 = %d (%s)", code, raw)
+	}
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-2/cancel",
+		"hanzo", "u-super", "", true, nil, map[string]any{"reason": "superadmin-stop"})
+	if code != http.StatusOK {
+		t.Fatalf("superadmin cancel without token = %d (%s), want 200", code, raw)
+	}
+}
+
+// Finding 4 [HIGH]: Receipt malleability (Finality, empty ReceiptID), nil expectedPub & non-strict replay epoch.
+func TestRedTeamReceiptMalleabilityNilPubKeyAndNonStrictReplay(t *testing.T) {
+	signer, err := NewComputeReceiptSigner(nil, "trusted-signer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := signer.PublicKey()
+	ts := time.Date(2026, 12, 29, 23, 55, 0, 0, time.UTC)
+	leaseKey, _ := QuasarJobLeaseKey("hanzo", "job-mall-1")
+
+	r1, _, err := signer.Emit(context.Background(), buildJobClaimReceipt("node-1", JobLease{
+		LeaseKey:     leaseKey,
+		JobID:        "job-mall-1",
+		RunID:        "job-mall-1",
+		Org:          "hanzo",
+		WorkerID:     "worker-1",
+		Attempt:      1,
+		FencingToken: 5,
+		State:        JobLeaseClaimed,
+		ClaimedAt:    ts,
+		ExpiresAt:    ts.Add(2 * time.Minute),
+	}))
+	if err != nil {
+		t.Fatalf("emit r1: %v", err)
+	}
+
+	// 4a. Empty ReceiptID MUST be rejected by Validate() and VerifyMLDSA65().
+	noID := cloneComputeReceipt(r1)
+	noID.ReceiptID = ""
+	if err := noID.Validate(); !errors.Is(err, ErrInvalidComputeReceipt) {
+		t.Fatalf("empty ReceiptID Validate() = %v, want ErrInvalidComputeReceipt", err)
+	}
+	if err := noID.VerifyMLDSA65(pub); !errors.Is(err, ErrInvalidComputeReceipt) {
+		t.Fatalf("empty ReceiptID VerifyMLDSA65() = %v, want ErrInvalidComputeReceipt", err)
+	}
+
+	// 4b. Mutating Finality MUST invalidate both Validate() and the ML-DSA-65 signature!
+	mutFinality := cloneComputeReceipt(r1)
+	mutFinality.Finality = ReceiptFinalityVerified
+	if err := mutFinality.VerifyMLDSA65(pub); err == nil {
+		t.Fatal("mutated Finality verified, want error")
+	}
+	// Even if the attacker recomputes ReceiptID to match the mutated Finality, the signature MUST fail!
+	recomputedID, err := mutFinality.ComputeReceiptID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutFinality.ReceiptID = recomputedID
+	if err := mutFinality.VerifyMLDSA65(pub); !errors.Is(err, ErrComputeReceiptSignatureInvalid) {
+		t.Fatalf("mutated Finality with recomputed ReceiptID err = %v, want ErrComputeReceiptSignatureInvalid", err)
+	}
+
+	// 4c. Self-signed attacker receipt MUST be rejected by VerifyMLDSA65(nil) and ReplayComputeReceipts(..., nil)!
+	attackerSigner, err := NewComputeReceiptSigner(nil, "attacker-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged, _, err := attackerSigner.Emit(context.Background(), buildJobClaimReceipt("node-1", JobLease{
+		LeaseKey:     leaseKey,
+		JobID:        "job-mall-1",
+		RunID:        "job-mall-1",
+		Org:          "hanzo",
+		WorkerID:     "mallory",
+		Attempt:      1,
+		FencingToken: 5,
+		State:        JobLeaseClaimed,
+		ClaimedAt:    ts,
+		ExpiresAt:    ts.Add(2 * time.Minute),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := forged.VerifyMLDSA65(nil); !errors.Is(err, ErrComputeReceiptSignatureInvalid) {
+		t.Fatalf("VerifyMLDSA65(nil) on forged receipt = %v, want ErrComputeReceiptSignatureInvalid", err)
+	}
+	if _, err := ReplayComputeReceipts([]ComputeReceiptEnvelope{forged}, nil); !errors.Is(err, ErrComputeReceiptSignatureInvalid) {
+		t.Fatalf("ReplayComputeReceipts(nil pub) = %v, want ErrComputeReceiptSignatureInvalid", err)
+	}
+
+	// 4d. ReplayComputeReceipts MUST reject two DISTINCT receipts with the SAME FencingToken on the same LeaseKey!
+	rSameEpochDistinct, _, err := signer.Emit(context.Background(), buildJobClaimReceipt("node-1", JobLease{
+		LeaseKey:     leaseKey,
+		JobID:        "job-mall-1",
+		RunID:        "job-mall-1",
+		Org:          "hanzo",
+		WorkerID:     "worker-2", // distinct payload -> distinct ReceiptID at identical FencingToken=5
+		Attempt:      2,
+		FencingToken: 5,
+		State:        JobLeaseClaimed,
+		ClaimedAt:    ts.Add(time.Second),
+		ExpiresAt:    ts.Add(3 * time.Minute),
+	}))
+	if err != nil {
+		t.Fatalf("emit distinct same-epoch receipt: %v", err)
+	}
+	if rSameEpochDistinct.ReceiptID == r1.ReceiptID {
+		t.Fatal("expected distinct ReceiptIDs for distinct payloads")
+	}
+	if _, err := ReplayComputeReceipts([]ComputeReceiptEnvelope{r1, rSameEpochDistinct}, pub); !errors.Is(err, ErrStaleFencingToken) {
+		t.Fatalf("same-epoch distinct receipt replay err = %v, want ErrStaleFencingToken", err)
+	}
+}
+
+type failCASOnKeyStore struct {
+	base    lease.Store
+	mu      sync.Mutex
+	failKey string
+	failErr error
+}
+
+func (f *failCASOnKeyStore) Get(ctx context.Context, key string) (lease.Record, error) {
+	return f.base.Get(ctx, key)
+}
+
+func (f *failCASOnKeyStore) Create(ctx context.Context, key string, next lease.WriterLease) (bool, lease.Record, error) {
+	return f.base.Create(ctx, key, next)
+}
+
+func (f *failCASOnKeyStore) CompareAndSwap(ctx context.Context, key string, expectedModRev int64, next lease.WriterLease) (bool, lease.Record, error) {
+	f.mu.Lock()
+	fk, ferr := f.failKey, f.failErr
+	f.mu.Unlock()
+	if fk != "" && key == fk {
+		if ferr != nil {
+			return false, lease.Record{}, ferr
+		}
+		return false, lease.Record{}, nil
+	}
+	return f.base.CompareAndSwap(ctx, key, expectedModRev, next)
+}
+
+// Finding 5 [HIGH]: Multi-device split-brain rollback on partial RenewReservation,
+// fail-closed 503 when receipts signer is nil (no ephemeral key minting), and
+// Quasar reservation rollback on receipt failure.
+func TestRedTeamMultiDeviceRenewRollbackAndUnanchoredSignerFailClosed(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Date(2026, 12, 29, 23, 55, 0, 0, time.UTC)
+	clock := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	}
+
+	// 5a. Partial RenewReservation failure on 2nd device (and on parent key) MUST roll back
+	// already-updated devices to their exact prior expiration window (zero split-brain).
+	baseStore := lease.NewMemoryStore("fault-test")
+	faultStore := &failCASOnKeyStore{base: baseStore}
+	auth := NewQuasarLeaseAuthority(faultStore, "node-a", clock)
+	ctx := context.Background()
+
+	grant, err := auth.AcquireReservation(ctx, ReservationLeaseRequest{
+		Org:           "hanzo",
+		ReservationID: "res-multi-rb",
+		Targets:       []string{dgxID, evoID},
+		Holder:        "u-alice",
+		Exclusive:     true,
+		TTL:           5 * time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("AcquireReservation: %v", err)
+	}
+	origExp := grant.ExpiresAt
+
+	// Advance clock by 1 minute and fail CAS on the second sorted target (evoID).
+	mu.Lock()
+	now = now.Add(time.Minute)
+	mu.Unlock()
+	evoKey, _ := QuasarDeviceLeaseKey(evoID)
+	faultStore.mu.Lock()
+	faultStore.failKey = evoKey
+	faultStore.mu.Unlock()
+
+	if _, err := auth.RenewReservation(ctx, "hanzo", grant.ReservationID, "u-alice", false, grant.FencingToken, 20*time.Minute); err == nil {
+		t.Fatal("RenewReservation with 2nd device CAS failure succeeded, want error")
+	}
+	// First device (dgxID) MUST have its ExpiresAt rolled back to origExp (NOT extended by 20m)!
+	flDgx, ok, err := auth.InspectDeviceLease(ctx, dgxID)
+	if err != nil || !ok {
+		t.Fatalf("InspectDeviceLease(dgx): (%+v, %v, %v)", flDgx, ok, err)
+	}
+	if !flDgx.ExpiresAt.Equal(origExp) {
+		t.Fatalf("dgx ExpiresAt split-brain after partial renew failure: got %s, want rolled back %s", flDgx.ExpiresAt, origExp)
+	}
+
+	// Now fail CAS on the parent reservation key -> BOTH devices MUST roll back to origExp!
+	faultStore.mu.Lock()
+	faultStore.failKey = grant.LeaseKey
+	faultStore.mu.Unlock()
+	if _, err := auth.RenewReservation(ctx, "hanzo", grant.ReservationID, "u-alice", false, grant.FencingToken, 25*time.Minute); err == nil {
+		t.Fatal("RenewReservation with parent CAS failure succeeded, want error")
+	}
+	for _, dev := range []string{dgxID, evoID} {
+		fl, ok, err := auth.InspectDeviceLease(ctx, dev)
+		if err != nil || !ok || !fl.ExpiresAt.Equal(origExp) {
+			t.Fatalf("device %s not rolled back after parent CAS failure: got %+v (want exp %s)", dev, fl, origExp)
+		}
+	}
+
+	// Clear fault -> valid renew with original token succeeds cleanly and advances both devices!
+	faultStore.mu.Lock()
+	faultStore.failKey = ""
+	faultStore.mu.Unlock()
+	renewed, err := auth.RenewReservation(ctx, "hanzo", grant.ReservationID, "u-alice", false, grant.FencingToken, 15*time.Minute)
+	if err != nil {
+		t.Fatalf("healthy RenewReservation after rollback: %v", err)
+	}
+	if renewed.FencingToken <= grant.FencingToken || !renewed.ExpiresAt.Equal(clock().Add(15*time.Minute)) {
+		t.Fatalf("unexpected renewed grant after rollback: %+v", renewed)
+	}
+
+	// 5b. Nil receipt signer MUST fail closed 503 (never mint ephemeral key) AND roll back Quasar reservation!
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	t.Setenv("COMPUTE_URL", "http://127.0.0.1:1")
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app.Use(cloud.Bridge())
+	b := cloud.NewBase(cloud.Deps{}, "visor")
+	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
+	resStores := cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore)
+	ql := NewQuasarLeaseAuthority(nil, "no-signer-test", clock)
+	s := &cloud.Service[state]{
+		Base: b,
+		State: state{
+			backend:      newComputeBackend(stores, nil),
+			store:        stores,
+			bill:         cloud.NewMeter(cloud.Deps{}, "compute"),
+			reservations: resStores,
+			leases:       ql,
+			receipts:     nil, // unconfigured signer -> MUST fail closed 503!
+			clock:        clock,
+		},
+	}
+	t.Cleanup(func() {
+		_ = stores.CloseAll()
+		_ = resStores.CloseAll()
+	})
+	o := ops{s}
+	g := app.Group("/v1/compute")
+	g.Post("/fleet/reservations", o.createFleetReservation, zip.WithStatus(http.StatusCreated))
+	g.Get("/fleet/reservations", o.listFleetReservations)
+	machines(t, dgx, evo)
+
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/compute/fleet/reservations",
+		"hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
+			"targets":          []string{dgxID, evoID},
+			"duration_seconds": 300,
+		})
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("createFleetReservation with nil signer = %d (%s), want 503 fail-closed", code, raw)
+	}
+	// Verify Quasar device leases were rolled back (released, not held)!
+	for _, dev := range []string{dgxID, evoID} {
+		fl, ok, err := ql.InspectDeviceLease(ctx, dev)
+		if err != nil {
+			t.Fatalf("InspectDeviceLease(%s): %v", dev, err)
+		}
+		if ok && !fl.Released {
+			t.Fatalf("Quasar device %s leaked active lease after receipt failure: %+v", dev, fl)
+		}
+	}
+	// Verify SQL projection also has zero active reservations!
+	code, _, raw = doAs(t, app, http.MethodGet, "/v1/compute/fleet/reservations",
+		"hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), nil)
+	var listed reservationList
+	_ = json.Unmarshal(raw, &listed)
+	if code != http.StatusOK || listed.Total != 0 {
+		t.Fatalf("SQL reservation leaked after receipt failure: code=%d %+v", code, listed)
 	}
 }

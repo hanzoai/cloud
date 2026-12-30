@@ -728,11 +728,11 @@ type jobCanceled struct {
 // Example: {"reason":"superseded"}
 // Response: {"canceled":"job-1","run":"job-1"}
 func (o ops) cancelFleetJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
-	_, org, err := scope(ctx)
+	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return o.cancelJob(ctx, org, in.ID, in.Run, in.Reason, in.FencingToken)
+	return o.cancelJob(ctx, c, org, in.ID, in.Run, in.Reason, in.FencingToken)
 }
 
 // asCaller is the context a call to the workflow app is made in: the request's own

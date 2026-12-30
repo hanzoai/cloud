@@ -31,20 +31,37 @@ func TestQuasarLeaseCanonicalKeys(t *testing.T) {
 		t.Fatalf("devKey = %q", devKey)
 	}
 
-	resKey, err := QuasarReservationLeaseKey("res-abc123")
+	resKey, err := QuasarReservationLeaseKey("hanzo", "res-abc123")
 	if err != nil {
 		t.Fatalf("QuasarReservationLeaseKey: %v", err)
 	}
-	if resKey != "/hanzo/ha/compute/reservations/res-abc123" {
+	if resKey != "/hanzo/ha/compute/orgs/hanzo/reservations/res-abc123" {
 		t.Fatalf("resKey = %q", resKey)
+	}
+
+	jobKey, err := QuasarJobLeaseKey("hanzo", "job-xyz789")
+	if err != nil {
+		t.Fatalf("QuasarJobLeaseKey: %v", err)
+	}
+	if jobKey != "/hanzo/ha/compute/orgs/hanzo/jobs/job-xyz789" {
+		t.Fatalf("jobKey = %q", jobKey)
 	}
 
 	for _, bad := range []string{"", " ", "../escape", "a/b", "a\\b", "dev id"} {
 		if _, err := QuasarDeviceLeaseKey(bad); err == nil {
 			t.Errorf("QuasarDeviceLeaseKey(%q) succeeded, want error", bad)
 		}
-		if _, err := QuasarReservationLeaseKey(bad); err == nil {
-			t.Errorf("QuasarReservationLeaseKey(%q) succeeded, want error", bad)
+		if _, err := QuasarReservationLeaseKey("hanzo", bad); err == nil {
+			t.Errorf("QuasarReservationLeaseKey(hanzo, %q) succeeded, want error", bad)
+		}
+		if _, err := QuasarReservationLeaseKey(bad, "res-1"); err == nil {
+			t.Errorf("QuasarReservationLeaseKey(%q, res-1) succeeded, want error", bad)
+		}
+		if _, err := QuasarJobLeaseKey("hanzo", bad); err == nil {
+			t.Errorf("QuasarJobLeaseKey(hanzo, %q) succeeded, want error", bad)
+		}
+		if _, err := QuasarJobLeaseKey(bad, "job-1"); err == nil {
+			t.Errorf("QuasarJobLeaseKey(%q, job-1) succeeded, want error", bad)
 		}
 	}
 }
@@ -111,8 +128,9 @@ func TestQuasarLeaseConcurrentExclusiveConflictSingleWinner(t *testing.T) {
 	if winGrant.FencingToken == 0 {
 		t.Fatalf("winning grant has zero fencing token: %+v", winGrant)
 	}
-	if winGrant.LeaseKey != QuasarReservationLeasePrefix+winGrant.ReservationID {
-		t.Fatalf("unexpected reservation lease key: %q", winGrant.LeaseKey)
+	wantResKey, _ := QuasarReservationLeaseKey("hanzo", winGrant.ReservationID)
+	if winGrant.LeaseKey != wantResKey {
+		t.Fatalf("unexpected reservation lease key: %q, want %q", winGrant.LeaseKey, wantResKey)
 	}
 
 	// Verify both devices are held by the exact single winner with positive tokens.
@@ -193,11 +211,11 @@ func TestQuasarLeaseMonotonicFencingAndExpiryRejection(t *testing.T) {
 	if _, err := auth.RenewDeviceLease(ctx, dgxID, "alice", "res-1", fl1.FencingToken, time.Minute); !errors.Is(err, ErrStaleFencingToken) {
 		t.Fatalf("stale token renew err = %v, want ErrStaleFencingToken", err)
 	}
-	if _, err := auth.CheckDeviceAdmission(ctx, dgxID, "res-1", "alice", false, fl1.FencingToken); !errors.Is(err, ErrStaleFencingToken) {
+	if _, err := auth.CheckDeviceAdmission(ctx, "hanzo", dgxID, "res-1", "alice", false, fl1.FencingToken); !errors.Is(err, ErrStaleFencingToken) {
 		t.Fatalf("stale token admission err = %v, want ErrStaleFencingToken", err)
 	}
 	// Fresh token 2 is admitted.
-	if tok, err := auth.CheckDeviceAdmission(ctx, dgxID, "res-1", "alice", false, fl2.FencingToken); err != nil || tok != fl2.FencingToken {
+	if tok, err := auth.CheckDeviceAdmission(ctx, "hanzo", dgxID, "res-1", "alice", false, fl2.FencingToken); err != nil || tok != fl2.FencingToken {
 		t.Fatalf("fresh token admission = (%d, %v), want (%d, nil)", tok, err, fl2.FencingToken)
 	}
 
@@ -209,7 +227,7 @@ func TestQuasarLeaseMonotonicFencingAndExpiryRejection(t *testing.T) {
 	if _, err := auth.RenewDeviceLease(ctx, dgxID, "alice", "res-1", fl2.FencingToken, time.Minute); !errors.Is(err, ErrLeaseExpired) {
 		t.Fatalf("expired lease renew err = %v, want ErrLeaseExpired", err)
 	}
-	if _, err := auth.CheckDeviceAdmission(ctx, dgxID, "res-1", "alice", false, fl2.FencingToken); !errors.Is(err, ErrLeaseExpired) {
+	if _, err := auth.CheckDeviceAdmission(ctx, "hanzo", dgxID, "res-1", "alice", false, fl2.FencingToken); !errors.Is(err, ErrLeaseExpired) {
 		t.Fatalf("expired lease admission err = %v, want ErrLeaseExpired", err)
 	}
 
@@ -234,7 +252,7 @@ func TestQuasarLeaseMonotonicFencingAndExpiryRejection(t *testing.T) {
 	}
 
 	// 5. Explicit release advances epoch (3 -> 4) so bob's token 3 can never be reused.
-	if err := auth.ReleaseDeviceLease(ctx, dgxID, "bob", "res-2", false); err != nil {
+	if err := auth.ReleaseDeviceLease(ctx, "hanzo", dgxID, "bob", "res-2", false); err != nil {
 		t.Fatalf("ReleaseDeviceLease: %v", err)
 	}
 	if _, err := auth.ValidateFencingToken(ctx, dgxID, "res-2", fl3.FencingToken); !errors.Is(err, ErrStaleFencingToken) {
@@ -308,7 +326,7 @@ func TestQuasarLeaseQuorumLossFailClosed(t *testing.T) {
 		t.Fatalf("validate under quorum loss err = %v, want ErrLeaseQuorumLost", err)
 	}
 
-	if _, err := auth.CheckDeviceAdmission(ctx, dgxID, "res-quorum-1", "alice", false, fl.FencingToken); !errors.Is(err, ErrLeaseQuorumLost) {
+	if _, err := auth.CheckDeviceAdmission(ctx, "hanzo", dgxID, "res-quorum-1", "alice", false, fl.FencingToken); !errors.Is(err, ErrLeaseQuorumLost) {
 		t.Fatalf("admission under quorum loss err = %v, want ErrLeaseQuorumLost", err)
 	}
 
@@ -359,6 +377,10 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 	b := cloud.NewBase(cloud.Deps{}, "visor")
 	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
 	leases := NewQuasarLeaseAuthority(nil, "http-test", clock)
+	signer, err := NewComputeReceiptSigner(nil, "http-test-signer")
+	if err != nil {
+		t.Fatalf("NewComputeReceiptSigner: %v", err)
+	}
 	s := &cloud.Service[state]{
 		Base: b,
 		State: state{
@@ -367,6 +389,7 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 			bill:         cloud.NewMeter(cloud.Deps{}, "compute"),
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
 			leases:       leases,
+			receipts:     signer,
 			clock:        clock,
 		},
 	}
@@ -433,8 +456,9 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 	if err := json.Unmarshal(body, &res); err != nil {
 		t.Fatalf("decode reservation: %v", err)
 	}
-	if res.FencingToken == 0 || res.LeaseKey != QuasarReservationLeasePrefix+res.ID {
-		t.Fatalf("expected fencing token and lease key, got %+v", res)
+	wantResKey, _ := QuasarReservationLeaseKey("hanzo", res.ID)
+	if res.FencingToken == 0 || res.LeaseKey != wantResKey {
+		t.Fatalf("expected fencing token and lease key %q, got %+v", wantResKey, res)
 	}
 
 	// Submit job with stale/wrong fencing token -> 409 Conflict.
@@ -469,8 +493,10 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 		t.Fatalf("enqueued input lease_key = %q, want %q", gotKey, QuasarDeviceLeasePrefix+dgxID)
 	}
 
-	// Release reservation -> subsequent submit with old fencing token is rejected 409!
-	code, _, body = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+res.ID, "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), nil)
+	// Release reservation with matching fencing token -> subsequent submit with old fencing token is rejected 409!
+	delHdr := adminOf("hanzo")
+	delHdr["X-Fencing-Token"] = fmt.Sprintf("%d", res.FencingToken)
+	code, _, body = doAs(t, app, http.MethodDelete, "/v1/compute/fleet/reservations/"+res.ID, "hanzo", "u-alice", "alice@hanzo.ai", false, delHdr, nil)
 	if code != http.StatusOK {
 		t.Fatalf("release reservation = %d: %s", code, body)
 	}

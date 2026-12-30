@@ -79,6 +79,7 @@ func init() {
 			"FleetReservation.released_at":               "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
 			"FleetReservation.status":                    "Status is the current lifecycle state of the lease: active, released, or expired.",
 			"FleetReservation.targets":                   "Targets is the canonically sorted unique list of reserved device ids.",
+			"reservationRef.fencing_token":               "FencingToken is the current monotonic Quasar fencing token required for non-SuperAdmin release (also accepted via X-Fencing-Token header).",
 			"reservationRef.id":                          "ID is the reservation identifier bound from the URL path.",
 		},
 		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","released_at":"2026-12-19T09:04:00Z","status":"released"}`),
@@ -162,6 +163,7 @@ func init() {
 			"FleetReservation.released_at":               "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
 			"FleetReservation.status":                    "Status is the current lifecycle state of the lease: active, released, or expired.",
 			"FleetReservation.targets":                   "Targets is the canonically sorted unique list of reserved device ids.",
+			"reservationRef.fencing_token":               "FencingToken is the current monotonic Quasar fencing token required for non-SuperAdmin release (also accepted via X-Fencing-Token header).",
 			"reservationRef.id":                          "ID is the reservation identifier bound from the URL path.",
 		},
 		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","released_at":"2026-12-19T09:04:00Z","status":"released"}`),
@@ -1436,7 +1438,7 @@ func init() {
 			"renewReservationIn.id":                      "ID is the reservation identifier bound from the URL path.",
 		},
 		Example:  json.RawMessage(`{"fencing_token":1,"duration_seconds":900}`),
-		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/reservations/res-a1b2c3d4e5f60708"}`),
+		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/samples", zip.Doc{
 		Description: "Records a BYO worker's live GPU utilization into the SAME series the\nfleet board overlays. The org is the validated principal and source/kind are fixed\nserver-side, so a worker names only its own metrics — never another tenant or\nanother source. Answers 202: the warehouse write is DETACHED (its own bounded\ncontext, never in the response path), so a slow or absent warehouse cannot stall a\nheartbeat.",
@@ -1637,7 +1639,7 @@ func init() {
 			"renewReservationIn.id":                      "ID is the reservation identifier bound from the URL path.",
 		},
 		Example:  json.RawMessage(`{"fencing_token":1,"duration_seconds":900}`),
-		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/reservations/res-a1b2c3d4e5f60708"}`),
+		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/gpus/:id/run", zip.Doc{
 		Description: "Submits a workload pinned to one GPU (\"<device_id>:<index>\") or\ndevice (\"<device_id>\") onto the caller org's canonical \"gpu\" namespace.",
@@ -1784,7 +1786,7 @@ func init() {
 			"gpuJobLeaseOut.expires_at":                  "ExpiresAt is the RFC3339 UTC timestamp when an active claim lease expires.",
 			"gpuJobLeaseOut.fencing_token":               "FencingToken is the strictly monotonic Quasar fencing epoch authorizing this lease state.",
 			"gpuJobLeaseOut.job_id":                      "JobID is the GPU job identifier.",
-			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical Quasar consensus key (\"/hanzo/ha/compute/jobs/<job_id>\").",
+			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical org-scoped Quasar consensus key (\"/hanzo/ha/compute/orgs/<org>/jobs/<job_id>\").",
 			"gpuJobLeaseOut.org":                         "Org is the owning IAM organization slug.",
 			"gpuJobLeaseOut.receipt":                     "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt emitted for claim or completion transitions.",
 			"gpuJobLeaseOut.reservation_id":              "ReservationID is the authorizing reservation id when bound to a reserved device.",
@@ -1794,7 +1796,7 @@ func init() {
 			"gpuJobLeaseOut.worker_id":                   "WorkerID identifies the worker holding or completing the exclusive job lease.",
 		},
 		Example:  json.RawMessage(`{"worker_id":"worker-1","lease_seconds":120}`),
-		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":1,"lease_key":"/hanzo/ha/compute/jobs/job-1"}`),
+		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":1,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/gpus/queue/:id/complete", zip.Doc{
 		Description: "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\")\ngated by the worker's current monotonic Quasar fencing token and emits an\nidempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain\nstale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.",
@@ -1855,7 +1857,7 @@ func init() {
 			"gpuJobLeaseOut.expires_at":                  "ExpiresAt is the RFC3339 UTC timestamp when an active claim lease expires.",
 			"gpuJobLeaseOut.fencing_token":               "FencingToken is the strictly monotonic Quasar fencing epoch authorizing this lease state.",
 			"gpuJobLeaseOut.job_id":                      "JobID is the GPU job identifier.",
-			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical Quasar consensus key (\"/hanzo/ha/compute/jobs/<job_id>\").",
+			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical org-scoped Quasar consensus key (\"/hanzo/ha/compute/orgs/<org>/jobs/<job_id>\").",
 			"gpuJobLeaseOut.org":                         "Org is the owning IAM organization slug.",
 			"gpuJobLeaseOut.receipt":                     "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt emitted for claim or completion transitions.",
 			"gpuJobLeaseOut.reservation_id":              "ReservationID is the authorizing reservation id when bound to a reserved device.",
@@ -1865,7 +1867,7 @@ func init() {
 			"gpuJobLeaseOut.worker_id":                   "WorkerID identifies the worker holding or completing the exclusive job lease.",
 		},
 		Example:  json.RawMessage(`{"worker_id":"worker-1","fencing_token":2,"status":"succeeded","result":{"exitCode":0},"duration_ms":4200,"gpu_seconds":4.2}`),
-		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"completed","fencing_token":3,"lease_key":"/hanzo/ha/compute/jobs/job-1"}`),
+		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"completed","fencing_token":3,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/gpus/queue/:id/renew", zip.Doc{
 		Description: "Extends an active Quasar GPU job lease and strictly advances\nits monotonic fencing token. Workers presenting a zero, stale, or superseded\nfencing token or an expired lease are rejected fail-closed with 409 Conflict.",
@@ -1917,7 +1919,7 @@ func init() {
 			"gpuJobLeaseOut.expires_at":                  "ExpiresAt is the RFC3339 UTC timestamp when an active claim lease expires.",
 			"gpuJobLeaseOut.fencing_token":               "FencingToken is the strictly monotonic Quasar fencing epoch authorizing this lease state.",
 			"gpuJobLeaseOut.job_id":                      "JobID is the GPU job identifier.",
-			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical Quasar consensus key (\"/hanzo/ha/compute/jobs/<job_id>\").",
+			"gpuJobLeaseOut.lease_key":                   "LeaseKey is the canonical org-scoped Quasar consensus key (\"/hanzo/ha/compute/orgs/<org>/jobs/<job_id>\").",
 			"gpuJobLeaseOut.org":                         "Org is the owning IAM organization slug.",
 			"gpuJobLeaseOut.receipt":                     "Receipt is the FIPS 204 ML-DSA-65 signed execution receipt emitted for claim or completion transitions.",
 			"gpuJobLeaseOut.reservation_id":              "ReservationID is the authorizing reservation id when bound to a reserved device.",
@@ -1931,7 +1933,7 @@ func init() {
 			"gpuJobRenewReq.worker_id":                   "WorkerID identifies the worker holding the active claim; defaults to the authenticated principal when omitted.",
 		},
 		Example:  json.RawMessage(`{"worker_id":"worker-1","fencing_token":1,"lease_seconds":120}`),
-		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":2,"lease_key":"/hanzo/ha/compute/jobs/job-1"}`),
+		Response: json.RawMessage(`{"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/gpus/run", zip.Doc{
 		Description: "Submits a workload onto the caller org's canonical \"gpu\" namespace,\ntargeting either a specific GPU/device or the shared org \"gpu\" lane. Uses the\nworkflow plane's IAM-vouched HMAC seal and org-member admission.",
