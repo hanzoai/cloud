@@ -77,10 +77,14 @@ test:
       GOWORK=off go run ./client/gen
       stale=$(git status --porcelain -- 'plugin/*/main.go' client)
       if [ -n "$stale" ]; then
-        echo "::error::a manifest app has no plugin/<app>, or a plugin or peer client is stale — run 'make generate' and commit."
+        echo "::error::a manifest app has no plugin/<app>, or a plugin or peer client is stale — run 'make gen' and commit."
         echo "$stale"
         exit 1
       fi
+  - name: guards
+    run: |
+      set -euo pipefail
+      GOWORK=off make test-guards
   - name: zipdoc-current
     run: |
       set -euo pipefail
