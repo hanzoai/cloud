@@ -16,9 +16,8 @@ import (
 // through to that check and nowhere else, because every other route here asks for
 // a token or a signature of its own.
 //
-// The session is the whole of checkout Cloud serves: commerce's checkoutApi.Route
-// also registers confirm, cancel, PayPal and wire, which Cloud does not mount.
+// The session is the whole of commerce's checkout.
 func mountSource(v1 *zip.Group) {
 	commercesource.Route(v1)
-	checkoutapi.RouteSessions(v1)
+	checkoutapi.Route(v1)
 }

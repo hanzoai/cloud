@@ -1,11 +1,14 @@
 package commerce
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
+
+	commercemod "hanzo.ai/commerce"
 
 	cloud "hanzo.ai/cloud/sdk"
 )
@@ -58,5 +61,27 @@ func TestSourceAndCheckoutSessionAreMounted(t *testing.T) {
 	// A webhook with no signature is commerce's to refuse, not a passer-by's to use.
 	if code, _ := doReq(t, app, http.MethodPost, "/v1/commerce/source/shopify/webhook"); code != http.StatusUnauthorized {
 		t.Errorf("unsigned webhook answered %d, want 401", code)
+	}
+}
+
+// Commerce refuses a shopper signed in anywhere but the issuer it is handed, so
+// it is handed the one this deployment runs as.
+func TestCommerceIsHandedTheDeploymentsIssuer(t *testing.T) {
+	t.Setenv("CLOUD_BRAND", "hanzo")
+	t.Setenv("CLOUD_IAM_ISSUER", "https://id.example")
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	embed := embedCommerceFn
+	t.Cleanup(func() { embedCommerceFn = embed })
+	handed := ""
+	embedCommerceFn = func(ctx context.Context, cfg commercemod.EmbedConfig) (*commercemod.Embedded, error) {
+		handed = cfg.Issuer
+		return embed(ctx, cfg)
+	}
+	if err := Use(zip.New(zip.Config{Logger: luxlog.New("issuer")}), cloud.Deps{}); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+	defer stopEmbedded(t)
+	if handed != "https://id.example" {
+		t.Errorf("commerce was handed issuer %q", handed)
 	}
 }
