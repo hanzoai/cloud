@@ -62,6 +62,11 @@ make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 
 ## Architecture Invariants
 
+S3 inventory retention counts catalogs. A configured mirror streams changed
+objects through SHA-256 readback before replacing the previous copy. Its
+status reports unchecked objects when the copy budget runs out. A restore
+test is still required before deleting older backups.
+
 1. **Typed Operations Only**: Declare operations as typed ops so a single registration projects simultaneously into REST routes, `/v1/openapi.json`, `/mcp` JSON-RPC tools, CLI commands, and SDKs. Never add untyped ad-hoc HTTP handlers for API operations.
 2. **Namespace Isolation**: Authenticated requests (JWTs verified against `{CLOUD_IAM_ISSUER}/v1/iam/.well-known/jwks`) run inside the token's `owner` org namespace; unauthenticated requests operate in the local namespace (`""`), which is why `make dev` binds `127.0.0.1`.
 3. **Staged Subsystems**: Subsystems that execute arbitrary code, alter ingress, or mount optional reference apps (`functions`, `iam`, `ingress`, `fanclub`) only mount when explicitly listed in `CLOUD_ENABLE_STAGED`.

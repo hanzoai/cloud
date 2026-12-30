@@ -272,9 +272,10 @@ func TestBaseBackupInProcess(t *testing.T) {
 
 func TestS3BackupInProcess(t *testing.T) {
 	store := &object.Local{Dir: t.TempDir()}
-	oldStore := openBackupStore
+	oldStore, oldArchive := openBackupStore, openArchiveStore
 	openBackupStore = func() (object.Store, error) { return store, nil }
-	t.Cleanup(func() { openBackupStore = oldStore })
+	openArchiveStore = func(string) (object.Store, error) { return nil, nil }
+	t.Cleanup(func() { openBackupStore, openArchiveStore = oldStore, oldArchive })
 
 	ctx := context.Background()
 	_ = store.Ensure(ctx, "uploads")
@@ -293,7 +294,7 @@ func TestS3BackupInProcess(t *testing.T) {
 		t.Fatalf("summary = %q (should include git/blobs/abc, skip buildcache and .uploads)", summary)
 	}
 	st := readStoredStatusFromS3(ctx, "s3-backup")
-	if st == nil || st.Bytes != 11 || st.SHA256 == "" {
+	if st == nil || st.Bytes != 11 || st.SHA256 == "" || !strings.Contains(st.Note, "inventory only") {
 		t.Fatalf("stored status = %+v", st)
 	}
 }
@@ -382,6 +383,111 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 	_ = scBody.Close()
 	if !strings.HasPrefix(string(scRaw), hex.EncodeToString(sum[:])) {
 		t.Fatalf("sidecar sha mismatch: %q", string(scRaw))
+	}
+}
+
+type archiveStatError struct{ object.Store }
+
+func (archiveStatError) Stat(context.Context, string, string) (object.Info, error) {
+	return object.Info{}, context.DeadlineExceeded
+}
+
+func TestS3BackupReplacement(t *testing.T) {
+	ctx := t.Context()
+	src, dst := &object.Local{Dir: t.TempDir()}, &object.Local{Dir: t.TempDir()}
+	if err := src.Ensure(ctx, "uploads"); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Ensure(ctx, "archive"); err != nil {
+		t.Fatal(err)
+	}
+	put := func(content string) object.Info {
+		t.Helper()
+		info, err := src.Put(ctx, "uploads", "doc", strings.NewReader(content), int64(len(content)), object.Put{
+			ContentType: "text/plain", CacheControl: "no-cache", Meta: map[string]string{"type": "doc"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	check := func(want string) {
+		t.Helper()
+		body, err := dst.Open(ctx, "archive", "uploads/doc", object.Get{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(body)
+		_ = body.Close()
+		if err != nil || string(got) != want || body.Info.Meta["type"] != "doc" || body.Info.ContentType != "text/plain" || body.Info.CacheControl != "no-cache" {
+			t.Fatalf("mirror = %q, %+v, %v", got, body.Info, err)
+		}
+		for entry, err := range dst.List(ctx, "archive", object.List{Prefix: ".uploads/"}) {
+			t.Fatalf("staged object left behind: %q, %v", entry.Key, err)
+		}
+	}
+	mirror := func(store object.Store, info object.Info) (bool, error) {
+		return syncArchiveObject(ctx, src, store, "uploads", "archive", info)
+	}
+
+	old := put("before")
+	if copied, err := mirror(dst, old); err != nil || !copied {
+		t.Fatalf("initial copy = %v, %v", copied, err)
+	}
+	check("before")
+	if copied, err := mirror(dst, old); err != nil || copied {
+		t.Fatalf("unchanged copy = %v, %v", copied, err)
+	}
+	next := put("second")
+	if _, err := mirror(archiveStatError{dst}, next); err == nil || !strings.Contains(err.Error(), "archive stat") {
+		t.Fatalf("transient stat failure: %v", err)
+	}
+	if _, err := mirror(corruptingStore{dst}, next); err == nil || !strings.Contains(err.Error(), "sha256 mismatch") {
+		t.Fatalf("corrupt readback: %v", err)
+	}
+	check("before")
+	if copied, err := mirror(dst, next); err != nil || !copied {
+		t.Fatalf("same-size replacement = %v, %v", copied, err)
+	}
+	if _, err := mirror(dst, old); err == nil || !strings.Contains(err.Error(), "source changed") {
+		t.Fatalf("stale listing: %v", err)
+	}
+	check("second")
+}
+
+func TestS3BackupBudget(t *testing.T) {
+	ctx := t.Context()
+	src, dst := &object.Local{Dir: t.TempDir()}, &object.Local{Dir: t.TempDir()}
+	oldPrimary, oldArchive := openBackupStore, openArchiveStore
+	openBackupStore = func() (object.Store, error) { return src, nil }
+	openArchiveStore = func(string) (object.Store, error) { return dst, nil }
+	t.Cleanup(func() { openBackupStore, openArchiveStore = oldPrimary, oldArchive })
+
+	if err := src.Ensure(ctx, "uploads"); err != nil {
+		t.Fatal(err)
+	}
+	// Cross the previous size limit without allocating the payload in memory.
+	const size = 64<<20 + 1
+	big, err := src.Put(ctx, "uploads", "a", io.LimitReader(rand.Reader, size), size, object.Put{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Put(ctx, "uploads", "b", strings.NewReader("b"), 1, object.Put{}); err != nil {
+		t.Fatal(err)
+	}
+	params := json.RawMessage(`{"maxSyncObjects":1,"archiveEndpoint":"zt://s3-archive"}`)
+	for _, want := range []string{"mirror incomplete", "mirror current", "0 synced, 0 unchecked"} {
+		summary, err := runS3Backup(ctx, params)
+		if err != nil || !strings.Contains(summary, want) {
+			t.Fatalf("want %q, got %q, %v", want, summary, err)
+		}
+	}
+	got, err := dst.Stat(ctx, "hanzo-s3-mirror", "uploads/a")
+	if err != nil || got.Size != size || got.ETag != big.ETag {
+		t.Fatalf("large mirror = %+v, %v", got, err)
+	}
+	if _, err := dst.Stat(ctx, "hanzo-s3-mirror", "uploads/b"); err != nil {
+		t.Fatal(err)
 	}
 }
 

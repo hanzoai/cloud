@@ -44,6 +44,7 @@ test:
       # Check startup before linking the full fleet. The apps import contract
       # lives in a test-only package that cannot be an explicit go build target.
       go test -p 2 -count=1 -mod=readonly ./apps ./apps/o11y
+      go test -p 2 -count=1 -mod=readonly -run '^TestS3Backup' ./cron
       # Keep at most ten linked plugins on the runner's disk at once.
       go list -p 2 -mod=readonly -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... |
         xargs -n 10 go build -p 2 -mod=readonly

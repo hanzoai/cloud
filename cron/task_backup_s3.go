@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -78,6 +80,8 @@ type s3BackupManifest struct {
 	TotalObjects int64               `json:"total_objects"`
 	TotalBytes   int64               `json:"total_bytes"`
 	SyncedCount  int64               `json:"synced_count"`
+	Archive      string              `json:"archive"`
+	Unchecked    int64               `json:"unchecked,omitempty"`
 }
 
 // runS3Backup enumerates live sts/s3 (s3-ha) buckets (excluding backup and
@@ -104,10 +108,15 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	if archiveStore != nil {
 		defer closeStore(archiveStore)
-		_ = archiveStore.Ensure(ctx, cfg.ArchiveBucket)
+		if err := archiveStore.Ensure(ctx, cfg.ArchiveBucket); err != nil {
+			return "", fmt.Errorf("ensure archive bucket %s: %w", cfg.ArchiveBucket, err)
+		}
 	}
 
-	skip := make(map[string]bool, len(cfg.SkipBuckets))
+	skip := map[string]bool{cfg.StatusBucket: true}
+	if archiveStore != nil {
+		skip[cfg.ArchiveBucket] = true
+	}
 	for _, b := range cfg.SkipBuckets {
 		skip[strings.TrimSpace(b)] = true
 	}
@@ -125,6 +134,10 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 		At:    time.Now().UTC().Format(time.RFC3339),
 	}
 
+	manifest.Archive = "inventory only"
+	if archiveStore != nil {
+		manifest.Archive = "mirror current"
+	}
 	syncRemaining := cfg.MaxSyncObjects
 	for _, b := range buckets {
 		if skip[b.Name] || strings.HasSuffix(b.Name, "-ci-cache") {
@@ -147,17 +160,22 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 			}
 			fmt.Fprintf(catHash, "%s\t%d\t%s\n", info.Key, info.Size, info.ETag)
 
-			if archiveStore != nil && syncRemaining > 0 && info.Size <= 64<<20 {
-				dstKey := b.Name + "/" + info.Key
-				st, serr := archiveStore.Stat(ctx, cfg.ArchiveBucket, dstKey)
-				if serr != nil || st.Size != info.Size {
-					if cerr := copyObjectToArchive(ctx, store, archiveStore, b.Name, info.Key, cfg.ArchiveBucket, dstKey, info.Size); cerr != nil {
-						return "", cerr
-					}
-					inv.Synced++
-					manifest.SyncedCount++
-					syncRemaining--
-				}
+			if archiveStore == nil {
+				continue
+			}
+			if syncRemaining == 0 {
+				manifest.Unchecked++
+				manifest.Archive = "mirror incomplete"
+				continue
+			}
+			synced, err := syncArchiveObject(ctx, store, archiveStore, b.Name, cfg.ArchiveBucket, info)
+			if err != nil {
+				return "", err
+			}
+			if synced {
+				inv.Synced++
+				manifest.SyncedCount++
+				syncRemaining--
 			}
 		}
 		inv.CatalogH = hex.EncodeToString(catHash.Sum(nil))
@@ -189,13 +207,12 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	pruneSnapshots(ctx, store, cfg.StatusBucket, "s3-inventory/s3-", cfg.Keep)
 
-	note := fmt.Sprintf("%d buckets, %d objects (%d synced), %dB total, manifest sha256 %s",
-		len(manifest.Buckets), manifest.TotalObjects, manifest.SyncedCount, manifest.TotalBytes, shortSHA(shaHex))
+	note := fmt.Sprintf("%s, %d buckets, %d objects (%d synced, %d unchecked), %dB total, manifest sha256 %s",
+		manifest.Archive, len(manifest.Buckets), manifest.TotalObjects, manifest.SyncedCount, manifest.Unchecked, manifest.TotalBytes, shortSHA(shaHex))
 	if err := writeBackupStatus(ctx, store, cfg.StatusBucket, "s3-backup", manifest.TotalBytes, shaHex, note); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("s3-backup ok: %s (%d buckets, %d objects, %dB manifest, sha256=%s)",
-		key, len(manifest.Buckets), manifest.TotalObjects, written, shortSHA(shaHex)), nil
+	return fmt.Sprintf("s3-backup %s (%dB manifest): %s", key, written, note), nil
 }
 
 func isEphemeralS3Key(key string) bool {
@@ -206,22 +223,69 @@ func isEphemeralS3Key(key string) bool {
 		strings.HasSuffix(key, ".tmp")
 }
 
-func copyObjectToArchive(ctx context.Context, src, dst object.Store, srcBucket, srcKey, dstBucket, dstKey string, size int64) error {
-	body, err := src.Open(ctx, srcBucket, srcKey, object.Get{})
+// A multipart upload can have a different ETag after re-chunking. Bind the
+// source tag to the verified destination tag instead of treating size as identity.
+const sourceTag = "hanzo-backup-etag"
+
+func syncArchiveObject(ctx context.Context, src, dst object.Store, bucket, archive string, listed object.Info) (synced bool, err error) {
+	key := bucket + "/" + listed.Key
+	prev, err := dst.Stat(ctx, archive, key)
+	if err != nil && !object.NoKey(err) {
+		return false, fmt.Errorf("archive stat %s/%s: %w", archive, key, err)
+	}
+	if listed.ETag == "" {
+		return false, fmt.Errorf("missing source ETag for %s", key)
+	}
+	if err == nil && prev.Size == listed.Size && prev.ETag != "" &&
+		(prev.ETag == listed.ETag || prev.Meta[sourceTag] == listed.ETag+":"+prev.ETag) {
+		return false, nil
+	}
+
+	body, err := src.Open(ctx, bucket, listed.Key, object.Get{})
 	if err != nil {
-		return fmt.Errorf("archive mirror open %s/%s: %w", srcBucket, srcKey, err)
+		return false, fmt.Errorf("archive mirror open %s: %w", key, err)
 	}
 	defer body.Close()
+	if body.Info.Size != listed.Size || body.Info.ETag != listed.ETag {
+		return false, fmt.Errorf("source changed while archiving %s", key)
+	}
 
+	// Stream to an isolated key. A truncated upload or failed readback must
+	// never replace the previous mirror. Copy pins the exact bytes we checked.
+	stage := ".uploads/" + rand.Text()
 	h := sha256.New()
-	info, err := dst.Put(ctx, dstBucket, dstKey, io.TeeReader(body, h), size, object.Put{
-		ContentType: body.Info.ContentType,
+	saved, err := dst.Put(ctx, archive, stage, io.TeeReader(body, h), listed.Size, object.Put{})
+	if err != nil {
+		return false, fmt.Errorf("stage archive %s: %w", key, err)
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if e := dst.Remove(cleanup, archive, stage); e != nil && err == nil {
+			err = fmt.Errorf("remove staged archive %s: %w", stage, e)
+		}
+	}()
+	if saved.ETag == "" || saved.Size != listed.Size {
+		return false, fmt.Errorf("invalid staged archive for %s", key)
+	}
+	digest := hex.EncodeToString(h.Sum(nil))
+	if err := verifyStoredObject(ctx, dst, archive, stage, digest, listed.Size); err != nil {
+		return false, fmt.Errorf("verify archive %s: %w", key, err)
+	}
+
+	meta := make(map[string]string, len(body.Info.Meta)+1)
+	maps.Copy(meta, body.Info.Meta)
+	meta[sourceTag] = listed.ETag + ":" + saved.ETag
+	final, err := dst.Copy(ctx, object.Ref{Bucket: archive, Key: key}, object.Ref{Bucket: archive, Key: stage}, object.Copy{
+		IfMatch: saved.ETag, Replace: true, ContentType: body.Info.ContentType, CacheControl: body.Info.CacheControl, Meta: meta,
 	})
 	if err != nil {
-		return fmt.Errorf("archive mirror put %s/%s: %w", dstBucket, dstKey, err)
+		return false, fmt.Errorf("publish archive %s: %w", key, err)
 	}
-	if size >= 0 && info.Size != size {
-		return fmt.Errorf("archive mirror size mismatch for %s/%s: got %d, want %d", dstBucket, dstKey, info.Size, size)
+	if final.Size != listed.Size || final.ETag != saved.ETag {
+		if err := verifyStoredObject(ctx, dst, archive, key, digest, listed.Size); err != nil {
+			return false, err
+		}
 	}
-	return nil
+	return true, nil
 }
