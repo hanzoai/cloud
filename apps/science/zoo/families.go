@@ -326,6 +326,12 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 			return nil, zip.Errorf(http.StatusUnprocessableEntity, "visibility must be public or private")
 		}
 	}
+	// Never allow PUT to expose a private base generation (e.g. zen8, ttt) publicly.
+	if isPrivateVisibility(baseGen.Visibility) || baseGen.Stage == "private" || isZen8Text(baseGen.ID) {
+		if strings.EqualFold(strings.TrimSpace(in.Visibility), "public") || strings.EqualFold(strings.TrimSpace(in.Stage), "public") {
+			return nil, zip.Errorf(http.StatusUnprocessableEntity, "cannot override private generation %q visibility or stage to public", baseGen.ID)
+		}
+	}
 
 	// Enforce active generation lease & fencing token before persisting any write.
 	callerHolder := resolveLeaseHolder(in.Holder, "", actor)
@@ -405,6 +411,8 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 	}
 
 	merged := applyGenerationOverride(baseGen, ov)
+	audits := o.s.State.store.listWeightAuditsForGen(ctx, org, baseFam.ID, merged.ID, true)
+	reconcileGenerationCertification(&merged, baseGen.Gate.Certified, audits)
 	if allLeases, lerr := o.s.State.store.listLeases(ctx, org); lerr == nil {
 		merged.Lease, merged.Leases = attachGenerationLeases(baseFam.ID, merged.ID, allLeases, false)
 	}
@@ -422,7 +430,6 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 
 	res, _ := o.loadResearch(ctx, org, true)
 	updates, _ := o.buildUpdatesResponse(ctx, org, true, baseFam.ID, merged.ID, "", 50)
-	audits := o.s.State.store.listWeightAuditsForGen(ctx, org, baseFam.ID, merged.ID, true)
 	return &GenerationDetailOut{
 		Visibility:    "private_included",
 		Family:        baseFam.ID,
@@ -601,9 +608,12 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 		var readiness FamilyReadiness
 
 		for _, g := range cat.Generations {
+			baseCertified := g.Gate.Certified
 			if ov, ok := overrides[stateKey(cat.ID, g.ID)]; ok {
 				g = applyGenerationOverride(g, ov)
 			}
+			genAudits := o.s.State.store.listWeightAuditsForGen(ctx, org, cat.ID, g.ID, true)
+			reconcileGenerationCertification(&g, baseCertified, genAudits)
 			if !allowPrivate && (isPrivateVisibility(g.Visibility) || g.Stage == "private") {
 				continue
 			}
@@ -702,10 +712,12 @@ func findCanonicalGeneration(family, gen string) (FamilyCatalogEntry, Generation
 }
 
 func applyGenerationOverride(g GenerationRecord, ov GenerationOverride) GenerationRecord {
-	if ov.Stage != "" {
+	basePrivate := isPrivateVisibility(g.Visibility) || g.Stage == "private" || isZen8Text(g.ID)
+	baseCertified := g.Gate.Certified
+	if ov.Stage != "" && !(basePrivate && strings.EqualFold(ov.Stage, "public")) {
 		g.Stage = ov.Stage
 	}
-	if ov.Visibility != "" {
+	if ov.Visibility != "" && !(basePrivate && strings.EqualFold(ov.Visibility, "public")) {
 		g.Visibility = ov.Visibility
 	}
 	if ov.Owner != "" {
@@ -741,8 +753,13 @@ func applyGenerationOverride(g GenerationRecord, ov GenerationOverride) Generati
 	if ov.HasReceiptRefs {
 		g.Gate.ReceiptRefs = append([]string(nil), ov.ReceiptRefs...)
 	}
-	if g.Gate.GateTotal > 0 {
-		g.Gate.Certified = g.Gate.BF16GatesPassed >= g.Gate.GateTotal && g.Gate.QuantGatesPassed >= g.Gate.GateTotal
+	// Never forge Gate.Certified=true directly from raw override counts/booleans
+	// without verified gate receipts; preserve canonical LTS certification unless
+	// gates dropped below total, and require verified confirmed audits for promotion.
+	if g.Gate.GateTotal > 0 && (g.Gate.BF16GatesPassed < g.Gate.GateTotal || g.Gate.QuantGatesPassed < g.Gate.GateTotal) {
+		g.Gate.Certified = false
+	} else {
+		g.Gate.Certified = baseCertified && !basePrivate
 	}
 	if ov.HasFormats {
 		g.Formats = append([]FormatVariant(nil), ov.Formats...)
@@ -757,6 +774,43 @@ func applyGenerationOverride(g GenerationRecord, ov GenerationOverride) Generati
 		g.UpdatedBy = ov.UpdatedBy
 	}
 	return g
+}
+
+// reconcileGenerationCertification promotes Gate.Certified ONLY when backed by
+// verified confirmed weight audits with valid SHA-256 verification and full gate
+// closure (never from raw PUT bf16_gates_passed / quant_gates_passed / sha256_verified).
+func reconcileGenerationCertification(g *GenerationRecord, baseCertified bool, audits []WeightAudit) {
+	if g == nil {
+		return
+	}
+	if isPrivateVisibility(g.Visibility) || g.Stage == "private" || isZen8Text(g.ID) {
+		g.Gate.Certified = false
+		return
+	}
+	if baseCertified && g.Gate.GateTotal > 0 && g.Gate.BF16GatesPassed >= g.Gate.GateTotal && g.Gate.QuantGatesPassed >= g.Gate.GateTotal {
+		g.Gate.Certified = true
+		return
+	}
+	hasConfirmedMaster := false
+	hasConfirmedQuant := false
+	for _, a := range audits {
+		if !a.Confirmed || !a.SHAVerified || a.GatesTotal <= 0 || a.GatesPassed < a.GatesTotal {
+			continue
+		}
+		if _, ok := normalizeSHA256Hex(a.WeightSHA256); !ok {
+			continue
+		}
+		lowFmt := strings.ToLower(strings.TrimSpace(a.Format))
+		if lowFmt == "bf16" || strings.Contains(lowFmt, "bf16") {
+			hasConfirmedMaster = true
+		} else if lowFmt != "" {
+			hasConfirmedQuant = true
+		}
+	}
+	g.Gate.Certified = hasConfirmedMaster && hasConfirmedQuant &&
+		g.Gate.GateTotal > 0 &&
+		g.Gate.BF16GatesPassed >= g.Gate.GateTotal &&
+		g.Gate.QuantGatesPassed >= g.Gate.GateTotal
 }
 
 func sanitizePublicGeneration(g GenerationRecord) GenerationRecord {

@@ -245,6 +245,7 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 	if o.s != nil && o.s.State != nil {
 		stopCh = o.s.State.streamStop
 	}
+	reqDone := c.Context().Done()
 
 	c.SetHeader("Content-Type", "text/event-stream; charset=utf-8")
 	c.SetHeader("Cache-Control", "no-cache, no-transform")
@@ -272,6 +273,8 @@ func (o ops) streamEvents(c *zip.Ctx) error {
 		var seq uint64
 		for {
 			select {
+			case <-reqDone:
+				return
 			case <-stopCh:
 				return
 			case msg, ok := <-msgs:

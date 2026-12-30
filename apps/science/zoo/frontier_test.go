@@ -45,18 +45,6 @@ func doFrontierMethod(t *testing.T, app *zip.App, method, path string, headers m
 	return resp.StatusCode, raw
 }
 
-func passAll12Gates(prefix string) []ZooGatePatch {
-	patches := make([]ZooGatePatch, 0, len(CanonicalOneGates))
-	for _, gs := range CanonicalOneGates {
-		patches = append(patches, ZooGatePatch{
-			Gate:       gs.ID,
-			Status:     "pass",
-			ReceiptRef: "sha256:" + prefix + "-" + strings.ToLower(gs.ID),
-		})
-	}
-	return patches
-}
-
 func doFrontierPOST(t *testing.T, app *zip.App, path string, headers map[string]string, payload any) (int, []byte) {
 	return doFrontierMethod(t, app, http.MethodPost, path, headers, payload)
 }
@@ -129,27 +117,31 @@ func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
 	}
 
 	// 4. Verify strict Zen 8 public redaction across public reads:
-	//    zen8 exposes ONLY {id, name, status: "private_research", availability: "Private research"}
-	//    with zero internal hostnames, LAN IPs, private metrics, claims, or formats.
+	//    zen8 accurately reflects Zen 8 Genesis's live public Apache-2.0 HF release
+	//    (zenlm/zen8 106 GiB BF16 + zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit) while
+	//    strictly redacting all internal R&D, private evals, internal hostnames,
+	//    LAN IPs, private claims, and unreleased formats.
 	for _, p := range []string{"/v1/zoo", "/v1/zoo/generations", "/v1/zoo/generations/zen8", "/v1/zoo/models/zen8-adaptive-moe"} {
 		st, body := doGET(t, app, p)
 		if st != http.StatusOK {
 			t.Fatalf("GET %s status = %d", p, st)
 		}
 		s := string(body)
-		for _, secret := range []string{"sealed holdout", "TBD (Research Track)", "hanzo-engine Qwen3.5 GDN/mask", "BF16-teacher QAT recovery", "Zen8Loop", "0.0 GiB VRAM", ".plebank", "HIP-0311"} {
+		for _, secret := range []string{"sealed holdout", "TBD (Research Track)", "hanzo-engine Qwen3.5 GDN/mask", "BF16-teacher QAT recovery", "Zen8Loop", "0.0 GiB VRAM", ".plebank", "HIP-0311", "weights private", "Weights remain private"} {
 			if strings.Contains(s, secret) {
-				t.Errorf("public %s leaked internal detail %q", p, secret)
+				t.Errorf("public %s leaked internal detail or contradictory phrasing %q", p, secret)
 			}
 		}
 	}
 	st, rawPub8 := doGET(t, app, "/v1/zoo/models/zen8-adaptive-moe")
 	var pub8 ModelDetailOut
 	_ = json.Unmarshal(rawPub8, &pub8)
-	if pub8.Model.Status != "private_research" || pub8.Model.Availability != "Private research" ||
+	if pub8.Model.Status != "private_research" || pub8.Model.Availability != Zen8PublicAvailability ||
+		pub8.Model.License != Zen8PublicLicense || len(pub8.Model.HFRepos) != 2 ||
+		pub8.Model.HFRepos[0] != "zenlm/zen8" || pub8.Model.HFRepos[1] != "zenlm/zen8-mlx-4bit" ||
 		len(pub8.Model.Formats) != 0 || len(pub8.Model.Blockers) != 0 ||
 		pub8.Model.Owner != "" || pub8.Model.ETA != "" || pub8.Model.ActiveJobID != "" ||
-		pub8.Model.Notes != "" || len(pub8.Model.HFRepos) != 0 || len(pub8.Updates) != 0 ||
+		pub8.Model.Notes != "" || len(pub8.Updates) != 0 ||
 		pub8.Model.PublishedSummary != "" || len(pub8.Model.PublishedClaims) != 0 || pub8.Provenance != nil {
 		t.Fatalf("public zen8-adaptive-moe leaked internals or wrong redaction: %+v", pub8.Model)
 	}
@@ -159,19 +151,24 @@ func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
 	if err := json.Unmarshal(rawPub8, &pub8Env); err != nil {
 		t.Fatalf("unmarshal pub8 map: %v", err)
 	}
-	if len(pub8Env.Model) != 4 || pub8Env.Model["id"] != "zen8-adaptive-moe" || pub8Env.Model["name"] != "Zen 8 Adaptive MoE" ||
-		pub8Env.Model["status"] != "private_research" || pub8Env.Model["availability"] != "Private research" {
-		t.Fatalf("public zen8-adaptive-moe JSON keys must be strictly {id,name,status,availability}, got: %+v", pub8Env.Model)
+	if len(pub8Env.Model) != 6 || pub8Env.Model["id"] != "zen8-adaptive-moe" || pub8Env.Model["name"] != "Zen 8 Adaptive MoE" ||
+		pub8Env.Model["status"] != "private_research" || pub8Env.Model["availability"] != Zen8PublicAvailability ||
+		pub8Env.Model["license"] != Zen8PublicLicense {
+		t.Fatalf("public zen8-adaptive-moe JSON keys must be strictly {id,name,status,availability,license,hf_repos}, got: %+v", pub8Env.Model)
 	}
 
-	// SuperAdmin with ?include_private=true sees full Zen 8 internals AND published_claims.
+	// SuperAdmin with ?include_private=true sees full Zen 8 internals AND published_claims
+	// with zero contradictory "weights private" phrasing.
 	st, rawPriv8 := doGETHeaders(t, app, "/v1/zoo/models/zen8-adaptive-moe?include_private=true", superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("SuperAdmin zen8 status = %d", st)
 	}
+	if strings.Contains(strings.ToLower(string(rawPriv8)), "weights private") || strings.Contains(strings.ToLower(string(rawPriv8)), "weights remain private") {
+		t.Fatalf("SuperAdmin zen8 contains contradictory 'weights private' phrasing: %s", rawPriv8)
+	}
 	var priv8 ModelDetailOut
 	_ = json.Unmarshal(rawPriv8, &priv8)
-	if priv8.Model.LoopingMode != "Zen8Loop" || len(priv8.Model.Formats) != 2 || len(priv8.Model.Blockers) == 0 || len(priv8.Model.PublishedClaims) != 4 {
+	if priv8.Model.LoopingMode != "Zen8Loop" || len(priv8.Model.Formats) != 3 || len(priv8.Model.Blockers) == 0 || len(priv8.Model.PublishedClaims) != 4 {
 		t.Fatalf("SuperAdmin zen8 missing internals or published claims: %+v", priv8.Model)
 	}
 }
@@ -217,7 +214,12 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		}
 	}
 
-	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "operator-1", "X-User-Owner": "hanzo"}
+	writerHdrs := map[string]string{
+		"X-Org-Id":          "hanzo",
+		"X-User-Id":         "operator-1",
+		"X-User-Owner":      "hanzo",
+		"X-User-IsOrgAdmin": "true",
+	}
 
 	// 0. Baseline seeded zen1-7b MUST start uncertified with 0/12 gates on both formats.
 	st, rawSeed := doGETHeaders(t, app, "/v1/zoo/models/zen1-7b?include_private=true", writerHdrs)
@@ -230,12 +232,27 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		t.Fatalf("expected 0/12 uncertified seed for zen1-7b, got cert=%v summary=%+v", seedDet.Model.Certified, seedDet.Model.GatesSummary)
 	}
 
+	bf16SHA := "sha256:000000000000000000000000000000000000000000000000000000000000bf16"
+	mlxSHA := "sha256:000000000000000000000000000000000000000000000000000000000000a104"
+	all12WithSHA := func(sha string) []ZooGatePatch {
+		out := make([]ZooGatePatch, 0, len(CanonicalOneGates))
+		for _, gs := range CanonicalOneGates {
+			out = append(out, ZooGatePatch{
+				Gate:           gs.ID,
+				Status:         "pass",
+				ReceiptRef:     "sha256:rcpt-" + gs.ID,
+				MeasuredSHA256: sha,
+			})
+		}
+		return out
+	}
+
 	// 1. Pass 12/12 on BF16 ONLY -> MUST NOT set certified=true yet!
 	st, rawBF16 := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
 		Format:           "bf16",
 		GateBinary:       "one-gate",
-		CheckpointSHA256: "sha256:bf16master0001",
-		Gates:            passAll12Gates("bf16"),
+		CheckpointSHA256: bf16SHA,
+		Gates:            all12WithSHA(bf16SHA),
 	})
 	if st != http.StatusOK {
 		t.Fatalf("BF16 gates POST = %d: %s", st, rawBF16)
@@ -250,8 +267,8 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 	st, rawMLX := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
 		Format:           "mlx-4bit",
 		GateBinary:       "one-gate",
-		CheckpointSHA256: "sha256:mlx4bit0001",
-		Gates:            passAll12Gates("mlx"),
+		CheckpointSHA256: mlxSHA,
+		Gates:            all12WithSHA(mlxSHA),
 	})
 	if st != http.StatusOK {
 		t.Fatalf("MLX gates POST = %d: %s", st, rawMLX)
@@ -418,7 +435,12 @@ func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
 	app := mountPersist()
 	defer func() { _ = Shutdown() }()
 
-	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "editor-1", "X-User-Owner": "hanzo"}
+	writerHdrs := map[string]string{
+		"X-Org-Id":          "hanzo",
+		"X-User-Id":         "editor-1",
+		"X-User-Owner":      "hanzo",
+		"X-User-IsOrgAdmin": "true",
+	}
 	pubReceiptsTrue := true
 
 	// 1. Unauthenticated POST /publish and DELETE /publish/:claim_id MUST fail closed with 401.
@@ -478,10 +500,19 @@ func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
 		t.Fatalf("public GET leaked internal fields alongside published claim: %+v", got.Model)
 	}
 
-	// 5. Certify zen1-7b dual-format 12/12, then enable publish_gate_receipts=true -> succeeds (200) & exposes ONLY 12/12 certified formats!
+	// 5. Certify zen1-7b dual-format 12/12 with valid 64-hex SHAs, then enable publish_gate_receipts=true -> succeeds (200) & exposes ONLY 12/12 certified formats!
+	fmtSHAs := map[string]string{
+		"bf16":     "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+		"mlx-4bit": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+	}
 	for _, fmtName := range []string{"bf16", "mlx-4bit"} {
+		sha := fmtSHAs[fmtName]
+		gates12 := make([]ZooGatePatch, 0, len(CanonicalOneGates))
+		for _, gs := range CanonicalOneGates {
+			gates12 = append(gates12, ZooGatePatch{Gate: gs.ID, Status: "pass", ReceiptRef: "sha256:" + gs.ID, MeasuredSHA256: sha})
+		}
 		if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
-			Format: fmtName, GateBinary: "one-gate", CheckpointSHA256: "sha256:pub-" + fmtName, Gates: passAll12Gates("pub-" + fmtName),
+			Format: fmtName, GateBinary: "one-gate", CheckpointSHA256: sha, Gates: gates12,
 		}); st != http.StatusOK {
 			t.Fatalf("certify %s = %d: %s", fmtName, st, body)
 		}

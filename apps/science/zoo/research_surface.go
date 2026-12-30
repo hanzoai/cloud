@@ -31,7 +31,7 @@ import (
 
 // ModelLineageOut is returned by GET /v1/zoo/models/:id/lineage.
 // On public reads of private research models (Zen 8), MarshalJSON emits ONLY
-// {id, name, status: "private_research", availability: "Private research"}.
+// {id, name, status: "private_research", availability}.
 type ModelLineageOut struct {
 	Visibility   string              `json:"visibility"`
 	ID           string              `json:"id"`
@@ -47,9 +47,13 @@ type ModelLineageOut struct {
 }
 
 // MarshalJSON strictly limits public wire output for private research models
-// (Zen 8) to {id, name, status: "private_research", availability: "Private research"}.
+// (Zen 8) to {id, name, status: "private_research", availability}.
 func (o ModelLineageOut) MarshalJSON() ([]byte, error) {
 	if o.redacted {
+		avail := strings.TrimSpace(o.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(o.ID, "")
+		}
 		return json.Marshal(struct {
 			ID           string `json:"id"`
 			Name         string `json:"name"`
@@ -59,7 +63,7 @@ func (o ModelLineageOut) MarshalJSON() ([]byte, error) {
 			ID:           o.ID,
 			Name:         o.Name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: avail,
 		})
 	}
 	type alias ModelLineageOut
@@ -90,7 +94,7 @@ type ModelArtifactEntry struct {
 
 // ModelArtifactsOut is returned by GET /v1/zoo/models/:id/artifacts.
 // On public reads of private research models (Zen 8), MarshalJSON emits ONLY
-// {id, name, status: "private_research", availability: "Private research"}.
+// {id, name, status: "private_research", availability}.
 type ModelArtifactsOut struct {
 	Visibility   string               `json:"visibility"`
 	ID           string               `json:"id"`
@@ -105,9 +109,13 @@ type ModelArtifactsOut struct {
 }
 
 // MarshalJSON strictly limits public wire output for private research models
-// (Zen 8) to {id, name, status: "private_research", availability: "Private research"}.
+// (Zen 8) to {id, name, status: "private_research", availability}.
 func (o ModelArtifactsOut) MarshalJSON() ([]byte, error) {
 	if o.redacted {
+		avail := strings.TrimSpace(o.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(o.ID, "")
+		}
 		return json.Marshal(struct {
 			ID           string `json:"id"`
 			Name         string `json:"name"`
@@ -117,7 +125,7 @@ func (o ModelArtifactsOut) MarshalJSON() ([]byte, error) {
 			ID:           o.ID,
 			Name:         o.Name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: avail,
 		})
 	}
 	type alias ModelArtifactsOut
@@ -152,7 +160,7 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 			ID:           id,
 			Name:         name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: publicRedactedAvailability(id, rec.FamilySlug),
 			redacted:     true,
 		}, nil
 	}
@@ -229,7 +237,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 			ID:           id,
 			Name:         name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: publicRedactedAvailability(id, rec.FamilySlug),
 			redacted:     true,
 		}, nil
 	}
@@ -919,9 +927,11 @@ func (o ops) listBenchmarks(ctx context.Context, in *BenchmarksIn) (*BenchmarksO
 		}
 		notes := b.Notes
 		title := b.Title
+		cit := b.Citation
 		if publicOnly {
 			notes = sanitizePublicText(notes)
 			title = sanitizePublicText(title)
+			cit = sanitizePublicText(cit)
 		}
 		if title == "" {
 			title = b.ID
@@ -958,7 +968,7 @@ func (o ops) listBenchmarks(ctx context.Context, in *BenchmarksIn) (*BenchmarksO
 			Metric:          b.Metric,
 			Metrics:         metrics,
 			Splits:          splits,
-			Citation:        b.Citation,
+			Citation:        cit,
 			Notes:           notes,
 			ObservedRuns:    runs,
 			ModelsEvaluated: models,

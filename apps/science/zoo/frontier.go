@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
@@ -93,6 +94,21 @@ func (o ops) zooRootHTMLMiddleware(c *zip.Ctx) error {
 
 // ── Certification & Redaction Engine ─────────────────────────────────────────
 
+func normalizeSHA256Hex(raw string) (string, bool) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	s = strings.TrimPrefix(s, "sha256:")
+	if len(s) != 64 {
+		return "", false
+	}
+	for i := 0; i < 64; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return "", false
+		}
+	}
+	return s, true
+}
+
 func recomputeFormatCertification(f *ZooModelFormat) {
 	byGate := map[string]ZooGateResult{}
 	for _, g := range f.Gates {
@@ -102,8 +118,13 @@ func recomputeFormatCertification(f *ZooModelFormat) {
 			byGate[key] = g
 		}
 	}
+	rawFormatSHA := strings.TrimSpace(f.CheckpointSHA256)
+	formatSHA, hasValidFormatSHA := normalizeSHA256Hex(rawFormatSHA)
+	formatRev := strings.TrimSpace(f.ArtifactRevision)
+
 	norm := make([]ZooGateResult, 0, len(CanonicalOneGates))
 	passed := 0
+	boundPassed := 0
 	for _, gs := range CanonicalOneGates {
 		g, ok := byGate[gs.ID]
 		if !ok {
@@ -118,16 +139,31 @@ func recomputeFormatCertification(f *ZooModelFormat) {
 			g.Status = normalizeGateStatus(g.Status)
 		}
 		if g.Status == "pass" {
-			// Finding 17 / matching artifact revision guard: any gate receipt
-			// measured against a different checkpoint SHA-256 or artifact
-			// revision is automatically downgraded to "stale" and never counts
-			// toward certification.
-			shaMismatch := f.CheckpointSHA256 != "" && g.MeasuredSHA256 != "" && !strings.EqualFold(strings.TrimSpace(f.CheckpointSHA256), strings.TrimSpace(g.MeasuredSHA256))
-			revMismatch := f.ArtifactRevision != "" && g.ArtifactRevision != "" && !strings.EqualFold(strings.TrimSpace(f.ArtifactRevision), strings.TrimSpace(g.ArtifactRevision))
+			// Finding 17 / strict artifact binding:
+			//   - When format pins a CheckpointSHA256, it MUST be a valid 64-hex
+			//     digest and every passing gate MUST explicitly carry a matching
+			//     64-hex MeasuredSHA256 (empty or mismatched => stale).
+			//   - When format pins an ArtifactRevision, every passing gate MUST
+			//     explicitly carry a matching ArtifactRevision (empty or mismatched => stale).
+			//   - Certification requires a valid 64-hex CheckpointSHA256 explicitly
+			//     matched on all 12 gates (empty SHAs never certify).
+			shaMismatch := false
+			mSHA, okM := normalizeSHA256Hex(g.MeasuredSHA256)
+			if rawFormatSHA != "" {
+				shaMismatch = !hasValidFormatSHA || !okM || mSHA != formatSHA
+			}
+			revMismatch := false
+			if formatRev != "" {
+				gRev := strings.TrimSpace(g.ArtifactRevision)
+				revMismatch = gRev == "" || !strings.EqualFold(formatRev, gRev)
+			}
 			if shaMismatch || revMismatch {
 				g.Status = "stale"
 			} else {
 				passed++
+				if hasValidFormatSHA && okM && mSHA == formatSHA {
+					boundPassed++
+				}
 			}
 		}
 		norm = append(norm, g)
@@ -135,7 +171,7 @@ func recomputeFormatCertification(f *ZooModelFormat) {
 	f.Gates = norm
 	f.GatesPassed = passed
 	f.GatesTotal = len(CanonicalOneGates)
-	f.Certified = passed == len(CanonicalOneGates)
+	f.Certified = hasValidFormatSHA && boundPassed == len(CanonicalOneGates)
 }
 
 func normalizeGateStatus(st string) string {
@@ -222,23 +258,72 @@ func isPrivateRecord(m ZooModelRecord) bool {
 	return strings.EqualFold(m.Visibility, "private") || strings.EqualFold(m.FamilySlug, "zen8") || isPrivateModelID(m.ID)
 }
 
+func publicRedactedAvailability(id, slug string) string {
+	if isZen8Text(id) || strings.EqualFold(strings.TrimSpace(slug), "zen8") {
+		return Zen8PublicAvailability
+	}
+	return "Private research"
+}
+
+func publicRedactedGenesisRelease(id, slug string) (license string, hfRepos []string) {
+	if isZen8Text(id) || strings.EqualFold(strings.TrimSpace(slug), "zen8") {
+		return Zen8PublicLicense, slices.Clone(zen8GenesisPublicHFRepos)
+	}
+	return "", nil
+}
+
+// normalizeZen8Record reconciles legacy persisted SQL rows for zen8-adaptive-moe
+// so stale "weights private" phrasing is eliminated while preserving internal
+// R&D separation and all allowlisted Zen 8 Genesis Apache-2.0 HF links.
+func normalizeZen8Record(m *ZooModelRecord) {
+	if m == nil || !(strings.EqualFold(m.ID, "zen8-adaptive-moe") || strings.EqualFold(m.FamilySlug, "zen8")) {
+		return
+	}
+	lowAvail := strings.ToLower(strings.TrimSpace(m.Availability))
+	if lowAvail == "" || lowAvail == "private research" || strings.Contains(lowAvail, "weights private") {
+		m.Availability = Zen8PublicAvailability
+	}
+	if strings.EqualFold(strings.TrimSpace(m.License), "private research") || strings.TrimSpace(m.License) == "" {
+		m.License = "Apache-2.0 (Zen 8 Genesis public weights); internal R&D private"
+	}
+	for _, repo := range zen8GenesisPublicHFRepos {
+		if !slices.Contains(m.HFRepos, repo) {
+			m.HFRepos = append(m.HFRepos, repo)
+		}
+	}
+	if strings.Contains(strings.ToLower(m.Publication.PublishedSummary), "weights remain private") {
+		m.Publication.PublishedSummary = "Zen 8 Genesis open weights are live public under Apache-2.0 on Hugging Face: zenlm/zen8 (106 GiB BF16) and zenlm/zen8-mlx-4bit (29 GiB MLX 4-bit). Internal adaptive continual-learning R&D (HMEM, PLE, Zen8Loop TTT under HIP-0311 track separation), internal eval runs, and unreleased research checkpoints remain strictly private."
+	}
+	for i := range m.Publication.PublishedClaims {
+		c := &m.Publication.PublishedClaims[i]
+		lowMeth := strings.ToLower(c.Methodology)
+		if strings.Contains(lowMeth, "weights remain private") || strings.Contains(lowMeth, "weights private") {
+			c.Methodology = "Zen 8 Genesis weights (zenlm/zen8 BF16, zenlm/zen8-mlx-4bit MLX 4-bit) are public Apache-2.0; dual-format 12/12 certification requires independent BF16 + quantized clearance, and unreleased internal R&D checkpoints/evals remain private"
+		}
+	}
+}
+
 // toPublicSafeZooModel projects a ZooModelRecord into the unified ZooModel
 // wire shape, enforcing the strict Public vs Internal Firewall across ALL
 // models (zen1..zen8 and specialists):
 //   - Public reads NEVER leak Blockers, Owner, ETA, ActiveJobID, Notes, or
 //     unpublished / WIP / failing per-gate scores.
 //   - Public reads of Zen 8 / private records expose ONLY {id, name,
-//     status: "private_research", availability: "Private research"} with zero
-//     internal hostnames, LAN IPs, private metrics, claims, or formats.
+//     status: "private_research", availability} plus allowlisted public
+//     Zen 8 Genesis Apache-2.0 Hugging Face release pointers (license, hf_repos)
+//     with zero internal hostnames, LAN IPs, private metrics, claims, or formats.
 //   - Authenticated internal reads return complete workspace state + publication state.
 func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
 	if publicOnly {
 		if isPrivateRecord(m) {
+			lic, repos := publicRedactedGenesisRelease(m.ID, m.FamilySlug)
 			return ZooModel{
 				ID:           m.ID,
 				Name:         m.Name,
 				Status:       "private_research",
-				Availability: "Private research",
+				Availability: publicRedactedAvailability(m.ID, m.FamilySlug),
+				License:      lic,
+				HFRepos:      repos,
 				redacted:     true,
 			}
 		}
@@ -396,7 +481,7 @@ func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []Zoo
 				ID:           meta.Slug,
 				Name:         meta.Name,
 				Status:       "private_research",
-				Availability: "Private research",
+				Availability: publicRedactedAvailability(meta.Slug, meta.Slug),
 				redacted:     true,
 			}
 			if meta.Kind == "core" {
@@ -498,22 +583,24 @@ func requireFrontierWriter(ctx context.Context) (actor string, org string, err e
 	if !principal.ValidatedFrom(ctx) && !principal.SuperFrom(ctx) {
 		return "", "", zip.ErrUnauthorized("authentication required to modify Model Zoo records")
 	}
+	pubOrg := defaultPublicOrg()
+	isSuper := principal.SuperFrom(ctx)
 	callerOrg, hasOrg := principal.OrgFrom(ctx)
-	if !principal.SuperFrom(ctx) && (!hasOrg || strings.TrimSpace(callerOrg) == "") {
-		return "", "", zip.ErrForbidden("validated organization membership or SuperAdmin required")
+	callerOrg = strings.TrimSpace(callerOrg)
+	who := cloud.Who(ctx)
+	if !isSuper && (!hasOrg || !strings.EqualFold(callerOrg, pubOrg) || !who.OrgAdmin) {
+		return "", "", zip.ErrForbidden("SuperAdmin or " + pubOrg + " organization admin required to modify global Model Zoo records")
 	}
 	if subj, ok := principal.SubjectFrom(ctx); ok && strings.TrimSpace(subj) != "" {
 		actor = strings.TrimSpace(subj)
-	} else if u := strings.TrimSpace(zip.CallerOf(ctx).User); u != "" {
+	} else if u := strings.TrimSpace(who.User); u != "" {
 		actor = u
+	} else if isSuper {
+		actor = "admin"
 	} else {
 		actor = "operator"
 	}
-	org = strings.TrimSpace(callerOrg)
-	if org == "" {
-		org = defaultPublicOrg()
-	}
-	return actor, org, nil
+	return actor, pubOrg, nil
 }
 
 // ── Typed /v1/zoo Frontier Handlers ──────────────────────────────────────────
@@ -914,16 +1001,8 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 				firstReceipt = ref
 			}
 		}
-		if msha := strings.TrimSpace(p.MeasuredSHA256); msha != "" {
-			f.Gates[gi].MeasuredSHA256 = msha
-		} else if f.Gates[gi].Status == "pass" && f.CheckpointSHA256 != "" {
-			f.Gates[gi].MeasuredSHA256 = f.CheckpointSHA256
-		}
-		if arev := strings.TrimSpace(p.ArtifactRevision); arev != "" {
-			f.Gates[gi].ArtifactRevision = arev
-		} else if f.Gates[gi].Status == "pass" && f.ArtifactRevision != "" {
-			f.Gates[gi].ArtifactRevision = f.ArtifactRevision
-		}
+		f.Gates[gi].MeasuredSHA256 = strings.TrimSpace(p.MeasuredSHA256)
+		f.Gates[gi].ArtifactRevision = strings.TrimSpace(p.ArtifactRevision)
 		if det := strings.TrimSpace(p.Detail); det != "" {
 			if !isPrivateRecord(rec) {
 				det = sanitizePublicText(det)

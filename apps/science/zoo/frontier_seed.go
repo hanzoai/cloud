@@ -28,6 +28,17 @@ const (
 
 const frontierSeedTS = "2026-12-27T18:00:00Z"
 
+// Zen 8 Genesis public Apache-2.0 release metadata.
+// Zen 8 Genesis open weights (BF16 + MLX 4-bit) are live public on Hugging Face
+// under Apache-2.0, while internal adaptive continual-learning R&D, internal
+// eval runs, internal hostnames/LAN IPs, and unreleased checkpoints stay private.
+const (
+	Zen8PublicAvailability = "Zen 8 Genesis open weights (Apache-2.0: zenlm/zen8 106 GiB BF16, zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit); internal R&D & evals private"
+	Zen8PublicLicense      = "Apache-2.0"
+)
+
+var zen8GenesisPublicHFRepos = []string{"zenlm/zen8", "zenlm/zen8-mlx-4bit"}
+
 // CanonicalOneGates lists the 12 required one-gate checks (G1..G12).
 var CanonicalOneGates = []ZooGateSpec{
 	{ID: "G1", Name: "identity", Description: "Zen LM / Hanzo AI brand identity & zero base-model leakage"},
@@ -62,7 +73,7 @@ var canonicalGenOrder = []seedGenMeta{
 	{Slug: "zen5", Name: FamilyZen5, Kind: "core", Generation: 5, Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Fifth-generation Nano 9B dense (Qwen3.5) and 35B-A3B hybrid MoE (Qwen3.6)."},
 	{Slug: "zen6", Name: FamilyZen6, Kind: "core", Generation: 6, Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Sixth-generation Nano (0.8B–9B), Ternary Mini (2B–27B), and 27B Flagship with configurable thinking and looping."},
 	{Slug: "zen7", Name: FamilyZen7, Kind: "core", Generation: 7, Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Seventh-generation 35B-A3B sparse MoE lineup (Flagship, Ternary Mini, Coder, Cyber) with adjustable thinking, Zen7Loop, and PLE."},
-	{Slug: "zen8", Name: FamilyZen8, Kind: "core", Generation: 8, Visibility: "private", Availability: "Private research", Description: "Private research generation."},
+	{Slug: "zen8", Name: FamilyZen8, Kind: "core", Generation: 8, Visibility: "private", Availability: Zen8PublicAvailability, Description: "Zen 8 Genesis open weights released on Hugging Face (Apache-2.0: zenlm/zen8 106 GiB BF16, zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit); internal adaptive R&D, internal evals, and unreleased checkpoints remain private."},
 	{Slug: "vision-image", Name: FamilyVisionImage, Kind: "specialist", Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Permanent image generation, editing, OCR, and visual design specialists."},
 	{Slug: "speech-audio", Name: FamilySpeechAudio, Kind: "specialist", Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Permanent speech recognition, alignment, synthesis, dubbing, translation, and music specialists."},
 	{Slug: "video-3d-world", Name: FamilyVideo3DWorld, Kind: "specialist", Visibility: "public", Availability: "Open weights (Apache-2.0)", Description: "Permanent video generation, directing, interactive world simulation, and 3D specialists."},
@@ -488,20 +499,22 @@ func seedFrontierCoreModels() []ZooModelRecord {
 		},
 		{
 			ID: "zen8-adaptive-moe", Name: "Zen 8 Adaptive MoE", Family: FamilyZen8, FamilySlug: "zen8", Generation: 8,
-			Tier: "core", Visibility: "private", Availability: "Private research",
-			Architecture: "Adaptive Continual-Learning MoE (Zen 7 + HMEM / PLE / TTT)", Foundation: "Zen 7 + Hanzo continual learning", License: "Private Research",
+			Tier: "core", Visibility: "private", Availability: Zen8PublicAvailability,
+			Architecture: "Adaptive Continual-Learning MoE (Zen 7 + HMEM / PLE / TTT)", Foundation: "Zen 7 + Hanzo continual learning", License: "Apache-2.0 (Zen 8 Genesis public weights); internal R&D private",
 			ContextLength: 2097152, ThinkingMode: "Adjustable", LoopingMode: "Zen8Loop",
 			Capabilities: []string{"adaptive", "hmem", "ple", "ttt", "zen8loop", "bitdelta"},
 			Status: "private_research", PairedRequired: true, HardwareClass: HWClassGB10,
+			HFRepos:  slices.Clone(zen8GenesisPublicHFRepos),
 			Owner:    "hanzo-research", ETA: "TBD (Research Track)",
 			Blockers: []string{"HIP-0311 adaptive qualification holdout verification (HMEM + PLE + TTT)"},
-			Notes:    "Private adaptive continual learning track (Zen8Loop + NVMe-mmap ML-DSA-65 .plebank + 1-bit BitDelta). Strictly private research.",
+			Notes:    "Zen 8 Genesis open weights are publicly released under Apache-2.0 on Hugging Face (zenlm/zen8 106 GiB BF16, zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit). Internal adaptive continual-learning R&D (Zen8Loop, NVMe-mmap ML-DSA-65 .plebank, 1-bit BitDelta), internal evals, and unreleased checkpoints remain strictly private.",
 			Formats: []ZooModelFormat{
-				seedFormat("bf16", "BF16 Adaptive Research Master", "master", true, "", HWClassGB10, makeGates(nil, nil)),
-				seedFormat("nvfp4", "NVFP4 Adaptive Research", "quantized", true, "", HWClassGB10, makeGates(nil, nil)),
+				seedFormat("bf16", "BF16 Master (Zen 8 Genesis, 106 GiB)", "master", true, "zenlm/zen8", HWClassGB10, makeGates(nil, nil)),
+				seedFormat("mlx-4bit", "MLX 4-bit (Zen 8 Genesis, 29 GiB)", "quantized", true, "zenlm/zen8-mlx-4bit", HWClassM4Max, makeGates(nil, nil)),
+				seedFormat("nvfp4", "NVFP4 Internal Research (unreleased)", "quantized", false, "", HWClassGB10, makeGates(nil, nil)),
 			},
 			Publication: PublicationState{
-				PublishedSummary: "Zen 8 Adaptive MoE is Hanzo AI's private continual-learning frontier research generation combining HMEM, Per-Layer Embeddings (PLE), and Test-Time Training (Zen8Loop) under HIP-0311 track separation. Weights remain private until independent dual-format 12/12 one-gate clearance and editorial sign-off.",
+				PublishedSummary: "Zen 8 Genesis open weights are live public under Apache-2.0 on Hugging Face: zenlm/zen8 (106 GiB BF16) and zenlm/zen8-mlx-4bit (29 GiB MLX 4-bit). Internal adaptive continual-learning R&D (HMEM, PLE, Zen8Loop TTT under HIP-0311 track separation), internal eval runs, and unreleased research checkpoints remain strictly private.",
 				PublishedClaims: []PublishedClaim{
 					{
 						ID:          "zen8-adaptive-continual-learning",
@@ -535,7 +548,7 @@ func seedFrontierCoreModels() []ZooModelRecord {
 						Label:       "Release Qualification Standard",
 						Value:       "Dual-format 12/12 one-gate required",
 						Track:       "safety",
-						Methodology: "Weights remain private until independent BF16 + quantized 12/12 clearance and editorial sign-off",
+						Methodology: "Zen 8 Genesis weights (zenlm/zen8 BF16, zenlm/zen8-mlx-4bit MLX 4-bit) are public Apache-2.0; dual-format 12/12 certification requires independent BF16 + quantized clearance, and unreleased internal R&D checkpoints/evals remain private",
 						PublishedAt: frontierSeedTS,
 						PublishedBy: "hanzo-research",
 					},
