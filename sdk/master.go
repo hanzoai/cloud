@@ -67,36 +67,77 @@ const (
 )
 
 var (
-	masterOnce sync.Once
-	master     []byte
-	masterErr  error
-	masterFrom string
+	masterMu    sync.Mutex
+	masterReady bool
+	master      []byte
+	masterErr   error
+	masterFrom  string
 )
 
-// BootMaster installs the data-plane master. Idempotent, and called from both
-// Serve and BuildDeps because a caller may skip Serve — the first one wins and
-// the rest are free.
-func BootMaster(dataDir string) { masterOnce.Do(func() { masterErr = resolveMaster(dataDir) }) }
+// BootMaster installs the data-plane master. Idempotent once a master key has
+// been resolved, and called from both Serve and BuildDeps because a caller may
+// skip Serve — the first successful resolution wins and subsequent calls are
+// free. If resolution fails (for example when HSM or the MPC ring is
+// momentarily unreachable during pod boot), failure is NOT permanently latched:
+// subsequent BootMaster calls retry rather than pinning the process in a
+// permanent 503 state.
+func BootMaster(dataDir string) {
+	_ = BootMasterErr(dataDir)
+}
+
+// BootMasterErr installs the data-plane master and returns any resolution
+// error so startup paths can fail fast and let Kubernetes restart cleanly.
+// Once resolved, subsequent calls are no-ops returning nil.
+func BootMasterErr(dataDir string) error {
+	masterMu.Lock()
+	defer masterMu.Unlock()
+	if masterReady {
+		return nil
+	}
+	err := resolveMaster(dataDir)
+	masterErr = err
+	if err == nil {
+		masterReady = true
+	}
+	return err
+}
 
 // MasterB64 is the key this process holds, in the base64 form Config and the
 // embedded KMS client carry. Empty when it holds none.
 // The data-plane master is this package's to hold; the SDK's locus asks for it when a
 // server driver derives a credential from it.
-func init() { locus.SetMaster(func() []byte { return master }) }
+func init() {
+	locus.SetMaster(func() []byte {
+		masterMu.Lock()
+		defer masterMu.Unlock()
+		return master
+	})
+}
 
 func MasterB64() string {
-	if len(master) == 0 {
+	masterMu.Lock()
+	k := master
+	masterMu.Unlock()
+	if len(k) == 0 {
 		return ""
 	}
-	return base64.StdEncoding.EncodeToString(master)
+	return base64.StdEncoding.EncodeToString(k)
 }
 
 // MasterErr reports why no key is held, or nil. A process with no key stays UP —
 // its stores refuse — so this is the only place the reason survives.
-func MasterErr() error { return masterErr }
+func MasterErr() error {
+	masterMu.Lock()
+	defer masterMu.Unlock()
+	return masterErr
+}
 
 // MasterFrom names where the key came from, for the boot line.
-func MasterFrom() string { return masterFrom }
+func MasterFrom() string {
+	masterMu.Lock()
+	defer masterMu.Unlock()
+	return masterFrom
+}
 
 func resolveMaster(dataDir string) error {
 	if endpoint := strings.TrimSpace(os.Getenv(RingEndpointEnv)); endpoint != "" {
@@ -208,14 +249,26 @@ func ringMaster(endpoint string) ([]byte, error) {
 	if vault == "" {
 		return nil, fmt.Errorf("master: %s is set but %s is not — the ring files a share set under an owner and will not answer for a key alone", RingEndpointEnv, RingVaultEnv)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return mpcrek.Bootstrap(ctx, mpcrek.Config{
-		Endpoint: endpoint,
-		Vault:    vault,
-		KeyID:    keyID,
-		NodeID:   "cloud-rek-bootstrap",
-		Timeout:  30 * time.Second,
-		Sealed:   sealed,
-	})
+	const maxAttempts = 3
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		k, err := mpcrek.Bootstrap(ctx, mpcrek.Config{
+			Endpoint: endpoint,
+			Vault:    vault,
+			KeyID:    keyID,
+			NodeID:   "cloud-rek-bootstrap",
+			Timeout:  10 * time.Second,
+			Sealed:   sealed,
+		})
+		cancel()
+		if err == nil {
+			return k, nil
+		}
+		lastErr = err
+		if attempt < maxAttempts {
+			time.Sleep(time.Duration(attempt) * 200 * time.Millisecond)
+		}
+	}
+	return nil, lastErr
 }

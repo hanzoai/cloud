@@ -112,8 +112,8 @@ func TestAllowIsExactOnEveryAxis(t *testing.T) {
 	}
 
 	var none *Policy
-	if none.Allow("hanzo-pkg", "hanzo", Read, "/pkg", "htpasswd", "prod") || none.Enforcing() {
-		t.Error("no document grants nothing and measures: enforcement is a document that says so")
+	if none.Allow("hanzo-pkg", "hanzo", Read, "/pkg", "htpasswd", "prod") || !none.Enforcing() {
+		t.Error("no document must fail closed: grants nothing and enforces (Enforcing() == true)")
 	}
 	soft, err := ParsePolicy([]byte("enforce: false\n" + policyDoc))
 	if err != nil {
@@ -157,8 +157,8 @@ func TestGrantsKeepTheLastGoodDeclaration(t *testing.T) {
 	log := luxlog.NewNoOpLogger()
 
 	g := newGrants(f, memKeeper{}, log)
-	if live, enforcing, refused := g.status(); live != "" || enforcing || refused != markAbsent {
-		t.Fatalf("no file: live=%q enforcing=%v refused=%q", live, enforcing, refused)
+	if live, enforcing, refused := g.status(); live != "" || !enforcing || refused != markAbsent {
+		t.Fatalf("no file: live=%q enforcing=%v refused=%q (want enforcing=true fail-closed)", live, enforcing, refused)
 	}
 
 	writeDoc(t, f, policyDoc)
@@ -242,12 +242,12 @@ func TestARestartOntoARefusedMountKeepsTheLastGoodDeclaration(t *testing.T) {
 		})
 	}
 
-	// With nothing kept, an unusable mount MEASURES: this release changes no
-	// verdict until a declaration it can read says to.
+	// With nothing kept, an unusable mount FAILS CLOSED: only a valid document
+	// that explicitly sets `enforce: false` relaxes enforcement.
 	f := filepath.Join(t.TempDir(), "grants.yaml")
 	writeDoc(t, f, typo)
-	if p := newGrants(f, memKeeper{}, log).policy(); p != nil || p.Enforcing() {
-		t.Fatalf("a refused mount with nothing kept must measure, got %+v", p)
+	if p := newGrants(f, memKeeper{}, log).policy(); p != nil || !p.Enforcing() {
+		t.Fatalf("a refused mount with nothing kept must fail closed (Enforcing() == true), got %+v", p)
 	}
 	// A kept copy that does not parse is no copy.
 	kept := memKeeper{keptPath + "/" + keptName + "@" + keptEnv: []byte("grants: [{holder: ''}]")}

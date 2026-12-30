@@ -112,8 +112,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			tokenURL = base + "/v1/iam/oauth/token"
 		} else if iam.HasLocalDispatcher() {
 			// Co-resident IAM mounted in this Cloud process: dispatch in-process
-			// via zap without requiring an external loopback HTTP URL.
-			tokenURL = "http://cloud.zt:8000/v1/iam/oauth/token"
+			// via zap without plaintext http:// fallback.
+			tokenURL = "https://cloud.zt/v1/iam/oauth/token"
 		}
 	}
 	s := &cloud.Service[state]{Base: cloud.NewBase(deps, "kms"), State: state{
@@ -254,6 +254,7 @@ func newEmbeddedClient(cfg *cloud.Config, dur *tenure.Durability, log luxlog.Log
 		DataDir:      cfg.DataDir,
 		Durable:      dur,
 		MasterKeyB64: cfg.KMSMasterKeyRef,
+		GCPHSM:       GCPHSMConfigFromEnv(),
 		MPCAddr:      cfg.KMSMPCAddr,
 		MPCVaultID:   cfg.KMSMPCVaultID,
 		// Reader HA role opens the per-org KMS files READ-ONLY (mutations fail

@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/blake2b"
 
@@ -104,7 +105,7 @@ func doSignedReq(t *testing.T, app *zip.App, method, path, org, holder string, s
 	if super {
 		req.Header.Set("X-User-IsAdmin", "true")
 	}
-	resp, err := app.Fiber().Test(req)
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("app.Test %s %s: %v", method, path, err)
 	}
@@ -533,7 +534,7 @@ func TestImportKeySuperAdminOnlyNonExportableAndRoundtrip(t *testing.T) {
 			req.Header.Set("X-Org-Id", "hanzo")
 			req.Header.Set("X-User-Id", "org-admin-user")
 			req.Header.Set("X-User-IsOrgAdmin", "true")
-			resp, err := app.Fiber().Test(req)
+			resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 			if err != nil {
 				t.Fatalf("org-admin import req: %v", err)
 			}

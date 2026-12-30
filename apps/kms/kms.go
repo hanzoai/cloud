@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"hanzo.ai/cloud/sdk"
@@ -88,10 +89,11 @@ var _ secret.Store = (*Client)(nil)
 // New. All fields are optional: an empty MasterKeyB64 yields the fail-closed
 // health-only mode; empty MPC fields make Sign fail closed.
 type Config struct {
-	DataDir      string // CLOUD_DATA_DIR; the store opens under {DataDir}/kms
-	MasterKeyB64 string // base64 of the 32-byte master key (CLOUD_KMS_MASTER_KEY_REF)
-	MPCAddr      string // MPC daemon host:port(,...) — CLOUD_KMS_MPC_ADDR
-	MPCVaultID   string // MPC vault id — CLOUD_KMS_MPC_VAULT_ID
+	DataDir      string       // CLOUD_DATA_DIR; the store opens under {DataDir}/kms
+	MasterKeyB64 string       // base64 of the 32-byte master key (CLOUD_KMS_MASTER_KEY_REF)
+	GCPHSM       GCPHSMConfig // Google Cloud HSM auto-unseal (CLOUD_KMS_GCP_HSM_KEY); takes precedence over MasterKeyB64 and fails closed on error
+	MPCAddr      string       // MPC daemon host:port(,...) — CLOUD_KMS_MPC_ADDR
+	MPCVaultID   string       // MPC vault id — CLOUD_KMS_MPC_VAULT_ID
 
 	// SignerBackend optionally plugs an external non-exportable signing backend
 	// (threshold MPC cluster, PKCS#11 HSM, or CryptoTokenKit) into the remote
@@ -132,7 +134,23 @@ func New(cfg Config, log luxlog.Logger) (*Client, error) {
 		return nil, fmt.Errorf("kms.New: empty DataDir")
 	}
 
-	masterKey, keyErr := decodeMasterKey(cfg.MasterKeyB64)
+	var (
+		masterKey []byte
+		keyErr    error
+	)
+	if cfg.GCPHSM.Enabled() {
+		unsealCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		unsealed, err := UnsealMasterKey(unsealCtx, cfg.GCPHSM)
+		cancel()
+		if err != nil {
+			// Strict fail-closed: when Cloud HSM auto-unseal is configured,
+			// NEVER silently fall back to plaintext CLOUD_KMS_MASTER_KEY_REF.
+			return nil, fmt.Errorf("kms.New: %w", err)
+		}
+		masterKey = unsealed
+	} else {
+		masterKey, keyErr = decodeMasterKey(cfg.MasterKeyB64)
+	}
 
 	// Fail-SECURE across the health-only↔keyed transition. There is no single store
 	// to open here: per-org files open LAZILY on first access (store.go), each via
@@ -159,6 +177,7 @@ func New(cfg Config, log luxlog.Logger) (*Client, error) {
 			return nil, fmt.Errorf("kms.New: reader mode requires a master key to open the encrypted store: %w", keyErr)
 		}
 		if !store.stores.Stored() {
+			zeroBytes(masterKey)
 			return nil, fmt.Errorf("kms.New: reader mode but no restored store under %s — hydrate before serving KMS reads", filepath.Join(dir, "orgs"))
 		}
 	}
@@ -172,7 +191,9 @@ func New(cfg Config, log luxlog.Logger) (*Client, error) {
 		signers:        make(map[string]*orgSigner),
 		log:            log.New("subsystem", "kms"),
 	}
-	if keyErr != nil {
+	if cfg.GCPHSM.Enabled() {
+		c.log.Info("kms master key unsealed into RAM via Google Cloud HSM", "key", strings.TrimSpace(cfg.GCPHSM.KeyName))
+	} else if keyErr != nil {
 		c.log.Warn("kms master key not configured; secret ops fail closed (health-only mode)", "err", keyErr)
 	}
 	// One-time cutover from the legacy embedded ZapDB store to per-org SQLite. Writer
@@ -182,6 +203,8 @@ func New(cfg Config, log luxlog.Logger) (*Client, error) {
 	// the source the kms-operator syncs out), so refuse to serve rather than lose them.
 	if !cfg.ReadOnly && keyErr == nil {
 		if err := migrateLegacyZapDB(dir, masterKey, c.store, c.log); err != nil {
+			zeroBytes(masterKey)
+			c.masterKey = nil
 			return nil, fmt.Errorf("kms.New: legacy ZapDB migration: %w", err)
 		}
 	}
@@ -631,9 +654,8 @@ func (c *Client) Close() error {
 		delete(c.signers, slug)
 	}
 	c.signersMu.Unlock()
-	for i := range c.masterKey {
-		c.masterKey[i] = 0
-	}
+	zeroBytes(c.masterKey)
+	c.masterKey = nil
 	if c.store == nil {
 		return nil
 	}
