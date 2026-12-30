@@ -542,6 +542,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 					"priorityClassName":            priority,
 					"tolerations":                  tolerations,
 					"automountServiceAccountToken": false,
+					"enableServiceLinks":           false,
 					"imagePullSecrets": []any{
 						map[string]any{"name": ghcrPullSecret},
 						map[string]any{"name": ociPullSecret},

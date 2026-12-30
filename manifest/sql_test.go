@@ -46,7 +46,7 @@ func connsOf(t *testing.T, name string) string {
 	return ""
 }
 
-// The host's CLOUD_SQL_CONNS is the replica's. Its children are handed shares that sum
+// The host's SQL_CONNS is the replica's. Its children are handed shares that sum
 // to no more than it, where an unmodified environment gave each of them all of it.
 //
 // The budget is stated as a share of 16 per owner, whatever number of owners there are,
@@ -136,7 +136,7 @@ func TestEveryAppThatRunsAsAProcessDeclaresItsEngine(t *testing.T) {
 	}
 }
 
-// The production budget: CLOUD_SQL_CONNS=1260 divided among every owner. Each share is
+// The production budget: SQL_CONNS=1260 divided among every owner. Each share is
 // at least the floor, and the shares sum to no more than the budget.
 func TestTheProductionBudgetCoversEveryOwner(t *testing.T) {
 	const budget = 1260

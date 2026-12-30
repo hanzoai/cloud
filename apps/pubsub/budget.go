@@ -12,7 +12,7 @@ package pubsub
 //
 // So the server states its limit on the account, in two cases:
 //
-//   - the deployment declares a budget (CLOUD_PUBSUB_MAX_STORE, in bytes): the plane
+//   - the deployment declares a budget (PUBSUB_MAX_STORE, in bytes): the plane
 //     holds at most that, on a node of any size;
 //   - it declares none and the store cannot hold the platform's ceilings together
 //     (bus.Need): the plane holds what the node has.
@@ -28,7 +28,7 @@ import (
 	"hanzo.ai/pubsub/server"
 )
 
-const storeEnv = "CLOUD_PUBSUB_MAX_STORE"
+const storeEnv = "PUBSUB_MAX_STORE"
 
 // declared reads the deployment's budget: zero when it states none.
 func declared() (int64, error) {

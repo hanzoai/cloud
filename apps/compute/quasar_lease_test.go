@@ -350,15 +350,15 @@ func TestQuasarLeaseQuorumLossFailClosed(t *testing.T) {
 // Verifies NewQuasarLeaseAuthorityFromEnv fails closed when Pure-PQ ZAP endpoints
 // are configured without PQ TLS or with forbidden http:// scheme.
 func TestQuasarLeaseAuthorityFromEnvFailClosed(t *testing.T) {
-	t.Setenv("HANZO_QUASAR_ZAP_ENDPOINTS", "http://127.0.0.1:9182")
+	t.Setenv("QUASAR_ZAP_ENDPOINTS", "http://127.0.0.1:9182")
 	if _, err := NewQuasarLeaseAuthorityFromEnv("node-1", nil); err == nil {
 		t.Fatal("http:// endpoint succeeded, want fail-closed error")
 	}
 
-	t.Setenv("HANZO_QUASAR_ZAP_ENDPOINTS", "zap+pq://127.0.0.1:9182")
-	t.Setenv("HANZO_QUASAR_CA_FILE", "")
-	t.Setenv("HANZO_QUASAR_CERT_FILE", "")
-	t.Setenv("HANZO_QUASAR_KEY_FILE", "")
+	t.Setenv("QUASAR_ZAP_ENDPOINTS", "zap+pq://127.0.0.1:9182")
+	t.Setenv("QUASAR_CA_FILE", "")
+	t.Setenv("QUASAR_CERT_FILE", "")
+	t.Setenv("QUASAR_KEY_FILE", "")
 	if _, err := NewQuasarLeaseAuthorityFromEnv("node-1", nil); err == nil {
 		t.Fatal("zap+pq:// without PQ TLS succeeded, want fail-closed ErrPQConfigRequired")
 	}

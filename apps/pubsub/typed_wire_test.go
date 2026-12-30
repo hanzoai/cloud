@@ -46,10 +46,10 @@ const wireTimeout = 15 * time.Second
 func mountWire(t *testing.T) *zip.App {
 	t.Helper()
 	srv = nil
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_URL", "")
-	t.Setenv("CLOUD_PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_URL", "")
+	t.Setenv("PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())

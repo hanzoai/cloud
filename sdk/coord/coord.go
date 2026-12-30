@@ -157,7 +157,7 @@ func Env() Config {
 	}
 	return Config{
 		URL:        env.Or("KV_URL", ""),
-		BusURL:     env.Or("CLOUD_PUBSUB_URL", ""),
+		BusURL:     env.Or("PUBSUB_URL", ""),
 		Deployment: Deployment(),
 		Self:       Member{ID: id, Addr: addr},
 		Instance:   Hostname("") + "|" + addr,
@@ -302,7 +302,7 @@ func New(cfg Config) (*Coord, error) {
 		if err != nil {
 			// The error is not shown: the URL carries the client's password and a
 			// parse error quotes it.
-			return nil, errors.New("coord: CLOUD_PUBSUB_URL cannot be used")
+			return nil, errors.New("coord: PUBSUB_URL cannot be used")
 		}
 		co.bus = nb
 	}

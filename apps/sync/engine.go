@@ -287,7 +287,7 @@ func propagate(ctx context.Context, st *store, sy Sync, ev Event) {
 		// exact (account, repo) Factory copy (tridirectional GitHub ⇆ Factory ⇆ GitLab).
 		account := fold(accountOf(sy.Source.Locator))
 		native := fold(sy.Target.Locator)
-		forgeLoc := "https://forge.hanzo.ai/" + account + "/" + native + ".git"
+		forgeLoc := "https://factory.hanzo.ai/" + account + "/" + native + ".git"
 		if account == "" {
 			forgeLoc = sy.Target.Locator
 		}

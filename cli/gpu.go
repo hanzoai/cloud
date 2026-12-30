@@ -2442,6 +2442,43 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// fnRunEnvAllowlist is the minimal set of host environment variables forwarded
+// to untrusted fn.run Python scripts. Host credentials (STUDIO_WORKER_TOKEN,
+// SQL_ADMIN_DSN, KMS_*, KUBECONFIG, etc.) are never inherited.
+var fnRunEnvAllowlist = []string{
+	"PATH",
+	"HOME",
+	"TMPDIR",
+	"UV_CACHE_DIR",
+}
+
+// fnRunEnv constructs the child environment for fn.run from a strict host
+// allowlist plus caller-supplied environment entries.
+func fnRunEnv(extra map[string]string) []string {
+	env := make([]string, 0, len(fnRunEnvAllowlist)+len(extra))
+	for _, key := range fnRunEnvAllowlist {
+		if val, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+val)
+		}
+	}
+	if len(extra) == 0 {
+		return env
+	}
+	keys := make([]string, 0, len(extra))
+	for k := range extra {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		clean := strings.TrimSpace(k)
+		if clean == "" || strings.ContainsAny(clean, "=\x00") {
+			continue
+		}
+		env = append(env, clean+"="+extra[k])
+	}
+	return env
+}
+
 // fnRunHandler executes an fn.run job: write the script to an ephemeral dir, run
 // it under `uv run` (which resolves requirements into a throwaway env — ROCm/CUDA
 // wheels included), and return the output tail + exit code. Nonzero exit fails
@@ -2469,10 +2506,7 @@ func fnRunHandler(ctx context.Context, input json.RawMessage) (any, error) {
 	args = append(args, script)
 	cmd := exec.CommandContext(runCtx, "uv", args...)
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
-	for k, v := range in.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
+	cmd.Env = fnRunEnv(in.Env)
 	tail := &tailBuffer{cap: fnOutputTail}
 	cmd.Stdout = tail
 	cmd.Stderr = tail

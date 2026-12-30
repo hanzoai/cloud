@@ -1087,6 +1087,9 @@ func (r *runtime) podSpecWith(m Sandbox, cr cred, mountLegacyPVC bool) *unstruct
 			"appArmorProfile": sandboxAppArmorProfile(),
 		},
 		"automountServiceAccountToken": false,
+		"hostNetwork":                  false,
+		"hostPID":                      false,
+		"hostIPC":                      false,
 		// The account is NAMED, and naming it is the fix for a real outage rather
 		// than tidiness. Unnamed means `default`, and DOKS's registry integration
 		// re-attaches its own DigitalOcean pull secrets to every namespace's

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -99,10 +100,12 @@ func TestStore_InstanceColumnRoundTrips(t *testing.T) {
 }
 
 // TestDedicated_SQLEngineAssemblesDSN proves the sql add-on materializes a
-// postgresql Datastore CR with the POSTGRES_* admin env + the PGDATA subdirectory
-// and returns a postgres:// DSN authenticated as the "admin" superuser.
+// canonical Hanzo SQL Datastore CR with the SQL_* admin env + the SQL_DATA
+// subdirectory and returns a TLS-verified postgres:// DSN (sslmode=verify-full
+// with the native Hanzo CA bundle) authenticated as the "admin" superuser.
 func TestDedicated_SQLEngineAssemblesDSN(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		t.Setenv("CLOUD_SQL_CA_CERT", "/etc/hanzo/pki/ca.crt")
 		orch := newFakeOrch()
 		s := newDedicatedService(t, orch)
 
@@ -119,31 +122,45 @@ func TestDedicated_SQLEngineAssemblesDSN(t *testing.T) {
 		if cr.Port != 5432 || cr.Host != host {
 			t.Fatalf("endpoint = %s:%d, want %s:5432", cr.Host, cr.Port, host)
 		}
+		wantTLS := "?sslmode=verify-full&sslrootcert=" + url.QueryEscape("/etc/hanzo/pki/ca.crt")
 		if !strings.HasPrefix(cr.ConnectionString, "postgres://admin:") ||
 			!strings.Contains(cr.ConnectionString, host+":5432/") ||
-			!strings.HasSuffix(cr.ConnectionString, "?sslmode=disable") {
-			t.Fatalf("dsn %q is not a postgres admin DSN at the instance", cr.ConnectionString)
+			!strings.HasSuffix(cr.ConnectionString, wantTLS) {
+			t.Fatalf("dsn %q is not a verified Hanzo SQL admin DSN (want suffix %q)", cr.ConnectionString, wantTLS)
 		}
 
 		ds := orch.datastores["tenant-acme/"+inst]
-		if got, _, _ := unstructured.NestedString(ds.Object, "spec", "type"); got != "postgresql" {
-			t.Fatalf("spec.type = %q, want postgresql", got)
+		if got, _, _ := unstructured.NestedString(ds.Object, "spec", "type"); got != "sql" {
+			t.Fatalf("spec.type = %q, want sql", got)
 		}
-		if got, _, _ := unstructured.NestedString(ds.Object, "spec", "image", "repository"); got != "ghcr.io/hanzoai/sql" {
-			t.Fatalf("image = %q, want ghcr.io/hanzoai/sql", got)
+		if got, _, _ := unstructured.NestedString(ds.Object, "spec", "image", "repository"); got != "oci.hanzo.ai/hanzoai/sql" {
+			t.Fatalf("image = %q, want oci.hanzo.ai/hanzoai/sql", got)
 		}
-		// PGDATA must be the subdirectory (fresh PVC root's lost+found breaks initdb).
-		if !crHasEnv(ds, "PGDATA", "/var/lib/postgresql/data/pgdata") {
-			t.Fatalf("spec.env missing PGDATA=/var/lib/postgresql/data/pgdata")
+		if got, _, _ := unstructured.NestedString(ds.Object, "spec", "image", "tag"); got != "19.0.5" {
+			t.Fatalf("image tag = %q, want 19.0.5", got)
 		}
-		// Admin credential via envFrom (image reads POSTGRES_*), never inlined.
+		// SQL_DATA must be the subdirectory under /var/lib/hanzo-sql/data (fresh PVC root's lost+found breaks initdb).
+		if !crHasEnv(ds, "SQL_DATA", "/var/lib/hanzo-sql/data/sqldata") {
+			t.Fatalf("spec.env missing SQL_DATA=/var/lib/hanzo-sql/data/sqldata")
+		}
+		mounts, _, _ := unstructured.NestedSlice(ds.Object, "spec", "volumeMounts")
+		hasDataMount := false
+		for _, m := range mounts {
+			if mm, ok := m.(map[string]any); ok && mm["name"] == "data" && mm["mountPath"] == "/var/lib/hanzo-sql/data" {
+				hasDataMount = true
+			}
+		}
+		if !hasDataMount {
+			t.Fatalf("spec.volumeMounts = %v, want data mounted at /var/lib/hanzo-sql/data", mounts)
+		}
+		// Admin credential via envFrom (image reads SQL_*), never inlined.
 		if envFrom, _, _ := unstructured.NestedSlice(ds.Object, "spec", "envFrom"); len(envFrom) != 1 {
 			t.Fatalf("spec.envFrom = %v, want one secretRef", envFrom)
 		}
 		sec := orch.secrets["tenant-acme/"+inst+"-admin"]
 		sd, _, _ := unstructured.NestedStringMap(sec.Object, "stringData")
-		if sd["POSTGRES_USER"] != "admin" || sd["POSTGRES_PASSWORD"] != cr.Password || sd["POSTGRES_DB"] == "" {
-			t.Fatalf("admin Secret POSTGRES_* wrong: %v", sd)
+		if sd["SQL_USER"] != "admin" || sd["SQL_PASSWORD"] != cr.Password || sd["SQL_DB"] == "" {
+			t.Fatalf("admin Secret SQL_* wrong: %v", sd)
 		}
 	})
 }

@@ -51,7 +51,7 @@ func openPlane(t *testing.T) (*zip.App, *psembed.Server) {
 		t.Fatalf("embedded broker: %v", err)
 	}
 	t.Cleanup(srv.Shutdown)
-	t.Setenv("CLOUD_PUBSUB_URL", srv.ClientURL())
+	t.Setenv("PUBSUB_URL", srv.ClientURL())
 
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
@@ -362,7 +362,7 @@ func TestStatus(t *testing.T) {
 // TestDegradedIsHonest: with nothing behind the surface, health says degraded
 // and every stream op refuses 503 — nothing pretends.
 func TestDegradedIsHonest(t *testing.T) {
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
 	if err := Use(app, cloud.Deps{}); err != nil {

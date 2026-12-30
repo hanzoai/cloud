@@ -89,12 +89,12 @@ var providerTokenFor = provider.TokenFor
 const edgeEgressSentinel = "\x00egress"
 
 // resolveEdgeToken resolves the Cloudflare API token in priority order:
-//  0. hanzo-egress when HANZO_EGRESS_ENFORCE=true (zero local CF_API_TOKEN).
+//  0. hanzo-egress when EGRESS_ENFORCE=true (zero local CF_API_TOKEN).
 //  1. Canonical KMS client (deps.KMS: cloud.KMSPeer over ZAP in split-plugin
 //     mode, or the embedded *kms.Client when co-resident), acting as edgeOrg.
 //  2. Co-resident in-process provider.TokenFor when integrations shares a process.
 //  3. Process environment fallback (CF_API_TOKEN).
-//  4. hanzo-egress when HANZO_EGRESS_URL is configured without enforce.
+//  4. hanzo-egress when EGRESS_URL is configured without enforce.
 //
 // The KMS lookup uses a fresh context stamped with edgeOrg (mirroring
 // forge/source.go) so a caller request from another tenant cannot override the

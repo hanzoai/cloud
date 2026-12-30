@@ -27,8 +27,8 @@ func testApp() *zip.App {
 // random port here) and Shutdown tears it down cleanly.
 func TestMountServesAndShutsDown(t *testing.T) {
 	srv = nil
-	t.Setenv("CLOUD_PUBSUB_PORT", "-1") // random free port
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_PORT", "-1") // random free port
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 
 	if err := Use(testApp(), testDeps()); err != nil {
 		t.Fatalf("Use:  %v", err)

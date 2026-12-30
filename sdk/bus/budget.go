@@ -15,7 +15,7 @@ package bus
 // file limit, which the bus itself reports (AccountInfo) and every client can read:
 // a shared cluster's operator sets it, and the embedded server states its own when
 // the node is too small for the ceilings or the deployment declares a budget
-// (apps/pubsub, CLOUD_PUBSUB_MAX_STORE).
+// (apps/pubsub, PUBSUB_MAX_STORE).
 
 // Reservation is what one platform stream may hold of the plane's file store.
 type Reservation struct {

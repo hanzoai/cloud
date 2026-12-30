@@ -28,7 +28,7 @@ type baseBackupParams struct {
 
 func (p *baseBackupParams) withDefaults() {
 	if p.DSN == "" {
-		p.DSN = env.First("CLOUD_SQL_ADMIN_DSN", "CLOUD_SQL_DSN")
+		p.DSN = env.First("SQL_ADMIN_DSN", "CLOUD_SQL_DSN")
 	}
 	if p.DataDir == "" {
 		p.DataDir = env.Or("CLOUD_DATA_DIR", "/var/lib/cloud")

@@ -247,9 +247,9 @@ func TestCanonHashesAsKaiDoes(t *testing.T) {
 func TestAPURoundTrip(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		// The bus, as the fleet runs it: the embedded node, dialled in-process.
-		t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-		t.Setenv("CLOUD_PUBSUB_PORT", "-1")
-		t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+		t.Setenv("PUBSUB_HOST", "127.0.0.1")
+		t.Setenv("PUBSUB_PORT", "-1")
+		t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 		plane := zip.New(zip.Config{Logger: luxlog.New("test")})
 		if err := pubsub.Use(plane, cloud.Deps{}); err != nil {

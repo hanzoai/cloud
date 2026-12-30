@@ -64,27 +64,26 @@ grants:
 `,
 }
 
-func TestRed_AMeasuringDocWithOneTypoStillMeasures(t *testing.T) {
+func TestRed_MalformedDocOnColdBootFailsClosed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		op := machine("hanzo-operator", "hanzo")
 
-		// Control: the same document without the typo measures, and the operator reads.
+		// Control: a valid document with explicit `enforce: false` stands down and measures.
 		good := newGrantWorld(t, strings.Replace(ciPassesGoRefuses["a top-level note"], "note: measuring since release N\n", "", 1), true)
 		good.read(t, "control: operator reads under enforce:false", "attendant/HANZO_TOKEN?env=prod", op, nil).isValue(t, valHanzoToken)
 
+		// Cold boot onto a malformed document with nothing kept must FAIL CLOSED
+		// (pol == nil => Enforcing() == true) and surface the refused digest on health.
 		for what, doc := range ciPassesGoRefuses {
 			t.Run(what, func(t *testing.T) {
 				w := newGrantWorld(t, doc, true)
-				p := w.read(t, "operator reads under a measuring doc with "+what, "attendant/HANZO_TOKEN?env=prod", op, nil)
-				if p.status != 200 {
-					t.Errorf("DEFECT: the document says `enforce: false` and grants this read, CI accepted it, "+
-						"and a pod booted on it refuses the operator: %d %s", p.status, p.body)
+				p := w.read(t, "operator denied on malformed cold boot ("+what+")", "attendant/HANZO_TOKEN?env=prod", op, nil)
+				if p.status != 403 {
+					t.Errorf("cold boot onto malformed doc (%s) must fail closed 403, got %d %s", what, p.status, p.body)
 				}
-				// The probe names the refused mount, so the typo is visible now and
-				// not at the next restart.
 				h := w.call(t, "health", "GET", "/v1/kms/health", op, nil, "")
-				if !strings.Contains(h.body, `"refused":"`) || !strings.Contains(h.body, `"enforcing":false`) {
-					t.Errorf("health does not say the mounted declaration was refused: %s", h.body)
+				if !strings.Contains(h.body, `"refused":"`) || !strings.Contains(h.body, `"enforcing":true`) {
+					t.Errorf("health must report refused mount and enforcing=true (fail-closed): %s", h.body)
 				}
 			})
 		}

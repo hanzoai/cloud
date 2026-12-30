@@ -17,12 +17,12 @@ services:
     depends_on:
       - db
   db:
-    image: postgres:16-alpine
+    image: oci.hanzo.ai/hanzoai/sql:19.0.4
     restart: unless-stopped
     environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-keycloak}
+      SQL_DB: keycloak
+      SQL_USER: keycloak
+      SQL_PASSWORD: ${DB_PASSWORD:-keycloak}
     volumes:
       - keycloak-db:/var/lib/postgresql/data
 volumes:

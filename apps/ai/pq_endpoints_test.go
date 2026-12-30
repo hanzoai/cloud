@@ -171,7 +171,7 @@ func TestAIEngine_ZapPQ_PurePQmTLS_LoopbackRoundTrip(t *testing.T) {
 	t.Setenv("HANZO_ZAP_TLS_CERT", cliCert)
 	t.Setenv("HANZO_ZAP_TLS_KEY", cliKey)
 	t.Setenv("HANZO_ZAP_TLS_CA", caPath)
-	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "hanzo-pq-zap.internal")
+	t.Setenv("ZAP_TLS_SERVER_NAME", "hanzo-pq-zap.internal")
 	t.Setenv("ENSO_URL", "zap+pq://"+rawLn.Addr().String())
 	t.Setenv("ZEN_URL", "zap+pq://"+rawLn.Addr().String())
 

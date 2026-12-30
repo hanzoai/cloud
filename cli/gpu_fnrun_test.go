@@ -73,3 +73,42 @@ func uvPresent() bool {
 	_, err := exec.LookPath("uv")
 	return err == nil
 }
+
+// TestFnRunEnv_StrictAllowlistStripsHostSecrets proves fnRunEnv never leaks
+// host secrets (SQL_ADMIN_DSN, KMS_*, STUDIO_WORKER_TOKEN, KUBECONFIG) into
+// fn.run child processes, while preserving PATH, HOME, TMPDIR, UV_CACHE_DIR,
+// and explicit caller-supplied in.Env values.
+func TestFnRunEnv_StrictAllowlistStripsHostSecrets(t *testing.T) {
+	t.Setenv("PATH", "/usr/bin:/bin")
+	t.Setenv("HOME", "/home/worker")
+	t.Setenv("TMPDIR", "/tmp")
+	t.Setenv("UV_CACHE_DIR", "/tmp/uv-cache")
+
+	// Secrets and non-allowlisted host variables that must be stripped.
+	t.Setenv("SQL_ADMIN_DSN", "postgres://admin:secret@sql/prod")
+	t.Setenv("KMS_MASTER_KEY", "deadbeef")
+	t.Setenv("KMS_SERVICE_TOKEN", "kms-secret")
+	t.Setenv("STUDIO_WORKER_TOKEN", "studio-worker-secret")
+	t.Setenv("KUBECONFIG", "/etc/rancher/k3s/k3s.yaml")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
+
+	env := fnRunEnv(map[string]string{"USER_PARAM": "hello"})
+	has := func(prefix string) bool {
+		for _, kv := range env {
+			if strings.HasPrefix(kv, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, keep := range []string{"PATH=/usr/bin:/bin", "HOME=/home/worker", "TMPDIR=/tmp", "UV_CACHE_DIR=/tmp/uv-cache", "USER_PARAM=hello"} {
+		if !has(keep) {
+			t.Errorf("fnRunEnv missing expected entry %q (got %v)", keep, env)
+		}
+	}
+	for _, strip := range []string{"SQL_ADMIN_DSN=", "KMS_MASTER_KEY=", "KMS_SERVICE_TOKEN=", "STUDIO_WORKER_TOKEN=", "KUBECONFIG=", "AWS_SECRET_ACCESS_KEY="} {
+		if has(strip) {
+			t.Errorf("fnRunEnv leaked forbidden host env %q", strip)
+		}
+	}
+}

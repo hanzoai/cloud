@@ -58,7 +58,7 @@ func runMigrate(ctx context.Context, args []string) error {
 	cloud.BootMaster(env.DataDir())
 
 	// Provision shared hanzoai/orm/tenant PostgreSQL databases/roles upfront
-	// when CLOUD_SQL_ADMIN_DSN is configured.
+	// when SQL_ADMIN_DSN is configured.
 	if strings.TrimSpace(env.Or(locus.AdminEnv, "")) != "" {
 		for _, name := range defaultTenantStores {
 			if err := postgres.ProvisionTenant(ctx, name); err != nil {

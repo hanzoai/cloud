@@ -260,7 +260,7 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 				return collabRepo{}, "", err
 			}
 			// Any other host is not this deployment's forge; the factory refuses it.
-			if host != "forge.hanzo.ai" && host != "git.hanzo.ai" {
+			if host != "factory.hanzo.ai" && host != "forge.hanzo.ai" && host != "git.hanzo.ai" {
 				base = origin
 			}
 		case provGitLab:

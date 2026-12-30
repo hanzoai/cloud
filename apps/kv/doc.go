@@ -29,7 +29,7 @@
 // wire. Composition, not duplication: no second server, no second connection
 // policy, and one place the tenancy rule is written.
 //
-// In its own binary that dial goes over CLOUD_PUBSUB_URL — the ONE bus knob,
+// In its own binary that dial goes over PUBSUB_URL — the ONE bus knob,
 // defaulting to the loopback address the embedded server binds — so the two
 // products are one process apart and zero servers apart.
 //

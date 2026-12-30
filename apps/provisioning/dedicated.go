@@ -34,6 +34,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -147,9 +149,9 @@ type engine struct {
 	// username would fail AUTH. Empty ⇒ "admin" (datastore/sql/docdb).
 	adminUser string
 	// env is non-secret plain env stamped on the CR's spec.env. sql needs
-	// PGDATA=<mount>/pgdata: a fresh block PVC root holds a lost+found that
-	// Postgres initdb refuses, so PGDATA must be a SUBDIRECTORY of the mount (the
-	// same layout the shared sql-0 uses). Empty for engines that need none.
+	// SQL_DATA=<mount>/sqldata: a fresh block PVC root holds a lost+found that
+	// initdb refuses, so SQL_DATA must be a SUBDIRECTORY of the mount.
+	// Empty for engines that need none.
 	env map[string]string
 	// args are container args stamped on the CR's spec.args (the image ENTRYPOINT
 	// is preserved). kv loads its per-instance requirepass from the mounted config
@@ -197,30 +199,47 @@ type engine struct {
 // special-cases a kind. sql + kv moved here from the shared-logical registry so
 // each org OWNS its instance — a per-tenant credential is naturally scoped and a
 // cross-tenant grant is impossible (one tenant per instance).
+// defaultSQLCACert is the canonical mounted Hanzo Root CA bundle path used to
+// verify dedicated Hanzo SQL TLS 1.3 connections with sslmode=verify-full.
+const defaultSQLCACert = "/certs/hanzo-pq-zap/ca.crt"
+
+func sqlCACertPath() string {
+	for _, k := range []string{"CLOUD_SQL_CA_CERT", "HANZO_CA_FILE", "HANZO_ZAP_TLS_CA"} {
+		if v := strings.TrimSpace(env.Or(k, "")); v != "" {
+			return v
+		}
+	}
+	for _, p := range []string{"/certs/hanzo-pq-zap/ca.crt", "/etc/hanzo/pq-zap-tls/ca.crt", "/etc/hanzo/pki/ca.crt"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return defaultSQLCACert
+}
+
 var dedicatedEngines = map[string]engine{
-	// PostgreSQL ("sql"): ghcr.io/hanzoai/sql provisions POSTGRES_USER (as a
-	// SUPERUSER, with POSTGRES_PASSWORD) on POSTGRES_DB at entrypoint — the exact
-	// env the shared sql-0 StatefulSet uses. PGDATA must be a SUBDIRECTORY of the
-	// data mount: a fresh block PVC root carries a lost+found that Postgres initdb
-	// refuses, so the shared sql-0 sets PGDATA=/var/lib/postgresql/data/pgdata and
-	// we mirror it. Root/self-chowning image (no fsGroup needed).
+	// Hanzo SQL ("sql"): oci.hanzo.ai/hanzoai/sql provisions SQL_USER (as a
+	// SUPERUSER, with SQL_PASSWORD) on SQL_DB at entrypoint via canonical SQL_*
+	// env vars (zero POSTGRES_* fallback). SQL_DATA must be a SUBDIRECTORY of the
+	// data mount: a fresh block PVC root carries a lost+found that initdb refuses,
+	// so SQL_DATA=/var/lib/hanzo-sql/data/sqldata under /var/lib/hanzo-sql/data.
 	"sql": {
-		prefix: "sql", dsType: "postgresql",
-		image: "ghcr.io/hanzoai/sql", tag: env.Or("CLOUD_DEDICATED_SQL_TAG", "18"),
+		prefix: "sql", dsType: "sql",
+		image: "oci.hanzo.ai/hanzoai/sql", tag: env.Or("CLOUD_DEDICATED_SQL_TAG", "19.0.5"),
 		ports:      []enginePort{{"sql", 5432}},
 		clientPort: 5432,
-		dataMount:  "/var/lib/postgresql/data",
-		env:        map[string]string{"PGDATA": "/var/lib/postgresql/data/pgdata"},
+		dataMount:  "/var/lib/hanzo-sql/data",
+		env:        map[string]string{"SQL_DATA": "/var/lib/hanzo-sql/data/sqldata"},
 		memReq:     env.Or("CLOUD_DEDICATED_SQL_MEM_REQUEST", "128Mi"), memLim: env.Or("CLOUD_DEDICATED_SQL_MEM_LIMIT", "512Mi"),
 		secretEnv: func(user, pw, db string) map[string]string {
 			return map[string]string{
-				"POSTGRES_USER":     user,
-				"POSTGRES_PASSWORD": pw,
-				"POSTGRES_DB":       db,
+				"SQL_USER":     user,
+				"SQL_PASSWORD": pw,
+				"SQL_DB":       db,
 			}
 		},
 		dsn: func(user, pw, host string, port int, db string) string {
-			return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", user, pw, host, port, db)
+			return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=verify-full&sslrootcert=%s", user, pw, host, port, db, url.QueryEscape(sqlCACertPath()))
 		},
 	},
 	// Valkey ("kv"): ghcr.io/hanzoai/kv runs the kv-server binary directly, which

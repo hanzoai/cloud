@@ -26,8 +26,8 @@
 // It ALWAYS serves. The staged cutover it was gated behind is over — the
 // standalone nats StatefulSet and the pubsub App are retired, so this is the ONE
 // in-cluster messaging plane and a cloud that did not serve it would simply have
-// no messaging. WHERE it listens stays configurable (CLOUD_PUBSUB_PORT,
-// CLOUD_PUBSUB_HOST); a port collision is answered by moving the port, never by
+// no messaging. WHERE it listens stays configurable (PUBSUB_PORT,
+// PUBSUB_HOST); a port collision is answered by moving the port, never by
 // running without the plane.
 //
 // Open fails CLOSED: a bind/start error aborts boot rather than serving a phantom
@@ -46,17 +46,17 @@
 // knob for all of them — analytics publishing the event plane, webhooks consuming
 // it, the Kafka facade bridging it. It defaults to the LOOPBACK address of the
 // server this same binary just bound, so the default needs no configuration and
-// cannot disagree with the server: both read CLOUD_PUBSUB_PORT.
+// cannot disagree with the server: both read PUBSUB_PORT.
 //
-//	CLOUD_PUBSUB_URL   full dial URL; set ONLY to point this process at a bus
+//	PUBSUB_URL   full dial URL; set ONLY to point this process at a bus
 //	                   other than its own embedded one.
-//	CLOUD_PUBSUB_PORT  the port the embedded server binds AND the port the
+//	PUBSUB_PORT  the port the embedded server binds AND the port the
 //	                   default URL dials. Default 4222.
-//	CLOUD_PUBSUB_HOST  the bind address of the embedded server (default
+//	PUBSUB_HOST  the bind address of the embedded server (default
 //	                   0.0.0.0). It is NOT a dial address: URL always dials
 //	                   127.0.0.1, because 0.0.0.0 names every interface to a
 //	                   listener and none to a client.
-//	CLOUD_PUBSUB_MAX_STORE
+//	PUBSUB_MAX_STORE
 //	                   the file store the embedded server may hold, in bytes.
 //	                   Unset, the server holds what is free on its volume when
 //	                   it boots. Either way, a store too small for the

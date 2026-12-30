@@ -25,7 +25,7 @@ func onBus(t *testing.T) (*meter.Client, money.FinanceClient) {
 	if err != nil {
 		t.Fatalf("embed pubsub: %v", err)
 	}
-	t.Setenv("CLOUD_PUBSUB_URL", srv.ClientURL())
+	t.Setenv("PUBSUB_URL", srv.ClientURL())
 	t.Setenv("CLOUD_KMS_MASTER_KEY_REF", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
 	bus.Disconnect()
 	ensured.Store(false)
@@ -179,7 +179,7 @@ func TestEveryPostedDebitLandsOnce(t *testing.T) {
 // costs the caller the ledger's wait and never the debit.
 func TestAPostTheBusCannotTakeIsRecorded(t *testing.T) {
 	c, fin := onBus(t)
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	bus.Disconnect()
 	ensured.Store(false)
 	each, _ := money.ParseUSD("0.25")

@@ -278,7 +278,7 @@ func setForgeZAPEnv(t *testing.T, cert, key, ca string) {
 	t.Setenv("HANZO_ZAP_TLS_CA", "")
 	t.Setenv("HANZO_PQ_TLS_DIR", "")
 	t.Setenv("FORGE_ZAP_TLS_SERVER_NAME", "")
-	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "")
+	t.Setenv("ZAP_TLS_SERVER_NAME", "")
 }
 
 func TestForgeClient_PurePQZAP_50ConcurrentReuseStripedLanes(t *testing.T) {
@@ -759,7 +759,7 @@ func TestZAPProbeTransport(t *testing.T) {
 	if resp.StatusCode != 200 || ln.accepts.Load() != 1 {
 		t.Fatalf("status=%d connections=%d", resp.StatusCode, ln.accepts.Load())
 	}
-	t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "wrong.invalid")
+	t.Setenv("ZAP_TLS_SERVER_NAME", "wrong.invalid")
 	bad := NewZAPProbeTransport()
 	defer bad.Close()
 	if resp, err := bad.RoundTrip(req); err == nil {

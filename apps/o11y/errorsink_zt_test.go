@@ -130,7 +130,7 @@ func TestSentinelDialsPubSubOverZT(t *testing.T) {
 		{name: "zt_scheme", url: "zt://user:pass@pubsub"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("CLOUD_PUBSUB_URL", tc.url)
+			t.Setenv("PUBSUB_URL", tc.url)
 
 			var mu sync.Mutex
 			var dialed []string

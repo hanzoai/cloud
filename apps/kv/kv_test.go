@@ -10,7 +10,7 @@ package kv
 //     buckets never resolve for another, and the same NAME stays every org's
 //     to claim;
 //   - the dial: the same six ops answer with the bus reached the way this app's
-//     OWN BINARY reaches it — over CLOUD_PUBSUB_URL, no in-process server —
+//     OWN BINARY reaches it — over PUBSUB_URL, no in-process server —
 //     because that is the arrangement the split introduced;
 //   - the route oracle: every served /v1/kv operation is a typed, described op.
 
@@ -45,9 +45,9 @@ const wireTimeout = 15 * time.Second
 // the other half — the same subsystem with the plane on the far side of a socket.
 func mount(t *testing.T) *zip.App {
 	t.Helper()
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", "-1") // random free port
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", "-1") // random free port
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
@@ -225,15 +225,15 @@ func TestTenancyIsNeverACallerField(t *testing.T) {
 // In production this app is its own process: there is no embedded server in it,
 // so bus.Bus dials the ONE plane at the address the bus knob names. The
 // arrangement below is exactly that — a plane running with no routes of its own
-// on this app, reached over CLOUD_PUBSUB_URL — and the six ops must be
+// on this app, reached over PUBSUB_URL — and the six ops must be
 // indistinguishable from the in-process case. If they are not, the split
 // shipped a capability that only works when it is not split.
 func TestRidesThePlaneFromItsOwnBinary(t *testing.T) {
 	url := plane(t)
 
 	// The subsystem, with nothing but the knob to find the bus by.
-	t.Setenv("CLOUD_PUBSUB_URL", url)
-	t.Setenv("CLOUD_PUBSUB_PORT", "") // and no server of its own to fall back on
+	t.Setenv("PUBSUB_URL", url)
+	t.Setenv("PUBSUB_PORT", "") // and no server of its own to fall back on
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
@@ -286,7 +286,7 @@ func plane(t *testing.T) string {
 // as "your bucket is gone".
 func TestBusUnreachableFailsClosed(t *testing.T) {
 	// A port nothing is listening on: the dial fails rather than hanging.
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:1")
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())

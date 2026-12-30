@@ -7,7 +7,7 @@ package bus
 //
 // With no driver linked a process that was not pointed at a cluster talks to itself,
 // in memory, which is the whole bus when it is one process. One that was pointed at a
-// cluster (CLOUD_PUBSUB_URL) and has no driver refuses: it must not publish into
+// cluster (PUBSUB_URL) and has no driver refuses: it must not publish into
 // nothing and look healthy.
 
 import (
@@ -52,9 +52,9 @@ type Driver struct {
 	Disconnect func()
 }
 
-// ErrNoDriver is what a process pointed at a cluster (CLOUD_PUBSUB_URL) answers when
+// ErrNoDriver is what a process pointed at a cluster (PUBSUB_URL) answers when
 // no driver for it is linked into the binary.
-var ErrNoDriver = errors.New("bus: CLOUD_PUBSUB_URL is set but no driver for it is linked into this binary")
+var ErrNoDriver = errors.New("bus: PUBSUB_URL is set but no driver for it is linked into this binary")
 
 var (
 	mu     sync.Mutex

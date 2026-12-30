@@ -438,7 +438,7 @@ func TestTLSConfig_PubSubTLSServerName(t *testing.T) {
 		}
 		conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg)
 		if err != nil {
-			t.Fatalf("tls.Dial with CLOUD_PUBSUB_TLS_SERVER_NAME failed: %v", err)
+			t.Fatalf("tls.Dial with PUBSUB_TLS_SERVER_NAME failed: %v", err)
 		}
 		st := conn.ConnectionState()
 		conn.Close()
@@ -487,7 +487,7 @@ func TestTLSConfig_PubSubTLSServerName(t *testing.T) {
 		}
 		if conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg); err == nil {
 			conn.Close()
-			t.Fatal("expected dial with mismatched CLOUD_PUBSUB_TLS_SERVER_NAME to fail closed")
+			t.Fatal("expected dial with mismatched PUBSUB_TLS_SERVER_NAME to fail closed")
 		}
 	})
 }

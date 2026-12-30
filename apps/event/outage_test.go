@@ -24,7 +24,7 @@ import (
 // may be abandoned.
 func TestAStoreOutageLosesNoFact(t *testing.T) {
 	url, cl := planeOn(t)
-	t.Setenv("CLOUD_PUBSUB_URL", url)
+	t.Setenv("PUBSUB_URL", url)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if err := EnsureEventStream(ctx, cl); err != nil {

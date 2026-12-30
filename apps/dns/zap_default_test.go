@@ -15,7 +15,7 @@ import (
 )
 
 func TestDNSInternalZAPPromotionAndRequirePQ(t *testing.T) {
-	t.Setenv("HANZO_DNS_ZAP_ADDR", "")
+	t.Setenv("DNS_ZAP_ADDR", "")
 	t.Setenv(cloudzt.RequirePQEnv, "")
 
 	for _, tc := range []struct {
@@ -26,7 +26,7 @@ func TestDNSInternalZAPPromotionAndRequirePQ(t *testing.T) {
 		{"https://hanzo-dns.kube-system.svc:8443", "hanzo-dns-zap.kube-system.svc:9654"},
 		{"http://dns.hanzo.svc.cluster.local:8443", "hanzo-dns-zap.kube-system.svc:9654"},
 	} {
-		t.Setenv("HANZO_DNS_URL", tc.urlEnv)
+		t.Setenv("DNS_URL", tc.urlEnv)
 		p := newHanzoPlane()
 		if p.zap == nil || p.base != "" {
 			t.Fatalf("newHanzoPlane(%q): zap=%v base=%q, want Pure-PQ ZAP with empty HTTP base", tc.urlEnv, p.zap != nil, p.base)
@@ -36,7 +36,7 @@ func TestDNSInternalZAPPromotionAndRequirePQ(t *testing.T) {
 		}
 	}
 
-	t.Setenv("HANZO_DNS_URL", "http://127.0.0.1:18053")
+	t.Setenv("DNS_URL", "http://127.0.0.1:18053")
 	t.Setenv(cloudzt.RequirePQEnv, "true")
 	p := newHanzoPlane()
 	if _, err := p.send(context.Background(), Call{Method: http.MethodGet, Path: "/v1/dns/health"}); !errors.Is(err, cloudzt.ErrPQRequired) {

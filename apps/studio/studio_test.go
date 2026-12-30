@@ -817,7 +817,7 @@ func TestPostgresRunsAndHoldsTheOrg(t *testing.T) {
 		t.Skip("no PostgreSQL on this machine: " + why)
 	}
 	dir := strings.TrimPrefix(strings.Fields(pg.DSN("", ""))[0], "host=")
-	t.Setenv("CLOUD_SQL_ADMIN_DSN", "postgres://"+pgtest.Super+"@localhost:5432/postgres?sslmode=disable&host="+url.QueryEscape(dir))
+	t.Setenv("SQL_ADMIN_DSN", "postgres://"+pgtest.Super+"@localhost:5432/postgres?sslmode=disable&host="+url.QueryEscape(dir))
 	r := mount(t)
 	r.ai.reply = func(*infer.ChatRequest) string { return "<html><body>PG</body></html>" }
 	v := r.run(201, http.MethodPost, prefix+"/runs", "acme", "ann", map[string]any{"template": "poster",

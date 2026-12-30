@@ -368,7 +368,7 @@ func (f *fleet) spawn(t *testing.T, app, mode string) (*exec.Cmd, <-chan string)
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR"),
 		"SQL_CHILD=" + mode, "ZIP_ADDR=" + filepath.Join(f.dir, "child.sock"), "ZIP_RUNTIME_DIR=" + f.dir,
-		"CLOUD_SQL_DSN=postgres://session@localhost/session?sslmode=disable", "CLOUD_ENV=test", "CLOUD_SQL_CONNS=4",
+		"CLOUD_SQL_DSN=postgres://session@localhost/session?sslmode=disable", "CLOUD_ENV=test", "SQL_CONNS=4",
 		"SQL_REF=" + f.nextRef,
 	}
 	out, err := cmd.StdoutPipe()

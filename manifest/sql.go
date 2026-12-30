@@ -9,11 +9,11 @@ package manifest
 // hanzo-sql would hold 150 connections per replica and 450 for three replicas, beside
 // everything else that uses the server.
 //
-// So CLOUD_SQL_CONNS, in the host's environment, is the REPLICA's budget, and the host
+// So SQL_CONNS, in the host's environment, is the REPLICA's budget, and the host
 // hands each child its share through the child's own environment. A child that opens
 // stores on hanzo-sql gets an equal part of it; a child that opens none is given one
 // connection, which is all its registry reads need and what a mistake would cost. The
-// arithmetic a deployment answers to is in LLM.md: replicas x CLOUD_SQL_CONNS, plus
+// arithmetic a deployment answers to is in LLM.md: replicas x SQL_CONNS, plus
 // every other client of the server, within its max_connections less headroom.
 //
 // The names below are the driver's (Env, ConnsEnv). This package imports nothing but zip,
@@ -268,8 +268,8 @@ var SQLStores = map[string]string{
 
 const (
 	sqlDSNEnv      = "CLOUD_SQL_DSN"
-	sqlAdminDSNEnv = "CLOUD_SQL_ADMIN_DSN"
-	sqlConnsEnv    = "CLOUD_SQL_CONNS"
+	sqlAdminDSNEnv = "SQL_ADMIN_DSN"
+	sqlConnsEnv    = "SQL_CONNS"
 	// sqlConnsDefault is the replica's budget when none is stated.
 	sqlConnsDefault = 50
 	// sqlShareFloor is the least a child that opens stores can work on: an administrative
@@ -344,7 +344,7 @@ func DirectSQLRequired() bool {
 
 // sqlEnv is what this app's child is started with to reach hanzo-sql, or nothing when
 // the deployment keeps no stores on hanzo-sql. When the host cannot broker SQL
-// over session.sock (for example, CLOUD_SQL_ADMIN_DSN or ZIP_RUNTIME_DIR is
+// over session.sock (for example, SQL_ADMIN_DSN or ZIP_RUNTIME_DIR is
 // unset), CLOUD_SQL_DSN is left untouched so the child inherits the host's real
 // DSN instead of dialling the synthetic localhost marker.
 func (a App) sqlEnv() []string {

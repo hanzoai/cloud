@@ -10,7 +10,7 @@
 //
 // This package links no KV and no message cluster. A host registers them (Register)
 // before it calls New: internal/driver/kv for the KV and internal/driver/pubsub for
-// the cross-pod bus. A KV_URL or CLOUD_PUBSUB_URL with nothing registered is refused
+// the cross-pod bus. A KV_URL or PUBSUB_URL with nothing registered is refused
 // (ErrNoDriver) rather than answered alone, because pods that each think they are
 // alone each spend a whole limit and each run every loop. A driver implements
 // Backend, and Bus when it carries messages; the in-process answers (Memory) are the

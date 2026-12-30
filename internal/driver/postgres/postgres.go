@@ -703,7 +703,7 @@ func Locks() (*sql.DB, error) {
 
 // pool returns a lightweight *sql.DB facade whose checkouts resolve every table
 // to schema over the server's ONE bounded shared pool (MaxIdleConns=0 on the
-// facade; all idle PG backends live in s.shared up to CLOUD_SQL_MAX_IDLE).
+// facade; all idle PG backends live in s.shared up to SQL_MAX_IDLE).
 func (s *server) pool(schema string) *sql.DB {
 	if s.remote {
 		return remoteDB(kindStore, schema)

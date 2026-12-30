@@ -701,7 +701,7 @@ func TestASlowStoreHandsTheLoopOverWithoutOverlap(t *testing.T) {
 	}
 }
 
-// A process told to share (KV_URL, CLOUD_PUBSUB_URL) with no driver linked refuses:
+// A process told to share (KV_URL, PUBSUB_URL) with no driver linked refuses:
 // answering alone would let every pod spend a limit and run a loop for itself.
 func TestASharedURLWithNoDriverIsRefused(t *testing.T) {
 	_, err := New(Config{URL: "kv://127.0.0.1:1", Self: Member{ID: "cloud-0"}, Secret: secret})

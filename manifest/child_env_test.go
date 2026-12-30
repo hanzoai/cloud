@@ -28,7 +28,7 @@ func TestChildEnvPreservesSQLAndKVWhenSessionNotReady(t *testing.T) {
 	t.Setenv("ZIP_RUNTIME_DIR", "")
 
 	if SQLSessionReady() {
-		t.Fatal("SQLSessionReady() = true without CLOUD_SQL_ADMIN_DSN and ZIP_RUNTIME_DIR")
+		t.Fatal("SQLSessionReady() = true without SQL_ADMIN_DSN and ZIP_RUNTIME_DIR")
 	}
 	if !DirectSQLRequired() {
 		t.Fatal("DirectSQLRequired() = false when CLOUD_SQL_DSN is set without session brokering")
@@ -67,10 +67,10 @@ func TestChildEnvPreservesSQLWhenAdminDSNMissingWithRuntimeDir(t *testing.T) {
 	t.Setenv("ZIP_RUNTIME_DIR", t.TempDir())
 
 	if SQLSessionReady() {
-		t.Fatal("SQLSessionReady() = true when CLOUD_SQL_ADMIN_DSN is empty")
+		t.Fatal("SQLSessionReady() = true when SQL_ADMIN_DSN is empty")
 	}
 	if !DirectSQLRequired() {
-		t.Fatal("DirectSQLRequired() = false when CLOUD_SQL_ADMIN_DSN is empty")
+		t.Fatal("DirectSQLRequired() = false when SQL_ADMIN_DSN is empty")
 	}
 	if !KVSessionReady() {
 		t.Fatal("KVSessionReady() = false when KV_URL and ZIP_RUNTIME_DIR are set")
@@ -83,7 +83,7 @@ func TestChildEnvPreservesSQLWhenAdminDSNMissingWithRuntimeDir(t *testing.T) {
 		}
 		p := a.Plugin()
 		if v, set := envValue(p.Env, sqlDSNEnv); set {
-			t.Errorf("%s: child Env overrode %s=%q despite missing CLOUD_SQL_ADMIN_DSN", name, sqlDSNEnv, v)
+			t.Errorf("%s: child Env overrode %s=%q despite missing SQL_ADMIN_DSN", name, sqlDSNEnv, v)
 		}
 		if v, set := envValue(p.Env, sqlConnsEnv); !set || v == "" {
 			t.Errorf("%s: child Env missing %s", name, sqlConnsEnv)

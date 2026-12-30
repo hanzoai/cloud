@@ -129,7 +129,7 @@ func TestEventPlaneDialsPubSubOverZT(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			conn.drop()
 			t.Cleanup(func() { conn.drop() })
-			t.Setenv("CLOUD_PUBSUB_URL", tc.url)
+			t.Setenv("PUBSUB_URL", tc.url)
 
 			var mu sync.Mutex
 			var dialed []string

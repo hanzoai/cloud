@@ -279,7 +279,7 @@ func TestRegisterTaskConcurrentAndExecute(t *testing.T) {
 }
 
 func TestCloudMigrateTaskSkipsWithoutAdminDSN(t *testing.T) {
-	t.Setenv("CLOUD_SQL_ADMIN_DSN", "")
+	t.Setenv("SQL_ADMIN_DSN", "")
 	summary, err := runCloudMigrate(context.Background(), json.RawMessage(`{"stores":["library","studio"]}`))
 	if err != nil {
 		t.Fatalf("runCloudMigrate without admin DSN: %v", err)

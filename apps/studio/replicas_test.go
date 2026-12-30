@@ -89,7 +89,7 @@ func engines(t *testing.T, body func(t *testing.T, replicas func(w *wallet) (a, 
 			t.Skip("no PostgreSQL on this machine: " + why)
 		}
 		dir := strings.TrimPrefix(strings.Fields(pg.DSN("", ""))[0], "host=")
-		t.Setenv("CLOUD_SQL_ADMIN_DSN", "postgres://"+pgtest.Super+"@localhost:5432/postgres?sslmode=disable&host="+url.QueryEscape(dir))
+		t.Setenv("SQL_ADMIN_DSN", "postgres://"+pgtest.Super+"@localhost:5432/postgres?sslmode=disable&host="+url.QueryEscape(dir))
 		body(t, func(w *wallet) (*state, *state) {
 			data := t.TempDir()
 			return replica(t, data, w), replica(t, data, w)

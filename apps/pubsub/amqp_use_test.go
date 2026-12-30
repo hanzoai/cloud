@@ -24,7 +24,7 @@ func TestAMQPAdapterServesOnTheBus(t *testing.T) {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	t.Setenv("CLOUD_PUBSUB_URL", ps.ClientURL())
+	t.Setenv("PUBSUB_URL", ps.ClientURL())
 	t.Setenv("CLOUD_AMQP_PORT", strconv.Itoa(port))
 
 	startAdapters(testDeps(), luxlog.New("test"))

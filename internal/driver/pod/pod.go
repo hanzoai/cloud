@@ -16,5 +16,5 @@ import (
 	_ "hanzo.ai/cloud/internal/driver/s3"
 )
 
-// The bus rides on the pubsub cluster where CLOUD_PUBSUB_URL names one.
+// The bus rides on the pubsub cluster where PUBSUB_URL names one.
 func init() { coord.Register(coord.Driver{Bus: pubsub.NewBus}) }

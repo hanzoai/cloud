@@ -229,11 +229,10 @@ func (p *Policy) Reaches(holder, org, sub, env string) bool {
 	return false
 }
 
-// Enforcing reports whether a denial is served: a loaded document without the
-// `enforce: false` line. No document measures — this release changes no verdict
-// until a declaration says to, so a pod that booted before its mount existed,
-// or one that has never read a good document, keeps the rule it had.
-func (p *Policy) Enforcing() bool { return p != nil && p.enforce }
+// Enforcing reports whether a denial is served: true by default when no policy
+// is loaded (fail-closed cold boot) or when a loaded document omits `enforce: false`.
+// Only an explicitly loaded document carrying `enforce: false` stands down.
+func (p *Policy) Enforcing() bool { return p == nil || p.enforce }
 
 // digestOf is the loaded document's digest, or "" when none is loaded.
 func (p *Policy) digestOf() string {
@@ -298,7 +297,7 @@ func (g *grants) policy() *Policy {
 // the next restart.
 func (g *grants) status() (live string, enforcing bool, refused string) {
 	if g == nil {
-		return "", false, ""
+		return "", true, ""
 	}
 	p := g.policy()
 	live, enforcing = p.digestOf(), p.Enforcing()

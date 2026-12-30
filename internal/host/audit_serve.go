@@ -116,12 +116,12 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 	auditDir := cfg.DataDir
 	if env.Stateless() {
 		if locus.DSN() == "" {
-			return nil, fmt.Errorf("%s=true requires CLOUD_SQL_DSN for the tamper-evident audit trail (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)", env.StatelessKey)
+			return nil, fmt.Errorf("%s=true requires %s for the tamper-evident audit trail (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)", env.StatelessKey, locus.Env)
 		}
 		// Pure-stateless mode keeps the audit chain strictly on hanzo-sql and
 		// never touches or creates /var/lib/cloud on readOnlyRootFilesystem pods.
 		auditDir = ""
-	} else {
+	} else if locus.DSN() == "" {
 		if auditDir == "" {
 			return nil, fmt.Errorf("empty DataDir — the audit trail is a compliance control and requires a persistent data dir (set CLOUD_DATA_DIR); refusing to boot with a non-persistent trail that would lose all prior records on restart (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)")
 		}

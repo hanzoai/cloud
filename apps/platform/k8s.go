@@ -1263,6 +1263,7 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 					"hostIPC":                      false,
 					"priorityClassName":            "hanzo-ci",
 					"automountServiceAccountToken": false,
+					"enableServiceLinks":           false,
 					"securityContext":              hardenedPodSecurityContext(runnerUID, runnerGID, true),
 					"imagePullSecrets": []any{
 						map[string]any{"name": ghcrPullSecret},
@@ -1460,6 +1461,7 @@ const ciPool = microVMNodeLabel
 // layers to the node's disk.
 func placeBuild(pod map[string]any, arch string) {
 	pod["runtimeClassName"] = microVMRuntime
+	pod["enableServiceLinks"] = false
 	pod["hostNetwork"] = false
 	pod["hostPID"] = false
 	pod["hostIPC"] = false

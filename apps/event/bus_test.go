@@ -166,7 +166,7 @@ func TestEnsureNeverRetiresATenantStream(t *testing.T) {
 // whether it is still there.
 func TestPlaneReadyFollowsTheStream(t *testing.T) {
 	url, cl := planeOn(t)
-	t.Setenv("CLOUD_PUBSUB_URL", url)
+	t.Setenv("PUBSUB_URL", url)
 	conn.close()
 	t.Cleanup(conn.close)
 

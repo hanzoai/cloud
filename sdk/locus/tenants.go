@@ -11,7 +11,7 @@ import (
 
 // AdminEnv names the server administrator's URL. A deployment that names it keeps
 // its shared stores (see [Tenants]) on the server; the driver reads it.
-const AdminEnv = "CLOUD_SQL_ADMIN_DSN"
+const AdminEnv = "SQL_ADMIN_DSN"
 
 // Tenancy is a store whose rows many organizations share: one database, tenancy a
 // column, through hanzoai/orm/tenant.

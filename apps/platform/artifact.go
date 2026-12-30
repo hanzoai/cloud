@@ -516,6 +516,9 @@ func (k *k8sClient) launchArtifactBuild(ctx context.Context, l lane, org, repoUR
 	if err := k.admitBuild(ctx, org); err != nil {
 		return "", err
 	}
+	if l == estate && !repoOwnerInOrg(cleanURL, org) {
+		l = customer
+	}
 	if l == estate {
 		if err := k.bindForge(ctx); err != nil {
 			return "", err
@@ -601,14 +604,19 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 	//
 	// It needs no change to artifactBuildScript: that script guards its fetch with
 	// `[ ! -d .git ]`, so with the source already present every recipe skips it.
+	cpuReq, memReq, cpuLim, memLim := buildResourceLimits()
 	prepare := map[string]any{
 		"name":            "prepare",
 		"image":           defaultToolchainImage,
 		"workingDir":      "/w",
 		"securityContext": confined(),
-		"command":         []any{"/bin/sh", "-c", prepareScript(l)},
-		"env":             []any{envVar("REPO_URL", repoURL), envVar("REF", ref)},
-		"volumeMounts":    []any{map[string]any{"name": "w", "mountPath": "/w"}},
+		"resources": map[string]any{
+			"requests": map[string]any{"cpu": "500m", "memory": "1Gi"},
+			"limits":   map[string]any{"cpu": "4", "memory": "8Gi"},
+		},
+		"command":      []any{"/bin/sh", "-c", prepareScript(l)},
+		"env":          []any{envVar("REPO_URL", repoURL), envVar("REF", ref)},
+		"volumeMounts": []any{map[string]any{"name": "w", "mountPath": "/w"}},
 	}
 	if l == estate {
 		// Hanzo Factory serves no repository anonymously, and the module fetch is
@@ -627,8 +635,12 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 			"command":         []any{"/bin/sh", "-c", artifactBuildScript},
 			"workingDir":      "/w",
 			"securityContext": confined(),
-			"env":             recipeEnv(repoURL, ref, b),
-			"volumeMounts":    []any{map[string]any{"name": "w", "mountPath": "/w"}},
+			"resources": map[string]any{
+				"requests": map[string]any{"cpu": cpuReq, "memory": memReq},
+				"limits":   map[string]any{"cpu": cpuLim, "memory": memLim},
+			},
+			"env":          recipeEnv(repoURL, ref, b),
+			"volumeMounts": []any{map[string]any{"name": "w", "mountPath": "/w"}},
 		})
 	}
 	job := &unstructured.Unstructured{Object: map[string]any{
@@ -669,6 +681,7 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 					// build gets moved to the front without stopping the others.
 					"priorityClassName":            "hanzo-ci",
 					"automountServiceAccountToken": false,
+					"enableServiceLinks":           false,
 					"securityContext":              hardenedPodSecurityContext(runnerUID, runnerGID, true),
 					"initContainers":               inits,
 					"containers": []any{map[string]any{
@@ -677,8 +690,15 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 						"command":         []any{"/bin/sh", "-c", artifactPublishScript},
 						"workingDir":      "/w",
 						"securityContext": confined(),
-						"env":             []any{envVar("BASE", base), envVar("PUT_BASE", putBase), envVar("REPO", repoSlug(repoURL)), envVar("TAG", tag), secretEnv("S3_ADMIN_ACCESS_KEY", "access-key"), secretEnv("S3_ADMIN_SECRET_KEY", "secret-key"), envVar("S3_REGION", env.Or("S3_REGION", "us-east-1"))},
-						"volumeMounts":    []any{map[string]any{"name": "w", "mountPath": "/w"}},
+						"resources": map[string]any{
+							"requests": map[string]any{"cpu": "100m", "memory": "128Mi"},
+							"limits":   map[string]any{"cpu": "1", "memory": "512Mi"},
+						},
+						"env": []any{envVar("BASE", base), envVar("PUT_BASE", putBase), envVar("REPO", repoSlug(repoURL)), envVar("TAG", tag), secretEnv("S3_ADMIN_ACCESS_KEY", "access-key"), secretEnv("S3_ADMIN_SECRET_KEY", "secret-key"), envVar("S3_REGION", env.Or("S3_REGION", "us-east-1"))},
+						"volumeMounts": []any{
+							map[string]any{"name": "w", "mountPath": "/w"},
+							map[string]any{"name": "w", "mountPath": "/w/dist", "subPath": "dist", "readOnly": true},
+						},
 					}},
 					"volumes": []any{map[string]any{"name": "w", "emptyDir": map[string]any{"sizeLimit": artifactWorkspaceLimit}}},
 				},

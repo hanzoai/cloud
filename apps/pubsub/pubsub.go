@@ -35,8 +35,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// rather than quietly publishing a surface no projection knows about.
 	log := luxlog.Default().New("subsystem", "pubsub")
 
-	// THE PLANE IS SOMEWHERE ELSE. CLOUD_PUBSUB_URL names a remote hanzoai/pubsub
-	// cluster unless CLOUD_PUBSUB_EMBED=true / CLOUD_PUBSUB_CONFIG explicitly runs
+	// THE PLANE IS SOMEWHERE ELSE. PUBSUB_URL names a remote hanzoai/pubsub
+	// cluster unless PUBSUB_EMBED=true / PUBSUB_CONFIG explicitly runs
 	// the clustered broker natively inside each cloud pod.
 	if !shouldEmbed() {
 		if err := mq.Use(app, deps); err != nil {
@@ -48,7 +48,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return nil
 	}
 
-	dataDir := env.Or("CLOUD_PUBSUB_STORE_DIR",
+	dataDir := env.Or("PUBSUB_STORE_DIR",
 		filepath.Join(cmp.Or(strings.TrimSpace(cloud.DataDir()), "/var/lib/cloud"), "pubsub"))
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return fmt.Errorf("pubsub.Use:  store dir %s: %w", dataDir, err)
@@ -65,10 +65,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// every one of them and the failure surfaces on the PRODUCER as
 	// "Message size too large" — unfixable from the consumer side.
 	var maxPayload int32
-	if v := env.Or("CLOUD_PUBSUB_MAX_PAYLOAD", ""); v != "" {
+	if v := env.Or("PUBSUB_MAX_PAYLOAD", ""); v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n <= 0 {
-			return fmt.Errorf("pubsub.Use:  bad CLOUD_PUBSUB_MAX_PAYLOAD %q (want a positive byte count)", v)
+			return fmt.Errorf("pubsub.Use:  bad PUBSUB_MAX_PAYLOAD %q (want a positive byte count)", v)
 		}
 		maxPayload = int32(n)
 	}
@@ -79,7 +79,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("pubsub.Use:  %w", err)
 	}
 
-	host := env.Or("CLOUD_PUBSUB_HOST", "0.0.0.0")
+	host := env.Or("PUBSUB_HOST", "0.0.0.0")
 
 	s, err := openBroker(brokerParams{
 		Host:       host,

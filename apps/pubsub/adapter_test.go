@@ -30,12 +30,12 @@ func awaitDegraded(t *testing.T, subsystem string) string {
 
 func TestAnAdapterThatCannotConnectLeavesTheBusServing(t *testing.T) {
 	port := freeTCPPort(t)
-	t.Setenv("CLOUD_PUBSUB_HOST", "127.0.0.1")
-	t.Setenv("CLOUD_PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
-	t.Setenv("CLOUD_PUBSUB_STORE_DIR", t.TempDir())
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 	// The adapter dials an address nothing answers; the embedded bus is up.
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://user:hidden@127.0.0.1:1")
-	t.Setenv("CLOUD_PUBSUB_EMBED", "true")
+	t.Setenv("PUBSUB_URL", "nats://user:hidden@127.0.0.1:1")
+	t.Setenv("PUBSUB_EMBED", "true")
 	t.Setenv("CLOUD_KAFKA_PORT", strconv.Itoa(port))
 
 	srv = nil
@@ -57,7 +57,7 @@ func TestAnAdapterThatCannotConnectLeavesTheBusServing(t *testing.T) {
 
 func TestAnAdapterRecoversWhenTheBusCanServe(t *testing.T) {
 	busPort, port := freeTCPPort(t), freeTCPPort(t)
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://127.0.0.1:"+strconv.Itoa(busPort))
+	t.Setenv("PUBSUB_URL", "nats://127.0.0.1:"+strconv.Itoa(busPort))
 	t.Setenv("CLOUD_KAFKA_PORT", strconv.Itoa(port))
 
 	startAdapters(testDeps(), luxlog.New("test"))
@@ -100,7 +100,7 @@ func TestShutdownDuringAConnectLeavesNothingRunning(t *testing.T) {
 	}()
 
 	kafkaPort, amqpPort := freeTCPPort(t), freeTCPPort(t)
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://"+silent.Addr().String())
+	t.Setenv("PUBSUB_URL", "nats://"+silent.Addr().String())
 	t.Setenv("CLOUD_KAFKA_PORT", strconv.Itoa(kafkaPort))
 	t.Setenv("CLOUD_AMQP_PORT", strconv.Itoa(amqpPort))
 

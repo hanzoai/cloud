@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 type runnerLauncher struct {
@@ -55,14 +54,7 @@ func (r *runnerLauncher) Run(ctx context.Context, org string, repo Repo, job Wor
 		HTMLURL:      job.HTMLURL,
 	})
 
-	args := []string{"--jitconfig", jit.EncodedJITConfig}
-	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Dir = r.cfg.RunnerDir
-	cmd.Env = append(sanitizedEnv(),
-		"RUNNER_ALLOW_RUNASROOT=0",
-		"DOTNET_CLI_TELEMETRY_OPTOUT=1",
-		"DOTNET_NOLOGO=1",
-	)
+	cmd := buildRunnerCommand(ctx, binary, r.cfg.RunnerDir, jit.EncodedJITConfig)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	r.logger.Info("runner.spawn",
@@ -90,6 +82,28 @@ func (r *runnerLauncher) Run(ctx context.Context, org string, repo Repo, job Wor
 	return nil
 }
 
+// buildRunnerCommand builds the actions-runner subprocess with a strict
+// allowlisted environment and passes the one-time JIT configuration via
+// environment variables rather than raw argv (preventing exposure in
+// world-readable /proc/<pid>/cmdline).
+func buildRunnerCommand(ctx context.Context, binary, dir, encodedJIT string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Dir = dir
+	env := append(sanitizedEnv(),
+		"RUNNER_ALLOW_RUNASROOT=0",
+		"DOTNET_CLI_TELEMETRY_OPTOUT=1",
+		"DOTNET_NOLOGO=1",
+	)
+	if encodedJIT != "" {
+		env = append(env,
+			"RUNNER_JITCONFIG="+encodedJIT,
+			"ACTIONS_RUNNER_INPUT_JITCONFIG="+encodedJIT,
+		)
+	}
+	cmd.Env = env
+	return cmd
+}
+
 func (r *runnerLauncher) runnerBinary() string {
 	if r.cfg.RunnerBinary != "" {
 		return r.cfg.RunnerBinary
@@ -102,39 +116,33 @@ func (r *runnerLauncher) runnerBinary() string {
 	}
 }
 
-// sanitizedEnv is os.Environ() with secret-looking variables removed. The child
-// actions-runner executes untrusted workflow code (especially with allow_forks),
-// so the daemon must not hand it the operator's secrets via the environment.
-// PATH/HOME and toolchain vars are preserved so builds still work — per-job
-// secrets belong in GitHub Actions secrets, injected by the runner, not the
-// daemon env.
-func sanitizedEnv() []string {
-	src := os.Environ()
-	out := make([]string, 0, len(src))
-	for _, kv := range src {
-		i := strings.IndexByte(kv, '=')
-		if i >= 0 && secretEnvKey(kv[:i]) {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return out
+// runnerEnvAllowlist is the strict set of host environment variables forwarded
+// to child actions-runner processes. Everything else (including host tokens,
+// database DSNs, KMS keys, and kubeconfigs) is stripped by default.
+var runnerEnvAllowlist = []string{
+	"PATH",
+	"HOME",
+	"USER",
+	"LANG",
+	"LC_ALL",
+	"TMPDIR",
+	"GOPATH",
+	"CARGO_HOME",
+	"RUSTUP_HOME",
+	"BUN_INSTALL",
 }
 
-// secretEnvKey reports whether an env var NAME looks like it holds a secret.
-func secretEnvKey(key string) bool {
-	k := strings.ToUpper(key)
-	for _, sub := range []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "_KEY", "APIKEY", "API_KEY", "PRIVATE"} {
-		if strings.Contains(k, sub) {
-			return true
+// sanitizedEnv returns a strictly allowlisted subset of the host environment.
+// Child actions-runner processes execute untrusted workflow code, so only
+// explicit toolchain and locale variables are forwarded.
+func sanitizedEnv() []string {
+	out := make([]string, 0, len(runnerEnvAllowlist))
+	for _, key := range runnerEnvAllowlist {
+		if val, ok := os.LookupEnv(key); ok {
+			out = append(out, key+"="+val)
 		}
 	}
-	for _, pre := range []string{"HANZO_", "GH_", "GITHUB_", "AWS_", "KMS_", "ARC_", "AZURE_", "GCP_", "GOOGLE_"} {
-		if strings.HasPrefix(k, pre) {
-			return true
-		}
-	}
-	return false
+	return out
 }
 
 func randID(n int) string {

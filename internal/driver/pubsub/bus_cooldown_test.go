@@ -15,7 +15,7 @@ func TestConnDialFailCooldownPreventsStorm(t *testing.T) {
 	addr := ln.Addr().String()
 	_ = ln.Close()
 
-	t.Setenv("CLOUD_PUBSUB_URL", "nats://"+addr)
+	t.Setenv("PUBSUB_URL", "nats://"+addr)
 	origCooldown := dialFailCooldown
 	dialFailCooldown = 500 * time.Millisecond
 	t.Cleanup(func() {

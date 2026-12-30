@@ -7,7 +7,7 @@ package postgres
 // every other service, against its max_connections. So the budget is not per pool.
 // A single limiter is taken by every connection any pool dials and given back when
 // that connection closes. The default is 50 per process, which three replicas
-// carry as 150 of the server's 500; CLOUD_SQL_CONNS overrides it.
+// carry as 150 of the server's 500; SQL_CONNS overrides it.
 //
 // A pool that cannot dial WAITS, up to a bound, rather than failing: a burst that
 // needs the 51st connection is a delay, and a request does not become an error
@@ -38,7 +38,7 @@ import (
 )
 
 // ConnsEnv names the process's connection budget.
-const ConnsEnv = "CLOUD_SQL_CONNS"
+const ConnsEnv = "SQL_CONNS"
 
 // defaultConns is the budget when ConnsEnv is unset.
 const defaultConns = 50

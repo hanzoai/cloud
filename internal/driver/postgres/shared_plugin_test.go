@@ -18,16 +18,16 @@ func TestPluginSubprocessIdleCap(t *testing.T) {
 		t.Fatalf("sharedIdleTime() = %v, want %v", got, sharedIdleFor)
 	}
 
-	// Host explicit CLOUD_SQL_MAX_IDLE=0 must propagate to both shared and bootstrap pools.
+	// Host explicit SQL_MAX_IDLE=0 must propagate to both shared and bootstrap pools.
 	t.Setenv(MaxIdleEnv, "0")
 	if got := sharedMaxIdle(); got != 0 {
-		t.Fatalf("host sharedMaxIdle() with CLOUD_SQL_MAX_IDLE=0 = %d, want 0", got)
+		t.Fatalf("host sharedMaxIdle() with SQL_MAX_IDLE=0 = %d, want 0", got)
 	}
 	if got := bootstrapMaxIdle(); got != 0 {
-		t.Fatalf("host bootstrapMaxIdle() with CLOUD_SQL_MAX_IDLE=0 = %d, want 0", got)
+		t.Fatalf("host bootstrapMaxIdle() with SQL_MAX_IDLE=0 = %d, want 0", got)
 	}
 
-	// Plugin subprocess with inherited host CLOUD_SQL_MAX_IDLE=6:
+	// Plugin subprocess with inherited host SQL_MAX_IDLE=6:
 	// - bootstrapMaxIdle() MUST be 0 (s.admin/s.locks never pin idle PG backends across 30+ plugins)
 	// - sharedMaxIdle() caps at pluginSharedMaxIdle (1) with 10s idle eviction to avoid fork-per-query churn.
 	t.Setenv(MaxIdleEnv, "6")
@@ -39,16 +39,16 @@ func TestPluginSubprocessIdleCap(t *testing.T) {
 		t.Fatalf("plugin bootstrapMaxIdle() = %d, want %d", got, pluginBootstrapMaxIdle)
 	}
 	if got := sharedMaxIdle(); got != pluginSharedMaxIdle {
-		t.Fatalf("plugin sharedMaxIdle() = %d, want %d (must clamp inherited CLOUD_SQL_MAX_IDLE)", got, pluginSharedMaxIdle)
+		t.Fatalf("plugin sharedMaxIdle() = %d, want %d (must clamp inherited SQL_MAX_IDLE)", got, pluginSharedMaxIdle)
 	}
 	if got := sharedIdleTime(); got != pluginSharedIdleFor {
 		t.Fatalf("plugin sharedIdleTime() = %v, want %v", got, pluginSharedIdleFor)
 	}
 
-	// Plugin explicit CLOUD_SQL_MAX_IDLE=0 must still be honored.
+	// Plugin explicit SQL_MAX_IDLE=0 must still be honored.
 	t.Setenv(MaxIdleEnv, "0")
 	if got := sharedMaxIdle(); got != 0 {
-		t.Fatalf("plugin sharedMaxIdle() with CLOUD_SQL_MAX_IDLE=0 = %d, want 0", got)
+		t.Fatalf("plugin sharedMaxIdle() with SQL_MAX_IDLE=0 = %d, want 0", got)
 	}
 }
 

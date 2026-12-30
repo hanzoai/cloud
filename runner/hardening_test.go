@@ -57,16 +57,32 @@ func TestLocalGuard_AllowsLocalOrigin(t *testing.T) {
 	}
 }
 
-// The child actions-runner runs untrusted workflow code; the daemon must not
-// hand it operator secrets via the environment, but must keep PATH/HOME so
-// builds work.
+// The child actions-runner runs untrusted workflow code; the daemon must use a
+// strict allowlist so host secrets never leak, while preserving toolchain vars.
 
-func TestSanitizedEnv_DropsSecretsKeepsPath(t *testing.T) {
+func TestSanitizedEnv_StrictAllowlistDropsSecrets(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin")
 	t.Setenv("HOME", "/home/x")
+	t.Setenv("USER", "runner")
+	t.Setenv("LANG", "C.UTF-8")
+	t.Setenv("LC_ALL", "C.UTF-8")
+	t.Setenv("TMPDIR", "/tmp")
+	t.Setenv("GOPATH", "/home/x/go")
+	t.Setenv("CARGO_HOME", "/home/x/.cargo")
+	t.Setenv("RUSTUP_HOME", "/home/x/.rustup")
+	t.Setenv("BUN_INSTALL", "/home/x/.bun")
+
+	// Sensitive and arbitrary non-allowlisted variables must all be stripped.
+	t.Setenv("SQL_ADMIN_DSN", "postgres://admin:pw@db/prod")
+	t.Setenv("KMS_MASTER_KEY", "master-key-hex")
+	t.Setenv("KMS_SERVICE_TOKEN", "kms-tok")
+	t.Setenv("STUDIO_WORKER_TOKEN", "worker-tok")
+	t.Setenv("KUBECONFIG", "/root/.kube/config")
 	t.Setenv("GITHUB_TOKEN", "ghp_secret")
 	t.Setenv("MY_API_KEY", "sk-secret")
 	t.Setenv("HANZO_API_KEY", "secret")
+	t.Setenv("DATABASE_URL", "postgres://u:p@h/d")
+	t.Setenv("UNLISTED_VAR", "should-not-leak")
 
 	env := sanitizedEnv()
 	has := func(prefix string) bool {
@@ -77,24 +93,41 @@ func TestSanitizedEnv_DropsSecretsKeepsPath(t *testing.T) {
 		}
 		return false
 	}
-	if !has("PATH=") || !has("HOME=") {
-		t.Fatal("sanitizedEnv must keep PATH and HOME")
+	for _, keep := range []string{"PATH=", "HOME=", "USER=", "LANG=", "LC_ALL=", "TMPDIR=", "GOPATH=", "CARGO_HOME=", "RUSTUP_HOME=", "BUN_INSTALL="} {
+		if !has(keep) {
+			t.Errorf("sanitizedEnv must keep allowlisted %s", keep)
+		}
 	}
-	if has("GITHUB_TOKEN=") || has("MY_API_KEY=") || has("HANZO_API_KEY=") {
-		t.Fatal("sanitizedEnv must drop secret-looking vars")
+	for _, drop := range []string{
+		"SQL_ADMIN_DSN=", "KMS_MASTER_KEY=", "KMS_SERVICE_TOKEN=",
+		"STUDIO_WORKER_TOKEN=", "KUBECONFIG=", "GITHUB_TOKEN=",
+		"MY_API_KEY=", "HANZO_API_KEY=", "DATABASE_URL=", "UNLISTED_VAR=",
+	} {
+		if has(drop) {
+			t.Errorf("sanitizedEnv must strip non-allowlisted %s", drop)
+		}
 	}
 }
 
-func TestSecretEnvKey(t *testing.T) {
-	for _, k := range []string{"GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "DB_PASSWORD", "MY_API_KEY", "HANZO_TOKEN", "KMS_SERVICE_TOKEN", "app_private_key"} {
-		if !secretEnvKey(k) {
-			t.Errorf("secretEnvKey(%q) = false, want true", k)
+func TestBuildRunnerCommand_NoRawJITConfigOnArgv(t *testing.T) {
+	const rawJIT = "eyJjb25maWciOiJzZWNyZXQtaml0LXRva2VuIn0="
+	cmd := buildRunnerCommand(t.Context(), "/opt/runner/run.sh", "/opt/runner", rawJIT)
+	for _, arg := range cmd.Args {
+		if arg == "--jitconfig" || strings.Contains(arg, rawJIT) {
+			t.Fatalf("JIT config must never be passed on argv (leaks via /proc/pid/cmdline): args=%v", cmd.Args)
 		}
 	}
-	for _, k := range []string{"PATH", "HOME", "LANG", "GOOS", "TERM", "SHELL"} {
-		if secretEnvKey(k) {
-			t.Errorf("secretEnvKey(%q) = true, want false", k)
+	var hasRunnerJIT, hasActionsJIT bool
+	for _, kv := range cmd.Env {
+		if kv == "RUNNER_JITCONFIG="+rawJIT {
+			hasRunnerJIT = true
 		}
+		if kv == "ACTIONS_RUNNER_INPUT_JITCONFIG="+rawJIT {
+			hasActionsJIT = true
+		}
+	}
+	if !hasRunnerJIT || !hasActionsJIT {
+		t.Fatalf("JIT config must be passed via env, got env=%v", cmd.Env)
 	}
 }
 

@@ -238,8 +238,9 @@ func TestParseMem(t *testing.T) {
 
 func TestInferClass(t *testing.T) {
 	cases := map[string]string{
-		"postgres:16-alpine": "db",
-		"mysql:8":            "db",
+		"postgres:16-alpine":            "db",
+		"oci.hanzo.ai/hanzoai/sql:19.0.4": "db",
+		"mysql:8":                       "db",
 		"redis:7":            "cache",
 		"valkey/valkey:8":    "cache",
 		"nginx:1.27":         "web",

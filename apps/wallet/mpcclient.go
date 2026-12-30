@@ -72,7 +72,7 @@ const (
 	envMPCZAPTLSCert       = "HANZO_ZAP_TLS_CERT"
 	envMPCZAPTLSKey        = "HANZO_ZAP_TLS_KEY"
 	envMPCZAPTLSCA         = "HANZO_ZAP_TLS_CA"
-	envMPCZAPTLSServerName = "HANZO_ZAP_TLS_SERVER_NAME"
+	envMPCZAPTLSServerName = "ZAP_TLS_SERVER_NAME"
 	envMPCPQTLSDir         = "HANZO_PQ_TLS_DIR"
 	meshInternalSNI        = cloudzt.MeshInternalSNI
 
