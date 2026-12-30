@@ -567,7 +567,16 @@ func TestP0SecurityControls(t *testing.T) {
 	mathTask := rlvr.TaskSpec{TaskID: "bomb-math", Domain: rlvr.DomainMath, Mode: rlvr.VerifyNumeric, ExpectedAnswer: "42", MinTraceLen: 8}
 	jsonTask := rlvr.TaskSpec{TaskID: "bomb-json", Domain: rlvr.DomainTool, Mode: rlvr.VerifyCanonicalJSON, ExpectedAnswer: `[1,2]`, MinTraceLen: 8}
 	t0 := time.Now()
-	for _, bomb := range []string{"1e100000000", "-1E999999999", "1e-99999999", strings.Repeat("9", 100)} {
+	for _, bomb := range []string{
+		"1e100000000",
+		"-1E999999999",
+		"1e-99999999",
+		"0x1p100000000",
+		"0x1p1000000000",
+		"0b1p100000000",
+		"0o1p100000000",
+		strings.Repeat("9", 100),
+	} {
 		if res := rlvr.VerifyRollout(mathTask, "valid trace here", bomb, "sha256:"+sha256Hex("b")); res.Passed {
 			t.Fatalf("P0-4 FAILED: numeric bomb %q passed", bomb)
 		}

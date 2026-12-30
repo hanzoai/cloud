@@ -273,6 +273,12 @@ func isSafeNumericLiteral(s string) bool {
 	if len(s) == 0 || len(s) > maxNumericLiteralLen {
 		return false
 	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == '/' || c == 'e' || c == 'E') {
+			return false
+		}
+	}
 	if strings.Count(s, "/") > 1 {
 		return false
 	}
