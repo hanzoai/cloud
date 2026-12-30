@@ -2,9 +2,10 @@
 
 [![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=edit) [![Deploy with Hanzo](https://hanzo.app/badges/deploy-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=deploy)
 
-The open-source Hanzo Cloud — a thin light-host ZAP router (`/cloud`, ~7 MB compressed)
-composing isolated per-app plugins ([HIP-0106](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0106-hanzo-plugin-contract.md))
-over one `/v1` origin: embedded IAM, KMS, AI (`hanzoai/ai`), Base, S3, PubSub, Events,
+The open-source Hanzo Cloud — a thin light-host Pure Native Binary PQ ZAP router (`/cloud`, ~7 MB compressed)
+composing isolated per-app plugins ([HIP-0106](https://git.hanzo.ai/hanzoai/hips/src/branch/main/HIPs/hip-0106-hanzo-plugin-contract.md))
+over one `/v1` origin (HTTP + `/v1/ws` native binary WebSocket + Pure-PQ binary ZAP `0x82`/`0x83`/`0x84` over TLS 1.3 `ML-KEM-1024` + `ML-DSA-65`):
+embedded IAM, KMS, AI (`hanzoai/ai`), Base, S3, PubSub, Events,
 Flags, Agents, Flow, Knowledge, Search, Code, Billing, Commerce, Audit, and Observability.
 
 - **Slim layered image (~105 MB, ~3–5s pull):** Shared-core multi-call `/core` binary (1× Go runtime/SDK/SQLite — zero 139× duplication) with per-app symlinks (`/<app> -> core`) for 100% OS process isolation, `/cloud` in its own top layer, and progressive **on-demand** digest-verified downloads (`plugins.lock` cached in `/var/lib/cloud/plugins`) for specialty lazy plugins. Air-gapped deployments can use `:full` (`FLEET=full`).
@@ -29,7 +30,7 @@ networks are deployed from the production overlay, not from this repository.
 ### Image and local VM runtime
 
 `make local-image` builds this checkout as an OCI image layout, which
-`hanzo cloud up --local` loads into the CLI's local microVM (see
+`hanzo cloud up --local` loads into the CLI's native `hanzo-vm` microVM (see
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)). The CLI does not set `CLOUD_NETWORK`
 on that pod, so it runs with the mainnet setting; use `make up` for devnet.
 
@@ -128,8 +129,8 @@ Use `127.0.0.1`, not `localhost`: the copy names itself by that address.
 
 | env | default | serves |
 |---|---|---|
-| `CLOUD_LISTEN`, else `PORT` | `:8080`, every interface | HTTP API and console; `make up` sets `UP_LISTEN` (`127.0.0.1:8080`) |
-| `CLOUD_ZAP_LISTEN` | `127.0.0.1:9653` | ZAP, the same routes as HTTP |
+| `CLOUD_LISTEN`, else `PORT` | `:8080`, every interface | HTTP API, `/v1/ws` native binary WebSocket, and console; `make up` sets `UP_LISTEN` (`127.0.0.1:8080`) |
+| `CLOUD_ZAP_LISTEN` | `127.0.0.1:9653` | Pure Native Binary PQ ZAP (`0x82`/`0x83`/`0x84`, TLS 1.3 `ML-KEM-1024` + `ML-DSA-65`; legacy `zap-http*://`, `zap-stream/1`, and NIST P-256 rejected fail-closed) |
 
 The copy `make up` starts serves `/healthz` on `UP_LISTEN`. A second copy needs its
 own checkout and its own two addresses:
@@ -143,7 +144,7 @@ make up UP_LISTEN=127.0.0.1:18080 UP_ZAP_LISTEN=127.0.0.1:19653
 `hanzoai/cloud` ships **embedded IAM** (`plugin/iam`), **embedded KMS** (`plugin/kms`), and **AI gateway** (`plugin/ai` / `github.com/hanzoai/ai`) out of the box:
 
 - **IAM**: password sign-in works on the copy `make up` starts. `IAM_DEV_EMAIL_OTP=1` also prints 6-digit email codes to the log (no Twilio/SMTP). Set `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for social sign-in, or point `CLOUD_IAM_ISSUER` at an external [`hanzoai/iam`](https://github.com/hanzoai/iam) instance.
-- **AI**: set `AI_BASE_URL` to a local engine (Ollama / Zen / `hanzod`) or `HANZO_API_KEY` for Hanzo's API. Private production inference services (`kai`, `enso`, `zen`) and commercial subsystems live in the production overlay on top of the exact same `/cloud` light host.
+- **AI**: set `AI_BASE_URL` to a local `hanzo-engine` / `hanzod` (`:1234` HTTP + `/v1/ws` binary WS, or `:36901` Pure-PQ binary ZAP via `CLOUD_AI_ZAP_ADDR=zap+native+pq://...`) or `HANZO_API_KEY` for Hanzo's API. Private production inference services (`kai`, `enso`, `zen`) and commercial subsystems live in the production overlay on top of the exact same `/cloud` light host.
 - **External IAM (optional):** If you prefer running standalone `hanzoai/iam` on `:8000`:
 
 ```bash
@@ -257,10 +258,10 @@ fail closed when it is not there:
 
 | subsystem | env | default |
 |---|---|---|
-| `/v1/s3` | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `127.0.0.1:9000` (a local [Hanzo S3](https://github.com/hanzoai/s3)) |
-| `/v1/dns` | `HANZO_DNS_URL` | `http://127.0.0.1:8443` |
+| `/v1/s3` | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `127.0.0.1:9000` (a local [Hanzo S3](https://git.hanzo.ai/hanzoai/s3), or Pure-PQ ZAP `:18902` / `:18901` on `.zt`) |
+| `/v1/dns` | `HANZO_DNS_URL` | `http://127.0.0.1:8443` (`hanzo-dns` `.zt` + RNS discovery) |
 | `/v1/exec` | `CODE_EXEC_UPSTREAM`, `CODE_EXEC_API_KEY` | `http://127.0.0.1:8100` |
-| AI (code `/ask`) | `CLOUD_AI_ZAP_ADDR` | none — disabled |
+| AI (code `/ask`) | `CLOUD_AI_ZAP_ADDR` | none — disabled (accepts `zap+native+pq://` or `zap+native+pq+zt://`; legacy `zap-http*://` rejected fail-closed) |
 
 An absent service is reported, never faked:
 
@@ -269,6 +270,8 @@ s3 subsystem mounted fail-closed: S3_ACCESS_KEY/S3_SECRET_KEY not set (all ops 5
 ```
 
 ## Develop
+
+Canonical git remote (over Hanzo ZT): `git@git.hanzo.zt:hanzoai/cloud.git` (GitHub is a mirror).
 
 ```bash
 make build          # go build, no Rust needed; defaults to CGO_ENABLED=0 for encryption
