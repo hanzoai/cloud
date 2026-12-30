@@ -40,6 +40,9 @@ import (
 // could see the disagreement.
 const Path = "/v1/exec"
 
+// TestPath is where the canonical language-agnostic project test verb answers.
+const TestPath = "/v1/test"
+
 // marker is the file whose mtime separates "was already here" from "this run made
 // it". It lives in /tmp, which is deliberately NOT the artifact directory, so the
 // marker can never be collected as one of the run's own outputs.
@@ -55,8 +58,10 @@ const marker = "/tmp/.hanzo-run"
 // caller's argv to the compiler.
 var langs = map[string]struct{ file, run string }{
 	"py":   {"main.py", `python3 main.py "$@"`},
-	"js":   {"main.js", `node main.js "$@"`},
-	"ts":   {"main.ts", `deno run -A main.ts "$@"`},
+	"js":   {"main.js", `bun run main.js "$@"`},
+	"jsx":  {"main.jsx", `bun run main.jsx "$@"`},
+	"ts":   {"main.ts", `bun run main.ts "$@"`},
+	"tsx":  {"main.tsx", `bun run main.tsx "$@"`},
 	"bash": {"main.sh", `sh main.sh "$@"`},
 	"r":    {"main.R", `Rscript main.R "$@"`},
 	"php":  {"main.php", `php main.php "$@"`},
@@ -92,8 +97,9 @@ var langs = map[string]struct{ file, run string }{
 // alone today is a property of their KIND rather than a decision anybody made.
 type CodeRun struct {
 	// Lang selects the toolchain, and with it the filename the code is written to
-	// and the line that runs it: py, js, ts, bash, r, php, go, rs, c, cpp, java, d,
-	// f90. Anything else is refused rather than guessed at — a run in the wrong
+	// and the line that runs it: py, js, jsx, ts, tsx, bash, r, php, go, rs, c,
+	// cpp, java, d, f90. JavaScript and TypeScript (js, jsx, ts, tsx) execute on
+	// Bun. Anything else is refused rather than guessed at — a run in the wrong
 	// language fails somewhere deep in a compiler, which reads as an outage.
 	Lang string `json:"lang" url:"-" validate:"required"`
 	// Code is the WHOLE program, not a fragment: it is written to a single file and
@@ -210,8 +216,9 @@ type uploadedFile struct {
 // run executes a program in a throwaway sandbox and answers with what it printed
 // and what it left behind.
 //
-// `lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,
-// php, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a
+// `lang` names one of the fifteen the sandbox image carries — py, js, jsx, ts,
+// tsx, bash, r, php, go, rs, c, cpp, java, d, f90 (with js/jsx/ts/tsx executed
+// natively by Bun) — and `code` is the whole program, not a
 // fragment: a compiled language is compiled and then run, an interpreted one is
 // interpreted, and `args` becomes the program's own argv either way. Nothing is
 // installed for you; the image is the environment.
@@ -683,6 +690,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Raw(http.MethodPost, "/upload", upload)
 	g.Raw(http.MethodGet, "/download/*", download)
 	g.Get("/files/:sid", listFiles)
+
+	app.Post(TestPath, runTest,
+		zip.WithSummary("Run a project test suite in a warm tenant sandbox"))
 
 	luxlog.Default().New("subsystem", "exec").Info("code interpreter mounted over sandboxes",
 		"peer", sandboxpeer.App, "langs", len(langs))

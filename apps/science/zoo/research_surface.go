@@ -31,7 +31,7 @@ import (
 
 // ModelLineageOut is returned by GET /v1/zoo/models/:id/lineage.
 // On public reads of private research models (Zen 8), MarshalJSON emits ONLY
-// {id, name, status: "private_research", availability: "Private research"}.
+// {id, name, status: "private_research", availability}.
 type ModelLineageOut struct {
 	Visibility   string              `json:"visibility"`
 	ID           string              `json:"id"`
@@ -47,9 +47,13 @@ type ModelLineageOut struct {
 }
 
 // MarshalJSON strictly limits public wire output for private research models
-// (Zen 8) to {id, name, status: "private_research", availability: "Private research"}.
+// (Zen 8) to {id, name, status: "private_research", availability}.
 func (o ModelLineageOut) MarshalJSON() ([]byte, error) {
 	if o.redacted {
+		avail := strings.TrimSpace(o.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(o.ID, "")
+		}
 		return json.Marshal(struct {
 			ID           string `json:"id"`
 			Name         string `json:"name"`
@@ -59,7 +63,7 @@ func (o ModelLineageOut) MarshalJSON() ([]byte, error) {
 			ID:           o.ID,
 			Name:         o.Name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: avail,
 		})
 	}
 	type alias ModelLineageOut
@@ -90,7 +94,7 @@ type ModelArtifactEntry struct {
 
 // ModelArtifactsOut is returned by GET /v1/zoo/models/:id/artifacts.
 // On public reads of private research models (Zen 8), MarshalJSON emits ONLY
-// {id, name, status: "private_research", availability: "Private research"}.
+// {id, name, status: "private_research", availability}.
 type ModelArtifactsOut struct {
 	Visibility   string               `json:"visibility"`
 	ID           string               `json:"id"`
@@ -105,9 +109,13 @@ type ModelArtifactsOut struct {
 }
 
 // MarshalJSON strictly limits public wire output for private research models
-// (Zen 8) to {id, name, status: "private_research", availability: "Private research"}.
+// (Zen 8) to {id, name, status: "private_research", availability}.
 func (o ModelArtifactsOut) MarshalJSON() ([]byte, error) {
 	if o.redacted {
+		avail := strings.TrimSpace(o.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(o.ID, "")
+		}
 		return json.Marshal(struct {
 			ID           string `json:"id"`
 			Name         string `json:"name"`
@@ -117,7 +125,7 @@ func (o ModelArtifactsOut) MarshalJSON() ([]byte, error) {
 			ID:           o.ID,
 			Name:         o.Name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: avail,
 		})
 	}
 	type alias ModelArtifactsOut
@@ -134,14 +142,15 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 	if err != nil {
 		return nil, err
 	}
-	publicOnly := !allowPrivate
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	wantID := strings.TrimSpace(in.ID)
 	if decoded, derr := url.PathUnescape(wantID); derr == nil && decoded != "" {
 		wantID = decoded
 	}
 
 	rec, hasRec, _ := o.s.State.tracker.getModel(ctx, wantID)
-	if publicOnly && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
+	if !allowPrivResearch && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
 		id := wantID
 		name := "Zen 8"
 		if hasRec {
@@ -152,7 +161,7 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 			ID:           id,
 			Name:         name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: publicRedactedAvailability(id, rec.FamilySlug),
 			redacted:     true,
 		}, nil
 	}
@@ -162,25 +171,26 @@ func (o ops) getModelLineage(ctx context.Context, in *ModelIDIn) (*ModelLineageO
 		return nil, err
 	}
 	catalog := o.loadCatalog(ctx)
-	g := buildSpecimenGraph(catalog, res, publicOnly)
+	g := buildSpecimenGraphScoped(catalog, res, !allowPrivate, !allowPrivResearch)
 	node, hasSpec := g.lookup(wantID)
 
 	if !hasRec && !hasSpec {
 		return nil, zip.ErrNotFound("model not found")
 	}
 
+	recPublicOnly := !allowGlobal || (!allowPrivResearch && hasRec && isPrivateRecord(rec))
 	out := &ModelLineageOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(!recPublicOnly),
 		ID:         wantID,
 	}
 	if hasRec {
-		zm := toPublicSafeZooModel(rec, publicOnly)
+		zm := toPublicSafeZooModel(rec, recPublicOnly)
 		out.ID = zm.ID
 		out.Name = zm.Name
 		out.Family = zm.Family
 		out.Status = zm.Status
 		out.Availability = zm.Availability
-		out.Provenance = buildProvenance(rec, publicOnly)
+		out.Provenance = buildProvenance(rec, recPublicOnly)
 	}
 	if hasSpec {
 		sp := node.out
@@ -211,6 +221,8 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	wantID := strings.TrimSpace(in.ID)
 	if decoded, derr := url.PathUnescape(wantID); derr == nil && decoded != "" {
@@ -218,7 +230,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 	}
 
 	rec, hasRec, _ := o.s.State.tracker.getModel(ctx, wantID)
-	if publicOnly && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
+	if !allowPrivResearch && ((hasRec && isPrivateRecord(rec)) || isPrivateModelID(wantID)) {
 		id := wantID
 		name := "Zen 8"
 		if hasRec {
@@ -229,7 +241,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 			ID:           id,
 			Name:         name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: publicRedactedAvailability(id, rec.FamilySlug),
 			redacted:     true,
 		}, nil
 	}
@@ -239,7 +251,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsScoped(o.loadCatalog(ctx), res, overrides, publicOnly, !allowPrivResearch)
 	var obsMatch *ZooModel
 	for i := range observed {
 		if strings.EqualFold(observed[i].ID, wantID) {
@@ -252,8 +264,9 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 		return nil, zip.ErrNotFound("model not found")
 	}
 
+	recPublicOnly := !allowGlobal || (!allowPrivResearch && hasRec && isPrivateRecord(rec))
 	out := &ModelArtifactsOut{
-		Visibility: visibilityLabel(allowPrivate),
+		Visibility: visibilityLabel(!recPublicOnly),
 		ID:         wantID,
 		Data:       []ModelArtifactEntry{},
 	}
@@ -268,7 +281,7 @@ func (o ops) getModelArtifacts(ctx context.Context, in *ModelIDIn) (*ModelArtifa
 
 	var genSlug string
 	if hasRec {
-		zm := toPublicSafeZooModel(rec, publicOnly)
+		zm := toPublicSafeZooModel(rec, recPublicOnly)
 		out.ID = zm.ID
 		out.Name = zm.Name
 		out.Family = zm.Family
@@ -919,9 +932,11 @@ func (o ops) listBenchmarks(ctx context.Context, in *BenchmarksIn) (*BenchmarksO
 		}
 		notes := b.Notes
 		title := b.Title
+		cit := b.Citation
 		if publicOnly {
 			notes = sanitizePublicText(notes)
 			title = sanitizePublicText(title)
+			cit = sanitizePublicText(cit)
 		}
 		if title == "" {
 			title = b.ID
@@ -958,7 +973,7 @@ func (o ops) listBenchmarks(ctx context.Context, in *BenchmarksIn) (*BenchmarksO
 			Metric:          b.Metric,
 			Metrics:         metrics,
 			Splits:          splits,
-			Citation:        b.Citation,
+			Citation:        cit,
 			Notes:           notes,
 			ObservedRuns:    runs,
 			ModelsEvaluated: models,
@@ -1171,8 +1186,8 @@ func (o ops) listPapers(ctx context.Context, in *PapersIn) (*PapersOut, error) {
 	}, nil
 }
 
-// ClaimsIn filters GET /v1/zoo/claims.
-type ClaimsIn struct {
+// ZooClaimsIn filters GET /v1/zoo/claims.
+type ZooClaimsIn struct {
 	Model          string `json:"model"`
 	Track          string `json:"track"`
 	Kind           string `json:"kind"` // editorial | confirmed_improvement | falsified
@@ -1201,8 +1216,8 @@ type ZooClaimEntry struct {
 	Visibility      string   `json:"visibility"`
 }
 
-// ClaimsOut is returned by GET /v1/zoo/claims.
-type ClaimsOut struct {
+// ZooClaimsOut is returned by GET /v1/zoo/claims.
+type ZooClaimsOut struct {
 	Visibility string          `json:"visibility"`
 	Data       []ZooClaimEntry `json:"data"`
 	Total      int             `json:"total"`
@@ -1210,14 +1225,16 @@ type ClaimsOut struct {
 
 // listClaims returns curated editorial claims (excluding private Zen 8 on
 // public reads) and verified scientific discovery claims from the Science Ledger.
-func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
+func (o ops) listClaims(ctx context.Context, in *ZooClaimsIn) (*ZooClaimsOut, error) {
 	if in == nil {
-		in = &ClaimsIn{}
+		in = &ZooClaimsIn{}
 	}
 	org, allowPrivate, err := authorizeScope(ctx, in.Org, in.IncludePrivate)
 	if err != nil {
 		return nil, err
 	}
+	allowGlobal := allowPrivate && canViewGlobalCatalogWorkspace(ctx)
+	allowPrivResearch := allowPrivate && canViewPrivateResearchCatalog(ctx)
 	publicOnly := !allowPrivate
 	res, err := o.loadResearch(ctx, org, allowPrivate)
 	if err != nil {
@@ -1250,13 +1267,13 @@ func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
 		data = append(data, c)
 	}
 
-	// 1. Editorial claims from tracked models (strictly excluding Zen 8 / private records on public reads).
+	// 1. Editorial claims from tracked models (strictly excluding Zen 8 / private records unless authorized for global private research).
 	for _, rec := range tracked {
-		if publicOnly && isPrivateRecord(rec) {
+		if !allowPrivResearch && isPrivateRecord(rec) {
 			continue
 		}
 		claims := rec.Publication.PublishedClaims
-		if publicOnly {
+		if !allowGlobal {
 			claims = sanitizePublicClaims(claims)
 		}
 		for _, c := range claims {
@@ -1327,7 +1344,7 @@ func (o ops) listClaims(ctx context.Context, in *ClaimsIn) (*ClaimsOut, error) {
 		}
 		return data[i].ID < data[j].ID
 	})
-	return &ClaimsOut{
+	return &ZooClaimsOut{
 		Visibility: visibilityLabel(allowPrivate),
 		Data:       data,
 		Total:      len(data),

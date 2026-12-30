@@ -38,6 +38,26 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds how many syncs are returned and enriched. Zero returns every\nsync in the org; positive values are capped at 500.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Offset skips the first Offset syncs in the org's listing before applying\nLimit. Negative values are treated as zero.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
           }
         ],
         "responses": {

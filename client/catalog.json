@@ -66,6 +66,10 @@
    "doc": "Registers a new ad campaign for the caller's org and answers\n201 with the stored row. It only records the campaign — nothing is sent to the\nad network until POST /v1/ad/campaigns/{id}/launch runs it. The org is\nstamped by the server from the validated principal, so a body can never place\na campaign in another tenant."
   },
   {
+   "id": "post_ad_campaigns_by_id_scale",
+   "doc": "Evaluates live provider insights (CPA/ROAS/spend) and applies\na bounded daily budget adjustment or safety pause on overspend/underperformance\nfor one launched campaign belonging to the caller's org."
+  },
+  {
    "id": "put_ad_campaigns_by_id",
    "doc": "Replaces the user-owned fields of one of the caller org's\ncampaigns and answers the stored row. It is a full replace, not a patch: every\nfield is written from the request, so an omitted one is cleared. externalId is\nlaunch-owned and is never touched here, so editing a campaign cannot break its\nlink to a live provider execution."
   }
@@ -1455,6 +1459,10 @@
    "read": true
   },
   {
+   "id": "post_cd_deploy",
+   "doc": "Compiles a Docker/OCI image, serverless function (fn), Docker Compose\nfile, Helm v3 chart, or Kubernetes YAML manifest into a canonical /v1/cd release\n(deploy_apps / deploy_releases) and wakes the CD leader to roll it out.\n\nEvery caller is scoped from its validated Hanzo IAM identity: a validated org\nmember deploys exclusively into its own tenant-\u003corg\u003e namespace and can never\ntarget platform namespaces (hanzo, lux, zoo, admin, kube-*) or cluster-scoped\nresources. Secrets are always refused (secrets live in KMS and are referenced via\nsecretKeyRef). Returns the queued release number, namespace, and compiled object\ncount."
+  },
+  {
    "id": "post_cd_logout",
    "doc": "Ends the console session on this host.\n\nIt clears this console's session cookie and answers the signed-out state with\nthe sign-in URL to start again. IAM's own session is untouched — this ends the\nconsole session only, so signing back in may not prompt for credentials.\n\nIt is a POST because it CHANGES STATE. As a GET it was reachable by a\ncross-site top-level navigation, which a SameSite=Lax cookie still rides, so\nany page could sign a SuperAdmin out; a POST is not carried cross-site by that\ncookie. It reads no request body and takes no argument: the session it ends is\nthe one the request already carries."
   }
@@ -1913,6 +1921,14 @@
    "doc": "Cancels a queued or running job on the caller org's GPU queue,\nchecking canonical \"gpu\" first and falling back to legacy \"gpu-jobs\" on 404."
   },
   {
+   "id": "claimGpuQueueJob",
+   "doc": "Acquires an exclusive Quasar-backed lease with a strictly\nmonotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim\nreceipt. Duplicate claims by contending workers fail closed with 409 Conflict;\nexpired leases may be re-claimed with a strictly higher fencing token."
+  },
+  {
+   "id": "completeGpuQueueJob",
+   "doc": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\")\ngated by the worker's current monotonic Quasar fencing token and emits an\nidempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain\nstale workers with lower fencing tokens are rejected fail-closed with 409 Conflict."
+  },
+  {
    "id": "createComputeReservation",
    "doc": "Atomically acquires a timeboxed reservation across 1 to 16\nfleet machines in the caller's org, each named by its device id. The caller must own\neach machine, or be an admin of the org for a machine of the org's fleet; a machine\nof another person is refused 403 and an id the org does not hold 400.\n\nTargets are sorted canonically before lock acquisition inside a\nsingle serialized transaction, so contending multi-node requests (the same ids in\neither order) never deadlock: one receives 201 Created and the other receives\n409 Conflict carrying blocking_reservation_ids, conflicting_targets,\nearliest_available_at, and retry_after_seconds. Expired leases auto-evict on access."
   },
@@ -2097,6 +2113,11 @@
    "read": true
   },
   {
+   "id": "listComputeReceipts",
+   "doc": "Returns the caller org's cryptographically signed ML-DSA-65\ncompute execution receipts (reservation grants, renewals, releases, GPU job\nclaims, execution completions, and cancellations) from the read-side index.\nEach returned envelope is self-verifying offline via VerifyMLDSA65 without SQL.",
+   "read": true
+  },
+  {
    "id": "listComputeReservations",
    "doc": "Returns the caller org's active fleet machine reservations\n(or full history when include_expired=true) alongside computed per-target\navailability and next_free_at timestamps.",
    "read": true
@@ -2233,6 +2254,18 @@
   {
    "id": "recordFleetSample",
    "doc": "Records a BYO worker's live GPU utilization into the SAME series the\nfleet board overlays. The org is the validated principal and source/kind are fixed\nserver-side, so a worker names only its own metrics — never another tenant or\nanother source. Answers 202: the warehouse write is DETACHED (its own bounded\ncontext, never in the response path), so a slow or absent warehouse cannot stall a\nheartbeat."
+  },
+  {
+   "id": "renewComputeReservation",
+   "doc": "Extends an active fleet machine reservation in Quasar and\nstrictly advances its monotonic fencing token. A caller presenting a zero, stale,\nor superseded fencing token is rejected fail-closed with 409 Conflict; expired\nreservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum\nloss fails closed with 503 Service Unavailable."
+  },
+  {
+   "id": "renewFleetReservation",
+   "doc": "Extends an active fleet machine reservation in Quasar and\nstrictly advances its monotonic fencing token. A caller presenting a zero, stale,\nor superseded fencing token is rejected fail-closed with 409 Conflict; expired\nreservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum\nloss fails closed with 503 Service Unavailable."
+  },
+  {
+   "id": "renewGpuQueueJob",
+   "doc": "Extends an active Quasar GPU job lease and strictly advances\nits monotonic fencing token. Workers presenting a zero, stale, or superseded\nfencing token or an expired lease are rejected fail-closed with 409 Conflict."
   },
   {
    "id": "runGpu",
@@ -2805,7 +2838,11 @@
   },
   {
    "id": "post_exec",
-   "doc": "Executes a program in a throwaway sandbox and answers with what it printed\nand what it left behind.\n\n`lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,\nphp, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a\nfragment: a compiled language is compiled and then run, an interpreted one is\ninterpreted, and `args` becomes the program's own argv either way. Nothing is\ninstalled for you; the image is the environment.\n\nA PROGRAM THAT FAILS IS A SUCCESSFUL CALL. A non-zero exit answers 200 with the\ndiagnostics on `stderr`, because \"the code threw\" and \"the interpreter is down\"\nare different facts a caller renders differently. Only the second is an error\nstatus.\n\nRuns are stateful through `session_id`. Omit it and the run gets a fresh sandbox\nwhose id comes back on the answer; pass that id again and the next run sees the\nsame filesystem, so a program can write a file one call and read it the next.\n`files` names bytes already uploaded to a session (POST /v1/exec/upload), copied in\nbefore the program starts. `files` on the ANSWER is what the program created or\nchanged, by comparison against a marker taken at start — so it is the run's real\noutput, not a listing of the directory — and each is fetched from\nGET /v1/exec/download/{session}/{name}.\n\nThe tenant is the caller's, never the body's, at every entry point. A typed op is\nalso an MCP tool and an op-plane op; MCP's tools/call invokes it directly, with no\nroute and therefore no middleware, so nothing there could have checked a\ncredential. tenantOf refuses a context carrying no validated principal, so those\nentry points fail closed without a second gate to keep in step."
+   "doc": "Executes a program in a throwaway sandbox and answers with what it printed\nand what it left behind.\n\n`lang` names one of the fifteen the sandbox image carries — py, js, jsx, ts,\ntsx, bash, r, php, go, rs, c, cpp, java, d, f90 (with js/jsx/ts/tsx executed\nnatively by Bun) — and `code` is the whole program, not a\nfragment: a compiled language is compiled and then run, an interpreted one is\ninterpreted, and `args` becomes the program's own argv either way. Nothing is\ninstalled for you; the image is the environment.\n\nA PROGRAM THAT FAILS IS A SUCCESSFUL CALL. A non-zero exit answers 200 with the\ndiagnostics on `stderr`, because \"the code threw\" and \"the interpreter is down\"\nare different facts a caller renders differently. Only the second is an error\nstatus.\n\nRuns are stateful through `session_id`. Omit it and the run gets a fresh sandbox\nwhose id comes back on the answer; pass that id again and the next run sees the\nsame filesystem, so a program can write a file one call and read it the next.\n`files` names bytes already uploaded to a session (POST /v1/exec/upload), copied in\nbefore the program starts. `files` on the ANSWER is what the program created or\nchanged, by comparison against a marker taken at start — so it is the run's real\noutput, not a listing of the directory — and each is fetched from\nGET /v1/exec/download/{session}/{name}.\n\nThe tenant is the caller's, never the body's, at every entry point. A typed op is\nalso an MCP tool and an op-plane op; MCP's tools/call invokes it directly, with no\nroute and therefore no middleware, so nothing there could have checked a\ncredential. tenantOf refuses a context carrying no validated principal, so those\nentry points fail closed without a second gate to keep in step."
+  },
+  {
+   "id": "post_test",
+   "doc": "Runs a project test suite inside the caller's warm tenant sandbox.\n\nWhen `lang` is omitted, the workspace is inspected for canonical manifest files:\n`bun.lock`/`bun.lockb`/`package.json` runs `bun test`, `go.mod` runs\n`go test -json ./...`, `Cargo.toml` runs `cargo test`, and `pyproject.toml`\nruns `uv run pytest`.\n\nEvery user-supplied argument (`dir`, `filter`, `args`, `env`, `repo`, `ref`) is\nstrictly validated and passed via positional argv with zero shell interpolation.\nA test suite that fails exits non-zero and answers HTTP 200 with `ok: false`,\n`exit_code`, parsed counts (`passed`, `failed`, `skipped`), `duration_ms`, and\n`peak_rss_kib` when measurable.\n\nRequires a validated IAM principal; the sandbox is leased strictly for the\ncaller's validated org and subject."
   }
  ],
  "explorer": [
@@ -3755,6 +3792,11 @@
    "read": true
   },
   {
+   "id": "get_iam_ssh_ca",
+   "doc": "Get the SSH certificate authority public keys",
+   "read": true
+  },
+  {
    "id": "get_iam_teams",
    "doc": "Returns your organization's teams, newest first — each a named set of\npeople that roles and permissions are granted to.\n\nName no organization and it is yours, from your credentials. Name one you\nbelong to and you see its teams; any other is refused.",
    "read": true
@@ -3869,6 +3911,14 @@
   {
    "id": "post_iam_setup",
    "doc": "Bootstrap the initial owner=admin account using the one-time setup token"
+  },
+  {
+   "id": "post_iam_ssh_ca",
+   "doc": "Issue a short-lived SSH user certificate (CA alias)"
+  },
+  {
+   "id": "post_iam_ssh_certificate",
+   "doc": "Issue a short-lived SSH user certificate"
   },
   {
    "id": "post_iam_teams",
@@ -4612,7 +4662,7 @@
   },
   {
    "id": "delete_network_mesh_nodes_by_nodeid",
-   "doc": "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Requires organization admin authority (HIP-0527 §2)."
+   "doc": "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Only admin org owners may delete mainnet, testnet,\ndevnet, validator, or hanzod core nodes; validated non-admin hanzo org\nmembers may delete only their own oss-free community nodes; non-hanzo orgs\nrequire organization admin authority (HIP-0527 §2)."
   },
   {
    "id": "delete_network_services_by_id",
@@ -4728,7 +4778,7 @@
   },
   {
    "id": "put_network_mesh_nodes_by_nodeid",
-   "doc": "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, and health status, stamping\nthe server's UTC heartbeat time and owning organization from the validated\nIAM principal. Requires organization admin authority (including audited\n/v1/iam/assume sessions per HIP-0527 §2)."
+   "doc": "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, workload tier, operational\nrole, target network, and health status, stamping the server's UTC heartbeat\ntime, owning organization, and validated IAM owner subject. Enforces fail-closed\nRBAC: only admin org owners may register or update mainnet/testnet/devnet or\nvalidator/hanzod core nodes; validated non-admin hanzo org members may opt in\nand manage strictly their own community/oss-free nodes (excluding\ntrusted-enterprise); non-hanzo orgs require organization admin authority\n(including audited /v1/iam/assume sessions per HIP-0527 §2)."
   },
   {
    "id": "put_network_publish_by_app",
@@ -6615,6 +6665,10 @@
    "doc": "Runs a container image and gives back a URL.\n\nThe one-call shortcut over project → app → deploy: give it a `name` and an\n`image` and it creates or updates an image-source application in your org's\nDEFAULT project, deploys it through the same operator Service-CR writer\neverything else uses, and answers its id, name, live URL, status and shape.\nRe-running the same name UPDATES it in place, so the call is idempotent by name.\n\nWhat it produces is a first-class application, not a special object: it is\nlistable, stoppable and redeployable through the /v1/platform routes like any\nother app.\n\n`minScale` is the replica floor. `maxScale` above it declares an autoscaling\nceiling; `maxScale: 0` means no autoscaler at all — a fixed run at the floor.\nBoth are clamped to the deployment's limits. `runtime` and `shape` are accepted\nfor the client contract and echoed back: the image is the runtime unit and sizing\nis the operator's default.\n\nIt is BILLING-GATED before it touches the cluster: a flat per-run fee is\nauthorized against the org's own prepaid balance first, so an org that cannot pay\nis refused without anything being created. An unreachable cluster is 503 — a run\nnever reports a URL it did not create. Secret env is sealed into KMS and fails\nclosed without it.\n\nRequires a validated principal; 401 without one. The org is resolved from that\nvalidated identity and is what both pays and owns the namespace — it is never\nread from the body."
   },
   {
+   "id": "post_serve",
+   "doc": "Serves a static site or runtime application in the caller's tenant.\n\nIn `static` mode (or when a published org site / static `out/` directory is\nresolved with no dynamic entrypoint), it composes over `apps/sites` via the\ntenant-pinned site resolver for zero-compute edge serving.\n\nIn `sandbox` mode, it launches the workload inside the caller's warm tenant\nsandbox (`bun run` / `Bun.serve()` for TS/JS, `go run .`, `cargo run`, or\n`uv run`) using strictly positional argv with zero shell interpolation.\n\nRequires a validated IAM principal; every site lookup and sandbox lease is\nstrictly scoped to the caller's validated organization."
+  },
+  {
    "id": "put_platform_apps_by_app_project",
    "doc": "Moves an app to a project.\n\nIt sets the declaration's `partOf` — in its cluster overlay when the overlay\nsets the key, else in its values file — and nothing else. Naming a project\nnothing names yet creates it. `org` is the values directory the app lives in;\n`mode` as for create."
   },
@@ -7043,6 +7097,10 @@
    "doc": "Re-checks a CONNECTED apikey connector's stored credential against the\nprovider, live (`hanzo connector verify`). Org-scoped (any member may check\nstatus); the credential is read from KMS, verified, and NEVER returned or logged.\nA verification failure is reported as {active:false}, not an error — the console/\nCLI renders it. Only apikey providers support verify (OAuth tokens are checked at\nuse, not re-verified here)."
   },
   {
+   "id": "post_provider_facebook_dm",
+   "doc": "Sends a Facebook Page Messenger direct message for the calling\norg via its connected Facebook Page and records the outbound DM interaction."
+  },
+  {
    "id": "post_provider_github_fork",
    "doc": "Forks either an owner-qualified repository (\"owner/repo\", using the\ncaller's connected personal GitHub OAuth token or a matching installation grant)\nor a bare repository name granted to the org's installation.\n\nGitHub's fork is ASYNCHRONOUS: it answers 202 with the target repo and\npopulates it in the background, and it answers the same 202 when the fork\nalready exists. So this reports what GitHub said rather than waiting — a call\nthat blocked until the clone finished would time out on a large repository and\ntell the caller nothing it does not already know."
   },
@@ -7135,6 +7193,10 @@
    "doc": "Forgets the caller's Google connection in this org: the\ngrant is revoked at Google, and the sealed secrets and the row go. It says\nwhether Google confirmed the revocation rather than reporting a success it did\nnot see. Disconnecting what is not connected succeeds."
   },
   {
+   "id": "post_provider_instagram_dm",
+   "doc": "Sends an Instagram Direct message for the calling org via its\nconnected Instagram Professional account and records the outbound DM interaction."
+  },
+  {
    "id": "post_provider_linear_claim",
    "doc": "Binds the caller's Linear organization to the org and seals the\nwebhook secret. The organization is READ from the caller's own key, never taken\nfrom the body: a person can only bind an organization they are a member of. An\norganization another org already holds is refused."
   },
@@ -7145,6 +7207,10 @@
   {
    "id": "post_provider_linear_issues_backfill",
    "doc": "Seeds the native todo with the EXISTING Linear issues the\ncaller's key can see (default state=open); the webhook keeps them live\nthereafter. Synchronous and bounded, idempotent by ExtRef."
+  },
+  {
+   "id": "post_provider_meta_messaging_send",
+   "doc": "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane."
   },
   {
    "id": "post_provider_mirrors_setup",
@@ -7173,6 +7239,10 @@
   {
    "id": "post_provider_whatsapp_groups",
    "doc": "Creates a group on the org's WhatsApp number and returns\nits invite link.\n\nOrg admin, because the group speaks as the org's number and the invite link\nadmits anyone who holds it."
+  },
+  {
+   "id": "post_provider_x_dm",
+   "doc": "Sends a direct message over the caller organization's connected X\n(Twitter) account and captures the outbound interaction into CRM."
   },
   {
    "id": "put_provider_github_repos_by_repo_pages",
@@ -8206,8 +8276,23 @@
    "read": true
   },
   {
+   "id": "get_zoo_benchmarks",
+   "doc": "Returns canonical benchmark specifications and live observed\nrun coverage from the Science Ledger.",
+   "read": true
+  },
+  {
    "id": "get_zoo_chain",
-   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
+   "doc": "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), the newest Proof-of-AI claims the\nHanzo chain settled, and ZIP links.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_challenges",
+   "doc": "Returns open scientific challenges and benchmark tracks\ngrounded in live Science Ledger studies and benchmarks.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_claims",
+   "doc": "Returns curated editorial claims (excluding private Zen 8 on\npublic reads) and verified scientific discovery claims from the Science Ledger.",
    "read": true
   },
   {
@@ -8221,8 +8306,23 @@
    "read": true
   },
   {
+   "id": "get_zoo_contributions",
+   "doc": "Returns verified scientific, commons, and on-chain PoAI contributions.",
+   "read": true
+  },
+  {
    "id": "get_zoo_datasets",
    "doc": "Indexes training \u0026 evaluation datasets referenced across visible\nresearch studies, benchmarks, runs, and artifacts.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_evaluations",
+   "doc": "Returns visible benchmark evaluation records from the Science Ledger.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_experiments",
+   "doc": "Returns visible experiment records from the Science Ledger.",
    "read": true
   },
   {
@@ -8266,6 +8366,11 @@
    "read": true
   },
   {
+   "id": "get_zoo_hypotheses",
+   "doc": "Returns registered research hypotheses/studies from the Science\nLedger with linked run, confirmation, falsification, and replication counts.",
+   "read": true
+  },
+  {
    "id": "get_zoo_memory-banks",
    "doc": "Returns cross-model Shared Memory Banks mountable across\ncompatible Zoo models and monetizable on zoo.network.",
    "read": true
@@ -8286,13 +8391,58 @@
    "read": true
   },
   {
+   "id": "get_zoo_models_by_id_artifacts",
+   "doc": "Returns verified formats, weight audits, HF repositories,\nand linked Science Ledger artifacts for one model ID. Strictly redacts\nprivate Zen 8 on public reads.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_models_by_id_lineage",
+   "doc": "Returns provenance, upstream ancestors, and downstream\ndescendants for one model ID. Strictly redacts private Zen 8 on public reads.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_network",
+   "doc": "Returns the unified Open Intelligence Network overview across\ncommons, federated DSO rounds, contributions, challenges, verifications,\nPoAI rewards, and live chain state.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_optimizations",
+   "doc": "Returns recorded model, quantization, evolution, and\ninference optimization runs/experiments from the Science Ledger.",
+   "read": true
+  },
+  {
    "id": "get_zoo_overview",
    "doc": "Returns the aggregated Zoo summary across models, studies, runs,\ndatasets, verified discoveries, Satori milestones, federated DSO status,\nshared memory banks / social commons, and live chain state.",
    "read": true
   },
   {
+   "id": "get_zoo_papers",
+   "doc": "Returns recorded papers, manuscript artifacts, and benchmark\ncitations from the Science Ledger (returns empty list when none are recorded).",
+   "read": true
+  },
+  {
+   "id": "get_zoo_receipts",
+   "doc": "Returns verifiable gate receipts (publicly gated behind\ndual-format certification + publish_gate_receipts), weight audit digests,\nScience Ledger evidence/artifact digests, and on-chain PoAI anchors.",
+   "read": true
+  },
+  {
    "id": "get_zoo_release-index",
    "doc": "Returns the complete flat and lineage-indexed Release Audit\nMatrix across every visible AI species and generation (Zen 1–8 + specialist\nspecies), combining catalog weights, per-weight audit checks, active leases,\nand confirmation sign-offs while strictly enforcing privacy isolation.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_releases",
+   "doc": "Returns model release certification records derived strictly\nfrom paired G1-G12 gates, matching artifact revision, and publication policy.\nStrictly excludes private Zen 8 on public reads.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_replications",
+   "doc": "Returns independent replication runs from the Science Ledger.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_rewards",
+   "doc": "Returns settled on-chain PoAI rewards and Science Ledger\nscientific credit entries (crediting both confirmed improvements and\nfalsifications without fabricating token payouts).",
    "read": true
   },
   {
@@ -8318,6 +8468,11 @@
   {
    "id": "get_zoo_updates",
    "doc": "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
+   "read": true
+  },
+  {
+   "id": "get_zoo_verifications",
+   "doc": "Returns independent weight audit, provenance, replication,\nand on-chain PoAI verification records.",
    "read": true
   },
   {

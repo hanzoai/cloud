@@ -64,7 +64,8 @@ struct deviceStartOut {
 
 struct disconnectIn {
     Provider text @0
-    Account  text @8
+    Personal bool @8
+    Account  text @16
 }
 
 struct disconnectOut {
@@ -883,6 +884,20 @@ struct whatsappInviteIn {
     Group text @0
 }
 
+struct xDMSendIn {
+    AccountID   text @0
+    RecipientID text @8
+    Text        text @16
+}
+
+struct xDMSendOut {
+    Provider       text @0
+    AccountID      text @8
+    RecipientID    text @16
+    MessageID      text @24
+    ConversationID text @32
+}
+
 interface provider {
     # Forgets a connector: every custodied secret, then the row.
     # Idempotent — dropping a never-connected id still answers {disconnected:true}
@@ -1289,6 +1304,9 @@ interface provider {
     # Org admin, because the group speaks as the org's number and the invite link
     # admits anyone who holds it.
     post_provider_whatsapp_groups(req: whatsappGroupIn) returns (rep: whatsappGroupOut)
+    # Sends a direct message over the caller organization's connected X
+    # (Twitter) account and captures the outbound interaction into CRM.
+    post_provider_x_dm(req: xDMSendIn) returns (rep: xDMSendOut)
     # Sets or clears the custom domain (cname) and updates HTTPS
     # enforcement, build type, or source. ONLY the provided fields are sent to GitHub,
     # so an update never resets a setting the caller did not mention.
@@ -1300,7 +1318,7 @@ interface provider {
 }
 
 # ---------------------------------------------------------------------
-# 75 op(s) here. What follows is what this schema does not carry.
+# 76 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (6) — the op is absent; the field has no wire form:
 #   get_provider_quickbooks_accounts  quickbooksQueryOut.Response  map[string]interface {}  (map)

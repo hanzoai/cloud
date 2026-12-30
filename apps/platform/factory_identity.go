@@ -337,7 +337,7 @@ func addOCIPushIdentity(pod map[string]any, org, registry string, uid, gid int64
 	image, _ := held()
 	pod["serviceAccountName"] = pusherAccount(org)
 	pod["automountServiceAccountToken"] = false
-	pod["imagePullSecrets"] = []any{map[string]any{"name": "ghcr-secret"}}
+	pod["imagePullSecrets"] = []any{map[string]any{"name": ghcrPullSecret}, map[string]any{"name": ociPullSecret}}
 	pod["volumes"] = append(pod["volumes"].([]any),
 		map[string]any{"name": "oci-push-assertion", "projected": map[string]any{"sources": []any{map[string]any{"serviceAccountToken": map[string]any{"path": "token", "audience": iamOrigin(), "expirationSeconds": int64(3600)}}}}},
 		map[string]any{"name": "ghcr", "emptyDir": map[string]any{"medium": "Memory", "sizeLimit": "1Mi"}})
@@ -377,7 +377,7 @@ func addFactoryIdentity(pod map[string]any, org string) {
 	image, _ := held()
 	pod["serviceAccountName"] = pusherAccount(org)
 	pod["automountServiceAccountToken"] = false
-	pod["imagePullSecrets"] = []any{map[string]any{"name": "ghcr-secret"}}
+	pod["imagePullSecrets"] = []any{map[string]any{"name": ghcrPullSecret}, map[string]any{"name": ociPullSecret}}
 	pod["volumes"] = append(pod["volumes"].([]any),
 		map[string]any{"name": "factory-assertion", "projected": map[string]any{"sources": []any{map[string]any{"serviceAccountToken": map[string]any{"path": "token", "audience": iamOrigin(), "expirationSeconds": int64(3600)}}}}},
 		map[string]any{"name": "factory-identity", "emptyDir": map[string]any{"medium": "Memory", "sizeLimit": "1Mi"}})

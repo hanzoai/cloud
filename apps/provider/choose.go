@@ -67,10 +67,10 @@ func offer(s *cloud.Service[state], c *zip.Ctx, p *Provider, payload statePayloa
 	if err := s.State.store.PutNonce(c.Context(), nonce, payload.Org, p.ID, back); err != nil {
 		return failRedirect(s, c, back, p.ID, "state error", err)
 	}
-	token, err := signPayload(s, statePayload{Org: payload.Org, User: payload.User, Provider: p.ID, Nonce: nonce, Offered: open, Chooser: true})
+	token, err := signPayload(s, statePayload{Org: payload.Org, User: payload.User, Personal: payload.Personal, Label: payload.Label, Provider: p.ID, Nonce: nonce, Offered: open, Chooser: true})
 	for err == nil && len(token) > maxStateLen && len(open) > 1 {
 		open = open[:len(open)-1]
-		token, err = signPayload(s, statePayload{Org: payload.Org, User: payload.User, Provider: p.ID, Nonce: nonce, Offered: open, Chooser: true})
+		token, err = signPayload(s, statePayload{Org: payload.Org, User: payload.User, Personal: payload.Personal, Label: payload.Label, Provider: p.ID, Nonce: nonce, Offered: open, Chooser: true})
 	}
 	if err != nil {
 		return failRedirect(s, c, back, p.ID, "state error", err)
@@ -127,7 +127,7 @@ func choose(s *cloud.Service[state], c *zip.Ctx) error {
 	}
 	res := &ExchangeResult{ExternalID: pick.ID, AccountLabel: pick.Login, Kind: pick.Kind}
 	conn := Connection{
-		Org: payload.Org, Provider: p.ID, Label: connOwner(p, res),
+		Org: payload.Org, User: personalOwner(payload), Provider: p.ID, Label: resolveConnLabel(p, res, payload.Label, payload.Personal),
 		ExternalID: res.ExternalID, AccountLabel: res.AccountLabel, Installer: payload.User,
 	}
 	if err := bind(c.Context(), s, p, conn, nil); err != nil {

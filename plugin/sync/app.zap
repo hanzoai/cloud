@@ -25,6 +25,8 @@ struct syncList {
 
 struct syncListIn {
     Refresh bool @0
+    Limit   i64  @8
+    Offset  i64  @16
 }
 
 struct syncQueued {

@@ -232,6 +232,7 @@ type canonicalUnsignedComputeReceipt struct {
 	SignerKeyID        string                     `json:"signer_key_id,omitempty"`
 	SignerPublicKey    []byte                     `json:"signer_public_key,omitempty"`
 	SignatureAlg       string                     `json:"signature_alg,omitempty"`
+	Finality           ComputeReceiptFinality     `json:"finality,omitempty"`
 	IssuedAt           string                     `json:"issued_at"`
 }
 
@@ -267,6 +268,7 @@ func (r ComputeReceiptEnvelope) canonicalBodyBytes() ([]byte, error) {
 		SignerKeyID:        strings.TrimSpace(r.SignerKeyID),
 		SignerPublicKey:    r.SignerPublicKey,
 		SignatureAlg:       strings.TrimSpace(r.SignatureAlg),
+		Finality:           r.Finality,
 		IssuedAt:           issued,
 	}
 	return json.Marshal(u)
@@ -328,11 +330,19 @@ func (r ComputeReceiptEnvelope) Validate() error {
 	if !isComputeHexSHA3(strings.ToLower(strings.TrimSpace(r.WorkloadCommitment))) {
 		return fmt.Errorf("%w: workload_commitment must be 64-hex SHA3-256", ErrInvalidComputeReceipt)
 	}
+	switch r.Finality {
+	case "", ReceiptFinalityPending, ReceiptFinalityRecorded, ReceiptFinalityVerified:
+	default:
+		return fmt.Errorf("%w: unsupported finality %q", ErrInvalidComputeReceipt, r.Finality)
+	}
 	expectedID, err := r.ComputeReceiptID()
 	if err != nil {
 		return fmt.Errorf("%w: compute receipt id: %v", ErrInvalidComputeReceipt, err)
 	}
-	if r.ReceiptID != "" && r.ReceiptID != expectedID {
+	if strings.TrimSpace(r.ReceiptID) == "" {
+		return fmt.Errorf("%w: receipt_id is required", ErrInvalidComputeReceipt)
+	}
+	if r.ReceiptID != expectedID {
 		return fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidComputeReceipt, r.ReceiptID, expectedID)
 	}
 	return nil
@@ -381,9 +391,8 @@ func (r *ComputeReceiptEnvelope) SignMLDSA65(sk *mldsa.PrivateKey, keyID string)
 }
 
 // VerifyMLDSA65 validates the receipt envelope and cryptographically verifies its
-// FIPS 204 ML-DSA-65 signature completely offline (zero SQL or Quasar access).
-// If expectedPub is non-nil, the signature MUST verify under expectedPub and match
-// SignerPublicKey when present; otherwise it verifies under SignerPublicKey.
+// FIPS 204 ML-DSA-65 signature completely offline (zero SQL or Quasar access)
+// against an explicitly trusted expectedPub key. Passing nil fails closed.
 func (r ComputeReceiptEnvelope) VerifyMLDSA65(expectedPub *mldsa.PublicKey) error {
 	if err := r.Validate(); err != nil {
 		return err
@@ -394,32 +403,37 @@ func (r ComputeReceiptEnvelope) VerifyMLDSA65(expectedPub *mldsa.PublicKey) erro
 	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
 		return fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrComputeReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
 	}
-	pk := expectedPub
-	if pk == nil {
-		if len(r.SignerPublicKey) == 0 {
-			return fmt.Errorf("%w: missing signer_public_key", ErrComputeReceiptSignatureInvalid)
-		}
-		var err error
-		pk, err = mldsa.NewPublicKey(mldsa.MLDSA65(), r.SignerPublicKey)
-		if err != nil {
-			return fmt.Errorf("%w: invalid signer_public_key: %v", ErrComputeReceiptSignatureInvalid, err)
-		}
-	} else {
-		if pk.Parameters() != mldsa.MLDSA65() {
-			return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrComputeReceiptSignatureInvalid)
-		}
-		if len(r.SignerPublicKey) > 0 && !bytes.Equal(r.SignerPublicKey, pk.Bytes()) {
-			return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrComputeReceiptSignatureInvalid)
-		}
+	if expectedPub == nil {
+		return fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrComputeReceiptSignatureInvalid)
+	}
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrComputeReceiptSignatureInvalid)
+	}
+	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPub.Bytes()) {
+		return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrComputeReceiptSignatureInvalid)
 	}
 	msg, err := r.CanonicalSignBytes()
 	if err != nil {
 		return err
 	}
-	if err := mldsa.Verify(pk, msg, r.Signature, nil); err != nil {
+	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
 		return fmt.Errorf("%w: %v", ErrComputeReceiptSignatureInvalid, err)
 	}
 	return nil
+}
+
+// VerifySelfSignedForTest verifies a receipt against its own embedded
+// SignerPublicKey. For unit tests ONLY — production verifiers MUST call
+// VerifyMLDSA65 with an externally anchored trusted public key.
+func (r ComputeReceiptEnvelope) VerifySelfSignedForTest() error {
+	if len(r.SignerPublicKey) == 0 {
+		return fmt.Errorf("%w: missing signer_public_key", ErrComputeReceiptSignatureInvalid)
+	}
+	pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), r.SignerPublicKey)
+	if err != nil {
+		return fmt.Errorf("%w: invalid signer_public_key: %v", ErrComputeReceiptSignatureInvalid, err)
+	}
+	return r.VerifyMLDSA65(pk)
 }
 
 type storedComputeReceipt struct {
@@ -1111,10 +1125,14 @@ type ComputeReplayState struct {
 	StateHash         string                           `json:"state_hash"`
 }
 
-// ReplayComputeReceipts verifies every receipt's ML-DSA-65 signature offline,
-// deduplicates idempotently by ReceiptID, enforces monotonic fencing per LeaseKey,
-// and computes a deterministic SHA3-256 StateHash without touching SQL.
+// ReplayComputeReceipts verifies every receipt's ML-DSA-65 signature offline
+// against trustedPub (fail-closed on nil), deduplicates idempotently by ReceiptID,
+// enforces strict monotonic fencing per LeaseKey, and computes a deterministic
+// SHA3-256 StateHash without touching SQL.
 func ReplayComputeReceipts(receipts []ComputeReceiptEnvelope, trustedPub *mldsa.PublicKey) (*ComputeReplayState, error) {
+	if trustedPub == nil {
+		return nil, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrComputeReceiptSignatureInvalid)
+	}
 	st := &ComputeReplayState{
 		TotalReceipts:  len(receipts),
 		Leases:         make(map[string]*ReplayedComputeLease),
@@ -1140,8 +1158,8 @@ func ReplayComputeReceipts(receipts []ComputeReceiptEnvelope, trustedPub *mldsa.
 		seen[r.ReceiptID] = digest
 		st.UniqueReceipts++
 
-		if hi := st.HighWaterFence[r.LeaseKey]; r.FencingToken < hi {
-			return nil, fmt.Errorf("%w: replay stale receipt %s lease=%s token=%d < high_water=%d",
+		if hi, exists := st.HighWaterFence[r.LeaseKey]; exists && r.FencingToken <= hi {
+			return nil, fmt.Errorf("%w: replay non-monotonic receipt %s lease=%s token=%d <= high_water=%d",
 				ErrStaleFencingToken, r.ReceiptID, r.LeaseKey, r.FencingToken, hi)
 		}
 		st.HighWaterFence[r.LeaseKey] = r.FencingToken

@@ -30,6 +30,8 @@ func init() {
 			"nativeView.status":      "Status is one of \"synced\" (Hanzo Factory holds it and no ref is in conflict),\n\"conflict\" (an upstream ref diverged and Hanzo Factory kept its own history),\n\"pending\" (Hanzo Factory does not hold it yet) or \"paused\" (the link's\ndirection is off).",
 			"nativeView.url":         "URL is the repository's page on Hanzo Factory.",
 			"syncList.data":          "Data is the org's syncs, each with its endpoints, policy and last-synced time.",
+			"syncListIn.limit":       "Limit bounds how many syncs are returned and enriched. Zero returns every\nsync in the org; positive values are capped at 500.",
+			"syncListIn.offset":      "Offset skips the first Offset syncs in the org's listing before applying\nLimit. Negative values are treated as zero.",
 			"syncListIn.refresh":     "Refresh triggers an on-demand, non-blocking, idempotent reconcile for\nmatching active syncs (coalesced per sync with a short cooldown).",
 			"syncView.actor":         "Actor is the identity a reconcile writes AS. It is the loop guard: a change\nthis identity made is one we already have, so it is not synced back.",
 			"syncView.createdAt":     "CreatedAt is when the link was first declared, RFC3339 in UTC.",

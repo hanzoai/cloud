@@ -546,7 +546,8 @@ func (b *kv) Span(ctx context.Context, key string, now, length int64, open bool)
 }
 
 var (
-	_ coord.Valued = (*kv)(nil)
+	_ coord.Valued       = (*kv)(nil)
+	_ coord.ValueDeleter = (*kv)(nil)
 
 	renewScript = kvc.NewScript(`local v = redis.call('get', KEYS[1])
 if v == false or v == ARGV[1] then
@@ -594,6 +595,10 @@ func (b *kv) Release(ctx context.Context, key string, val []byte) error {
 	return b.ask(ctx, func(ctx context.Context) error {
 		return releaseScript.Run(ctx, b.c, []string{key}, string(val)).Err()
 	})
+}
+
+func (b *kv) Delete(ctx context.Context, key string) error {
+	return b.ask(ctx, func(ctx context.Context) error { return b.c.Del(ctx, key).Err() })
 }
 
 func (b *kv) Ping(ctx context.Context) error {

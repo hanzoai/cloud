@@ -287,6 +287,9 @@ func (o ops) claimGenerationLease(ctx context.Context, in *ClaimLeaseIn) (*Lease
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
 	}
+	if isAdminRestrictedCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to claim leases on private or live_research canonical generations")
+	}
 	track, mode, err := normalizeLeaseTrackAndMode(in.Track, in.Mode)
 	if err != nil {
 		return nil, err
@@ -335,6 +338,9 @@ func (o ops) renewGenerationLease(ctx context.Context, in *RenewLeaseIn) (*Lease
 	baseFam, baseGen, ok := findCanonicalGeneration(in.Family, in.Gen)
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
+	}
+	if isAdminRestrictedCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to renew leases on private or live_research canonical generations")
 	}
 	if in.FencingToken <= 0 {
 		return nil, zip.ErrBadRequest("fencing_token is required")
@@ -390,6 +396,9 @@ func (o ops) releaseGenerationLease(ctx context.Context, in *ReleaseLeaseIn) (*L
 	baseFam, baseGen, ok := findCanonicalGeneration(in.Family, in.Gen)
 	if !ok {
 		return nil, zip.ErrNotFound("generation not found")
+	}
+	if isAdminRestrictedCanonicalGeneration(baseFam, baseGen) && !canViewPrivateResearchCatalog(ctx) {
+		return nil, zip.ErrForbidden("SuperAdmin or " + defaultPublicOrg() + " organization admin required to release leases on private or live_research canonical generations")
 	}
 	track, _, err := normalizeLeaseTrackAndMode(in.Track, "")
 	if err != nil {

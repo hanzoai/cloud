@@ -40,8 +40,8 @@ const (
 	buildDeadline = 45 * time.Minute
 )
 
-// reconcileOnce handles a change to the build queue: start what may start, record what ended, give back
-// what nothing will end, and sleep idle builders.
+// reconcileOnce handles a change to the build queue: start what may start, record what ended, and give back
+// what nothing will end.
 func reconcileOnce(s *cloud.Service[state], ctx context.Context) {
 	if err := s.State.k8s.dispatch(ctx); err != nil {
 		s.Log.Warn("reconcile: dispatch builds", "err", err)
@@ -54,9 +54,6 @@ func reconcileOnce(s *cloud.Service[state], ctx context.Context) {
 		s.Log.Info("reconcile: released stray build pods", "deleted", n)
 	}
 	reconcileLive(s, ctx)
-	if err := s.State.k8s.sleepBuilders(ctx); err != nil {
-		s.Log.Warn("reconcile: put idle builders to sleep", "err", err)
-	}
 }
 
 // reconcileLive moves a deployment from "deploying" to "live" once the Service its app

@@ -102,6 +102,7 @@ var typedOps = []string{
 	"POST /v1/provider/meta/messaging/send",
 	"POST /v1/provider/facebook/dm",
 	"POST /v1/provider/instagram/dm",
+	"POST /v1/provider/x/dm",
 	"PUT /v1/provider/github/repos/:repo/pages",
 }
 
@@ -153,6 +154,15 @@ var rawRoutes = map[string]string{
 	"POST /v1/provider/whatsapp/webhook":      "X-Hub-Signature-256 over the raw body",
 	"GET /v1/provider/meta/messaging/webhook":  "verify token, echoed challenge",
 	"POST /v1/provider/meta/messaging/webhook": "X-Hub-Signature-256 over the raw body",
+	"GET /v1/provider/x/dm/webhook":            "CRC challenge response token (HMAC-SHA256 base64)",
+	"POST /v1/provider/x/dm/webhook":           "X-Twitter-Webhooks-Signature HMAC over the raw body",
+	"GET /v1/provider/youtube/webhook":         "WebSub subscription challenge echoed as bare text",
+	"POST /v1/provider/youtube/webhook":        "YouTube WebSub Atom XML body with X-Hub-Signature HMAC",
+	"POST /v1/provider/tiktok/webhook":         "TikTok-Signature HMAC-SHA256 over timestamped raw body",
+	"GET /v1/provider/linkedin/webhook":        "LinkedIn CRC challengeCode HMAC response",
+	"POST /v1/provider/linkedin/webhook":       "LinkedIn X-LI-Signature HMAC-SHA256 over raw body",
+	"GET /v1/provider/threads/webhook":         "Threads hub.challenge verify token echo",
+	"POST /v1/provider/threads/webhook":        "Threads X-Hub-Signature-256 over raw body",
 	"GET /v1/provider/slack/file":             "the file's own bytes, never JSON",
 	"GET /v1/provider/:provider/logo":         "an image's own bytes, never JSON",
 }

@@ -276,6 +276,8 @@ type reservationList struct {
 type reservationRef struct {
 	// ID is the reservation identifier bound from the URL path.
 	ID string `json:"id"`
+	// FencingToken is the current monotonic Quasar fencing token required for non-SuperAdmin release (also accepted via X-Fencing-Token header).
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 }
 
 // ── SQLite + PostgreSQL reservation store (shared dialect via cloud.OrgStore) ─
@@ -317,7 +319,9 @@ func (r reservationRow) wire(now time.Time) FleetReservation {
 		FencingToken: r.fencingToken,
 	}
 	if r.fencingToken > 0 && r.id != "" {
-		out.LeaseKey = QuasarReservationLeasePrefix + r.id
+		if k, err := QuasarReservationLeaseKey(r.org, r.id); err == nil {
+			out.LeaseKey = k
+		}
 	}
 	if !r.releasedAt.IsZero() {
 		out.ReleasedAt = r.releasedAt.UTC().Format(time.RFC3339)
@@ -1088,11 +1092,7 @@ func (o ops) verifierID() string {
 func (o ops) emitComputeReceipt(ctx context.Context, st *reservationStore, env ComputeReceiptEnvelope) (*ComputeReceiptEnvelope, error) {
 	signer := o.State.receipts
 	if signer == nil {
-		var err error
-		signer, err = NewComputeReceiptSigner(nil, "")
-		if err != nil {
-			return nil, err
-		}
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "compute receipt signer unavailable (fail-closed)")
 	}
 	signed, _, err := signer.Emit(ctx, env)
 	if err != nil {
@@ -1202,7 +1202,7 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 	})
 	if err != nil {
 		if !grant.Idempotent {
-			_ = o.State.leases.ReleaseReservation(ctx, resID, targets.Nodes(), userID, true)
+			_ = o.State.leases.ReleaseReservation(ctx, org, resID, targets.Nodes(), userID, true)
 		}
 		var conflict *ReservationConflictError
 		if errors.As(err, &conflict) {
@@ -1217,6 +1217,13 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 		res.Targets, exclusive, fencingToken, grant.AcquiredAt, grant.ExpiresAt, reason,
 	))
 	if rerr != nil {
+		if !grant.Idempotent {
+			_ = o.State.leases.ReleaseReservation(ctx, org, resID, targets.Nodes(), userID, true)
+			_, _ = st.release(ctx, resID, userID, true, fencingToken, o.now())
+		}
+		if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+			return nil, he
+		}
 		return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation receipt: %v", rerr)
 	}
 	res.Receipt = rcpt
@@ -1230,7 +1237,7 @@ func (o ops) createFleetReservation(ctx context.Context, in *createReservationIn
 // loss fails closed with 503 Service Unavailable.
 //
 // Example: {"fencing_token":1,"duration_seconds":900}
-// Response: {"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/reservations/res-a1b2c3d4e5f60708"}
+// Response: {"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dev_0123456789abcdef0123456789abcdef"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:30:00Z","status":"active","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/reservations/res-a1b2c3d4e5f60708"}
 func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) (*FleetReservation, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
@@ -1264,7 +1271,7 @@ func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) 
 		return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may renew this reservation")
 	}
 
-	grant, qerr := o.State.leases.RenewReservation(ctx, id, userID, isSuper, in.FencingToken, dur.d)
+	grant, qerr := o.State.leases.RenewReservation(ctx, org, id, userID, isSuper, in.FencingToken, dur.d)
 	if qerr != nil {
 		switch {
 		case errors.Is(qerr, ErrLeaseQuorumLost):
@@ -1274,7 +1281,7 @@ func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) 
 		case errors.Is(qerr, ErrLeaseHolderMismatch):
 			return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may renew this reservation")
 		case errors.Is(qerr, ErrStaleFencingToken):
-			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: qerr.Error()})
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"})
 		case errors.Is(qerr, ErrLeaseExpired):
 			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "lease_expired", Msg: qerr.Error()})
 		default:
@@ -1286,7 +1293,7 @@ func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) 
 	res, err := st.renew(ctx, id, userID, isSuper, grant.ExpiresAt, grant.FencingToken, now)
 	if err != nil {
 		if errors.Is(err, ErrStaleFencingToken) {
-			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: err.Error()})
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"})
 		}
 		return nil, err
 	}
@@ -1295,6 +1302,9 @@ func (o ops) renewFleetReservation(ctx context.Context, in *renewReservationIn) 
 		res.Targets, res.Exclusive, grant.FencingToken, grant.RenewedAt, grant.ExpiresAt,
 	))
 	if rerr != nil {
+		if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+			return nil, he
+		}
 		return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation renew receipt: %v", rerr)
 	}
 	res.Receipt = rcpt
@@ -1366,24 +1376,30 @@ func (o ops) deleteFleetReservation(ctx context.Context, in *reservationRef) (*F
 		return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
 	}
 
-	var presentedToken uint64
+	presentedToken := in.FencingToken
 	if rawTok := strings.TrimSpace(c.Header("X-Fencing-Token")); rawTok != "" {
 		tok, perr := strconv.ParseUint(rawTok, 10, 64)
 		if perr != nil || tok == 0 {
 			return nil, zip.ErrBadRequest("X-Fencing-Token must be a positive integer")
 		}
+		if presentedToken > 0 && presentedToken != tok {
+			return nil, zip.ErrBadRequest("X-Fencing-Token does not match fencing_token")
+		}
 		presentedToken = tok
+	}
+	if presentedToken == 0 && !isSuper {
+		return nil, zip.ErrBadRequest("fencing_token (or X-Fencing-Token header) is required to release a reservation")
 	}
 
 	// Release in Quasar FIRST (fail-closed on quorum loss or stale fencing token)
 	// before updating the SQL read-side projection.
-	newToken, qerr := o.State.leases.ReleaseReservationFenced(ctx, row.id, row.targets.Nodes(), userID, isSuper, presentedToken)
+	newToken, qerr := o.State.leases.ReleaseReservationFenced(ctx, org, row.id, row.targets.Nodes(), userID, isSuper, presentedToken)
 	if qerr != nil {
 		switch {
 		case errors.Is(qerr, ErrLeaseQuorumLost):
 			return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable during release")
 		case errors.Is(qerr, ErrStaleFencingToken):
-			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: qerr.Error()})
+			return nil, (&zip.HTTPError{Status: http.StatusConflict, Code: "stale_fencing_token", Msg: "stale or invalid fencing token"})
 		case errors.Is(qerr, ErrLeaseHolderMismatch):
 			return nil, zip.ErrForbidden("only the reservation holder or a SuperAdmin may release this reservation")
 		default:
@@ -1405,12 +1421,17 @@ func (o ops) deleteFleetReservation(ctx context.Context, in *reservationRef) (*F
 		}
 		leaseKey := res.LeaseKey
 		if leaseKey == "" {
-			leaseKey = QuasarReservationLeasePrefix + res.ID
+			if k, kerr := QuasarReservationLeaseKey(org, res.ID); kerr == nil {
+				leaseKey = k
+			}
 		}
 		rcpt, rerr := o.emitComputeReceipt(ctx, st, buildReservationReleaseReceipt(
 			o.verifierID(), org, userID, res.ID, leaseKey, res.Targets, res.FencingToken, releasedAt,
 		))
 		if rerr != nil {
+			if he, ok := errors.AsType[*zip.HTTPError](rerr); ok {
+				return nil, he
+			}
 			return nil, zip.Errorf(http.StatusInternalServerError, "sign reservation release receipt: %v", rerr)
 		}
 		res.Receipt = rcpt
@@ -1497,7 +1518,7 @@ func planeReservationCheck(ctx context.Context, in *client.FleetReservationCheck
 	}
 	stores := mountedRes.Load()
 	if stores == nil {
-		return &client.FleetReservationCheckOut{Reserved: false}, nil
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "fleet reservation store unavailable (fail-closed)")
 	}
 	target := ""
 	if raw := strings.TrimSpace(in.Target); raw != "" {
@@ -1519,7 +1540,7 @@ func planeReservationCheck(ctx context.Context, in *client.FleetReservationCheck
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
 	}
 	if ql != nil && target != "" {
-		if _, qerr := ql.CheckDeviceAdmission(ctx, target, strings.TrimSpace(in.ReservationID),
+		if _, qerr := ql.CheckDeviceAdmission(ctx, org, target, strings.TrimSpace(in.ReservationID),
 			strings.TrimSpace(in.CallerUser), in.IsSuper, 0); qerr != nil {
 			var conflict *ReservationConflictError
 			if errors.As(qerr, &conflict) {

@@ -514,6 +514,9 @@ type connectionView struct {
 	// Kind is personal or page for a social account that has one. Empty for
 	// every other connector.
 	Kind string `json:"kind,omitempty"`
+	// Personal is true when this connection belongs exclusively to the calling
+	// user rather than the shared organization slot.
+	Personal bool `json:"personal,omitempty"`
 }
 
 // listOut is the provider catalog: every ORG-plane provider, sorted by id, each
@@ -565,6 +568,10 @@ type disconnectOut struct {
 type disconnectIn struct {
 	// Provider is the connector's registry id, from the :provider path segment.
 	Provider string `json:"provider"`
+	// Personal limits the disconnect strictly to the caller's own personal
+	// connection(s) for this provider, allowing non-admin members to revoke their
+	// own personal tokens safely.
+	Personal bool `json:"personal,omitempty" url:"-"`
 	// Account names ONE account to disconnect — the label the connection carries
 	// (a GitHub login, for the App) or its platform id (a Page, a channel, a
 	// board). Empty disconnects every account the org holds for the provider. An
@@ -1364,6 +1371,18 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/meta/messaging/send", o.metaDMSend)
 	g.Post("/facebook/dm", o.facebookDMSend)
 	g.Post("/instagram/dm", o.instagramDMSend)
+	// X (Twitter) Direct Messaging (x_dm.go). Event-driven CRC & webhooks (zero polling).
+	g.Raw(http.MethodGet, "/x/dm/webhook", cloud.Handle(s, xDMCRC))
+	g.Raw(http.MethodPost, "/x/dm/webhook", cloud.Terminal(cloud.Handle(s, xDMWebhook)))
+	g.Post("/x/dm", o.xDMSend)
+	// Event-driven social webhooks: YouTube WebSub, TikTok, LinkedIn, Threads (zero polling).
+	g.Raw(http.MethodGet, "/youtube/webhook", cloud.Handle(s, youtubeWebhookVerify))
+	g.Raw(http.MethodPost, "/youtube/webhook", cloud.Terminal(cloud.Handle(s, youtubeWebhook)))
+	g.Raw(http.MethodPost, "/tiktok/webhook", cloud.Terminal(cloud.Handle(s, tiktokWebhook)))
+	g.Raw(http.MethodGet, "/linkedin/webhook", cloud.Handle(s, linkedinWebhookVerify))
+	g.Raw(http.MethodPost, "/linkedin/webhook", cloud.Terminal(cloud.Handle(s, linkedinWebhook)))
+	g.Raw(http.MethodGet, "/threads/webhook", cloud.Handle(s, threadsWebhookVerify))
+	g.Raw(http.MethodPost, "/threads/webhook", cloud.Terminal(cloud.Handle(s, threadsWebhook)))
 	g.Raw(http.MethodGet, "/telegram/link", cloud.Handle(s, telegramLink))
 	g.Raw(http.MethodGet, "/telegram/link/auth", cloud.Handle(s, telegramLinkAuth))
 	g.Raw(http.MethodGet, "/telegram/link/callback", cloud.Handle(s, telegramLinkCallback))
@@ -1491,16 +1510,18 @@ func (o ops) list(ctx context.Context, _ *cloud.Unit) (*listOut, error) {
 	// provider. A read per provider was a query per card, and the catalog is
 	// hundreds of cards. Retry once on a transient dropped pool connection so
 	// rolling DB/proxy restarts do not surface spurious errors.
-	conns, err := o.s.State.store.List(ctx, org, "")
+	who := callerUser(ctx)
+	conns, err := o.s.State.store.List(ctx, org, who)
 	if err != nil && isTransientStoreErr(err) && ctx.Err() == nil {
-		conns, err = o.s.State.store.List(ctx, org, "")
+		conns, err = o.s.State.store.List(ctx, org, who)
 	}
 	if err != nil {
 		return nil, storeErr(o.s, "list", err)
 	}
 	held := map[string]Connection{}
 	for _, c := range conns {
-		if _, seen := held[c.Provider]; !seen {
+		prev, seen := held[c.Provider]
+		if !seen || (prev.User == "" && c.User != "") {
 			held[c.Provider] = c
 		}
 	}
@@ -1560,11 +1581,7 @@ func (o ops) connect(ctx context.Context, in *connectIn) (*connectOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	who := ""
-	if self, serr := iam.SelfFrom(ctx); serr == nil {
-		who = self.ID
-	}
-	return connectFor(ctx, o.s, org, who, orgAdmin(ctx), in)
+	return connectFor(ctx, o.s, org, callerUser(ctx), orgAdmin(ctx), in)
 }
 
 func connectFor(ctx context.Context, s *cloud.Service[state], org, who string, isAdmin bool, in *connectIn) (*connectOut, error) {
@@ -1572,10 +1589,22 @@ func connectFor(ctx context.Context, s *cloud.Service[state], org, who string, i
 	if !ok {
 		return nil, zip.ErrNotFound("unknown provider")
 	}
-	// Mutating a connector is an org-admin action for providers that declare it
-	// (parity with the platform deploy-provider adminProcedure). The predicate is
-	// the caller's OWN-org isAdmin bit (principal.IsOrgAdmin) — NOT SuperAdmin.
-	if p.AdminOnly && !isAdmin {
+	who = strings.TrimSpace(who)
+	personal := in.Personal
+	label := strings.TrimSpace(in.Label)
+	if personal {
+		if !validUser(who) {
+			return nil, zip.ErrForbidden("connecting a personal account requires an authenticated user")
+		}
+		if label != "" && !validLabel(label) {
+			return nil, zip.ErrBadRequest("invalid personal connection label")
+		}
+	}
+	// Mutating an org-shared connector is an org-admin action for providers that
+	// declare it (parity with the platform deploy-provider adminProcedure). When
+	// Personal is true, any authenticated org member may bind their OWN personal
+	// credential under /orgs/{org}/users/{user}/connectors/{provider}/{label}.
+	if p.AdminOnly && !personal && !isAdmin {
 		return nil, zip.ErrForbidden("connecting the " + p.ID + " connector requires org admin")
 	}
 	if !p.Configured() && credsFor(s, org, p).ClientID == "" {
@@ -1600,7 +1629,7 @@ func connectFor(ctx context.Context, s *cloud.Service[state], org, who string, i
 		return nil, zip.Errorf(http.StatusConflict, "%s has nothing to connect", p.Name)
 	}
 	if p.Verify != nil && (p.Authorize == nil || in.Token != nil || in.Fields != nil) {
-		return connectByCredential(s, ctx, org, p, in)
+		return connectByCredential(s, ctx, org, who, p, in)
 	}
 	if p.Authorize == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "%s: no connect method configured", p.ID)
@@ -1629,7 +1658,7 @@ func connectFor(ctx context.Context, s *cloud.Service[state], org, who string, i
 	if err := s.State.store.PutNonce(ctx, nonce, org, p.ID, checkedBack(s, in.Return)); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "nonce: %v", err)
 	}
-	signed, err := sign(s, org, who, p.ID, nonce)
+	signed, err := signPayload(s, statePayload{Org: org, User: who, Personal: personal, Label: label, Provider: p.ID, Nonce: nonce})
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "state: %v", err)
 	}
@@ -1680,6 +1709,13 @@ func withChallenge(authorizeURL, verifier string) (string, error) {
 type connectIn struct {
 	// Provider is the connector's registry id, from the :provider path segment.
 	Provider string `json:"provider"`
+	// Personal connects this credential strictly under the calling user's own
+	// personal KMS slot (/orgs/{org}/users/{user}/connectors/{provider}/{label})
+	// rather than the shared org namespace, enabling multiple team members to
+	// each connect their own LinkedIn/social accounts and multiplex natively.
+	Personal bool `json:"personal,omitempty"`
+	// Label optionally names the personal slot when Personal is true.
+	Label string `json:"label,omitempty"`
 	// Token is the customer's provider credential. Its PRESENCE — not its value —
 	// is what selects the apikey seal over the OAuth flow for a provider that
 	// offers both: {"token":"…"}, even empty, is an apikey attempt (→ verify, which
@@ -1720,7 +1756,7 @@ const maxCredentialLen = 8192
 // to the connection row. FAIL-CLOSED: a bad/inactive credential is refused and
 // NOTHING is stored (no KMS write, no row). The credential value never appears in
 // a log line, the response, or the store — only in the KMS seal input.
-func connectByCredential(s *cloud.Service[state], ctx context.Context, org string, p *Provider, in *connectIn) (*connectOut, error) {
+func connectByCredential(s *cloud.Service[state], ctx context.Context, org, who string, p *Provider, in *connectIn) (*connectOut, error) {
 	if p.Verify == nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "%s: apikey provider without Verify", p.ID)
 	}
@@ -1748,19 +1784,23 @@ func connectByCredential(s *cloud.Service[state], ctx context.Context, org strin
 	// Harden provider-supplied NON-secret metadata (strip control chars, bound
 	// length) — never the secret token, which goes straight to the KMS seal.
 	sanitizeResult(res)
+	ownerUser := ""
+	if in.Personal && validUser(who) {
+		ownerUser = who
+	}
+	installer := res.Installer
+	if installer == "" {
+		installer = who
+	}
 	conn := Connection{
-		Org:      org,
-		Provider: p.ID,
-		// The provider-side account this connection is FOR, and part of the key when
-		// the provider can hold several. Without it a second account collides with
-		// the first and silently replaces it — the failure the key exists to
-		// prevent. AccountLabel is the same value, which is why the migration could
-		// recover it for rows written before the key was widened.
-		Label:        connOwner(p, res),
+		Org:          org,
+		User:         ownerUser,
+		Provider:     p.ID,
+		Label:        resolveConnLabel(p, res, in.Label, ownerUser != ""),
 		ExternalID:   res.ExternalID,
 		AccountLabel: res.AccountLabel,
 		BotUserID:    res.BotUserID,
-		Installer:    res.Installer,
+		Installer:    installer,
 		Scopes:       res.Scopes,
 		ExpiresAt:    res.ExpiresAt,
 	}
@@ -1809,17 +1849,22 @@ func (o ops) verifyConn(ctx context.Context, in *providerRef) (*verifyOut, error
 		return nil, zip.ErrBadRequest("verify is only supported for credential connectors")
 	}
 	conns, err := s.State.store.ListFor(ctx, org, p.ID)
-	found := len(conns) > 0
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup: %v", err)
 	}
+	conns = eligibleConns(conns, callerUser(ctx))
+	found := len(conns) > 0
 	if !found {
 		return nil, zip.ErrNotFound("connector not connected")
 	}
 	if !kmsReady(s) {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "%s", errCredentialStore)
 	}
-	tok, err := kmsGet(s, kmsPath(org, p.ID), p.Secrets[0])
+	path, err := connCustodyPath(p, conns[0])
+	if err != nil {
+		return nil, zip.ErrBadRequest("invalid stored credential path")
+	}
+	tok, err := kmsGet(s, path, p.Secrets[0])
 	if err != nil || len(tok) == 0 {
 		return nil, zip.ErrBadRequest("stored credential unavailable")
 	}
@@ -1959,10 +2004,12 @@ func callbackFor(s *cloud.Service[state], c *zip.Ctx, pid string) error {
 	if p.Expand != nil {
 		return finishExpanded(s, c, p, payload, back, creds, res)
 	}
+	ownerUser := personalOwner(payload)
 	conn := Connection{
 		Org:      payload.Org,
+		User:     ownerUser,
 		Provider: p.ID,
-		Label:    connOwner(p, res), // part of the key — see the connect path
+		Label:    resolveConnLabel(p, res, payload.Label, ownerUser != ""),
 
 		ExternalID:   res.ExternalID,
 		AccountLabel: res.AccountLabel,
@@ -2069,10 +2116,14 @@ func finishExpanded(s *cloud.Service[state], c *zip.Ctx, p *Provider, payload st
 		return failRedirect(s, c, back, p.ID, "no account to connect", fmt.Errorf("org %s: %w", payload.Org, err))
 	}
 	var first string
+	ownerUser := personalOwner(payload)
 	for _, g := range grants {
 		key := grantKey(g)
 		if key == "" || g.ExternalID == "" {
 			continue
+		}
+		if len(grants) == 1 && ownerUser != "" && validLabel(strings.TrimSpace(payload.Label)) {
+			key = strings.TrimSpace(payload.Label)
 		}
 		token := g.Token
 		if token == "" {
@@ -2096,7 +2147,7 @@ func finishExpanded(s *cloud.Service[state], c *zip.Ctx, p *Provider, payload st
 			expires = g.ExpiresAt
 		}
 		conn := Connection{
-			Org: payload.Org, Provider: p.ID, Label: key,
+			Org: payload.Org, User: ownerUser, Provider: p.ID, Label: key,
 			ExternalID: g.ExternalID, AccountLabel: g.AccountLabel,
 			BotUserID: g.Kind, Installer: payload.User,
 			Scopes: res.Scopes, ExpiresAt: expires,
@@ -2162,7 +2213,11 @@ func bind(ctx context.Context, s *cloud.Service[state], p *Provider, conn Connec
 	if other != "" {
 		return fmt.Errorf("%w: %s %s belongs to %s", errBound, p.ID, conn.ExternalID, other)
 	}
-	if err := sealTokens(s, custodyPath(p, conn.Org, conn.Label), tokens); err != nil {
+	path, err := connCustodyPath(p, conn)
+	if err != nil || path == "" {
+		return fmt.Errorf("%w: %v", errCustody, err)
+	}
+	if err := sealTokens(s, path, tokens); err != nil {
 		return fmt.Errorf("%w: %v", errCustody, err)
 	}
 	if err := s.State.store.Upsert(ctx, conn); err != nil {
@@ -2233,21 +2288,49 @@ func (o ops) disconnect(ctx context.Context, in *disconnectIn) (*disconnectOut, 
 	if !ok {
 		return nil, zip.ErrNotFound("unknown provider")
 	}
-	// Symmetric with connect: disconnecting an admin-only connector requires the
-	// caller be an admin of its OWN org (principal.IsOrgAdmin — NOT SuperAdmin).
-	if p.AdminOnly && !orgAdmin(ctx) {
+	who := callerUser(ctx)
+	isAdmin := orgAdmin(ctx)
+	account := strings.TrimSpace(in.Account)
+	// Symmetric with connect: disconnecting an org-wide admin-only connector
+	// requires the caller be an admin of its OWN org (principal.IsOrgAdmin — NOT
+	// SuperAdmin). Any authenticated member can disconnect their OWN personal
+	// connection (`personal: true` or naming their own personal account).
+	if p.AdminOnly && !isAdmin && !in.Personal && account == "" {
 		return nil, zip.ErrForbidden("disconnecting the " + p.ID + " connector requires org admin")
 	}
 
-	conns, err := s.State.store.ListFor(ctx, org, p.ID)
+	rawConns, err := s.State.store.ListFor(ctx, org, p.ID)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup: %v", err)
 	}
-	account := strings.TrimSpace(in.Account)
+	conns := eligibleConns(rawConns, who)
+	if in.Personal {
+		if !validUser(who) {
+			return nil, zip.ErrForbidden("disconnecting a personal account requires an authenticated user")
+		}
+		conns = slices.DeleteFunc(conns, func(c Connection) bool {
+			return c.User == "" || c.User != who
+		})
+	} else if p.AdminOnly && !isAdmin {
+		personalOnly := slices.DeleteFunc(slices.Clone(conns), func(c Connection) bool {
+			return c.User == "" || c.User != who
+		})
+		hasMatch := false
+		for _, c := range personalOnly {
+			if strings.EqualFold(c.Label, account) || c.ExternalID == account || strings.EqualFold(c.AccountLabel, account) {
+				hasMatch = true
+				break
+			}
+		}
+		if !hasMatch {
+			return nil, zip.ErrForbidden("disconnecting the " + p.ID + " connector requires org admin")
+		}
+		conns = personalOnly
+	}
 	held := len(conns)
 	if account != "" {
 		conns = slices.DeleteFunc(conns, func(c Connection) bool {
-			return !strings.EqualFold(c.Label, account) && c.ExternalID != account
+			return !strings.EqualFold(c.Label, account) && c.ExternalID != account && !strings.EqualFold(c.AccountLabel, account)
 		})
 	}
 	found := len(conns) > 0
@@ -2260,7 +2343,11 @@ func (o ops) disconnect(ctx context.Context, in *disconnectIn) (*disconnectOut, 
 	if found && last && p.Revoke != nil && len(p.Secrets) > 0 && kmsReady(s) {
 		creds := credsFor(s, org, p)
 		for _, conn := range conns {
-			tok, gerr := kmsGet(s, custodyPath(p, org, conn.Label), p.Secrets[0])
+			path, perr := connCustodyPath(p, conn)
+			if perr != nil || path == "" {
+				continue
+			}
+			tok, gerr := kmsGet(s, path, p.Secrets[0])
 			if gerr != nil {
 				continue
 			}
@@ -2270,19 +2357,20 @@ func (o ops) disconnect(ctx context.Context, in *disconnectIn) (*disconnectOut, 
 		}
 	}
 	for _, conn := range conns {
-		dropSecretsAt(s, p, custodyPath(p, org, conn.Label))
+		if path, perr := connCustodyPath(p, conn); perr == nil && path != "" {
+			dropSecretsAt(s, p, path)
+		}
 	}
 	out := &disconnectOut{Disconnected: true}
-	if account == "" {
+	if account == "" && !in.Personal {
 		dropSecrets(s, org, p)
 		if _, derr := s.State.store.Disconnect(ctx, org, "", p.ID); derr != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "delete: %v", derr)
 		}
-	} else {
-		for _, conn := range conns {
-			if _, derr := s.State.store.Delete(ctx, org, conn.User, p.ID, conn.Label); derr != nil {
-				return nil, zip.Errorf(http.StatusInternalServerError, "delete: %v", derr)
-			}
+	}
+	for _, conn := range conns {
+		if _, derr := s.State.store.Delete(ctx, org, conn.User, p.ID, conn.Label); derr != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "delete: %v", derr)
 		}
 	}
 	for _, conn := range conns {
@@ -2385,12 +2473,14 @@ func providerModes(p *Provider) []string {
 }
 
 func providerViewFor(s *cloud.Service[state], ctx context.Context, org string, p *Provider) (providerView, error) {
-	// A provider is connected when ANY of its accounts is. The first is the
-	// representative the card renders; ListFor is ordered by owner so it is stable.
-	conns, err := s.State.store.ListFor(ctx, org, p.ID)
+	// A provider is connected when ANY visible account is (shared org connections
+	// plus the caller's own personal connections, never another team member's private
+	// token). ListFor is ordered stably.
+	all, err := s.State.store.ListFor(ctx, org, p.ID)
 	if err != nil {
 		return providerView{}, err
 	}
+	conns := eligibleConns(all, callerUser(ctx))
 	if len(conns) == 0 {
 		v := orgView(p, Connection{}, false)
 		return markOrgApp(s, org, p, v), nil
@@ -2407,7 +2497,8 @@ func connectionCard(c Connection) connectionView {
 	return connectionView{
 		Account: c.AccountLabel, ExternalID: c.ExternalID, Label: c.Label,
 		Scopes: nonNil(c.Scopes), ConnectedAt: text.Unix(c.ConnectedAt),
-		Kind: socialKind(c.BotUserID),
+		Kind:     socialKind(c.BotUserID),
+		Personal: strings.TrimSpace(c.User) != "",
 	}
 }
 
@@ -2604,6 +2695,74 @@ func connOwner(p *Provider, res *ExchangeResult) string {
 // custodyPath is where one connection's tokens are sealed. A single-account
 // provider keeps the network path it has always used. A per-target provider
 // adds the account key, so a second account cannot overwrite the first token.
+// connCustodyPath returns the sealed KMS subpath for conn: per-user personal
+// credentials live under userPath (/orgs/{org}/users/{user}/connectors/{provider}/{label}),
+// while org-wide credentials use custodyPath (/orgs/{org}/integrations/{provider}[/{label}]).
+func connCustodyPath(p *Provider, conn Connection) (string, error) {
+	if u := strings.TrimSpace(conn.User); u != "" {
+		prov := strings.TrimSpace(conn.Provider)
+		if prov == "" && p != nil {
+			prov = p.ID
+		}
+		label := strings.TrimSpace(conn.Label)
+		if label == "" {
+			label = defaultLabel
+		}
+		return userPath(conn.Org, u, prov, label)
+	}
+	return custodyPath(p, conn.Org, conn.Label), nil
+}
+
+func personalOwner(payload statePayload) string {
+	if payload.Personal && validUser(strings.TrimSpace(payload.User)) {
+		return strings.TrimSpace(payload.User)
+	}
+	return ""
+}
+
+func resolveConnLabel(p *Provider, res *ExchangeResult, customLabel string, personal bool) string {
+	if custom := strings.TrimSpace(customLabel); personal && validLabel(custom) {
+		return custom
+	}
+	if owner := connOwner(p, res); owner != "" {
+		return owner
+	}
+	if personal && res != nil {
+		if ext := targetLabel(res.ExternalID); ext != "" {
+			return ext
+		}
+		return defaultLabel
+	}
+	return ""
+}
+
+func callerUser(ctx context.Context) string {
+	if self, err := iam.SelfFrom(ctx); err == nil && strings.TrimSpace(self.ID) != "" {
+		return strings.TrimSpace(self.ID)
+	}
+	if u := strings.TrimSpace(zip.CallerOf(ctx).User); u != "" {
+		return u
+	}
+	if sub, ok := principal.SubjectFrom(ctx); ok {
+		return strings.TrimSpace(sub)
+	}
+	return ""
+}
+
+// eligibleConns filters connections to shared org connections plus the caller's
+// own personal connections. Another team member's private personal connection is
+// never returned, ensuring strict per-user credential isolation across an org.
+func eligibleConns(conns []Connection, caller string) []Connection {
+	caller = strings.TrimSpace(caller)
+	out := make([]Connection, 0, len(conns))
+	for _, c := range conns {
+		if c.User == "" || (caller != "" && c.User == caller) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func custodyPath(p *Provider, org, label string) string {
 	if p != nil && p.PerTarget && label != "" {
 		if path := secret.OrgPath(org, "integrations", p.ID, label); path != "" {
@@ -2813,38 +2972,37 @@ func tokenFor(s *cloud.Service[state], ctx context.Context, org, provider, name 
 	if secret.OrgPath(org) == "" {
 		return nil, fmt.Errorf("integrations: org names no store")
 	}
-	if _, ok := s.State.providers[provider]; !ok {
+	p, ok := s.State.providers[provider]
+	if !ok {
 		return nil, fmt.Errorf("integrations: unknown provider %q", provider)
 	}
-	conns, err := s.State.store.ListFor(ctx, org, provider)
+	rawConns, err := s.State.store.ListFor(ctx, org, provider)
 	if err != nil {
 		return nil, err
 	}
+	caller := callerUser(ctx)
+	conns := eligibleConns(rawConns, caller)
 	if len(conns) == 0 {
 		return nil, fmt.Errorf("integrations: %s not connected for org", provider)
 	}
 	if !kmsReady(s) {
 		return nil, secret.ErrMasterKeyMissing
 	}
-	p := s.State.providers[provider]
 	conn := conns[0]
-	if p.PerTarget {
+	if p.PerTarget || len(conns) > 1 {
 		var perr error
-		conn, perr = pickConn(conns, "")
+		conn, perr = pickConnFor(conns, "", caller)
 		if perr != nil {
 			return nil, perr
 		}
 	}
-	path := custodyPath(p, org, conn.Label)
-	if name == accessSecret && p.Refresh != nil && stale(conn) {
-		return freshOrg(ctx, s, p, conn)
-	}
-	return kmsGet(s, path, name)
+	return tokenForConn(ctx, s, p, conn, name)
 }
 
-// tokenForTarget is tokenFor for one named account. An empty account is the
-// network's only connection. Several connections and no name is a refusal:
-// posting must not guess the first row.
+// tokenForTarget is tokenFor for one named account. An empty account prefers
+// the caller's own personal connection when unambiguous, or the org's only
+// connection. Several ambiguous connections and no name is a refusal: posting
+// must not guess the first row.
 func tokenForTarget(s *cloud.Service[state], ctx context.Context, org, provider, account, name string) ([]byte, error) {
 	if secret.OrgPath(org) == "" {
 		return nil, fmt.Errorf("integrations: org names no store")
@@ -2853,21 +3011,30 @@ func tokenForTarget(s *cloud.Service[state], ctx context.Context, org, provider,
 	if !ok {
 		return nil, fmt.Errorf("integrations: unknown provider %q", provider)
 	}
-	conns, err := s.State.store.ListFor(ctx, org, provider)
+	rawConns, err := s.State.store.ListFor(ctx, org, provider)
 	if err != nil {
 		return nil, err
 	}
+	caller := callerUser(ctx)
+	conns := eligibleConns(rawConns, caller)
 	if len(conns) == 0 {
 		return nil, fmt.Errorf("integrations: %s not connected for org", provider)
 	}
 	if !kmsReady(s) {
 		return nil, secret.ErrMasterKeyMissing
 	}
-	conn, err := pickConn(conns, account)
+	conn, err := pickConnFor(conns, account, caller)
 	if err != nil {
 		return nil, err
 	}
-	path := custodyPath(p, org, conn.Label)
+	return tokenForConn(ctx, s, p, conn, name)
+}
+
+func tokenForConn(ctx context.Context, s *cloud.Service[state], p *Provider, conn Connection, name string) ([]byte, error) {
+	path, err := connCustodyPath(p, conn)
+	if err != nil || path == "" {
+		return nil, fmt.Errorf("integrations: invalid credential path")
+	}
 	if name == accessSecret && p.Refresh != nil && stale(conn) {
 		return freshOrg(ctx, s, p, conn)
 	}
@@ -2877,21 +3044,53 @@ func tokenForTarget(s *cloud.Service[state], ctx context.Context, org, provider,
 // pickConn chooses the connection a post or a read named. One connection is
 // that connection. A name matches the platform id or the connection key.
 func pickConn(conns []Connection, account string) (Connection, error) {
+	return pickConnFor(conns, account, "")
+}
+
+// pickConnFor multiplexes per-user personal connections alongside org-shared
+// connections: it filters out other users' personal tokens, matches explicit
+// account ids/labels (preferring the caller's own personal row if present), and
+// falls back to the caller's unique personal connection when account is empty.
+func pickConnFor(conns []Connection, account, caller string) (Connection, error) {
+	eligible := eligibleConns(conns, caller)
 	account = strings.TrimSpace(account)
+	caller = strings.TrimSpace(caller)
 	if account == "" {
-		switch len(conns) {
+		switch len(eligible) {
 		case 0:
 			return Connection{}, fmt.Errorf("integrations: not connected")
 		case 1:
-			return conns[0], nil
+			return eligible[0], nil
 		default:
-			return Connection{}, fmt.Errorf("integrations: name the account; %d are connected", len(conns))
+			if caller != "" {
+				var mine []Connection
+				for _, c := range eligible {
+					if c.User == caller {
+						mine = append(mine, c)
+					}
+				}
+				if len(mine) == 1 {
+					return mine[0], nil
+				}
+			}
+			return Connection{}, fmt.Errorf("integrations: name the account; %d are connected", len(eligible))
 		}
 	}
-	for _, c := range conns {
-		if c.ExternalID == account || c.Label == account {
-			return c, nil
+	var fallback *Connection
+	for i := range eligible {
+		c := eligible[i]
+		if c.ExternalID == account || c.Label == account || (c.AccountLabel != "" && strings.EqualFold(c.AccountLabel, account)) {
+			if caller != "" && c.User == caller {
+				return c, nil
+			}
+			if fallback == nil {
+				cc := c
+				fallback = &cc
+			}
 		}
+	}
+	if fallback != nil {
+		return *fallback, nil
 	}
 	return Connection{}, fmt.Errorf("integrations: account %s is not connected", account)
 }
@@ -2901,16 +3100,19 @@ func stale(c Connection) bool {
 	return c.ExpiresAt != 0 && time.Until(time.Unix(c.ExpiresAt, 0)) <= refreshSkew
 }
 
-// freshOrg trades an org connection's refresh token for a new access token, seals
+// freshOrg trades a connection's refresh token for a new access token, seals
 // the pair again and moves the connection's expiry on, and answers the new token.
 // Single-flight per connection, re-reading the row under the lock and adopting a
 // rotation another flight finished: a provider that rotates refresh tokens kills
 // the credential if the old one is spent twice (refresh.go fresh, the user plane's).
 func freshOrg(ctx context.Context, s *cloud.Service[state], p *Provider, conn Connection) ([]byte, error) {
-	path := custodyPath(p, conn.Org, conn.Label)
+	path, err := connCustodyPath(p, conn)
+	if err != nil || path == "" {
+		return nil, fmt.Errorf("integrations: invalid credential path")
+	}
 	unlock := s.State.flight.lock("refresh\x00" + path)
 	defer unlock()
-	cur, found, err := s.State.store.Get(ctx, conn.Org, "", conn.Provider, conn.Label)
+	cur, found, err := s.State.store.Get(ctx, conn.Org, conn.User, conn.Provider, conn.Label)
 	if err != nil {
 		return nil, err
 	}

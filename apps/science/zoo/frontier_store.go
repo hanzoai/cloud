@@ -124,10 +124,12 @@ func (t *zooTracker) listModels(ctx context.Context) ([]ZooModelRecord, error) {
 	for _, id := range t.seedOrd {
 		seen[id] = true
 		if ov, ok := overrides[id]; ok {
+			normalizeZen8Record(&ov)
 			recomputeModelCertification(&ov)
 			out = append(out, ov)
 		} else {
 			m := cloneModelRecord(t.seeds[id])
+			normalizeZen8Record(&m)
 			recomputeModelCertification(&m)
 			out = append(out, m)
 		}
@@ -141,6 +143,7 @@ func (t *zooTracker) listModels(ctx context.Context) ([]ZooModelRecord, error) {
 	sort.Strings(extra)
 	for _, id := range extra {
 		ov := overrides[id]
+		normalizeZen8Record(&ov)
 		recomputeModelCertification(&ov)
 		out = append(out, ov)
 	}
@@ -156,6 +159,7 @@ func (t *zooTracker) getModel(ctx context.Context, slug string) (ZooModelRecord,
 		if m, ok, gerr := st.loadModel(ctx, key); gerr != nil {
 			return ZooModelRecord{}, false, gerr
 		} else if ok {
+			normalizeZen8Record(&m)
 			recomputeModelCertification(&m)
 			return m, true, nil
 		}
@@ -165,11 +169,13 @@ func (t *zooTracker) getModel(ctx context.Context, slug string) (ZooModelRecord,
 		t.mu.RUnlock()
 		if ok {
 			cp := cloneModelRecord(m)
+			normalizeZen8Record(&cp)
 			recomputeModelCertification(&cp)
 			return cp, true, nil
 		}
 	}
 	if m, ok := t.getSeed(key); ok {
+		normalizeZen8Record(&m)
 		recomputeModelCertification(&m)
 		return m, true, nil
 	}
@@ -188,6 +194,10 @@ func (t *zooTracker) saveModel(ctx context.Context, m ZooModelRecord) error {
 }
 
 func (t *zooTracker) listUpdates(ctx context.Context, family, modelSlug string, includePrivate bool, limit int) ([]ZooUpdateEntry, error) {
+	return t.listUpdatesScoped(ctx, family, modelSlug, includePrivate, includePrivate, limit)
+}
+
+func (t *zooTracker) listUpdatesScoped(ctx context.Context, family, modelSlug string, includePrivate, includePrivateResearch bool, limit int) ([]ZooUpdateEntry, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -208,6 +218,12 @@ func (t *zooTracker) listUpdates(ctx context.Context, family, modelSlug string, 
 	modF := strings.ToLower(strings.TrimSpace(modelSlug))
 	filtered := make([]ZooUpdateEntry, 0, len(all))
 	for _, u := range all {
+		if !includePrivateResearch {
+			if t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") ||
+				isZen8Text(u.ModelSlug) || isZen8Text(u.Family) || isZen8Text(u.Title) || isZen8Text(u.Message) {
+				continue
+			}
+		}
 		if !includePrivate {
 			if u.Visibility != "public" || !isPublicAnnouncementKind(u.Kind) || t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") {
 				continue

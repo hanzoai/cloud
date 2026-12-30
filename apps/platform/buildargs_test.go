@@ -25,9 +25,9 @@ func TestBuildArgsAreSortedSoOneCommitIsOneCacheKey(t *testing.T) {
 		t.Fatalf("buildArgs: %v", err)
 	}
 	want := []string{
-		"--opt", "build-arg:ALPHA=2",
-		"--opt", "build-arg:MIKE=3",
-		"--opt", "build-arg:ZULU=1",
+		"--build-arg", "ALPHA=2",
+		"--build-arg", "MIKE=3",
+		"--build-arg", "ZULU=1",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d opts, want %d: %v", len(got), len(want), got)
@@ -73,14 +73,9 @@ func TestDeclaredArgsCannotForgeTheReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildFrontendCmdArgs: %v", err)
 	}
-	var got []string
-	for _, a := range cmd {
-		if s, ok := a.(string); ok && strings.HasPrefix(s, "build-arg:") {
-			got = append(got, s)
-		}
-	}
+	got := argvFlags(cmd, "--build-arg")
 	joined := strings.Join(got, " ")
-	if !strings.Contains(joined, "build-arg:STAGE=dev") {
+	if !strings.Contains(joined, "STAGE=dev") {
 		t.Errorf("STAGE was dropped; the class selector never reached the build: %v", got)
 	}
 	if strings.Contains(joined, "VERSION=9.9.9") {
@@ -89,7 +84,7 @@ func TestDeclaredArgsCannotForgeTheReceipts(t *testing.T) {
 	if strings.Contains(joined, "REVISION=0000000000000000000000000000000000000000") {
 		t.Errorf("a declared REVISION overwrote the commit: %v", got)
 	}
-	if !strings.Contains(joined, "build-arg:REVISION=fedeb0e5d0b3f7a9b171823a4f3ecf33686e5b1a") {
+	if !slices.Contains(got, "REVISION=fedeb0e5d0b3f7a9b171823a4f3ecf33686e5b1a") {
 		t.Errorf("the true commit is missing: %v", got)
 	}
 }
@@ -168,12 +163,8 @@ func TestAFullRevisionIsStamped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("full commit refused: %v", err)
 	}
-	var flat []string
-	for _, a := range cmd {
-		flat = append(flat, fmt.Sprint(a))
-	}
-	if want := "build-arg:REVISION=" + full; !slices.Contains(flat, want) {
-		t.Fatalf("the commit never reached buildkit: %v", flat)
+	if got, ok := argvKV(cmd, "--build-arg", "REVISION"); !ok || got != full {
+		t.Fatalf("the commit never reached runner oci-push: %v", fmt.Sprint(cmd))
 	}
 }
 

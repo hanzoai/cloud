@@ -212,8 +212,8 @@
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
     },
     {
-      "description": "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key..",
-      "digest": "sha256:d2951c174646f944d4fe40b5d48a9182a16ad71149d626ec2e23bf3ccff6888b",
+      "description": "Read iam ssh: Get the SSH certificate authority public keys.",
+      "digest": "sha256:5fcca338facb5ef7485aadc414c7208fc4904008ebb0736b1ceb84c79eb01483",
       "name": "iam_ssh",
       "service": "iam",
       "type": "skill-md",

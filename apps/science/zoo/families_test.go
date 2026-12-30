@@ -332,11 +332,27 @@ func TestWriteAuthSQLPersistenceAndUpdatesFiltering(t *testing.T) {
 		t.Fatalf("PQ2_0 format status = %d, want 422", st)
 	}
 
-	// 4. Authorized PUT persists stage, dual-format 12/12 gate closure, docs & clears blockers.
+	// 3b. Reject overriding a private base generation (zen8) to visibility=public or stage=public.
+	st, _, rawZen8Pub := doRequest(t, app1, http.MethodPut, "/v1/zoo/families/zen/generations/zen8", map[string]any{
+		"visibility": "public",
+	}, superAdminHeaders())
+	if st != http.StatusUnprocessableEntity {
+		t.Fatalf("PUT zen8 visibility=public status = %d, want 422: %s", st, rawZen8Pub)
+	}
+	st, _, rawZen8Stage := doRequest(t, app1, http.MethodPut, "/v1/zoo/families/zen/generations/zen8", map[string]any{
+		"stage": "public",
+	}, superAdminHeaders())
+	if st != http.StatusUnprocessableEntity {
+		t.Fatalf("PUT zen8 stage=public status = %d, want 422: %s", st, rawZen8Stage)
+	}
+
+	// 4. Authorized PUT persists stage, docs & clears blockers, but raw bf16_gates_passed/quant_gates_passed/sha256_verified
+	//    MUST NOT forge Gate.Certified=true without verified confirmed weight audits!
 	st, _, rawPut := doRequest(t, app1, http.MethodPut, "/v1/zoo/families/zen/generations/zen7", map[string]any{
 		"stage":              "public",
 		"bf16_gates_passed":  12,
 		"quant_gates_passed": 12,
+		"sha256_verified":    true,
 		"next_milestone":     "Zen 7 GA released across all formats",
 		"blockers":           []string{},
 	}, hanzoMemberHeaders())
@@ -345,8 +361,8 @@ func TestWriteAuthSQLPersistenceAndUpdatesFiltering(t *testing.T) {
 	}
 	var putOut GenerationDetailOut
 	_ = json.Unmarshal(rawPut, &putOut)
-	if !putOut.Generation.Gate.Certified || putOut.Generation.Stage != "public" || putOut.Generation.UpdatedBy != "researcher-1" {
-		t.Fatalf("unexpected PUT result: %+v", putOut.Generation)
+	if putOut.Generation.Gate.Certified || putOut.Generation.Stage != "public" || putOut.Generation.UpdatedBy != "researcher-1" {
+		t.Fatalf("unexpected PUT result (must not forge Certified=true without verified audits): %+v", putOut.Generation)
 	}
 
 	// 5. Authorized POST updates: one public (with secret/IP that must be sanitized publicly) and one private on zen8.
@@ -389,8 +405,8 @@ func TestWriteAuthSQLPersistenceAndUpdatesFiltering(t *testing.T) {
 	}
 	var genAfter GenerationDetailOut
 	_ = json.Unmarshal(rawGen, &genAfter)
-	if genAfter.Generation.Stage != "public" || !genAfter.Generation.Gate.Certified || genAfter.Generation.NextMilestone != "Zen 7 GA released across all formats" {
-		t.Fatalf("SQL override did not persist across restart: %+v", genAfter.Generation)
+	if genAfter.Generation.Stage != "public" || genAfter.Generation.Gate.Certified || genAfter.Generation.NextMilestone != "Zen 7 GA released across all formats" {
+		t.Fatalf("SQL override did not persist cleanly (or forged Certified=true): %+v", genAfter.Generation)
 	}
 
 	// Public GET /v1/zoo/updates returns sanitized zen7 update and EXCLUDES private zen8 update.

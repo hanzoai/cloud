@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read sync sync: Returns every sync link the caller's org has, each with its two endpoints, its direction and trigger policy, the time it last reconciled, and for a repo link its native copy on Lux Factory — the address to clone it from, its default branch and whether it is in ste",
-      "digest": "sha256:9b3e3ff38d8f9a53d50f2878f911b613203fd530c5c9c57efcd85023bf72ff5f",
+      "digest": "sha256:a72a7cbffba23acb5c6d5d6e99a3780b71ab013a2feb49364cd0770ebdbd3135",
       "name": "sync_sync",
       "service": "sync",
       "type": "skill-md",

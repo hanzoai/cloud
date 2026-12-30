@@ -53,30 +53,30 @@ type GateStatus struct {
 // GenerationRecord is the canonical view of one generation or specialist model line
 // inside a top-level AI species.
 type GenerationRecord struct {
-	ID              string          `json:"id"`
-	Family          string          `json:"family"`
-	Species         string          `json:"species"`
-	ModelFamilyName string          `json:"model_family_name"`
-	Name            string          `json:"name"`
-	Title           string          `json:"title"`
-	Order           int             `json:"order"`
-	Stage           string          `json:"stage"`
-	Visibility      string          `json:"visibility"`
-	Architecture    string          `json:"architecture"`
-	ParamsSummary   string          `json:"params_summary"`
-	ContextLength   int             `json:"context_length,omitempty"`
-	License         string          `json:"license"`
-	Owner           string          `json:"owner"`
-	Workstream      string          `json:"workstream"`
-	Summary         string          `json:"summary"`
-	DocsMarkdown    string          `json:"docs_markdown"`
-	HFOrg           string          `json:"hf_org,omitempty"`
-	HFURL           string          `json:"hf_url,omitempty"`
-	SHA256Verified  bool            `json:"sha256_verified"`
-	Formats         []FormatVariant `json:"formats"`
-	ModelIDs        []string        `json:"model_ids"`
-	Gate            GateStatus      `json:"gate"`
-	Blockers        []string        `json:"blockers"`
+	ID              string            `json:"id"`
+	Family          string            `json:"family"`
+	Species         string            `json:"species"`
+	ModelFamilyName string            `json:"model_family_name"`
+	Name            string            `json:"name"`
+	Title           string            `json:"title"`
+	Order           int               `json:"order"`
+	Stage           string            `json:"stage"`
+	Visibility      string            `json:"visibility"`
+	Architecture    string            `json:"architecture"`
+	ParamsSummary   string            `json:"params_summary"`
+	ContextLength   int               `json:"context_length,omitempty"`
+	License         string            `json:"license"`
+	Owner           string            `json:"owner"`
+	Workstream      string            `json:"workstream"`
+	Summary         string            `json:"summary"`
+	DocsMarkdown    string            `json:"docs_markdown"`
+	HFOrg           string            `json:"hf_org,omitempty"`
+	HFURL           string            `json:"hf_url,omitempty"`
+	SHA256Verified  bool              `json:"sha256_verified"`
+	Formats         []FormatVariant   `json:"formats"`
+	ModelIDs        []string          `json:"model_ids"`
+	Gate            GateStatus        `json:"gate"`
+	Blockers        []string          `json:"blockers"`
 	NextMilestone   string            `json:"next_milestone,omitempty"`
 	Lease           *GenerationLease  `json:"lease,omitempty"`
 	Leases          []GenerationLease `json:"leases,omitempty"`
@@ -156,11 +156,11 @@ func zenSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 1 (7B Dense)\nFoundational Zen lineage release (`zenlm/zen1`, live HF `main` SHA `1a75c38a6f3e5538d7eee40f897ea956ac066669`). Current verified MLX 4-bit status: **7/12 PASS** (Gates 2/9/10/11/12 open). Dual-format 12/12 certification requires persisted audit receipts.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen1"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen1-7b"},
 				Formats: []FormatVariant{
-					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "14.2 GB", HFRepo: "zenlm/zen1", HFURL: hfURL("zenlm/zen1"), SHA256Ready: true, Status: "public"},
-					{Name: "MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "4.1 GB", HFRepo: "zenlm/zen1", HFRevision: "1a75c38a6f3e5538d7eee40f897ea956ac066669", HFURL: hfURL("zenlm/zen1"), SHA256Ready: true, Status: "public", Notes: "Verified HF main 1a75c38a: 7/12 PASS; Gates 2/9/10/11/12 open"},
+					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "14.2 GB", HFRepo: "zenlm/zen1", HFURL: hfURL("zenlm/zen1"), SHA256Ready: false, Status: "public"},
+					{Name: "MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "4.1 GB", HFRepo: "zenlm/zen1", HFRevision: "1a75c38a6f3e5538d7eee40f897ea956ac066669", HFURL: hfURL("zenlm/zen1"), SHA256Ready: false, Status: "public", Notes: "Verified HF main 1a75c38a: 7/12 PASS; Gates 2/9/10/11/12 open"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"MLX 4-bit @ 1a75c38a: 7/12 PASS; Gates 2/9/10/11/12 open"},
@@ -186,11 +186,11 @@ func zenSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 2 (7B Dense)\nExpanded context and instruction-following upgrade over Zen 1 (`zenlm/zen2`, live HF `main` SHA `4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f`). Current verified MLX 4-bit status: **6/12 PASS** (Gates 2/5 FAIL). Dual-format 12/12 certification requires persisted audit receipts.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen2"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen2-7b"},
 				Formats: []FormatVariant{
-					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "14.4 GB", HFRepo: "zenlm/zen2", HFURL: hfURL("zenlm/zen2"), SHA256Ready: true, Status: "public"},
-					{Name: "MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "4.2 GB", HFRepo: "zenlm/zen2", HFRevision: "4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f", HFURL: hfURL("zenlm/zen2"), SHA256Ready: true, Status: "public", Notes: "Verified HF main 4c3cba9e: 6/12 PASS; Gates 2/5 FAIL"},
+					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "14.4 GB", HFRepo: "zenlm/zen2", HFURL: hfURL("zenlm/zen2"), SHA256Ready: false, Status: "public"},
+					{Name: "MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "4.2 GB", HFRepo: "zenlm/zen2", HFRevision: "4c3cba9e8ef00f4e8829b7b16f9aa9dbde997a1f", HFURL: hfURL("zenlm/zen2"), SHA256Ready: false, Status: "public", Notes: "Verified HF main 4c3cba9e: 6/12 PASS; Gates 2/5 FAIL"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"MLX 4-bit @ 4c3cba9e: 6/12 PASS; Gates 2/5 FAIL"},
@@ -216,11 +216,11 @@ func zenSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 3 (8B Dense)\nSwitchable-thinking dense reasoning and tool-use release (`zenlm/zen3`, live HF `main` SHA `853a041e48bb2101a6e9ae92f773cbd2cb4a0031`). Current verified MLX 8-bit status: **5/12 PASS** (Gates 3/5 FAIL, Gate 2 open). Dual-format 12/12 certification requires persisted audit receipts.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen3"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen3-8b"},
 				Formats: []FormatVariant{
-					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "16.1 GB", HFRepo: "zenlm/zen3", HFURL: hfURL("zenlm/zen3"), SHA256Ready: true, Status: "public"},
-					{Name: "MLX 8-bit", Format: "MLX 8-bit", Precision: "8-bit", Size: "8.7 GB", HFRepo: "zenlm/zen3", HFRevision: "853a041e48bb2101a6e9ae92f773cbd2cb4a0031", HFURL: hfURL("zenlm/zen3"), SHA256Ready: true, Status: "public", Notes: "Verified HF main 853a041e: 5/12 PASS; Gates 3/5 FAIL, Gate 2 open"},
+					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "16.1 GB", HFRepo: "zenlm/zen3", HFURL: hfURL("zenlm/zen3"), SHA256Ready: false, Status: "public"},
+					{Name: "MLX 8-bit", Format: "MLX 8-bit", Precision: "8-bit", Size: "8.7 GB", HFRepo: "zenlm/zen3", HFRevision: "853a041e48bb2101a6e9ae92f773cbd2cb4a0031", HFURL: hfURL("zenlm/zen3"), SHA256Ready: false, Status: "public", Notes: "Verified HF main 853a041e: 5/12 PASS; Gates 3/5 FAIL, Gate 2 open"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"MLX 8-bit @ 853a041e: 5/12 PASS; Gates 3/5 FAIL, Gate 2 open"},
@@ -242,15 +242,15 @@ func zenSpecies() FamilyCatalogEntry {
 				License:         "Apache-2.0",
 				Owner:           "zen-release",
 				Workstream:      "MoE Generation Archive",
-				Summary:         "Fourth-generation sparse MoE (80B total, 3B active) released in BF16, MLX 4-bit, and AFQ-8.",
+				Summary:         "Fourth-generation sparse MoE (80B total, 3B active) across BF16, MLX 4-bit, and AFQ-8 formats; certification status is driven live from cryptographically verified SHA-bound hanzo-gate receipts.",
 				DocsMarkdown:    "### Zen 4 (80B-A3B MoE)\nFirst sparse MoE flagship in the Zen lineage (`zenlm/zen4`). Delivers 80B capacity at 3B active inference cost; dual-format `hanzo-gate` certification status is derived solely from persisted audit receipts.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen4"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen4-80b-a3b"},
 				Formats: []FormatVariant{
-					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "160 GB", HFRepo: "zenlm/zen4", HFURL: hfURL("zenlm/zen4"), SHA256Ready: true, Status: "public"},
-					{Name: "MLX 4-bit / AFQ-8", Format: "MLX 4-bit", Precision: "4-bit / afq-8", Size: "45.0 GB", HFRepo: "zenlm/zen4", HFURL: hfURL("zenlm/zen4"), SHA256Ready: true, Status: "public"},
+					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "160 GB", HFRepo: "zenlm/zen4", HFURL: hfURL("zenlm/zen4"), SHA256Ready: false, Status: "public"},
+					{Name: "MLX 4-bit / AFQ-8", Format: "MLX 4-bit", Precision: "4-bit / afq-8", Size: "45.0 GB", HFRepo: "zenlm/zen4", HFURL: hfURL("zenlm/zen4"), SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -279,7 +279,7 @@ func zenSpecies() FamilyCatalogEntry {
 				SHA256Verified:  false,
 				ModelIDs:        []string{"zen5-nano-9b", "zen5-35b-a3b"},
 				Formats: []FormatVariant{
-					{Name: "Zen 5 Nano 9B", Format: "BF16 / MLX 4-bit", Precision: "bf16 / 4-bit", Size: "18.0 GB / 5.4 GB", HFRepo: "zenlm/zen5", HFRevision: "25d19e1f57899f4011f76fc921b73b191d264508", HFURL: hfURL("zenlm/zen5"), SHA256Ready: true, Status: "public", Notes: "Verified HF main 25d19e1f: 6/12 PASS; Gates 3/11 FAIL, Gates 2/9/10/12 open"},
+					{Name: "Zen 5 Nano 9B", Format: "BF16 / MLX 4-bit", Precision: "bf16 / 4-bit", Size: "18.0 GB / 5.4 GB", HFRepo: "zenlm/zen5", HFRevision: "25d19e1f57899f4011f76fc921b73b191d264508", HFURL: hfURL("zenlm/zen5"), SHA256Ready: false, Status: "public", Notes: "Verified HF main 25d19e1f: 6/12 PASS; Gates 3/11 FAIL, Gates 2/9/10/12 open"},
 					{Name: "Zen 5 35B-A3B GGUF", Format: "GGUF", Precision: "pending", Size: "0 GB", HFRepo: "zenlm/zen5-gguf", HFURL: hfURL("zenlm/zen5-gguf"), SHA256Ready: false, Status: "empty-doc-shell", Notes: "Empty documentation shell (0 GB; 35B-A3B weights pending)"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
@@ -306,14 +306,14 @@ func zenSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 6 Ladder\n- **Nano Tier**: `0.8B` (`zenlm/zen6-nano-mlx`, live HF `main` SHA `f54aec949fa94b8254c5442945e3d0117be7a193`, MLX 8-bit: **5/12 PASS**, Gates 2/5/7/9/11 FAIL), `2B`, `4B`, `9B` BF16 masters quantized to MLX and GGUF.\n- **Mini True Ternary**: `PTQ1_0` GGUF (`{-1, 0, +1} * d`, GGML type 143, `1.75 bpw`) recovered via BF16-teacher KL/STE QAT.\n- **Flagship 27B**: BF16, Blackwell NVFP4, MLX 4-bit (`zenlm/zen6-mlx`), and GGUF (`zenlm/zen6-gguf`).",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen6"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen6-0.8b", "zen6-2b", "zen6-4b", "zen6-9b", "zen6-mini-ptq1_0", "zen6-27b"},
 				Formats: []FormatVariant{
-					{Name: "Zen 6 BF16 Master", Format: "BF16", Precision: "bf16", Size: "1.6–54 GB", HFRepo: "zenlm/zen6", HFURL: hfURL("zenlm/zen6"), SHA256Ready: true, Status: "public"},
-					{Name: "Zen 6 Nano MLX 8-bit", Format: "MLX 8-bit", Precision: "8-bit", Size: "0.9–9.6 GB", HFRepo: "zenlm/zen6-nano-mlx", HFRevision: "f54aec949fa94b8254c5442945e3d0117be7a193", HFURL: hfURL("zenlm/zen6-nano-mlx"), SHA256Ready: true, Status: "public", Notes: "Verified HF main f54aec94: 5/12 PASS; Gates 2/5/7/9/11 FAIL"},
-					{Name: "Zen 6 MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "0.5–15.4 GB", HFRepo: "zenlm/zen6-mlx", HFURL: hfURL("zenlm/zen6-mlx"), SHA256Ready: true, Status: "public"},
-					{Name: "Zen 6 GGUF", Format: "GGUF", Precision: "Q4_K_M / Q8_0", Size: "0.6–16.8 GB", HFRepo: "zenlm/zen6-gguf", HFURL: hfURL("zenlm/zen6-gguf"), SHA256Ready: true, Status: "public"},
-					{Name: "Zen 6 Mini True Ternary", Format: "PTQ1_0 GGUF", Precision: "1.75 bpw ternary", Size: "0.2–2.1 GB", HFRepo: "zenlm/zen6-gguf", HFURL: hfURL("zenlm/zen6-gguf"), SHA256Ready: true, Status: "qat", Notes: "BF16-teacher KL/STE QAT recovery required before promotion"},
+					{Name: "Zen 6 BF16 Master", Format: "BF16", Precision: "bf16", Size: "1.6–54 GB", HFRepo: "zenlm/zen6", HFURL: hfURL("zenlm/zen6"), SHA256Ready: false, Status: "public"},
+					{Name: "Zen 6 Nano MLX 8-bit", Format: "MLX 8-bit", Precision: "8-bit", Size: "0.9–9.6 GB", HFRepo: "zenlm/zen6-nano-mlx", HFRevision: "f54aec949fa94b8254c5442945e3d0117be7a193", HFURL: hfURL("zenlm/zen6-nano-mlx"), SHA256Ready: false, Status: "public", Notes: "Verified HF main f54aec94: 5/12 PASS; Gates 2/5/7/9/11 FAIL"},
+					{Name: "Zen 6 MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "0.5–15.4 GB", HFRepo: "zenlm/zen6-mlx", HFURL: hfURL("zenlm/zen6-mlx"), SHA256Ready: false, Status: "public"},
+					{Name: "Zen 6 GGUF", Format: "GGUF", Precision: "Q4_K_M / Q8_0", Size: "0.6–16.8 GB", HFRepo: "zenlm/zen6-gguf", HFURL: hfURL("zenlm/zen6-gguf"), SHA256Ready: false, Status: "public"},
+					{Name: "Zen 6 Mini True Ternary", Format: "PTQ1_0 GGUF", Precision: "1.75 bpw ternary", Size: "0.2–2.1 GB", HFRepo: "zenlm/zen6-gguf", HFURL: hfURL("zenlm/zen6-gguf"), SHA256Ready: false, Status: "qat", Notes: "BF16-teacher KL/STE QAT recovery required before promotion"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"zenlm/zen6-nano-mlx @ f54aec94: 5/12 PASS; Gates 2/5/7/9/11 FAIL"},
@@ -339,14 +339,14 @@ func zenSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 7 Flagship (`35B-A3B`)\n- **Parameter Breakdown**: `56.82B` total = `36.32B` core MoE + vision + `20.50B` auxiliary Per-Layer Embeddings (`ple_layer_ids=[2]`).\n- **Shared Backbone Inheritance**: Verified gains trained into canonical 16-bit BF16 shared routed experts (`L16..39`, 91% of params) automatically propagate to Base, Coder, Cyber, and Mini with `0 GiB` duplicate expert RAM.\n- **Formats**: Freshly quantized from canonical BF16 into NVFP4, Apple Silicon MLX 4-bit, GGUF (`Q4_K_M`/`Q8_0`), and True Ternary `PTQ1_0` GGUF (`1.75 bpw`, GGML type `143`, `10.35 GB` core + `11.52 GB` host-RAM `PLE-Q4_0.gguf`, `0 GiB` GPU VRAM for PLE).\n- **Specialists**: Zen 7 Coder, Zen 7 Cyber, and Loop LoRA adapters.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen7-35b-a3b"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen7-35b-a3b", "zen7-mini-35b-a3b", "zen7-coder", "zen7-cyber"},
 				Formats: []FormatVariant{
-					{Name: "Zen 7 BF16 Master", Format: "BF16", Precision: "bf16", Size: "113.6 GB", HFRepo: "zenlm/zen7-35b-a3b", HFURL: hfURL("zenlm/zen7-35b-a3b"), SHA256Ready: true, Status: "staged"},
-					{Name: "Zen 7 NVFP4", Format: "NVFP4", Precision: "fp4", Size: "22.4 GB", HFRepo: "zenlm/zen7-35b-a3b-nvfp4", HFURL: hfURL("zenlm/zen7-35b-a3b-nvfp4"), SHA256Ready: true, Status: "gating"},
-					{Name: "Zen 7 MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "23.1 GB", HFRepo: "zenlm/zen7-35b-a3b-mlx-4bit", HFURL: hfURL("zenlm/zen7-35b-a3b-mlx-4bit"), SHA256Ready: true, Status: "gating"},
-					{Name: "Zen 7 GGUF", Format: "GGUF", Precision: "Q4_K_M / Q8_0", Size: "22.8 GB", HFRepo: "zenlm/zen7-35b-a3b-GGUF", HFURL: hfURL("zenlm/zen7-35b-a3b-GGUF"), SHA256Ready: true, Status: "gating"},
-					{Name: "Zen 7 Mini True Ternary", Format: "PTQ1_0 GGUF", Precision: "1.75 bpw ternary + host-RAM PLE-Q4_0", Size: "10.35 GB core + 11.52 GB host-RAM PLE", HFRepo: "zenlm/zen7-mini-35b-a3b-GGUF", HFURL: hfURL("zenlm/zen7-mini-35b-a3b-GGUF"), SHA256Ready: true, Status: "qat", Notes: "True ternary PTQ1_0 (GGML type 143) with 0 GiB GPU VRAM PLE offload"},
+					{Name: "Zen 7 BF16 Master", Format: "BF16", Precision: "bf16", Size: "113.6 GB", HFRepo: "zenlm/zen7-35b-a3b", HFURL: hfURL("zenlm/zen7-35b-a3b"), SHA256Ready: false, Status: "staged"},
+					{Name: "Zen 7 NVFP4", Format: "NVFP4", Precision: "fp4", Size: "22.4 GB", HFRepo: "zenlm/zen7-35b-a3b-nvfp4", HFURL: hfURL("zenlm/zen7-35b-a3b-nvfp4"), SHA256Ready: false, Status: "gating"},
+					{Name: "Zen 7 MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "23.1 GB", HFRepo: "zenlm/zen7-35b-a3b-mlx-4bit", HFURL: hfURL("zenlm/zen7-35b-a3b-mlx-4bit"), SHA256Ready: false, Status: "gating"},
+					{Name: "Zen 7 GGUF", Format: "GGUF", Precision: "Q4_K_M / Q8_0", Size: "22.8 GB", HFRepo: "zenlm/zen7-35b-a3b-GGUF", HFURL: hfURL("zenlm/zen7-35b-a3b-GGUF"), SHA256Ready: false, Status: "gating"},
+					{Name: "Zen 7 Mini True Ternary", Format: "PTQ1_0 GGUF", Precision: "1.75 bpw ternary + host-RAM PLE-Q4_0", Size: "10.35 GB core + 11.52 GB host-RAM PLE", HFRepo: "zenlm/zen7-mini-35b-a3b-GGUF", HFURL: hfURL("zenlm/zen7-mini-35b-a3b-GGUF"), SHA256Ready: false, Status: "qat", Notes: "True ternary PTQ1_0 (GGML type 143) with 0 GiB GPU VRAM PLE offload"},
 					{Name: "Zen 7 Coder & Cyber", Format: "BF16 / NVFP4 / MLX 4-bit", Precision: "bf16 / fp4 / 4-bit", Size: "Per-SKU L24..35 dense + shared experts", HFRepo: "zenlm/zen7-coder-35b-a3b-nvfp4", HFURL: hfURL("zenlm/zen7-coder-35b-a3b-nvfp4"), SHA256Ready: false, Status: "gating", Notes: "Includes Loop LoRA adapters"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
@@ -359,24 +359,25 @@ func zenSpecies() FamilyCatalogEntry {
 				Species:         SpeciesZen,
 				ModelFamilyName: FamilyZen8,
 				Name:            "Zen 8",
-				Title:           "Zen 8 Adaptive MoE + HMEM + PLE + Satori Continual Learning",
+				Title:           "Zen 8 Genesis (Public Apache-2.0) & Live Research Track",
 				Order:           8,
 				Stage:           "live_research",
 				Visibility:      "public",
-				Architecture:    "Adaptive MoE + NVMe-mmap ML-DSA-65 .plebank + HMEM + 1-bit BitDelta + Satori TTT",
-				ParamsSummary:   "Adaptive MoE · 0.0 GiB VRAM NVMe-mmap .plebank",
+				Architecture:    "Opt-In Federated Evolution & Continual Adaptation Research Architecture",
+				ParamsSummary:   "Zen 8 Genesis public (106 GiB BF16 · 29 GiB MLX 4-bit) · Opt-in federated evolution on zoo.network",
 				ContextLength:   2000000,
 				License:         "Apache-2.0 (Live Research · Opt-In Federated Evolution)",
 				Owner:           "hanzo-frontier-research",
 				Workstream:      "HIP-0311 Live Research & Opt-In Federated Evolution (zoo.network)",
-				Summary:         "Public live research track on zoo.network for opt-in federated evolution unifying HMEM, ML-DSA-65 NVMe-mmap .plebank memory, 1-bit BitDelta reversible edits, and Satori continual learning. zen8-evolve-r0 weights publish only after 12/12 dual-format hanzo-gate PASS.",
-				DocsMarkdown:    "### Zen 8 (Public Live Research · Opt-In Federated Evolution)\nPublic live research track on `zoo.network` under HIP-0311 separating `weight_only` (`HMEM=OFF, PLE=OFF, TTT=OFF`) from `adaptive_zen8` (`HMEM=ON + PLE=ON + TTT=ON`). `zen8-evolve-r0` weights will be published only after independent 12/12 dual-format `hanzo-gate` PASS; evaluation holdouts remain sealed.",
+				Summary:         "Public live research track on zoo.network for opt-in federated evolution — our first network-evolving intelligence. zen8-evolve-r0 weights publish only after 12/12 dual-format hanzo-gate PASS; internal evals remain sealed.",
+				DocsMarkdown:    "### Zen 8 (Public Live Research · Opt-In Federated Evolution)\nPublic live research track on `zoo.network` under HIP-0311 separating `weight_only` from adaptive continual learning. Zen 8 Genesis open weights (`zenlm/zen8` BF16, `zenlm/zen8-mlx-4bit` MLX 4-bit) are public Apache-2.0; `zen8-evolve-r0` weights will be published only after independent 12/12 dual-format `hanzo-gate` PASS, and internal evaluation holdouts remain sealed.",
 				HFOrg:           "zenlm",
+				HFURL:           hfURL("zenlm/zen8"),
 				SHA256Verified:  false,
 				ModelIDs:        []string{"zen8-adaptive"},
 				Formats: []FormatVariant{
-					{Name: "Zen 8 BF16 Research Master", Format: "BF16", Precision: "bf16", Size: "Pending 12/12 gate", SHA256Ready: false, Status: "live_research", Notes: "zen8-evolve-r0 weights publish only after 12/12 dual-format hanzo-gate PASS"},
-					{Name: "Adaptive .plebank + BitDelta", Format: ".plebank + BitDelta", Precision: "ML-DSA-65 signed + 1-bit delta", Size: "0.0 GiB VRAM NVMe-mmap", SHA256Ready: false, Status: "live_research", Notes: "Opt-in federated evolution on zoo.network"},
+					{Name: "Zen 8 Genesis BF16", Format: "BF16", Precision: "bf16", Size: "106 GiB", HFRepo: "zenlm/zen8", HFURL: hfURL("zenlm/zen8"), SHA256Ready: false, Status: "live_research", Notes: "Zen 8 Genesis Apache-2.0; zen8-evolve-r0 weights publish only after 12/12 dual-format hanzo-gate PASS"},
+					{Name: "Zen 8 Genesis MLX 4-bit", Format: "MLX 4-bit", Precision: "4-bit", Size: "29 GiB", HFRepo: "zenlm/zen8-mlx-4bit", HFURL: hfURL("zenlm/zen8-mlx-4bit"), SHA256Ready: false, Status: "live_research", Notes: "Opt-in federated evolution live research on zoo.network"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"zen8-evolve-r0 weights publish only after independent 12/12 dual-format hanzo-gate PASS"},
@@ -498,10 +499,10 @@ func kaiSpecies() FamilyCatalogEntry {
 				Workstream:      "High-Stakes Probabilistic Decisions",
 				Summary:         "Deep probabilistic reasoning partner model supported natively alongside Kai-1 on POST /v1/decisions and all 18 recipes.",
 				DocsMarkdown:    "### Jev (`typesafe/jev-1.13`)\nDeep probabilistic reasoning engine selectable via `KAI_MODEL` across all 18 cookbook recipes and `POST /v1/decisions`.",
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"typesafe/jev-1.13", "jev-1.13"},
 				Formats: []FormatVariant{
-					{Name: "API Endpoint", Format: "Cloud API", Precision: "native", Size: "Managed", SHA256Ready: true, Status: "public"},
+					{Name: "API Endpoint", Format: "Cloud API", Precision: "native", Size: "Managed", SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -542,10 +543,10 @@ func ensoSpecies() FamilyCatalogEntry {
 				Workstream:      "Disaggregated Routing & Failover",
 				Summary:         "Dynamically routes inference traffic across local Zen weights, cloud clusters, and specialist models with deterministic SLA failover.",
 				DocsMarkdown:    "### Enso Router\nRoutes requests by task complexity, latency budget, cost ceiling, and data residency policy with live health scoring.",
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"enso-router", "enso-flash"},
 				Formats: []FormatVariant{
-					{Name: "Native Rust Control Plane", Format: "Rust Binary", Precision: "native", Size: "Embedded", SHA256Ready: true, Status: "public"},
+					{Name: "Native Rust Control Plane", Format: "Rust Binary", Precision: "native", Size: "Embedded", SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -568,10 +569,10 @@ func ensoSpecies() FamilyCatalogEntry {
 				Workstream:      "Enterprise Governance & Compliance",
 				Summary:         "Enforces per-organization model allowlists, spend ceilings, PII residency, and fallback policies at the API gateway.",
 				DocsMarkdown:    "### Enso Policy\nZero-latency policy enforcement for multi-tenant model routing, compliance boundaries, and automatic failover rules.",
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"enso-policy"},
 				Formats: []FormatVariant{
-					{Name: "Policy Engine", Format: "Rust / ZAP", Precision: "native", Size: "Embedded", SHA256Ready: true, Status: "public"},
+					{Name: "Policy Engine", Format: "Rust / ZAP", Precision: "native", Size: "Embedded", SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -597,11 +598,11 @@ func ensoSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen Router 0.6B\nDedicated 0.6B preflight classifier powering Enso Router's automatic difficulty and modality routing.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen-router"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen-router-0.6b"},
 				Formats: []FormatVariant{
-					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "1.2 GB", HFRepo: "zenlm/zen-router", HFURL: hfURL("zenlm/zen-router"), SHA256Ready: true, Status: "public"},
-					{Name: "GGUF Q8_0", Format: "GGUF", Precision: "Q8_0", Size: "0.65 GB", HFRepo: "zenlm/zen-router", HFURL: hfURL("zenlm/zen-router"), SHA256Ready: true, Status: "public"},
+					{Name: "BF16 Master", Format: "BF16", Precision: "bf16", Size: "1.2 GB", HFRepo: "zenlm/zen-router", HFURL: hfURL("zenlm/zen-router"), SHA256Ready: false, Status: "public"},
+					{Name: "GGUF Q8_0", Format: "GGUF", Precision: "Q8_0", Size: "0.65 GB", HFRepo: "zenlm/zen-router", HFURL: hfURL("zenlm/zen-router"), SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -643,10 +644,10 @@ func sekaiSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Sekai / Zen World\nReal-time navigable world simulator supporting camera/action control and persistent scene state.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen-world"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"sekai-world", "zen-world"},
 				Formats: []FormatVariant{
-					{Name: "Sekai World Checkpoint", Format: "BF16", Precision: "bf16", Size: "Staged", HFRepo: "zenlm/zen-world", HFURL: hfURL("zenlm/zen-world"), SHA256Ready: true, Status: "staged"},
+					{Name: "Sekai World Checkpoint", Format: "BF16", Precision: "bf16", Size: "Staged", HFRepo: "zenlm/zen-world", HFURL: hfURL("zenlm/zen-world"), SHA256Ready: false, Status: "staged"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{"Complete temporal coherence benchmark suite"},
@@ -671,10 +672,10 @@ func sekaiSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen 3D\nText-to-3D and image-to-3D generation outputting GLB/USDZ meshes with physically based materials.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen-3d"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen-3d"},
 				Formats: []FormatVariant{
-					{Name: "Zen 3D BF16", Format: "BF16", Precision: "bf16", Size: "8.4 GB", HFRepo: "zenlm/zen-3d", HFURL: hfURL("zenlm/zen-3d"), SHA256Ready: true, Status: "public"},
+					{Name: "Zen 3D BF16", Format: "BF16", Precision: "bf16", Size: "8.4 GB", HFRepo: "zenlm/zen-3d", HFURL: hfURL("zenlm/zen-3d"), SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -699,10 +700,10 @@ func sekaiSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen Video I2V\nDiT flow-matching video model supporting first-frame, first+last frame, and motion-guided video generation.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen-video-i2v"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen-video-i2v"},
 				Formats: []FormatVariant{
-					{Name: "Zen Video I2V BF16", Format: "BF16", Precision: "bf16", Size: "28.0 GB", HFRepo: "zenlm/zen-video-i2v", HFURL: hfURL("zenlm/zen-video-i2v"), SHA256Ready: true, Status: "public"},
+					{Name: "Zen Video I2V BF16", Format: "BF16", Precision: "bf16", Size: "28.0 GB", HFRepo: "zenlm/zen-video-i2v", HFURL: hfURL("zenlm/zen-video-i2v"), SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -727,10 +728,10 @@ func sekaiSpecies() FamilyCatalogEntry {
 				DocsMarkdown:    "### Zen Director\nMulti-shot storyboard and camera choreography engine integrating with Hanzo Studio video pipelines.",
 				HFOrg:           "zenlm",
 				HFURL:           hfURL("zenlm/zen-director"),
-				SHA256Verified:  true,
+				SHA256Verified:  false,
 				ModelIDs:        []string{"zen-director"},
 				Formats: []FormatVariant{
-					{Name: "Zen Director", Format: "BF16", Precision: "bf16", Size: "6.2 GB", HFRepo: "zenlm/zen-director", HFURL: hfURL("zenlm/zen-director"), SHA256Ready: true, Status: "public"},
+					{Name: "Zen Director", Format: "BF16", Precision: "bf16", Size: "6.2 GB", HFRepo: "zenlm/zen-director", HFURL: hfURL("zenlm/zen-director"), SHA256Ready: false, Status: "public"},
 				},
 				Gate:          GateStatus{Program: "hanzo-gate-dual-12", GateTotal: 12, BF16GatesPassed: 0, QuantGatesPassed: 0, Certified: false, ReceiptRefs: []string{}},
 				Blockers:      []string{},
@@ -739,4 +740,3 @@ func sekaiSpecies() FamilyCatalogEntry {
 		},
 	}
 }
-

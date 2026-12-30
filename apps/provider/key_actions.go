@@ -212,12 +212,12 @@ func resolveNativeAuth(ctx context.Context, org string, sp keySpec, auth any, pr
 		if slot == "" {
 			slot = apiKeySecret
 		}
-		if conns := Connections(org, sp.provider); len(conns) > 0 {
+		if conns := eligibleConns(Connections(org, sp.provider), callerUser(ctx)); len(conns) > 0 {
 			c := conns[0]
 			if acct == "" {
 				acct = strings.TrimSpace(c.ExternalID)
 			}
-			if path := custodyPath(registry[sp.provider], org, c.Label); path != "" {
+			if path, perr := connCustodyPath(registry[sp.provider], c); perr == nil && path != "" {
 				if raw, err := mounted.State.kms.GetSecret(ctx, kmsRef(path, slot)); err == nil {
 					tok = strings.TrimSpace(string(raw))
 				}

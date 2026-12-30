@@ -59,6 +59,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"connectionsOut.connections": "Connectors is the caller's own set. Never null; [] when they have none.",
@@ -102,6 +103,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"opView.description":         "Description says what it does. Only on GET /v1/provider/{provider}.",
@@ -156,6 +158,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"listOut.providers":          "Providers is the whole catalog. Never null; [] when nothing is registered.",
@@ -210,6 +213,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"opView.description":         "Description says what it does. Only on GET /v1/provider/{provider}.",
@@ -581,6 +585,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/user/callback", zip.Doc{
 		Description: "Is where Google returns the person. It verifies the state,\nburns its nonce, and parks the code for the return page to complete; it\nexchanges nothing. PUBLIC and state-authed, like every OAuth return, and raw\nbecause it answers a browser with a redirect.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/linkedin/webhook", zip.Doc{
+		Description: "Answers LinkedIn webhook CRC challenge requests.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/meta/messaging/webhook", zip.Doc{
 		Description: "Answers Meta's subscription verification GET challenge\nfor Page Messenger and Instagram Direct webhooks.",
 	})
@@ -685,6 +692,9 @@ func init() {
 			"slackMessagesOut.next_cursor": "NextCursor continues this query; never assume one page is the whole history.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/threads/webhook", zip.Doc{
+		Description: "Echoes Meta Threads webhook verification challenges.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/twitter/callback", zip.Doc{
 		Description: "Completes an X consent that arrived on the twitter spelling of the callback.\nThe consent URL this process sends is /v1/provider/x/callback. The X app is\nalso registered at this address, so a browser sent there still finishes the\nsame flow. State is signed for provider x, and the answer is a redirect.",
 	})
@@ -698,6 +708,12 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Answers Meta's subscription challenge.\n\nMeta sends a GET with a mode, the verify token we gave it, and a challenge to\necho. Answering the challenge without checking the token would let anyone\npoint their own app at this endpoint and have it confirm the subscription, so\nthe token is compared before the echo — and in constant time, because it is a\nsecret and a timing oracle on it is a way to learn it.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/x/dm/webhook", zip.Doc{
+		Description: "Answers X Account Activity API CRC verification challenges using HMAC-SHA256.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/youtube/webhook", zip.Doc{
+		Description: "Echoes PubSubHubbub / WebSub subscription challenges\nfor YouTube Channel push notifications.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PATCH /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
 		Description: "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
@@ -802,6 +818,8 @@ func init() {
 			"IntegrationsConnectIn.accountId":     "AccountID is the optional provider account hint for credential verification.",
 			"IntegrationsConnectIn.credential":    "Credential selects the credential/apikey verification path when non-nil.",
 			"IntegrationsConnectIn.fields":        "Fields are named credential form inputs for multi-field connectors.",
+			"IntegrationsConnectIn.label":         "Label optionally names a personal connection slot when Personal is true.",
+			"IntegrationsConnectIn.personal":      "Personal connects the credential strictly under the caller's own user slot\n(/orgs/{org}/users/{user}/connectors/{provider}/{label}) rather than the shared org slot.",
 			"IntegrationsConnectIn.provider":      "Provider is the connector id (\"x\", \"linkedin\", \"youtube\", \"bluesky\", ...).",
 			"IntegrationsConnectIn.return":        "Return is the registered return URL the OAuth callback redirects back to.",
 			"IntegrationsConnectOut.account":      "Account is the verified human account label.",
@@ -949,6 +967,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"refreshOut.connector":       "Connection is the connector with its new expiry.",
@@ -967,6 +986,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"credentialIn.accountId":     "AccountID scopes the credential where the provider's Verify needs one.",
@@ -1007,6 +1027,7 @@ func init() {
 			"connectionView.id":          "ID is provider + \":\" + label, the address every connection route takes.\nEmpty on the org plane, where a provider's connection is addressed by the\nprovider alone.",
 			"connectionView.kind":        "Kind is personal or page for a social account that has one. Empty for\nevery other connector.",
 			"connectionView.label":       "Label is the caller's own name for this connection (\"default\", \"work\").",
+			"connectionView.personal":    "Personal is true when this connection belongs exclusively to the calling\nuser rather than the shared organization slot.",
 			"connectionView.provider":    "Provider is the connected provider's registry id. Empty where the reader\nalready knows it, which is every org-plane card.",
 			"connectionView.scopes":      "Scopes are the permissions the provider granted. Never null; [] when none.",
 			"devicePollIn.flow":          "Flow is the id deviceStartOut returned. Expired or another user's flow is\nindistinguishable from an unknown one: 404.",
@@ -1026,6 +1047,8 @@ func init() {
 		Fields: map[string]string{
 			"connectIn.accountId":     "AccountID is the provider account the credential should be scoped to, for the\nproviders whose Verify needs one (Cloudflare). Ignored by the OAuth path.",
 			"connectIn.fields":        "Fields are the named inputs of a credential connector whose form is more\nthan one key (the connector's published fields). Their presence selects\nthe credential path exactly as Token's does. Never logged or echoed.",
+			"connectIn.label":         "Label optionally names the personal slot when Personal is true.",
+			"connectIn.personal":      "Personal connects this credential strictly under the calling user's own\npersonal KMS slot (/orgs/{org}/users/{user}/connectors/{provider}/{label})\nrather than the shared org namespace, enabling multiple team members to\neach connect their own LinkedIn/social accounts and multiplex natively.",
 			"connectIn.provider":      "Provider is the connector's registry id, from the :provider path segment.",
 			"connectIn.return":        "Return is the page the OAuth callback sends the person back to, with\nconnected=<provider>&account=<label> or error=<provider>&reason=<why> added\nto its query. It must name one of this deployment's return pages (on\napi.hanzo.ai: https://hanzo.ai/?at=-/settings/integrations,\nhttps://console.hanzo.ai/connectors, https://platform.hanzo.ai/connectors);\nanything else, or nothing, returns to the console's /connectors. Ignored by\nthe credential path.",
 			"connectIn.token":         "Token is the customer's provider credential. Its PRESENCE — not its value —\nis what selects the apikey seal over the OAuth flow for a provider that\noffers both: {\"token\":\"…\"}, even empty, is an apikey attempt (→ verify, which\nanswers the \"token required\" 400 on an empty value), while a body with no\ntoken key (the console Connect button, `hanzo connector add` with no --token)\nstarts OAuth. Read on STDIN by the CLI, never argv; never logged or echoed.",
@@ -1043,6 +1066,7 @@ func init() {
 		Description: "Revokes (best-effort) and forgets an org's connection: it deletes\nevery custodied KMS secret and the connection row. Idempotent — disconnecting a\nprovider that was never connected still returns {disconnected:true}. Symmetric\nwith connect: an AdminOnly connector needs the caller's own-org admin bit.\n\nAn `account` disconnects that one account and leaves the org's others; without\nit every account goes. A provider with an App installation (GitHub) also removes\nthe installation at the provider for each account no other org still holds, so\nconnecting that account again is a fresh install rather than GitHub's Configure\npage, which returns nothing the connect can bind.",
 		Fields: map[string]string{
 			"disconnectIn.account":       "Account names ONE account to disconnect — the label the connection carries\n(a GitHub login, for the App) or its platform id (a Page, a channel, a\nboard). Empty disconnects every account the org holds for the provider. An\naccount the org does not hold disconnects nothing.",
+			"disconnectIn.personal":      "Personal limits the disconnect strictly to the caller's own personal\nconnection(s) for this provider, allowing non-admin members to revoke their\nown personal tokens safely.",
 			"disconnectIn.provider":      "Provider is the connector's registry id, from the :provider path segment.",
 			"disconnectOut.accounts":     "Accounts are the account labels this disconnect removed. Omitted when none\nwas connected.",
 			"disconnectOut.disconnected": "Disconnected is always true — the org's secrets and connection row are gone.",
@@ -1551,6 +1575,9 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/webhook", zip.Doc{
 		Description: "Verifies and processes one delivery. It answers a benign 200 for\neverything it does not act on (unknown organization, other types, a remove) so\nLinear does not retry-storm; a bad or stale signature is 401, a sink failure 502.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linkedin/webhook", zip.Doc{
+		Description: "Verifies X-LI-Signature and forwards LinkedIn Page/Lead events into CRM.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/meta/messaging/send", zip.Doc{
 		Description: "Sends a Facebook Page Messenger or Instagram Direct message for the\ncalling org via the org's connected Meta account and records the outbound DM\ninteraction in the org's CRM/event plane.",
 		Fields: map[string]string{
@@ -1673,6 +1700,12 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/telegram/webhook", zip.Doc{
 		Description: "Is the Bot API webhook (setWebhook url:\nhttps://{domain}/v1/provider/telegram/webhook). It constant-time-verifies the\nsecret token, parses the update, and either binds a chat (/start <code>) or routes\nan @hanzo trigger to an on-behalf-of agent run — always acking 200 fast and doing\nbilled work async, deduped durably on update_id.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/threads/webhook", zip.Doc{
+		Description: "Verifies X-Hub-Signature-256 and records Threads replies/mentions in CRM.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/tiktok/webhook", zip.Doc{
+		Description: "Verifies TikTok-Signature (t=<unix>,s=<hmac_sha256_hex>) over\n`<timestamp>.<raw_body>` or `<raw_body>` and pushes TikTok video/comment events to CRM.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/groups", zip.Doc{
 		Description: "Creates a group on the org's WhatsApp number and returns\nits invite link.\n\nOrg admin, because the group speaks as the org's number and the invite link\nadmits anyone who holds it.",
 		Fields: map[string]string{
@@ -1684,6 +1717,25 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Takes one delivery from Meta.\n\nIt answers 200 for anything it cannot act on. Meta retries a non-2xx with\nbackoff and eventually disables the subscription, so a status callback or an\nunbound number must not read as a delivery failure. It refuses an unconfigured\nendpoint and a bad signature, which are ours to fix rather than Meta's to\nretry, and a message it could not take, which is exactly what a redelivery\nrepairs.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm", zip.Doc{
+		Description: "Sends a direct message over the caller organization's connected X\n(Twitter) account and captures the outbound interaction into CRM.",
+		Fields: map[string]string{
+			"xDMSendIn.account_id":       "AccountID selects the org's connected X account ID or @username when more than one is connected.",
+			"xDMSendIn.recipient_id":     "RecipientID is the recipient's X numeric user ID (or conversation participant ID).",
+			"xDMSendIn.text":             "Text is the direct message body delivered to the recipient.",
+			"xDMSendOut.account_id":      "AccountID is the connected X account external ID that sent the message.",
+			"xDMSendOut.conversation_id": "ConversationID is the X dm_conversation_id returned on delivery.",
+			"xDMSendOut.message_id":      "MessageID is the X dm_event_id returned on delivery.",
+			"xDMSendOut.provider":        "Provider identifies the messaging network (\"x\").",
+			"xDMSendOut.recipient_id":    "RecipientID is the recipient's X user ID.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/x/dm/webhook", zip.Doc{
+		Description: "Verifies X Account Activity signatures and captures inbound/outbound\nX DM events into CRM in real time (zero polling).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/youtube/webhook", zip.Doc{
+		Description: "Receives signed WebSub Atom XML notifications when a connected\nYouTube Channel publishes or updates a video and records it in CRM (zero polling).",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider PUT /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Sets or clears the custom domain (cname) and updates HTTPS\nenforcement, build type, or source. ONLY the provided fields are sent to GitHub,\nso an update never resets a setting the caller did not mention.",

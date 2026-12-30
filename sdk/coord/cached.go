@@ -3,6 +3,7 @@ package coord
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 )
@@ -35,16 +36,22 @@ type Cached[T any] struct {
 	Name  string
 	Fresh time.Duration
 	Keep  time.Duration
+	// Coord optionally binds a specific Coord instead of Default(); empty uses Default().
+	Coord *Coord
 
-	mu   sync.Mutex
-	keys map[string]*keyed[T]
+	mu       sync.Mutex
+	keys     map[string]*keyed[T]
+	watched  *Coord
+	watching bool
+	cancel   func()
 }
 
 // keyed is one key: the answer in hand and the read under way.
 type keyed[T any] struct {
 	has    bool
 	kept   kept[T]
-	due    bool // Expire asked for a new read, which the next reader waits for
+	due    bool // Expire/Invalidate asked for a new read, which the next reader waits for
+	epoch  uint64
 	flight *flight[T]
 	failed time.Time
 	err    error
@@ -65,6 +72,8 @@ type kept[T any] struct {
 // Get is the answer at key, from the cache or from read. Callers share the value
 // and must not write to what it points at.
 func (c *Cached[T]) Get(ctx context.Context, key string, read func(context.Context) (T, error)) (T, error) {
+	cur := c.coord()
+	c.ensureWatch(cur)
 	c.mu.Lock()
 	s := c.at(key)
 	age := time.Since(s.kept.At)
@@ -128,35 +137,72 @@ func (c *Cached[T]) at(key string) *keyed[T] {
 func (c *Cached[T]) fill(ctx context.Context, key string, s *keyed[T], f *flight[T], read func(context.Context) (T, error)) {
 	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
-	shared := Default().Values("cached:" + c.Name)
-	got, ok := c.ask(ctx, shared, key)
+	shared := c.coord().Values("cached:" + c.Name)
 	c.mu.Lock()
 	due := s.due
+	startEpoch := s.epoch
 	c.mu.Unlock()
+	var (
+		got kept[T]
+		ok  bool
+	)
+	if !due {
+		got, ok = c.ask(ctx, shared, key)
+	}
 	var err error
+	wroteKV := false
 	if !ok || due || time.Since(got.At) >= c.Fresh {
 		var v T
 		if v, err = guard(ctx, read); err == nil {
 			got, ok = kept[T]{At: time.Now(), Val: v}, true
-			c.tell(ctx, shared, key, got)
+			c.mu.Lock()
+			invalidatedDuringRead := s.epoch != startEpoch
+			c.mu.Unlock()
+			if !invalidatedDuringRead {
+				c.tell(ctx, shared, key, got)
+				wroteKV = true
+			}
 		}
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	defer close(f.done)
-	s.flight, s.due, s.err, s.failed = nil, false, err, time.Time{}
+	invalidated := s.epoch != startEpoch
+	s.flight = nil
+	s.err = err
 	if err != nil {
 		s.failed = time.Now()
+	} else {
+		s.failed = time.Time{}
 	}
+	if invalidated {
+		s.due = true
+		c.mu.Unlock()
+		if wroteKV && shared != nil {
+			dctx, dcancel := context.WithTimeout(context.WithoutCancel(ctx), askFor)
+			_ = shared.Delete(dctx, key)
+			dcancel()
+		}
+		if err != nil {
+			f.err = err
+		} else {
+			f.val = got.Val
+		}
+		close(f.done)
+		return
+	}
+	s.due = false
 	// A failed read still leaves what another pod kept, when that is newer.
 	if ok && (!s.has || got.At.After(s.kept.At)) {
 		s.has, s.kept = true, got
 	}
-	if s.has && time.Since(s.kept.At) < c.Keep {
-		f.val = s.kept.Val
-		return
+	usable := s.has && time.Since(s.kept.At) < c.Keep
+	keptVal := s.kept.Val
+	c.mu.Unlock()
+	if usable {
+		f.val = keptVal
+	} else {
+		f.err = err
 	}
-	f.err = err
+	close(f.done)
 }
 
 // guard is one read whose panic is its failure: it runs on no request's goroutine,
@@ -197,11 +243,19 @@ func (c *Cached[T]) tell(ctx context.Context, shared *Values, key string, k kept
 	_ = shared.Set(ctx, key, raw, c.Keep)
 }
 
-// Reset forgets what this process holds. The KV keeps its own.
+// Reset forgets what this process holds and stops any cross-pod invalidation subscription.
+// The KV keeps its own values.
 func (c *Cached[T]) Reset() {
 	c.mu.Lock()
 	c.keys = nil
+	c.watched = nil
+	c.watching = false
+	cancel := c.cancel
+	c.cancel = nil
 	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // Expire makes every answer this process holds due: the next reader waits for a new
@@ -210,6 +264,105 @@ func (c *Cached[T]) Expire() {
 	c.mu.Lock()
 	for _, s := range c.keys {
 		s.due, s.failed, s.err = true, time.Time{}, nil
+		s.epoch++
+	}
+	c.mu.Unlock()
+}
+
+// Invalidate expires keys locally, removes them from the shared KV, and broadcasts an
+// event-driven invalidation over coord.Bus so peer pods evict stale answers immediately.
+// Passing no keys or "*" expires every key held across peers.
+func (c *Cached[T]) Invalidate(ctx context.Context, keys ...string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cur := c.coord()
+	all := len(keys) == 0 || slices.Contains(keys, "*")
+	if all {
+		c.Expire()
+	} else {
+		for _, k := range keys {
+			if k != "" {
+				c.markDueLocal(k)
+			}
+		}
+	}
+	if shared := cur.Values("cached:" + c.Name); shared != nil {
+		for _, k := range keys {
+			if k == "" || k == "*" {
+				continue
+			}
+			dctx, cancel := context.WithTimeout(ctx, askFor)
+			_ = shared.Delete(dctx, k)
+			cancel()
+		}
+	}
+	if cur.Shared() && c.Name != "" {
+		subj := c.Name + ".cache.inv"
+		if all {
+			_ = cur.Publish(subj, []byte("*"))
+			return
+		}
+		for _, k := range keys {
+			if k != "" {
+				_ = cur.Publish(subj, []byte(k))
+			}
+		}
+	}
+}
+
+func (c *Cached[T]) coord() *Coord {
+	if c.Coord != nil {
+		return c.Coord
+	}
+	return Default()
+}
+
+func (c *Cached[T]) ensureWatch(cur *Coord) {
+	if c.Name == "" || cur == nil || !cur.Shared() {
+		return
+	}
+	c.mu.Lock()
+	if c.watched == cur || c.watching {
+		c.mu.Unlock()
+		return
+	}
+	c.watching = true
+	oldCancel := c.cancel
+	c.cancel = nil
+	c.watched = nil
+	c.mu.Unlock()
+
+	if oldCancel != nil {
+		oldCancel()
+	}
+	cancel := cur.Subscribe(c.Name+".cache.inv", func(_ string, payload []byte) {
+		c.markDueLocal(string(payload))
+	}, func() {
+		c.Expire()
+	})
+
+	c.mu.Lock()
+	if c.watching {
+		c.watched = cur
+		c.cancel = cancel
+		c.watching = false
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	cancel()
+}
+
+func (c *Cached[T]) markDueLocal(key string) {
+	if key == "" || key == "*" {
+		c.Expire()
+		return
+	}
+	c.mu.Lock()
+	if s := c.keys[key]; s != nil {
+		s.due, s.failed, s.err = true, time.Time{}, nil
+		s.epoch++
 	}
 	c.mu.Unlock()
 }

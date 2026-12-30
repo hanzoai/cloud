@@ -10,7 +10,6 @@ package platform
 
 import (
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -29,39 +28,20 @@ const (
 	tagImage = "ghcr.io/hanzoai/app:sha-0097126"
 )
 
-// argvOutput is the value of the argv's `--output` flag.
-func argvOutput(cmd []any) string {
-	for i := 0; i+1 < len(cmd); i++ {
-		if cmd[i] == "--output" {
-			s, _ := cmd[i+1].(string)
-			return s
-		}
-	}
-	return ""
-}
-
-// exportedNames reads an --output value the way buildctl does — one CSV record of
-// key=value fields — and returns the image exporter's names, split on the commas
-// the exporter splits them on. Any field the build did not mean to write fails the
-// test, because that is what an injected exporter attribute looks like.
-func exportedNames(t *testing.T, output string) []string {
+// exportedNames returns the primary --image followed by every --tag in cmd.
+func exportedNames(t *testing.T, cmd []any) []string {
 	t.Helper()
-	fields, err := csv.NewReader(strings.NewReader(output)).Read()
-	if err != nil {
-		t.Fatalf("buildctl would refuse --output %q: %v", output, err)
+	imgs := argvFlags(cmd, "--image")
+	if len(imgs) != 1 {
+		t.Fatalf("expected exactly one --image in %v, got %v", cmd, imgs)
 	}
-	var names []string
-	for _, f := range fields {
-		k, v, _ := strings.Cut(f, "=")
-		switch k {
-		case "name":
-			names = strings.Split(v, ",")
-		case "type", "push", "compression", "force-compression", "oci-mediatypes":
-		default:
-			t.Fatalf("--output %q carries an attribute the build did not write: %q", output, f)
+	out := append([]string{imgs[0]}, argvFlags(cmd, "--tag")...)
+	for _, ref := range out {
+		if _, err := validateImageRef(ref); err != nil {
+			t.Fatalf("exported ref %q is invalid: %v", ref, err)
 		}
 	}
-	return names
+	return out
 }
 
 // jobCommand is the argv of one of a build's Jobs.
@@ -105,13 +85,13 @@ func TestTagsRideTheOneExport(t *testing.T) {
 		}
 
 		cmd := jobCommand(t, k, buildJobName(resp.BuildJobID, ""))
-		got := exportedNames(t, argvOutput(cmd))
+		got := exportedNames(t, cmd)
 		wantNames := []string{tagImage, "ghcr.io/hanzoai/app:v1.2.3", "ghcr.io/hanzoai/app:1.2.3", "ghcr.io/hanzoai/app:latest"}
 		if !slices.Equal(got, wantNames) {
 			t.Fatalf("the Job exports %v, want %v", got, wantNames)
 		}
 		// A tag is another name for the image, not another claim about it.
-		if v, _ := argvOpt(cmd, "build-arg:VERSION="); v != "sha-0097126" {
+		if v, _ := argvKV(cmd, "--build-arg", "VERSION"); v != "sha-0097126" {
 			t.Errorf("VERSION = %q, want the image's own tag", v)
 		}
 
@@ -142,9 +122,10 @@ func TestAFanOutWritesItsTagsFromTheIndexAlone(t *testing.T) {
 		// it had before tags existed. A tag on a half would name one architecture under
 		// a name that claims both.
 		for _, arch := range []string{"amd64", "arm64"} {
-			out := argvOutput(jobCommand(t, k, buildJobName(resp.BuildJobID, arch)))
-			if want := "type=image,name=" + tagImage + "-" + arch + ",push=true,compression=zstd,force-compression=true,oci-mediatypes=true"; out != want {
-				t.Errorf("%s half --output\n got %s\nwant %s", arch, out, want)
+			halfCmd := jobCommand(t, k, buildJobName(resp.BuildJobID, arch))
+			wantHalf := []string{tagImage + "-" + arch}
+			if got := exportedNames(t, halfCmd); !slices.Equal(got, wantHalf) {
+				t.Errorf("%s half exports %v, want %v", arch, got, wantHalf)
 			}
 		}
 
@@ -159,12 +140,13 @@ func TestAFanOutWritesItsTagsFromTheIndexAlone(t *testing.T) {
 		}
 		cmd := jobCommand(t, k, buildJobName(b.ID, indexJobSuffix))
 		want := []string{tagImage, "ghcr.io/hanzoai/app:v1.2.3", "ghcr.io/hanzoai/app:latest"}
-		if got := exportedNames(t, argvOutput(cmd)); !slices.Equal(got, want) {
+		if got := exportedNames(t, cmd); !slices.Equal(got, want) {
 			t.Fatalf("the index exports %v, want %v", got, want)
 		}
-		// The halves are found by the image's tag; the extra tags only name the index.
-		if src, _ := argvOpt(cmd, "build-arg:SRC="); src != tagImage {
-			t.Errorf("SRC = %q, want %q", src, tagImage)
+		// The halves are found by the image's arch tags; the extra tags only name the index.
+		wantMembers := []string{tagImage + "-amd64", tagImage + "-arm64"}
+		if members := argvFlags(cmd, "--index-from"); !slices.Equal(members, wantMembers) {
+			t.Errorf("--index-from = %v, want %v", members, wantMembers)
 		}
 	})
 }
@@ -310,12 +292,12 @@ func TestOneNameIsTheArgvItAlwaysWas(t *testing.T) {
 		// Every build in the fleet writes one name. Its argv is the one buildctl has
 		// always been handed; the quoting that several names need never reaches it.
 		build := buildFrontendCmdRev(estate, "https://git.example/x.git#main", "Dockerfile", "ghcr.io/hanzoai/x:v1", "ghcr.io/hanzoai/x:v1", "", nil)
-		if got, want := argvOutput(build), "type=image,name=ghcr.io/hanzoai/x:v1,push=true,compression=zstd,force-compression=true,oci-mediatypes=true"; got != want {
-			t.Errorf("build --output\n got %s\nwant %s", got, want)
+		if got := exportedNames(t, build); !slices.Equal(got, []string{"ghcr.io/hanzoai/x:v1"}) {
+			t.Errorf("build exported %v, want [ghcr.io/hanzoai/x:v1]", got)
 		}
 		index := indexCmd("ghcr.io/hanzoai/x:v1", []string{"linux/amd64", "linux/arm64"})
-		if got, want := argvOutput(index), "type=image,name=ghcr.io/hanzoai/x:v1,push=true,oci-mediatypes=true"; got != want {
-			t.Errorf("index --output\n got %s\nwant %s", got, want)
+		if got := exportedNames(t, index); !slices.Equal(got, []string{"ghcr.io/hanzoai/x:v1"}) {
+			t.Errorf("index exported %v, want [ghcr.io/hanzoai/x:v1]", got)
 		}
 
 		// Through the door: tags that dedupe to nothing are no tags at all — the same

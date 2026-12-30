@@ -617,3 +617,41 @@ func onceTwice(t *testing.T, c *coord.Coord, refused bool) {
 		t.Fatalf("one writer, KV unreachable: first=%v (%v) again=%v (%v); want it counted here", first, err, again, err2)
 	}
 }
+
+func TestKVValuesDeleteAndPing(t *testing.T) {
+	mr := miniredis.RunT(t)
+	a := miniPod(t, mr, "cloud-0")
+	ctx := t.Context()
+
+	vals := a.Values("crm")
+	if err := vals.Set(ctx, "k1", []byte("v1"), time.Minute); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	got, ok, err := vals.Get(ctx, "k1")
+	if err != nil || !ok || string(got) != "v1" {
+		t.Fatalf("Get = (%q, %v, %v), want (v1, true, nil)", got, ok, err)
+	}
+	renewed, err := vals.Renew(ctx, "k1", []byte("v1"), 2*time.Minute)
+	if err != nil || !renewed {
+		t.Fatalf("Renew = (%v, %v), want (true, nil)", renewed, err)
+	}
+	if err := vals.Delete(ctx, "k1"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, ok, err := vals.Get(ctx, "k1"); err != nil || ok {
+		t.Fatalf("Get after Delete = (%v, %v), want (false, nil)", ok, err)
+	}
+	if err := vals.Set(ctx, "k2", []byte("holder"), time.Minute); err != nil {
+		t.Fatalf("Set k2: %v", err)
+	}
+	if err := vals.Release(ctx, "k2", []byte("holder")); err != nil {
+		t.Fatalf("Release k2: %v", err)
+	}
+	if err := vals.Ping(ctx); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	b := direct(t, "kv://"+mr.Addr())
+	if err := b.Ping(ctx); err != nil {
+		t.Fatalf("direct Ping: %v", err)
+	}
+}

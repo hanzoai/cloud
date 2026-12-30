@@ -1708,6 +1708,14 @@
             "description": "Handle records a display handle when registering a channel without immediate OAuth redirect.",
             "type": "string"
           },
+          "label": {
+            "description": "Label optionally names a personal connection slot when Personal is true.",
+            "type": "string"
+          },
+          "personal": {
+            "description": "Personal connects the channel strictly under the caller's own personal user slot rather than shared org credentials.",
+            "type": "boolean"
+          },
           "provider": {
             "description": "Provider is the network to connect (for example \"x\", \"linkedin\", \"facebook\", \"instagram\", \"bluesky\", \"discord-webhook\").",
             "type": "string"

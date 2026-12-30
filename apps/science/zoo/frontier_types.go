@@ -1,6 +1,9 @@
 package zoo
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // frontier_types.go — typed contracts for the Zen 1..8 Frontier LLM Model Zoo
 // 12-gate dual-format certification and live tracking plane (/v1/zoo,
@@ -181,6 +184,10 @@ type ZooGenerationSummary struct {
 // generations (Zen 8) to {id, name, status, availability}.
 func (s ZooGenerationSummary) MarshalJSON() ([]byte, error) {
 	if s.redacted {
+		avail := strings.TrimSpace(s.Availability)
+		if avail == "" {
+			avail = publicRedactedAvailability(s.ID, s.ID)
+		}
 		return json.Marshal(struct {
 			ID           string `json:"id"`
 			Name         string `json:"name"`
@@ -190,7 +197,7 @@ func (s ZooGenerationSummary) MarshalJSON() ([]byte, error) {
 			ID:           s.ID,
 			Name:         s.Name,
 			Status:       "private_research",
-			Availability: "Private research",
+			Availability: avail,
 		})
 	}
 	type alias ZooGenerationSummary

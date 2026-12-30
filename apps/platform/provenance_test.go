@@ -17,10 +17,10 @@ func TestAnImageNamesItsVersionAndCommitWithoutTheDockerfile(t *testing.T) {
 	cmd := buildFrontendCmdRev(estate, "https://git.example/x.git#"+rev, "Dockerfile",
 		"ghcr.io/hanzoai/x:v1.0.95", "ghcr.io/hanzoai/x:v1.0.95", rev, nil)
 
-	if v, ok := argvOpt(cmd, "label:org.opencontainers.image.version="); !ok || v != "v1.0.95" {
+	if v, ok := argvKV(cmd, "--label", "org.opencontainers.image.version"); !ok || v != "v1.0.95" {
 		t.Errorf("version label = %q (present %v), want v1.0.95", v, ok)
 	}
-	if v, ok := argvOpt(cmd, "label:org.opencontainers.image.revision="); !ok || v != rev {
+	if v, ok := argvKV(cmd, "--label", "org.opencontainers.image.revision"); !ok || v != rev {
 		t.Errorf("revision label = %q (present %v), want %s", v, ok, rev)
 	}
 }
@@ -31,7 +31,7 @@ func TestAnImageNamesItsVersionAndCommitWithoutTheDockerfile(t *testing.T) {
 func TestAFanOutHalfLabelsTheReleaseVersionNotItsOwnTag(t *testing.T) {
 	cmd := buildFrontendCmdRev(estate, "https://git.example/x.git#main", "Dockerfile",
 		"ghcr.io/hanzoai/x:v1.0.95", "ghcr.io/hanzoai/x:v1.0.95-arm64", "", []string{"linux/arm64"})
-	if v, _ := argvOpt(cmd, "label:org.opencontainers.image.version="); v != "v1.0.95" {
+	if v, _ := argvKV(cmd, "--label", "org.opencontainers.image.version"); v != "v1.0.95" {
 		t.Errorf("version label = %q, want v1.0.95", v)
 	}
 }
@@ -43,10 +43,10 @@ func TestNoReceiptIsInventedWhereThereIsNone(t *testing.T) {
 		"ghcr.io/hanzoai/x@sha256:"+"ab"+"cd"+"ef01234567890123456789012345678901234567890123456789012345",
 		"ghcr.io/hanzoai/x@sha256:"+"ab"+"cd"+"ef01234567890123456789012345678901234567890123456789012345",
 		"main", nil)
-	if v, ok := argvOpt(cmd, "label:org.opencontainers.image.version="); ok {
+	if v, ok := argvKV(cmd, "--label", "org.opencontainers.image.version"); ok {
 		t.Errorf("a digest-pinned ref claimed version %q", v)
 	}
-	if v, ok := argvOpt(cmd, "label:org.opencontainers.image.revision="); ok {
+	if v, ok := argvKV(cmd, "--label", "org.opencontainers.image.revision"); ok {
 		t.Errorf("a branch was stamped as revision %q", v)
 	}
 }

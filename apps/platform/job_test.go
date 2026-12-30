@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 
 	"hanzo.ai/cloud/sdk"
@@ -23,6 +25,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
 	"lux.network/log"
+	"zap-proto.io/zip"
 )
 
 func jobService(t *testing.T) *cloud.Service[state] {
@@ -62,7 +65,7 @@ func clusterService(t *testing.T, classes []string, objs ...runtime.Object) *clo
 	// platform settings in SQL (zero env vars). RunnerPairs defaults to
 	// defaultForgeRunnerPairs automatically.
 	seedPlatformSettings(t, store, PlatformSettings{RunnerNamespace: "hanzo"})
-	return &cloud.Service[state]{Log: log.New("test"), Brand: "hanzo", State: state{k8s: fakeK8sRaw(objs...), store: store, credential: sealed}}
+	return &cloud.Service[state]{Log: log.New("test"), Brand: "hanzo", State: state{k8s: fakeK8sRaw(objs...), store: store, credential: signed}}
 }
 
 func seedPlatformSettings(t *testing.T, store *Store, cfg PlatformSettings) {
@@ -80,13 +83,12 @@ func seedPlatformSettings(t *testing.T, store *Store, cfg PlatformSettings) {
 	}
 }
 
-// sealed is KMS with one org's runner credential in it, and every other org's missing: an org that
-// nobody minted one for has none.
-func sealed(_ context.Context, ref string) ([]byte, error) {
-	if ref == runnerCredentialRef("hanzo") {
-		return []byte("hanzo-runner-credential"), nil
+// signed is IAM signing for one org, the caller's, and refusing every other as one it holds no runner of.
+func signed(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error) {
+	if cloud.Who(ctx).Org != "hanzo" || in.Seconds != runnerDeadline {
+		return nil, zip.ErrForbidden("runner: the organization has no runner")
 	}
-	return nil, errors.New("not found")
+	return &client.RunnerOut{Credential: "hanzo-runner-credential"}, nil
 }
 
 // testNode is a Ready node with this much allocatable CPU and memory, 400Gi of
@@ -218,6 +220,18 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 		}
 		if err != nil {
 			t.Fatalf("%v: launch: %v", c.have, err)
+		}
+		reads := 0
+		for _, action := range s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient).Actions() {
+			if action.GetResource().Resource == "runtimeclasses" {
+				reads++
+				if action.GetVerb() != "list" {
+					t.Errorf("unexpected RuntimeClass %s", action.GetVerb())
+				}
+			}
+		}
+		if reads != 1 {
+			t.Errorf("got %d RuntimeClass reads per admission, want 1", reads)
 		}
 		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
 		if err != nil {
@@ -468,7 +482,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 		}
 	}
 
-	// the credential is a Secret of its own, owned by the Job, that holds the org's credential
+	// the credential is a Secret of its own, owned by the Job, that holds what IAM signed for it
 	sec, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(context.Background(), registrationSecret(t, s, name), metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("no credential Secret: %v", err)
@@ -542,6 +556,12 @@ func TestAForgeRunnerRegistersOnlyWithTheForgeTheDeploymentDials(t *testing.T) {
 	}
 }
 
+// refused is IAM signing no credential for the org.
+func refused(err error) bool {
+	var he *zip.HTTPError
+	return errors.As(err, &he) && he.Status == http.StatusForbidden
+}
+
 // A FACTORY RUNNER NEEDS ITS ORG'S OWN CREDENTIAL, and with none there is no runner: no platform pool takes
 // the job, and no Job or Secret is made. The name it registers under is no function of the job.
 func TestAForgeRunnerOfAnOrgWithNoCredentialIsNotStarted(t *testing.T) {
@@ -551,7 +571,7 @@ func TestAForgeRunnerOfAnOrgWithNoCredentialIsNotStarted(t *testing.T) {
 		RunnerPairs:     append(slices.Clone(defaultForgeRunnerPairs), "acme:acme"),
 	})
 	ev := cloud.JobEvent{Org: "acme", Provider: "forge", Repo: "acme/app", ID: 50, Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai"}
-	if _, err := launch(s, context.Background(), ev); !errors.Is(err, errNoRunnerCredential) {
+	if _, err := launch(s, context.Background(), ev); !refused(err) {
 		t.Fatalf("launch for an org with no credential: %v", err)
 	}
 	jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(context.Background(), metav1.ListOptions{})
@@ -572,7 +592,7 @@ func TestAForgeRunnerOfAnOrgWithNoCredentialIsNotStarted(t *testing.T) {
 	ev.Org = "hanzo"
 	for _, repo := range []string{"hanzoai/..", "../gui", "./gui", "hanzoai/."} {
 		ev.Repo = repo
-		if _, err := launch(s, context.Background(), ev); err == nil || errors.Is(err, errNoRunnerCredential) {
+		if _, err := launch(s, context.Background(), ev); err == nil || refused(err) {
 			t.Fatalf("launch for repository %q: %v", repo, err)
 		}
 	}
@@ -1761,7 +1781,10 @@ func TestARunnerStartsOnlyForAPairTheForgeHolds(t *testing.T) {
 	}
 	made := jobs()
 	reads := 0
-	s.State.credential = func(ctx context.Context, ref string) ([]byte, error) { reads++; return sealed(ctx, ref) }
+	s.State.credential = func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error) {
+		reads++
+		return signed(ctx, in)
+	}
 	for _, c := range []struct{ org, owner string }{
 		{"lux", "luxfi"}, {"zoo", "zooai"}, {"adnexus", "adnexus"}, // the brand orgs' own are not paired
 		{"hanzo", "luxfi"}, {"hanzo", "acme"}, {"acme", "hanzoai"}, // a namespace of another org, one that is nobody's, an org that is not the pair's

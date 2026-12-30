@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
@@ -585,6 +586,38 @@ func TestCompletionEvictsOnlyMatchingAttempts(t *testing.T) {
 	q.evict(s, ctx, ev.Repo, ev.ID)
 	if q.len()+len(q.attempts)+len(q.pools)+len(q.heads) != 0 {
 		t.Fatal("completion left a stale index")
+	}
+}
+
+func TestForgePendingQueueSurvivesSettingsOutage(t *testing.T) {
+	s := jobService(t)
+	ctx := t.Context()
+	q := &s.State.pending
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/cloud", ID: 721, Labels: []string{"linux-amd64"}}
+	if err := q.enqueue(s, ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	// A failed SQL read during a drain must leave the accepted job intact.
+	// Give the service an unavailable settings store, then restore the original.
+	healthy := s.State.store
+	s.State.store = newTestStore(t)
+	if err := s.State.store.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	signs := 0
+	s.State.credential = func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error) {
+		signs++
+		return signed(ctx, in)
+	}
+	if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errRunnerSettings) || errors.Is(err, cloud.ErrRunnerRefused) {
+		t.Fatalf("settings failure reported as %v", err)
+	}
+	if n := drainForgePending(s, ctx, 1); n != 0 || q.len() != 1 || signs != 0 {
+		t.Fatalf("outage: launched %d, pending %d, credentials signed %d", n, q.len(), signs)
+	}
+	s.State.store = healthy
+	if n := drainForgePending(s, ctx, 1); n != 1 || q.len() != 0 || signs != 1 {
+		t.Fatalf("recovery: launched %d, pending %d, credentials signed %d", n, q.len(), signs)
 	}
 }
 

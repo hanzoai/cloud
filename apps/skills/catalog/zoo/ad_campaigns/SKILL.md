@@ -28,7 +28,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 ## Response
 
 - `/v1/ad/campaigns` → `ad.campaignList` object with fields: `data`.
-- `/v1/ad/campaigns/{id}` → `ad.AdCampaign` object with fields: `account`, `budget`, `createdAt`, `externalId`, `id`, `name`, `objective`, `platform`, `spend`, `status`, `updatedAt`.
+- `/v1/ad/campaigns/{id}` → `ad.AdCampaign` object with fields: `account`, `adset_id`, `budget`, `createdAt`, `creative_id`, `externalId`, `id`, `landing_url`, `max_daily_budget_cents`, `name`, `objective`, `page_id`.
 
 ## Example
 

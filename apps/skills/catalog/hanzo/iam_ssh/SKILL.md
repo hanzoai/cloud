@@ -1,7 +1,7 @@
 ---
 name: iam_ssh
 version: "8.0.0"
-description: "Read iam ssh: Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key.."
+description: "Read iam ssh: Get the SSH certificate authority public keys."
 ---
 
 # Hanzo · IAM · ssh
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/iam/ssh/ca` — Handles GET /v1/iam/ssh/ca, returning one OpenSSH authorized_keys line per configured CA public key.
+- `GET https://api.hanzo.ai/v1/iam/ssh/ca` — Get the SSH certificate authority public keys
 
 ## Response
 

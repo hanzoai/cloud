@@ -633,8 +633,8 @@ func githubReadOf(t *testing.T, k *k8sClient, name string) (declared, env bool) 
 	return declared, env
 }
 
-// buildContextOf is the git context a build Job's solve clones (the dockerfile
-// frontend's context= option), wherever in its argv it rides.
+// buildContextOf is the git context a build Job's solve clones (--context),
+// wherever in its argv it rides.
 func buildContextOf(t *testing.T, k *k8sClient, name string) string {
 	t.Helper()
 	job, err := k.dyn.Resource(jobsGVR).Namespace(k.buildNS).Get(context.Background(), name, metav1.GetOptions{})
@@ -642,10 +642,10 @@ func buildContextOf(t *testing.T, k *k8sClient, name string) string {
 		t.Fatalf("Job %s: %v", name, err)
 	}
 	solver, _ := solverOf(t, job)
-	for _, s := range argvOf(solver) {
-		if _, ctx, ok := strings.Cut(s, "context="); ok {
-			ctx, _, _ = strings.Cut(ctx, " ")
-			return ctx
+	argv := argvOf(solver)
+	for i, s := range argv {
+		if s == "--context" && i+1 < len(argv) {
+			return argv[i+1]
 		}
 	}
 	t.Fatalf("Job %s names no build context", name)
@@ -944,9 +944,9 @@ func TestRunnerBuild_TargetAndContextReachEveryArchitecture(t *testing.T) {
 				t.Fatalf("%s Job: %v", arch, err)
 			}
 			cmd := podSpec(job.Object)["containers"].([]any)[0].(map[string]any)["command"].([]any)
-			for opt, want := range map[string]string{"target=": "exec", "contextsubdir=": "sandbox", "filename=": "sandbox/Dockerfile"} {
-				if got, ok := argvOpt(cmd, opt); !ok || got != want {
-					t.Errorf("%s Job: --opt %s%s (present %v), want %s", arch, opt, got, ok, want)
+			for flag, want := range map[string]string{"--target": "exec", "--context-dir": "sandbox", "--dockerfile": "sandbox/Dockerfile"} {
+				if got, ok := argvFlag(cmd, flag); !ok || got != want {
+					t.Errorf("%s Job: %s %q (present %v), want %q", arch, flag, got, ok, want)
 				}
 			}
 		}

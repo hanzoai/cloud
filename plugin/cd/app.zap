@@ -27,6 +27,15 @@ struct CDPlane {
     Applications list<bytes> @0
 }
 
+struct DeployApplyOut {
+    App       text @0
+    Namespace text @8
+    Kind      text @16
+    Release   i64  @24
+    State     text @32
+    Objects   i64  @40
+}
+
 struct Live {
     Services list<bytes> @0
     Live     list<bool>  @8
@@ -229,7 +238,7 @@ interface cd {
 # ---------------------------------------------------------------------
 # 11 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (12) — the op is absent; the field has no wire form:
+# blocked (13) — the op is absent; the field has no wire form:
 #   get_cd_applications  argoAppList.Items  []deploy.argoApp  (no wire form)
 #   get_cd_applications_by_name  argoApp.Metadata  deploy.argoMeta  (reaches one)
 #   get_cd_applications_by_name_resource-tree  argoTree.Hosts  []interface {}  (no wire form)
@@ -242,6 +251,7 @@ interface cd {
 #   post_cd_applications_by_name_releases  releaseIn.Images  map[string]string  (map)
 #   post_cd_applications_by_name_releases  releaseIn.Objects  []map[string]interface {}  (no wire form)
 #   post_cd_applications_by_name_sync  argoApp  deploy.argoApp  (reaches one)
+#   post_cd_deploy  DeployApplyIn.Chart  client.DeployChartSpec  (reaches one)
 #
 # opaque (11) — crosses, arrives without its name:
 #   AppRelease.Images  deploy.ReleaseImage (list element)

@@ -69,8 +69,9 @@ type zapCoordBackend struct {
 }
 
 var (
-	_ coord.Backend = (*zapCoordBackend)(nil)
-	_ coord.Valued  = (*zapCoordBackend)(nil)
+	_ coord.Backend      = (*zapCoordBackend)(nil)
+	_ coord.Valued       = (*zapCoordBackend)(nil)
+	_ coord.ValueDeleter = (*zapCoordBackend)(nil)
 )
 
 func newZAPCoordBackend(rawURL string, openFor time.Duration) (*zapCoordBackend, error) {
@@ -410,6 +411,13 @@ func (b *zapCoordBackend) Renew(ctx context.Context, key string, val []byte, ttl
 func (b *zapCoordBackend) Release(ctx context.Context, key string, val []byte) error {
 	return b.ask(ctx, func(ctx context.Context) error {
 		_, err := b.c.Eval(ctx, releaseScriptSrc, []string{key}, string(val))
+		return err
+	})
+}
+
+func (b *zapCoordBackend) Delete(ctx context.Context, key string) error {
+	return b.ask(ctx, func(ctx context.Context) error {
+		_, err := b.c.Del(ctx, key)
 		return err
 	})
 }

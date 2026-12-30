@@ -374,6 +374,9 @@ type payment struct {
 	// goods is what a plan sale's receipt says beside its money; zero for a top-up
 	// and a renewal.
 	goods goods
+	// txRef and txKind pass sweep settlement metadata into CRM transaction sync.
+	txRef  string
+	txKind string
 	// facts are the observations in the scorer's vocabulary ([paymentSignals]).
 	facts map[string]string
 }

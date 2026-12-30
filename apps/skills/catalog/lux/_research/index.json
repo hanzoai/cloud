@@ -45,7 +45,7 @@
     },
     {
       "description": "Read research claims: Returns the org's canonical ResearchClaims newest-first..",
-      "digest": "sha256:602176effc11a1e57f2d0a5b31547c1f6bfd0ef07d7c45323558b0c8d52ea905",
+      "digest": "sha256:725a66b7fef86c3ed8866a5bea9742ac758c1d283f63b2600400aa1939c684ba",
       "name": "research_claims",
       "service": "research",
       "type": "skill-md",

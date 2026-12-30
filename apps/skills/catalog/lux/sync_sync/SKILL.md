@@ -22,6 +22,8 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the sync to read, from the path. |
+| `limit` | query | no | integer | Limit bounds how many syncs are returned and enriched. Zero returns every sync in the org; positive values are capped at 500. |
+| `offset` | query | no | integer | Offset skips the first Offset syncs in the org's listing before applying Limit. Negative values are treated as zero. |
 | `refresh` | query | no | boolean | Refresh triggers an on-demand, non-blocking, idempotent reconcile for matching active syncs (coalesced per sync with a short cooldown). |
 
 ## Response

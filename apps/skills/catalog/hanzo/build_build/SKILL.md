@@ -24,7 +24,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/build/{id}` → `platform.runnerBuildResp` object with fields: `buildJobId`, `digest`, `image`, `index`, `platforms`, `position`, `reason`, `runnerPool`, `status`, `tags`, `target`.
+- `/v1/build/{id}` → `platform.runnerBuildResp` object with fields: `artifacts`, `buildJobId`, `digest`, `duration_ms`, `exit_code`, `image`, `index`, `lang`, `mode`, `ok`, `output_dir`, `peak_rss_kib`.
 
 ## Example
 

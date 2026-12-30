@@ -1,7 +1,7 @@
 ---
 name: zoo_chain
 version: "8.0.0"
-description: "Read zoo chain: Returns live on-chain Zoo/Zoo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.."
+description: "Read zoo chain: Returns live on-chain Zoo/Zoo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Zoo chain settled, and ZIP links.."
 ---
 
 # Zoo · ZOO · chain
@@ -14,7 +14,7 @@ Public — no credential required.
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/zoo/chain` — Returns live on-chain Zoo/Zoo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.
+- `GET https://api.zoo.ngo/v1/zoo/chain` — Returns live on-chain Zoo/Zoo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), the newest Proof-of-AI claims the Zoo chain settled, and ZIP links.
 
 ## Response
 

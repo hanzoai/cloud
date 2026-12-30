@@ -559,6 +559,50 @@
         "x-tool": true
       }
     },
+    "/v1/cd/deploy": {
+      "post": {
+        "operationId": "post_cd_deploy",
+        "summary": "Compiles a Docker/OCI image, serverless function (fn), Docker Compose file, Helm v3 chart, or Kubernetes YAML manifest into a canonical /v1/cd release (deploy_apps / deploy_releases) and wakes the CD leader to roll it out.",
+        "description": "Compiles a Docker/OCI image, serverless function (fn), Docker Compose\nfile, Helm v3 chart, or Kubernetes YAML manifest into a canonical /v1/cd release\n(deploy_apps / deploy_releases) and wakes the CD leader to roll it out.\n\nEvery caller is scoped from its validated Hanzo IAM identity: a validated org\nmember deploys exclusively into its own tenant-\u003corg\u003e namespace and can never\ntarget platform namespaces (hanzo, lux, zoo, admin, kube-*) or cluster-scoped\nresources. Secrets are always refused (secrets live in KMS and are referenced via\nsecretKeyRef). Returns the queued release number, namespace, and compiled object\ncount.",
+        "tags": [
+          "cd"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/cd.DeployApplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cd.DeployApplyOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/cd/health": {
       "get": {
         "operationId": "get_cd_health",
@@ -1152,6 +1196,305 @@
               "$ref": "#/components/schemas/cd.CDApp"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployApplyIn": {
+        "properties": {
+          "app": {
+            "description": "App is the DNS-1123 application slug.",
+            "type": "string"
+          },
+          "chart": {
+            "$ref": "#/components/schemas/cd.DeployChartSpec",
+            "description": "Chart is the Helm v3 chart specification when Kind is chart."
+          },
+          "commit": {
+            "description": "Commit records the source commit SHA this release was built from.",
+            "type": "string"
+          },
+          "compose": {
+            "description": "Compose is raw Docker Compose YAML when Kind is compose.",
+            "type": "string"
+          },
+          "fn": {
+            "$ref": "#/components/schemas/cd.DeployFnSpec",
+            "description": "Fn is the serverless function specification when Kind is fn."
+          },
+          "image": {
+            "$ref": "#/components/schemas/cd.DeployImageSpec",
+            "description": "Image is the Docker/OCI workload specification when Kind is image."
+          },
+          "kind": {
+            "description": "Kind selects the front-door adapter: image, fn, compose, chart, or k8s (defaults to image).",
+            "type": "string"
+          },
+          "manifests": {
+            "description": "Manifests is raw multi-document Kubernetes YAML or JSON when Kind is k8s.",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Namespace is the target namespace (SuperAdmin only; tenants always target tenant-\u003corg\u003e).",
+            "type": "string"
+          },
+          "note": {
+            "description": "Note records why this release was created.",
+            "type": "string"
+          },
+          "probe": {
+            "description": "Probe are optional HTTP/HTTPS readiness URLs watched during rollout.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "project": {
+            "description": "Project is the IAM project slug (defaults to \"default\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployApplyOut": {
+        "properties": {
+          "app": {
+            "description": "App is the canonical CD app name in deploy_apps.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the front-door adapter that compiled the release.",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Namespace is the Kubernetes namespace the release targets.",
+            "type": "string"
+          },
+          "objects": {
+            "description": "Objects is the number of Kubernetes objects compiled into the release.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "release": {
+            "description": "Release is the monotonically increasing release number queued in deploy_releases.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "State is the release state (pending when newly queued).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployChartSpec": {
+        "properties": {
+          "archive": {
+            "description": "Archive is an optional base64-encoded .tgz Helm v3 chart archive.",
+            "type": "string"
+          },
+          "chart": {
+            "description": "Chart is the chart name (defaults to \"app\" for the built-in charts/app renderer).",
+            "type": "string"
+          },
+          "releaseName": {
+            "description": "ReleaseName overrides the Helm .Release.Name (defaults to the app name).",
+            "type": "string"
+          },
+          "templates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Templates maps chart-relative template paths (e.g. templates/deployment.yaml,\nChart.yaml, values.yaml) to their UTF-8 contents for customer Helm v3 charts.",
+            "type": "object"
+          },
+          "values": {
+            "description": "Values is the YAML values document merged onto the chart defaults.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployEnvSpec": {
+        "properties": {
+          "name": {
+            "description": "Name is the environment variable name inside the container.",
+            "type": "string"
+          },
+          "secretKey": {
+            "description": "SecretKey is the key within SecretName to project into Name.",
+            "type": "string"
+          },
+          "secretName": {
+            "description": "SecretName is the name of the KMS-synced Kubernetes Secret in the app's namespace.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is the plaintext value when not backed by a KMS-synced Secret.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployFnSpec": {
+        "properties": {
+          "apex": {
+            "description": "Apex is the platform apps apex for wildcard TLS detection.",
+            "type": "string"
+          },
+          "concurrency": {
+            "description": "Concurrency is the optional per-pod request concurrency target annotation.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "env": {
+            "description": "Env are the function environment variables (plain or SecretKeyRef).",
+            "items": {
+              "$ref": "#/components/schemas/cd.DeployEnvSpec"
+            },
+            "type": "array"
+          },
+          "handler": {
+            "description": "Handler is the optional function entrypoint identifier.",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "Hosts are optional ingress hostnames routed to the function Service.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "image": {
+            "description": "Image is the built OCI image reference for the function.",
+            "type": "string"
+          },
+          "imagePullSecrets": {
+            "description": "ImagePullSecrets are the Kubernetes Secret names used to pull private OCI images.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxScale": {
+            "description": "MaxScale is the autoscaling maximum replicas when \u003e0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "minScale": {
+            "description": "MinScale is the minimum replica floor (defaults to 1).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "description": "Port is the container HTTP port (defaults to 8080).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "route": {
+            "description": "Route is the HTTP invocation path (defaults to /v1/functions/\u003capp\u003e/invoke).",
+            "type": "string"
+          },
+          "runtime": {
+            "description": "Runtime is the optional language/runtime label (e.g. go, node, python, rust).",
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "description": "TimeoutSeconds is the per-invocation timeout annotation in seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "cd.DeployImageSpec": {
+        "properties": {
+          "apex": {
+            "description": "Apex is the platform apps apex; single-label hosts under it ride the wildcard cert.",
+            "type": "string"
+          },
+          "args": {
+            "description": "Args overrides the container arguments when non-empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "description": "Command overrides the container entrypoint when non-empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cpuLimit": {
+            "description": "CPULimit is the optional CPU limit quantity (e.g. \"500m\").",
+            "type": "string"
+          },
+          "cpuRequest": {
+            "description": "CPURequest is the optional CPU request quantity (e.g. \"100m\").",
+            "type": "string"
+          },
+          "env": {
+            "description": "Env are the container environment variables (plain or SecretKeyRef).",
+            "items": {
+              "$ref": "#/components/schemas/cd.DeployEnvSpec"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "description": "Hosts are the active ingress hostnames routed to the workload's Service.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "image": {
+            "description": "Image is the OCI container image reference (repository:tag or repository@sha256:...).",
+            "type": "string"
+          },
+          "imagePullSecrets": {
+            "description": "ImagePullSecrets are the Kubernetes Secret names used to pull private OCI images.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxScale": {
+            "description": "MaxScale is the HorizontalPodAutoscaler maximum replica ceiling; \u003e0 emits an HPA.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "memoryLimit": {
+            "description": "MemoryLimit is the optional memory limit quantity (e.g. \"512Mi\").",
+            "type": "string"
+          },
+          "memoryRequest": {
+            "description": "MemoryRequest is the optional memory request quantity (e.g. \"128Mi\").",
+            "type": "string"
+          },
+          "minScale": {
+            "description": "MinScale is the HorizontalPodAutoscaler minimum replica floor when MaxScale \u003e 0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "description": "Port is the container HTTP port (defaults to 8080 when zero).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "replicas": {
+            "description": "Replicas is the desired replica count (defaults to 1 when zero and MaxScale == 0).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "storagePVC": {
+            "description": "StoragePVC is an optional existing PersistentVolumeClaim name mounted at /data.",
+            "type": "string"
+          },
+          "strategy": {
+            "description": "Strategy is the Deployment rollout strategy (RollingUpdate or Recreate).",
+            "type": "string"
           }
         },
         "type": "object"

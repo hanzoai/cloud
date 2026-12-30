@@ -261,8 +261,8 @@ func TestLeaseLifecycleFencingExpirationParallelTracksAndForceAuth(t *testing.T)
 	}
 	// PUT with matching fencing_token=1 -> 200 OK!
 	st, _, _ = doRequest(t, app, http.MethodPut, "/v1/zoo/families/zen/generations/zen6", map[string]any{
-		"holder":        "agent:alpha@dgx",
-		"fencing_token": 1,
+		"holder":         "agent:alpha@dgx",
+		"fencing_token":  1,
 		"next_milestone": "Updated under fencing token #1",
 	}, hanzoMemberHeaders())
 	if st != http.StatusOK {
@@ -682,5 +682,64 @@ func TestLeaseAndAuditZAPEventsAndZen8PrivateIsolation(t *testing.T) {
 	evConf := <-pubCh
 	if evConf.Event != "audit_confirmed" {
 		t.Fatalf("expected audit_confirmed, got %+v", evConf)
+	}
+}
+
+func TestReleaseIndexNeverHardcodesUnverifiedSHAOrGates(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	st, _, rawFam := doRequest(t, app, http.MethodGet, "/v1/zoo/families", nil, nil)
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/families status = %d: %s", st, rawFam)
+	}
+	var famOut FamiliesOut
+	if err := json.Unmarshal(rawFam, &famOut); err != nil {
+		t.Fatalf("unmarshal families: %v", err)
+	}
+	if famOut.Summary.CertifiedDual12 != 0 {
+		t.Fatalf("baseline summary.certified_dual_12 = %d, want 0 (no hardcoded certifications)", famOut.Summary.CertifiedDual12)
+	}
+	for _, f := range famOut.Data {
+		for _, g := range f.Generations {
+			if g.Gate.Certified || g.Gate.BF16GatesPassed != 0 || g.Gate.QuantGatesPassed != 0 || g.SHA256Verified || len(g.Gate.ReceiptRefs) != 0 {
+				t.Errorf("baseline %s/%s has hardcoded cert/gates/sha: certified=%v bf16=%d quant=%d sha=%v refs=%v",
+					f.ID, g.ID, g.Gate.Certified, g.Gate.BF16GatesPassed, g.Gate.QuantGatesPassed, g.SHA256Verified, g.Gate.ReceiptRefs)
+			}
+			for _, fv := range g.Formats {
+				if fv.SHA256Ready {
+					t.Errorf("baseline %s/%s format %q has hardcoded SHA256Ready=true", f.ID, g.ID, fv.Name)
+				}
+			}
+		}
+	}
+
+	st, _, rawIdx := doRequest(t, app, http.MethodGet, "/v1/zoo/release-index", nil, nil)
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/release-index status = %d: %s", st, rawIdx)
+	}
+	var idxOut ReleaseIndexOut
+	if err := json.Unmarshal(rawIdx, &idxOut); err != nil {
+		t.Fatalf("unmarshal release-index: %v", err)
+	}
+	if idxOut.Total == 0 {
+		t.Fatalf("expected non-empty baseline release-index")
+	}
+	if idxOut.Summary.ConfirmedArtifacts != 0 || idxOut.Summary.AuditedArtifacts != 0 || idxOut.Summary.ReadyArtifacts != 0 || idxOut.Summary.StaleArtifacts != 0 {
+		t.Fatalf("unexpected baseline release-index summary: %+v", idxOut.Summary)
+	}
+	for _, row := range idxOut.Data {
+		a := row.Audit
+		if a.WeightSHA256 == "" {
+			if a.SHAVerified || a.HFSHA256Match || a.GatesPassed != 0 || a.Confirmed || a.Status != "pending" {
+				t.Errorf("empty-SHA artifact %s/%s/%s must be unverified pending with 0 gates, got sha_verified=%v hf_match=%v gates=%d confirmed=%v status=%q",
+					a.Family, a.Generation, a.ArtifactKey, a.SHAVerified, a.HFSHA256Match, a.GatesPassed, a.Confirmed, a.Status)
+			}
+		}
 	}
 }

@@ -38,9 +38,10 @@ type listener struct {
 }
 
 var (
-	_ coord.Backend = (*Client)(nil)
-	_ coord.Valued  = (*Client)(nil)
-	_ coord.Bus     = (*Client)(nil)
+	_ coord.Backend      = (*Client)(nil)
+	_ coord.Valued       = (*Client)(nil)
+	_ coord.ValueDeleter = (*Client)(nil)
+	_ coord.Bus          = (*Client)(nil)
 )
 
 // NewClient answers over the streams via opens.
@@ -203,6 +204,11 @@ func (c *Client) Renew(ctx context.Context, key string, val []byte, ttl time.Dur
 
 func (c *Client) Release(ctx context.Context, key string, val []byte) error {
 	_, err := c.ask(ctx, &Ask{Method: AskRelease, Key: key, Val: val})
+	return err
+}
+
+func (c *Client) Delete(ctx context.Context, key string) error {
+	_, err := c.ask(ctx, &Ask{Method: AskDelete, Key: key})
 	return err
 }
 

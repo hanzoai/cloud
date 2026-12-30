@@ -4,12 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -24,24 +25,16 @@ const brokerSocketDir = "/run/hanzo-broker"
 // brokerAddr is the binary ZAP Unix Domain Socket where the runner reaches its broker.
 const brokerAddr = "zap+unix:///run/hanzo-broker/broker.sock"
 
-// errNoRunnerCredential is an org that has no runner credential: nobody has minted one for it,
-// so no runner starts for its jobs. There is no platform runner to fall back to.
-var errNoRunnerCredential = errors.New("the org has no runner credential")
-
 // runnerPaired is nil when the Factory pairs the IAM org the job bills to with the namespace the job's
 // repository is in. Effective pairings come from live admin.hanzo.ai platform settings stored in
 // hanzo-sql, falling back out of the box to the canonical Hanzo estate pairings (defaultForgeRunnerPairs)
 // so zero operational environment variables are required. A pair not in the active list — or any pair
 // when DisableForgeRunners is set — is refused before a Job, Secret, or KMS read is attempted.
-func runnerPaired(ctx context.Context, s *cloud.Service[state], org, owner string) error {
+func (cfg PlatformSettings) runnerPaired(org, owner string) error {
 	o := strings.ToLower(strings.TrimSpace(org))
 	ns := strings.ToLower(strings.TrimSpace(owner))
 	if o == "" || ns == "" {
 		return fmt.Errorf("%w: Hanzo Factory pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
-	}
-	cfg, _, _, err := effectivePlatformSettings(ctx, s)
-	if err != nil {
-		return fmt.Errorf("%w: could not read platform runner settings: %v", cloud.ErrRunnerRefused, err)
 	}
 	if cfg.DisableForgeRunners {
 		return fmt.Errorf("%w: Factory runners are disabled in platform settings", cloud.ErrRunnerRefused)
@@ -80,31 +73,25 @@ func firstRefusal(org, owner string) bool {
 	return true
 }
 
-// runnerCredentialRef is where the runner credential held for an org is sealed: the org's own path
-// in KMS. It is a person's token, not the org's: IAM issues it to the org's owner, at their request,
-// narrowed to the `runner` scope and marked for the org they act for (no `act`); they seal it here.
-// It is used for the org's jobs only, and it stops when that person leaves the org.
-func runnerCredentialRef(org string) string { return "orgs/" + org + "/forge/runner/credential" }
-
-// runnerCredential reads the runner credential held for the org a job bills to, selecting the org
-// with cloud.For; the KMS grant on the org's path is what limits what cloud's own identity may read.
+// runnerCredential is the credential the runner of one of org's jobs signs in with. IAM signs it for
+// the org as the runner starts and it ends with the job: nobody mints one, KMS holds none, and an org
+// has a runner by being an org IAM holds whose runner account is not forbidden.
 func (s *state) runnerCredential(ctx context.Context, org string) (string, error) {
 	if !safeSegment(org) {
-		return "", fmt.Errorf("%w: %q is not an org", errNoRunnerCredential, org)
+		return "", fmt.Errorf("runner credential: %q is not an org", org)
 	}
-	read := s.credential
-	if read == nil {
-		read = func(ctx context.Context, ref string) ([]byte, error) { return cloud.KMSPeer{}.GetSecret(ctx, ref) }
+	sign := s.credential
+	if sign == nil {
+		sign = iampeer.IAMRunner
 	}
-	raw, err := read(cloud.For(ctx, org), runnerCredentialRef(org))
+	out, err := sign(cloud.For(ctx, org), &client.RunnerIn{Seconds: runnerDeadline})
 	if err != nil {
-		return "", fmt.Errorf("%w: %q has none at %s: %v", errNoRunnerCredential, org, runnerCredentialRef(org), err)
+		return "", fmt.Errorf("runner credential for %q: %w", org, err)
 	}
-	credential := strings.TrimSpace(string(raw))
-	if credential == "" {
-		return "", fmt.Errorf("%w: %q holds an empty one at %s", errNoRunnerCredential, org, runnerCredentialRef(org))
+	if out.Credential == "" {
+		return "", fmt.Errorf("runner credential for %q: IAM signed none", org)
 	}
-	return credential, nil
+	return out.Credential, nil
 }
 
 // addRunnerBroker gives a Factory runner pod the runner credential held for the org its job bills to, and
@@ -152,6 +139,14 @@ func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobE
 			envVar("HANZO_IAM_ASSERTION", runnerCredentialDir+"/token"),
 			envVar("HANZO_RUNNER_BROKER_ADDR", brokerAddr),
 			envVar("HANZO_RUNNER_BROKER_MODE", "0600"),
+		},
+		"startupProbe": map[string]any{
+			"exec": map[string]any{
+				"command": []any{"/bin/sh", "-c", "test -S " + brokerSocketDir + "/broker.sock"},
+			},
+			"periodSeconds":    int64(1),
+			"timeoutSeconds":   int64(1),
+			"failureThreshold": int64(30),
 		},
 		"volumeMounts": []any{
 			map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true},

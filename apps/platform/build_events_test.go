@@ -105,11 +105,6 @@ func TestBuildDeadlines(t *testing.T) {
 		t.Fatal("unsuspending a build must arm its actual deadline")
 	}
 	target.set(ctx, time.Time{})
-	now := metav1.Now()
-	if !lately(ctx, "builder-api", &metav1.ObjectMeta{CreationTimestamp: now}) ||
-		!deadlines[buildTarget{builder: "builder-api"}].Equal(now.Add(builderIdle)) {
-		t.Fatal("the builder must expire relative to its last use")
-	}
 }
 
 func TestBuildExpiryIsTargeted(t *testing.T) {

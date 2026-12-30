@@ -28,6 +28,34 @@ var Ops = []string{
 	client.DeployScale,
 }
 
+// DeployApply compile one front-door workload (image, fn, compose, chart, or k8s) into a /v1/cd release.
+//
+// Calls client.DeployApply on cd over the peer plane.
+func DeployApply(ctx context.Context, in *client.DeployApplyPeerIn) (*client.DeployApplyOut, error) {
+	return plane.Call[client.DeployApplyPeerIn, client.DeployApplyOut](ctx, App, client.DeployApply, in)
+}
+
+// DeployDelete delete a tenant's /v1/cd application and tear down its owned workloads.
+//
+// Calls client.DeployDelete on cd over the peer plane.
+func DeployDelete(ctx context.Context, in *client.DeployDeleteIn) (*client.DeployDeleteOut, error) {
+	return plane.Call[client.DeployDeleteIn, client.DeployDeleteOut](ctx, App, client.DeployDelete, in)
+}
+
+// DeployIngress update active ingress hosts on a tenant's /v1/cd application.
+//
+// Calls client.DeployIngress on cd over the peer plane.
+func DeployIngress(ctx context.Context, in *client.DeployIngressIn) (*client.DeployIngressOut, error) {
+	return plane.Call[client.DeployIngressIn, client.DeployIngressOut](ctx, App, client.DeployIngress, in)
+}
+
+// DeployObserve observe live release, health, phase, and endpoints of a tenant's /v1/cd application.
+//
+// Calls client.DeployObserve on cd over the peer plane.
+func DeployObserve(ctx context.Context, in *client.DeployObserveIn) (*client.DeployObserveOut, error) {
+	return plane.Call[client.DeployObserveIn, client.DeployObserveOut](ctx, App, client.DeployObserve, in)
+}
+
 // DeployReleases list deployment, sync, health, and rollback release state for the calling scope.
 //
 // Calls client.DeployReleases on cd over the peer plane.
@@ -35,28 +63,9 @@ func DeployReleases(ctx context.Context, in *client.DeployReleasesIn) (*client.D
 	return plane.Call[client.DeployReleasesIn, client.DeployReleasesOut](ctx, App, client.DeployReleases, in)
 }
 
-// DeployApply compiles one front-door workload (image, fn, compose, chart, or k8s)
-// into a /v1/cd release for the calling tenant over the peer plane.
-func DeployApply(ctx context.Context, in *client.DeployApplyPeerIn) (*client.DeployApplyOut, error) {
-	return plane.Call[client.DeployApplyPeerIn, client.DeployApplyOut](ctx, App, client.DeployApply, in)
-}
-
-// DeployScale scales a tenant's /v1/cd application over the peer plane.
+// DeployScale scale a tenant's /v1/cd application by queuing a release with updated replicas.
+//
+// Calls client.DeployScale on cd over the peer plane.
 func DeployScale(ctx context.Context, in *client.DeployScaleIn) (*client.DeployScaleOut, error) {
 	return plane.Call[client.DeployScaleIn, client.DeployScaleOut](ctx, App, client.DeployScale, in)
-}
-
-// DeployDelete removes a tenant's /v1/cd application over the peer plane.
-func DeployDelete(ctx context.Context, in *client.DeployDeleteIn) (*client.DeployDeleteOut, error) {
-	return plane.Call[client.DeployDeleteIn, client.DeployDeleteOut](ctx, App, client.DeployDelete, in)
-}
-
-// DeployIngress updates the active ingress hosts of a tenant's /v1/cd application over the peer plane.
-func DeployIngress(ctx context.Context, in *client.DeployIngressIn) (*client.DeployIngressOut, error) {
-	return plane.Call[client.DeployIngressIn, client.DeployIngressOut](ctx, App, client.DeployIngress, in)
-}
-
-// DeployObserve reads the live release, health, phase, and endpoints of a tenant's /v1/cd application.
-func DeployObserve(ctx context.Context, in *client.DeployObserveIn) (*client.DeployObserveOut, error) {
-	return plane.Call[client.DeployObserveIn, client.DeployObserveOut](ctx, App, client.DeployObserve, in)
 }

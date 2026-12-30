@@ -257,10 +257,15 @@ func (a *axisAccum) mean() *float64 {
 }
 
 func buildZooModels(catalog []CatalogModelEntry, research ResearchData, publicOnly bool) []ZooModel {
-	return buildZooModelsWithOverrides(catalog, research, nil, publicOnly)
+	return buildZooModelsScoped(catalog, research, nil, publicOnly, publicOnly)
 }
 
 func buildZooModelsWithOverrides(catalog []CatalogModelEntry, research ResearchData, overrides map[string]GenerationOverride, publicOnly bool) []ZooModel {
+	return buildZooModelsScoped(catalog, research, overrides, publicOnly, publicOnly)
+}
+
+func buildZooModelsScoped(catalog []CatalogModelEntry, research ResearchData, overrides map[string]GenerationOverride, publicOnly, hidePrivateResearch bool) []ZooModel {
+	hidePriv := publicOnly || hidePrivateResearch
 	type modelBuild struct {
 		model ZooModel
 		axes  map[string]*axisAccum
@@ -299,7 +304,7 @@ func buildZooModelsWithOverrides(catalog []CatalogModelEntry, research ResearchD
 	//    plus Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents), layered with
 	//    durable overrides so /v1/zoo/models is 100% unified with /v1/zoo/families.
 	for _, sp := range canonicalSpeciesCatalog() {
-		if publicOnly && isPrivateVisibility(sp.Visibility) {
+		if hidePriv && isPrivateVisibility(sp.Visibility) {
 			continue
 		}
 		for _, g := range sp.Generations {
@@ -308,7 +313,7 @@ func buildZooModelsWithOverrides(catalog []CatalogModelEntry, research ResearchD
 					g = applyGenerationOverride(g, ov)
 				}
 			}
-			if publicOnly && (isPrivateVisibility(g.Visibility) || g.Stage == "private") {
+			if hidePriv && isPrivateCanonicalGeneration(sp, g) {
 				continue
 			}
 			for i, mid := range g.ModelIDs {
@@ -344,7 +349,7 @@ func buildZooModelsWithOverrides(catalog []CatalogModelEntry, research ResearchD
 		if id == "" {
 			continue
 		}
-		if publicOnly && (isRedactedBaseModel(id) || classifyModelFamily(id, c.Family, c.OwnedBy) == FamilyZen8) {
+		if (publicOnly && isRedactedBaseModel(id)) || (hidePriv && (classifyModelFamily(id, c.Family, c.OwnedBy) == FamilyZen8 || isZen8Text(id))) {
 			continue
 		}
 		b := ensure(id)

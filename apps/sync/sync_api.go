@@ -85,11 +85,19 @@ type syncRef struct {
 	ID string `json:"id"`
 }
 
+const maxSyncListLimit = 500
+
 // syncListIn configures listing the org's syncs.
 type syncListIn struct {
 	// Refresh triggers an on-demand, non-blocking, idempotent reconcile for
 	// matching active syncs (coalesced per sync with a short cooldown).
 	Refresh bool `json:"refresh,omitempty" query:"refresh"`
+	// Limit bounds how many syncs are returned and enriched. Zero returns every
+	// sync in the org; positive values are capped at 500.
+	Limit int `json:"limit,omitempty" query:"limit"`
+	// Offset skips the first Offset syncs in the org's listing before applying
+	// Limit. Negative values are treated as zero.
+	Offset int `json:"offset,omitempty" query:"offset"`
 }
 
 // syncGetIn addresses one sync to read, with optional on-demand refresh.
@@ -462,6 +470,26 @@ func (o syncOps) patch(ctx context.Context, in *patchSyncIn) (*syncView, error) 
 	return &v, nil
 }
 
+// sliceSyncs applies offset and limit pagination before forge enrichment.
+func sliceSyncs(rows []Sync, offset, limit int) []Sync {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(rows) {
+		return nil
+	}
+	rows = rows[offset:]
+	if limit > 0 {
+		if limit > maxSyncListLimit {
+			limit = maxSyncListLimit
+		}
+		if limit < len(rows) {
+			rows = rows[:limit]
+		}
+	}
+	return rows
+}
+
 // List returns every sync link the caller's org has, each with its two endpoints, its
 // direction and trigger policy, the time it last reconciled, and for a repo link its
 // native copy on Hanzo Factory — the address to clone it from, its default branch and
@@ -480,6 +508,9 @@ func (o syncOps) list(ctx context.Context, in *syncListIn) (*syncList, error) {
 	rows, err := store.List(ctx, org)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "%v", err)
+	}
+	if in != nil {
+		rows = sliceSyncs(rows, in.Offset, in.Limit)
 	}
 	if in != nil && in.Refresh {
 		refreshSyncs(o.s, store, rows)

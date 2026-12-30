@@ -737,21 +737,104 @@ type view struct {
 	rivals  map[waiter]bool // the providers other than Hanzo Factory with a runner waiting for room, by architecture (state.rivals)
 }
 
+const metricsListTimeout = 400 * time.Millisecond
+
 // readCluster reads what placing a runner in ns depends on. A read the cluster
 // refuses fails the launch — a runner placed without knowing the quota or the
 // nodes could break either — except metrics.k8s.io, an aggregated API a cluster
 // may not serve: without it placement goes by requests alone.
+//
+// All eight independent cluster lists run concurrently. Read-only cluster
+// inventories use ResourceVersion "0" to read from the apiserver watch cache;
+// runner Jobs stay at strong consistency so a just-created Job is never missed.
 func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	var v view
 	targetRuntime, err := desiredSandboxRuntime(runnerRuntimeEnv)
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
 	}
+
+	watchCacheOpts := metav1.ListOptions{ResourceVersion: "0"}
+	mctx, mcancel := context.WithTimeout(ctx, metricsListTimeout)
+	defer mcancel()
+
+	var (
+		classes     *unstructured.UnstructuredList
+		classesErr  error
+		nodes       *unstructured.UnstructuredList
+		nodesErr    error
+		pods        *corev1.PodList
+		podsErr     error
+		jobs        *unstructured.UnstructuredList
+		jobsErr     error
+		nodeMetrics *unstructured.UnstructuredList
+		nodeMetErr  error
+		podMetrics  *unstructured.UnstructuredList
+		podMetErr   error
+		quotas      *unstructured.UnstructuredList
+		quotasErr   error
+		ranges      *unstructured.UnstructuredList
+		rangesErr   error
+	)
+
+	var wg sync.WaitGroup
+	wg.Add(8)
+	go func() {
+		defer wg.Done()
+		classes, classesErr = k.dyn.Resource(k8s.RuntimeClasses).List(ctx, watchCacheOpts)
+		if classesErr != nil {
+			mcancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		nodes, nodesErr = k.dyn.Resource(k8s.Nodes).List(ctx, watchCacheOpts)
+		if nodesErr != nil {
+			mcancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		pods, podsErr = k.capacityPods(ctx, metav1.NamespaceAll, watchCacheOpts)
+		if podsErr != nil {
+			mcancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		jobs, jobsErr = k.dyn.Resource(jobsGVR).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/managed-by=platform,hanzo.ai/runner"})
+		if jobsErr != nil {
+			mcancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		nodeMetrics, nodeMetErr = k.dyn.Resource(k8s.NodeMetrics).List(mctx, metav1.ListOptions{})
+	}()
+	go func() {
+		defer wg.Done()
+		podMetrics, podMetErr = k.dyn.Resource(k8s.PodMetrics).List(mctx, metav1.ListOptions{})
+	}()
+	go func() {
+		defer wg.Done()
+		quotas, quotasErr = k.dyn.Resource(resourceQuotasGVR).Namespace(ns).List(ctx, watchCacheOpts)
+		if quotasErr != nil {
+			mcancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		ranges, rangesErr = k.dyn.Resource(limitRangesGVR).Namespace(ns).List(ctx, watchCacheOpts)
+		if rangesErr != nil {
+			mcancel()
+		}
+	}()
+	wg.Wait()
+
 	// Every RuntimeClass whose handler is canonical native hanzo-vm boots a guest at
 	// its pod's limit.
-	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return v, fmt.Errorf("runtime classes: %w", err)
+	if classesErr != nil {
+		return v, fmt.Errorf("cannot verify required RuntimeClass %q: %w", targetRuntime, classesErr)
 	}
 	var rc *unstructured.Unstructured
 	vm := map[string]bool{}
@@ -763,17 +846,16 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			rc = c
 		}
 	}
-	if rc == nil {
-		return v, fmt.Errorf("runtime class %s: not found", targetRuntime)
+	if err := verifyRuntimeClass(rc, targetRuntime); err != nil {
+		return v, err
 	}
 	overhead, _, _ := unstructured.NestedMap(rc.Object, "overhead", "podFixed")
 	selector, _, _ := unstructured.NestedStringMap(rc.Object, "scheduling", "nodeSelector")
 	tolerate, _, _ := unstructured.NestedSlice(rc.Object, "scheduling", "tolerations")
 	v.runtime = runtimeClass{name: targetRuntime, overhead: read(overhead, 0), selector: selector, tolerate: readTolerations(tolerate)}
 
-	nodes, err := k.dyn.Resource(k8s.Nodes).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return v, fmt.Errorf("nodes: %w", err)
+	if nodesErr != nil {
+		return v, fmt.Errorf("nodes: %w", nodesErr)
 	}
 	at := map[string]int{}
 	for i := range nodes.Items {
@@ -785,9 +867,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	// which runner Jobs have a pod, so a runner pod is charged to its node by its
 	// own requests or by its Job's pin and never by neither: a pod bound after
 	// this list is unbound in both readings.
-	pods, err := k.capacityPods(ctx, metav1.NamespaceAll, metav1.ListOptions{})
-	if err != nil {
-		return v, fmt.Errorf("pods: %w", err)
+	if podsErr != nil {
+		return v, fmt.Errorf("pods: %w", podsErr)
 	}
 	vms := map[string]int64{} // the memory.max of every microVM, by node
 	type held struct {
@@ -853,9 +934,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		}
 	}
 
-	jobs, err := k.dyn.Resource(jobsGVR).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/managed-by=platform,hanzo.ai/runner"})
-	if err != nil {
-		return v, fmt.Errorf("runner jobs: %w", err)
+	if jobsErr != nil {
+		return v, fmt.Errorf("runner jobs: %w", jobsErr)
 	}
 	for i := range jobs.Items {
 		j := &jobs.Items[i]
@@ -874,11 +954,11 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		}
 	}
 
-	if metrics, err := k.dyn.Resource(k8s.NodeMetrics).List(ctx, metav1.ListOptions{}); err == nil {
+	if nodeMetErr == nil && nodeMetrics != nil {
 		v.metrics = true
-		for i := range metrics.Items {
-			usage := scanMap(metrics.Items[i].Object, "usage")
-			if j, ok := at[metrics.Items[i].GetName()]; ok {
+		for i := range nodeMetrics.Items {
+			usage := scanMap(nodeMetrics.Items[i].Object, "usage")
+			if j, ok := at[nodeMetrics.Items[i].GetName()]; ok {
 				v.nodes[j].used = read(usage, 0)
 			}
 		}
@@ -887,14 +967,14 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		// microVM's read only its guest's container, not what its sandbox holds, so
 		// a microVM is counted at its memory.max (limits). Together the other pods
 		// hold no less than the node's use less every microVM's memory.max.
-		if pm, err := k.dyn.Resource(k8s.PodMetrics).List(ctx, metav1.ListOptions{}); err == nil {
-			for i := range pm.Items {
-				o, ok := others[pm.Items[i].GetNamespace()+"/"+pm.Items[i].GetName()]
+		if podMetErr == nil && podMetrics != nil {
+			for i := range podMetrics.Items {
+				o, ok := others[podMetrics.Items[i].GetNamespace()+"/"+podMetrics.Items[i].GetName()]
 				if !ok {
 					continue
 				}
 				var use int64
-				containers := scanSlice(pm.Items[i].Object, "containers")
+				containers := scanSlice(podMetrics.Items[i].Object, "containers")
 				for _, c := range containers {
 					m, _ := c.(map[string]any)
 					u := scanMap(m, "usage")
@@ -908,9 +988,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		}
 	}
 
-	quotas, err := k.dyn.Resource(resourceQuotasGVR).Namespace(ns).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return v, fmt.Errorf("resource quotas: %w", err)
+	if quotasErr != nil {
+		return v, fmt.Errorf("resource quotas: %w", quotasErr)
 	}
 	for i := range quotas.Items {
 		q := readQuota(&quotas.Items[i])
@@ -931,9 +1010,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		v.quotas = append(v.quotas, q)
 	}
 
-	ranges, err := k.dyn.Resource(limitRangesGVR).Namespace(ns).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return v, fmt.Errorf("limit ranges: %w", err)
+	if rangesErr != nil {
+		return v, fmt.Errorf("limit ranges: %w", rangesErr)
 	}
 	v.bounds = readBounds(ranges.Items)
 	return v, nil
@@ -2108,7 +2186,6 @@ func runnerGrants(ns string) []grant {
 		stuck    = "a stranded, spent or half-made runner stays until its deadline"
 	)
 	return []grant{
-		{"node.k8s.io", "runtimeclasses", "get", "", refused},
 		{"node.k8s.io", "runtimeclasses", "list", "", refused},
 		{"", "nodes", "list", "", refused},
 		{"", "pods", "list", "", refused},

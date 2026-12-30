@@ -54,6 +54,10 @@ func TestARunnerBoundWhileTheClusterIsReadHoldsItsRoom(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			ctx := context.Background()
 			s := clusterService(t, nil, measuredLAN()...)
+			if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: workload("forge", "hanzoai/cloud", []string{"heavy-linux-amd64"}), arch: "amd64", pod: "h0",
+				cpu: 1200, cpuPeak: 2000, mem: 13107 * mi, samples: 40}, recent(0)); err != nil {
+				t.Fatal(err)
+			}
 			ev := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"heavy-linux-amd64"}, ID: 10}
 			a, err := launch(s, ctx, ev)
 			if err != nil {
@@ -102,7 +106,7 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 	light := []string{"linux-amd64"}
 	work := workload("github", "hanzoai/universe", light)
 	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: "u0",
-		cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, recent(0)); err != nil {
+		cpu: 1000, cpuPeak: 2000, mem: 6553 * mi, samples: 40}, recent(0)); err != nil {
 		t.Fatal(err)
 	}
 	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/universe", Token: "jit", Labels: light, ID: 1}

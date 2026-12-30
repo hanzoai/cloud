@@ -32,6 +32,9 @@ struct CommunityNodeRegisterIn {
     AttestationReady         bool        @104
     CompositeAttestationRoot text        @112
     WorkloadClasses          list<text>  @120
+    WorkloadTier             text        @128
+    NodeRole                 text        @136
+    Network                  text        @144
 }
 
 struct CommunityNodeView {
@@ -56,6 +59,9 @@ struct CommunityNodeView {
     AttestationReady         bool       @136
     CompositeAttestationRoot text       @144
     WorkloadClasses          list<text> @152
+    WorkloadTier             text       @160
+    NodeRole                 text       @168
+    Network                  text       @176
 }
 
 struct CommunityTaskEnqueueIn {
@@ -193,10 +199,13 @@ struct MeshNodeIn {
     StorageGB            f64        @24
     AvailableHoursPerDay f64        @32
     TrustTier            text       @40
-    Status               text       @48
-    DisplayName          text       @56
-    Platform             text       @64
-    Version              text       @72
+    WorkloadTier         text       @48
+    NodeRole             text       @56
+    Network              text       @64
+    Status               text       @72
+    DisplayName          text       @80
+    Platform             text       @88
+    Version              text       @96
 }
 
 struct MeshNodeList {
@@ -210,18 +219,22 @@ struct MeshNodeRef {
 struct MeshNodeView {
     NodeID               text       @0
     Org                  text       @8
-    FailureDomain        text       @16
-    ExecutionClasses     list<text> @24
-    StorageGB            f64        @32
-    AvailableHoursPerDay f64        @40
-    TrustTier            text       @48
-    Status               text       @56
-    ReportedStatus       text       @64
-    Healthy              bool       @72
-    DisplayName          text       @80
-    Platform             text       @88
-    Version              text       @96
-    LastHeartbeatAt      text       @104
+    OwnerSubject         text       @16
+    FailureDomain        text       @24
+    ExecutionClasses     list<text> @32
+    StorageGB            f64        @40
+    AvailableHoursPerDay f64        @48
+    TrustTier            text       @56
+    WorkloadTier         text       @64
+    NodeRole             text       @72
+    Network              text       @80
+    Status               text       @88
+    ReportedStatus       text       @96
+    Healthy              bool       @104
+    DisplayName          text       @112
+    Platform             text       @120
+    Version              text       @128
+    LastHeartbeatAt      text       @136
 }
 
 struct MeshPublishIn {
@@ -438,7 +451,10 @@ interface network {
     delete_network_identities_by_id(req: identityRef)
     # Removes a node from the caller organization's mesh pool and
     # answers 204. A node belonging to another organization or absent from this
-    # organization returns 404. Requires organization admin authority (HIP-0527 §2).
+    # organization returns 404. Only admin org owners may delete mainnet, testnet,
+    # devnet, validator, or hanzod core nodes; validated non-admin hanzo org
+    # members may delete only their own oss-free community nodes; non-hanzo orgs
+    # require organization admin authority (HIP-0527 §2).
     delete_network_mesh_nodes_by_nodeid(req: MeshNodeRef)
     # Takes a name off the org's overlay: the two policies, the
     # service and its two configs that publishing made, in that order, and the
@@ -691,10 +707,14 @@ interface network {
     # Registers or refreshes a node heartbeat in the organization's
     # HIP-1473 mesh pool.
     # Records the node's failure domain, supported execution classes, storage
-    # capacity, daily availability hours, trust tier, and health status, stamping
-    # the server's UTC heartbeat time and owning organization from the validated
-    # IAM principal. Requires organization admin authority (including audited
-    # /v1/iam/assume sessions per HIP-0527 §2).
+    # capacity, daily availability hours, trust tier, workload tier, operational
+    # role, target network, and health status, stamping the server's UTC heartbeat
+    # time, owning organization, and validated IAM owner subject. Enforces fail-closed
+    # RBAC: only admin org owners may register or update mainnet/testnet/devnet or
+    # validator/hanzod core nodes; validated non-admin hanzo org members may opt in
+    # and manage strictly their own community/oss-free nodes (excluding
+    # trusted-enterprise); non-hanzo orgs require organization admin authority
+    # (including audited /v1/iam/assume sessions per HIP-0527 §2).
     put_network_mesh_nodes_by_nodeid(req: MeshNodeIn) returns (rep: MeshNodeView)
     # Validates a HIP-1473 Universal Publish manifest (fail-closed
     # on credentials, private records, mobile-only continuous hosting, and invalid

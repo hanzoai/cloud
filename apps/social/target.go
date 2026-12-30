@@ -48,6 +48,7 @@ func recordTarget(ctx context.Context, in *client.SocialTargetIn) (*client.Socia
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "record account: %v", err)
 	}
+	mirrorChannelAsync(ctx, org, saved)
 	return &client.SocialTargetOut{ID: saved.ID}, nil
 }
 
@@ -69,5 +70,6 @@ func forgetTarget(ctx context.Context, in *client.SocialTargetIn) (*client.Socia
 	if err := mounted.State.store.DeleteTarget(ctx, org, provider, externalID); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "forget account: %v", err)
 	}
+	emitSocialLifecycle(ctx, cloud.LifecycleKind("social.channel.disconnected"), org, provider+":"+externalID)
 	return &client.SocialTargetOut{ID: idFor(org, provider, externalID)}, nil
 }

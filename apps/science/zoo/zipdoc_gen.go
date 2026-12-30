@@ -50,8 +50,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/claims", zip.Doc{
 		Description: "Returns curated editorial claims (excluding private Zen 8 on\npublic reads) and verified scientific discovery claims from the Science Ledger.",
 		Fields: map[string]string{
-			"ClaimsIn.kind":      "editorial | confirmed_improvement | falsified",
 			"ZooClaimEntry.kind": "editorial | confirmed_improvement | falsified",
+			"ZooClaimsIn.kind":   "editorial | confirmed_improvement | falsified",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/commons", zip.Doc{

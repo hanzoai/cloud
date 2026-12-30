@@ -434,16 +434,15 @@ struct Token {
     Requested           i64   @192
     Polled              i64   @200
     LoginHint           text  @208
-    Minter              text  @216
-    RedirectUri         text  @224
-    Nonce               text  @232
-    RefreshFamily       text  @240
-    RefreshConsumed     bool  @248
-    RefreshExpireIn     i64   @256
-    PublicGrant         bool  @264
-    Device              bool  @265
-    Actor               text  @272
-    Reason              text  @280
+    RedirectUri         text  @216
+    Nonce               text  @224
+    RefreshFamily       text  @232
+    RefreshConsumed     bool  @240
+    RefreshExpireIn     i64   @248
+    PublicGrant         bool  @256
+    Device              bool  @257
+    Actor               text  @264
+    Reason              text  @272
 }
 
 struct Tombstone {
@@ -463,10 +462,6 @@ struct UpdateSessionIn {
     Name        text       @8
     Application text       @16
     SessionId   list<text> @24
-}
-
-struct Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_ {
-    Body bytes @0
 }
 
 struct Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_ {
@@ -839,10 +834,6 @@ struct roles_ListOutput {
 struct roles_Ref {
     Owner text @0
     Name  text @8
-}
-
-struct runnerCredentialInput {
-    Organization text @0
 }
 
 struct screen {
@@ -1275,7 +1266,6 @@ interface iam {
     # your team changes: add someone to the role and they inherit everything it can
     # do. A name already used in your organization is refused.
     post_iam_roles(req: roles_Input) returns (rep: Role)
-    post_iam_service_accounts_runner(req: runnerCredentialInput) returns (rep: Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_)
     post_iam_setup(req: setupRequest) returns (rep: setupResponse)
     post_iam_ssh_ca(req: issueInput) returns (rep: Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_)
     post_iam_ssh_certificate(req: issueInput) returns (rep: Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_)
@@ -1395,7 +1385,7 @@ interface iam {
 }
 
 # ---------------------------------------------------------------------
-# 83 op(s) here. What follows is what this schema does not carry.
+# 82 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (38) — the op is absent; the field has no wire form:
 #   addProvider  Provider.HttpHeaders  map[string]string  (map)
@@ -1437,7 +1427,7 @@ interface iam {
 #   upsertApplication  reply.Data  interface {}  (any)
 #   upsertUser  reply  bootstrap.reply  (reaches one)
 #
-# opaque (47) — crosses, arrives without its name:
+# opaque (46) — crosses, arrives without its name:
 #   AuditLog.Model  orm.Model[hanzo.ai/iam/pkg/schema.AuditLog]
 #   Cert.Model  orm.Model[hanzo.ai/iam/pkg/schema.Cert]
 #   CreateOrganizationInput.Organization  schema.Organization
@@ -1459,7 +1449,6 @@ interface iam {
 #   Token.Model  orm.Model[hanzo.ai/iam/pkg/schema.Token]
 #   Tombstone.Model  orm.Model[hanzo.ai/iam/pkg/schema.Tombstone]
 #   UpdateOrganizationInput.Organization  schema.Organization
-#   Verbatim_hanzo_ai_iam_internal_oidc_runnerCredentialOutput_.Body  zip.Body
 #   Verbatim_hanzo_ai_iam_internal_sshca_IssueResponse_.Body  zip.Body
 #   Verbatim_string_.Body  zip.Body
 #   WebauthnCredential.Model  orm.Model[hanzo.ai/iam/pkg/schema.WebauthnCredential]
@@ -1486,10 +1475,9 @@ interface iam {
 #   webauthnCredentialResult.WebauthnCredential  schema.WebauthnCredential
 #   workspaces_ListOutput.Workspaces  schema.Workspace (list element)
 #
-# renamed (6) — spelled differently here than on every other surface:
+# renamed (5) — spelled differently here than on every other surface:
 #   delete_iam_audit-logs_by_owner_by_name  ->  delete_iam_audit_logs_by_owner_by_name
 #   get_iam_audit-logs  ->  get_iam_audit_logs
 #   get_iam_audit-logs_by_owner_by_name  ->  get_iam_audit_logs_by_owner_by_name
 #   post_iam_audit-logs  ->  post_iam_audit_logs
-#   post_iam_service-accounts_runner  ->  post_iam_service_accounts_runner
 #   put_iam_audit-logs_by_owner_by_name  ->  put_iam_audit_logs_by_owner_by_name

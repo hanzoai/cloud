@@ -42,7 +42,7 @@ func TestRedRivalOnAnotherArchHalvesHanzoFactory(t *testing.T) {
 	for _, rival := range []bool{false, true} {
 		t.Run(map[bool]string{false: "no github", true: "github waits for van"}[rival], func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
-			s := clusterService(t, nil, redLAN(20)...)
+			s := clusterService(t, nil, redLAN(27)...)
 			ctx := context.Background()
 			gh := cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/cloud", ID: 9, Labels: []string{"linux-amd64"}, Token: "jit"}
 			if rival {

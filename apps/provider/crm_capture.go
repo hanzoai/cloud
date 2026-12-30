@@ -440,8 +440,23 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 		}
 		return
 	}
+	if p.org != "" && p.provider != "" {
+		detail := p.externalID
+		if detail == "" {
+			detail = p.eventID
+		}
+		if detail == "" {
+			detail = p.eventName
+		}
+		cloud.EmitLifecycle(cloud.For(context.Background(), p.org), cloud.LifecycleEvent{
+			Kind:   cloud.LifecycleKind("crm.interaction." + strings.ToLower(strings.TrimSpace(p.provider))),
+			Org:    p.org,
+			Detail: detail,
+		})
+	}
 	// Snapshot peer call hooks on the caller goroutine to avoid data races with test cleanups.
 	eventFn := crmEventCaptureFn
+	baseMirrorFn := crmBaseMirrorFn
 	fwInstalledFn := crmFwInstalledFn
 	fwFindFn := crmFwFindFn
 	fwIngestFn := crmFwIngestFn
@@ -456,6 +471,10 @@ func dispatchCRMCapture(s *cloud.Service[state], p crmCapturePayload) {
 
 		ctx, cancel := context.WithTimeout(cloud.For(context.Background(), p.org), crmCaptureBudget)
 		defer cancel()
+
+		if baseMirrorFn != nil {
+			baseMirrorFn(ctx, p)
+		}
 
 		if eventFn != nil {
 			if _, err := eventFn(ctx, &client.EventIn{

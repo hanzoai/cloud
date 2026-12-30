@@ -114,6 +114,7 @@ var titles = map[string]string{
 // on its first form; a grant of the beta asks before the org holds it
 // (apps/entitlement install).
 func Install(ctx context.Context, org string) error {
+	commerceSchemaOrgs.Delete(org)
 	_, err := importFn(plane.For(ctx, org), &client.BaseImportIn{Module: Module})
 	return err
 }

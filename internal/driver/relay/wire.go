@@ -31,6 +31,7 @@ const (
 	AskSet       = "set"
 	AskRenew     = "renew"
 	AskRelease   = "release"
+	AskDelete    = "delete"
 	AskPing      = "ping"
 )
 

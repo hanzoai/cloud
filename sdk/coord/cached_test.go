@@ -35,7 +35,13 @@ func (v *valued) Renew(context.Context, string, []byte, time.Duration) (bool, er
 	return false, nil
 }
 func (v *valued) Release(context.Context, string, []byte) error { return nil }
-func (v *valued) Ping(context.Context) error                    { return nil }
+func (v *valued) Delete(_ context.Context, k string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	delete(v.vals, k)
+	return nil
+}
+func (v *valued) Ping(context.Context) error { return nil }
 
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
@@ -164,5 +170,105 @@ func TestCachedIsSharedAcrossPods(t *testing.T) {
 	}
 	if got, _ := other.Get(t.Context(), "k", func(context.Context) (string, error) { return "own", nil }); got != "own" {
 		t.Fatalf("one name read another's answer: %q", got)
+	}
+}
+
+// Invalidate removes the KV entry immediately and pushes invalidation over coord.Bus
+// so peer pods stop serving their local RAM copy without polling.
+func TestCachedInvalidateDeletesKVAndNotifiesPeersViaBus(t *testing.T) {
+	sharedMem := NewMemory()
+	vals := map[string][]byte{}
+
+	podA := sharedMem.Pod("a")
+	podB := sharedMem.Pod("b")
+	t.Cleanup(func() {
+		podA.Close(context.Background())
+		podB.Close(context.Background())
+	})
+	vBack := &valued{mem: sharedMem.b, vals: vals}
+	podA.b = vBack
+	podB.b = vBack
+
+	cA := &Cached[string]{Name: "crm.analytics", Fresh: time.Minute, Keep: time.Hour, Coord: podA}
+	cB := &Cached[string]{Name: "crm.analytics", Fresh: time.Minute, Keep: time.Hour, Coord: podB}
+	t.Cleanup(func() {
+		cA.Reset()
+		cB.Reset()
+	})
+
+	if got, err := cA.Get(t.Context(), "org1", func(context.Context) (string, error) { return "v1", nil }); err != nil || got != "v1" {
+		t.Fatalf("podA initial get = %q, %v; want v1", got, err)
+	}
+	// Pod B reads "v1" straight from shared KV without invoking its own reader.
+	var readsB atomic.Int32
+	if got, err := cB.Get(t.Context(), "org1", func(context.Context) (string, error) {
+		readsB.Add(1)
+		return "should_not_run", nil
+	}); err != nil || got != "v1" {
+		t.Fatalf("podB cached get = %q, %v; want v1", got, err)
+	}
+	if readsB.Load() != 0 {
+		t.Fatalf("podB read source %d times; want 0 (served from KV)", readsB.Load())
+	}
+
+	// Pod A mutates state and calls Invalidate; KV entry is deleted and Pod B receives
+	// event-driven push invalidation on cB without any polling.
+	cA.Invalidate(t.Context(), "org1")
+	vBack.mu.Lock()
+	_, stillInKV := vBack.vals[podA.Key("val:cached:crm.analytics", "org1")]
+	vBack.mu.Unlock()
+	if stillInKV {
+		t.Fatal("KV still retained invalidated key after Invalidate")
+	}
+
+	until(t, "podB did not receive push invalidation", func() bool {
+		cB.mu.Lock()
+		defer cB.mu.Unlock()
+		return cB.keys["org1"] != nil && cB.keys["org1"].due
+	})
+
+	if got, err := cB.Get(t.Context(), "org1", func(context.Context) (string, error) { return "v2", nil }); err != nil || got != "v2" {
+		t.Fatalf("podB post-invalidate get = %q, %v; want v2", got, err)
+	}
+}
+
+// A write invalidation arriving while a slow read is in flight prevents the stale
+// read result from poisoning either KV or the next caller.
+func TestCachedInvalidateDuringInflightReadDoesNotCacheStale(t *testing.T) {
+	sharedMem := NewMemory()
+	podA := sharedMem.Pod("a")
+	t.Cleanup(func() { podA.Close(context.Background()) })
+	vBack := &valued{mem: sharedMem.b, vals: map[string][]byte{}}
+	podA.b = vBack
+
+	c := &Cached[string]{Name: "crm.channels", Fresh: time.Minute, Keep: time.Hour, Coord: podA}
+	t.Cleanup(c.Reset)
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan string, 1)
+	go func() {
+		v, _ := c.Get(t.Context(), "org1", func(context.Context) (string, error) {
+			close(started)
+			<-release
+			return "stale_v1", nil
+		})
+		done <- v
+	}()
+
+	<-started
+	c.Invalidate(t.Context(), "org1")
+	close(release)
+	<-done
+
+	vBack.mu.Lock()
+	_, stillInKV := vBack.vals[podA.Key("val:cached:crm.channels", "org1")]
+	vBack.mu.Unlock()
+	if stillInKV {
+		t.Fatal("inflight stale read wrote poisoned value to KV after invalidation")
+	}
+
+	if got, err := c.Get(t.Context(), "org1", func(context.Context) (string, error) { return "fresh_v2", nil }); err != nil || got != "fresh_v2" {
+		t.Fatalf("subsequent get = %q, %v; want fresh_v2", got, err)
 	}
 }

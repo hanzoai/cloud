@@ -89,12 +89,12 @@ require (
 	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.3.2-0.20261227084348-d58af0d03da3
-	hanzo.ai/iam v1.34.256-0.20261229045736-5bb11305c4b1
+	hanzo.ai/iam v1.34.256-0.20261230033122-72b7e79c56f0
 	hanzo.ai/kafka v1.3.8
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
-	hanzo.ai/o11y v1.5.115-0.20261229223721-8ba4f4050571
+	hanzo.ai/o11y v1.5.115-0.20261230031907-215811710b7e
 	hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/pubsub v1.5.10

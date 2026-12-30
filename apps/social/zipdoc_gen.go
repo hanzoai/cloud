@@ -395,6 +395,8 @@ func init() {
 			"channelConnectIn.fields":        "Fields holds any additional non-secret connector parameters.",
 			"channelConnectIn.group":         "Group optionally assigns the connected channel to an employee or brand group (for example \"Antje Worring\" or \"Hanzo AI\").",
 			"channelConnectIn.handle":        "Handle records a display handle when registering a channel without immediate OAuth redirect.",
+			"channelConnectIn.label":         "Label optionally names a personal connection slot when Personal is true.",
+			"channelConnectIn.personal":      "Personal connects the channel strictly under the caller's own personal user slot rather than shared org credentials.",
 			"channelConnectIn.provider":      "Provider is the network to connect (for example \"x\", \"linkedin\", \"facebook\", \"instagram\", \"bluesky\", \"discord-webhook\").",
 			"channelConnectIn.return":        "Return is the optional validated HTTPS URL to redirect the browser back to after OAuth consent completes.",
 			"channelConnectOut.authorizeUrl": "AuthorizeURL is the browser OAuth consent URL to open when connecting an OAuth-based social network.",

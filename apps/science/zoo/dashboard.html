@@ -65,14 +65,7 @@
     {id:'G9',name:'coding'},{id:'G10',name:'long_context'},{id:'G11',name:'quant_parity'},{id:'G12',name:'packaging'}
   ];
   const CLAIM_TRACKS = ['adaptive_zen8','weight_only','architecture','efficiency','safety'];
-  const ZEN8_CURATED_SUMMARY = "Zen 8 Adaptive MoE is Hanzo AI's private continual-learning frontier research generation combining HMEM, Per-Layer Embeddings (PLE), and Test-Time Training (Zen8Loop) under HIP-0311 track separation. Weights remain private until independent dual-format 12/12 one-gate clearance and editorial sign-off.";
-  const ZEN8_CURATED_CLAIMS = [
-    {id:'zen8-adaptive-continual-learning',track:'adaptive_zen8',label:'Continual Learning Stack',value:'HMEM + PLE + TTT (Zen8Loop)',methodology:'HIP-0311 adaptive_zen8 track (strictly separated from weight_only)',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
-    {id:'zen8-zero-vram-plebank',track:'efficiency',label:'External Memory VRAM Overhead',value:'0.0 GiB VRAM (NVMe mmap .plebank)',methodology:'ML-DSA-65 attested external memory banks + 1-bit BitDelta adaptation',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
-    {id:'zen8-shared-backbone',track:'architecture',label:'Shared Backbone Inheritance',value:'91% shared BF16 routed MoE experts (0 GiB duplicate RAM)',methodology:'Inherits canonical BF16 L16..39 routed MoE experts while evolving Zen8Loop',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
-    {id:'zen8-release-gate',track:'safety',label:'Release Qualification Standard',value:'Dual-format 12/12 one-gate required',methodology:'Weights remain private until independent BF16 + quantized 12/12 clearance and editorial sign-off',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'}
-  ];
-  // Public-safe fallback snapshot (ZERO blockers, ZERO owner/ETA, ZERO WIP/failing G1..G12 scores).
+  // Public-safe fallback snapshot (ZERO blockers, ZERO owner/ETA, ZERO WIP/failing G1..G12 scores, ZERO private Zen 8 internals).
   const FALLBACK_SNAPSHOT = (() => {
     const core = [
       {id:'zen1-7b',name:'Zen 1 7B',family:'Zen 1',family_slug:'zen1',generation:1,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 7B Transformer',license:'Apache-2.0',context_length:32768,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen1']},
@@ -88,7 +81,7 @@
       {id:'zen7-mini-35b-a3b',name:'Zen 7 Mini 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'True Ternary MoE (35B / 3B active) + PLE',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['ternary','moe','ple'],status:'in_qualification',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-mini-35b-a3b-GGUF','zenlm/zen7-mini-35b-a3b-mlx-2bit']},
       {id:'zen7-coder-35b-a3b',name:'Zen 7 Coder 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Coder',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['coding','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-coder-35b-a3b-nvfp4','zenlm/zen7-coder-35b-a3b-mlx-4bit']},
       {id:'zen7-cyber-35b-a3b',name:'Zen 7 Cyber 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Cyber',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['cyber-defense','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-cyber-35b-a3b-nvfp4','zenlm/zen7-cyber-35b-a3b-mlx-4bit']},
-      {id:'zen8-adaptive-moe',name:'Zen 8 Adaptive MoE',family:'Zen 8',family_slug:'zen8',generation:8,tier:'core',visibility:'private',status:'private_research',availability:'Private research — weights private; curated SOTA preview published',certified:false,published_summary:ZEN8_CURATED_SUMMARY,published_claims:ZEN8_CURATED_CLAIMS}
+      {id:'zen8-adaptive-moe',name:'Zen 8 Adaptive MoE',family:'Zen 8',family_slug:'zen8',generation:8,tier:'core',visibility:'private',status:'private_research',availability:'Zen 8 Genesis open weights (Apache-2.0: zenlm/zen8 106 GiB BF16, zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit); internal R&D & evals private',license:'Apache-2.0',hf_repos:['zenlm/zen8','zenlm/zen8-mlx-4bit'],certified:false}
     ];
     const specList = [
       ['zen-image','Zen Image','Vision & Image','vision-image','Diffusion Image Generation','zenlm/zen-image','available',false],['zen-image-fast','Zen Image Fast','Vision & Image','vision-image','Distilled Few-Step Image Generation','zenlm/zen-image-fast','available',false],['zen-image-ssd','Zen Image SSD','Vision & Image','vision-image','Single-Step Diffusion Image Model','zenlm/zen-image-ssd','available',false],['zen-image-edit','Zen Image Edit','Vision & Image','vision-image','Instruction-Guided Image Editing','zenlm/zen-image-edit','available',false],
@@ -373,18 +366,19 @@
 
   function renderZen8Banner(zen8) {
     if (!zen8) return '';
-    const claims = zen8.published_claims || [], summary = zen8.published_summary || ZEN8_CURATED_SUMMARY;
+    const claims = zen8.published_claims || [], summary = zen8.published_summary || zen8.availability || 'Zen 8 Genesis open weights (Apache-2.0: zenlm/zen8 106 GiB BF16, zenlm/zen8-mlx-4bit 29 GiB MLX 4-bit); internal R&D & evals private';
+    const hfRepos = (zen8.hf_repos && zen8.hf_repos.length) ? zen8.hf_repos : ['zenlm/zen8', 'zenlm/zen8-mlx-4bit'];
     return `
       <section class="zen8-banner">
         <div class="zen8-top">
           <div style="display:flex;flex-direction:column;gap:6px">
             <div class="zen8-title">
-              <span>Zen 8 Adaptive MoE — Curated SOTA Preview</span>
-              <span class="pill pill-violet"><span class="dot"></span>Weights Private · Curated Preview</span>
-              <span class="pill pill-violet mono">adaptive_zen8</span>
-              <span class="pill pill-sky mono">weight_only separated</span>
+              <span>Zen 8 Genesis (Public Apache-2.0) &amp; Adaptive MoE R&amp;D</span>
+              <span class="pill pill-emerald"><span class="dot"></span>Genesis Open Weights (Apache-2.0)</span>
+              <span class="pill pill-violet"><span class="dot"></span>Internal R&amp;D &amp; Evals Private</span>
             </div>
             <div class="zen8-summary">${esc(summary)}</div>
+            <div class="chip-row">${hfRepos.map(r => `<a class="hf-link" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener">${esc(r)} ↗</a>`).join('')}</div>
           </div>
           <button type="button" class="btn" data-open-model="zen8-adaptive-moe">Inspect Zen 8</button>
         </div>
@@ -395,7 +389,7 @@
             <div class="claim-value">${esc(c.value)}</div>
             ${c.methodology ? `<div class="claim-method">${esc(c.methodology)}</div>` : ''}
           </article>`;
-        }).join('')}</div>` : '<div class="notice">No curated claims currently published for Zen 8.</div>'}
+        }).join('')}</div>` : ''}
       </section>`;
   }
 
@@ -417,9 +411,9 @@
         const z8Claims = x.isPriv ? ((zen8 && zen8.published_claims) ? zen8.published_claims.length : 0) : 0;
         return `<button type="button" class="gen-card ${sel}" data-gen="${x.slug}">
           <div class="gen-head"><span class="gen-name">${x.name}</span><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></div>
-          <div class="gen-desc">${x.isPriv ? 'Weights private · Curated SOTA preview published' : esc(x.models.map(m => m.name.replace(/^Zen \d+\s*/,'')).join(' · '))}</div>
+          <div class="gen-desc">${x.isPriv ? 'Genesis open weights (Apache-2.0) · Internal R&amp;D private' : esc(x.models.map(m => m.name.replace(/^Zen \d+\s*/,'')).join(' · '))}</div>
           ${x.leases.length ? `<div class="chip-row">${leaseBadgesHTML(x.leases)}</div>` : ''}
-          <div class="gen-foot num"><span>${x.models.length} model${x.models.length===1?'':'s'}</span><span>${x.isPriv ? `${z8Claims} curated claims` : `${x.cert}/${x.models.length} certified`}</span></div>
+          <div class="gen-foot num"><span>${x.models.length} model${x.models.length===1?'':'s'}</span><span>${x.isPriv ? 'Apache-2.0 Genesis · R&amp;D private' : `${x.cert}/${x.models.length} certified`}</span></div>
         </button>`;
       }).join('')}</div>
       <div class="panel">
@@ -435,18 +429,18 @@
             ${internal ? '<th>Owner / ETA</th><th>Blockers / Links</th>' : '<th>Open Weights / Preview</th>'}
           </tr></thead>
           <tbody>${filtered.map(m => {
-            const sm = statusMeta(m.status), isPriv = m.visibility === 'private';
-            const hfLinks = isPriv ? '' : (m.hf_repos || []).slice(0,2).map(r => `<a class="hf-link" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(r)}</a>`).join('');
+            const sm = statusMeta(m.status), isPriv = m.visibility === 'private' || m.status === 'private_research';
+            const hfLinks = (m.hf_repos || []).slice(0,2).map(r => `<a class="hf-link" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(r)}</a>`).join('');
             return `<tr class="clickable" data-open-model="${esc(m.id)}">
-              <td><div class="model-title">${esc(m.name)} ${m.certified ? '<span class="pill pill-emerald">12/12 Paired</span>' : ''}</div><div class="model-sub mono">${esc(m.id)} · ${esc(m.family)}</div></td>
-              <td>${isPriv && !internal ? '<span class="pill pill-violet">Weights Private · Curated Preview</span>' : `<div>${esc(m.architecture || '—')}</div><div class="model-sub">${esc(m.license || 'Apache-2.0')}</div>`}</td>
-              <td>${isPriv && !internal ? '<span class="model-sub">HIP-0311 adaptive_zen8</span>' : `<div class="chip-row">${m.thinking_mode ? `<span class="chip">${esc(m.thinking_mode)}</span>` : ''}${m.looping_mode ? `<span class="chip">${esc(m.looping_mode)}</span>` : ''}${(m.capabilities||[]).includes('ple') ? '<span class="chip">PLE</span>' : ''}</div>`}</td>
+              <td><div class="model-title">${esc(m.name)} ${m.certified ? '<span class="pill pill-emerald">12/12 Paired</span>' : ''}</div><div class="model-sub mono">${esc(m.id)}${m.family ? ' · ' + esc(m.family) : ''}</div></td>
+              <td>${isPriv && !internal ? '<span class="pill pill-emerald">Genesis Apache-2.0</span> <span class="pill pill-violet">Internal R&amp;D Private</span>' : `<div>${esc(m.architecture || '—')}</div><div class="model-sub">${esc(m.license || 'Apache-2.0')}</div>`}</td>
+              <td>${isPriv && !internal ? '<span class="model-sub">Internal R&amp;D private</span>' : `<div class="chip-row">${m.thinking_mode ? `<span class="chip">${esc(m.thinking_mode)}</span>` : ''}${m.looping_mode ? `<span class="chip">${esc(m.looping_mode)}</span>` : ''}${(m.capabilities||[]).includes('ple') ? '<span class="chip">PLE</span>' : ''}</div>`}</td>
               <td>${formatBarsHTML(m)}</td>
               <td><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></td>
               ${internal ? `
                 <td><div class="mono" style="font-size:12px">${esc(m.owner || '—')}</div><div class="model-sub num">${esc(m.eta || '—')}</div></td>
-                <td>${(m.blockers||[]).slice(0,1).map(b => `<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join('')}<div style="margin-top:4px">${hfLinks || (isPriv ? '<span class="model-sub">Weights private</span>' : '')}</div></td>
-              ` : `<td>${isPriv ? '<span class="model-sub">Curated SOTA preview published</span>' : (hfLinks || '<span class="model-sub">Apache-2.0</span>')}</td>`}
+                <td>${(m.blockers||[]).slice(0,1).map(b => `<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join('')}<div style="margin-top:4px">${hfLinks || (isPriv ? '<span class="model-sub">Internal R&amp;D private</span>' : '')}</div></td>
+              ` : `<td>${hfLinks || (isPriv ? '<span class="model-sub">Internal R&amp;D private</span>' : '<span class="model-sub">Apache-2.0</span>')}</td>`}
             </tr>`;
           }).join('')}</tbody>
         </table></div>
@@ -699,21 +693,22 @@
     if (!m) return;
     const activeLeases = (genDetail && Array.isArray(genDetail.leases)) ? genDetail.leases : [];
     const exclLease = (genDetail && genDetail.lease && genDetail.lease.active) ? genDetail.lease : null;
-    const isPriv = m.visibility === 'private', sm = statusMeta(m.status);
+    const isPriv = m.visibility === 'private' || m.status === 'private_research', sm = statusMeta(m.status);
 
     $('#drawer-title').textContent = m.name;
-    $('#drawer-sub').textContent = `${m.id} · ${m.family} · ${m.availability || m.status}`;
+    $('#drawer-sub').textContent = `${m.id}${m.family ? ' · ' + m.family : ''} · ${m.availability || m.status}`;
     $('#drawer-body').innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span>
         ${m.certified ? '<span class="pill pill-emerald">Dual-Format 12/12 Certified</span>' : ''}
-        ${isPriv ? '<span class="pill pill-violet">Weights Private · Curated Preview</span>' : ''}
+        ${isPriv ? '<span class="pill pill-emerald">Genesis Apache-2.0 Open Weights</span><span class="pill pill-violet">Internal R&amp;D &amp; Evals Private</span>' : ''}
         ${m.shared_weights ? `<span class="pill pill-sky">Shared 8B (${esc(m.shared_weights_base || 'zen3-8b')})</span>` : ''}
         ${(!isPriv || internal) && m.thinking_mode ? `<span class="chip">Thinking: ${esc(m.thinking_mode)}</span>` : ''}
         ${(!isPriv || internal) && m.looping_mode ? `<span class="chip">Loop: ${esc(m.looping_mode)}</span>` : ''}
       </div>
       ${renderPublishedClaimsSection(m, internal)}
-      ${isPriv && !internal ? `<div class="notice">Weights and internal qualification runs for <strong>${esc(m.name)}</strong> remain private. Sign in with an Operator Token to open the <strong>Internal Workspace</strong>.</div>` : `
+      ${(m.hf_repos || []).length && isPriv && !internal ? `<div><div class="section-lbl">Public Zen 8 Genesis Open Weights (Apache-2.0)</div><div class="chip-row">${m.hf_repos.map(r => `<a class="btn mono" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener">${esc(r)} ↗</a>`).join('')}</div></div>` : ''}
+      ${isPriv && !internal ? `<div class="notice">Zen 8 Genesis open weights (<code>zenlm/zen8</code> 106 GiB BF16, <code>zenlm/zen8-mlx-4bit</code> 29 GiB MLX 4-bit) are public under Apache-2.0 on Hugging Face. Internal adaptive R&amp;D runs, internal evals, and unreleased checkpoints for <strong>${esc(m.name)}</strong> remain private. Sign in with an Operator Token to open the <strong>Internal Workspace</strong>.</div>` : `
         <div class="meta-grid">
           <div class="meta-box"><div class="meta-k">Architecture</div><div class="meta-v">${esc(m.architecture || '—')}</div></div>
           <div class="meta-box"><div class="meta-k">License${internal ? ' &amp; Foundation' : ''}</div><div class="meta-v">${internal && m.foundation ? esc(m.foundation) + ' · ' : ''}${esc(m.license || 'Apache-2.0')}</div></div>

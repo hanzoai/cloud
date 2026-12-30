@@ -20,6 +20,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `evidence_id` | query | no | string | EvidenceID narrows to claims citing this evidence record. |
 | `hypothesis_id` | query | no | string | HypothesisID narrows to claims referencing one pre-registered hypothesis. |
 | `id` | query | no | string | ID narrows to one claim by its sha256:... claim_id. |
 | `project` | query | no | string | Project narrows to one project; empty reads across every project in the org. |

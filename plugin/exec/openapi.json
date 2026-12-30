@@ -18,6 +18,9 @@
   "tags": [
     {
       "name": "exec"
+    },
+    {
+      "name": "test"
     }
   ],
   "paths": {
@@ -25,7 +28,7 @@
       "post": {
         "operationId": "post_exec",
         "summary": "Run a code snippet in a sandboxed interpreter",
-        "description": "Executes a program in a throwaway sandbox and answers with what it printed\nand what it left behind.\n\n`lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,\nphp, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a\nfragment: a compiled language is compiled and then run, an interpreted one is\ninterpreted, and `args` becomes the program's own argv either way. Nothing is\ninstalled for you; the image is the environment.\n\nA PROGRAM THAT FAILS IS A SUCCESSFUL CALL. A non-zero exit answers 200 with the\ndiagnostics on `stderr`, because \"the code threw\" and \"the interpreter is down\"\nare different facts a caller renders differently. Only the second is an error\nstatus.\n\nRuns are stateful through `session_id`. Omit it and the run gets a fresh sandbox\nwhose id comes back on the answer; pass that id again and the next run sees the\nsame filesystem, so a program can write a file one call and read it the next.\n`files` names bytes already uploaded to a session (POST /v1/exec/upload), copied in\nbefore the program starts. `files` on the ANSWER is what the program created or\nchanged, by comparison against a marker taken at start — so it is the run's real\noutput, not a listing of the directory — and each is fetched from\nGET /v1/exec/download/{session}/{name}.\n\nThe tenant is the caller's, never the body's, at every entry point. A typed op is\nalso an MCP tool and an op-plane op; MCP's tools/call invokes it directly, with no\nroute and therefore no middleware, so nothing there could have checked a\ncredential. tenantOf refuses a context carrying no validated principal, so those\nentry points fail closed without a second gate to keep in step.",
+        "description": "Executes a program in a throwaway sandbox and answers with what it printed\nand what it left behind.\n\n`lang` names one of the fifteen the sandbox image carries — py, js, jsx, ts,\ntsx, bash, r, php, go, rs, c, cpp, java, d, f90 (with js/jsx/ts/tsx executed\nnatively by Bun) — and `code` is the whole program, not a\nfragment: a compiled language is compiled and then run, an interpreted one is\ninterpreted, and `args` becomes the program's own argv either way. Nothing is\ninstalled for you; the image is the environment.\n\nA PROGRAM THAT FAILS IS A SUCCESSFUL CALL. A non-zero exit answers 200 with the\ndiagnostics on `stderr`, because \"the code threw\" and \"the interpreter is down\"\nare different facts a caller renders differently. Only the second is an error\nstatus.\n\nRuns are stateful through `session_id`. Omit it and the run gets a fresh sandbox\nwhose id comes back on the answer; pass that id again and the next run sees the\nsame filesystem, so a program can write a file one call and read it the next.\n`files` names bytes already uploaded to a session (POST /v1/exec/upload), copied in\nbefore the program starts. `files` on the ANSWER is what the program created or\nchanged, by comparison against a marker taken at start — so it is the run's real\noutput, not a listing of the directory — and each is fetched from\nGET /v1/exec/download/{session}/{name}.\n\nThe tenant is the caller's, never the body's, at every entry point. A typed op is\nalso an MCP tool and an op-plane op; MCP's tools/call invokes it directly, with no\nroute and therefore no middleware, so nothing there could have checked a\ncredential. tenantOf refuses a context carrying no validated principal, so those\nentry points fail closed without a second gate to keep in step.",
         "tags": [
           "exec"
         ],
@@ -143,6 +146,50 @@
         ],
         "x-public": true
       }
+    },
+    "/v1/test": {
+      "post": {
+        "operationId": "post_test",
+        "summary": "Run a project test suite in a warm tenant sandbox",
+        "description": "Runs a project test suite inside the caller's warm tenant sandbox.\n\nWhen `lang` is omitted, the workspace is inspected for canonical manifest files:\n`bun.lock`/`bun.lockb`/`package.json` runs `bun test`, `go.mod` runs\n`go test -json ./...`, `Cargo.toml` runs `cargo test`, and `pyproject.toml`\nruns `uv run pytest`.\n\nEvery user-supplied argument (`dir`, `filter`, `args`, `env`, `repo`, `ref`) is\nstrictly validated and passed via positional argv with zero shell interpolation.\nA test suite that fails exits non-zero and answers HTTP 200 with `ok: false`,\n`exit_code`, parsed counts (`passed`, `failed`, `skipped`), `duration_ms`, and\n`peak_rss_kib` when measurable.\n\nRequires a validated IAM principal; the sandbox is leased strictly for the\ncaller's validated org and subject.",
+        "tags": [
+          "test"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/exec.TestRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/exec.TestResult"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
@@ -213,7 +260,7 @@
             "type": "array"
           },
           "lang": {
-            "description": "Lang selects the toolchain, and with it the filename the code is written to\nand the line that runs it: py, js, ts, bash, r, php, go, rs, c, cpp, java, d,\nf90. Anything else is refused rather than guessed at — a run in the wrong\nlanguage fails somewhere deep in a compiler, which reads as an outage.",
+            "description": "Lang selects the toolchain, and with it the filename the code is written to\nand the line that runs it: py, js, jsx, ts, tsx, bash, r, php, go, rs, c,\ncpp, java, d, f90. JavaScript and TypeScript (js, jsx, ts, tsx) execute on\nBun. Anything else is refused rather than guessed at — a run in the wrong\nlanguage fails somewhere deep in a compiler, which reads as an outage.",
             "type": "string"
           },
           "runtime_session_hint": {
@@ -233,6 +280,108 @@
           "lang",
           "code"
         ],
+        "type": "object"
+      },
+      "exec.TestResult": {
+        "properties": {
+          "duration_ms": {
+            "description": "DurationMS is the wall-clock duration of the test run in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "exit_code": {
+            "description": "ExitCode is the test runner's process exit status (0 on pass).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Failed is the count of failing tests parsed from runner output.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lang": {
+            "description": "Lang is the canonical toolchain that ran: bun, go, rust, or python.",
+            "type": "string"
+          },
+          "ok": {
+            "description": "Ok is true when the test runner exited with status 0.",
+            "type": "boolean"
+          },
+          "passed": {
+            "description": "Passed is the count of passing tests parsed from runner output.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peak_rss_kib": {
+            "description": "PeakRSSKiB is the peak resident set size of the test process in KiB when\nmeasurable inside the sandbox.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "runner": {
+            "description": "Runner is the test command executed (for example \"bun test\",\n\"go test -json ./...\", \"cargo test\", or \"uv run pytest\").",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID is the tenant sandbox session id that executed the tests.",
+            "type": "string"
+          },
+          "skipped": {
+            "description": "Skipped is the count of skipped or ignored tests parsed from runner output.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stderr": {
+            "description": "Stderr is the standard error captured from the test runner.",
+            "type": "string"
+          },
+          "stdout": {
+            "description": "Stdout is the standard output captured from the test runner.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "exec.TestRun": {
+        "properties": {
+          "args": {
+            "description": "Args are additional arguments appended verbatim to the test runner's argv.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dir": {
+            "description": "Dir is an optional relative subdirectory within the repository or sandbox\nworkspace in which to execute tests. Must not be absolute or contain '..'.",
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Env sets extra environment variables for the test process. Keys must match\n^[A-Za-z_][A-Za-z0-9_]*$.",
+            "type": "object"
+          },
+          "filter": {
+            "description": "Filter narrows executed tests: test pattern for bun test, -run for go test,\nname filter for cargo test, or -k for pytest. Leading '-' and shell\nmetacharacters are rejected.",
+            "type": "string"
+          },
+          "lang": {
+            "description": "Lang selects the test toolchain: bun (or ts, js, tsx, jsx), go, rust (or rs),\nor python (or py). Omitting lang auto-detects from workspace files\n(bun.lock/bun.lockb/package.json -\u003e bun test, go.mod -\u003e go test -json ./...,\nCargo.toml -\u003e cargo test, pyproject.toml -\u003e uv run pytest).",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Ref is an optional git branch, tag, or commit SHA checked out when Repo is set.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is an optional HTTPS git repository URL cloned into the sandbox before\nrunning tests. Must use https with no embedded credentials or shell\nmetacharacters.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "SessionID resumes an existing tenant sandbox instead of leasing a fresh one,\nkeeping dependencies and build outputs warm across runs.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "exec.listing": {

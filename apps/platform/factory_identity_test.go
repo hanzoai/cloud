@@ -55,7 +55,7 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 	t.Cleanup(func() { forgeHost = was })
 	holdAudience(t, "https://factory.hanzo.ai")
 	k := fakeK8s()
-	job := k.buildJobSpec(estate, "test", "bld_test", "hanzo", "git", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, solveSecrets(estate, "https://factory.hanzo.ai/hanzoai/git.git#main", false))
+	job := k.buildJobSpec(estate, "test", "bld_test", "hanzo", "git", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, solveSecrets(estate, "https://factory.hanzo.ai/hanzoai/git.git#main", false))
 	pod := podSpec(job.Object)
 	if pod["serviceAccountName"] != "hanzo-pusher" {
 		t.Fatalf("serviceAccountName = %v, want hanzo's single workload identity (hanzo-pusher)", pod["serviceAccountName"])
@@ -99,7 +99,7 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 			t.Fatalf("no native factory secret %s: command=%v", required, solve["command"])
 		}
 	}
-	customer := k.buildJobSpec(customer, "customer", "bld_customer", "tenant", "app", "push-hanzoai", "ghcr.io/hanzoai/test:1", []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+	customer := k.buildJobSpec(customer, "customer", "bld_customer", "tenant", "app", "push-hanzoai", "ghcr.io/hanzoai/test:1", []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 	raw, _ = json.Marshal(customer.Object)
 	if strings.Contains(string(raw), "factory-identity") || strings.Contains(string(raw), "factory-assertion") {
 		t.Fatal("customer acquired estate identity")
@@ -114,7 +114,7 @@ func TestAnEstateBuildReadsAsItsOwnOrg(t *testing.T) {
 	holdAudience(t, "https://factory.hanzo.ai")
 	k := fakeK8s()
 	for _, org := range []string{"hanzo", "lux", "zoo", "adnexus"} {
-		job := k.buildJobSpec(estate, "test", "bld_sa_"+org, org, "git", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, []solveSecret{forgeRead})
+		job := k.buildJobSpec(estate, "test", "bld_sa_"+org, org, "git", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, []solveSecret{forgeRead})
 		if got := podSpec(job.Object)["serviceAccountName"]; got != org+"-pusher" {
 			t.Errorf("%s build runs as %v, want %s-pusher", org, got, org)
 		}
@@ -152,7 +152,7 @@ func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
 	if _, f := held(); f.Audience != srv.URL || !f.Advertised {
 		t.Fatalf("held %+v, want Hanzo Factory's own origin %s as it advertised", f, srv.URL)
 	}
-	job := fakeK8s().buildJobSpec(estate, "test", "bld_aud", "hanzo", "git", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, []solveSecret{forgeRead})
+	job := fakeK8s().buildJobSpec(estate, "test", "bld_aud", "hanzo", "git", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, defaultArch, []solveSecret{forgeRead})
 	init := podSpec(job.Object)["initContainers"].([]any)[0].(map[string]any)
 	cmd, _, _ := unstructured.NestedStringSlice(init, "command")
 	if i := slices.Index(cmd, "--resource"); i < 0 || i+1 >= len(cmd) || cmd[i+1] != srv.URL {
@@ -164,7 +164,7 @@ func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
 // credential; the index build, which executes nothing, mints no token.
 func TestOnlyABuildHandedTheForgeCarriesTheIdentity(t *testing.T) {
 	holdAudience(t, "https://git.hanzo.ai")
-	job := fakeK8s().buildJobSpec(estate, "idx", "bld_idx", "hanzo", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, "", nil)
+	job := fakeK8s().buildJobSpec(estate, "idx", "bld_idx", "hanzo", "runner", "push-hanzoai", "", []any{runnerBinPath, "oci-push"}, "", nil)
 	raw, _ := json.Marshal(job.Object)
 	if strings.Contains(string(raw), "factory-identity") || strings.Contains(string(raw), "factory-assertion") {
 		t.Fatal("a build handed no Factory credential carries the build identity")
@@ -416,9 +416,9 @@ func TestOCIPushUsesNativeIAMDockerConfigWithZeroStaticPushSecret(t *testing.T) 
 
 	// Estate build with forge read + oci.hanzo.ai push preserves read/write separation.
 	job := k.buildJobSpec(estate, "pf-oci-est", "bld_oci_est", "hanzo", "cloud", "",
-		"oci.hanzo.ai/hanzo-inc/cloud:v1", []any{"buildctl-daemonless.sh", "build"}, defaultArch,
+		"oci.hanzo.ai/hanzo-inc/cloud:v1", []any{runnerBinPath, "oci-push"}, defaultArch,
 		solveSecrets(estate, "https://factory.hanzo.ai/hanzo-inc/cloud.git#main", false))
-	assertHardenedPod(t, "estate-oci-push", job, microVMRuntime, "buildkit")
+	assertHardenedPod(t, "estate-oci-push", job, microVMRuntime, "")
 
 	pod := podSpec(job.Object)
 	if pod["serviceAccountName"] != "hanzo-pusher" {
@@ -441,8 +441,8 @@ func TestOCIPushUsesNativeIAMDockerConfigWithZeroStaticPushSecret(t *testing.T) 
 	if ro, _, _ := unstructured.NestedBool(inits[1], "securityContext", "readOnlyRootFilesystem"); !ro {
 		t.Fatal("oci-push-identity must run with readOnlyRootFilesystem=true")
 	}
-	if uid, _, _ := unstructured.NestedInt64(inits[1], "securityContext", "runAsUser"); uid != buildkitUID {
-		t.Fatalf("estate oci-push-identity runAsUser = %d, want %d", uid, buildkitUID)
+	if uid, _, _ := unstructured.NestedInt64(inits[1], "securityContext", "runAsUser"); uid != runnerUID {
+		t.Fatalf("estate oci-push-identity runAsUser = %d, want %d", uid, runnerUID)
 	}
 
 	// Zero static Secret/push-* anywhere on the pod; ghcr volume is memory emptyDir.
@@ -470,7 +470,7 @@ func TestOCIPushUsesNativeIAMDockerConfigWithZeroStaticPushSecret(t *testing.T) 
 	rawSolve, _ := json.Marshal(mains[0])
 	for _, forbidden := range []string{"factory-assertion", "oci-push-assertion", "push-hanzo"} {
 		if strings.Contains(string(rawSolve), forbidden) {
-			t.Fatalf("buildkit container leaked %s", forbidden)
+			t.Fatalf("runner container leaked %s", forbidden)
 		}
 	}
 
@@ -484,7 +484,7 @@ func TestOCIPushUsesNativeIAMDockerConfigWithZeroStaticPushSecret(t *testing.T) 
 		{"zoo", "oci.hanzo.ai/zooai/node:v1", "zoo-pusher"},
 		{"adnexus", "oci.hanzo.ai/adnexustech/app:v1", "adnexus-pusher"},
 	} {
-		j := k.buildJobSpec(estate, "pf-oci-"+tc.org, "bld_"+tc.org, tc.org, "runner", "", tc.image, []any{"buildctl-daemonless.sh"}, defaultArch, nil)
+		j := k.buildJobSpec(estate, "pf-oci-"+tc.org, "bld_"+tc.org, tc.org, "runner", "", tc.image, []any{runnerBinPath, "oci-push"}, defaultArch, nil)
 		if got := podSpec(j.Object)["serviceAccountName"]; got != tc.wantSA {
 			t.Errorf("image %s: serviceAccountName = %v, want %s", tc.image, got, tc.wantSA)
 		}
@@ -535,8 +535,8 @@ func TestCustomerOCIPushKeepsCredentialsOutOfSolveAndUsesNativeIAM(t *testing.T)
 		t.Fatalf("customer oci.hanzo.ai serviceAccountName = %v, want hanzo-pusher (registry namespace owner)", pod["serviceAccountName"])
 	}
 	inits, mains := containersOf(j)
-	if len(inits) != 2 || inits[0]["name"] != "buildkit" || inits[1]["name"] != "oci-push-identity" {
-		t.Fatalf("customer oci.hanzo.ai initContainers = %v, want [buildkit oci-push-identity]", inits)
+	if len(inits) != 2 || inits[0]["name"] != "runner" || inits[1]["name"] != "oci-push-identity" {
+		t.Fatalf("customer oci.hanzo.ai initContainers = %v, want [runner oci-push-identity]", inits)
 	}
 	if len(mains) != 1 || mains[0]["name"] != "push" {
 		t.Fatalf("customer oci.hanzo.ai containers = %v, want [push]", mains)
