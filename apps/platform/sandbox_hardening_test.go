@@ -666,11 +666,15 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
 		podSC := hardenedPodSecurityContext(runnerUID, runnerGID, true)
 		ctrSC := hardenedContainerSecurityContext(runnerUID, runnerGID)
+		rootSC := rootlessContext()
 		if _, exists := podSC["appArmorProfile"]; exists {
 			t.Fatalf("expected pod appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", podSC["appArmorProfile"])
 		}
 		if _, exists := ctrSC["appArmorProfile"]; exists {
 			t.Fatalf("expected container appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", ctrSC["appArmorProfile"])
+		}
+		if _, exists := rootSC["appArmorProfile"]; exists {
+			t.Fatalf("expected rootlessContext appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", rootSC["appArmorProfile"])
 		}
 		pod := map[string]any{
 			"runtimeClassName": vmRuntime,

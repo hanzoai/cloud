@@ -163,8 +163,7 @@ func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
 //
 // It stays non-root (uid/gid 1000) and unprivileged.
 func rootlessContext() map[string]any {
-	return map[string]any{
-		"appArmorProfile":          map[string]any{"type": "Unconfined"},
+	sc := map[string]any{
 		"privileged":               false,
 		"allowPrivilegeEscalation": true,
 		"runAsNonRoot":             true,
@@ -173,6 +172,10 @@ func rootlessContext() map[string]any {
 		"capabilities":             map[string]any{"drop": []any{"ALL"}, "add": []any{"SETUID", "SETGID"}},
 		"seccompProfile":           map[string]any{"type": "Unconfined"},
 	}
+	if !platformAppArmorOmit() {
+		sc["appArmorProfile"] = map[string]any{"type": "Unconfined"}
+	}
+	return sc
 }
 
 // processSandboxOff is buildkitd's flag to run RUN steps in its own PID

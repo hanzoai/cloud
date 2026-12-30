@@ -8,6 +8,7 @@ package o11y
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -27,6 +28,7 @@ import (
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/o11y/pkg/community"
 	o11yrt "hanzo.ai/o11y/pkg/o11y"
+	o11yapp "hanzo.ai/o11y/pkg/query-service/app"
 	"hanzo.ai/o11y/pkg/telemetrystore/datastoretelemetrystore"
 )
 
@@ -66,6 +68,48 @@ func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 	return buildEmbeddedHandlerCtx(context.Background(), deps)
 }
 
+// errEmbeddedServerInit marks a pre-start embedded server construction failure
+// (e.g. transient Postgres migration/lock or Datastore dial error during boot).
+// No background services or TCP listeners have been started when this error is
+// returned, so startRuntime may retry it safely in the background.
+var errEmbeddedServerInit = errors.New("embedded o11y server init failed")
+
+// embeddedInitBackoffs bounds the short retry delays used inside
+// buildEmbeddedHandlerCtx before surfacing a transient boot error as degraded.
+// Overridable in tests.
+var embeddedInitBackoffs = []time.Duration{
+	1 * time.Second,
+	2 * time.Second,
+	4 * time.Second,
+}
+
+func retryEmbeddedStep(ctx context.Context, step func(context.Context) error) error {
+	var err error
+	for attempt := 0; ; attempt++ {
+		if ctx.Err() != nil {
+			if err != nil {
+				return err
+			}
+			return ctx.Err()
+		}
+		err = step(ctx)
+		if err == nil || attempt >= len(embeddedInitBackoffs) {
+			return err
+		}
+		delay := embeddedInitBackoffs[attempt]
+		if delay <= 0 {
+			continue
+		}
+		t := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return err
+		case <-t.C:
+		}
+	}
+}
+
 func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.Handler, error) {
 	if embeddedDSN() == "" {
 		return nil, nil // disabled — proxy fallback
@@ -94,10 +138,14 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 
 	// With hanzo-sql named, the control plane is a schema there and the process keeps no
 	// store on its disk; a file from before is carried across first.
-	storeCtx, storeCancel := context.WithTimeout(ctx, 10*time.Second)
-	onServer, err := openControlStore(storeCtx, dataDir)
-	storeCancel()
-	if err != nil {
+	var onServer bool
+	if err := retryEmbeddedStep(ctx, func(rctx context.Context) error {
+		storeCtx, storeCancel := context.WithTimeout(rctx, 10*time.Second)
+		defer storeCancel()
+		var openErr error
+		onServer, openErr = openControlStore(storeCtx, dataDir)
+		return openErr
+	}); err != nil {
 		return nil, fmt.Errorf("%w: %w", errControlStore, err)
 	}
 	if !onServer && env.Stateless() {
@@ -113,9 +161,16 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 		return nil, err
 	}
 
-	server, runtime, err := buildEmbeddedServer(ctx, cfg)
-	if err != nil {
-		return nil, err
+	var (
+		server  *o11yapp.Server
+		runtime *o11yrt.O11y
+	)
+	if err := retryEmbeddedStep(ctx, func(rctx context.Context) error {
+		var buildErr error
+		server, runtime, buildErr = buildEmbeddedServer(rctx, cfg)
+		return buildErr
+	}); err != nil {
+		return nil, fmt.Errorf("%w: %w", errEmbeddedServerInit, err)
 	}
 
 	embeddedRuntime = runtime

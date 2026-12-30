@@ -28,9 +28,13 @@ import (
 // canned total plus a recent-timestamped movement list so the category/series
 // roll-up has data in-window.
 type fakeCommerce struct {
-	mu       sync.Mutex
-	gotOrg   map[string]string // op -> the caller org it acted for
-	hitPaths []string          // ops invoked, in order
+	mu         sync.Mutex
+	gotOrg     map[string]string // op -> the caller org it acted for
+	hitPaths   []string          // ops invoked, in order
+	gotLimit   int
+	spendDelay time.Duration
+	txnsDelay  time.Duration
+	onEnter    func(ctx context.Context, op string) error
 }
 
 // serve stands the money plane up the way Mount does and records the org each op
@@ -63,14 +67,45 @@ func (f *fakeCommerce) serve(t *testing.T) {
 	p.Post("/finance/spend",
 		func(ctx context.Context, _ *client.SpendIn) (*client.Spend, error) {
 			record(ctx, client.FinanceSpend)
+			if f.onEnter != nil {
+				if err := f.onEnter(ctx, client.FinanceSpend); err != nil {
+					return nil, err
+				}
+			}
+			if f.spendDelay > 0 {
+				t := time.NewTimer(f.spendDelay)
+				defer t.Stop()
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-t.C:
+				}
+			}
 			return &client.Spend{
 				Consumed: client.Money{Decimal: "50.00", Currency: "USD"},
 				Balance:  client.Money{Decimal: "200.00", Currency: "USD"},
 			}, nil
 		}, zip.WithOperationID(client.FinanceSpend))
 	p.Post("/finance/txns",
-		func(ctx context.Context, _ *client.TxnsIn) (*client.Txns, error) {
+		func(ctx context.Context, in *client.TxnsIn) (*client.Txns, error) {
 			record(ctx, client.FinanceTxns)
+			f.mu.Lock()
+			f.gotLimit = in.Limit
+			f.mu.Unlock()
+			if f.onEnter != nil {
+				if err := f.onEnter(ctx, client.FinanceTxns); err != nil {
+					return nil, err
+				}
+			}
+			if f.txnsDelay > 0 {
+				t := time.NewTimer(f.txnsDelay)
+				defer t.Stop()
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-t.C:
+				}
+			}
 			return &client.Txns{Rows: []client.Txn{
 				{ID: "t1", Kind: string(finance.KindUsage), Ref: "act_1", Memo: "desktop/visor", Amount: client.Money{Decimal: "3.00", Currency: "USD"}, CreatedAt: recent},
 				{ID: "t2", Kind: string(finance.KindUsage), Ref: "act_2", Memo: "zen5", Amount: client.Money{Decimal: "2.00", Currency: "USD"}, CreatedAt: recent},
@@ -321,5 +356,137 @@ func TestSummaryRefusesWhatItCannotAnswer(t *testing.T) {
 				t.Fatalf("range %q want 400, got %d (%s)", bad, code, body)
 			}
 		})
+	}
+}
+
+func TestSummary_RetainsFullLedgerCapAndCurrentSecondTxn(t *testing.T) {
+	f := &fakeCommerce{}
+	f.serve(t)
+	app := mountApp(t)
+
+	// Active orgs with >1000 ticks in 24h must retain the full maxLedgerRows cap.
+	code, body := call(t, app, "/v1/usage/summary?range=24h", "maxpower/dave", "maxpower")
+	if code != http.StatusOK {
+		t.Fatalf("range 24h: want 200, got %d (%s)", code, body)
+	}
+	f.mu.Lock()
+	got := f.gotLimit
+	f.mu.Unlock()
+	if got != maxLedgerRows {
+		t.Errorf("range 24h: FinanceTxns limit = %d, want %d", got, maxLedgerRows)
+	}
+
+	// Verify current-second transactions (t.CreatedAt == end.Unix() where end has
+	// sub-second nanoseconds) are not dropped by the Unix-second pre-filter.
+	end := time.Now().UTC().Truncate(time.Second).Add(500 * time.Millisecond)
+	start := end.Add(-24 * time.Hour)
+	nowSec := end.Unix()
+	f2 := &fakeCommerce{}
+	f2.gotOrg = map[string]string{}
+	sockDir, err := os.MkdirTemp("", "zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	t.Setenv("ZIP_RUNTIME_DIR", sockDir)
+	plane.Unbind()
+	t.Cleanup(plane.Unbind)
+	cloud.ResetPlane()
+	t.Cleanup(cloud.ResetPlane)
+	p := cloud.Plane()
+	p.Post("/finance/txns", func(ctx context.Context, _ *client.TxnsIn) (*client.Txns, error) {
+		return &client.Txns{Rows: []client.Txn{
+			{ID: "now_sec", Kind: string(finance.KindUsage), Memo: "zen5", Amount: client.Money{Decimal: "1.25", Currency: "USD"}, CreatedAt: nowSec},
+		}}, nil
+	}, zip.WithOperationID(client.FinanceTxns))
+	sock := zip.SocketPath("commerce")
+	go func() { _ = p.Listen(sock) }()
+	t.Cleanup(func() { _ = p.Shutdown() })
+	for range 300 {
+		if c, derr := net.Dial("unix", sock); derr == nil {
+			_ = c.Close()
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	rows, err := (ledgerReader{}).transactions(context.Background(), "maxpower", maxLedgerRows, start, end)
+	if err != nil {
+		t.Fatalf("transactions: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ID != "now_sec" {
+		t.Fatalf("current-second txn dropped: got %+v", rows)
+	}
+}
+
+func TestSummary_BoundedOnSlowFinanceTxns(t *testing.T) {
+	orig := summarySourceTimeout
+	summarySourceTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { summarySourceTimeout = orig })
+
+	f := &fakeCommerce{txnsDelay: 2 * time.Second}
+	f.serve(t)
+	app := mountApp(t)
+
+	started := time.Now()
+	code, body := call(t, app, "/v1/usage/summary?range=24h", "maxpower/dave", "maxpower")
+	elapsed := time.Since(started)
+
+	if code != http.StatusOK {
+		t.Fatalf("slow txns: want 200 partial summary, got %d (%s)", code, body)
+	}
+	if elapsed >= time.Second {
+		t.Fatalf("slow txns took %v, want bounded near %v", elapsed, summarySourceTimeout)
+	}
+	s := decodeSummary(t, body)
+	if !s.Spend.Available || !s.Sources.Commerce {
+		t.Fatalf("rollup succeeded so spend must remain available: %+v", s.Sources)
+	}
+	if s.Spend.MTDCents != 5000 || s.Spend.BalanceCents != 20000 {
+		t.Fatalf("authoritative rollup lost on txns timeout: mtd=%d bal=%d", s.Spend.MTDCents, s.Spend.BalanceCents)
+	}
+	if len(s.Spend.ByCategory) != 0 {
+		t.Fatalf("expected empty breakdown on txns timeout, got %+v", s.Spend.ByCategory)
+	}
+}
+
+func TestSummary_ParallelSpendAndTxns(t *testing.T) {
+	orig := summarySourceTimeout
+	summarySourceTimeout = 2 * time.Second
+	t.Cleanup(func() { summarySourceTimeout = orig })
+
+	// Deterministic 2-party barrier: both FinanceSpend and FinanceTxns must be
+	// in-flight simultaneously for either to unblock. Sequential execution would
+	// deadlock until summarySourceTimeout and lose the breakdown or spend block.
+	var (
+		mu      sync.Mutex
+		arrived = 0
+		release = make(chan struct{})
+	)
+	f := &fakeCommerce{
+		onEnter: func(ctx context.Context, _ string) error {
+			mu.Lock()
+			arrived++
+			if arrived == 2 {
+				close(release)
+			}
+			mu.Unlock()
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}
+	f.serve(t)
+	app := mountApp(t)
+
+	code, body := call(t, app, "/v1/usage/summary?range=24h", "maxpower/dave", "maxpower")
+	if code != http.StatusOK {
+		t.Fatalf("parallel summary: want 200, got %d (%s)", code, body)
+	}
+	s := decodeSummary(t, body)
+	if !s.Spend.Available || s.Spend.TotalCents != 500 || s.Spend.MTDCents != 5000 {
+		t.Fatalf("spend + txns did not execute concurrently: spend=%+v", s.Spend)
 	}
 }

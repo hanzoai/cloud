@@ -63,6 +63,29 @@ const (
 	sandboxCompletedTTL        = 30 * time.Minute
 )
 
+// errSandboxUnavailable marks a transport/dial or 503 failure reaching host
+// hanzod /v1/sandbox so deployErrStatus returns 503 Service Unavailable instead
+// of an opaque 502 Bad Gateway.
+var errSandboxUnavailable = errors.New("hanzod build sandbox unavailable")
+
+type sandboxHTTPError struct {
+	Method string
+	Path   string
+	Status int
+	Msg    string
+}
+
+func (e *sandboxHTTPError) Error() string {
+	return fmt.Sprintf("hanzod %s %s: HTTP %d: %s", e.Method, e.Path, e.Status, e.Msg)
+}
+
+func (e *sandboxHTTPError) Unwrap() error {
+	if e.Status == http.StatusServiceUnavailable || e.Status == http.StatusBadGateway || e.Status == http.StatusGatewayTimeout {
+		return errSandboxUnavailable
+	}
+	return nil
+}
+
 // sandboxCreateRequest matches hanzod CreateSandboxReq (serde deny_unknown_fields).
 type sandboxCreateRequest struct {
 	ID         string   `json:"id,omitempty"`
@@ -688,6 +711,17 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 	if err != nil {
 		return nil, err
 	}
+	// hanzod's loopback HTTP view (daemon/src/http.rs) rejects any non-loopback
+	// Host header with HTTP 421. When dialing hanzod.zt over the ZT dark network,
+	// preserve the ZT URL for routing while presenting the loopback Host header
+	// expected by the host hanzod listener behind the ZT terminator.
+	if strings.EqualFold(req.URL.Hostname(), "hanzod.zt") {
+		port := req.URL.Port()
+		if port == "" {
+			port = "3690"
+		}
+		req.Host = "127.0.0.1:" + port
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -696,7 +730,7 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 	}
 	resp, err := sb.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errSandboxUnavailable, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2*sandboxMaxLogBytes))
@@ -716,7 +750,7 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 		if msg == "" {
 			msg = http.StatusText(resp.StatusCode)
 		}
-		return nil, fmt.Errorf("hanzod %s %s: HTTP %d: %s", method, path, resp.StatusCode, msg)
+		return nil, &sandboxHTTPError{Method: method, Path: path, Status: resp.StatusCode, Msg: msg}
 	}
 	return raw, nil
 }
