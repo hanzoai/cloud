@@ -657,8 +657,14 @@ func (retailOps) quote(ctx context.Context, in *RetailQuoteIn) (*RetailQuote, er
 // outcome was unknown, repeating the identical request reconciles capture before
 // retrying.
 //
+// Only an admin of the seller org, or SuperAdmin, may place an order here: it
+// charges a payment token, and being signed in to the org is not leave to.
+//
 // A named handler, not a closure, so zipdoc can lift this prose into the registry.
 func (retailOps) place(ctx context.Context, in *RetailPlaceIn) (*RetailOrder, error) {
+	if !cloud.Admin.Admits(cloud.AuthorityIn(ctx)) {
+		return nil, cloud.Admin.Refusal()
+	}
 	org, err := orgOf(ctx, "place retail order")
 	if err != nil {
 		return nil, err
