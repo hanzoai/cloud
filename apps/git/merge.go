@@ -26,15 +26,20 @@ package git
 // whichever endpoint moved it.
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os/exec"
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	gogitstorage "github.com/go-git/go-git/v5/storage"
+	"github.com/go-git/go-git/v5/utils/merkletrie"
 	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
@@ -178,4 +183,224 @@ func ancestor(ctx context.Context, bareDir, base, head string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("merge-base: %w: %s", err, strings.TrimSpace(stderr.String()))
+}
+
+// maxDiffBytes caps the unified diff text returned by pullDiff so huge commits
+// or generated blobs never exhaust server memory.
+const maxDiffBytes = 1 << 20 // 1 MiB
+
+// diffPull computes the unified diff and changed-file summary for pull request p.
+// Uses merge-base(base, head)..head when the branches share history (falling back
+// to base..head for unrelated histories) and caps the unified diff at maxDiffBytes.
+func diffPull(o ops, ctx context.Context, t tenant, repo string, p Pull) (*pullDiffView, error) {
+	st, err := storerNamed(ctx, o.s, t.org, t.project, repo)
+	if err != nil {
+		return nil, internalErr(err)
+	}
+	baseRef, err := st.Reference(plumbing.NewBranchReferenceName(p.Base))
+	if err != nil {
+		return nil, zip.ErrConflict("base branch no longer exists: " + p.Base)
+	}
+	headRef, err := st.Reference(plumbing.NewBranchReferenceName(p.Head))
+	if err != nil {
+		return nil, zip.ErrConflict("head branch no longer exists: " + p.Head)
+	}
+	baseCommit, err := object.GetCommit(st, baseRef.Hash())
+	if err != nil {
+		return nil, internalErr(fmt.Errorf("read base commit: %w", err))
+	}
+	headCommit, err := object.GetCommit(st, headRef.Hash())
+	if err != nil {
+		return nil, internalErr(fmt.Errorf("read head commit: %w", err))
+	}
+
+	out := &pullDiffView{
+		Number:  p.Number,
+		Base:    p.Base,
+		Head:    p.Head,
+		BaseRev: baseCommit.Hash.String(),
+		HeadRev: headCommit.Hash.String(),
+		Files:   []diffFileView{},
+	}
+	if baseCommit.Hash == headCommit.Hash {
+		return out, nil
+	}
+
+	fromCommit := baseCommit
+	if mb, merr := baseCommit.MergeBase(headCommit); merr == nil && len(mb) > 0 {
+		fromCommit = mb[0]
+	}
+	fromTree, err := fromCommit.Tree()
+	if err != nil {
+		return nil, internalErr(fmt.Errorf("read base tree: %w", err))
+	}
+	headTree, err := headCommit.Tree()
+	if err != nil {
+		return nil, internalErr(fmt.Errorf("read head tree: %w", err))
+	}
+	changes, err := fromTree.DiffContext(ctx, headTree)
+	if err != nil {
+		return nil, internalErr(fmt.Errorf("diff trees: %w", err))
+	}
+	sort.Slice(changes, func(i, j int) bool {
+		return changeKey(changes[i]) < changeKey(changes[j])
+	})
+
+	var diffBuf bytes.Buffer
+	var truncated bool
+	for _, ch := range changes {
+		act, err := ch.Action()
+		if err != nil {
+			return nil, internalErr(fmt.Errorf("diff action: %w", err))
+		}
+		var fv diffFileView
+		switch act {
+		case merkletrie.Insert:
+			fv.Status, fv.Path = "added", ch.To.Name
+		case merkletrie.Delete:
+			fv.Status, fv.Path = "deleted", ch.From.Name
+		case merkletrie.Modify:
+			if ch.From.Name != ch.To.Name {
+				fv.Status, fv.OldPath, fv.Path = "renamed", ch.From.Name, ch.To.Name
+			} else {
+				fv.Status, fv.Path = "modified", ch.To.Name
+			}
+		}
+
+		fromFile, toFile, ferr := ch.Files()
+		if ferr != nil {
+			return nil, internalErr(fmt.Errorf("diff files: %w", ferr))
+		}
+		var totalSize int64
+		if fromFile != nil {
+			totalSize += fromFile.Size
+			if bin, _ := fromFile.IsBinary(); bin {
+				fv.Binary = true
+			}
+		}
+		if toFile != nil {
+			totalSize += toFile.Size
+			if bin, _ := toFile.IsBinary(); bin {
+				fv.Binary = true
+			}
+		}
+
+		if fv.Binary {
+			if !truncated {
+				line := fmt.Sprintf("diff --git a/%s b/%s\nBinary files differ\n",
+					cmp.Or(ch.From.Name, ch.To.Name), cmp.Or(ch.To.Name, ch.From.Name))
+				truncated = appendCapped(&diffBuf, line, maxDiffBytes)
+			}
+			out.Files = append(out.Files, fv)
+			continue
+		}
+
+		// Guard against huge blobs before running Myers diff in memory.
+		if totalSize > 2*maxDiffBytes {
+			truncated = true
+			out.Files = append(out.Files, fv)
+			continue
+		}
+
+		patch, perr := ch.PatchContext(ctx)
+		if perr != nil {
+			return nil, internalErr(fmt.Errorf("diff patch: %w", perr))
+		}
+		for _, st := range patch.Stats() {
+			fv.Additions += st.Addition
+			fv.Deletions += st.Deletion
+		}
+		out.Additions += fv.Additions
+		out.Deletions += fv.Deletions
+		if !truncated {
+			var piece bytes.Buffer
+			if eerr := patch.Encode(&piece); eerr != nil {
+				return nil, internalErr(fmt.Errorf("encode patch: %w", eerr))
+			}
+			truncated = appendCapped(&diffBuf, piece.String(), maxDiffBytes)
+		}
+		out.Files = append(out.Files, fv)
+	}
+
+	out.Diff = diffBuf.String()
+	out.Truncated = truncated
+	out.ChangedFiles = len(out.Files)
+	return out, nil
+}
+
+func changeKey(ch *object.Change) string {
+	if ch.To.Name != "" {
+		return ch.To.Name
+	}
+	return ch.From.Name
+}
+
+// appendCapped appends s to buf up to limit bytes on a valid UTF-8 boundary,
+// reporting true when bytes were dropped.
+func appendCapped(buf *bytes.Buffer, s string, limit int) bool {
+	rem := limit - buf.Len()
+	if rem <= 0 {
+		return len(s) > 0
+	}
+	if len(s) <= rem {
+		buf.WriteString(s)
+		return false
+	}
+	cut := rem
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	buf.WriteString(s[:cut])
+	return true
+}
+
+// removeRef deletes one branch or tag ref from a native repository after
+// checking that the repository is not linked, the ref is not the default branch,
+// and checkRefPolicy permits the deletion.
+func removeRef(o ops, ctx context.Context, t tenant, r Repo, fullRef string) error {
+	if k, ok := linkOf(r); ok {
+		return zip.ErrConflict("this repository's history is on " + host(k.CloneURL) + ": delete the ref there")
+	}
+	st, err := storerFor(ctx, o.s, r)
+	if err != nil {
+		return internalErr(err)
+	}
+	rp, inStore := st.(*objects.Repo)
+	var defaultBranch string
+	if inStore {
+		defaultBranch = headBranch(rp)
+	} else {
+		defaultBranch = defaultBranchOf(ctx, o.s.State.storage.absRepoPath(t.org, t.project, r.Name))
+	}
+	defaultBranch = cmp.Or(strings.TrimSpace(defaultBranch), strings.TrimSpace(r.DefaultBranch), defaultBranchName)
+	if fullRef == "refs/heads/"+defaultBranch {
+		return zip.ErrConflict(fullRef + " is the default branch and cannot be deleted")
+	}
+
+	refName := plumbing.ReferenceName(fullRef)
+	cur, err := st.Reference(refName)
+	if err != nil {
+		return zip.ErrNotFound("ref not found")
+	}
+
+	cmd := refCommand{Old: cur.Hash().String(), New: zeroOID, Ref: fullRef}
+	if verr := checkRefPolicy([]refCommand{cmd}, defaultBranch, ""); verr != nil {
+		return zip.ErrBadRequest(verr.Error())
+	}
+
+	if inStore {
+		if err := rp.DeleteReference(cur); err != nil {
+			if errors.Is(err, gogitstorage.ErrReferenceHasChanged) {
+				return zip.ErrConflict("ref moved while deleting and nothing was removed; retry")
+			}
+			return internalErr(fmt.Errorf("delete ref %s: %w", fullRef, err))
+		}
+	} else {
+		if err := st.RemoveReference(refName); err != nil {
+			return internalErr(fmt.Errorf("delete ref %s: %w", fullRef, err))
+		}
+	}
+
+	recordUsage(o.s, context.WithoutCancel(ctx), t.org, t.project, r.Name)
+	return nil
 }

@@ -13,5 +13,9 @@ func TestAStoreFromAnEarlierReleaseGetsItsNewColumns(t *testing.T) {
 	sqltest.Earlier(t, "git", func(db *sql.DB) error {
 		_, err := openStore(db)
 		return err
-	}, dialect.Column{Table: "journal", Name: "retry_at"})
+	}, dialect.Column{Table: "journal", Name: "retry_at"},
+		dialect.Column{Table: "pull_comments"},
+		dialect.Column{Table: "pull_reviews"},
+		dialect.Column{Table: "issues"},
+		dialect.Column{Table: "issue_comments"})
 }

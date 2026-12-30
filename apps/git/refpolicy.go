@@ -106,8 +106,11 @@ import (
 //     which is the list working. It is also the only writer that COMPARE-AND-SETS
 //     — it read base to judge the merge, so it hands that value back to go-git
 //     and the write fails rather than discarding a push that landed in between.
+//  6. Delete a ref           merge.go removeRef (DELETE /v1/git/repos/:name/refs)
+//     — deleting a branch or tag states its refCommand (New = zeroOID) and calls
+//     checkRefPolicy after refusing linked repos and the default branch.
 //
-// A sixth writer is a change to this list, not just a new function. (There were
+// A seventh writer is a change to this list, not just a new function. (There were
 // nine: the copy-style importer's three went, and SSH receive-pack went with the
 // SSH listener — Hanzo Factory serves SSH for every repository whose home it is.)
 //

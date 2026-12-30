@@ -11,10 +11,12 @@ import (
 )
 
 // errConflict is returned when (org,project,name) already exists on create;
-// errNotFound when a lookup misses. Handlers map these to HTTP 409 / 404.
+// errNotFound when a lookup misses; errInvalidState when a state transition is
+// refused for the row's current state. Handlers map these to HTTP 409 / 404.
 var (
-	errConflict = errors.New("git: repo already exists")
-	errNotFound = errors.New("git: repo not found")
+	errConflict     = errors.New("git: repo already exists")
+	errNotFound     = errors.New("git: repo not found")
+	errInvalidState = errors.New("git: invalid state transition")
 )
 
 // Repo is the org-scoped, canonical metadata record for one Git repository.
@@ -79,7 +81,11 @@ func (s *Store) migrate() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return migrateIn(ctx, d, tx) },
-		dialect.Column{Table: "journal", Name: "retry_at"}); err != nil {
+		dialect.Column{Table: "journal", Name: "retry_at"},
+		dialect.Column{Table: "pull_comments"},
+		dialect.Column{Table: "pull_reviews"},
+		dialect.Column{Table: "issues"},
+		dialect.Column{Table: "issue_comments"}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil
@@ -163,6 +169,62 @@ CREATE TABLE IF NOT EXISTS pulls (
 CREATE UNIQUE INDEX IF NOT EXISTS ux_pulls_number ON pulls(org, project, repo, number);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_pulls_open ON pulls(org, project, repo, base, head) WHERE state='open';
 CREATE INDEX IF NOT EXISTS ix_pulls_repo ON pulls(org, project, repo, state);
+
+CREATE TABLE IF NOT EXISTS pull_comments (
+  id          TEXT PRIMARY KEY,
+  org         TEXT NOT NULL,
+  project     TEXT NOT NULL DEFAULT '',
+  repo        TEXT NOT NULL,
+  pull_number BIGINT NOT NULL,
+  author      TEXT NOT NULL DEFAULT '',
+  body        TEXT NOT NULL,
+  created_at  BIGINT NOT NULL,
+  updated_at  BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pull_comments_pull ON pull_comments(org, project, repo, pull_number, created_at);
+
+CREATE TABLE IF NOT EXISTS pull_reviews (
+  id          TEXT PRIMARY KEY,
+  org         TEXT NOT NULL,
+  project     TEXT NOT NULL DEFAULT '',
+  repo        TEXT NOT NULL,
+  pull_number BIGINT NOT NULL,
+  author      TEXT NOT NULL DEFAULT '',
+  state       TEXT NOT NULL,
+  body        TEXT NOT NULL DEFAULT '',
+  created_at  BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pull_reviews_pull ON pull_reviews(org, project, repo, pull_number, created_at);
+
+CREATE TABLE IF NOT EXISTS issues (
+  id         TEXT PRIMARY KEY,
+  org        TEXT NOT NULL,
+  project    TEXT NOT NULL DEFAULT '',
+  repo       TEXT NOT NULL,
+  number     BIGINT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL DEFAULT '',
+  state      TEXT NOT NULL DEFAULT 'open',
+  labels     TEXT NOT NULL DEFAULT '[]',
+  author     TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_issues_number ON issues(org, project, repo, number);
+CREATE INDEX IF NOT EXISTS ix_issues_repo ON issues(org, project, repo, state);
+
+CREATE TABLE IF NOT EXISTS issue_comments (
+  id           TEXT PRIMARY KEY,
+  org          TEXT NOT NULL,
+  project      TEXT NOT NULL DEFAULT '',
+  repo         TEXT NOT NULL,
+  issue_number BIGINT NOT NULL,
+  author       TEXT NOT NULL DEFAULT '',
+  body         TEXT NOT NULL,
+  created_at   BIGINT NOT NULL,
+  updated_at   BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_issue_comments_issue ON issue_comments(org, project, repo, issue_number, created_at);
 `
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return err
@@ -407,6 +469,22 @@ func (s *Store) Delete(ctx context.Context, org, project, name string) (bool, er
 		`DELETE FROM pulls WHERE org=$1 AND project=$2 AND repo=$3`, org, project, name); err != nil {
 		return false, fmt.Errorf("delete repo pulls: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM pull_comments WHERE org=$1 AND project=$2 AND repo=$3`, org, project, name); err != nil {
+		return false, fmt.Errorf("delete repo pull comments: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM pull_reviews WHERE org=$1 AND project=$2 AND repo=$3`, org, project, name); err != nil {
+		return false, fmt.Errorf("delete repo pull reviews: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM issues WHERE org=$1 AND project=$2 AND repo=$3`, org, project, name); err != nil {
+		return false, fmt.Errorf("delete repo issues: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM issue_comments WHERE org=$1 AND project=$2 AND repo=$3`, org, project, name); err != nil {
+		return false, fmt.Errorf("delete repo issue comments: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("delete repo: commit: %w", err)
 	}
@@ -561,12 +639,11 @@ func (s *Store) DeleteMirror(ctx context.Context, org, project, repo, id string)
 
 // ── pull requests (propose a branch, merge it) ───────────────────────────────
 
-// The two states a proposal can be in. There is no third: a pull is the
-// OUTSTANDING question "may head go into base", and merging is the only thing
-// this app does to it. A proposal nobody wants is abandoned by deleting the
-// branch, which is how it already worked before there was a row to look at.
+// The three states a proposal can be in: open (awaiting review/merge), closed
+// (withdrawn without merging, may be reopened), and merged (terminal).
 const (
 	pullOpen   = "open"
+	pullClosed = "closed"
 	pullMerged = "merged"
 )
 
@@ -714,6 +791,565 @@ func (s *Store) MarkMerged(ctx context.Context, org, project, repo string, numbe
 		pullMerged, rev, at, org, project, repo, number, pullOpen)
 	if err != nil {
 		return false, fmt.Errorf("mark merged: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// PullPatch names the mutable fields of a pull request. Nil fields are left as-is.
+type PullPatch struct {
+	Title *string
+	Body  *string
+	Base  *string
+	State *string
+}
+
+// UpdatePull applies patch to one pull request atomically. Refuses state or base
+// changes on a merged pull with errInvalidState, and enforces the one-open-per-
+// (base, head) constraint with errConflict when reopening or retargeting base.
+func (s *Store) UpdatePull(ctx context.Context, org, project, repo string, number int64, patch PullPatch, at int64) (Pull, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Pull{}, fmt.Errorf("update pull: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+pullCols+` FROM pulls WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	cur, err := scanPull(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Pull{}, errNotFound
+	}
+	if err != nil {
+		return Pull{}, fmt.Errorf("update pull: read: %w", err)
+	}
+
+	next := cur
+	if patch.Title != nil {
+		next.Title = *patch.Title
+	}
+	if patch.Body != nil {
+		next.Body = *patch.Body
+	}
+	if patch.Base != nil {
+		if cur.State == pullMerged {
+			return cur, errInvalidState
+		}
+		next.Base = *patch.Base
+	}
+	if patch.State != nil {
+		if cur.State == pullMerged {
+			return cur, errInvalidState
+		}
+		next.State = *patch.State
+	}
+	if err := dialect.Text(next.Title, next.Body, next.Base, next.State); err != nil {
+		return Pull{}, fmt.Errorf("update pull: %w", err)
+	}
+
+	if next.State == pullOpen && (cur.State != pullOpen || next.Base != cur.Base) {
+		var dup int64
+		err = tx.QueryRowContext(ctx,
+			`SELECT number FROM pulls WHERE org=$1 AND project=$2 AND repo=$3 AND base=$4 AND head=$5 AND state=$6 AND number<>$7`,
+			org, project, repo, next.Base, next.Head, pullOpen, number).Scan(&dup)
+		switch {
+		case err == nil:
+			return cur, errConflict
+		case !errors.Is(err, sql.ErrNoRows):
+			return Pull{}, fmt.Errorf("update pull: check open: %w", err)
+		}
+	}
+
+	next.UpdatedAt = at
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE pulls SET title=$1, body=$2, base=$3, state=$4, updated_at=$5 WHERE org=$6 AND project=$7 AND repo=$8 AND number=$9`,
+		next.Title, next.Body, next.Base, next.State, next.UpdatedAt, org, project, repo, number); err != nil {
+		if dialect.Unique(err) {
+			return cur, errConflict
+		}
+		return Pull{}, fmt.Errorf("update pull: write: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Pull{}, fmt.Errorf("update pull: commit: %w", err)
+	}
+	return next, nil
+}
+
+// ClosePull transitions an open pull request to closed. Returns errNotFound when
+// missing, or (cur, errInvalidState) when already merged or closed.
+func (s *Store) ClosePull(ctx context.Context, org, project, repo string, number int64, at int64) (Pull, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Pull{}, fmt.Errorf("close pull: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+pullCols+` FROM pulls WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	cur, err := scanPull(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Pull{}, errNotFound
+	}
+	if err != nil {
+		return Pull{}, fmt.Errorf("close pull: read: %w", err)
+	}
+	if cur.State != pullOpen {
+		return cur, errInvalidState
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE pulls SET state=$1, updated_at=$2 WHERE org=$3 AND project=$4 AND repo=$5 AND number=$6 AND state=$7`,
+		pullClosed, at, org, project, repo, number, pullOpen)
+	if err != nil {
+		return Pull{}, fmt.Errorf("close pull: write: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cur, errInvalidState
+	}
+	if err := tx.Commit(); err != nil {
+		return Pull{}, fmt.Errorf("close pull: commit: %w", err)
+	}
+	cur.State, cur.UpdatedAt = pullClosed, at
+	return cur, nil
+}
+
+// ReopenPull transitions a closed pull request back to open, enforcing the
+// one-open-per-(base, head) constraint. Returns errNotFound when missing,
+// (cur, errInvalidState) when merged or already open, and (cur, errConflict)
+// when another open pull already proposes the same (base, head).
+func (s *Store) ReopenPull(ctx context.Context, org, project, repo string, number int64, at int64) (Pull, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Pull{}, fmt.Errorf("reopen pull: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+pullCols+` FROM pulls WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	cur, err := scanPull(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Pull{}, errNotFound
+	}
+	if err != nil {
+		return Pull{}, fmt.Errorf("reopen pull: read: %w", err)
+	}
+	if cur.State != pullClosed {
+		return cur, errInvalidState
+	}
+	var dup int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT number FROM pulls WHERE org=$1 AND project=$2 AND repo=$3 AND base=$4 AND head=$5 AND state=$6`,
+		org, project, repo, cur.Base, cur.Head, pullOpen).Scan(&dup)
+	switch {
+	case err == nil:
+		return cur, errConflict
+	case !errors.Is(err, sql.ErrNoRows):
+		return Pull{}, fmt.Errorf("reopen pull: check open: %w", err)
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE pulls SET state=$1, updated_at=$2 WHERE org=$3 AND project=$4 AND repo=$5 AND number=$6 AND state=$7`,
+		pullOpen, at, org, project, repo, number, pullClosed)
+	if err != nil {
+		if dialect.Unique(err) {
+			return cur, errConflict
+		}
+		return Pull{}, fmt.Errorf("reopen pull: write: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cur, errInvalidState
+	}
+	if err := tx.Commit(); err != nil {
+		return Pull{}, fmt.Errorf("reopen pull: commit: %w", err)
+	}
+	cur.State, cur.UpdatedAt = pullOpen, at
+	return cur, nil
+}
+
+// ── pull request comments & reviews ──────────────────────────────────────────
+
+// PullComment is one discussion comment on a pull request.
+type PullComment struct {
+	ID         string
+	Org        string
+	Project    string
+	Repo       string
+	PullNumber int64
+	Author     string
+	Body       string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+const pullCommentCols = `id,org,project,repo,pull_number,author,body,created_at,updated_at`
+
+func scanPullComment(sc interface{ Scan(...any) error }) (PullComment, error) {
+	var v PullComment
+	err := sc.Scan(&v.ID, &v.Org, &v.Project, &v.Repo, &v.PullNumber, &v.Author, &v.Body, &v.CreatedAt, &v.UpdatedAt)
+	return v, err
+}
+
+// CreatePullComment inserts one comment on a pull request.
+func (s *Store) CreatePullComment(ctx context.Context, v PullComment) error {
+	if err := dialect.Text(v.ID, v.Org, v.Project, v.Repo, v.Author, v.Body); err != nil {
+		return fmt.Errorf("insert pull comment: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO pull_comments (`+pullCommentCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		v.ID, v.Org, v.Project, v.Repo, v.PullNumber, v.Author, v.Body, v.CreatedAt, v.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("insert pull comment: %w", err)
+	}
+	return nil
+}
+
+// ListPullComments lists comments on one pull request, oldest first.
+func (s *Store) ListPullComments(ctx context.Context, org, project, repo string, pullNumber int64) ([]PullComment, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+pullCommentCols+` FROM pull_comments WHERE org=$1 AND project=$2 AND repo=$3 AND pull_number=$4 ORDER BY created_at ASC, id ASC`,
+		org, project, repo, pullNumber)
+	if err != nil {
+		return nil, fmt.Errorf("list pull comments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []PullComment
+	for rows.Next() {
+		v, err := scanPullComment(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan pull comment: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// DeletePullComment deletes one pull comment by (org, project, repo, pullNumber, id).
+func (s *Store) DeletePullComment(ctx context.Context, org, project, repo string, pullNumber int64, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM pull_comments WHERE org=$1 AND project=$2 AND repo=$3 AND pull_number=$4 AND id=$5`,
+		org, project, repo, pullNumber, id)
+	if err != nil {
+		return false, fmt.Errorf("delete pull comment: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// PullReview is one submitted review decision on a pull request.
+type PullReview struct {
+	ID         string
+	Org        string
+	Project    string
+	Repo       string
+	PullNumber int64
+	Author     string
+	State      string
+	Body       string
+	CreatedAt  int64
+}
+
+const pullReviewCols = `id,org,project,repo,pull_number,author,state,body,created_at`
+
+func scanPullReview(sc interface{ Scan(...any) error }) (PullReview, error) {
+	var v PullReview
+	err := sc.Scan(&v.ID, &v.Org, &v.Project, &v.Repo, &v.PullNumber, &v.Author, &v.State, &v.Body, &v.CreatedAt)
+	return v, err
+}
+
+// CreatePullReview inserts one review on a pull request.
+func (s *Store) CreatePullReview(ctx context.Context, v PullReview) error {
+	if err := dialect.Text(v.ID, v.Org, v.Project, v.Repo, v.Author, v.State, v.Body); err != nil {
+		return fmt.Errorf("insert pull review: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO pull_reviews (`+pullReviewCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		v.ID, v.Org, v.Project, v.Repo, v.PullNumber, v.Author, v.State, v.Body, v.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("insert pull review: %w", err)
+	}
+	return nil
+}
+
+// ListPullReviews lists reviews on one pull request, oldest first.
+func (s *Store) ListPullReviews(ctx context.Context, org, project, repo string, pullNumber int64) ([]PullReview, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+pullReviewCols+` FROM pull_reviews WHERE org=$1 AND project=$2 AND repo=$3 AND pull_number=$4 ORDER BY created_at ASC, id ASC`,
+		org, project, repo, pullNumber)
+	if err != nil {
+		return nil, fmt.Errorf("list pull reviews: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []PullReview
+	for rows.Next() {
+		v, err := scanPullReview(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan pull review: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// ── issues & issue comments ──────────────────────────────────────────────────
+
+// The two states an issue can be in.
+const (
+	issueOpen   = "open"
+	issueClosed = "closed"
+)
+
+// Issue is one repository-scoped issue row. Labels is a JSON-encoded string array.
+type Issue struct {
+	ID        string
+	Org       string
+	Project   string
+	Repo      string
+	Number    int64
+	Title     string
+	Body      string
+	State     string
+	Labels    string
+	Author    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+const issueCols = `id,org,project,repo,number,title,body,state,labels,author,created_at,updated_at`
+
+func scanIssue(sc interface{ Scan(...any) error }) (Issue, error) {
+	var v Issue
+	err := sc.Scan(&v.ID, &v.Org, &v.Project, &v.Repo, &v.Number, &v.Title, &v.Body,
+		&v.State, &v.Labels, &v.Author, &v.CreatedAt, &v.UpdatedAt)
+	return v, err
+}
+
+// CreateIssue allocates the next per-repo issue number and inserts the issue.
+func (s *Store) CreateIssue(ctx context.Context, v Issue) (Issue, error) {
+	if err := dialect.Text(v.ID, v.Org, v.Project, v.Repo, v.Title, v.Body, v.State, v.Labels, v.Author); err != nil {
+		return Issue{}, fmt.Errorf("create issue: %w", err)
+	}
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Issue{}, fmt.Errorf("create issue: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var high int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(number),0) FROM issues WHERE org=$1 AND project=$2 AND repo=$3`,
+		v.Org, v.Project, v.Repo).Scan(&high); err != nil {
+		return Issue{}, fmt.Errorf("create issue: next number: %w", err)
+	}
+	v.Number = high + 1
+
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO issues (`+issueCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		v.ID, v.Org, v.Project, v.Repo, v.Number, v.Title, v.Body, v.State,
+		v.Labels, v.Author, v.CreatedAt, v.UpdatedAt); err != nil {
+		return Issue{}, fmt.Errorf("insert issue: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Issue{}, fmt.Errorf("create issue: commit: %w", err)
+	}
+	return v, nil
+}
+
+// GetIssue returns one issue by per-repo number, or errNotFound.
+func (s *Store) GetIssue(ctx context.Context, org, project, repo string, number int64) (Issue, error) {
+	row := s.db.QueryRowContext(ctx,
+		`SELECT `+issueCols+` FROM issues WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	v, err := scanIssue(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Issue{}, errNotFound
+	}
+	if err != nil {
+		return Issue{}, fmt.Errorf("get issue: %w", err)
+	}
+	return v, nil
+}
+
+// ListIssues returns a repo's issues, newest number first. An empty state returns
+// every issue; a state returns only those in it.
+func (s *Store) ListIssues(ctx context.Context, org, project, repo, state string) ([]Issue, error) {
+	q := `SELECT ` + issueCols + ` FROM issues WHERE org=$1 AND project=$2 AND repo=$3`
+	args := []any{org, project, repo}
+	if state != "" {
+		q += ` AND state=$4`
+		args = append(args, state)
+	}
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY number DESC`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list issues: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Issue
+	for rows.Next() {
+		v, err := scanIssue(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan issue: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// IssuePatch names the mutable fields of an issue. Nil fields are left as-is.
+type IssuePatch struct {
+	Title  *string
+	Body   *string
+	State  *string
+	Labels *string
+}
+
+// UpdateIssue applies patch to one issue atomically.
+func (s *Store) UpdateIssue(ctx context.Context, org, project, repo string, number int64, patch IssuePatch, at int64) (Issue, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Issue{}, fmt.Errorf("update issue: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+issueCols+` FROM issues WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	cur, err := scanIssue(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Issue{}, errNotFound
+	}
+	if err != nil {
+		return Issue{}, fmt.Errorf("update issue: read: %w", err)
+	}
+
+	next := cur
+	if patch.Title != nil {
+		next.Title = *patch.Title
+	}
+	if patch.Body != nil {
+		next.Body = *patch.Body
+	}
+	if patch.State != nil {
+		next.State = *patch.State
+	}
+	if patch.Labels != nil {
+		next.Labels = *patch.Labels
+	}
+	if err := dialect.Text(next.Title, next.Body, next.State, next.Labels); err != nil {
+		return Issue{}, fmt.Errorf("update issue: %w", err)
+	}
+	next.UpdatedAt = at
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE issues SET title=$1, body=$2, state=$3, labels=$4, updated_at=$5 WHERE org=$6 AND project=$7 AND repo=$8 AND number=$9`,
+		next.Title, next.Body, next.State, next.Labels, next.UpdatedAt, org, project, repo, number); err != nil {
+		return Issue{}, fmt.Errorf("update issue: write: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Issue{}, fmt.Errorf("update issue: commit: %w", err)
+	}
+	return next, nil
+}
+
+// SetIssueState transitions an issue from fromState to toState atomically.
+func (s *Store) SetIssueState(ctx context.Context, org, project, repo string, number int64, fromState, toState string, at int64) (Issue, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Issue{}, fmt.Errorf("set issue state: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+issueCols+` FROM issues WHERE org=$1 AND project=$2 AND repo=$3 AND number=$4`,
+		org, project, repo, number)
+	cur, err := scanIssue(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Issue{}, errNotFound
+	}
+	if err != nil {
+		return Issue{}, fmt.Errorf("set issue state: read: %w", err)
+	}
+	if cur.State != fromState {
+		return cur, errInvalidState
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE issues SET state=$1, updated_at=$2 WHERE org=$3 AND project=$4 AND repo=$5 AND number=$6 AND state=$7`,
+		toState, at, org, project, repo, number, fromState)
+	if err != nil {
+		return Issue{}, fmt.Errorf("set issue state: write: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cur, errInvalidState
+	}
+	if err := tx.Commit(); err != nil {
+		return Issue{}, fmt.Errorf("set issue state: commit: %w", err)
+	}
+	cur.State, cur.UpdatedAt = toState, at
+	return cur, nil
+}
+
+// IssueComment is one discussion comment on an issue.
+type IssueComment struct {
+	ID          string
+	Org         string
+	Project     string
+	Repo        string
+	IssueNumber int64
+	Author      string
+	Body        string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+const issueCommentCols = `id,org,project,repo,issue_number,author,body,created_at,updated_at`
+
+func scanIssueComment(sc interface{ Scan(...any) error }) (IssueComment, error) {
+	var v IssueComment
+	err := sc.Scan(&v.ID, &v.Org, &v.Project, &v.Repo, &v.IssueNumber, &v.Author, &v.Body, &v.CreatedAt, &v.UpdatedAt)
+	return v, err
+}
+
+// CreateIssueComment inserts one comment on an issue.
+func (s *Store) CreateIssueComment(ctx context.Context, v IssueComment) error {
+	if err := dialect.Text(v.ID, v.Org, v.Project, v.Repo, v.Author, v.Body); err != nil {
+		return fmt.Errorf("insert issue comment: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO issue_comments (`+issueCommentCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		v.ID, v.Org, v.Project, v.Repo, v.IssueNumber, v.Author, v.Body, v.CreatedAt, v.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("insert issue comment: %w", err)
+	}
+	return nil
+}
+
+// ListIssueComments lists comments on one issue, oldest first.
+func (s *Store) ListIssueComments(ctx context.Context, org, project, repo string, issueNumber int64) ([]IssueComment, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+issueCommentCols+` FROM issue_comments WHERE org=$1 AND project=$2 AND repo=$3 AND issue_number=$4 ORDER BY created_at ASC, id ASC`,
+		org, project, repo, issueNumber)
+	if err != nil {
+		return nil, fmt.Errorf("list issue comments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []IssueComment
+	for rows.Next() {
+		v, err := scanIssueComment(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan issue comment: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// DeleteIssueComment deletes one issue comment by (org, project, repo, issueNumber, id).
+func (s *Store) DeleteIssueComment(ctx context.Context, org, project, repo string, issueNumber int64, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM issue_comments WHERE org=$1 AND project=$2 AND repo=$3 AND issue_number=$4 AND id=$5`,
+		org, project, repo, issueNumber, id)
+	if err != nil {
+		return false, fmt.Errorf("delete issue comment: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil

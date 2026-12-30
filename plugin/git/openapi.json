@@ -1310,6 +1310,564 @@
         "x-tool": true
       }
     },
+    "/v1/git/repos/{name}/issues": {
+      "get": {
+        "operationId": "get_git_repos_by_name_issues",
+        "summary": "Returns a repository's issues, newest number first.",
+        "description": "Returns a repository's issues, newest number first. Narrow by\n?state=open|closed|all and/or ?label=\u003ctag\u003e.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "State narrows the list to \"open\", \"closed\", or \"all\". Omit it for every issue.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "open"
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "description": "Label narrows the list to issues carrying this exact label.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "bug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_git_repos_by_name_issues",
+        "summary": "Creates a new issue in a repository and returns it with its per-repo number.",
+        "description": "Creates a new issue in a repository and returns it with its per-repo\nnumber. Answers 201.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo the issue belongs to, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "labels": [
+                  "bug"
+                ],
+                "name": "widgets",
+                "title": "cache misses on cold start"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.openIssueReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueView"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/issues/{number}": {
+      "get": {
+        "operationId": "get_git_repos_by_name_issues_by_number",
+        "summary": "Returns one issue by its per-repo number.",
+        "description": "Returns one issue by its per-repo number.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "patch": {
+        "operationId": "patch_git_repos_by_name_issues_by_number",
+        "summary": "Updates an issue's title, body, state (\"open\" or \"closed\"), and/or labels.",
+        "description": "Updates an issue's title, body, state (\"open\" or \"closed\"),\nand/or labels.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "labels": [
+                  "resolved"
+                ],
+                "name": "widgets",
+                "number": 1,
+                "state": "closed"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.updateIssueReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/issues/{number}/close": {
+      "post": {
+        "operationId": "post_git_repos_by_name_issues_by_number_close",
+        "summary": "Transitions an open issue to closed.",
+        "description": "Transitions an open issue to closed. Closing an already-closed\nissue is refused with 409.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/issues/{number}/comments": {
+      "get": {
+        "operationId": "get_git_repos_by_name_issues_by_number_comments",
+        "summary": "Returns every discussion comment on an issue, oldest first.",
+        "description": "Returns every discussion comment on an issue, oldest first.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueCommentList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_git_repos_by_name_issues_by_number_comments",
+        "summary": "Posts a discussion comment on an issue and returns it.",
+        "description": "Posts a discussion comment on an issue and returns it.\nAnswers 201.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "reproduced on main",
+                "name": "widgets",
+                "number": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.createIssueCommentReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueCommentView"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/issues/{number}/comments/{id}": {
+      "delete": {
+        "operationId": "delete_git_repos_by_name_issues_by_number_comments_by_id",
+        "summary": "Deletes one discussion comment on an issue.",
+        "description": "Deletes one discussion comment on an issue. Answers 204\nwith no body.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the comment identifier, from the :id path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "isc_123"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/issues/{number}/reopen": {
+      "post": {
+        "operationId": "post_git_repos_by_name_issues_by_number_reopen",
+        "summary": "Transitions a closed issue back to open.",
+        "description": "Transitions a closed issue back to open. Reopening an already-open\nissue is refused with 409.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.issueView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/git/repos/{name}/link": {
       "post": {
         "operationId": "post_git_repos_by_name_link",
@@ -1390,8 +1948,8 @@
     "/v1/git/repos/{name}/pulls": {
       "get": {
         "operationId": "get_git_repos_by_name_pulls",
-        "summary": "Returns a repo's pull requests, newest number first — what is waiting to be reviewed, and what has already landed.",
-        "description": "Returns a repo's pull requests, newest number first — what is\nwaiting to be reviewed, and what has already landed. Narrow it with\n?state=open or ?state=merged; omit state for every proposal.",
+        "summary": "Returns a repo's pull requests, newest number first — what is waiting to be reviewed, what was closed, and what has already landed.",
+        "description": "Returns a repo's pull requests, newest number first — what is\nwaiting to be reviewed, what was closed, and what has already landed. Narrow\nit with ?state=open, ?state=closed, ?state=merged, or ?state=all; omit state\nfor every proposal.",
         "tags": [
           "git"
         ],
@@ -1410,7 +1968,7 @@
             "name": "state",
             "in": "query",
             "required": false,
-            "description": "State narrows the list to \"open\" or \"merged\". Omit it for every proposal.",
+            "description": "State narrows the list to \"open\", \"closed\", \"merged\", or \"all\". Omit it for every proposal.",
             "schema": {
               "type": "string"
             },
@@ -1572,6 +2130,377 @@
         },
         "x-public": true,
         "x-tool": true
+      },
+      "patch": {
+        "operationId": "patch_git_repos_by_name_pulls_by_number",
+        "summary": "Updates a pull request's title, body, base branch, and/or state (\"open\" or \"closed\").",
+        "description": "Updates a pull request's title, body, base branch, and/or state\n(\"open\" or \"closed\"). Changing state or base on a merged pull request is\nrefused with 409, and reopening or retargeting base checks that no other open\npull request already proposes the same head into base.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "widgets",
+                "number": 4,
+                "title": "cache catalog reads"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.updatePullReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/close": {
+      "post": {
+        "operationId": "post_git_repos_by_name_pulls_by_number_close",
+        "summary": "Closes an open pull request without merging it.",
+        "description": "Closes an open pull request without merging it. Closing a pull\nrequest that is already closed or merged is refused with 409.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/comments": {
+      "get": {
+        "operationId": "get_git_repos_by_name_pulls_by_number_comments",
+        "summary": "Returns every discussion comment on a pull request, oldest first.",
+        "description": "Returns every discussion comment on a pull request, oldest\nfirst.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullCommentList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_git_repos_by_name_pulls_by_number_comments",
+        "summary": "Posts a discussion comment on a pull request and returns it.",
+        "description": "Posts a discussion comment on a pull request and returns it.\nAnswers 201.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the pull request number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "looks clean",
+                "name": "widgets",
+                "number": 4
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.createPullCommentReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullCommentView"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/comments/{id}": {
+      "delete": {
+        "operationId": "delete_git_repos_by_name_pulls_by_number_comments_by_id",
+        "summary": "Deletes one discussion comment on a pull request.",
+        "description": "Deletes one discussion comment on a pull request. Answers\n204 with no body.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the pull request number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the comment identifier, from the :id path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "prc_123"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/diff": {
+      "get": {
+        "operationId": "get_git_repos_by_name_pulls_by_number_diff",
+        "summary": "Returns the unified diff and changed-file summary between the pull request's base and head branches.",
+        "description": "Returns the unified diff and changed-file summary between the pull\nrequest's base and head branches. The unified diff text is capped at 1 MiB\nwith truncated=true when larger.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullDiffView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/git/repos/{name}/pulls/{number}/merge": {
@@ -1615,6 +2544,191 @@
               }
             },
             "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/reopen": {
+      "post": {
+        "operationId": "post_git_repos_by_name_pulls_by_number_reopen",
+        "summary": "Reopens a closed pull request.",
+        "description": "Reopens a closed pull request. Reopening a merged or already-open\npull request is refused with 409, as is reopening when another open pull\nrequest already proposes the same head into base.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/git/repos/{name}/pulls/{number}/reviews": {
+      "get": {
+        "operationId": "get_git_repos_by_name_pulls_by_number_reviews",
+        "summary": "Returns every submitted review on a pull request, oldest first.",
+        "description": "Returns every submitted review on a pull request, oldest\nfirst.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullReviewList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_git_repos_by_name_pulls_by_number_reviews",
+        "summary": "Submits a review decision (\"approved\", \"changes_requested\", or \"commented\") with an optional body on a pull request.",
+        "description": "Submits a review decision (\"approved\", \"changes_requested\",\nor \"commented\") with an optional body on a pull request. Answers 201.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Number is the pull request number, from the :number path segment.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 4
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "lgtm",
+                "name": "widgets",
+                "number": 4,
+                "state": "approved"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/git.createPullReviewReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.pullReviewView"
+                }
+              }
+            },
+            "description": "created"
           },
           "default": {
             "content": {
@@ -1766,6 +2880,53 @@
       }
     },
     "/v1/git/repos/{name}/refs": {
+      "delete": {
+        "operationId": "delete_git_repos_by_name_refs",
+        "summary": "Removes a branch or tag from a native repository.",
+        "description": "Removes a branch or tag from a native repository. Accepts a short\nbranch name or a full refs/heads/... / refs/tags/... reference via ?ref=.\nRefuses linked repositories and the default branch with 409, enforces the\nref policy (400 on protected agent branches), and answers 204 with no body.",
+        "tags": [
+          "git"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name is the repo, from the :name path segment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "widgets"
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": false,
+            "description": "Ref is a short branch name (\"feature/x\") or a full ref (\"refs/heads/feature/x\",\n\"refs/tags/v1.0.0\"), passed as the ?ref= query parameter. Required.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "feature/old"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
       "get": {
         "operationId": "get_git_repos_by_name_refs",
         "summary": "Lists a repo's branches, tags and default branch — what a branch picker needs in one call.",
@@ -3692,6 +4853,64 @@
         },
         "type": "object"
       },
+      "git.createIssueCommentReq": {
+        "properties": {
+          "body": {
+            "description": "Body is the comment text. Required.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the repo, from the :name path segment.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the issue number, from the :number path segment.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "git.createPullCommentReq": {
+        "properties": {
+          "body": {
+            "description": "Body is the comment text. Required.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the repo, from the :name path segment.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the pull request number, from the :number path segment.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "git.createPullReviewReq": {
+        "properties": {
+          "body": {
+            "description": "Body is an optional review note accompanying the decision.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the repo, from the :name path segment.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the pull request number, from the :number path segment.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "State is the review decision: \"approved\", \"changes_requested\", or \"commented\". Required.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "git.createReq": {
         "properties": {
           "description": {
@@ -3709,6 +4928,37 @@
           "public": {
             "description": "Public grants ANONYMOUS read (fetch) only; push and the whole control plane\nstay org-authed. Defaults to false.",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "git.diffFileView": {
+        "properties": {
+          "additions": {
+            "description": "Additions is the number of lines added in this file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "binary": {
+            "description": "Binary marks a file whose content is binary rather than text.",
+            "type": "boolean"
+          },
+          "deletions": {
+            "description": "Deletions is the number of lines removed in this file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "oldPath": {
+            "description": "OldPath is the previous path when Status is \"renamed\".",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path is the file's repo-relative path after the change (or before it for deletions).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is \"added\", \"modified\", \"deleted\", or \"renamed\".",
+            "type": "string"
           }
         },
         "type": "object"
@@ -3796,6 +5046,109 @@
           },
           "to": {
             "description": "To is the window's last day.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "git.issueCommentList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the issue's comments, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/git.issueCommentView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "git.issueCommentView": {
+        "properties": {
+          "author": {
+            "description": "Author is the validated user who posted the comment.",
+            "type": "string"
+          },
+          "body": {
+            "description": "Body is the comment text.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is RFC 3339 UTC.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the comment's stable identifier (\"isc_…\").",
+            "type": "string"
+          },
+          "issueNumber": {
+            "description": "IssueNumber is the issue's per-repo number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Repo is the repository name.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is RFC 3339 UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "git.issueList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the repository's issues, newest number first.",
+            "items": {
+              "$ref": "#/components/schemas/git.issueView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "git.issueView": {
+        "properties": {
+          "author": {
+            "description": "Author is the validated user who opened the issue; empty when absent.",
+            "type": "string"
+          },
+          "body": {
+            "description": "Body is the longer description; empty when none was given.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is RFC 3339 UTC.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "Labels are the issue's tags.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "description": "Number is the issue's per-repo handle, dense from 1.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Repo is the repository the issue belongs to.",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is \"open\" or \"closed\".",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the one-line summary.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is RFC 3339 UTC.",
             "type": "string"
           }
         },
@@ -4142,6 +5495,30 @@
         },
         "type": "object"
       },
+      "git.openIssueReq": {
+        "properties": {
+          "body": {
+            "description": "Body is the longer description. Optional.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "Labels categorizes the issue with up to 20 short tags. Optional.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Name is the repo the issue belongs to, from the :name path segment.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the one-line summary of the issue. Required.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "git.openReq": {
         "properties": {
           "base": {
@@ -4318,6 +5695,108 @@
         },
         "type": "object"
       },
+      "git.pullCommentList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the pull request's comments, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/git.pullCommentView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "git.pullCommentView": {
+        "properties": {
+          "author": {
+            "description": "Author is the validated user who posted the comment.",
+            "type": "string"
+          },
+          "body": {
+            "description": "Body is the comment text.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is RFC 3339 UTC.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the comment's stable identifier (\"prc_…\").",
+            "type": "string"
+          },
+          "pullNumber": {
+            "description": "PullNumber is the pull request's per-repo number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Repo is the repository name.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is RFC 3339 UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "git.pullDiffView": {
+        "properties": {
+          "additions": {
+            "description": "Additions is the total number of lines added across all text files.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "base": {
+            "description": "Base is the target branch name.",
+            "type": "string"
+          },
+          "baseRev": {
+            "description": "BaseRev is the commit hash currently at Base.",
+            "type": "string"
+          },
+          "changedFiles": {
+            "description": "ChangedFiles is the count of files touched by the diff.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deletions": {
+            "description": "Deletions is the total number of lines removed across all text files.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "diff": {
+            "description": "Diff is the unified diff text, capped at 1 MiB.",
+            "type": "string"
+          },
+          "files": {
+            "description": "Files lists every changed file with its status and line counts.",
+            "items": {
+              "$ref": "#/components/schemas/git.diffFileView"
+            },
+            "type": "array"
+          },
+          "head": {
+            "description": "Head is the source branch name.",
+            "type": "string"
+          },
+          "headRev": {
+            "description": "HeadRev is the commit hash currently at Head.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the pull request's per-repo number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "Truncated is true when the diff exceeded the 1 MiB response cap.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "git.pullList": {
         "properties": {
           "data": {
@@ -4326,6 +5805,52 @@
               "$ref": "#/components/schemas/git.pullView"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "git.pullReviewList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the pull request's reviews, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/git.pullReviewView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "git.pullReviewView": {
+        "properties": {
+          "author": {
+            "description": "Author is the validated user who submitted the review.",
+            "type": "string"
+          },
+          "body": {
+            "description": "Body is the review note; empty when omitted.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is RFC 3339 UTC.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the review's stable identifier (\"prv_…\").",
+            "type": "string"
+          },
+          "pullNumber": {
+            "description": "PullNumber is the pull request's per-repo number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Repo is the repository name.",
+            "type": "string"
+          },
+          "state": {
+            "description": "State is \"approved\", \"changes_requested\", or \"commented\".",
+            "type": "string"
           }
         },
         "type": "object"
@@ -4366,7 +5891,7 @@
             "type": "string"
           },
           "state": {
-            "description": "State is \"open\" or \"merged\".",
+            "description": "State is \"open\", \"closed\", or \"merged\".",
             "type": "string"
           },
           "title": {
@@ -4981,6 +6506,69 @@
           },
           "reason": {
             "description": "Reason is what GitHub answered about its namesake.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "git.updateIssueReq": {
+        "properties": {
+          "body": {
+            "description": "Body replaces the longer description when provided.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "Labels replaces the issue's label set when provided.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Name is the repo, from the :name path segment.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the issue's per-repo number, from the :number path segment.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "State transitions the issue to \"open\" or \"closed\" when provided.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title replaces the one-line summary when provided.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "git.updatePullReq": {
+        "properties": {
+          "base": {
+            "description": "Base retargets the destination branch when provided; must exist and differ from head.",
+            "type": "string"
+          },
+          "body": {
+            "description": "Body replaces the longer description when provided.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the repo, from the :name path segment.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Number is the proposal's per-repo number, from the :number path segment.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "State transitions the proposal between \"open\" and \"closed\"; refused on merged pulls.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title replaces the one-line summary when provided.",
             "type": "string"
           }
         },

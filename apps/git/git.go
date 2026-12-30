@@ -398,18 +398,37 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/repos/:name/targets", o.listTargets)
 	g.Delete("/repos/:name/targets/:id", o.deleteTarget)
 
-	// Pull requests (pulls.go): propose a branch, read what is waiting, merge it.
-	// The noun that closes the agent loop — a run pushes refs/heads/agent/<run>
-	// and this is where it says what the branch is for and where a person says
-	// yes. Distinct trailing segments, so they never shadow the :org/:repo
-	// smart-HTTP routes below. Org-scoped like every repo op.
+	// Pull requests (pulls.go): propose a branch, read what is waiting, review,
+	// comment, diff, close/reopen, and merge it. Distinct trailing segments, so
+	// they never shadow the :org/:repo smart-HTTP routes below. Org-scoped like
+	// every repo op.
 	g.Post("/repos/:name/pulls", o.openPull, zip.WithStatus(http.StatusCreated))
 	g.Get("/repos/:name/pulls", o.listPulls)
 	// Commit statuses (statuses.go): what CI and outside checks say about a commit.
 	g.Post("/repos/:name/commits/:sha/statuses", o.postStatus, zip.WithStatus(http.StatusCreated))
 	g.Get("/repos/:name/commits/:sha/statuses", o.listStatuses)
 	g.Get("/repos/:name/pulls/:number", o.getPull)
+	g.Patch("/repos/:name/pulls/:number", o.updatePull)
 	g.Post("/repos/:name/pulls/:number/merge", o.mergePull)
+	g.Post("/repos/:name/pulls/:number/close", o.closePull)
+	g.Post("/repos/:name/pulls/:number/reopen", o.reopenPull)
+	g.Get("/repos/:name/pulls/:number/diff", o.pullDiff)
+	g.Get("/repos/:name/pulls/:number/comments", o.listPullComments)
+	g.Post("/repos/:name/pulls/:number/comments", o.createPullComment, zip.WithStatus(http.StatusCreated))
+	g.Delete("/repos/:name/pulls/:number/comments/:id", o.deletePullComment)
+	g.Get("/repos/:name/pulls/:number/reviews", o.listPullReviews)
+	g.Post("/repos/:name/pulls/:number/reviews", o.createPullReview, zip.WithStatus(http.StatusCreated))
+
+	// Issues (issues.go): repository-scoped issue tracking and comments.
+	g.Post("/repos/:name/issues", o.openIssue, zip.WithStatus(http.StatusCreated))
+	g.Get("/repos/:name/issues", o.listIssues)
+	g.Get("/repos/:name/issues/:number", o.getIssue)
+	g.Patch("/repos/:name/issues/:number", o.updateIssue)
+	g.Post("/repos/:name/issues/:number/close", o.closeIssue)
+	g.Post("/repos/:name/issues/:number/reopen", o.reopenIssue)
+	g.Get("/repos/:name/issues/:number/comments", o.listIssueComments)
+	g.Post("/repos/:name/issues/:number/comments", o.createIssueComment, zip.WithStatus(http.StatusCreated))
+	g.Delete("/repos/:name/issues/:number/comments/:id", o.deleteIssueComment)
 
 	// Read/browse surface (JSON) for the console repo-browser: refs, tree, blob,
 	// commits, readme. ref + path ride as ?ref=&path= query params (the UI's own
@@ -417,6 +436,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// they never shadow the :org/:repo smart-HTTP routes below. Org-scoped like every
 	// repo op; the JSON twin of the HTML browser in ui.go (one set of read helpers).
 	g.Get("/repos/:name/refs", o.browseRefs)
+	g.Delete("/repos/:name/refs", o.deleteRef)
 	g.Get("/repos/:name/tree", o.browseTree)
 	g.Get("/repos/:name/files", o.browseFiles)
 	g.Get("/repos/:name/blob", o.browseBlob)

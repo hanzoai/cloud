@@ -168,10 +168,13 @@ func TestEveryTypedOpIsDescribed(t *testing.T) {
 // it, and the only publisher of a `noContent` schema. Every SDK generated from
 // that document expected a status the service never sends.
 var voidOps = map[string]bool{
-	"DELETE /v1/git/repos/{name}":                    true,
-	"DELETE /v1/git/repos/{name}/subscriptions/{id}": true,
-	"DELETE /v1/git/repos/{name}/targets/{id}":       true,
-	"DELETE /v1/git/keys/{id}":                       true,
+	"DELETE /v1/git/repos/{name}":                                true,
+	"DELETE /v1/git/repos/{name}/refs":                           true,
+	"DELETE /v1/git/repos/{name}/pulls/{number}/comments/{id}":   true,
+	"DELETE /v1/git/repos/{name}/issues/{number}/comments/{id}":  true,
+	"DELETE /v1/git/repos/{name}/subscriptions/{id}":             true,
+	"DELETE /v1/git/repos/{name}/targets/{id}":                   true,
+	"DELETE /v1/git/keys/{id}":                                   true,
 }
 
 // TestVoidOpsPublishTheStatusTheySend holds every typed op's DOCUMENTED success
@@ -335,14 +338,38 @@ func TestRefusedRoutesDeclareTheBodyTheyRead(t *testing.T) {
 // damage in BOTH directions: a new collision fails, and a collision that is
 // GONE fails too, so the zip fix retires this list instead of outliving it.
 var cliNameCollisions = map[string][]string{
+	"repos-close": {
+		"POST /v1/git/repos/:name/issues/:number/close",
+		"POST /v1/git/repos/:name/pulls/:number/close",
+	},
+	"repos-comments": {
+		"POST /v1/git/repos/:name/issues/:number/comments",
+		"POST /v1/git/repos/:name/pulls/:number/comments",
+	},
+	"repos-comments-list": {
+		"GET /v1/git/repos/:name/issues/:number/comments",
+		"GET /v1/git/repos/:name/pulls/:number/comments",
+	},
 	"repos-delete": {
 		"DELETE /v1/git/repos/:name",
+		"DELETE /v1/git/repos/:name/issues/:number/comments/:id",
+		"DELETE /v1/git/repos/:name/pulls/:number/comments/:id",
 		"DELETE /v1/git/repos/:name/subscriptions/:id",
 		"DELETE /v1/git/repos/:name/targets/:id",
 	},
 	"repos-get": {
 		"GET /v1/git/repos/:name",
+		"GET /v1/git/repos/:name/issues/:number",
 		"GET /v1/git/repos/:name/pulls/:number",
+	},
+	"repos-reopen": {
+		"POST /v1/git/repos/:name/issues/:number/reopen",
+		"POST /v1/git/repos/:name/pulls/:number/reopen",
+	},
+	"repos-update": {
+		"PATCH /v1/git/repos/:name",
+		"PATCH /v1/git/repos/:name/issues/:number",
+		"PATCH /v1/git/repos/:name/pulls/:number",
 	},
 }
 

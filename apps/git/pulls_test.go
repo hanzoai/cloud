@@ -412,3 +412,352 @@ func TestOpenPullDefaultsBaseAndRefusesADuplicate(t *testing.T) {
 		}
 	})
 }
+
+func TestPullUpdateCloseReopenAndConflicts(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		a := pushTo(t, app, "acme", "code", "main", "README.md", "hello\n")
+		forkBranch(t, "acme", "code", "release", a)
+		forkBranch(t, "acme", "code", "feature", a)
+		pushTo(t, app, "acme", "code", "feature", "f.go", "package f\n")
+
+		// Open #1.
+		code, body := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls", "acme", map[string]any{
+			"title": "initial", "body": "v1", "head": "feature", "base": "main",
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("open #1: %d %s", code, body)
+		}
+
+		// PATCH title, body, base.
+		code, body = do(t, app, http.MethodPatch, "/v1/git/repos/code/pulls/1", "acme", map[string]any{
+			"title": "updated", "body": "v2", "base": "release",
+		})
+		if code != http.StatusOK {
+			t.Fatalf("patch #1: %d %s", code, body)
+		}
+		if got := decodePull(t, body); got.Title != "updated" || got.Body != "v2" || got.Base != "release" {
+			t.Fatalf("patched pull: %+v", got)
+		}
+
+		// PATCH rejections: empty body, base == head, missing base, bad state.
+		for _, tc := range []struct {
+			name string
+			body map[string]any
+			want int
+		}{
+			{"empty", map[string]any{}, http.StatusBadRequest},
+			{"base eq head", map[string]any{"base": "feature"}, http.StatusBadRequest},
+			{"missing base", map[string]any{"base": "nope"}, http.StatusBadRequest},
+			{"bad state", map[string]any{"state": "merged"}, http.StatusBadRequest},
+		} {
+			if code, b := do(t, app, http.MethodPatch, "/v1/git/repos/code/pulls/1", "acme", tc.body); code != tc.want {
+				t.Fatalf("patch %s: %d %s, want %d", tc.name, code, b, tc.want)
+			}
+		}
+
+		// Close via POST /close.
+		code, body = do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/close", "acme", nil)
+		if code != http.StatusOK || decodePull(t, body).State != pullClosed {
+			t.Fatalf("close #1: %d %s", code, body)
+		}
+		// Closing again is 409.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/close", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("close twice: %d %s, want 409", code, b)
+		}
+		// Merging a closed PR is 409.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/merge", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("merge closed: %d %s, want 409", code, b)
+		}
+		// Filter state=closed and state=all.
+		code, body = do(t, app, http.MethodGet, "/v1/git/repos/code/pulls?state=closed", "acme", nil)
+		if code != http.StatusOK || len(decodePulls(t, body)) != 1 {
+			t.Fatalf("list closed: %d %s", code, body)
+		}
+		code, body = do(t, app, http.MethodGet, "/v1/git/repos/code/pulls?state=all", "acme", nil)
+		if code != http.StatusOK || len(decodePulls(t, body)) != 1 {
+			t.Fatalf("list all: %d %s", code, body)
+		}
+
+		// Open #2 for the same pair (feature -> release) now that #1 is closed.
+		code, body = do(t, app, http.MethodPost, "/v1/git/repos/code/pulls", "acme", map[string]any{
+			"title": "second", "head": "feature", "base": "release",
+		})
+		if code != http.StatusCreated || decodePull(t, body).Number != 2 {
+			t.Fatalf("open #2: %d %s", code, body)
+		}
+
+		// Reopening #1 via /reopen or PATCH state=open must 409 because #2 is open for feature->release.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reopen", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("reopen conflict: %d %s, want 409", code, b)
+		}
+		if code, b := do(t, app, http.MethodPatch, "/v1/git/repos/code/pulls/1", "acme", map[string]any{"state": "open"}); code != http.StatusConflict {
+			t.Fatalf("patch reopen conflict: %d %s, want 409", code, b)
+		}
+
+		// Close #2, then reopen #1 cleanly.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/2/close", "acme", nil); code != http.StatusOK {
+			t.Fatalf("close #2: %d %s", code, b)
+		}
+		code, body = do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reopen", "acme", nil)
+		if code != http.StatusOK || decodePull(t, body).State != pullOpen {
+			t.Fatalf("reopen #1: %d %s", code, body)
+		}
+		// Reopening already-open #1 is 409.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reopen", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("reopen open: %d %s, want 409", code, b)
+		}
+
+		// Merge #1, then refuse state/base changes via PATCH, close, and reopen with 409.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/merge", "acme", nil); code != http.StatusOK {
+			t.Fatalf("merge #1: %d %s", code, b)
+		}
+		if code, b := do(t, app, http.MethodPatch, "/v1/git/repos/code/pulls/1", "acme", map[string]any{"state": "closed"}); code != http.StatusConflict {
+			t.Fatalf("patch state on merged: %d %s, want 409", code, b)
+		}
+		if code, b := do(t, app, http.MethodPatch, "/v1/git/repos/code/pulls/1", "acme", map[string]any{"base": "main"}); code != http.StatusConflict {
+			t.Fatalf("patch base on merged: %d %s, want 409", code, b)
+		}
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/close", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("close merged: %d %s, want 409", code, b)
+		}
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reopen", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("reopen merged: %d %s, want 409", code, b)
+		}
+	})
+}
+
+func TestPullDiffAndTruncation(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		a := pushTo(t, app, "acme", "code", "main", "README.md", "line1\nline2\n")
+		forkBranch(t, "acme", "code", "feature", a)
+		pushTo(t, app, "acme", "code", "feature", "README.md", "line1\nline2-edited\nline3\n")
+		pushTo(t, app, "acme", "code", "feature", "added.go", "package main\nfunc main() {}\n")
+
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls", "acme", map[string]any{
+			"title": "diff test", "head": "feature", "base": "main",
+		}); code != http.StatusCreated {
+			t.Fatalf("open: %d %s", code, b)
+		}
+
+		code, body := do(t, app, http.MethodGet, "/v1/git/repos/code/pulls/1/diff", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("diff: %d %s", code, body)
+		}
+		var d pullDiffView
+		if err := json.Unmarshal(body, &d); err != nil {
+			t.Fatalf("diff json: %v (%s)", err, body)
+		}
+		if d.Number != 1 || d.Base != "main" || d.Head != "feature" || d.Truncated {
+			t.Fatalf("unexpected diff meta: %+v", d)
+		}
+		if d.ChangedFiles != 2 || len(d.Files) != 2 || d.Additions < 3 || d.Deletions < 1 {
+			t.Fatalf("unexpected diff stats: %+v", d)
+		}
+		if !strings.Contains(d.Diff, "+line2-edited") || !strings.Contains(d.Diff, "added.go") {
+			t.Fatalf("diff missing expected hunks:\n%s", d.Diff)
+		}
+
+		// Large file (> 1 MiB) triggers truncation without OOM.
+		forkBranch(t, "acme", "code", "big", a)
+		bigContent := strings.Repeat("0123456789abcdef0123456789abcdef\n", 40000) // ~1.32 MiB
+		pushTo(t, app, "acme", "code", "big", "huge.txt", bigContent)
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls", "acme", map[string]any{
+			"title": "huge diff", "head": "big", "base": "main",
+		}); code != http.StatusCreated {
+			t.Fatalf("open huge: %d %s", code, b)
+		}
+		code, body = do(t, app, http.MethodGet, "/v1/git/repos/code/pulls/2/diff", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("huge diff: %d %s", code, body)
+		}
+		var bigDiff pullDiffView
+		if err := json.Unmarshal(body, &bigDiff); err != nil {
+			t.Fatalf("huge diff json: %v", err)
+		}
+		if !bigDiff.Truncated || len(bigDiff.Diff) > maxDiffBytes {
+			t.Fatalf("expected truncated diff <= %d bytes, got truncated=%v len=%d", maxDiffBytes, bigDiff.Truncated, len(bigDiff.Diff))
+		}
+		if bigDiff.ChangedFiles != 1 || bigDiff.Files[0].Path != "huge.txt" {
+			t.Fatalf("unexpected files in huge diff: %+v", bigDiff.Files)
+		}
+	})
+}
+
+func TestPullCommentsAndReviews(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		a := pushTo(t, app, "acme", "code", "main", "README.md", "hello")
+		forkBranch(t, "acme", "code", "feature", a)
+		pushTo(t, app, "acme", "code", "feature", "a.go", "package a")
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls", "acme", map[string]any{
+			"title": "pr", "head": "feature", "base": "main",
+		}); code != http.StatusCreated {
+			t.Fatalf("open: %d %s", code, b)
+		}
+
+		// Create two comments.
+		code, body := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/comments", "acme", map[string]any{
+			"body": "first note",
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("create comment 1: %d %s", code, body)
+		}
+		var c1 pullCommentView
+		if err := json.Unmarshal(body, &c1); err != nil || c1.ID == "" || c1.Author != "u_acme" {
+			t.Fatalf("comment 1: %v %+v", err, c1)
+		}
+		code, body = do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/comments", "acme", map[string]any{
+			"body": "second note",
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("create comment 2: %d %s", code, body)
+		}
+		// Empty body is 400.
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/comments", "acme", map[string]any{"body": "   "}); code != http.StatusBadRequest {
+			t.Fatalf("empty comment: %d %s, want 400", code, b)
+		}
+
+		// List comments.
+		code, body = do(t, app, http.MethodGet, "/v1/git/repos/code/pulls/1/comments", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("list comments: %d %s", code, body)
+		}
+		var cl pullCommentList
+		if err := json.Unmarshal(body, &cl); err != nil || len(cl.Data) != 2 {
+			t.Fatalf("comment list: %v %+v", err, cl)
+		}
+
+		// Delete comment 1 -> 204; second delete -> 404.
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/pulls/1/comments/"+c1.ID, "acme", nil); code != http.StatusNoContent {
+			t.Fatalf("delete comment: %d %s, want 204", code, b)
+		}
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/pulls/1/comments/"+c1.ID, "acme", nil); code != http.StatusNotFound {
+			t.Fatalf("delete comment twice: %d %s, want 404", code, b)
+		}
+
+		// Reviews: approved, changes_requested, commented, and bad state refusal.
+		for _, tc := range []struct {
+			state, body string
+		}{
+			{"commented", "checking"},
+			{"changes_requested", "needs test"},
+			{"approved", ""},
+		} {
+			code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reviews", "acme", map[string]any{
+				"state": tc.state, "body": tc.body,
+			})
+			if code != http.StatusCreated {
+				t.Fatalf("create review %s: %d %s", tc.state, code, b)
+			}
+		}
+		if code, b := do(t, app, http.MethodPost, "/v1/git/repos/code/pulls/1/reviews", "acme", map[string]any{
+			"state": "shipit",
+		}); code != http.StatusBadRequest {
+			t.Fatalf("bad review state: %d %s, want 400", code, b)
+		}
+
+		code, body = do(t, app, http.MethodGet, "/v1/git/repos/code/pulls/1/reviews", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("list reviews: %d %s", code, body)
+		}
+		var rl pullReviewList
+		if err := json.Unmarshal(body, &rl); err != nil || len(rl.Data) != 3 {
+			t.Fatalf("review list: %v %+v", err, rl)
+		}
+
+		// Cross-tenant isolation: another org gets 404 for comments, reviews, diff, close, reopen, patch.
+		for _, tc := range []struct {
+			method, path string
+			body         any
+		}{
+			{http.MethodPatch, "/v1/git/repos/code/pulls/1", map[string]any{"title": "hack"}},
+			{http.MethodPost, "/v1/git/repos/code/pulls/1/close", nil},
+			{http.MethodPost, "/v1/git/repos/code/pulls/1/reopen", nil},
+			{http.MethodGet, "/v1/git/repos/code/pulls/1/diff", nil},
+			{http.MethodGet, "/v1/git/repos/code/pulls/1/comments", nil},
+			{http.MethodPost, "/v1/git/repos/code/pulls/1/comments", map[string]any{"body": "x"}},
+			{http.MethodGet, "/v1/git/repos/code/pulls/1/reviews", nil},
+			{http.MethodPost, "/v1/git/repos/code/pulls/1/reviews", map[string]any{"state": "approved"}},
+		} {
+			if code, b := do(t, app, tc.method, tc.path, "other", tc.body); code != http.StatusNotFound {
+				t.Fatalf("cross-tenant %s %s: %d %s, want 404", tc.method, tc.path, code, b)
+			}
+		}
+	})
+}
+
+func TestDeleteRef(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		a := pushTo(t, app, "acme", "code", "main", "README.md", "hello")
+		forkBranch(t, "acme", "code", "feature/a", a)
+		forkBranch(t, "acme", "code", "feature/b", a)
+
+		// Add a tag ref directly in the store.
+		st, err := storerNamed(context.Background(), mounted.Load(), "acme", "", "code")
+		if err != nil {
+			t.Fatalf("storer: %v", err)
+		}
+		if err := st.SetReference(plumbing.NewHashReference(plumbing.NewTagReferenceName("v1.0.0"), plumbing.NewHash(a))); err != nil {
+			t.Fatalf("tag: %v", err)
+		}
+
+		// Delete via query parameter (short branch name).
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=feature/a", "acme", nil); code != http.StatusNoContent {
+			t.Fatalf("delete short branch via query: %d %s, want 204", code, b)
+		}
+		if got := branchAt(t, "acme", "code", "feature/a"); got != "" {
+			t.Fatalf("feature/a still exists at %s", got)
+		}
+
+		// Delete full refs/heads/... via query parameter.
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=refs/heads/feature/b", "acme", nil); code != http.StatusNoContent {
+			t.Fatalf("delete full branch: %d %s, want 204", code, b)
+		}
+		if got := branchAt(t, "acme", "code", "feature/b"); got != "" {
+			t.Fatalf("feature/b still exists at %s", got)
+		}
+
+		// Delete tag ref.
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=refs/tags/v1.0.0", "acme", nil); code != http.StatusNoContent {
+			t.Fatalf("delete tag: %d %s, want 204", code, b)
+		}
+
+		// Missing ref -> 404.
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=ghost", "acme", nil); code != http.StatusNotFound {
+			t.Fatalf("delete missing ref: %d %s, want 404", code, b)
+		}
+
+		// Default branch -> 409 (both short and full).
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=main", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("delete default branch: %d %s, want 409", code, b)
+		}
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=refs/heads/main", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("delete full default branch: %d %s, want 409", code, b)
+		}
+		if got := branchAt(t, "acme", "code", "main"); got != a {
+			t.Fatalf("main moved or vanished: %s", got)
+		}
+
+		// Invalid refs -> 400.
+		for _, bad := range []string{"", "../main", "refs/pull/1/head", "a..b"} {
+			if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref="+bad, "acme", nil); code != http.StatusBadRequest {
+				t.Fatalf("bad ref %q: %d %s, want 400", bad, code, b)
+			}
+		}
+
+		// Linked repo -> 409.
+		store, err := storeFor(mounted.Load(), "acme")
+		if err != nil {
+			t.Fatalf("store: %v", err)
+		}
+		if err := store.SetOrigin(context.Background(), "acme", "", "code", "https://github.com/acme/code.git"); err != nil {
+			t.Fatalf("set origin: %v", err)
+		}
+		if code, b := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=feature/a", "acme", nil); code != http.StatusConflict {
+			t.Fatalf("delete ref on linked repo: %d %s, want 409", code, b)
+		}
+	})
+}

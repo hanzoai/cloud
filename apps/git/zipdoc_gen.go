@@ -22,6 +22,32 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/issues/:number/comments/:id", zip.Doc{
+		Description: "Deletes one discussion comment on an issue. Answers 204\nwith no body.",
+		Fields: map[string]string{
+			"issueCommentRef.id":     "ID is the comment identifier, from the :id path segment.",
+			"issueCommentRef.name":   "Name is the repo, from the :name path segment.",
+			"issueCommentRef.number": "Number is the issue number, from the :number path segment.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1,"id":"isc_123"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/pulls/:number/comments/:id", zip.Doc{
+		Description: "Deletes one discussion comment on a pull request. Answers\n204 with no body.",
+		Fields: map[string]string{
+			"pullCommentRef.id":     "ID is the comment identifier, from the :id path segment.",
+			"pullCommentRef.name":   "Name is the repo, from the :name path segment.",
+			"pullCommentRef.number": "Number is the pull request number, from the :number path segment.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4,"id":"prc_123"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/refs", zip.Doc{
+		Description: "Removes a branch or tag from a native repository. Accepts a short\nbranch name or a full refs/heads/... / refs/tags/... reference via ?ref=.\nRefuses linked repositories and the default branch with 409, enforces the\nref policy (400 on protected agent branches), and answers 204 with no body.",
+		Fields: map[string]string{
+			"deleteRefReq.name": "Name is the repo, from the :name path segment.",
+			"deleteRefReq.ref":  "Ref is a short branch name (\"feature/x\") or a full ref (\"refs/heads/feature/x\",\n\"refs/tags/v1.0.0\"), passed as the ?ref= query parameter. Required.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","ref":"feature/old"}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/subscriptions/:id", zip.Doc{
 		Description: "Removes one Slack subscription from a repo; the notifier stops\nposting that repo's events to that channel. Answers 204 with no body. An id\nthat is not this repo's subscription is not found.",
 		Fields: map[string]string{
@@ -338,11 +364,63 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"universe","ref":"main","glob":"charts/app/values/*/*.yaml"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/issues", zip.Doc{
+		Description: "Returns a repository's issues, newest number first. Narrow by\n?state=open|closed|all and/or ?label=<tag>.",
+		Fields: map[string]string{
+			"issueFilter.label":   "Label narrows the list to issues carrying this exact label.",
+			"issueFilter.name":    "Name is the repo, from the :name path segment.",
+			"issueFilter.state":   "State narrows the list to \"open\", \"closed\", or \"all\". Omit it for every issue.",
+			"issueList.data":      "Data holds the repository's issues, newest number first.",
+			"issueView.author":    "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":      "Body is the longer description; empty when none was given.",
+			"issueView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":    "Labels are the issue's tags.",
+			"issueView.number":    "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":      "Repo is the repository the issue belongs to.",
+			"issueView.state":     "State is \"open\" or \"closed\".",
+			"issueView.title":     "Title is the one-line summary.",
+			"issueView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","state":"open","label":"bug"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/issues/:number", zip.Doc{
+		Description: "Returns one issue by its per-repo number.",
+		Fields: map[string]string{
+			"issueRef.name":       "Name is the repo, from the :name path segment.",
+			"issueRef.number":     "Number is the issue's per-repo number, from the :number path segment.",
+			"issueView.author":    "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":      "Body is the longer description; empty when none was given.",
+			"issueView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":    "Labels are the issue's tags.",
+			"issueView.number":    "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":      "Repo is the repository the issue belongs to.",
+			"issueView.state":     "State is \"open\" or \"closed\".",
+			"issueView.title":     "Title is the one-line summary.",
+			"issueView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/issues/:number/comments", zip.Doc{
+		Description: "Returns every discussion comment on an issue, oldest first.",
+		Fields: map[string]string{
+			"issueCommentList.data":        "Data holds the issue's comments, oldest first.",
+			"issueCommentView.author":      "Author is the validated user who posted the comment.",
+			"issueCommentView.body":        "Body is the comment text.",
+			"issueCommentView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"issueCommentView.id":          "ID is the comment's stable identifier (\"isc_…\").",
+			"issueCommentView.issueNumber": "IssueNumber is the issue's per-repo number.",
+			"issueCommentView.repo":        "Repo is the repository name.",
+			"issueCommentView.updatedAt":   "UpdatedAt is RFC 3339 UTC.",
+			"issueRef.name":                "Name is the repo, from the :name path segment.",
+			"issueRef.number":              "Number is the issue's per-repo number, from the :number path segment.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls", zip.Doc{
-		Description: "Returns a repo's pull requests, newest number first — what is\nwaiting to be reviewed, and what has already landed. Narrow it with\n?state=open or ?state=merged; omit state for every proposal.",
+		Description: "Returns a repo's pull requests, newest number first — what is\nwaiting to be reviewed, what was closed, and what has already landed. Narrow\nit with ?state=open, ?state=closed, ?state=merged, or ?state=all; omit state\nfor every proposal.",
 		Fields: map[string]string{
 			"pullFilter.name":    "Name is the repo, from the :name path segment.",
-			"pullFilter.state":   "State narrows the list to \"open\" or \"merged\". Omit it for every proposal.",
+			"pullFilter.state":   "State narrows the list to \"open\", \"closed\", \"merged\", or \"all\". Omit it for every proposal.",
 			"pullList.data":      "Data holds the repo's pull requests, newest number first.",
 			"pullView.author":    "Author is the user who opened it; empty for a caller with no user.",
 			"pullView.base":      "Base is the branch the work is proposed into.",
@@ -352,7 +430,7 @@ func init() {
 			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
 			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
 			"pullView.repo":      "Repo is the repository the proposal belongs to.",
-			"pullView.state":     "State is \"open\" or \"merged\".",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
 			"pullView.title":     "Title is the one-line summary.",
 			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
 		},
@@ -372,9 +450,66 @@ func init() {
 			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
 			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
 			"pullView.repo":      "Repo is the repository the proposal belongs to.",
-			"pullView.state":     "State is \"open\" or \"merged\".",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
 			"pullView.title":     "Title is the one-line summary.",
 			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls/:number/comments", zip.Doc{
+		Description: "Returns every discussion comment on a pull request, oldest\nfirst.",
+		Fields: map[string]string{
+			"pullCommentList.data":       "Data holds the pull request's comments, oldest first.",
+			"pullCommentView.author":     "Author is the validated user who posted the comment.",
+			"pullCommentView.body":       "Body is the comment text.",
+			"pullCommentView.createdAt":  "CreatedAt is RFC 3339 UTC.",
+			"pullCommentView.id":         "ID is the comment's stable identifier (\"prc_…\").",
+			"pullCommentView.pullNumber": "PullNumber is the pull request's per-repo number.",
+			"pullCommentView.repo":       "Repo is the repository name.",
+			"pullCommentView.updatedAt":  "UpdatedAt is RFC 3339 UTC.",
+			"pullRef.name":               "Name is the repo, from the :name path segment.",
+			"pullRef.number":             "Number is the proposal's per-repo number, from the :number path segment.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls/:number/diff", zip.Doc{
+		Description: "Returns the unified diff and changed-file summary between the pull\nrequest's base and head branches. The unified diff text is capped at 1 MiB\nwith truncated=true when larger.",
+		Fields: map[string]string{
+			"diffFileView.additions":    "Additions is the number of lines added in this file.",
+			"diffFileView.binary":       "Binary marks a file whose content is binary rather than text.",
+			"diffFileView.deletions":    "Deletions is the number of lines removed in this file.",
+			"diffFileView.oldPath":      "OldPath is the previous path when Status is \"renamed\".",
+			"diffFileView.path":         "Path is the file's repo-relative path after the change (or before it for deletions).",
+			"diffFileView.status":       "Status is \"added\", \"modified\", \"deleted\", or \"renamed\".",
+			"pullDiffView.additions":    "Additions is the total number of lines added across all text files.",
+			"pullDiffView.base":         "Base is the target branch name.",
+			"pullDiffView.baseRev":      "BaseRev is the commit hash currently at Base.",
+			"pullDiffView.changedFiles": "ChangedFiles is the count of files touched by the diff.",
+			"pullDiffView.deletions":    "Deletions is the total number of lines removed across all text files.",
+			"pullDiffView.diff":         "Diff is the unified diff text, capped at 1 MiB.",
+			"pullDiffView.files":        "Files lists every changed file with its status and line counts.",
+			"pullDiffView.head":         "Head is the source branch name.",
+			"pullDiffView.headRev":      "HeadRev is the commit hash currently at Head.",
+			"pullDiffView.number":       "Number is the pull request's per-repo number.",
+			"pullDiffView.truncated":    "Truncated is true when the diff exceeded the 1 MiB response cap.",
+			"pullRef.name":              "Name is the repo, from the :name path segment.",
+			"pullRef.number":            "Number is the proposal's per-repo number, from the :number path segment.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls/:number/reviews", zip.Doc{
+		Description: "Returns every submitted review on a pull request, oldest\nfirst.",
+		Fields: map[string]string{
+			"pullRef.name":              "Name is the repo, from the :name path segment.",
+			"pullRef.number":            "Number is the proposal's per-repo number, from the :number path segment.",
+			"pullReviewList.data":       "Data holds the pull request's reviews, oldest first.",
+			"pullReviewView.author":     "Author is the validated user who submitted the review.",
+			"pullReviewView.body":       "Body is the review note; empty when omitted.",
+			"pullReviewView.createdAt":  "CreatedAt is RFC 3339 UTC.",
+			"pullReviewView.id":         "ID is the review's stable identifier (\"prv_…\").",
+			"pullReviewView.pullNumber": "PullNumber is the pull request's per-repo number.",
+			"pullReviewView.repo":       "Repo is the repository name.",
+			"pullReviewView.state":      "State is \"approved\", \"changes_requested\", or \"commented\".",
 		},
 		Example: json.RawMessage(`{"name":"widgets","number":4}`),
 	})
@@ -661,6 +796,50 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","public":true}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/git PATCH /v1/git/repos/:name/issues/:number", zip.Doc{
+		Description: "Updates an issue's title, body, state (\"open\" or \"closed\"),\nand/or labels.",
+		Fields: map[string]string{
+			"issueView.author":      "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":        "Body is the longer description; empty when none was given.",
+			"issueView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":      "Labels are the issue's tags.",
+			"issueView.number":      "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":        "Repo is the repository the issue belongs to.",
+			"issueView.state":       "State is \"open\" or \"closed\".",
+			"issueView.title":       "Title is the one-line summary.",
+			"issueView.updatedAt":   "UpdatedAt is RFC 3339 UTC.",
+			"updateIssueReq.body":   "Body replaces the longer description when provided.",
+			"updateIssueReq.labels": "Labels replaces the issue's label set when provided.",
+			"updateIssueReq.name":   "Name is the repo, from the :name path segment.",
+			"updateIssueReq.number": "Number is the issue's per-repo number, from the :number path segment.",
+			"updateIssueReq.state":  "State transitions the issue to \"open\" or \"closed\" when provided.",
+			"updateIssueReq.title":  "Title replaces the one-line summary when provided.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1,"state":"closed","labels":["resolved"]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git PATCH /v1/git/repos/:name/pulls/:number", zip.Doc{
+		Description: "Updates a pull request's title, body, base branch, and/or state\n(\"open\" or \"closed\"). Changing state or base on a merged pull request is\nrefused with 409, and reopening or retargeting base checks that no other open\npull request already proposes the same head into base.",
+		Fields: map[string]string{
+			"pullView.author":      "Author is the user who opened it; empty for a caller with no user.",
+			"pullView.base":        "Base is the branch the work is proposed into.",
+			"pullView.body":        "Body is the longer description; empty when none was given.",
+			"pullView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"pullView.head":        "Head is the branch holding the work.",
+			"pullView.mergedRev":   "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
+			"pullView.number":      "Number is the proposal's per-repo handle, dense from 1.",
+			"pullView.repo":        "Repo is the repository the proposal belongs to.",
+			"pullView.state":       "State is \"open\", \"closed\", or \"merged\".",
+			"pullView.title":       "Title is the one-line summary.",
+			"pullView.updatedAt":   "UpdatedAt is RFC 3339 UTC.",
+			"updatePullReq.base":   "Base retargets the destination branch when provided; must exist and differ from head.",
+			"updatePullReq.body":   "Body replaces the longer description when provided.",
+			"updatePullReq.name":   "Name is the repo, from the :name path segment.",
+			"updatePullReq.number": "Number is the proposal's per-repo number, from the :number path segment.",
+			"updatePullReq.state":  "State transitions the proposal between \"open\" and \"closed\"; refused on merged pulls.",
+			"updatePullReq.title":  "Title replaces the one-line summary when provided.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4,"title":"cache catalog reads"}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /git/figures", zip.Doc{
 		Description: "Answers the caller's own org-wide git rollup: how many\nrepositories, their total on-disk footprint, how many moved inside\n[activeWindow], and which one moved last.\n\nThe org is the CALLER's plane identity — the same rule every op in this app\nfollows, and here it is structural rather than checked: [client.FiguresIn]\ncarries no field at all, so there is nothing to validate and nothing an\nargument could widen. Anonymous is refused, never defaulted.\n\nAn org with no repositories answers a figure of zero, not an error. \"You have\nno repositories\" is a true and useful answer; only a failure to find out is an\nerror.",
 	})
@@ -895,6 +1074,75 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"id":"repo_9f3c","org":"acme","name":"widgets","defaultBranch":"main","public":false,"cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git","sizeBytes":4096,"link":{"provider":"forge","owner":"acme","name":"widgets","cloneUrl":"https://git.hanzo.ai/acme/widgets.git"},"createdAt":"2026-10-08T10:00:00Z"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/issues", zip.Doc{
+		Description: "Creates a new issue in a repository and returns it with its per-repo\nnumber. Answers 201.",
+		Fields: map[string]string{
+			"issueView.author":    "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":      "Body is the longer description; empty when none was given.",
+			"issueView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":    "Labels are the issue's tags.",
+			"issueView.number":    "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":      "Repo is the repository the issue belongs to.",
+			"issueView.state":     "State is \"open\" or \"closed\".",
+			"issueView.title":     "Title is the one-line summary.",
+			"issueView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+			"openIssueReq.body":   "Body is the longer description. Optional.",
+			"openIssueReq.labels": "Labels categorizes the issue with up to 20 short tags. Optional.",
+			"openIssueReq.name":   "Name is the repo the issue belongs to, from the :name path segment.",
+			"openIssueReq.title":  "Title is the one-line summary of the issue. Required.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","title":"cache misses on cold start","labels":["bug"]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/issues/:number/close", zip.Doc{
+		Description: "Transitions an open issue to closed. Closing an already-closed\nissue is refused with 409.",
+		Fields: map[string]string{
+			"issueRef.name":       "Name is the repo, from the :name path segment.",
+			"issueRef.number":     "Number is the issue's per-repo number, from the :number path segment.",
+			"issueView.author":    "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":      "Body is the longer description; empty when none was given.",
+			"issueView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":    "Labels are the issue's tags.",
+			"issueView.number":    "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":      "Repo is the repository the issue belongs to.",
+			"issueView.state":     "State is \"open\" or \"closed\".",
+			"issueView.title":     "Title is the one-line summary.",
+			"issueView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/issues/:number/comments", zip.Doc{
+		Description: "Posts a discussion comment on an issue and returns it.\nAnswers 201.",
+		Fields: map[string]string{
+			"createIssueCommentReq.body":   "Body is the comment text. Required.",
+			"createIssueCommentReq.name":   "Name is the repo, from the :name path segment.",
+			"createIssueCommentReq.number": "Number is the issue number, from the :number path segment.",
+			"issueCommentView.author":      "Author is the validated user who posted the comment.",
+			"issueCommentView.body":        "Body is the comment text.",
+			"issueCommentView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"issueCommentView.id":          "ID is the comment's stable identifier (\"isc_…\").",
+			"issueCommentView.issueNumber": "IssueNumber is the issue's per-repo number.",
+			"issueCommentView.repo":        "Repo is the repository name.",
+			"issueCommentView.updatedAt":   "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1,"body":"reproduced on main"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/issues/:number/reopen", zip.Doc{
+		Description: "Transitions a closed issue back to open. Reopening an already-open\nissue is refused with 409.",
+		Fields: map[string]string{
+			"issueRef.name":       "Name is the repo, from the :name path segment.",
+			"issueRef.number":     "Number is the issue's per-repo number, from the :number path segment.",
+			"issueView.author":    "Author is the validated user who opened the issue; empty when absent.",
+			"issueView.body":      "Body is the longer description; empty when none was given.",
+			"issueView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"issueView.labels":    "Labels are the issue's tags.",
+			"issueView.number":    "Number is the issue's per-repo handle, dense from 1.",
+			"issueView.repo":      "Repo is the repository the issue belongs to.",
+			"issueView.state":     "State is \"open\" or \"closed\".",
+			"issueView.title":     "Title is the one-line summary.",
+			"issueView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":1}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/link", zip.Doc{
 		Description: "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds. It takes an\norg admin (403), as /link and /home do.",
 		Fields: map[string]string{
@@ -944,11 +1192,46 @@ func init() {
 			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
 			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
 			"pullView.repo":      "Repo is the repository the proposal belongs to.",
-			"pullView.state":     "State is \"open\" or \"merged\".",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
 			"pullView.title":     "Title is the one-line summary.",
 			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
 		},
 		Example: json.RawMessage(`{"name":"widgets","title":"cache the catalog read","head":"agent/cache-catalog","base":"main"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/close", zip.Doc{
+		Description: "Closes an open pull request without merging it. Closing a pull\nrequest that is already closed or merged is refused with 409.",
+		Fields: map[string]string{
+			"pullRef.name":       "Name is the repo, from the :name path segment.",
+			"pullRef.number":     "Number is the proposal's per-repo number, from the :number path segment.",
+			"pullView.author":    "Author is the user who opened it; empty for a caller with no user.",
+			"pullView.base":      "Base is the branch the work is proposed into.",
+			"pullView.body":      "Body is the longer description; empty when none was given.",
+			"pullView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"pullView.head":      "Head is the branch holding the work.",
+			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
+			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
+			"pullView.repo":      "Repo is the repository the proposal belongs to.",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
+			"pullView.title":     "Title is the one-line summary.",
+			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/comments", zip.Doc{
+		Description: "Posts a discussion comment on a pull request and returns it.\nAnswers 201.",
+		Fields: map[string]string{
+			"createPullCommentReq.body":   "Body is the comment text. Required.",
+			"createPullCommentReq.name":   "Name is the repo, from the :name path segment.",
+			"createPullCommentReq.number": "Number is the pull request number, from the :number path segment.",
+			"pullCommentView.author":      "Author is the validated user who posted the comment.",
+			"pullCommentView.body":        "Body is the comment text.",
+			"pullCommentView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"pullCommentView.id":          "ID is the comment's stable identifier (\"prc_…\").",
+			"pullCommentView.pullNumber":  "PullNumber is the pull request's per-repo number.",
+			"pullCommentView.repo":        "Repo is the repository name.",
+			"pullCommentView.updatedAt":   "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4,"body":"looks clean"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/merge", zip.Doc{
 		Description: "Merges an open pull request by FAST-FORWARDING base to head, and\nanswers the proposal in its merged state with the revision base now points at.\n\nIt merges only when base is already an ancestor of head — the case where head\ncontains every commit base has, so moving the branch loses nothing and invents\nnothing. When base has moved on independently, this REFUSES with 409 and says\nso: a real three-way merge is not implemented here, and reporting one would\nclaim a result these bytes do not produce. Rebase head onto base and merge\nagain.\n\nThe move is judged by the same ref policy a `git push` of it would face, and\nfires the same build and notify reactions, so merging is not a way around\neither. Merging an already-merged proposal is a 409.",
@@ -963,11 +1246,47 @@ func init() {
 			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
 			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
 			"pullView.repo":      "Repo is the repository the proposal belongs to.",
-			"pullView.state":     "State is \"open\" or \"merged\".",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
 			"pullView.title":     "Title is the one-line summary.",
 			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
 		},
 		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/reopen", zip.Doc{
+		Description: "Reopens a closed pull request. Reopening a merged or already-open\npull request is refused with 409, as is reopening when another open pull\nrequest already proposes the same head into base.",
+		Fields: map[string]string{
+			"pullRef.name":       "Name is the repo, from the :name path segment.",
+			"pullRef.number":     "Number is the proposal's per-repo number, from the :number path segment.",
+			"pullView.author":    "Author is the user who opened it; empty for a caller with no user.",
+			"pullView.base":      "Base is the branch the work is proposed into.",
+			"pullView.body":      "Body is the longer description; empty when none was given.",
+			"pullView.createdAt": "CreatedAt is RFC 3339 UTC.",
+			"pullView.head":      "Head is the branch holding the work.",
+			"pullView.mergedRev": "MergedRev is what base points at now that the merge landed. Empty while\nthe proposal is open.",
+			"pullView.number":    "Number is the proposal's per-repo handle, dense from 1.",
+			"pullView.repo":      "Repo is the repository the proposal belongs to.",
+			"pullView.state":     "State is \"open\", \"closed\", or \"merged\".",
+			"pullView.title":     "Title is the one-line summary.",
+			"pullView.updatedAt": "UpdatedAt is RFC 3339 UTC.",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/reviews", zip.Doc{
+		Description: "Submits a review decision (\"approved\", \"changes_requested\",\nor \"commented\") with an optional body on a pull request. Answers 201.",
+		Fields: map[string]string{
+			"createPullReviewReq.body":   "Body is an optional review note accompanying the decision.",
+			"createPullReviewReq.name":   "Name is the repo, from the :name path segment.",
+			"createPullReviewReq.number": "Number is the pull request number, from the :number path segment.",
+			"createPullReviewReq.state":  "State is the review decision: \"approved\", \"changes_requested\", or \"commented\". Required.",
+			"pullReviewView.author":      "Author is the validated user who submitted the review.",
+			"pullReviewView.body":        "Body is the review note; empty when omitted.",
+			"pullReviewView.createdAt":   "CreatedAt is RFC 3339 UTC.",
+			"pullReviewView.id":          "ID is the review's stable identifier (\"prv_…\").",
+			"pullReviewView.pullNumber":  "PullNumber is the pull request's per-repo number.",
+			"pullReviewView.repo":        "Repo is the repository name.",
+			"pullReviewView.state":       "State is \"approved\", \"changes_requested\", or \"commented\".",
+		},
+		Example: json.RawMessage(`{"name":"widgets","number":4,"state":"approved","body":"lgtm"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/push", zip.Doc{
 		Description: "Lands a set of files as one commit without a git client — the\nhanzo.app builder's push. The repo is CREATED on first push, the files are\nmerged onto the branch tip (unlisted files survive), and the same\npush-to-deploy hook a real receive-pack fires is fired, so downstream this is\nindistinguishable from a `git push`.\n\nIt is for generated content. Changing CI through it needs an org admin (403\notherwise), and a workflow whose newest change came in through it is not run\nautomatically; CI written through git runs as usual.",

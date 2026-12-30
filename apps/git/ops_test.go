@@ -40,7 +40,9 @@ import (
 // as git's. 50 with GET and POST /v1/admin/git/metrics, the estate's open source
 // figures (#456), in the operator's family /v1/admin/git. 47 with POST
 // /v1/git/runs/:id/cancel and /rerun, which stop and start a run as the caller.
-const typedOpCount = 47
+// 66 with the full /v1/git control plane: PR update/close/reopen/diff/comments/
+// reviews (10), ref delete (1), and issues + issue comments (9) minus overlap = +19.
+const typedOpCount = 66
 
 // TestTypedOpsProject pins the payoff of registering ops instead of handlers:
 // zip's registry — the single value REST, OpenAPI, MCP and the CLI are each

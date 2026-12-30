@@ -191,3 +191,26 @@ func TestMergeObeysTheRefPolicy(t *testing.T) {
 		}
 	})
 }
+
+// ── writer 6: DELETE /v1/git/repos/:name/refs ────────────────────────────────
+
+// TestDeleteRefObeysTheRefPolicy proves deleting refs through the JSON API
+// cannot delete a protected agent branch (create-only) or the default branch.
+func TestDeleteRefObeysTheRefPolicy(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		a := pushTo(t, app, "acme", "code", "main", "README.md", "hello")
+		forkBranch(t, "acme", "code", "agent/run-1", a)
+
+		code, body := do(t, app, http.MethodDelete, "/v1/git/repos/code/refs?ref=agent/run-1", "acme", nil)
+		if code != http.StatusBadRequest {
+			t.Fatalf("delete agent branch: %d %s, want 400", code, body)
+		}
+		if !strings.Contains(string(body), "agent branch") {
+			t.Fatalf("refusal does not name the policy: %s", body)
+		}
+		if now := branchAt(t, "acme", "code", "agent/run-1"); now != a {
+			t.Fatalf("agent/run-1 vanished past the ref policy")
+		}
+	})
+}

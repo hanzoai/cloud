@@ -169,6 +169,15 @@ type revRef struct {
 	Ref string `json:"ref"`
 }
 
+// deleteRefReq addresses one branch or tag ref to delete from a repo.
+type deleteRefReq struct {
+	// Name is the repo, from the :name path segment.
+	Name string `json:"name"`
+	// Ref is a short branch name ("feature/x") or a full ref ("refs/heads/feature/x",
+	// "refs/tags/v1.0.0"), passed as the ?ref= query parameter. Required.
+	Ref string `json:"ref"`
+}
+
 // pathRef addresses a path inside a repo at a revision.
 type pathRef struct {
 	// Name is the repo to read, from the :name path segment.
@@ -297,6 +306,58 @@ func (o ops) browseRefs(ctx context.Context, in *repoRef) (*refsJSON, error) {
 		}
 	}
 	return &out, nil
+}
+
+// normalizeDeleteRef turns a short branch name or full refs/heads/... or
+// refs/tags/... ref into its canonical full ref name, rejecting traversal or
+// unsupported namespaces.
+func normalizeDeleteRef(raw string) (string, error) {
+	ref := strings.TrimSpace(raw)
+	if ref == "" {
+		return "", zip.ErrBadRequest("ref is required")
+	}
+	if strings.Contains(ref, "..") || strings.Contains(ref, "//") || strings.HasSuffix(ref, "/") {
+		return "", zip.ErrBadRequest("invalid ref name")
+	}
+	if strings.HasPrefix(ref, "refs/") {
+		if !refRE.MatchString(ref) {
+			return "", zip.ErrBadRequest("ref must be a branch name, refs/heads/..., or refs/tags/...")
+		}
+		return ref, nil
+	}
+	if !branchRE.MatchString(ref) {
+		return "", zip.ErrBadRequest("invalid ref name")
+	}
+	return "refs/heads/" + ref, nil
+}
+
+// deleteRef removes a branch or tag from a native repository. Accepts a short
+// branch name or a full refs/heads/... / refs/tags/... reference via ?ref=.
+// Refuses linked repositories and the default branch with 409, enforces the
+// ref policy (400 on protected agent branches), and answers 204 with no body.
+//
+// Example: {"name": "widgets", "ref": "feature/old"}
+func (o ops) deleteRef(ctx context.Context, in *deleteRefReq) (*cloud.Unit, error) {
+	t, name, herr := o.scoped(ctx, in.Name)
+	if herr != nil {
+		return nil, herr
+	}
+	fullRef, err := normalizeDeleteRef(in.Ref)
+	if err != nil {
+		return nil, err
+	}
+	store, err := storeFor(o.s, t.org)
+	if err != nil {
+		return nil, internalErr(err)
+	}
+	r, err := store.Get(ctx, t.org, t.project, name)
+	if err != nil {
+		return nil, zip.ErrNotFound("repo not found")
+	}
+	if err := removeRef(o, ctx, t, r, fullRef); err != nil {
+		return nil, err
+	}
+	return nil, nil
 }
 
 // browseTree lists the immediate children of one directory at one revision,

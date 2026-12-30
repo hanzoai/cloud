@@ -36,11 +36,35 @@ struct commitsJSON {
     Commits list<bytes> @0
 }
 
+struct createIssueCommentReq {
+    Name   text @0
+    Number i64  @8
+    Body   text @16
+}
+
+struct createPullCommentReq {
+    Name   text @0
+    Number i64  @8
+    Body   text @16
+}
+
+struct createPullReviewReq {
+    Name   text @0
+    Number i64  @8
+    State  text @16
+    Body   text @24
+}
+
 struct createReq {
     Name        text @0
     Project     text @8
     Description text @16
     Public      bool @24
+}
+
+struct deleteRefReq {
+    Name text @0
+    Ref  text @8
 }
 
 struct filesJSON {
@@ -85,6 +109,53 @@ struct globRef {
 
 struct homeReq {
     Name text @0
+}
+
+struct issueCommentList {
+    Data list<bytes> @0
+}
+
+struct issueCommentRef {
+    Name   text @0
+    Number i64  @8
+    ID     text @16
+}
+
+struct issueCommentView {
+    ID          text @0
+    Repo        text @8
+    IssueNumber i64  @16
+    Author      text @24
+    Body        text @32
+    CreatedAt   text @40
+    UpdatedAt   text @48
+}
+
+struct issueFilter {
+    Name  text @0
+    State text @8
+    Label text @16
+}
+
+struct issueList {
+    Data list<bytes> @0
+}
+
+struct issueRef {
+    Name   text @0
+    Number i64  @8
+}
+
+struct issueView {
+    Number    i64        @0
+    Repo      text       @8
+    Title     text       @16
+    Body      text       @24
+    State     text       @32
+    Labels    list<text> @40
+    Author    text       @48
+    CreatedAt text       @56
+    UpdatedAt text       @64
 }
 
 struct keyIn {
@@ -158,6 +229,13 @@ struct mirrorTargetView {
     CreatedAt text @32
 }
 
+struct openIssueReq {
+    Name   text       @0
+    Title  text       @8
+    Body   text       @16
+    Labels list<text> @24
+}
+
 struct openReq {
     Name  text @0
     Title text @8
@@ -191,6 +269,40 @@ struct poolList {
     Data list<bytes> @0
 }
 
+struct pullCommentList {
+    Data list<bytes> @0
+}
+
+struct pullCommentRef {
+    Name   text @0
+    Number i64  @8
+    ID     text @16
+}
+
+struct pullCommentView {
+    ID         text @0
+    Repo       text @8
+    PullNumber i64  @16
+    Author     text @24
+    Body       text @32
+    CreatedAt  text @40
+    UpdatedAt  text @48
+}
+
+struct pullDiffView {
+    Number       i64         @0
+    Base         text        @8
+    Head         text        @16
+    BaseRev      text        @24
+    HeadRev      text        @32
+    Diff         text        @40
+    Truncated    bool        @48
+    Files        list<bytes> @56
+    Additions    i64         @64
+    Deletions    i64         @72
+    ChangedFiles i64         @80
+}
+
 struct pullFilter {
     Name  text @0
     State text @8
@@ -203,6 +315,20 @@ struct pullList {
 struct pullRef {
     Name   text @0
     Number i64  @8
+}
+
+struct pullReviewList {
+    Data list<bytes> @0
+}
+
+struct pullReviewView {
+    ID         text @0
+    Repo       text @8
+    PullNumber i64  @16
+    Author     text @24
+    State      text @32
+    Body       text @40
+    CreatedAt  text @48
 }
 
 struct pullView {
@@ -369,6 +495,24 @@ struct treeJSON {
     Entries list<bytes> @0
 }
 
+struct updateIssueReq {
+    Name   text       @0
+    Number i64        @8
+    Title  list<text> @16
+    Body   list<text> @24
+    State  list<text> @32
+    Labels list<text> @40
+}
+
+struct updatePullReq {
+    Name   text       @0
+    Number i64        @8
+    Title  list<text> @16
+    Body   list<text> @24
+    Base   list<text> @32
+    State  list<text> @40
+}
+
 struct usageView {
     Org        text        @0
     TotalBytes i64         @8
@@ -428,6 +572,17 @@ interface git {
     # customer's own repository (or the copy a GitHub link made there) is one a
     # delete can reach, as their list already shows it.
     delete_git_repos_by_name(req: repoRef)
+    # Deletes one discussion comment on an issue. Answers 204
+    # with no body.
+    delete_git_repos_by_name_issues_by_number_comments_by_id(req: issueCommentRef)
+    # Deletes one discussion comment on a pull request. Answers
+    # 204 with no body.
+    delete_git_repos_by_name_pulls_by_number_comments_by_id(req: pullCommentRef)
+    # Removes a branch or tag from a native repository. Accepts a short
+    # branch name or a full refs/heads/... / refs/tags/... reference via ?ref=.
+    # Refuses linked repositories and the default branch with 409, enforces the
+    # ref policy (400 on protected agent branches), and answers 204 with no body.
+    delete_git_repos_by_name_refs(req: deleteRefReq)
     # Removes one Slack subscription from a repo; the notifier stops
     # posting that repo's events to that channel. Answers 204 with no body. An id
     # that is not this repo's subscription is not found.
@@ -493,13 +648,31 @@ interface git {
     # between "this file is empty" and "this file was not read" — silently omitting
     # it is how a pruning reconcile deletes what the missing file declared.
     get_git_repos_by_name_files(req: globRef) returns (rep: filesJSON)
+    # Returns a repository's issues, newest number first. Narrow by
+    # ?state=open|closed|all and/or ?label=<tag>.
+    get_git_repos_by_name_issues(req: issueFilter) returns (rep: issueList)
+    # Returns one issue by its per-repo number.
+    get_git_repos_by_name_issues_by_number(req: issueRef) returns (rep: issueView)
+    # Returns every discussion comment on an issue, oldest first.
+    get_git_repos_by_name_issues_by_number_comments(req: issueRef) returns (rep: issueCommentList)
     # Returns a repo's pull requests, newest number first — what is
-    # waiting to be reviewed, and what has already landed. Narrow it with
-    # ?state=open or ?state=merged; omit state for every proposal.
+    # waiting to be reviewed, what was closed, and what has already landed. Narrow
+    # it with ?state=open, ?state=closed, ?state=merged, or ?state=all; omit state
+    # for every proposal.
     get_git_repos_by_name_pulls(req: pullFilter) returns (rep: pullList)
     # Returns one pull request by its per-repo number. A number belonging to
     # another tenant's repo is not found, exactly as the repo itself is not.
     get_git_repos_by_name_pulls_by_number(req: pullRef) returns (rep: pullView)
+    # Returns every discussion comment on a pull request, oldest
+    # first.
+    get_git_repos_by_name_pulls_by_number_comments(req: pullRef) returns (rep: pullCommentList)
+    # Returns the unified diff and changed-file summary between the pull
+    # request's base and head branches. The unified diff text is capped at 1 MiB
+    # with truncated=true when larger.
+    get_git_repos_by_name_pulls_by_number_diff(req: pullRef) returns (rep: pullDiffView)
+    # Returns every submitted review on a pull request, oldest
+    # first.
+    get_git_repos_by_name_pulls_by_number_reviews(req: pullRef) returns (rep: pullReviewList)
     # Returns the README at the tree root as plain text — unrendered, so
     # the caller decides how to present it. A repo with no README is not found.
     get_git_repos_by_name_readme(req: revRef) returns (rep: readmeJSON)
@@ -563,6 +736,14 @@ interface git {
     # Public grants ANONYMOUS fetch only; push and the whole control plane stay
     # org-authed. Returns the updated repo.
     patch_git_repos_by_name(req: patchIn) returns (rep: repoView)
+    # Updates an issue's title, body, state ("open" or "closed"),
+    # and/or labels.
+    patch_git_repos_by_name_issues_by_number(req: updateIssueReq) returns (rep: issueView)
+    # Updates a pull request's title, body, base branch, and/or state
+    # ("open" or "closed"). Changing state or base on a merged pull request is
+    # refused with 409, and reopening or retargeting base checks that no other open
+    # pull request already proposes the same head into base.
+    patch_git_repos_by_name_pulls_by_number(req: updatePullReq) returns (rep: pullView)
     # Writes one batch of the estate's open source figures and package
     # registrations, whole or not at all. A figure already held for the same date,
     # ecosystem, name and metric is replaced, so re-sending a window is safe.
@@ -607,6 +788,18 @@ interface git {
     # cache it can be fetched back into. Hanzo Factory repository of that name that
     # already exists is refused, never overwritten. Org admins only.
     post_git_repos_by_name_home(req: homeReq) returns (rep: repoView)
+    # Creates a new issue in a repository and returns it with its per-repo
+    # number. Answers 201.
+    post_git_repos_by_name_issues(req: openIssueReq) returns (rep: issueView)
+    # Transitions an open issue to closed. Closing an already-closed
+    # issue is refused with 409.
+    post_git_repos_by_name_issues_by_number_close(req: issueRef) returns (rep: issueView)
+    # Posts a discussion comment on an issue and returns it.
+    # Answers 201.
+    post_git_repos_by_name_issues_by_number_comments(req: createIssueCommentReq) returns (rep: issueCommentView)
+    # Transitions a closed issue back to open. Reopening an already-open
+    # issue is refused with 409.
+    post_git_repos_by_name_issues_by_number_reopen(req: issueRef) returns (rep: issueView)
     # Records that a repository's history lives on another host, making
     # the repository first when the org has none of that name. Nothing is copied:
     # a read is served from a cache filled from the host, as the host lets the
@@ -622,6 +815,12 @@ interface git {
     # rather than a pile of identical ones. A repo outside the caller's scope is a
     # 404, exactly as reading it is.
     post_git_repos_by_name_pulls(req: openReq) returns (rep: pullView)
+    # Closes an open pull request without merging it. Closing a pull
+    # request that is already closed or merged is refused with 409.
+    post_git_repos_by_name_pulls_by_number_close(req: pullRef) returns (rep: pullView)
+    # Posts a discussion comment on a pull request and returns it.
+    # Answers 201.
+    post_git_repos_by_name_pulls_by_number_comments(req: createPullCommentReq) returns (rep: pullCommentView)
     # Merges an open pull request by FAST-FORWARDING base to head, and
     # answers the proposal in its merged state with the revision base now points at.
     # It merges only when base is already an ancestor of head — the case where head
@@ -634,6 +833,13 @@ interface git {
     # fires the same build and notify reactions, so merging is not a way around
     # either. Merging an already-merged proposal is a 409.
     post_git_repos_by_name_pulls_by_number_merge(req: pullRef) returns (rep: pullView)
+    # Reopens a closed pull request. Reopening a merged or already-open
+    # pull request is refused with 409, as is reopening when another open pull
+    # request already proposes the same head into base.
+    post_git_repos_by_name_pulls_by_number_reopen(req: pullRef) returns (rep: pullView)
+    # Submits a review decision ("approved", "changes_requested",
+    # or "commented") with an optional body on a pull request. Answers 201.
+    post_git_repos_by_name_pulls_by_number_reviews(req: createPullReviewReq) returns (rep: pullReviewView)
     # Lands a set of files as one commit without a git client — the
     # hanzo.app builder's push. The repo is CREATED on first push, the files are
     # merged onto the branch tip (unlisted files survive), and the same
@@ -681,7 +887,7 @@ interface git {
 }
 
 # ---------------------------------------------------------------------
-# 46 op(s) here. What follows is what this schema does not carry.
+# 65 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   workflowRun.EndedAt  time.Time  (empty message)
@@ -693,18 +899,23 @@ interface git {
 #   get_git_activity  activityOut.Groups  []git.activityGroup  (no wire form)
 #   get_git_activity  activityOut.OursDaily  map[string]int  (map)
 #
-# opaque (31) — crosses, arrives without its name:
+# opaque (36) — crosses, arrives without its name:
 #   combinedStatus.Statuses  git.statusView (list element)
 #   commitsJSON.Commits  git.commitJSON (list element)
 #   filesJSON.Files  git.fileJSON (list element)
 #   getMetricsOut.Series  git.metricSeries (list element)
+#   issueCommentList.Data  git.issueCommentView (list element)
+#   issueList.Data  git.issueView (list element)
 #   keyList.Data  git.keyView (list element)
 #   linked.Linked  git.repoView (list element)
 #   linked.Unmatched  git.unmatched (list element)
 #   mirrorList.Data  git.mirrorTargetView (list element)
 #   poolDeclared.Pool  git.poolView
 #   poolList.Data  git.poolView (list element)
+#   pullCommentList.Data  git.pullCommentView (list element)
+#   pullDiffView.Files  git.diffFileView (list element)
 #   pullList.Data  git.pullView (list element)
+#   pullReviewList.Data  git.pullReviewView (list element)
 #   pushReq.Files  git.pushFile (list element)
 #   putMetricsIn.Packages  git.packageIn (list element)
 #   putMetricsIn.Rows  git.metricRowIn (list element)
