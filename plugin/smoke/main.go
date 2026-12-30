@@ -119,6 +119,8 @@ type result struct {
 	status int
 	pass   bool
 	reason string
+	// absent: the server answered that this process does not mount the app.
+	absent bool
 }
 
 func main() {
@@ -127,6 +129,7 @@ func main() {
 	strict := flag.Bool("strict", env.Or("SMOKE_STRICT", "") != "", "require authed reads to be 2xx with a token (fails on 401/403)")
 	timeoutSec := flag.Int("timeout", env.Int("SMOKE_TIMEOUT", 15), "per-request timeout in seconds")
 	only := flag.String("class", env.Or("SMOKE_CLASS", ""), "run only this class of probe (health|public|authed|tolerant); empty runs the whole matrix")
+	allowAbsent := flag.Bool("allow-absent", false, "pass an app the host does not mount; only for a local partial copy")
 	flag.Parse()
 
 	if strings.TrimSpace(*base) == "" {
@@ -154,12 +157,15 @@ func main() {
 	client := &http.Client{Timeout: time.Duration(*timeoutSec) * time.Second}
 	results := make([]result, 0, len(run))
 	for _, p := range run {
-		status, err := do(client, baseURL, *token, p)
+		status, absent, err := do(client, baseURL, *token, p)
 		r := result{probe: p, status: status}
 		if err != nil {
-			r.pass, r.reason = false, "request error: "+err.Error()
+			r.reason = "request error: " + err.Error()
 		} else {
-			r.pass, r.reason = evaluate(p, status, hasToken, *strict)
+			if *allowAbsent && !absent && status == http.StatusNotFound {
+				absent = elsewhere(client, baseURL, *token, p.path)
+			}
+			r = judge(p, status, absent, hasToken, *strict, *allowAbsent)
 		}
 		results = append(results, r)
 	}
@@ -188,14 +194,42 @@ func main() {
 	}
 }
 
+// servedBy names, for a path the host cannot attribute, the prefix of the app that
+// serves it: cd also answers under /v1/deploy, which is outside its prefix.
+var servedBy = map[string]string{"/v1/deploy/health": "/v1/cd", "/v1/deploy/applications": "/v1/cd"}
+
+// elsewhere asks whether the app behind a 404ing path is one the host does not mount.
+func elsewhere(client *http.Client, baseURL, token, path string) bool {
+	home, ok := servedBy[path]
+	if !ok {
+		return false
+	}
+	_, absent, err := do(client, baseURL, token, probe{method: http.MethodGet, path: home})
+	return err == nil && absent
+}
+
+// judge decides one answered probe. An app the host does not mount fails like any
+// other 404 unless allowAbsent says this is a partial copy.
+func judge(p probe, status int, absent, hasToken, strict, allowAbsent bool) result {
+	r := result{probe: p, status: status}
+	if absent && allowAbsent {
+		r.pass, r.absent = true, true
+		return r
+	}
+	r.pass, r.reason = evaluate(p, status, hasToken, strict)
+	return r
+}
+
 // do issues one probe request. The token (when present) rides Authorization on EVERY
 // probe — a public endpoint ignores it, an authed one is exercised on its real path.
-func do(client *http.Client, baseURL, token string, p probe) (int, error) {
+// absent reports the host's answer for an app outside the running set: 404 with
+// code not_enabled.
+func do(client *http.Client, baseURL, token string, p probe) (status int, absent bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), client.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, p.method, baseURL+p.path, nil)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	req.Header.Set("Accept", "application/json")
 	if strings.TrimSpace(token) != "" {
@@ -203,10 +237,18 @@ func do(client *http.Client, baseURL, token string, p probe) (int, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode, nil
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		var body struct {
+			Code string `json:"code"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&body) == nil {
+			absent = body.Code == "not_enabled"
+		}
+	}
+	return resp.StatusCode, absent, nil
 }
 
 // evaluate maps a probe's status to pass/fail. The two universal regressions (402 on
@@ -271,13 +313,17 @@ func report(results []result, baseURL string, hasToken, strict bool) {
 	fmt.Printf("\ncloud smoke — %s\nbase=%s\n\n", mode, baseURL)
 	fmt.Printf("%-4s  %-22s  %-8s  %s\n", "", "SUBSYSTEM", "STATUS", "PATH")
 	fmt.Println(strings.Repeat("─", 88))
-	passed, failed := 0, 0
+	passed, failed, skipped := 0, 0, 0
 	for _, r := range results {
 		mark := "PASS"
-		if !r.pass {
+		switch {
+		case r.absent:
+			mark = "SKIP"
+			skipped++
+		case !r.pass:
 			mark = "FAIL"
 			failed++
-		} else {
+		default:
 			passed++
 		}
 		code := fmt.Sprintf("%d", r.status)
@@ -285,13 +331,16 @@ func report(results []result, baseURL string, hasToken, strict bool) {
 			code = "ERR"
 		}
 		line := fmt.Sprintf("%-4s  %-22s  %-8s  %s", mark, r.name, code, r.path)
-		if !r.pass {
+		switch {
+		case r.absent:
+			line += "  not in this set"
+		case !r.pass:
 			line += "  ← " + r.reason
 		}
 		fmt.Println(line)
 	}
 	fmt.Println(strings.Repeat("─", 88))
-	fmt.Printf("%d passed, %d failed, %d total\n\n", passed, failed, len(results))
+	fmt.Printf("%d passed, %d failed, %d not in this set, %d total\n\n", passed, failed, skipped, len(results))
 	if failed > 0 {
 		fmt.Printf("SMOKE FAIL: %d core endpoint(s) broken — release must not ship\n", failed)
 	} else {

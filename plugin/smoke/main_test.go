@@ -2,10 +2,12 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProbesAreUniqueAndExistInPrivateSpec(t *testing.T) {
@@ -35,6 +37,51 @@ func TestProbesAreUniqueAndExistInPrivateSpec(t *testing.T) {
 		if !strings.Contains(spec, "  "+routePath+":\n") {
 			t.Errorf("probe %q targets %q, which is not a registered path in private.yaml", p.name, routePath)
 		}
+	}
+}
+
+// TestAbsentApp: a missing app fails the release gate and the healthcheck, and passes
+// only for the partial copy that says so.
+func TestAbsentApp(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"not_enabled"}`))
+	}))
+	defer srv.Close()
+	client := &http.Client{Timeout: 5 * time.Second}
+	for _, p := range probes {
+		status, absent, err := do(client, srv.URL, "", p)
+		if err != nil || !absent {
+			t.Fatalf("%s: status %d absent %v err %v", p.name, status, absent, err)
+		}
+		if r := judge(p, status, absent, false, false, false); r.pass || r.absent {
+			t.Errorf("%s: a missing app passed by default", p.name)
+		}
+		if r := judge(p, status, absent, false, false, true); !r.pass || !r.absent {
+			t.Errorf("%s: a partial copy did not skip it", p.name)
+		}
+	}
+}
+
+func TestElsewhere(t *testing.T) {
+	mounted := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		if r.URL.Path == "/v1/cd" && !mounted {
+			_, _ = w.Write([]byte(`{"code":"not_enabled"}`))
+		}
+	}))
+	defer srv.Close()
+	client := &http.Client{Timeout: 5 * time.Second}
+	if !elsewhere(client, srv.URL, "", "/v1/deploy/health") {
+		t.Error("cd is not mounted, so its deploy path is not in the set")
+	}
+	if elsewhere(client, srv.URL, "", "/v1/health") {
+		t.Error("a path of the host was excused")
+	}
+	mounted = true
+	if elsewhere(client, srv.URL, "", "/v1/deploy/health") {
+		t.Error("cd is mounted, so a 404 is a failure")
 	}
 }
 
