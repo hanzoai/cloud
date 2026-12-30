@@ -116,18 +116,18 @@ func runDatastoreBackup(ctx context.Context, raw json.RawMessage) (string, error
 	}
 	sort.Strings(validFulls)
 
+	// The newest full inside the interval is the one to check, marked or not: a
+	// run cut short after BACKUP leaves a full with no marker, and taking another
+	// each hour until one is marked fills the store.
 	var target string
-	needFresh := cfg.ForceFull
-	if !needFresh && len(validFulls) > 0 {
-		newest := validFulls[len(validFulls)-1]
-		if ts, ok := parseFullStamp(newest); ok && time.Since(ts) < fullEvery {
-			target = newest
-		} else {
-			needFresh = true
+	if !cfg.ForceFull {
+		for name, size := range tars {
+			if ts, ok := parseFullStamp(name); ok && size > 0 && time.Since(ts) < fullEvery && name > target {
+				target = name
+			}
 		}
-	} else {
-		needFresh = true
 	}
+	needFresh := target == ""
 
 	// 2. If due, issue native ClickHouse BACKUP DATABASE ... TO S3(...) directly.
 	if needFresh {
@@ -191,7 +191,7 @@ func runDatastoreBackup(ctx context.Context, raw json.RawMessage) (string, error
 	}
 
 	okKey := prefix + target + ".tar.ok"
-	if needFresh {
+	if !oks[target] {
 		listKey := prefix + target + ".tar.list"
 		_, _ = store.Put(ctx, cfg.Bucket, listKey, strings.NewReader(listing), int64(len(listing)), object.Put{
 			ContentType: "text/plain; charset=utf-8",
