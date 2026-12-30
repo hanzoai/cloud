@@ -205,3 +205,21 @@ func TestQueuedSkipsOnlyReusableCallersAcrossPages(t *testing.T) {
 		t.Fatalf("got %d pages and jobs %+v, want the child and unlabelled job from page two", len(*asked), jobs)
 	}
 }
+
+func TestQueuedSkipsClaimedOrStartedJobs(t *testing.T) {
+	rows := []map[string]any{
+		{"id": 1, "url": "https://git.hanzo.ai/v1/repos/hanzo/app/actions/jobs/1", "labels": []string{"linux-amd64"}, "status": "queued", "started_at": "1970-01-01T00:00:00Z"},
+		{"id": 2, "url": "https://git.hanzo.ai/v1/repos/hanzo/app/actions/jobs/2", "labels": []string{"linux-amd64"}, "runner_id": 9},
+		{"id": 3, "url": "https://git.hanzo.ai/v1/repos/hanzo/app/actions/jobs/3", "labels": []string{"linux-amd64"}, "runner_name": "runner-1"},
+		{"id": 4, "url": "https://git.hanzo.ai/v1/repos/hanzo/app/actions/jobs/4", "labels": []string{"linux-amd64"}, "started_at": "2026-12-30T07:00:00Z"},
+		{"id": 5, "url": "https://git.hanzo.ai/v1/repos/hanzo/app/actions/jobs/5", "labels": []string{"linux-amd64"}, "status": "in_progress"},
+	}
+	c, _ := queueRows(t, len(rows), func(id int) map[string]any { return rows[id-1] })
+	jobs, err := c.Queued(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].ID != 1 {
+		t.Fatalf("got %+v, want only unclaimed queued job 1", jobs)
+	}
+}

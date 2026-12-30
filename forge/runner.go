@@ -90,10 +90,15 @@ func (c *Client) Queued(ctx context.Context) ([]Job, error) {
 	for page := 1; page <= maxPages; page++ {
 		var out struct {
 			Jobs []struct {
-				ID               int64    `json:"id"`
-				URL              string   `json:"url"`
-				Labels           []string `json:"labels"`
-				IsReusableCaller bool     `json:"is_reusable_caller"`
+				ID               int64     `json:"id"`
+				URL              string    `json:"url"`
+				Labels           []string  `json:"labels"`
+				Status           string    `json:"status"`
+				Conclusion       string    `json:"conclusion"`
+				RunnerID         int64     `json:"runner_id"`
+				Runner           string    `json:"runner_name"`
+				Started          time.Time `json:"started_at"`
+				IsReusableCaller bool      `json:"is_reusable_caller"`
 			} `json:"jobs"`
 			Total int `json:"total_count"`
 		}
@@ -106,8 +111,9 @@ func (c *Client) Queued(ctx context.Context) ([]Job, error) {
 		}
 		for _, j := range out.Jobs {
 			// A reusable caller tracks its children and never takes a runner.
-			// Labels alone cannot distinguish it from an unlabelled job.
-			if j.IsReusableCaller {
+			// Skip jobs that have already been claimed or terminated even if a stale page lists them.
+			started := !j.Started.IsZero() && !j.Started.Equal(time.Unix(0, 0))
+			if j.IsReusableCaller || j.RunnerID != 0 || j.Runner != "" || j.Conclusion != "" || started || (j.Status != "" && j.Status != "queued") {
 				continue
 			}
 			owner, repo, ok := jobRepo(j.URL, j.ID)

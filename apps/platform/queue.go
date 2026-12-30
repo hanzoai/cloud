@@ -12,6 +12,7 @@ import (
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic/dynamicinformer"
@@ -109,12 +110,56 @@ func capacityChanged(resource schema.GroupVersionResource, old, cur *unstructure
 	}
 }
 
-// A VM can exit before registration. Only the first failed Job transition
-// qualifies. The replacement has a different name, so it cannot retry itself.
+const maxRunnerRetry = 2
+
+// runnerJobEvent extracts and validates a platform-managed Factory Job's coordinates
+// and retry attempt when its name matches RunnerName for try in 0..maxRunnerRetry.
+func runnerJobEvent(j *unstructured.Unstructured) (cloud.JobEvent, bool) {
+	var none cloud.JobEvent
+	if j == nil || j.GetLabels()["hanzo.ai/managed-by"] != "platform" {
+		return none, false
+	}
+	labels, annotations := j.GetLabels(), j.GetAnnotations()
+	parts := strings.Split(annotations["hanzo.ai/job"], "/")
+	if len(parts) != 4 || !forgeProvider(parts[0]) || parts[0] != labels["hanzo.ai/runner"] ||
+		!safeSegment(parts[1]) || !safeSegment(parts[2]) {
+		return none, false
+	}
+	id, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil || id <= 0 {
+		return none, false
+	}
+	try := -1
+	for t := 0; t <= maxRunnerRetry; t++ {
+		if j.GetName() == cloud.RunnerName(parts[0], parts[2], id, t) {
+			try = t
+			break
+		}
+	}
+	if try < 0 {
+		return none, false
+	}
+	org, err := forge.Org(parts[1])
+	if err != nil || org != labels["hanzo.ai/org"] || org != annotations["hanzo.ai/billed-org"] {
+		return none, false
+	}
+	return cloud.JobEvent{Provider: parts[0], Org: org, Repo: parts[1] + "/" + parts[2], ID: id, Try: try}, true
+}
+
+func nextRunnerRetry(ev cloud.JobEvent) (cloud.JobEvent, bool) {
+	if ev.ID <= 0 || ev.Try < 0 || ev.Try >= maxRunnerRetry {
+		return cloud.JobEvent{}, false
+	}
+	ev.Try++
+	return ev, true
+}
+
+// A VM can exit before registration. Up to maxRunnerRetry bounded attempts retry
+// if Hanzo Factory still holds the job unclaimed; once exhausted, retrying stops.
 func failedRunner(old, cur *unstructured.Unstructured) (cloud.JobEvent, bool) {
 	var none cloud.JobEvent
 	if old == nil || cur == nil || old.GetUID() == "" || old.GetUID() != cur.GetUID() ||
-		cur.GetDeletionTimestamp() != nil || cur.GetLabels()["hanzo.ai/managed-by"] != "platform" {
+		cur.GetDeletionTimestamp() != nil {
 		return none, false
 	}
 	failed := func(job *unstructured.Unstructured) bool {
@@ -130,22 +175,155 @@ func failedRunner(old, cur *unstructured.Unstructured) (cloud.JobEvent, bool) {
 	if !failed(cur) || failed(old) {
 		return none, false
 	}
+	ev, ok := runnerJobEvent(cur)
+	if !ok {
+		return none, false
+	}
+	return nextRunnerRetry(ev)
+}
 
-	labels, annotations := cur.GetLabels(), cur.GetAnnotations()
-	parts := strings.Split(annotations["hanzo.ai/job"], "/")
-	if len(parts) != 4 || !forgeProvider(parts[0]) || parts[0] != labels["hanzo.ai/runner"] ||
-		!safeSegment(parts[1]) || !safeSegment(parts[2]) {
-		return none, false
+func (st *state) setRetrySink(ch chan<- cloud.JobEvent) {
+	st.retryMu.Lock()
+	st.retryCh = ch
+	st.retryMu.Unlock()
+}
+
+func (st *state) enqueueRetry(ev cloud.JobEvent) {
+	st.retryMu.Lock()
+	ch := st.retryCh
+	st.retryMu.Unlock()
+	if ch == nil {
+		return
 	}
-	id, err := strconv.ParseInt(parts[3], 10, 64)
-	if err != nil || id <= 0 || cur.GetName() != cloud.RunnerName(parts[0], parts[2], id, 0) {
-		return none, false
+	select {
+	case ch <- ev:
+	default:
 	}
-	org, err := forge.Org(parts[1])
-	if err != nil || org != labels["hanzo.ai/org"] || org != annotations["hanzo.ai/billed-org"] {
-		return none, false
+}
+
+func runRetryLoop(ctx context.Context, s *cloud.Service[state], retries <-chan cloud.JobEvent, dial func(context.Context, forge.Secrets) (*forge.Client, error)) {
+	if dial == nil {
+		return
 	}
-	return cloud.JobEvent{Provider: parts[0], Org: org, Repo: parts[1] + "/" + parts[2], ID: id, Try: 1}, true
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-retries:
+			if err := retryUnclaimed(ctx, s, ev, dial); err != nil {
+				s.Log.Warn("runner queue: unclaimed job check failed", "repo", ev.Repo, "job", ev.ID, "try", ev.Try, "err", err)
+			}
+		}
+	}
+}
+
+// recoverFactoryQueue performs a bounded one-shot sweep on queue leader acquisition
+// to re-admit any unclaimed queued Factory jobs missed during restarts, KV eviction, or prior outages.
+func recoverFactoryQueue(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, forge.Secrets) (*forge.Client, error)) {
+	if dial == nil {
+		return
+	}
+	delay := 5 * time.Second
+	for attempt := 0; attempt < 3 && ctx.Err() == nil; attempt++ {
+		if recoverFactoryQueueOnce(ctx, s, ns, dial) {
+			return
+		}
+		if attempt == 2 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+			delay *= 3
+		}
+	}
+}
+
+func recoverFactoryQueueOnce(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, forge.Secrets) (*forge.Client, error)) bool {
+	rCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	client, err := dial(rCtx, s.KMS)
+	if err != nil {
+		s.Log.Warn("runner queue: factory recovery dial failed", "err", err)
+		return false
+	}
+	queued, err := client.Machine().Queued(rCtx)
+	if err != nil {
+		s.Log.Warn("runner queue: factory recovery queued list failed", "err", err)
+		return false
+	}
+	if len(queued) == 0 {
+		return true
+	}
+	existing, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace(ns).List(rCtx, metav1.ListOptions{
+		LabelSelector: "hanzo.ai/managed-by=platform,hanzo.ai/runner",
+	})
+	if err != nil {
+		s.Log.Warn("runner queue: factory recovery jobs list failed", "err", err)
+		return false
+	}
+	active := map[string]bool{}
+	usedTry := map[string]map[int]bool{}
+	for i := range existing.Items {
+		j := &existing.Items[i]
+		ev, ok := runnerJobEvent(j)
+		if !ok {
+			continue
+		}
+		key := forgeDoneKey(ev.Repo, ev.ID)
+		if !jobFinished(j) {
+			active[key] = true
+		}
+		if usedTry[key] == nil {
+			usedTry[key] = map[int]bool{}
+		}
+		usedTry[key][ev.Try] = true
+	}
+	recovered := 0
+	for _, j := range queued {
+		if rCtx.Err() != nil {
+			return false
+		}
+		if len(j.Labels) == 0 {
+			continue
+		}
+		if _, err := runnerNode(j.Labels); err != nil {
+			continue
+		}
+		org, err := forge.Org(j.Owner)
+		if err != nil {
+			continue
+		}
+		repo := j.Owner + "/" + j.Repo
+		key := forgeDoneKey(repo, j.ID)
+		if active[key] {
+			continue
+		}
+		used := usedTry[key]
+		try := -1
+		for t := 0; t <= maxRunnerRetry; t++ {
+			if !used[t] {
+				try = t
+				break
+			}
+		}
+		if try < 0 {
+			continue
+		}
+		ev := cloud.JobEvent{Provider: "factory", Org: org, Repo: repo, ID: j.ID, Labels: j.Labels, Try: try}
+		if err := s.State.pending.enqueue(s, rCtx, ev); err != nil {
+			if strings.Contains(err.Error(), "full") {
+				break
+			}
+			continue
+		}
+		recovered++
+	}
+	if recovered > 0 {
+		s.Log.Info("runner queue: recovered orphaned queued Factory jobs", "count", recovered)
+	}
+	return true
 }
 
 // Read this assignment alone. The durable queue rechecks the claim mark and
@@ -203,6 +381,14 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 		if err != nil {
 			return
 		}
+		dial := s.State.forgeDial
+		if dial == nil && s.KMS != nil {
+			dial = forge.Dial
+		}
+		retries := make(chan cloud.JobEvent, 64)
+		s.State.setRetrySink(retries)
+		defer s.State.setRetrySink(nil)
+		go runRetryLoop(ctx, s, retries, dial)
 		for _, resource := range []schema.GroupVersionResource{
 			k8s.Pods, k8s.Nodes, k8s.RuntimeClasses, jobsGVR, resourceQuotasGVR, limitRangesGVR,
 		} {
@@ -226,9 +412,7 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 				}
 				if resource == jobsGVR {
 					if ev, ok := failedRunner(old, cur); ok {
-						if err := retryUnclaimed(ctx, s, ev, forge.Dial); err != nil {
-							s.Log.Warn("runner queue: unclaimed job check failed", "repo", ev.Repo, "job", ev.ID, "err", err)
-						}
+						s.State.enqueueRetry(ev)
 					}
 				}
 			})
@@ -236,6 +420,7 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 				s.Log.Error("runner watch failed", "resource", resource.Resource, "err", err)
 			}
 		}
+		go recoverFactoryQueue(ctx, s, ns, dial)
 		coord.Wake(wake)
 		runPendingQueue(s, ctx, time.After)
 	})

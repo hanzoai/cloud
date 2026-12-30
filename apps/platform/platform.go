@@ -14,6 +14,7 @@ import (
 
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/k8s"
@@ -84,6 +85,10 @@ type state struct {
 	pending       forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
 	reconcileWake chan struct{}      // event-driven wake for runBuildReconciler (reconcile.go)
 	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)
+	retryMu       sync.Mutex
+	retryCh       chan<- cloud.JobEvent // active leader's unclaimed runner retry channel
+	// forgeDial overrides forge.Dial in tests; nil dials production Factory when KMS is set.
+	forgeDial func(context.Context, forge.Secrets) (*forge.Client, error)
 	// credential signs a job's runner credential (broker.go); nil ⇒ IAM
 	credential func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error)
 }

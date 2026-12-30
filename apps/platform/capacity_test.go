@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -661,9 +662,12 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 	latePull := maps.Clone(backoff)
 	latePull["startTime"] = late["startTime"]
 	empty := map[string]any{}
+	mountBlocked := map[string]any{"startTime": old.UTC().Format(time.RFC3339)}
+	createErr := blocked("initContainerStatuses", "CreateContainerError")
 	for name, status := range map[string]map[string]any{
 		"broker": pull, "backoff": backoff, "cold": cold, "restarted": restarted,
-		"working": working, "fresh": latePull, "unknown": empty, "recovered": backoff, "replaced": backoff, "progress": backoff,
+		"working": working, "fresh": latePull, "unknown": empty, "mount": mountBlocked, "createerr": createErr,
+		"recovered": backoff, "replaced": backoff, "progress": backoff,
 	} {
 		objs = append(objs, job(name), pod(name, "Pending", status))
 	}
@@ -675,7 +679,8 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"stuck": "CreateContainerConfigError", "broker": "ErrImagePull", "backoff": "ImagePullBackOff",
+		"stuck": "CreateContainerConfigError", "createerr": "CreateContainerError", "mount": "containers not started",
+		"broker": "ErrImagePull", "backoff": "ImagePullBackOff",
 		"recovered": "ImagePullBackOff", "replaced": "ImagePullBackOff", "progress": "ImagePullBackOff",
 	}
 	if got := v.stranded(time.Now()); !maps.Equal(got, want) {
@@ -701,10 +706,70 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 	reapStranded(s, ctx, ns, v)
 	for _, r := range v.runners {
 		_, err := k.dyn.Resource(jobsGVR).Namespace(ns).Get(ctx, r.name, metav1.GetOptions{})
-		remove := r.name == "broker" || r.name == "backoff" || r.name == "stuck"
+		remove := r.name == "broker" || r.name == "backoff" || r.name == "stuck" || r.name == "mount" || r.name == "createerr"
 		if (remove && !apierrors.IsNotFound(err)) || (!remove && err != nil) {
 			t.Errorf("%s: want removed=%t, got %v", r.name, remove, err)
 		}
+	}
+}
+
+func TestReapStrandedRetriesUnclaimedFactoryJob(t *testing.T) {
+	ctx := context.Background()
+	ns := "hanzo"
+	old := time.Now().Add(-strandGrace - time.Minute)
+	makeJob := func(id int64, try int) (*unstructured.Unstructured, *unstructured.Unstructured) {
+		name := cloud.RunnerName("factory", "app", id, try)
+		podSpec := map[string]any{"priorityClassName": runnerPriorityClass, "containers": []any{map[string]any{"name": "runner"}}}
+		pin(podSpec, "evo")
+		j := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "batch/v1", "kind": "Job",
+			"metadata": map[string]any{
+				"name": name, "namespace": ns, "uid": "uid-" + name,
+				"creationTimestamp": old.UTC().Format(time.RFC3339),
+				"labels": map[string]any{
+					"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory", "hanzo.ai/org": "hanzo",
+				},
+				"annotations": map[string]any{
+					"hanzo.ai/job": "factory/hanzo-inc/app/" + fmt.Sprint(id), "hanzo.ai/billed-org": "hanzo",
+				},
+			},
+			"spec": map[string]any{"template": map[string]any{"spec": podSpec}},
+		}}
+		p := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Pod",
+			"metadata": map[string]any{
+				"name": name + "-pod", "namespace": ns, "uid": "pod-" + name,
+				"labels": map[string]any{"hanzo.ai/runner": "factory", "batch.kubernetes.io/controller-uid": "uid-" + name},
+			},
+			"spec":   map[string]any{"nodeName": "evo", "containers": []any{map[string]any{"name": "runner"}}},
+			"status": map[string]any{"phase": "Pending", "startTime": old.UTC().Format(time.RFC3339)},
+		}}
+		return j, p
+	}
+	j0, p0 := makeJob(30977, 0)
+	jMax, pMax := makeJob(30978, maxRunnerRetry)
+	objs := append(lanNodes(), kataClass(), j0, p0, jMax, pMax)
+	s := clusterService(t, nil, objs...)
+	retries := make(chan cloud.JobEvent, 4)
+	s.State.setRetrySink(retries)
+	defer s.State.setRetrySink(nil)
+	v, err := s.State.k8s.readCluster(ctx, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reapStranded(s, ctx, ns, v)
+	select {
+	case got := <-retries:
+		if got.Repo != "hanzo-inc/app" || got.ID != 30977 || got.Try != 1 {
+			t.Fatalf("unexpected retry %+v", got)
+		}
+	default:
+		t.Fatal("stranded Factory runner did not queue a retry")
+	}
+	select {
+	case extra := <-retries:
+		t.Fatalf("exhausted retry still queued %+v", extra)
+	default:
 	}
 }
 

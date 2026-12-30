@@ -716,6 +716,7 @@ type runner struct {
 	waiting                       time.Time // when its unbound pod was made
 	shape                         shape
 	tolerate                      []toleration
+	job                           cloud.JobEvent // parsed Factory assignment, if this Job is managed by platform
 }
 
 // charge is what the runner counts against a quota, with the runtime's overhead.
@@ -1047,7 +1048,7 @@ func runnerStartup(p *corev1.Pod) startupBlock {
 			}
 			reason := st.State.Waiting.Reason
 			switch reason {
-			case "CreateContainerConfigError", "ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull":
+			case "CreateContainerConfigError", "CreateContainerError", "ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull":
 				block = startupBlock{p.GetUID(), p.GetResourceVersion(), reason, strandGrace}
 			case "ContainerCreating", "PodInitializing":
 				if block.reason == "" {
@@ -1055,6 +1056,10 @@ func runnerStartup(p *corev1.Pod) startupBlock {
 				}
 			}
 		}
+	}
+	if block.reason == "" && p.Spec.NodeName != "" && p.Status.StartTime != nil &&
+		len(p.Status.ContainerStatuses) == 0 && len(p.Status.InitContainerStatuses) == 0 {
+		return startupBlock{p.GetUID(), p.GetResourceVersion(), "containers not started", strandGrace}
 	}
 	return block
 }
@@ -1084,6 +1089,9 @@ func readRunner(j *unstructured.Unstructured) runner {
 			r.shape.req = r.shape.req.add(read(scanMap(c, "resources", "requests"), 0))
 			r.shape.lim = r.shape.lim.add(read(scanMap(c, "resources", "limits"), 0))
 		}
+	}
+	if ev, ok := runnerJobEvent(j); ok {
+		r.job = ev
 	}
 	return r
 }
@@ -2079,6 +2087,9 @@ func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v vie
 			continue
 		}
 		s.Log.Info("runner queue: runner stranded; deleted to place again", "runner", name, "why", why)
+		if next, ok := nextRunnerRetry(r.job); ok {
+			s.State.enqueueRetry(next)
+		}
 	}
 }
 

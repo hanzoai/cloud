@@ -75,6 +75,13 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	if !ok || retry.Org != ev.Org || retry.ID != ev.ID || retry.Repo != ev.Repo || retry.Provider != ev.Provider || retry.Try != 1 {
 		t.Fatalf("unexpected retry %+v", retry)
 	}
+	attemptOne := prev.DeepCopy()
+	attemptOne.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1))
+	attemptOneCur := cur.DeepCopy()
+	attemptOneCur.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1))
+	if retry2, ok := failedRunner(attemptOne, attemptOneCur); !ok || retry2.Try != 2 {
+		t.Fatalf("expected try 1 to retry as try 2, got ok=%v %+v", ok, retry2)
+	}
 	for _, pair := range [][2]*unstructured.Unstructured{{nil, cur}, {prev, nil}, {prev, prev}, {cur, cur}} {
 		if _, ok := failedRunner(pair[0], pair[1]); ok {
 			t.Fatal("startup, deletion and repeated events must not create a retry")
@@ -82,7 +89,7 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	}
 	for what, change := range map[string]func(*unstructured.Unstructured){
 		"replacement": func(j *unstructured.Unstructured) { j.SetUID("second") },
-		"retry":       func(j *unstructured.Unstructured) { j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1)) },
+		"exhausted":   func(j *unstructured.Unstructured) { j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, maxRunnerRetry)) },
 		"deletion":    func(j *unstructured.Unstructured) { now := metav1.Now(); j.SetDeletionTimestamp(&now) },
 		"unmanaged":   func(j *unstructured.Unstructured) { j.SetLabels(nil) },
 		"org": func(j *unstructured.Unstructured) {
@@ -140,6 +147,71 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 		return nil, coord.ErrUnavailable
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestQueueRecoversOrphanedFactoryJobsOnLeader(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	s := oneSlotCluster(t)
+	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
+	s.State.queueWake = make(chan struct{}, 4)
+
+	activeName, err := launchLocal(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzo-inc/app", ID: 103, Labels: []string{"linux-amd64"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedJob := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "batch/v1", "kind": "Job",
+		"metadata": map[string]any{
+			"name": cloud.RunnerName("factory", "app", 104, 0), "namespace": "hanzo",
+			"labels":      map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory", "hanzo.ai/org": "hanzo"},
+			"annotations": map[string]any{"hanzo.ai/job": "factory/hanzo-inc/app/104", "hanzo.ai/billed-org": "hanzo"},
+		},
+		"status": map[string]any{"failed": int64(1), "conditions": []any{map[string]any{"type": "Failed", "status": "True"}}},
+	}}
+	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Create(ctx, failedJob, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = activeName
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"jobs":[` +
+			`{"id":101,"url":"https://git.hanzo.ai/v1/repos/hanzo-inc/app/actions/jobs/101","labels":["linux-amd64"],"status":"queued"},` +
+			`{"id":102,"url":"https://git.hanzo.ai/v1/repos/hanzo-inc/app/actions/jobs/102","labels":["macos-14"],"status":"queued"},` +
+			`{"id":103,"url":"https://git.hanzo.ai/v1/repos/hanzo-inc/app/actions/jobs/103","labels":["linux-amd64"],"status":"queued"},` +
+			`{"id":104,"url":"https://git.hanzo.ai/v1/repos/hanzo-inc/app/actions/jobs/104","labels":["linux-amd64"],"status":"queued"}` +
+			`],"total_count":4}`))
+	}))
+	defer srv.Close()
+
+	calls := 0
+	dial := func(context.Context, forge.Secrets) (*forge.Client, error) {
+		calls++
+		if calls == 1 {
+			return nil, coord.ErrUnavailable
+		}
+		return forge.New(srv.URL, "tok")
+	}
+	if err := s.Coord.Lead(queueLease).Do(ctx, func(ctx context.Context) {
+		if recoverFactoryQueueOnce(ctx, s, "hanzo", dial) {
+			t.Fatal("first dial error reported recovery complete")
+		}
+		if !recoverFactoryQueueOnce(ctx, s, "hanzo", dial) {
+			t.Fatal("second dial failed recovery")
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q := &s.State.pending
+	if q.len() != 2 {
+		t.Fatalf("got %d recovered jobs, want 2 (101 try 0 and 104 try 1)", q.len())
+	}
+	if _, ok := q.items[pendingForgeKey(cloud.JobEvent{Provider: "factory", Repo: "hanzo-inc/app", ID: 101, Try: 0})]; !ok {
+		t.Fatal("missing recovered job 101 try 0")
+	}
+	if _, ok := q.items[pendingForgeKey(cloud.JobEvent{Provider: "factory", Repo: "hanzo-inc/app", ID: 104, Try: 1})]; !ok {
+		t.Fatal("missing recovered job 104 try 1")
 	}
 }
 
@@ -253,7 +325,11 @@ func TestQueueRetriesOnlyUntilDeferredJobDispatched(t *testing.T) {
 	kv.getErr = coord.ErrUnavailable
 	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
 	failed := false
-	dyn.PrependReactor("list", "nodes", func(clienttesting.Action) (bool, runtime.Object, error) {
+	dyn.PrependReactor("list", "nodes", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		// Scope the failure injection to core/v1 nodes rather than metrics.k8s.io/v1beta1 nodes.
+		if a.GetResource().Group != "" {
+			return false, nil, nil
+		}
 		if !failed {
 			failed = true
 			return true, nil, coord.ErrUnavailable
