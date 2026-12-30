@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
+// Copyright © 2026 Hanzo AI. MIT License.
 
 // client.go is the in-process inter-subsystem commerce client — the REAL
 // implementation of client.CommerceClient, absorbed here from the retired
@@ -30,6 +30,7 @@ import (
 	"hanzo.ai/cloud/sdk/plan"
 	commercemod "hanzo.ai/commerce"
 	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceengine "hanzo.ai/commerce/billing/engine"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/billinginvoice"
 	commerceplan "hanzo.ai/commerce/models/plan"
@@ -157,14 +158,15 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 			// Skip (conservative: never grants) and keep scanning the org's other subs.
 			continue
 		}
-		if userID != "" {
-			paid, err := receiptPaid(ds, s, userID)
-			if err != nil {
-				return nil, fmt.Errorf("commerce.CheckEntitlement: read invoices for subscription %q: %w", s.Id(), err)
-			}
-			if !paid {
-				continue
-			}
+		if commerceengine.Over(s, now) || strings.EqualFold(strings.TrimSpace(s.ProviderType), "bundle") {
+			continue
+		}
+		paid, err := subscriptionPaidForAccess(ds, s, userID)
+		if err != nil {
+			return nil, fmt.Errorf("commerce.CheckEntitlement: read invoices for subscription %q: %w", s.Id(), err)
+		}
+		if !paid {
+			continue
 		}
 		if bestPlan == "" {
 			bestPlan = slug
@@ -205,23 +207,90 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 // receiptPaid reports whether the subscription's current period has a paid invoice
 // whose payment still stands. A prior period's receipt cannot activate a renewal, and
 // a one-time row with no PeriodStart is activated by its receipt itself.
+const trialMostWindow = 31 * 24 * time.Hour
+
+// subscriptionPaidForAccess reports whether an active subscription is backed by real
+// payment or an approved non-invoiced grant (staff manual_gift, SuperAdmin-recorded
+// external periods, or open approved NetTerms order invoice). Both CheckEntitlement
+// (org-wide and user-scoped) and ActivePaidPlan/OwnPaidPlan enforce this single rule.
+func subscriptionPaidForAccess(ds *datastore.Datastore, s *subscription.Subscription, userID string) (bool, error) {
+	if s == nil || s.Id() == "" || strings.EqualFold(strings.TrimSpace(s.ProviderType), "bundle") {
+		return false, nil
+	}
+	if strings.EqualFold(strings.TrimSpace(s.ProviderType), "manual_gift") {
+		return true, nil
+	}
+	if s.Type == subscription.External {
+		if col, _ := s.Metadata["collection"].(string); col == "external" {
+			return externalPeriodRecorded(s), nil
+		}
+		if src, _ := s.Metadata["source"].(string); src == "subscribe/invoice" && strings.TrimSpace(s.CurrentInvoiceId) != "" {
+			inv := billinginvoice.New(ds)
+			if err := inv.GetById(s.CurrentInvoiceId); err != nil {
+				return false, nil
+			}
+			if inv.Status == billinginvoice.Void || inv.Status == billinginvoice.Uncollectible || inv.Disputed() {
+				return false, nil
+			}
+			if inv.Status == billinginvoice.Open {
+				return true, nil
+			}
+			if inv.Status == billinginvoice.Paid && inv.AmountPaid > 0 && inv.Refunded() < inv.AmountPaid {
+				return true, nil
+			}
+			return false, nil
+		}
+		return false, nil
+	}
+	return receiptPaid(ds, s, userID)
+}
+
+func externalPeriodRecorded(s *subscription.Subscription) bool {
+	if s == nil || s.PeriodStart.IsZero() {
+		return false
+	}
+	periods, _ := s.Metadata["periods"].([]interface{})
+	want := s.PeriodStart.UTC().Format(time.RFC3339)
+	for _, p := range periods {
+		m, _ := p.(map[string]interface{})
+		if start, _ := m["start"].(string); start == want {
+			return true
+		}
+	}
+	return false
+}
+
+// receiptPaid reports whether the subscription's current period has a paid invoice
+// that has not been disputed or refunded in full. When userID is non-empty, the invoice
+// must belong to that exact user.
 func receiptPaid(ds *datastore.Datastore, s *subscription.Subscription, userID string) (bool, error) {
 	if s == nil || s.Id() == "" {
 		return false, nil
 	}
 	if s.Plan.Interval == commercetypes.OneTime {
+		if userID != "" && s.UserId != "" && s.UserId != userID {
+			return false, nil
+		}
 		return commercebilling.OneTimeInvoicePaid(ds, s), nil
 	}
-	var invoices []*billinginvoice.BillingInvoice
-	if _, err := billinginvoice.Query(ds).
+	q := billinginvoice.Query(ds).
 		Filter("SubscriptionId=", s.Id()).
-		Filter("UserId=", userID).
-		Filter("Status=", billinginvoice.Paid).
-		GetAll(&invoices); err != nil {
+		Filter("Status=", billinginvoice.Paid)
+	if userID != "" {
+		q = q.Filter("UserId=", userID)
+	}
+	var invoices []*billinginvoice.BillingInvoice
+	if _, err := q.GetAll(&invoices); err != nil {
 		return false, err
 	}
 	for _, inv := range invoices {
-		if inv == nil || inv.AmountPaid <= 0 || inv.Disputed() || inv.Refunded() >= inv.AmountPaid {
+		if inv == nil || inv.Disputed() {
+			continue
+		}
+		if inv.AmountPaid <= 0 && (inv.AmountDue > 0 || inv.CreditApplied <= 0) {
+			continue
+		}
+		if inv.AmountPaid > 0 && inv.Refunded() >= inv.AmountPaid {
 			continue
 		}
 		if !s.PeriodStart.IsZero() && inv.PeriodStart.Unix() != s.PeriodStart.Unix() &&

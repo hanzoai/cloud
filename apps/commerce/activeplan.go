@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
+// Copyright © 2026 Hanzo AI. MIT License.
 
 // activeplan.go answers the subscription paywall's ONE question: does org X hold a
 // LIVE PAID plan? It is the commerce "active-subscription check" — the tier sibling of
@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/plan"
+	commerceengine "hanzo.ai/commerce/billing/engine"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/subscription"
 )
@@ -105,10 +106,17 @@ func ownPaidPlan(ctx context.Context, orgID string) (string, bool, error) {
 		if s == nil {
 			continue
 		}
-		if !liveStatus(s.Status) {
-			continue // only ACTIVE or TRIALING grants; PAST_DUE/CANCELED/UNPAID do not.
+		if !liveStatus(s.Status) || commerceengine.Over(s, now) {
+			continue // only ACTIVE or TRIALING grants; ended/PAST_DUE/CANCELED/UNPAID do not.
 		}
-		if !s.PeriodEnd.IsZero() && !s.PeriodEnd.After(now) {
+		if strings.EqualFold(strings.TrimSpace(s.ProviderType), "bundle") {
+			continue
+		}
+		if s.Status == subscription.Trialing {
+			if s.TrialStart.IsZero() || s.TrialEnd.IsZero() || !s.TrialEnd.After(now) || s.TrialEnd.Sub(s.TrialStart) > trialMostWindow {
+				continue
+			}
+		} else if !s.PeriodEnd.IsZero() && !s.PeriodEnd.After(now) {
 			continue // period elapsed despite the status — never grant on it.
 		}
 		slug := strings.TrimSpace(s.Plan.Slug)
@@ -127,13 +135,23 @@ func ownPaidPlan(ctx context.Context, orgID string) (string, bool, error) {
 			unclassified = slug
 			continue
 		}
-		if plan.Paid(plan.Tier{
+		if !plan.Paid(plan.Tier{
 			Category:     s.Plan.Category,
 			Price:        int64(s.Plan.Price),
 			ContactSales: s.Plan.ContactSales,
 		}) {
-			return slug, true, nil
+			continue
 		}
+		if s.Status == subscription.Active {
+			paid, err := subscriptionPaidForAccess(ds, s, "")
+			if err != nil {
+				return "", false, fmt.Errorf("commerce.ActivePaidPlan: verify payment for subscription %q: %w", s.Id(), err)
+			}
+			if !paid {
+				continue
+			}
+		}
+		return slug, true, nil
 	}
 	if unclassified != "" {
 		return "", false, fmt.Errorf("commerce.ActivePaidPlan: subscription on plan %q carries no category; cannot classify (org=%s)", unclassified, orgID)

@@ -1,4 +1,4 @@
-// Copyright © 2026 Hanzo AI. MIT OR Apache-2.0.
+// Copyright © 2026 Hanzo AI. MIT License.
 
 package commerce_test
 
@@ -199,6 +199,54 @@ func TestNamedUserEntitlement(t *testing.T) {
 		}
 		if ent.ExpiresUnix != end.Unix() {
 			t.Fatalf("recurring expiry = %d, want %d", ent.ExpiresUnix, end.Unix())
+		}
+	})
+
+	t.Run("org_wide_entitlement_rejects_unpaid_denied_refunded_and_disputed_invoices", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			org    string
+			noInv  bool
+			edit   func(*billinginvoice.BillingInvoice)
+			active bool
+		}{
+			{name: "no_invoice", org: "orgwide-noinv", noInv: true},
+			{
+				name: "open_invoice", org: "orgwide-open",
+				edit: func(inv *billinginvoice.BillingInvoice) { inv.Status = billinginvoice.Open },
+			},
+			{
+				name: "uncollectible_denied_capture", org: "orgwide-denied",
+				edit: func(inv *billinginvoice.BillingInvoice) {
+					inv.Status = billinginvoice.Uncollectible
+					inv.AmountPaid = 0
+				},
+			},
+			{
+				name: "zero_amount_paid", org: "orgwide-zero",
+				edit: func(inv *billinginvoice.BillingInvoice) { inv.AmountPaid = 0 },
+			},
+			{
+				name: "full_refund", org: "orgwide-refund",
+				edit: func(inv *billinginvoice.BillingInvoice) { inv.Refund("rf-full", inv.AmountPaid) },
+			},
+			{
+				name: "disputed", org: "orgwide-dispute",
+				edit: func(inv *billinginvoice.BillingInvoice) { inv.SetDispute("PROCESSING", 1, time.Time{}) },
+			},
+			{name: "paid", org: "orgwide-paid", active: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				user := tc.org + "/alice"
+				sub, ds := namedSubscription(t, ctx, tc.org, user, "max-5x", start, end)
+				if !tc.noInv {
+					namedInvoice(t, ds, sub, user, tc.edit)
+				}
+				ent, err := client.CheckEntitlement(ctx, tc.org, "engine", "")
+				if err != nil || ent == nil || ent.Active != tc.active {
+					t.Fatalf("%s: org-wide entitlement = %+v, %v; want active=%v", tc.name, ent, err, tc.active)
+				}
+			})
 		}
 	})
 }
