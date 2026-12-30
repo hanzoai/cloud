@@ -32,6 +32,7 @@ import (
 	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/inflight"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/plane"
@@ -239,6 +240,20 @@ func run(addr, zapAddr string) (runErr error) {
 	// this single /cloud process, serving all organizations with zero child OS
 	// processes unless explicitly overridden via CLOUD_<NAME>_ADDR/BIN.
 	embeddedSet, embeddedPlugins := activeEmbedded(selectedApps)
+	var localHosts []string
+	if embeddedSet["iam"] && !iam.External() {
+		localHosts = append(localHosts, iam.Issuer())
+		localHosts = append(localHosts, brand.Siblings(iam.Issuer())...)
+	}
+	if embeddedSet["ai"] {
+		if h := brand.Host(); h != "" {
+			localHosts = append(localHosts, h)
+		}
+	}
+	if len(localHosts) > 0 {
+		iam.RegisterLocalHosts(localHosts...)
+		defer iam.RegisterLocalHosts()
+	}
 
 	// Unified capability runtime controller: accounts for activity across HTTP,
 	// internal ZAP plane calls, streams, wire connections, and durable tasks;
@@ -402,6 +417,7 @@ func run(addr, zapAddr string) (runErr error) {
 	//
 	// sdk/geo, not cloud: this host links no subsystem code (host-is-light), and
 	// reaching through the root package for one function pulls eight of them in.
+	app.Use(zip.H(zap.LocalContext))
 	app.Use(zip.H(geo.Stamp))
 
 	// WHAT IS IN FLIGHT, counted ahead of every mount, so shutdown waits for the

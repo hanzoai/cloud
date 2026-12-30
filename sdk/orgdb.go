@@ -1521,11 +1521,21 @@ const orgsRoot = "orgs"
 // decides skip vs. record). Under horizontal sharding each writer's volume holds
 // only the orgs routed to it, so Each on a writer sweeps only that writer's orgs.
 func (c *OrgStore[T]) Each(fn func(ns namespace.Namespace, st T, err error)) error {
+	return c.EachWhere(nil, fn)
+}
+
+// EachWhere is Each restricted to pending namespaces for which want returns
+// true. want runs before opening each store so callers can stop early when a
+// systemic store fault aborts a sweep.
+func (c *OrgStore[T]) EachWhere(want func(ns namespace.Namespace) bool, fn func(ns namespace.Namespace, st T, err error)) error {
 	list, err := c.sweepList()
 	if err != nil {
 		return err
 	}
 	for _, ns := range list {
+		if want != nil && !want(ns) {
+			continue
+		}
 		c.lend(ns, fn)
 	}
 	return nil

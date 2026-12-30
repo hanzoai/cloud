@@ -235,7 +235,7 @@ func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper)
 	// deadline from the caller's context instead, which is the one place that
 	// knows what is being waited for.
 	if rt == nil {
-		rt = cloudzt.WrapZAPTransport(nil)
+		rt = iam.WrapLocalTransport(cloudzt.WrapZAPTransport(nil))
 	}
 	hc := &http.Client{Transport: rt}
 	cfg := openai.DefaultConfig(apiKey)
@@ -285,9 +285,16 @@ func HTTPM2MOn(baseURL, tokenURL, clientID, clientSecret string, defaultModel Mo
 	// returns, which cut every M2M completion and stream at 30s while the model
 	// went on generating for nobody.
 	if rt == nil {
-		rt = cloudzt.WrapZAPTransport(nil)
+		rt = iam.WrapLocalTransport(cloudzt.WrapZAPTransport(nil))
 	}
-	mint := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: tokenTimeout, Transport: cloudzt.WrapZAPTransport(nil)})
+	mintClient := &http.Client{
+		Timeout:   tokenTimeout,
+		Transport: iam.WrapLocalTransport(cloudzt.WrapZAPTransport(nil)),
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	mint := context.WithValue(context.Background(), oauth2.HTTPClient, mintClient)
 	authed := &http.Client{Transport: &oauth2.Transport{Source: iam.ClientCredentials(mint, clientID, clientSecret, tokenURL, ""), Base: rt}}
 	cfg := openai.DefaultConfig("") // empty authToken → go-openai adds no header
 	cfg.BaseURL = base

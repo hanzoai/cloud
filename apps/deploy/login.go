@@ -63,6 +63,7 @@ import (
 
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/sdk"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/iam/pkg/pkce"
 	fiber "zap-proto.io/fiber/v3"
 	"zap-proto.io/zip"
@@ -134,7 +135,13 @@ func newOAuth(deps cloud.Deps) oauth {
 		clientID:     env.Or("DEPLOY_IAM_CLIENT_ID", defaultClientID),
 		clientSecret: env.Or("DEPLOY_IAM_CLIENT_SECRET", ""),
 		publicURL:    strings.TrimRight(cmp.Or(env.Or("DEPLOY_PUBLIC_URL", ""), env.Or("PUBLIC_ORIGIN", "")), "/"),
-		http:         &http.Client{Timeout: 15 * time.Second},
+		http: &http.Client{
+			Timeout:   10 * time.Second,
+			Transport: cloudiam.WrapLocalTransport(nil),
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 		verify:       cloud.NewTokenValidator(cloud.DiscoveryURL(), nil).Validate,
 	}
 }

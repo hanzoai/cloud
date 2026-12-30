@@ -26,6 +26,8 @@ package cloud
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -148,20 +150,25 @@ func (s *spool) enqueue(ctx context.Context, rec audit.Record) error {
 	return err
 }
 
-// spoolKey names one record: its request and its result. A record with no request
-// id cannot be told from another, so it takes a fresh key and is never deduplicated.
+// A request ID can be reused. Include the server stamp and operation while
+// keeping client text and principal names out of Tasks metadata.
 func spoolKey(rec audit.Record) string {
 	if rec.RequestID == "" {
 		return uuid.NewString()
 	}
-	return rec.RequestID + ":" + rec.Outcome.Result
+	data, _ := json.Marshal(spoolIdentity(rec))
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func spoolIdentity(rec audit.Record) [6]string {
+	return [6]string{rec.Time.UTC().Format(time.RFC3339Nano), rec.RequestID, rec.Action, rec.Outcome.Result, rec.Actor.Org, rec.Actor.Sub}
 }
 
 // AuditAppendWorkflow drains one spooled record into the chain, retrying until the
 // holder takes it. Exported for worker registration; not called directly.
 func AuditAppendWorkflow(ctx workflow.Context, rec audit.Record) error {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 30 * time.Second,
+		StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    time.Second,
 			BackoffCoefficient: 2.0,
@@ -178,18 +185,30 @@ func AuditAppendActivity(ctx context.Context, rec audit.Record) error {
 	if r == nil {
 		return errors.New("audit spool: no recorder")
 	}
+	if err := r.WriteError(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	rows, _, err := r.Query(ctx, audit.Filter{Since: rec.Time, Until: rec.Time, Limit: 1000})
 	if err != nil {
 		return err
 	}
+	id := spoolIdentity(rec)
 	for _, row := range rows {
-		if row.RequestID == rec.RequestID && row.Action == rec.Action && row.Outcome.Result == rec.Outcome.Result && row.Time.Equal(rec.Time) {
+		if spoolIdentity(row) == id {
 			return nil
 		}
 	}
 	_, err = r.Append(ctx, rec)
 	return err
 }
+
+// auditWriteTimeout bounds the primary trail write in appendRecord before
+// falling back to the durable Tasks spool. Without an explicit cap, a ZAP or
+// FastHTTP request whose context carries no deadline can block for minutes on
+// a stalled SQL transaction or index fault instead of failing over promptly.
+var auditWriteTimeout = 5 * time.Second
 
 // appendRecord is the trail write of every audited request: the chain first, and the
 // spool when the chain cannot take the record. Critical security mutations pass
@@ -199,12 +218,14 @@ func AuditAppendActivity(ctx context.Context, rec audit.Record) error {
 // returned only when the record is durable nowhere.
 func appendRecord(ctx context.Context, rec *audit.Recorder, r audit.Record, sync bool) error {
 	r.Time = time.Now().UTC()
+	wctx, wcancel := context.WithTimeout(ctx, auditWriteTimeout)
 	var err error
 	if sync {
-		_, err = rec.AppendSync(ctx, r)
+		_, err = rec.AppendSync(wctx, r)
 	} else {
-		err = rec.AppendAsync(ctx, r)
+		err = rec.AppendAsync(wctx, r)
 	}
+	wcancel()
 	if err == nil {
 		return nil
 	}

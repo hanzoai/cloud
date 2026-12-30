@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -81,6 +82,12 @@ type flushWaiter struct {
 	ch     chan error
 }
 
+// commitSignal broadcasts one commit result to all writers waiting for room.
+type commitSignal struct {
+	done chan struct{}
+	err  error
+}
+
 // asyncBatcher owns the single-writer background goroutine and segmented local
 // WAL for a Recorder. Lock discipline: b.mu is a strict leaf lock — it is never
 // held while acquiring r.mu or performing SQL I/O.
@@ -92,6 +99,7 @@ type asyncBatcher struct {
 	mu           sync.Mutex
 	cur          []pendingEntry
 	curSeg       *walSegment
+	deadline     *time.Timer
 	ready        []walBatch
 	committingAt time.Time
 	nextSegID    uint64
@@ -99,12 +107,12 @@ type asyncBatcher struct {
 	committedGen uint64
 	inFlight     int
 	flushWaiters []*flushWaiter
-	spaceCh      chan struct{}
+	space        *commitSignal
+	syncOnly     bool
 	closed       bool
 	closeErr     error
 
 	pendingAtomic atomic.Int64
-	closedAtomic  atomic.Bool
 	enqueued      atomic.Uint64
 	flushed       atomic.Uint64
 	batches       atomic.Uint64
@@ -125,7 +133,7 @@ func newAsyncBatcher(rec *Recorder, walPrefix string, startSegID uint64, recover
 		walPrefix: walPrefix,
 		cfg:       cfg,
 		nextSegID: startSegID,
-		spaceCh:   make(chan struct{}),
+		space:     &commitSignal{done: make(chan struct{})},
 		wakeCh:    make(chan struct{}, 1),
 		closedCh:  make(chan struct{}),
 		doneCh:    make(chan struct{}),
@@ -146,8 +154,13 @@ func (b *asyncBatcher) hasPending() bool {
 	return b != nil && b.pendingAtomic.Load() > 0
 }
 
-func (b *asyncBatcher) isClosed() bool {
-	return b != nil && b.closedAtomic.Load()
+func (b *asyncBatcher) setSyncOnly(on bool) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.syncOnly = on
+	b.mu.Unlock()
 }
 
 func (b *asyncBatcher) behind() time.Duration {
@@ -191,20 +204,11 @@ func (b *asyncBatcher) enqueue(ctx context.Context, rec Record) error {
 	if err := texts(rec); err != nil {
 		return fmt.Errorf("audit: seal: %w", err)
 	}
-	// Pre-marshal outside b.mu so JSON encoding runs in parallel across request
-	// goroutines and never contends on the batcher lock. Also verifies Before/After
-	// JSON validity synchronously before accepting the record.
-	var payload []byte
-	if b.walPrefix != "" {
-		var err error
-		payload, err = canonicalBytes(rec)
-		if err != nil {
-			return fmt.Errorf("audit: seal: %w", err)
-		}
-	} else {
-		if _, err := canonicalBytes(rec); err != nil {
-			return fmt.Errorf("audit: seal: %w", err)
-		}
+	rec.Before = bytes.Clone(rec.Before)
+	rec.After = bytes.Clone(rec.After)
+	payload, err := canonicalBytes(rec)
+	if err != nil {
+		return fmt.Errorf("audit: seal: %w", err)
 	}
 
 	now := time.Now()
@@ -214,12 +218,20 @@ func (b *asyncBatcher) enqueue(ctx context.Context, rec Record) error {
 			b.mu.Unlock()
 			return ErrClosed
 		}
+		if b.syncOnly {
+			b.mu.Unlock()
+			_, err := b.rec.Append(ctx, rec)
+			return err
+		}
 		if b.inFlight >= b.cfg.MaxPending {
-			waitCh := b.spaceCh
+			wait := b.space
 			b.mu.Unlock()
 			b.wake()
 			select {
-			case <-waitCh:
+			case <-wait.done:
+				if wait.err != nil {
+					return fmt.Errorf("%w: %w", ErrQueueFull, wait.err)
+				}
 				continue
 			case <-b.closedCh:
 				return ErrClosed
@@ -230,20 +242,23 @@ func (b *asyncBatcher) enqueue(ctx context.Context, rec Record) error {
 
 		// Write to local append-only WAL segment while holding b.mu so WAL order
 		// matches in-memory batch order identically.
-		if b.walPrefix != "" {
-			if b.curSeg == nil {
-				seg, err := openWALSegment(b.walPrefix, b.nextSegID)
-				if err != nil {
-					b.mu.Unlock()
-					return err
-				}
-				b.nextSegID++
-				b.curSeg = seg
-			}
-			if err := b.curSeg.appendFrame(payload); err != nil {
+		if b.curSeg == nil {
+			seg, err := openWALSegment(b.walPrefix, b.nextSegID)
+			if err != nil {
 				b.mu.Unlock()
 				return err
 			}
+			b.nextSegID++
+			b.curSeg = seg
+		}
+		if err := b.curSeg.appendFrame(payload); err != nil {
+			hasRecords := len(b.cur) != 0
+			b.sealCurrentLocked()
+			b.mu.Unlock()
+			if hasRecords {
+				b.wake()
+			}
+			return err
 		}
 
 		b.enqueuedGen++
@@ -253,14 +268,15 @@ func (b *asyncBatcher) enqueue(ctx context.Context, rec Record) error {
 		b.pendingAtomic.Store(int64(b.inFlight))
 		b.enqueued.Add(1)
 
-		shouldWake := false
-		if len(b.cur) >= b.cfg.BatchSize {
-			shouldWake = true
+		shouldWake := len(b.cur) >= b.cfg.BatchSize
+		if shouldWake {
 			// Only force-rotate on the hot path if cur reaches maxBatch before
 			// the background writer wakes, avoiding unnecessary open/close churn.
 			if len(b.cur) >= maxBatch {
 				b.sealCurrentLocked()
 			}
+		} else if b.deadline == nil {
+			b.deadline = time.AfterFunc(b.cfg.FlushInterval, b.wake)
 		}
 		b.mu.Unlock()
 
@@ -274,14 +290,18 @@ func (b *asyncBatcher) enqueue(ctx context.Context, rec Record) error {
 // sealCurrentLocked moves b.cur (and closes b.curSeg) onto b.ready as one
 // atomic batch of <= BatchSize records. Caller holds b.mu.
 func (b *asyncBatcher) sealCurrentLocked() {
-	if len(b.cur) == 0 {
-		return
+	if b.deadline != nil {
+		b.deadline.Stop()
+		b.deadline = nil
 	}
 	var segPath string
 	if b.curSeg != nil {
 		segPath = b.curSeg.path
 		_ = b.curSeg.close()
 		b.curSeg = nil
+	}
+	if len(b.cur) == 0 {
+		return
 	}
 	b.ready = append(b.ready, walBatch{
 		entries: b.cur,
@@ -352,7 +372,6 @@ func (b *asyncBatcher) close() error {
 	b.mu.Lock()
 	if !b.closed {
 		b.closed = true
-		b.closedAtomic.Store(true)
 		close(b.closedCh)
 		b.sealCurrentLocked()
 	}
@@ -368,37 +387,24 @@ func (b *asyncBatcher) close() error {
 }
 
 // run is the single-writer background goroutine that drains batches into
-// audit_log on batch-size wakeup, periodic flush tick, explicit Flush, or Close.
+// audit_log on demand without a background polling ticker.
 func (b *asyncBatcher) run() {
 	defer close(b.doneCh)
-	ticker := time.NewTicker(b.cfg.FlushInterval)
-	defer ticker.Stop()
-
-	for {
-		drainedAll := b.drainAll()
+	for range b.wakeCh {
+		b.drainAll()
 
 		b.mu.Lock()
-		done := b.closed && (drainedAll || b.closeErr != nil)
-		if done && b.curSeg != nil {
-			_ = b.curSeg.close()
-			b.curSeg = nil
-		}
+		done := b.closed && (b.inFlight == 0 || b.closeErr != nil)
 		b.mu.Unlock()
 		if done {
 			return
-		}
-
-		select {
-		case <-b.wakeCh:
-		case <-ticker.C:
-		case <-b.closedCh:
 		}
 	}
 }
 
 // drainAll commits queued batches sequentially until the queue is empty or a
-// commit fails. Returns true if the queue became empty.
-func (b *asyncBatcher) drainAll() bool {
+// commit fails. Only a new event retries the head after a failure.
+func (b *asyncBatcher) drainAll() {
 	for {
 		b.mu.Lock()
 		wb, ok := b.takeNextLocked()
@@ -407,13 +413,13 @@ func (b *asyncBatcher) drainAll() bool {
 		}
 		b.mu.Unlock()
 		if !ok {
-			return true
+			return
 		}
 
 		err := b.rec.commitAsyncBatch(context.Background(), wb.entries)
 		if err != nil {
 			b.handleCommitFailure(wb, err)
-			return false
+			return
 		}
 
 		if wb.segPath != "" {
@@ -432,25 +438,33 @@ func (b *asyncBatcher) drainAll() bool {
 		b.flushed.Add(uint64(n))
 		b.batches.Add(1)
 		b.notifyFlushWaitersLocked(b.committedGen, nil)
-		close(b.spaceCh)
-		b.spaceCh = make(chan struct{})
+		b.releaseLocked(nil)
 		b.mu.Unlock()
 	}
 }
 
+func (b *asyncBatcher) releaseLocked(err error) {
+	b.space.err = err
+	close(b.space.done)
+	b.space = &commitSignal{done: make(chan struct{})}
+}
+
 func (b *asyncBatcher) handleCommitFailure(wb walBatch, err error) {
-	lastGen := wb.entries[len(wb.entries)-1].gen
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.committingAt = time.Time{}
 	// Keep failed batch at the front of ready (and its WAL segment on disk) so
 	// no record is ever dropped and FIFO ordering is preserved on retry.
 	b.ready = append([]walBatch{wb}, b.ready...)
-	b.notifyFlushWaitersLocked(lastGen, err)
+	// Every later generation depends on this one. Fail its waiters too.
+	b.notifyFlushWaitersLocked(b.enqueuedGen, err)
+	b.releaseLocked(err)
+	if b.deadline != nil {
+		b.deadline.Stop()
+		b.deadline = nil
+	}
 	if b.closed {
 		b.closeErr = err
-		// Fail any remaining flush waiters so Shutdown never hangs.
-		b.notifyFlushWaitersLocked(^uint64(0), err)
 	}
 }
 
@@ -476,7 +490,7 @@ func (r *Recorder) commitAsyncBatch(ctx context.Context, entries []pendingEntry)
 
 	waiters := make([]*waiter, len(entries))
 	for i, e := range entries {
-		waiters[i] = &waiter{rec: e.rec, at: e.at, done: make(chan written, 1)}
+		waiters[i] = &waiter{rec: e.rec, at: e.at}
 	}
 
 	r.mu.Lock()
@@ -585,6 +599,10 @@ func (r *Recorder) tailMatches(ctx context.Context, recs []Record) (bool, error)
 // For critical security mutations requiring immediate database durability
 // before returning, use Append / AppendSync or call Flush / Sync.
 func (r *Recorder) AppendAsync(ctx context.Context, rec Record) error {
+	if r.batcher == nil {
+		_, err := r.Append(ctx, rec)
+		return err
+	}
 	if rec.Time.IsZero() {
 		rec.Time = time.Now().UTC()
 	} else {
@@ -592,14 +610,6 @@ func (r *Recorder) AppendAsync(ctx context.Context, rec Record) error {
 	}
 	if rec.Actor.Act.Sub == "" && r.acting != nil {
 		rec.Actor.Act = r.acting(ctx)
-	}
-	if r.owner != nil {
-		_, err := r.owner.Append(ctx, rec)
-		return err
-	}
-	if r.batcher == nil {
-		_, err := r.Append(ctx, rec)
-		return err
 	}
 	return r.batcher.enqueue(ctx, rec)
 }

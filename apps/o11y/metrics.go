@@ -46,13 +46,28 @@ func newMetricsTarget(conn datastore.Conn) *metricsTarget {
 // to reach them: the listener stops, and what the buffer still holds is written
 // rather than dropped.
 var (
-	metricsMu      sync.Mutex
-	metricsIngest  *zapmetricreceiver.Receiver
-	metricsBuffer  *metricBuffer
-	metricsWriter  atomic.Pointer[metricsTarget]
-	metricsErr     error
-	metricsWatched bool
+	metricsMu          sync.Mutex
+	metricsIngest      *zapmetricreceiver.Receiver
+	metricsBuffer      *metricBuffer
+	metricsWriter      atomic.Pointer[metricsTarget]
+	metricsFallback    *datastoreSink
+	metricsReconnectMu sync.Mutex
+	metricsLastDial    time.Time
+	metricsErr         error
+	metricsWatched     bool
 )
+
+// metricsDialCooldown rate-limits on-demand fallback datastore dials when both
+// embeddedRuntime and embeddedPlaneSink were unavailable at boot (preventing a
+// permanent /readyz Catch-22 once Datastore recovers without adding a polling loop).
+var metricsDialCooldown = 5 * time.Second
+
+// metricsDialTimeout bounds a single on-demand fallback datastore dial inside
+// checkNativeMetricsIngest so /readyz never stalls past its probe budget.
+const metricsDialTimeout = 1200 * time.Millisecond
+
+// openMetricsFallbackSink is a test seam wrapping newDatastoreSink.
+var openMetricsFallbackSink = newDatastoreSink
 
 func currentEmbeddedTelemetryStore() telemetrystore.TelemetryStore {
 	if embeddedRuntime == nil {
@@ -84,18 +99,94 @@ func nativeMetricsIngestRequired(listen string) bool {
 	return strings.TrimSpace(listen) != "" && cloudzt.RequirePQ()
 }
 
+// ensureMetricsWriter returns the active metrics writer or lazily attaches one
+// from the embedded telemetry store, the plane sink, or a rate-limited direct
+// datastore connection using planeSinkDSN(). When recovery succeeds, it clears
+// any prior startup-unavailable error so /readyz transitions back to healthy.
+func ensureMetricsWriter(ctx context.Context) *metricsTarget {
+	if w := metricsWriter.Load(); w != nil {
+		return w
+	}
+	if conn := resolveMetricsDatastoreConn(currentEmbeddedTelemetryStore()); conn != nil {
+		return installRecoveredMetricsTarget(conn, nil)
+	}
+	dsn := planeSinkDSN()
+	if dsn == "" {
+		return nil
+	}
+	metricsReconnectMu.Lock()
+	defer metricsReconnectMu.Unlock()
+	if w := metricsWriter.Load(); w != nil {
+		return w
+	}
+	if conn := resolveMetricsDatastoreConn(currentEmbeddedTelemetryStore()); conn != nil {
+		return installRecoveredMetricsTarget(conn, nil)
+	}
+	if !metricsLastDial.IsZero() && time.Since(metricsLastDial) < metricsDialCooldown {
+		return nil
+	}
+	metricsLastDial = time.Now()
+	dialCtx, cancel := context.WithTimeout(ctx, metricsDialTimeout)
+	defer cancel()
+	sink, err := openMetricsFallbackSink(dialCtx, dsn)
+	if err != nil || sink == nil || sink.conn == nil {
+		return nil
+	}
+	return installRecoveredMetricsTarget(sink.conn, sink)
+}
+
+func installRecoveredMetricsTarget(conn datastore.Conn, owned *datastoreSink) *metricsTarget {
+	metricsMu.Lock()
+	if metricsIngest == nil {
+		metricsMu.Unlock()
+		if owned != nil {
+			_ = owned.Close()
+		}
+		return nil
+	}
+	if existing := metricsWriter.Load(); existing != nil {
+		metricsMu.Unlock()
+		if owned != nil {
+			_ = owned.Close()
+		}
+		return existing
+	}
+	target := newMetricsTarget(conn)
+	metricsWriter.Store(target)
+	if owned != nil {
+		if prev := metricsFallback; prev != nil {
+			_ = prev.Close()
+		}
+		metricsFallback = owned
+	}
+	metricsErr = nil
+	readiness.Clear(nativeMetricsProbeName)
+	metricsMu.Unlock()
+	return target
+}
+
 func checkNativeMetricsIngest(ctx context.Context) error {
 	metricsMu.Lock()
 	err, listening, target := metricsErr, metricsIngest != nil, metricsWriter.Load()
 	metricsMu.Unlock()
+	if !listening {
+		if err != nil {
+			return err
+		}
+		return errors.New("native metrics ZAP receiver is not listening")
+	}
+	// If boot-time init missed the datastore (e.g. transient datastore refuse
+	// or o11y SQL migration lock timeout), recover on probe demand once the
+	// datastore is reachable rather than keeping the pod stuck 0/1 forever.
+	if target == nil {
+		if recovered := ensureMetricsWriter(ctx); recovered != nil {
+			target = recovered
+			err = nil
+		}
+	}
 	if err != nil {
 		return err
 	}
-	if !listening {
-		return errors.New("native metrics ZAP receiver is not listening")
-	}
-	// The listener binds before the embedded store finishes initializing. Use
-	// the same connection as the writer, outside the lifecycle lock.
 	if target == nil {
 		return errors.New("native metrics ingest: datastore writer not ready")
 	}
@@ -143,13 +234,19 @@ func stopNativeMetricsIngest() {
 	metricsMu.Lock()
 	rcv := metricsIngest
 	buf := metricsBuffer
+	fallback := metricsFallback
 	metricsIngest = nil
 	metricsBuffer = nil
+	metricsFallback = nil
 	metricsWriter.Store(nil)
 	metricsErr = nil
 	watched := metricsWatched
 	metricsWatched = false
 	metricsMu.Unlock()
+
+	metricsReconnectMu.Lock()
+	metricsLastDial = time.Time{}
+	metricsReconnectMu.Unlock()
 
 	if watched {
 		readiness.UnregisterVitalProbe(nativeMetricsProbeName)
@@ -160,6 +257,9 @@ func stopNativeMetricsIngest() {
 	}
 	if buf != nil {
 		buf.Close()
+	}
+	if fallback != nil {
+		_ = fallback.Close()
 	}
 }
 
@@ -212,13 +312,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	// whose finest rollup is five minutes wide; 2048 bounds memory if the
 	// datastore stops accepting writes.
 	buf := newMetricBufferWithBreaker(func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
-		w := metricsWriter.Load()
-		if w == nil {
-			if c := resolveMetricsDatastoreConn(currentEmbeddedTelemetryStore()); c != nil {
-				w = newMetricsTarget(c)
-				metricsWriter.Store(w)
-			}
-		}
+		w := ensureMetricsWriter(ctx)
 		if w == nil {
 			return errors.New("native metrics ingest: datastore writer not ready")
 		}

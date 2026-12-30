@@ -146,6 +146,11 @@ func AuditTrail(rec *audit.Recorder) zip.Handler {
 					"path", path, "method", did, "err", err)
 				return errUnrecorded
 			}
+			// A group commit may outlive this caller. Its acknowledgement
+			// cannot revive a cancelled mutation.
+			if c.Context().Err() != nil {
+				return errUnrecorded
+			}
 			ahead = true
 			return nil
 		}

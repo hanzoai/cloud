@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -9,14 +10,14 @@ import (
 )
 
 // LocalDispatcher executes an HTTP request in-process against the co-resident
-// Hanzo Cloud router (wired by zap.BindHostAdapters) so co-resident IAM/KMS
-// calls never leave the process over loopback HTTP (http://cloud:8000 or
-// http://cloud.zt:8000).
+// Hanzo Cloud router (wired by zap.BindHostAdapters) so co-resident IAM/KMS/AI
+// calls never hairpin out over the public internet or loopback HTTP.
 type LocalDispatcher func(req *http.Request) (*http.Response, error)
 
 var (
 	localDispMu sync.RWMutex
 	localDisp   LocalDispatcher
+	localHosts  map[string]struct{}
 )
 
 // RegisterLocalDispatcher installs (or clears when nil) the process-wide
@@ -25,6 +26,43 @@ func RegisterLocalDispatcher(fn LocalDispatcher) {
 	localDispMu.Lock()
 	localDisp = fn
 	localDispMu.Unlock()
+}
+
+// RegisterLocalHosts replaces the set of public/cluster hostnames (or origins)
+// that this process serves in-process (for example its embedded IAM issuer
+// hanzo.ai/hanzo.id and API host api.hanzo.ai). Passing no hosts clears the
+// registered set.
+func RegisterLocalHosts(hosts ...string) {
+	var set map[string]struct{}
+	for _, raw := range hosts {
+		h := normalizeLocalHost(raw)
+		if h == "" {
+			continue
+		}
+		if set == nil {
+			set = make(map[string]struct{}, len(hosts))
+		}
+		set[h] = struct{}{}
+	}
+	localDispMu.Lock()
+	localHosts = set
+	localDispMu.Unlock()
+}
+
+func normalizeLocalHost(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil && u.Host != "" {
+			s = u.Host
+		}
+	}
+	if bare, _, err := net.SplitHostPort(s); err == nil {
+		s = bare
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
 }
 
 // HasLocalDispatcher reports whether an in-process Cloud router dispatcher is
@@ -46,19 +84,19 @@ func activeLocalDispatcher() LocalDispatcher {
 // IsLocalCloudHost reports whether host addresses the co-resident Hanzo Cloud
 // or embedded IAM service rather than an external/test server.
 func IsLocalCloudHost(host string) bool {
-	h := strings.TrimSpace(host)
+	h := normalizeLocalHost(host)
 	if h == "" {
 		return false
 	}
-	if bare, _, err := net.SplitHostPort(h); err == nil {
-		h = bare
-	}
-	switch strings.ToLower(strings.TrimSuffix(h, ".")) {
+	switch h {
 	case "cloud", "cloud.zt", "cloud-http.zt", "cloud.hanzo.svc", "cloud.hanzo.svc.cluster.local",
 		"iam", "iam.zt", "iam.hanzo.svc", "iam.hanzo.svc.cluster.local":
 		return true
 	}
-	return false
+	localDispMu.RLock()
+	_, ok := localHosts[h]
+	localDispMu.RUnlock()
+	return ok
 }
 
 // IsLocalURL reports whether rawURL targets a co-resident Hanzo Cloud / IAM host.
@@ -87,7 +125,26 @@ func WrapLocalTransport(next http.RoundTripper) http.RoundTripper {
 func (t *localRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req != nil && req.URL != nil && IsLocalCloudHost(req.URL.Host) && strings.HasPrefix(req.URL.Path, "/v1/") {
 		if fn := activeLocalDispatcher(); fn != nil {
-			return fn(req)
+			if err := req.Context().Err(); err != nil {
+				return nil, err
+			}
+			resp, err := fn(req)
+			if err != nil {
+				return nil, err
+			}
+			if cerr := req.Context().Err(); cerr != nil {
+				if resp != nil && resp.Body != nil {
+					_ = resp.Body.Close()
+				}
+				return nil, cerr
+			}
+			if req.URL.Path == "/v1/iam/oauth/token" && resp != nil && resp.StatusCode/100 == 3 {
+				if resp.Body != nil {
+					_ = resp.Body.Close()
+				}
+				return nil, errors.New("iam: unexpected redirect from local token endpoint")
+			}
+			return resp, nil
 		}
 	}
 	return t.next.RoundTrip(req)

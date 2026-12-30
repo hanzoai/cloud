@@ -56,6 +56,13 @@ func (r *Recorder) online() locus.Online {
 // freeze holds the chain still and runs fn on the connection that holds the file's
 // write lock. No append lands while it runs: Append commits under r.mu, which is held.
 func (r *Recorder) freeze(ctx context.Context, fn func(locus.Querier) error) error {
+	r.batcher.setSyncOnly(true)
+	switched := false
+	defer func() {
+		if !switched {
+			r.batcher.setSyncOnly(false)
+		}
+	}()
 	if r.batcher.hasPending() {
 		if err := r.Flush(ctx); err != nil {
 			return err
@@ -75,7 +82,11 @@ func (r *Recorder) freeze(ctx context.Context, fn func(locus.Querier) error) err
 			return err
 		}
 	}
-	return fn(tx)
+	if err := fn(tx); err != nil {
+		return err
+	}
+	switched = r.d.Postgres()
+	return nil
 }
 
 // switchTo makes the schema's pool the chain's: reads and the next append use it. It is

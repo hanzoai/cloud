@@ -512,6 +512,7 @@ func (s *drain) consume(ctx context.Context, cl *pubsub.Client) error {
 	} else {
 		defer func() { _ = sub.Unsubscribe() }()
 	}
+	readyFn, waitFn := warehouseReady, warehouseWait
 	for _, w := range writers {
 		durable := subjectRoot + "-" + string(w.signal)
 		if _, err := cl.CreateConsumer(ctx, EventStream, &pubsub.ConsumerConfig{
@@ -554,7 +555,7 @@ func (s *drain) consume(ctx context.Context, cl *pubsub.Client) error {
 			// process and every tenant with it rather than this one consumer.
 			cloud.Go(s.log, "event.sink", []any{"signal", string(w.signal), "puller", i}, func() {
 				defer send(fmt.Errorf("event sink: %s consumer panicked (recovered)", w.signal))
-				send(s.pull(ctx, cl, w, durable))
+				send(s.pull(ctx, cl, w, durable, readyFn, waitFn))
 			})
 		}
 	}
@@ -579,12 +580,25 @@ func (s *drain) consume(ctx context.Context, cl *pubsub.Client) error {
 // pull is one puller on w's durable: it fetches up to eventBatchMax messages,
 // lands valid facts in a single INSERT, acks them once on disk, and otherwise
 // naks them with backoff to be offered again after retryDelay.
-func (s *drain) pull(ctx context.Context, cl *pubsub.Client, w writer, durable string) error {
+func (s *drain) pull(ctx context.Context, cl *pubsub.Client, w writer, durable string, readyFn func() bool, waitFn func(context.Context) error) error {
 	cons, err := cl.JetStream().Consumer(ctx, EventStream, durable)
 	if err != nil {
 		return fmt.Errorf("bind consumer %s: %w", durable, err)
 	}
 	for ctx.Err() == nil {
+		// Pause fetching while the warehouse is known-unavailable so queued
+		// facts stay on the stream instead of burning maxDeliver redeliveries
+		// and being abandoned during extended datastore outages.
+		if !readyFn() {
+			wait := min(keepRetry, time.Second)
+			wctx, wcancel := context.WithTimeout(ctx, wait)
+			_ = waitFn(wctx)
+			wcancel()
+			if !readyFn() {
+				sleep(ctx, wait)
+				continue
+			}
+		}
 		batch, err := cons.Fetch(eventBatchMax, jetstream.FetchMaxWait(eventBatchWait))
 		if err != nil {
 			if ctx.Err() != nil {

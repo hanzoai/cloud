@@ -182,8 +182,11 @@ func MachineClient() (id, secret, endpoint string, ok bool) {
 // Client bounds every call this deployment makes to IAM's token endpoint and
 // routes co-resident IAM calls in-process via zap when local.
 var Client = &http.Client{
-	Timeout:   30 * time.Second,
+	Timeout:   15 * time.Second,
 	Transport: WrapLocalTransport(http.DefaultTransport),
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
 }
 
 // IAMExternal reports whether this deployment NAMES a separate IAM, as opposed

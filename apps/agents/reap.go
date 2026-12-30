@@ -221,14 +221,26 @@ func reap(ctx context.Context, st *state, log logger, clk clocks) {
 		}
 		return held, heldErr
 	}
-	_ = st.eachOwnedStore(func(ns namespace.Namespace, sto *Store, openErr error) {
+	const maxConsecutiveOpenErrs = 5
+	consecutiveOpenErrs := 0
+	aborted := false
+	_ = st.eachOwnedStoreWhere(func(namespace.Namespace) bool {
+		return ctx.Err() == nil && !aborted
+	}, func(ns namespace.Namespace, sto *Store, openErr error) {
 		if ctx.Err() != nil {
 			return
 		}
 		if openErr != nil {
+			consecutiveOpenErrs++
 			log.Warn("reap: open store", "namespace", ns, "err", openErr)
+			if consecutiveOpenErrs >= maxConsecutiveOpenErrs {
+				aborted = true
+				log.Warn("reap: aborting sweep after consecutive store open failures",
+					"failures", consecutiveOpenErrs)
+			}
 			return
 		}
+		consecutiveOpenErrs = 0
 		if !st.stores.Owned(ns) {
 			return // another replica ends this org's sessions
 		}

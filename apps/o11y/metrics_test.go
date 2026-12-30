@@ -239,3 +239,49 @@ func TestNativeMetricsRejectsStalePing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNativeMetricsRecoversFromBootUnavailableOnceDatastoreReachable(t *testing.T) {
+	clearMetricsEnv(t)
+	stopNativeMetricsIngest()
+	origDial := openMetricsFallbackSink
+	origCooldown := metricsDialCooldown
+	t.Cleanup(func() {
+		openMetricsFallbackSink = origDial
+		metricsDialCooldown = origCooldown
+		stopNativeMetricsIngest()
+	})
+	metricsDialCooldown = time.Millisecond
+
+	t.Setenv("O11Y_METRICS_ZAP_LISTEN", freeLoopbackAddr(t))
+	t.Setenv("O11Y_DATASTORE_DSN", "tcp://127.0.0.1:9440")
+
+	var reachable bool
+	openMetricsFallbackSink = func(context.Context, string) (*datastoreSink, error) {
+		if !reachable {
+			return nil, errors.New("connection refused")
+		}
+		return &datastoreSink{conn: stubMetricsConn{}}, nil
+	}
+
+	log := luxlog.New("test")
+	if err := startNativeMetricsIngest(nil, log); err != nil {
+		t.Fatalf("startNativeMetricsIngest: %v", err)
+	}
+	// Simulate boot-time o11y runtime failure ("timed out waiting for lock") while
+	// datastore was still unreachable.
+	bootErr := errors.New("timed out waiting for lock")
+	markNativeMetricsStoreUnavailable(bootErr)
+	if err := checkNativeMetricsIngest(t.Context()); !errors.Is(err, bootErr) {
+		t.Fatalf("checkNativeMetricsIngest while datastore down = %v, want %v", err, bootErr)
+	}
+
+	// Once datastore comes up, /readyz vital probe self-heals without a pod restart.
+	reachable = true
+	time.Sleep(5 * time.Millisecond)
+	if err := checkNativeMetricsIngest(t.Context()); err != nil {
+		t.Fatalf("checkNativeMetricsIngest after datastore recovery = %v, want nil", err)
+	}
+	if deg := readiness.Degradations()[nativeMetricsProbeName]; deg != "" {
+		t.Fatalf("degradation not cleared after recovery: %q", deg)
+	}
+}

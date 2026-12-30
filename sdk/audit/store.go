@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	// cek opens the chain encrypted at rest, keyed from this process's master
@@ -118,11 +119,16 @@ type Recorder struct {
 	headHash string // Hash of the last record, as last seen.
 
 	// queue is the appends waiting for the next holder of mu to commit them (Append).
-	qmu   sync.Mutex
-	queue []*waiter
+	qmu       sync.Mutex
+	queue     []*waiter
+	writing   bool
+	closed    bool
+	writers   sync.WaitGroup
+	retryAt   atomic.Pointer[time.Time]
+	closeOnce sync.Once
+	closeErr  error
 
-	// batcher owns the single-writer async WAL batcher goroutine (nil on Remote
-	// or zero-value test Recorders).
+	// Only a local WAL can acknowledge an append before the SQL commit.
 	batcher *asyncBatcher
 
 	// The background copy into the mirror (StartMirror), and what it alone uses: the
@@ -262,7 +268,9 @@ func OpenWithConfig(dir, subsystem string, mirror Mirror, cfg BatchConfig) (*Rec
 		read.SetMaxOpenConns(readers)
 		r.read = read
 	}
-	r.batcher = newAsyncBatcher(r, walPrefix, nextSegID, recovered, cfg)
+	if walPrefix != "" {
+		r.batcher = newAsyncBatcher(r, walPrefix, nextSegID, recovered, cfg)
+	}
 	return r, nil
 }
 
@@ -447,43 +455,82 @@ func (r *Recorder) Append(ctx context.Context, rec Record) (Record, error) {
 	if r.owner != nil {
 		return r.owner.Append(ctx, rec)
 	}
-	if r.batcher != nil {
-		if r.batcher.isClosed() {
-			return Record{}, ErrClosed
-		}
-		if r.batcher.hasPending() {
-			if err := r.Flush(ctx); err != nil {
-				return Record{}, err
-			}
+	if r.batcher.hasPending() {
+		if err := r.Flush(ctx); err != nil {
+			return Record{}, err
 		}
 	}
 
-	w := &waiter{rec: rec, at: time.Now(), done: make(chan written, 1)}
+	if err := ctx.Err(); err != nil {
+		return Record{}, err
+	}
+	if err := r.WriteError(); err != nil {
+		return Record{}, err
+	}
+
+	w := &waiter{rec: rec, at: time.Now(), done: make(chan written, 1), ctx: ctx}
 	r.qmu.Lock()
+	if r.closed {
+		r.qmu.Unlock()
+		return Record{}, ErrClosed
+	}
 	if len(r.queue) >= maxQueue {
 		r.qmu.Unlock()
 		return Record{}, ErrQueueFull
 	}
 	r.queue = append(r.queue, w)
+	if !r.writing {
+		r.writing = true
+		r.writers.Go(r.drain)
+	}
 	r.qmu.Unlock()
 
-	// Each turn at mu commits the oldest records queued, at most maxBatch; the queue
-	// is first in, first out, so a record past one batch is in the next turn's.
+	select {
+	case out := <-w.done:
+		return out.rec, out.err
+	case <-ctx.Done():
+		r.qmu.Lock()
+		claimed := w.claimed
+		r.qmu.Unlock()
+		if !claimed {
+			return Record{}, ctx.Err()
+		}
+		out := <-w.done
+		return out.rec, out.err
+	}
+}
+
+// drain runs only while a burst has work. Take mu before claiming records so
+// cancellation can still withdraw a request while a move holds the chain.
+func (r *Recorder) drain() {
 	for {
 		r.mu.Lock()
-		select {
-		case out := <-w.done: // a holder wrote it
-			r.mu.Unlock()
-			return out.rec, out.err
-		default:
-		}
 		r.qmu.Lock()
 		n := min(len(r.queue), maxBatch)
-		batch := r.queue[:n:n]
+		batch := r.queue[:0:n]
+		for _, w := range r.queue[:n] {
+			if err := w.ctx.Err(); err != nil {
+				w.done <- written{err: err}
+				continue
+			}
+			w.claimed = true
+			batch = append(batch, w)
+		}
 		r.queue = r.queue[n:]
 		r.qmu.Unlock()
-		r.commit(ctx, batch)
+		if len(batch) > 0 {
+			r.commit(batch[0].ctx, batch)
+		}
 		r.mu.Unlock()
+
+		r.qmu.Lock()
+		if len(r.queue) == 0 {
+			r.writing = false
+			r.queue = nil
+			r.qmu.Unlock()
+			return
+		}
+		r.qmu.Unlock()
 	}
 }
 
@@ -500,9 +547,11 @@ var ErrQueueFull = errors.New("audit: append queue full")
 
 // waiter is one queued append, when it was queued, and where its answer goes.
 type waiter struct {
-	rec  Record
-	at   time.Time
-	done chan written
+	rec     Record
+	at      time.Time
+	done    chan written
+	ctx     context.Context
+	claimed bool // protected by qmu
 }
 
 // Behind is how long the oldest append still waiting to be written has waited: zero
@@ -557,12 +606,38 @@ func (r *Recorder) commit(ctx context.Context, batch []*waiter) {
 	}
 }
 
+// WriteError lets the durable Tasks drain defer its lookup while SQL has a
+// known storage fault. No timer or background probe runs. After one commit
+// window the next writer under mu tries the real transaction.
+func (r *Recorder) WriteError() error {
+	if until := r.retryAt.Load(); until != nil && time.Now().Before(*until) {
+		return errors.New("audit: database reported data or index corruption")
+	}
+	return nil
+}
+
+func (r *Recorder) noteFailure(err error) {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && (state.SQLState() == "XX001" || state.SQLState() == "XX002") {
+		until := time.Now().Add(commitWithin)
+		r.retryAt.Store(&until)
+	}
+}
+
 // write is the chain's critical section: one transaction under the chain lock that
 // reads the head, seals the batch onto it and inserts it. It answers the records it
 // refused (they will not seal, or hold text the database would refuse) and returns
 // the sealed ones with the waiters they belong to. On an error nothing was written,
 // and kept names the waiters to fail: every one that was not refused alone.
 func (r *Recorder) write(ctx context.Context, batch []*waiter) (sealed []Record, kept []*waiter, err error) {
+	if err := r.WriteError(); err != nil {
+		return nil, batch, err
+	}
+	defer func() {
+		if err != nil {
+			r.noteFailure(err)
+		}
+	}()
 	tx, err := r.d.BeginWrite(ctx, r.db)
 	if err != nil {
 		return nil, batch, err
@@ -580,6 +655,10 @@ func (r *Recorder) write(ctx context.Context, batch []*waiter) (sealed []Record,
 			err = texts(w.rec)
 		}
 		if err != nil {
+			if w.done == nil {
+				// A WAL segment has a single acknowledgement. Keep all of it.
+				return nil, batch, fmt.Errorf("audit: seal: %w", err)
+			}
 			w.done <- written{err: fmt.Errorf("audit: seal: %w", err)}
 			continue
 		}
@@ -674,9 +753,18 @@ func (r *Recorder) Close() error {
 	if r == nil || r.db == nil {
 		return nil
 	}
-	// Drain and stop the async WAL batcher before checkpointing or closing DB
-	// handles so zero buffered records are lost on graceful shutdown.
+	r.closeOnce.Do(func() { r.closeErr = r.close() })
+	return r.closeErr
+}
+
+func (r *Recorder) close() error {
+	// Stop admission before waiting, so the final checkpoint covers every
+	// accepted group commit as well as the local WAL.
+	r.qmu.Lock()
+	r.closed = true
+	r.qmu.Unlock()
 	flushErr := r.batcher.close()
+	r.writers.Wait()
 	if r.stopCh != nil {
 		close(r.stopCh)
 		r.wg.Wait()

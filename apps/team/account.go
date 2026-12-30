@@ -33,6 +33,7 @@ import (
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/apps/team/token"
 	"hanzo.ai/cloud/sdk"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/spec"
 	"hanzo.ai/cloud/sdk/text"
 	model "hanzo.ai/iam/pkg/model"
@@ -1476,7 +1477,14 @@ func (g *api) exchangeCode(code, redirectURI string) (string, error) {
 		"client_id":     {g.cfg.iamClientID},
 		"client_secret": {g.cfg.getIAMClientSecret(context.Background())},
 	}
-	resp, err := http.PostForm(oauthBase(g.cfg.iamEndpoint)+"/oauth/token", data)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, oauthBase(g.cfg.iamEndpoint)+"/oauth/token", strings.NewReader(data.Encode()))
+	if err != nil {
+		return "", fmt.Errorf("token exchange request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := cloudiam.Client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("token exchange request: %w", err)
 	}

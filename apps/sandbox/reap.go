@@ -140,21 +140,37 @@ func sweep(ctx context.Context, s *cloud.Service[state]) {
 	_ = sweepHasWork(ctx, s)
 }
 
+// maxReapConsecutiveOpenErrs aborts a single reap pass after N consecutive
+// store-open errors so a transient SQL outage does not open hundreds of doomed
+// per-org TLS/PG connections back-to-back and amplify connection-reset storms.
+const maxReapConsecutiveOpenErrs = 5
+
 func sweepHasWork(ctx context.Context, s *cloud.Service[state]) bool {
 	now := time.Now()
 	read := balances{}
 	ask := budgets{s: s, silent: map[string]bool{}}
 	deadPods := finishedPods(ctx, s.State.rt)
 	hasWork := false
-	_ = s.State.stores.EachOwned(func(ns namespace.Namespace, st *Store, openErr error) {
+	consecutiveOpenErrs := 0
+	aborted := false
+	_ = s.State.stores.EachOwnedWhere(func(namespace.Namespace) bool {
+		return ctx.Err() == nil && !aborted
+	}, func(ns namespace.Namespace, st *Store, openErr error) {
 		if ctx.Err() != nil {
 			return
 		}
 		if openErr != nil {
+			consecutiveOpenErrs++
 			s.Log.Warn("reap: open store", "namespace", ns, "err", openErr)
 			hasWork = true
+			if consecutiveOpenErrs >= maxReapConsecutiveOpenErrs {
+				aborted = true
+				s.Log.Warn("reap: aborting sweep after consecutive store open failures",
+					"failures", consecutiveOpenErrs)
+			}
 			return
 		}
+		consecutiveOpenErrs = 0
 		if !s.State.stores.Owned(ns) {
 			return // another replica ends this org's leases
 		}
@@ -719,7 +735,9 @@ func owns(s *cloud.Service[state], org string) (namespace.Namespace, bool) {
 // protect a pod.
 func known(ctx context.Context, s *cloud.Service[state]) (claimed map[string]bool, owned map[string]namespace.Namespace) {
 	out, mine, failed := map[string]bool{}, map[string]namespace.Namespace{}, false
-	_ = s.State.stores.Each(func(ns namespace.Namespace, st *Store, openErr error) {
+	_ = s.State.stores.EachWhere(func(namespace.Namespace) bool {
+		return !failed && ctx.Err() == nil
+	}, func(ns namespace.Namespace, st *Store, openErr error) {
 		if openErr != nil {
 			s.Log.Warn("reap: open store", "namespace", ns, "err", openErr)
 			failed = true

@@ -267,3 +267,41 @@ func TestAuditSpool_EagerWorkerDrainsSurvivingWorkflowsOnBoot(t *testing.T) {
 		t.Fatalf("order B: surviving run 2 count=%d, want 1", got)
 	}
 }
+
+type blockingHolder struct{}
+
+func (blockingHolder) Append(ctx context.Context, _ audit.Record) (audit.Record, error) {
+	<-ctx.Done()
+	return audit.Record{}, ctx.Err()
+}
+
+func (blockingHolder) Query(context.Context, audit.Filter) ([]audit.Record, int, error) {
+	return nil, 0, nil
+}
+
+func TestAppendRecordBoundsPrimaryWriteOnUnboundedContext(t *testing.T) {
+	origTimeout := auditWriteTimeout
+	auditWriteTimeout = 60 * time.Millisecond
+	spoolEngine = func() *tasksengine.Embedded { return nil }
+	t.Cleanup(func() {
+		auditWriteTimeout = origTimeout
+		spoolEngine = EmbeddedTasks
+		auditSpool.close()
+	})
+	auditSpool.close()
+
+	rec := audit.Remote("blocking-holder", blockingHolder{})
+	start := time.Now()
+	err := appendRecord(context.Background(), rec, audit.Record{
+		Action:    "POST /v1/iam/oauth/token",
+		RequestID: "req-bound-1",
+		Outcome:   audit.Outcome{Result: "begun"},
+	}, true)
+	elapsed := time.Since(start)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("appendRecord err = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("appendRecord blocked %s on unbounded context instead of capping at auditWriteTimeout", elapsed)
+	}
+}

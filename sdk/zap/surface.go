@@ -254,6 +254,49 @@ var (
 	localLoopbackConn = &localAddrConn{addr: localZeroTCPAddr}
 )
 
+type localContextKey struct{}
+
+// Only the caller's lifetime crosses the local transport. A host request
+// derives its own identity from the credentials supplied on that request.
+type localLifetime struct{ parent context.Context }
+
+func (l localLifetime) Deadline() (time.Time, bool) { return l.parent.Deadline() }
+func (l localLifetime) Done() <-chan struct{}       { return l.parent.Done() }
+func (l localLifetime) Err() error                  { return l.parent.Err() }
+func (localLifetime) Value(any) any                 { return nil }
+
+// Value hides the context package's own cancellation key too. Let child
+// contexts subscribe to the parent instead of starting a watcher per child.
+func (l localLifetime) AfterFunc(f func()) func() bool {
+	return context.AfterFunc(l.parent, f)
+}
+
+// LocalContext restores cancellation after Fiber initializes the request.
+// Register before middleware that derives its own request context.
+func LocalContext(c *zip.Ctx) error {
+	if life, ok := c.Fiber().RequestCtx().UserValue(localContextKey{}).(localLifetime); ok {
+		c.SetContext(life)
+	}
+	return c.Continue()
+}
+
+func acquireLocalRequest(ctx context.Context) *fasthttp.RequestCtx {
+	rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
+	rc.Init2(localLoopbackConn, nil, false)
+	if ctx != nil {
+		rc.SetUserValue(localContextKey{}, localLifetime{ctx})
+	}
+	return rc
+}
+
+func releaseLocalRequest(rc *fasthttp.RequestCtx) {
+	_ = rc.Response.CloseBodyStream()
+	rc.ResetUserValues()
+	rc.Request.Reset()
+	rc.Response.Reset()
+	localReqCtxPool.Put(rc)
+}
+
 type localAddrConn struct {
 	addr net.Addr
 }
@@ -363,9 +406,9 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		return handler
 	}
 
-	dispatchLocal := func(_ context.Context, sess *Session, targetPath []byte, body []byte) ([]byte, uint32, error) {
-		rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
-		rc.Init2(localLoopbackConn, nil, false)
+	dispatchLocal := func(ctx context.Context, sess *Session, targetPath []byte, body []byte) ([]byte, uint32, error) {
+		rc := acquireLocalRequest(ctx)
+		defer releaseLocalRequest(rc)
 		rc.Request.SetHostBytes(bHostCloud)
 		rc.Request.Header.SetMethodBytes(bMethodPost)
 		rc.Request.URI().SetPathBytes(targetPath)
@@ -378,12 +421,6 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 			rc.Request.Header.SetBytesKV(bHeaderAuth, auth)
 		}
 		rc.Request.SetBodyRaw(body)
-		defer func() {
-			_ = rc.Response.CloseBodyStream()
-			rc.Request.Reset()
-			rc.Response.Reset()
-			localReqCtxPool.Put(rc)
-		}()
 
 		getHandler()(rc)
 		if rc.Response.IsBodyStream() {
@@ -407,7 +444,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 	// Register in-process local HTTP dispatch on zap.DispatchDirect so
 	// co-resident Cloud subsystems (o11y probes, KMS, IAM, platform) never
 	// bounce through loopback TCP/HTTP (http://cloud:8000 / cloud-http.zt:8000).
-	m.HandleDirect(DirectOpLocalHTTP, func(_ context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
+	m.HandleDirect(DirectOpLocalHTTP, func(ctx context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
 		method, _ := args["method"].(string)
 		if method == "" {
 			method = http.MethodGet
@@ -420,8 +457,8 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		host, _ := args["host"].(string)
 		body, _ := args["body"].([]byte)
 
-		rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
-		rc.Init2(localLoopbackConn, nil, false)
+		rc := acquireLocalRequest(ctx)
+		defer releaseLocalRequest(rc)
 		if host != "" {
 			rc.Request.SetHost(host)
 		} else {
@@ -444,12 +481,6 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		if len(body) > 0 {
 			rc.Request.SetBodyRaw(body)
 		}
-		defer func() {
-			_ = rc.Response.CloseBodyStream()
-			rc.Request.Reset()
-			rc.Response.Reset()
-			localReqCtxPool.Put(rc)
-		}()
 
 		getHandler()(rc)
 		var out []byte
