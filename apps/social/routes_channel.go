@@ -116,6 +116,10 @@ type channelProviderList struct {
 type channelConnectIn struct {
 	// Provider is the network to connect (for example "x", "linkedin", "facebook", "instagram", "bluesky", "discord-webhook").
 	Provider string `json:"provider" url:"-"`
+	// Personal connects the channel strictly under the caller's own personal user slot rather than shared org credentials.
+	Personal bool `json:"personal,omitempty" url:"-"`
+	// Label optionally names a personal connection slot when Personal is true.
+	Label string `json:"label,omitempty" url:"-"`
 	// Group optionally assigns the connected channel to an employee or brand group (for example "Antje Worring" or "Hanzo AI").
 	Group string `json:"group,omitempty" url:"-"`
 	// Return is the optional validated HTTPS URL to redirect the browser back to after OAuth consent completes.
@@ -314,6 +318,8 @@ func (o channelOps) connect(ctx context.Context, in *channelConnectIn) (*channel
 	}
 	res, err := planeChannelsConnect(cloud.For(ctx, org), &client.PlaneChannelConnectIn{
 		Provider:   in.Provider,
+		Personal:   in.Personal,
+		Label:      in.Label,
 		Group:      in.Group,
 		Return:     in.Return,
 		Credential: in.Credential,

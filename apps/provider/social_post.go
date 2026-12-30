@@ -32,6 +32,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
 	"zap-proto.io/zip"
 )
 
@@ -125,6 +126,8 @@ func planeConnect(ctx context.Context, in *client.IntegrationsConnectIn) (*clien
 	}
 	out, err := connectFor(ctx, s, who.Org, who.User, orgAdminOf(who), &connectIn{
 		Provider:  in.Provider,
+		Personal:  in.Personal,
+		Label:     in.Label,
 		Token:     in.Credential,
 		AccountID: in.AccountID,
 		Fields:    client.Named(in.Fields),
@@ -205,7 +208,10 @@ func sealedOf(s *cloud.Service[state], org, provider string, conn Connection) ma
 	if p == nil {
 		return nil
 	}
-	path := custodyPath(p, org, conn.Label)
+	path, err := connCustodyPath(p, conn)
+	if err != nil || path == "" {
+		return nil
+	}
 	out := map[string]string{}
 	for _, name := range p.Secrets {
 		if name == accessSecret || name == refreshSecret {
@@ -314,21 +320,31 @@ func withBearer(req *http.Request, token string) *http.Request {
 	return req
 }
 
-// tokenAndConn reads the named account's token. An empty account is the only
-// connection. Several connections and no name is a refusal.
+// tokenAndConn reads the named account's token. An empty account prefers the
+// caller's personal connection when unambiguous, or the org's sole connection.
+// Several ambiguous connections and no name is a refusal.
 func tokenAndConn(s *cloud.Service[state], ctx context.Context, org, provider, account string) ([]byte, Connection, error) {
+	if secret.OrgPath(org) == "" {
+		return nil, Connection{}, fmt.Errorf("integrations: org names no store")
+	}
+	p, ok := s.State.providers[provider]
+	if !ok {
+		return nil, Connection{}, fmt.Errorf("integrations: unknown provider %q", provider)
+	}
 	conns, err := s.State.store.ListFor(ctx, org, provider)
 	if err != nil {
 		return nil, Connection{}, err
 	}
-	conn, err := pickConn(conns, account)
+	caller := callerUser(ctx)
+	eligible := eligibleConns(conns, caller)
+	if len(eligible) == 0 {
+		return nil, Connection{}, fmt.Errorf("integrations: %s not connected for org", provider)
+	}
+	conn, err := pickConnFor(eligible, account, caller)
 	if err != nil {
 		return nil, Connection{}, err
 	}
-	tok, err := tokenForTarget(s, ctx, org, provider, conn.ExternalID, accessSecret)
-	if err != nil && conn.Label != "" {
-		tok, err = tokenForTarget(s, ctx, org, provider, conn.Label, accessSecret)
-	}
+	tok, err := tokenForConn(ctx, s, p, conn, accessSecret)
 	return tok, conn, err
 }
 

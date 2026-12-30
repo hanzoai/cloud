@@ -23,6 +23,12 @@ type Valued interface {
 	Ping(ctx context.Context) error
 }
 
+// ValueDeleter is an optional extension of Valued for backends that delete a cached
+// key unconditionally rather than comparing against a held value.
+type ValueDeleter interface {
+	Delete(ctx context.Context, key string) error
+}
+
 // ErrNoValues is the answer on a deployment that shares no KV.
 var ErrNoValues = errors.New("coord: this deployment shares no KV to keep values in")
 
@@ -64,6 +70,13 @@ func (v *Values) Renew(ctx context.Context, k string, val []byte, ttl time.Durat
 
 func (v *Values) Release(ctx context.Context, k string, val []byte) error {
 	return v.v.Release(ctx, v.key(k), val)
+}
+
+func (v *Values) Delete(ctx context.Context, k string) error {
+	if d, ok := v.v.(ValueDeleter); ok {
+		return d.Delete(ctx, v.key(k))
+	}
+	return nil
 }
 
 func (v *Values) Ping(ctx context.Context) error { return v.v.Ping(ctx) }

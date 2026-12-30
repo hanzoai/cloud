@@ -8091,6 +8091,11 @@ type BaseRecords struct {
 type IntegrationsConnectIn struct {
 	// Provider is the connector id ("x", "linkedin", "youtube", "bluesky", ...).
 	Provider string `json:"provider"`
+	// Personal connects the credential strictly under the caller's own user slot
+	// (/orgs/{org}/users/{user}/connectors/{provider}/{label}) rather than the shared org slot.
+	Personal bool `json:"personal,omitempty"`
+	// Label optionally names a personal connection slot when Personal is true.
+	Label string `json:"label,omitempty"`
 	// Credential selects the credential/apikey verification path when non-nil.
 	Credential *string `json:"credential,omitempty"`
 	// AccountID is the optional provider account hint for credential verification.
@@ -8178,6 +8183,8 @@ type PlaneChannelProviders struct {
 // optionally pre-assigning it to a named employee or brand group.
 type PlaneChannelConnectIn struct {
 	Provider   string  `json:"provider"`
+	Personal   bool    `json:"personal,omitempty"`
+	Label      string  `json:"label,omitempty"`
 	Group      string  `json:"group,omitempty"`
 	Return     string  `json:"return,omitempty"`
 	Credential *string `json:"credential,omitempty"`

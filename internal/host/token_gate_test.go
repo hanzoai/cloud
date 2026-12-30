@@ -201,6 +201,18 @@ var allowedTokenPrimitives = map[string]string{
 		"the 30-second counter under a customer's KMS-sealed TOTP seed (`orgs/{org}/settings/vault/*`), " +
 		"typed into a foreign website login inside the sandbox X11 display via stdin. It speaks the " +
 		"foreign website's 2FA wire and mints nothing a Hanzo surface accepts.",
+	"apps/provider/x_dm.go": "X DM webhook verification and CRC challenge response — HMAC-SHA256 over " +
+		"the raw webhook body and crc_token under the X consumer/webhook secret. It speaks X's webhook " +
+		"wire and mints nothing a Hanzo surface accepts.",
+	"apps/provider/meta_dm.go": "Meta Messenger / Instagram DM webhook verification — constant-time HMAC check of " +
+		"Meta hub.verify_token and X-Hub-Signature-256 over the webhook body. It verifies Meta deliveries " +
+		"and mints nothing a Hanzo surface accepts.",
+	"apps/provider/social_webhooks.go": "YouTube WebSub and TikTok webhook verification — constant-time HMAC-SHA1/" +
+		"SHA256 checks over foreign webhook payloads and verify tokens. It verifies third-party deliveries " +
+		"and mints nothing a Hanzo surface accepts.",
+	"apps/base/realtime_peer.go": "Base SSE stream subscription grants (`rtg1.`) — short-lived 30s single-use " +
+		"HMAC-SHA256 grants bound to (jti, org, sub) issued only after IAM auth on POST /v1/base/realtime/token " +
+		"so browsers can open EventSource GET /v1/base/realtime across replicas without putting a bearer JWT in the query string; grants no API or IAM access.",
 }
 
 // tokenPrimitives is the material a bearer gets hand-rolled from, plus the

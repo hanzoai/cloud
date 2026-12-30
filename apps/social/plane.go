@@ -227,6 +227,8 @@ func planeChannelsConnect(ctx context.Context, in *client.PlaneChannelConnectIn)
 		cloud.For(ctx, org), "provider", client.IntegrationsConnect,
 		&client.IntegrationsConnectIn{
 			Provider:   prov,
+			Personal:   in.Personal,
+			Label:      strings.TrimSpace(in.Label),
 			Return:     strings.TrimSpace(in.Return),
 			Credential: in.Credential,
 			AccountID:  strings.TrimSpace(in.AccountID),

@@ -186,11 +186,11 @@ func (s *Server) ask(ctx context.Context, app string, who link.Caller, has bool,
 	}
 	single := in.Key != "" && len(in.Keys) == 0
 	switch in.Method {
-	case AskGet, AskSet, AskRenew, AskRelease:
+	case AskGet, AskSet, AskRenew, AskRelease, AskDelete:
 		if !single || s.vals == nil || len(in.Val) > maxMsg || !strings.HasPrefix(in.Key, s.prefix+"val:") {
 			return bad("a value is one key under val, and a value")
 		}
-		if in.Method != AskGet && in.Method != AskRelease && !okTime(in.TTL) {
+		if in.Method != AskGet && in.Method != AskRelease && in.Method != AskDelete && !okTime(in.TTL) {
 			return bad("a value has a lifetime")
 		}
 		switch in.Method {
@@ -211,6 +211,13 @@ func (s *Server) ask(ctx context.Context, app string, who link.Caller, has bool,
 				return fault(err)
 			}
 			return &Answer{OK: ok}
+		case AskDelete:
+			if d, ok := s.vals.(coord.ValueDeleter); ok {
+				if err := d.Delete(ctx, in.Key); err != nil {
+					return fault(err)
+				}
+			}
+			return &Answer{}
 		default:
 			if err := s.vals.Release(ctx, in.Key, in.Val); err != nil {
 				return fault(err)

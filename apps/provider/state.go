@@ -58,10 +58,13 @@ func badState(cause string) error { return fmt.Errorf("%w: %s", errBadState, cau
 // makes a valid token non-replayable.
 type statePayload struct {
 	Org string `json:"org"`
-	// User is the person a PERSONAL flow belongs to, and empty for an org's. It
-	// rides the MAC with the org, so a callback can never land a credential on a
+	// User is the person who initiated the flow. When Personal is true it also
+	// binds the resulting credential exclusively to that user's KMS subpath.
+	// It rides the MAC with the org, so a callback can never land a credential on a
 	// person other than the one who started it.
 	User     string `json:"user,omitempty"`
+	Personal bool   `json:"personal,omitempty"`
+	Label    string `json:"label,omitempty"`
 	Provider string `json:"provider"`
 	Nonce    string `json:"nonce"`
 	Exp      int64  `json:"exp"` // unix seconds
