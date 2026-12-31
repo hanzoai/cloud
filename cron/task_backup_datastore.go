@@ -300,31 +300,175 @@ func parseFullStamp(name string) (time.Time, bool) {
 	return t.UTC(), true
 }
 
+const staleDatastoreLockAge = 6 * time.Hour
+
 func retireDatastoreFulls(ctx context.Context, store object.Store, bucket, prefix string, existing []string, current string, retainDays, minKeep int) {
-	all := append([]string(nil), existing...)
-	found := false
-	for _, x := range all {
-		if x == current {
-			found = true
-			break
-		}
+	retireDatastoreFullsAt(ctx, store, bucket, prefix, existing, current, retainDays, minKeep, time.Now().UTC())
+}
+
+// retireDatastoreFullsAt enforces retention across verified full backups AND
+// cleans up unmarked .tar files, stale .tar.lock files (>6h old), and orphan
+// .tar.list / .tar.ok sidecars so failed or interrupted BACKUP TO S3 attempts
+// can never accumulate unboundedly in object storage.
+func retireDatastoreFullsAt(ctx context.Context, store object.Store, bucket, prefix string, existing []string, current string, retainDays, minKeep int, now time.Time) {
+	if minKeep < 1 {
+		minKeep = 1
 	}
-	if !found {
-		all = append(all, current)
+	cutoff := now.Add(-time.Duration(retainDays) * 24 * time.Hour)
+	staleCutoff := now.Add(-staleDatastoreLockAge)
+
+	type objMeta struct {
+		key     string
+		size    int64
+		modTime time.Time
 	}
-	sort.Strings(all)
-	if len(all) <= minKeep {
-		return
-	}
-	cutoff := time.Now().UTC().Add(-time.Duration(retainDays) * 24 * time.Hour)
-	for _, name := range all[:len(all)-minKeep] {
-		ts, ok := parseFullStamp(name)
-		if !ok || !ts.Before(cutoff) {
+	tars := map[string]objMeta{}
+	oks := map[string]objMeta{}
+	lists := map[string]objMeta{}
+	locks := map[string]objMeta{}
+
+	for info, lerr := range store.List(ctx, bucket, object.List{Prefix: prefix + "full-"}) {
+		if lerr != nil || info.Dir {
 			continue
 		}
+		base := strings.TrimPrefix(info.Key, prefix)
+		m := objMeta{key: info.Key, size: info.Size, modTime: info.Modified}
+		switch {
+		case strings.HasSuffix(base, ".tar.lock"):
+			locks[strings.TrimSuffix(base, ".tar.lock")] = m
+		case strings.HasSuffix(base, ".tar.list"):
+			lists[strings.TrimSuffix(base, ".tar.list")] = m
+		case strings.HasSuffix(base, ".tar.ok"):
+			oks[strings.TrimSuffix(base, ".tar.ok")] = m
+		case strings.HasSuffix(base, ".tar"):
+			tars[strings.TrimSuffix(base, ".tar")] = m
+		}
+	}
+
+	// Build the set of verified fulls (caller-supplied + discovered .tar + .tar.ok + current).
+	verifiedSet := map[string]bool{}
+	for _, x := range existing {
+		if x != "" {
+			verifiedSet[x] = true
+		}
+	}
+	for name := range oks {
+		if t, hasTar := tars[name]; hasTar && t.size > 0 {
+			verifiedSet[name] = true
+		}
+	}
+	if current != "" {
+		verifiedSet[current] = true
+	}
+
+	verified := make([]string, 0, len(verifiedSet))
+	for name := range verifiedSet {
+		verified = append(verified, name)
+	}
+	sort.Strings(verified)
+
+	// Protect newest minKeep verified fulls (and always current) plus any verified
+	// full within retainDays.
+	keep := map[string]bool{}
+	if current != "" {
+		keep[current] = true
+	}
+	if len(verified) > 0 {
+		start := len(verified) - minKeep
+		if start < 0 {
+			start = 0
+		}
+		for _, name := range verified[start:] {
+			keep[name] = true
+		}
+		for _, name := range verified[:start] {
+			if ts, ok := parseFullStamp(name); !ok || !ts.Before(cutoff) {
+				keep[name] = true
+			}
+		}
+	}
+
+	objectTime := func(name string, m objMeta) (time.Time, bool) {
+		if ts, ok := parseFullStamp(name); ok {
+			return ts, true
+		}
+		if !m.modTime.IsZero() {
+			return m.modTime.UTC(), true
+		}
+		return time.Time{}, false
+	}
+
+	lockTime := func(name string, m objMeta) (time.Time, bool) {
+		if !m.modTime.IsZero() {
+			return m.modTime.UTC(), true
+		}
+		return parseFullStamp(name)
+	}
+
+	retired := map[string]bool{}
+	removeBundle := func(name string) {
+		retired[name] = true
 		_ = store.Remove(ctx, bucket, prefix+name+".tar.list")
 		_ = store.Remove(ctx, bucket, prefix+name+".tar.ok")
+		_ = store.Remove(ctx, bucket, prefix+name+".tar.lock")
 		_ = store.Remove(ctx, bucket, prefix+name+".tar")
+	}
+
+	// 1. Retire verified fulls outside the retention keep-set.
+	for _, name := range verified {
+		if keep[name] {
+			continue
+		}
+		removeBundle(name)
+	}
+
+	// 2. Retire old unmarked .tar files (interrupted/failed backups lacking .tar.ok).
+	// Any unmarked .tar older than retainDays, or older than 6h and superseded by
+	// a newer verified current full, is retired alongside its sidecars.
+	for name, m := range tars {
+		if name == current || keep[name] || retired[name] || verifiedSet[name] {
+			continue
+		}
+		ts, ok := objectTime(name, m)
+		if !ok {
+			continue
+		}
+		if ts.Before(cutoff) || (ts.Before(staleCutoff) && (current == "" || name < current)) {
+			removeBundle(name)
+		}
+	}
+
+	// 3. Retire stale .tar.lock files (>6h old) so abandoned ClickHouse S3 locks
+	// never accumulate or block cleanup.
+	for name, m := range locks {
+		if name == current || retired[name] {
+			continue
+		}
+		if ts, ok := lockTime(name, m); ok && ts.Before(staleCutoff) {
+			_ = store.Remove(ctx, bucket, m.key)
+		}
+	}
+
+	// 4. Retire orphan .tar.list and .tar.ok sidecars with no surviving .tar.
+	survivesTar := func(name string) bool {
+		if name == current {
+			return true
+		}
+		if retired[name] {
+			return false
+		}
+		t, ok := tars[name]
+		return ok && t.size > 0
+	}
+	for name, m := range lists {
+		if !survivesTar(name) {
+			_ = store.Remove(ctx, bucket, m.key)
+		}
+	}
+	for name, m := range oks {
+		if !survivesTar(name) {
+			_ = store.Remove(ctx, bucket, m.key)
+		}
 	}
 }
 

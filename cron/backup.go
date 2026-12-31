@@ -134,11 +134,16 @@ func SetBackup(ctx context.Context, name string, on bool, who string) error {
 }
 
 // RunBackup starts one backup now, on or off. A run already in progress is left
-// alone and no second one starts: runJob skips an entry whose Job is active.
+// alone and no second one starts: OverlapPolicy SKIP suppresses duplicate
+// workflows in hanzoai/tasks and runJob/runTask skip an already-active entry.
 func RunBackup(ctx context.Context, name, who string) error {
 	v, s, err := backup(ctx, name)
 	if err != nil {
 		return err
+	}
+	if _, busy := runningScheduleExecution(v, s.ScheduleId); busy {
+		activityLog().Info("cron: backup trigger skipped (overlap)", "backup", name, "by", who)
+		return nil
 	}
 	activityLog().Info("cron: backup started by hand", "backup", name, "by", who)
 	_, err = v.TriggerSchedule(namespace, s.ScheduleId, "")

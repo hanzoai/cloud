@@ -19,6 +19,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"iter"
 	"math/big"
 	"net"
 	"net/http"
@@ -790,5 +791,122 @@ func TestKVBackupOverPurePQZAP(t *testing.T) {
 	_ = gzr.Close()
 	if !strings.Contains(string(raw), `"hanzo-kv-dump-v1"`) || !strings.Contains(string(raw), `"k1"`) || !strings.Contains(string(raw), `"k2"`) {
 		t.Fatalf("unexpected zap kv dump contents: %s", string(raw))
+	}
+}
+
+// timedStore wraps an object.Store and overrides Modified timestamps returned
+// by List so retention tests can simulate exact object ages deterministically.
+type timedStore struct {
+	object.Store
+	mtimes map[string]time.Time
+}
+
+func (s *timedStore) List(ctx context.Context, bucket string, o object.List) iter.Seq2[object.Info, error] {
+	return func(yield func(object.Info, error) bool) {
+		for info, err := range s.Store.List(ctx, bucket, o) {
+			if err == nil {
+				if mt, ok := s.mtimes[info.Key]; ok {
+					info.Modified = mt
+				}
+			}
+			if !yield(info, err) {
+				return
+			}
+		}
+	}
+}
+
+func TestRetireDatastoreFullsCleansUnmarkedLocksAndOrphans(t *testing.T) {
+	ctx := context.Background()
+	store := &timedStore{
+		Store:  &object.Local{Dir: t.TempDir()},
+		mtimes: map[string]time.Time{},
+	}
+	const bucket = "hanzo-datastore-backups"
+	const prefix = "chain/"
+	if err := store.Ensure(ctx, bucket); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	putObj := func(rel string, body string, mtime time.Time) {
+		t.Helper()
+		key := prefix + rel
+		if _, err := store.Put(ctx, bucket, key, strings.NewReader(body), int64(len(body)), object.Put{}); err != nil {
+			t.Fatalf("put %s: %v", key, err)
+		}
+		store.mtimes[key] = mtime
+	}
+	exists := func(rel string) bool {
+		_, err := store.Stat(ctx, bucket, prefix+rel)
+		return err == nil
+	}
+
+	// 1. Verified fulls: 1 expired (>7d) + 3 retained (minKeep=3, including current).
+	putObj("full-20261210-030000.tar", "old-verified", now.Add(-21*24*time.Hour))
+	putObj("full-20261210-030000.tar.ok", "sha256=1", now.Add(-21*24*time.Hour))
+	putObj("full-20261210-030000.tar.list", "a", now.Add(-21*24*time.Hour))
+	putObj("full-20261210-030000.tar.lock", "lock", now.Add(-21*24*time.Hour))
+
+	putObj("full-20261226-030000.tar", "keep-1", now.Add(-5*24*time.Hour))
+	putObj("full-20261226-030000.tar.ok", "sha256=2", now.Add(-5*24*time.Hour))
+	putObj("full-20261226-030000.tar.list", "b", now.Add(-5*24*time.Hour))
+
+	putObj("full-20261229-030000.tar", "keep-2", now.Add(-2*24*time.Hour))
+	putObj("full-20261229-030000.tar.ok", "sha256=3", now.Add(-2*24*time.Hour))
+	putObj("full-20261229-030000.tar.list", "c", now.Add(-2*24*time.Hour))
+
+	current := "full-20261231-030000"
+	putObj(current+".tar", "keep-cur", now.Add(-9*time.Hour))
+	putObj(current+".tar.ok", "sha256=4", now.Add(-9*time.Hour))
+	putObj(current+".tar.list", "d", now.Add(-9*time.Hour))
+
+	// 2. Old unmarked .tar (>7d) and superseded unmarked .tar (>6h old, older than current): MUST be retired.
+	putObj("full-20261215-030000.tar", "unmarked-expired", now.Add(-16*24*time.Hour))
+	putObj("full-20261215-030000.tar.list", "e", now.Add(-16*24*time.Hour))
+	putObj("full-20261230-030000.tar", "unmarked-superseded", now.Add(-33*time.Hour))
+	putObj("full-20261230-030000.tar.lock", "stale-lock", now.Add(-33*time.Hour))
+
+	// 3. Stale standalone .tar.lock (>6h old) MUST be retired; fresh .tar.lock (<6h old) MUST stay.
+	putObj("full-20261230-180000.tar.lock", "stale-only-lock", now.Add(-18*time.Hour))
+	putObj("full-20261231-100000.tar.lock", "fresh-lock", now.Add(-2*time.Hour))
+
+	// 4. Orphan .tar.list and orphan .tar.ok with no .tar MUST be retired.
+	putObj("full-20261227-030000.tar.list", "orphan-list", now.Add(-4*24*time.Hour))
+	putObj("full-20261228-030000.tar.ok", "orphan-ok", now.Add(-3*24*time.Hour))
+
+	retireDatastoreFullsAt(ctx, store, bucket, prefix,
+		[]string{"full-20261210-030000", "full-20261226-030000", "full-20261229-030000"},
+		current, 7, 3, now)
+
+	// Expired verified full retired completely.
+	for _, ext := range []string{".tar", ".tar.ok", ".tar.list", ".tar.lock"} {
+		if exists("full-20261210-030000" + ext) {
+			t.Fatalf("expired verified artifact still exists: full-20261210-030000%s", ext)
+		}
+	}
+	// Retained 3 verified fulls kept intact.
+	for _, name := range []string{"full-20261226-030000", "full-20261229-030000", current} {
+		for _, ext := range []string{".tar", ".tar.ok", ".tar.list"} {
+			if !exists(name + ext) {
+				t.Fatalf("retained verified artifact missing: %s%s", name, ext)
+			}
+		}
+	}
+	// Both unmarked .tar files + sidecars retired.
+	for _, rel := range []string{
+		"full-20261215-030000.tar", "full-20261215-030000.tar.list",
+		"full-20261230-030000.tar", "full-20261230-030000.tar.lock",
+		"full-20261230-180000.tar.lock",
+		"full-20261227-030000.tar.list",
+		"full-20261228-030000.tar.ok",
+	} {
+		if exists(rel) {
+			t.Fatalf("stale/unmarked/orphan artifact was not retired: %s", rel)
+		}
+	}
+	// Fresh <6h lock preserved.
+	if !exists("full-20261231-100000.tar.lock") {
+		t.Fatal("fresh (<6h) .tar.lock should not have been removed")
 	}
 }

@@ -4,6 +4,7 @@ package cron
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +167,19 @@ func newTestEngine(t *testing.T, k kube) (*tasksengine.Embedded, tasksengine.Vie
 		t.Fatalf("worker: %v", err)
 	}
 	t.Cleanup(w.Stop)
+	bcli, err := tasksclient.Dial(tasksclient.Options{
+		Address:   eng.Address(),
+		Namespace: namespace,
+	})
+	if err != nil {
+		t.Fatalf("Dial backup: %v", err)
+	}
+	t.Cleanup(bcli.Close)
+	bw := newBackupWorker(bcli)
+	if err := bw.Start(); err != nil {
+		t.Fatalf("backup worker: %v", err)
+	}
+	t.Cleanup(bw.Stop)
 	return eng, view
 }
 
@@ -674,6 +689,12 @@ func TestLeaderGatedWorkerDoesNotStartWhileNotHeld(t *testing.T) {
 	}
 	t.Cleanup(cli.Close)
 
+	bcli, err := tasksclient.Dial(tasksclient.Options{Address: eng.Address(), Namespace: namespace})
+	if err != nil {
+		t.Fatalf("Dial backup: %v", err)
+	}
+	t.Cleanup(bcli.Close)
+
 	elsewhere, err := coord.New(coord.Config{Self: coord.Member{ID: "cloud-1"}, Declared: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -685,7 +706,7 @@ func TestLeaderGatedWorkerDoesNotStartWhileNotHeld(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLeaderWorker(ctx, cli, nonLeader, nil)
+		runLeaderWorker(ctx, cli, bcli, nonLeader, nil)
 	}()
 	time.Sleep(80 * time.Millisecond)
 
@@ -705,15 +726,159 @@ func TestLeaderGatedWorkerDoesNotStartWhileNotHeld(t *testing.T) {
 	done2 := make(chan struct{})
 	go func() {
 		defer close(done2)
-		runLeaderWorker(ctx2, cli, nil, nil)
+		runLeaderWorker(ctx2, cli, bcli, nil, nil)
 	}()
 	time.Sleep(80 * time.Millisecond)
 	cronMu.Lock()
 	w2 := cronWorker
+	bw2 := backupWorker
 	cronMu.Unlock()
 	cancel2()
 	<-done2
-	if w2 == nil {
-		t.Fatalf("standalone leader worker did not start")
+	if w2 == nil || bw2 == nil {
+		t.Fatalf("standalone leader workers did not start: cron=%v backup=%v", w2, bw2)
+	}
+}
+
+// TestBackupQueueRoutingAndSingleFlightSerialization proves:
+//  1. Backup entries (*-backup, s3-clean-*, data.backup, or cron.hanzo.ai/serial=true)
+//     are routed to the dedicated cloud-backup queue while non-backup entries stay on cloud-cron.
+//  2. Reconcile detects queue drift from cloud-cron -> cloud-backup while preserving history.
+//  3. Two different backup tasks triggered simultaneously execute strictly serially
+//     (maxConcurrent == 1 — zero competing disk/S3 I/O).
+func TestBackupQueueRoutingAndSingleFlightSerialization(t *testing.T) {
+	cases := []struct {
+		e    entry
+		want string
+	}{
+		{entry{Name: "kv-backup", Schedule: "3 */6 * * *"}, backupTaskQueue},
+		{entry{Name: "s3-clean-uploads", Schedule: "17 2 * * *"}, backupTaskQueue},
+		{entry{Name: "custom-snapshot", Schedule: "0 4 * * *", Backup: "Custom"}, backupTaskQueue},
+		{entry{Name: "heavy-job", Schedule: "0 4 * * *", Serial: true}, backupTaskQueue},
+		{entry{Name: "billing-renew", Schedule: "0 * * * *"}, taskQueue},
+	}
+	for _, tc := range cases {
+		if got := scheduleFor(tc.e).Action.TaskQueue; got != tc.want {
+			t.Fatalf("scheduleFor(%q).TaskQueue = %q, want %q", tc.e.Name, got, tc.want)
+		}
+	}
+	if e, err := parseEntryWithLabels("serial-probe", map[string]string{
+		"schedule":  "0 2 * * *",
+		"task.json": `{"task":"kv-backup"}`,
+	}, map[string]string{serialLabel: "true"}); err != nil || !e.Serial || queueFor(e) != backupTaskQueue {
+		t.Fatalf("parseEntryWithLabels serial = %+v err=%v", e, err)
+	}
+
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	var doneCount atomic.Int32
+	entered := make(chan string, 2)
+	release := make(chan struct{})
+
+	RegisterTask("serial-test-a", func(_ context.Context, _ json.RawMessage) (string, error) {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		entered <- "a"
+		<-release
+		time.Sleep(40 * time.Millisecond)
+		active.Add(-1)
+		doneCount.Add(1)
+		return "a-ok", nil
+	})
+	RegisterTask("serial-test-b", func(_ context.Context, _ json.RawMessage) (string, error) {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		entered <- "b"
+		time.Sleep(40 * time.Millisecond)
+		active.Add(-1)
+		doneCount.Add(1)
+		return "b-ok", nil
+	})
+	t.Cleanup(func() {
+		UnregisterTask("serial-test-a")
+		UnregisterTask("serial-test-b")
+	})
+
+	fk := &fakeKube{entries: map[string]entry{
+		"alpha-backup": {
+			Name: "alpha-backup", Schedule: "3 */6 * * *", Kind: kindTask, Backup: "Alpha",
+			Task: taskSpec{Task: "serial-test-a"},
+		},
+		"beta-backup": {
+			Name: "beta-backup", Schedule: "18 */6 * * *", Kind: kindTask, Backup: "Beta",
+			Task: taskSpec{Task: "serial-test-b"},
+		},
+	}}
+	_, view := newTestEngine(t, fk)
+
+	// Seed a stale cloud-cron schedule to prove reconcile converges it to cloud-backup.
+	if err := view.CreateSchedule(tasksengine.Schedule{
+		ScheduleId: idPrefix + "alpha-backup",
+		Namespace:  namespace,
+		Spec:       tasksengine.ScheduleSpec{CronString: []string{"3 */6 * * *"}},
+		Action: tasksengine.ScheduleAction{
+			WorkflowType: tasksengine.TypeRef{Name: "TaskWorkflow"},
+			TaskQueue:    taskQueue,
+			Input:        []any{EntryInput{Name: "alpha-backup"}},
+		},
+		Info: tasksengine.ScheduleInfo{ActionCount: 7, UpdateTime: "2026-12-30T03:00:00Z"},
+	}); err != nil {
+		t.Fatalf("seed stale schedule: %v", err)
+	}
+	if err := reconcile(context.Background(), view, fk, luxlog.NewNoOpLogger()); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	sAlpha, ok, _ := view.DescribeSchedule(namespace, idPrefix+"alpha-backup")
+	if !ok || sAlpha.Action.TaskQueue != backupTaskQueue || sAlpha.Info.ActionCount != 7 {
+		t.Fatalf("reconcile did not converge queue while preserving history: %+v", sAlpha)
+	}
+
+	// Trigger alpha-backup first, wait until it enters execution, then trigger beta-backup.
+	if _, err := view.TriggerSchedule(namespace, idPrefix+"alpha-backup", "trig-a"); err != nil {
+		t.Fatalf("trigger alpha: %v", err)
+	}
+	select {
+	case who := <-entered:
+		if who != "a" {
+			t.Fatalf("expected alpha first, got %s", who)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("alpha-backup never started")
+	}
+
+	// While alpha-backup is running:
+	// 1) RunBackup for alpha-backup must SKIP (OverlapPolicy: SKIP).
+	if err := RunBackup(context.Background(), "alpha-backup", "admin/z"); err != nil {
+		t.Fatalf("RunBackup overlap: %v", err)
+	}
+	// 2) Trigger beta-backup concurrently: must wait until alpha releases serialBackupSlot.
+	if _, err := view.TriggerSchedule(namespace, idPrefix+"beta-backup", "trig-b"); err != nil {
+		t.Fatalf("trigger beta: %v", err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if maxActive.Load() != 1 {
+		t.Fatalf("competing backups ran concurrently! maxActive=%d, want 1", maxActive.Load())
+	}
+	close(release)
+
+	deadline := time.Now().Add(20 * time.Second)
+	for doneCount.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if doneCount.Load() != 2 {
+		t.Fatalf("expected both serialized backups to finish, done=%d", doneCount.Load())
+	}
+	if maxActive.Load() != 1 {
+		t.Fatalf("maxActive = %d, want 1 (zero competing backups)", maxActive.Load())
 	}
 }

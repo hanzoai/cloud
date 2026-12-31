@@ -293,10 +293,16 @@ func runJob(ctx context.Context, in EntryInput) (JobResult, error) {
 	// while it watched — and the same tick fired late or by another pod's engine all
 	// find the Job it made and watch that one; an operator's trigger by its own run.
 	var (
-		jobName string
-		active  bool
-		err     error
+		jobName    string
+		active     bool
+		serialHeld bool
+		err        error
 	)
+	defer func() {
+		if serialHeld {
+			releaseSerialSlot()
+		}
+	}()
 	// Creating the Job is the act cron holds the right to; watching it is not.
 	if herr := held(ctx, func(ctx context.Context) {
 		var e entry
@@ -314,6 +320,16 @@ func runJob(ctx context.Context, in EntryInput) (JobResult, error) {
 		jobName = jobNameFor(in.Name, fire)
 		if active, err = k.hasActiveJob(ctx, in.Name, jobName); err != nil || active {
 			return
+		}
+		if isSerialEntry(e) {
+			if err = acquireSerialSlot(ctx, activityPace().watch); err != nil {
+				return
+			}
+			serialHeld = true
+			// Re-check after waiting for the serial backup slot.
+			if active, err = k.hasActiveJob(ctx, in.Name, jobName); err != nil || active {
+				return
+			}
 		}
 		err = k.createJob(ctx, in.Name, jobName, e.JobYAML)
 	}); herr != nil {

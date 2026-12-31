@@ -69,12 +69,43 @@ func lookupTask(name string) (TaskFunc, bool) { return taskreg.Lookup(name) }
 // RegisteredTasks returns the sorted names of all in-process task executors.
 func RegisteredTasks() []string { return taskreg.RegisteredTasks() }
 
-// activeTasks enforces Forbid concurrency across overlapping schedule ticks or
-// manual triggers for in-process tasks on the leader replica.
+// activeTasks enforces Forbid concurrency (OverlapPolicy: SKIP) across
+// overlapping schedule ticks or manual triggers for in-process tasks.
+// serialBackupSlot enforces single-flight serialization across ALL backup and
+// storage-maintenance entries routed to cloud-backup so no two backups can ever
+// compete for disk/S3 I/O even under server-push delivery.
 var (
-	activeTaskMu sync.Mutex
-	activeTasks  = map[string]struct{}{}
+	activeTaskMu     sync.Mutex
+	activeTasks      = map[string]struct{}{}
+	serialBackupSlot = make(chan struct{}, 1)
 )
+
+func acquireSerialSlot(ctx context.Context, heartbeatEvery time.Duration) error {
+	select {
+	case serialBackupSlot <- struct{}{}:
+		return nil
+	default:
+	}
+	if heartbeatEvery <= 0 || heartbeatEvery > 30*time.Second {
+		heartbeatEvery = 30 * time.Second
+	}
+	t := time.NewTicker(heartbeatEvery)
+	defer t.Stop()
+	for {
+		select {
+		case serialBackupSlot <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+			activity.RecordHeartbeat(ctx)
+		}
+	}
+}
+
+func releaseSerialSlot() {
+	<-serialBackupSlot
+}
 
 func acquireTaskSlot(name string) bool {
 	activeTaskMu.Lock()
@@ -135,6 +166,18 @@ func runTask(ctx context.Context, in EntryInput) (TaskResult, error) {
 	}
 	defer releaseTaskSlot(in.Name)
 
+	hbInterval := activityPace().watch
+	if hbInterval <= 0 || hbInterval > 30*time.Second {
+		hbInterval = 30 * time.Second
+	}
+
+	if isSerialEntry(e) {
+		if serr := acquireSerialSlot(ctx, hbInterval); serr != nil {
+			return TaskResult{Task: name}, serr
+		}
+		defer releaseSerialSlot()
+	}
+
 	timeout := defaultTaskTimeout
 	if e.Task.Timeout != "" {
 		if d, perr := time.ParseDuration(e.Task.Timeout); perr == nil && d > 0 {
@@ -146,10 +189,6 @@ func runTask(ctx context.Context, in EntryInput) (TaskResult, error) {
 
 	// Heartbeat periodically so long-running in-process backups never trip
 	// HeartbeatTimeout on the durable tasks worker.
-	hbInterval := activityPace().watch
-	if hbInterval <= 0 || hbInterval > 30*time.Second {
-		hbInterval = 30 * time.Second
-	}
 	stopHB := make(chan struct{})
 	hbDone := make(chan struct{})
 	go func() {

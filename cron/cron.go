@@ -5,6 +5,7 @@ package cron
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,12 @@ import (
 const (
 	// taskQueue is this workflow family's own queue (<service>-<purpose>).
 	taskQueue = "cloud-cron"
+	// backupTaskQueue is the dedicated single-flight queue for backup and
+	// disk/S3 maintenance schedules so no two backups can ever compete.
+	backupTaskQueue = "cloud-backup"
+	// overlapPolicySkip is the overlap policy enforced for all cron schedules:
+	// an active run for the same schedule skips overlapping fires/triggers.
+	overlapPolicySkip = "SKIP"
 	// namespace is the tasks namespace platform cron lives in, inside the
 	// CRON_ORG shard.
 	namespace = "default"
@@ -50,11 +57,13 @@ func org() string {
 }
 
 var (
-	cronMu     sync.Mutex
-	cronCancel context.CancelFunc
-	cronDone   chan struct{}
-	cronWorker tasksworker.Worker
-	cronClient tasksclient.Client
+	cronMu       sync.Mutex
+	cronCancel   context.CancelFunc
+	cronDone     chan struct{}
+	cronWorker   tasksworker.Worker
+	backupWorker tasksworker.Worker
+	cronClient   tasksclient.Client
+	backupClient tasksclient.Client
 )
 
 // Mount registers the durable platform cron. The engine is wired after
@@ -86,11 +95,15 @@ func Shutdown(ctx context.Context) error {
 	cancel := cronCancel
 	done := cronDone
 	w := cronWorker
+	bw := backupWorker
 	cli := cronClient
+	bcli := backupClient
 	cronCancel = nil
 	cronDone = nil
 	cronWorker = nil
+	backupWorker = nil
 	cronClient = nil
+	backupClient = nil
 	cronMu.Unlock()
 
 	if cancel != nil {
@@ -108,13 +121,27 @@ func Shutdown(ctx context.Context) error {
 		w = cronWorker
 		cronWorker = nil
 	}
+	if bw == nil {
+		bw = backupWorker
+		backupWorker = nil
+	}
 	if cli == nil {
 		cli = cronClient
 		cronClient = nil
 	}
+	if bcli == nil {
+		bcli = backupClient
+		backupClient = nil
+	}
 	cronMu.Unlock()
+	if bw != nil {
+		bw.Stop()
+	}
 	if w != nil {
 		w.Stop()
+	}
+	if bcli != nil {
+		bcli.Close()
 	}
 	if cli != nil {
 		cli.Close()
@@ -154,15 +181,28 @@ func start(ctx context.Context, log luxlog.Logger) {
 		log.Error("cron: dial engine", "err", err)
 		return
 	}
+	// Each worker needs its own tasksclient.Client because server-push delivery
+	// binds one OnWorkflowTask/OnActivityTask callback per client transport.
+	bcli, err := tasksclient.Dial(tasksclient.Options{
+		Address:   eng.Address(),
+		Namespace: namespace,
+	})
+	if err != nil {
+		cli.Close()
+		log.Error("cron: dial engine (backup worker)", "err", err)
+		return
+	}
 	k := defaultKube()
 	setWiring(k, log, steady)
 	cronMu.Lock()
 	if ctx.Err() != nil {
 		cronMu.Unlock()
+		bcli.Close()
 		cli.Close()
 		return
 	}
 	cronClient = cli
+	backupClient = bcli
 	cronMu.Unlock()
 	// Publish what the engine believes about its own schedules, and ship it: this
 	// child's registry is gathered by nothing else. It starts as soon as the worker
@@ -193,7 +233,7 @@ func start(ctx context.Context, log luxlog.Logger) {
 	// (/v1/workflow/schedules/:id/trigger, /v1/admin/workflow/backup/:name/run) and
 	// Postgres-deduplicated schedule fires execute immediately on whichever
 	// replica owns the run instead of stranding on non-leader pods.
-	runLeaderWorker(ctx, cli, nil, log)
+	runLeaderWorker(ctx, cli, bcli, nil, log)
 }
 
 // workerSyncInterval is how often a replica reconciles its cron worker against
@@ -216,12 +256,44 @@ func newCronWorker(cli tasksclient.Client) tasksworker.Worker {
 	return w
 }
 
-// runLeaderWorker starts the cloud-cron tasks worker ONLY while this process
-// holds loop leadership (or when l == nil in standalone/multi-replica mode where
-// platform activities self-fence via held) and stops it immediately on
-// leadership loss or shutdown. Uses event-driven l.Do + l.OnAcquire rather than
-// a 1-second polling ticker.
-func runLeaderWorker(ctx context.Context, cli tasksclient.Client, l *coord.Leader, log luxlog.Logger) {
+func newBackupWorker(cli tasksclient.Client) tasksworker.Worker {
+	w := tasksworker.New(cli, backupTaskQueue, tasksworker.Options{
+		MaxConcurrentActivityExecutionSize:     1,
+		MaxConcurrentWorkflowTaskExecutionSize: 1,
+		MaxConcurrentWorkflowTaskPollers:       1,
+	})
+	w.RegisterWorkflow(PokeWorkflow)
+	w.RegisterWorkflow(JobWorkflow)
+	w.RegisterWorkflow(TaskWorkflow)
+	w.RegisterActivity(PokeActivity)
+	w.RegisterActivity(RunJobActivity)
+	w.RegisterActivity(RunTaskActivity)
+	return w
+}
+
+// isSerialEntry reports whether e must be serialized on backupTaskQueue so
+// no two backups or storage-maintenance jobs compete for disk/S3 I/O.
+func isSerialEntry(e entry) bool {
+	return e.Serial ||
+		e.Backup != "" ||
+		strings.HasSuffix(e.Name, "-backup") ||
+		strings.HasPrefix(e.Name, "s3-clean-")
+}
+
+// queueFor returns the durable tasks queue owning e.
+func queueFor(e entry) string {
+	if isSerialEntry(e) {
+		return backupTaskQueue
+	}
+	return taskQueue
+}
+
+// runLeaderWorker starts the cloud-cron and single-flight cloud-backup tasks
+// workers ONLY while this process holds loop leadership (or when l == nil in
+// standalone/multi-replica mode where platform activities self-fence via held)
+// and stops them immediately on leadership loss or shutdown. Uses event-driven
+// l.Do + l.OnAcquire rather than a 1-second polling ticker.
+func runLeaderWorker(ctx context.Context, cli, bcli tasksclient.Client, l *coord.Leader, log luxlog.Logger) {
 	runOnce := func(runCtx context.Context) {
 		w := newCronWorker(cli)
 		if err := w.Start(); err != nil {
@@ -230,26 +302,48 @@ func runLeaderWorker(ctx context.Context, cli tasksclient.Client, l *coord.Leade
 			}
 			return
 		}
+		var bw tasksworker.Worker
+		if bcli != nil {
+			bw = newBackupWorker(bcli)
+			if err := bw.Start(); err != nil {
+				w.Stop()
+				if log != nil {
+					log.Error("cron: backup worker start", "err", err)
+				}
+				return
+			}
+		}
 		cronMu.Lock()
 		if runCtx.Err() != nil {
 			cronMu.Unlock()
+			if bw != nil {
+				bw.Stop()
+			}
 			w.Stop()
 			return
 		}
 		cronWorker = w
+		backupWorker = bw
 		cronMu.Unlock()
 		if log != nil {
-			log.Info("cron: acquired leadership — worker started", "queue", taskQueue)
+			log.Info("cron: acquired leadership — workers started",
+				"queue", taskQueue, "backup_queue", backupTaskQueue)
 		}
 		<-runCtx.Done()
 		cronMu.Lock()
 		if cronWorker == w {
 			cronWorker = nil
 		}
+		if bw != nil && backupWorker == bw {
+			backupWorker = nil
+		}
 		cronMu.Unlock()
+		if bw != nil {
+			bw.Stop()
+		}
 		w.Stop()
 		if log != nil && ctx.Err() == nil {
-			log.Info("cron: worker stopped", "reason", "leadership lost")
+			log.Info("cron: workers stopped", "reason", "leadership lost")
 		}
 	}
 
@@ -369,6 +463,7 @@ func logSchedules(view tasksengine.View, log luxlog.Logger) {
 	}
 	for _, s := range schedules {
 		log.Info("cron: schedule", "id", s.ScheduleId, "cron", s.Spec.CronString,
+			"queue", s.Action.TaskQueue, "overlap", overlapPolicySkip,
 			"paused", s.State.Paused, "fires", s.Info.ActionCount,
 			"last", s.Info.UpdateTime, "next", s.Info.NextActionTime)
 	}
@@ -391,7 +486,7 @@ func scheduleFor(e entry) tasksengine.Schedule {
 		Spec:       tasksengine.ScheduleSpec{CronString: []string{e.Schedule}},
 		Action: tasksengine.ScheduleAction{
 			WorkflowType: tasksengine.TypeRef{Name: wf},
-			TaskQueue:    taskQueue,
+			TaskQueue:    queueFor(e),
 			Input:        []any{EntryInput{Name: e.Name}},
 		},
 	}

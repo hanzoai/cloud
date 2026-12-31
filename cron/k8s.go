@@ -31,9 +31,11 @@ import (
 
 const (
 	// enabledLabel marks a ConfigMap as a cron entry; nameLabel ties a
-	// created Job back to its entry (Forbid-concurrency lookup).
+	// created Job back to its entry (Forbid-concurrency lookup); serialLabel
+	// routes an entry onto the single-flight cloud-backup queue.
 	enabledLabel = "cron.hanzo.ai/enabled"
 	nameLabel    = "cron.hanzo.ai/name"
+	serialLabel  = "cron.hanzo.ai/serial"
 	// jobTTL is how long a finished Job and its pods stay when the manifest names no
 	// ttlSecondsAfterFinished. A manifest that names one keeps it (raised only to
 	// jobTTLFloor), so the pods a schedule leaves behind are the manifest's to bound.
@@ -70,6 +72,7 @@ type entry struct {
 	Poke     pokeSpec // kind=poke
 	Task     taskSpec // kind=task: in-process Go executor (zero K8s pods)
 	Backup   string   // what it saves, for an entry that is a backup (backup.go)
+	Serial   bool     // true when cron.hanzo.ai/serial=true (routed to cloud-backup)
 }
 
 // kube is the k8s client — an interface so the engine e2e tests drive the
@@ -196,7 +199,7 @@ func (k *clusterKube) listEnabled(ctx context.Context) ([]entry, error) {
 	}
 	out := make([]entry, 0, len(cms.Items))
 	for _, cm := range cms.Items {
-		e, err := parseEntry(cm.Name, cm.Data)
+		e, err := parseEntryWithLabels(cm.Name, cm.Data, cm.Labels)
 		if err != nil {
 			activityLog().Warn("cron: skipping invalid entry", "configmap", cm.Name, "err", err)
 			continue
@@ -235,13 +238,22 @@ func (k *clusterKube) getEntry(ctx context.Context, name string) (entry, error) 
 	if err != nil {
 		return entry{}, err
 	}
-	return parseEntry(name, cm.Data)
+	return parseEntryWithLabels(name, cm.Data, cm.Labels)
 }
 
 // parseEntry validates one ConfigMap's data into an entry. Exactly one of
 // task.json / poke.json / job.yaml must be present.
 func parseEntry(name string, data map[string]string) (entry, error) {
-	e := entry{Name: name, Schedule: data["schedule"], Backup: data["backup"]}
+	return parseEntryWithLabels(name, data, nil)
+}
+
+func parseEntryWithLabels(name string, data, labels map[string]string) (entry, error) {
+	e := entry{
+		Name:     name,
+		Schedule: data["schedule"],
+		Backup:   data["backup"],
+		Serial:   strings.EqualFold(strings.TrimSpace(labels[serialLabel]), "true"),
+	}
 	if e.Schedule == "" {
 		return entry{}, fmt.Errorf("missing data.schedule")
 	}

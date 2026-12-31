@@ -362,26 +362,27 @@ type CronPauseReq struct {
 
 // CronJob describes one recurring schedule or delayed one-shot job in hanzoai/tasks.
 type CronJob struct {
-	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	Kind         string           `json:"kind"` // recurring | once
-	Cron         string           `json:"cron,omitempty"`
-	Interval     string           `json:"interval,omitempty"`
-	Timezone     string           `json:"timezone,omitempty"`
-	RunAt        string           `json:"run_at,omitempty"`
-	Handler      string           `json:"handler,omitempty"`
-	Method       string           `json:"method,omitempty"`
-	Paused       bool             `json:"paused"`
-	Status       string           `json:"status"`
-	TaskQueue    string           `json:"task_queue"`
-	WorkflowType string           `json:"workflow_type"`
-	WorkflowID   string           `json:"workflow_id,omitempty"`
-	RunID        string           `json:"run_id,omitempty"`
-	ActionCount  int64            `json:"action_count,omitempty"`
-	NextRunAt    string           `json:"next_run_at,omitempty"`
-	LastRunAt    string           `json:"last_run_at,omitempty"`
-	CreatedAt    string           `json:"created_at,omitempty"`
-	RetryPolicy  *CronRetryPolicy `json:"retry_policy,omitempty"`
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	Kind          string           `json:"kind"` // recurring | once
+	Cron          string           `json:"cron,omitempty"`
+	Interval      string           `json:"interval,omitempty"`
+	Timezone      string           `json:"timezone,omitempty"`
+	RunAt         string           `json:"run_at,omitempty"`
+	Handler       string           `json:"handler,omitempty"`
+	Method        string           `json:"method,omitempty"`
+	Paused        bool             `json:"paused"`
+	OverlapPolicy string           `json:"overlap_policy,omitempty"`
+	Status        string           `json:"status"`
+	TaskQueue     string           `json:"task_queue"`
+	WorkflowType  string           `json:"workflow_type"`
+	WorkflowID    string           `json:"workflow_id,omitempty"`
+	RunID         string           `json:"run_id,omitempty"`
+	ActionCount   int64            `json:"action_count,omitempty"`
+	NextRunAt     string           `json:"next_run_at,omitempty"`
+	LastRunAt     string           `json:"last_run_at,omitempty"`
+	CreatedAt     string           `json:"created_at,omitempty"`
+	RetryPolicy   *CronRetryPolicy `json:"retry_policy,omitempty"`
 }
 
 // CronJobList envelopes jobs stored in hanzoai/tasks for the caller's org.
@@ -641,9 +642,58 @@ func (o cronOps) createJob(ctx context.Context, in *CronCreateReq) (*CronJob, er
 	return &job, nil
 }
 
+// canManagePlatformSchedule reports whether the caller is a SuperAdmin acting
+// in the platform org targeting a ConfigMap-backed cron-* schedule (excluding
+// the internal reconcile self-schedule). Non-SuperAdmins and tenant orgs never
+// see or control platform cron-* schedules.
+func canManagePlatformSchedule(ctx context.Context, orgID string, s *tasksengine.Schedule) bool {
+	if s == nil || !principal.SuperFrom(ctx) || orgID != org() {
+		return false
+	}
+	return strings.HasPrefix(s.ScheduleId, idPrefix) && s.ScheduleId != reconcileID
+}
+
+// resolveSchedule looks up id in view, enforcing tenant isolation for normal
+// callers and allowing SuperAdmins in the platform org to address cron-*
+// schedules by either full id ("cron-kv-backup") or bare entry name ("kv-backup").
+func resolveSchedule(ctx context.Context, view tasksengine.View, orgID, id string) (*tasksengine.Schedule, bool) {
+	if s, ok, serr := view.DescribeSchedule(namespace, id); serr == nil && ok && s != nil {
+		if s.Action.WorkflowType.Name == "CronHTTPWorkflow" || canManagePlatformSchedule(ctx, orgID, s) {
+			return s, true
+		}
+	}
+	if principal.SuperFrom(ctx) && orgID == org() && !strings.HasPrefix(id, idPrefix) {
+		if s, ok, serr := view.DescribeSchedule(namespace, idPrefix+id); serr == nil && ok && s != nil && canManagePlatformSchedule(ctx, orgID, s) {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// runningScheduleExecution checks whether scheduleID currently has an active
+// RUNNING workflow execution in hanzoai/tasks (OverlapPolicy: SKIP).
+func runningScheduleExecution(view tasksengine.View, scheduleID string) (*tasksengine.WorkflowExecution, bool) {
+	execs, err := view.ListWorkflows(namespace)
+	if err != nil {
+		return nil, false
+	}
+	prefix := scheduleID + "-"
+	for i := range execs {
+		e := &execs[i]
+		if e.Status != "WORKFLOW_EXECUTION_STATUS_RUNNING" {
+			continue
+		}
+		sid, _ := e.SearchAttrs["ScheduleId"].(string)
+		if sid == scheduleID || (sid == "" && (e.Execution.WorkflowId == scheduleID || strings.HasPrefix(e.Execution.WorkflowId, prefix))) {
+			return e, true
+		}
+	}
+	return nil, false
+}
+
 // Lists recurring schedules and one-shot cron jobs owned by the caller's org.
 func (o cronOps) listJobs(ctx context.Context, in *CronListIn) (*CronJobList, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +713,10 @@ func (o cronOps) listJobs(ctx context.Context, in *CronListIn) (*CronJobList, er
 
 	out := make([]CronJob, 0, len(scheds))
 	for _, s := range scheds {
-		if s.ScheduleId == reconcileID || (s.Action.WorkflowType.Name != "" && s.Action.WorkflowType.Name != "CronHTTPWorkflow") {
+		if s.ScheduleId == reconcileID {
+			continue
+		}
+		if s.Action.WorkflowType.Name != "" && s.Action.WorkflowType.Name != "CronHTTPWorkflow" && !canManagePlatformSchedule(ctx, orgID, &s) {
 			continue
 		}
 		j := cronJobFromSchedule(s)
@@ -692,7 +745,7 @@ func (o cronOps) listJobs(ctx context.Context, in *CronListIn) (*CronJobList, er
 
 // Returns one recurring schedule or one-shot cron job by identifier.
 func (o cronOps) getJob(ctx context.Context, in *CronJobRef) (*CronJob, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -700,7 +753,7 @@ func (o cronOps) getJob(ctx context.Context, in *CronJobRef) (*CronJob, error) {
 	if id == "" {
 		return nil, zip.ErrBadRequest("id is required")
 	}
-	if s, ok, serr := view.DescribeSchedule(namespace, id); serr == nil && ok && s != nil && s.Action.WorkflowType.Name == "CronHTTPWorkflow" {
+	if s, ok := resolveSchedule(ctx, view, orgID, id); ok {
 		j := cronJobFromSchedule(*s)
 		return &j, nil
 	}
@@ -853,62 +906,75 @@ func (o cronOps) deleteJob(ctx context.Context, in *CronJobRef) (*CronDeleted, e
 
 // Pauses a recurring cron schedule without deleting its configuration.
 func (o cronOps) pauseJob(ctx context.Context, in *CronPauseReq) (*CronJob, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
 	id := strings.TrimSpace(in.ID)
-	if s, ok, _ := view.DescribeSchedule(namespace, id); !ok || s == nil || s.Action.WorkflowType.Name != "CronHTTPWorkflow" {
+	s, ok := resolveSchedule(ctx, view, orgID, id)
+	if !ok {
 		return nil, zip.ErrNotFound("cron schedule not found")
 	}
-	if perr := view.PauseSchedule(namespace, id, in.Note); perr != nil {
+	if perr := view.PauseSchedule(namespace, s.ScheduleId, in.Note); perr != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "cron: pause schedule: %v", perr)
 	}
-	s, _, _ := view.DescribeSchedule(namespace, id)
-	if s != nil {
-		j := cronJobFromSchedule(*s)
+	updated, _, _ := view.DescribeSchedule(namespace, s.ScheduleId)
+	if updated != nil {
+		j := cronJobFromSchedule(*updated)
 		return &j, nil
 	}
-	return &CronJob{ID: id, Name: id, Paused: true, Status: "paused"}, nil
+	return &CronJob{ID: s.ScheduleId, Name: s.ScheduleId, Paused: true, OverlapPolicy: overlapPolicySkip, Status: "paused"}, nil
 }
 
 // Resumes a paused recurring cron schedule.
 func (o cronOps) resumeJob(ctx context.Context, in *CronJobRef) (*CronJob, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
 	id := strings.TrimSpace(in.ID)
-	if s, ok, _ := view.DescribeSchedule(namespace, id); !ok || s == nil || s.Action.WorkflowType.Name != "CronHTTPWorkflow" {
+	s, ok := resolveSchedule(ctx, view, orgID, id)
+	if !ok {
 		return nil, zip.ErrNotFound("cron schedule not found")
 	}
-	if uerr := view.UnpauseSchedule(namespace, id); uerr != nil {
+	if uerr := view.UnpauseSchedule(namespace, s.ScheduleId); uerr != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "cron: resume schedule: %v", uerr)
 	}
-	s, _, _ := view.DescribeSchedule(namespace, id)
-	if s != nil {
-		j := cronJobFromSchedule(*s)
+	updated, _, _ := view.DescribeSchedule(namespace, s.ScheduleId)
+	if updated != nil {
+		j := cronJobFromSchedule(*updated)
 		return &j, nil
 	}
-	return &CronJob{ID: id, Name: id, Paused: false, Status: "active"}, nil
+	return &CronJob{ID: s.ScheduleId, Name: s.ScheduleId, Paused: false, OverlapPolicy: overlapPolicySkip, Status: "active"}, nil
 }
 
 // Triggers an immediate execution of a recurring cron schedule on hanzoai/tasks.
 func (o cronOps) triggerJob(ctx context.Context, in *CronJobRef) (*CronTriggered, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
 	id := strings.TrimSpace(in.ID)
-	if s, ok, _ := view.DescribeSchedule(namespace, id); !ok || s == nil || s.Action.WorkflowType.Name != "CronHTTPWorkflow" {
+	s, ok := resolveSchedule(ctx, view, orgID, id)
+	if !ok {
 		return nil, zip.ErrNotFound("cron schedule not found")
 	}
-	wf, terr := view.TriggerSchedule(namespace, id, mint.ID("trig"))
+	// Enforce OverlapPolicy: SKIP — never spawn a competing execution while
+	// one for this schedule is already running in hanzoai/tasks.
+	if running, busy := runningScheduleExecution(view, s.ScheduleId); busy {
+		return &CronTriggered{
+			ID:         s.ScheduleId,
+			WorkflowID: running.Execution.WorkflowId,
+			RunID:      running.Execution.RunId,
+			Status:     "SKIPPED_OVERLAP",
+		}, nil
+	}
+	wf, terr := view.TriggerSchedule(namespace, s.ScheduleId, mint.ID("trig"))
 	if terr != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "cron: trigger schedule: %v", terr)
 	}
 	return &CronTriggered{
-		ID:         id,
+		ID:         s.ScheduleId,
 		WorkflowID: wf.Execution.WorkflowId,
 		RunID:      wf.Execution.RunId,
 		Status:     wf.Status,
@@ -917,26 +983,34 @@ func (o cronOps) triggerJob(ctx context.Context, in *CronJobRef) (*CronTriggered
 
 // Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks.
 func (o cronOps) listRuns(ctx context.Context, in *CronJobRef) (*CronRunList, error) {
-	view, _, _, err := cronOrgView(ctx)
+	view, orgID, _, err := cronOrgView(ctx)
 	if err != nil {
 		return nil, err
 	}
 	id := strings.TrimSpace(in.ID)
+	targetID := id
+	allowPlatform := false
+	if s, ok := resolveSchedule(ctx, view, orgID, id); ok {
+		targetID = s.ScheduleId
+		allowPlatform = canManagePlatformSchedule(ctx, orgID, s)
+	}
 	execs, err := view.ListWorkflows(namespace)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "cron: list runs: %v", err)
 	}
-	prefix := id + "-"
+	prefix := targetID + "-"
 	onceID := onceLookupID(id)
 	runs := make([]CronRun, 0)
 	for _, e := range execs {
 		wfID := e.Execution.WorkflowId
 		schedID, _ := e.SearchAttrs["ScheduleId"].(string)
-		if schedID != id && wfID != onceID && !(schedID == "" && (wfID == id || strings.HasPrefix(wfID, prefix))) {
+		if schedID != targetID && wfID != onceID && !(schedID == "" && (wfID == targetID || strings.HasPrefix(wfID, prefix))) {
 			continue
 		}
 		if e.Type.Name != "CronHTTPWorkflow" && e.Type.Name != "CronOnceWorkflow" {
-			continue
+			if !allowPlatform || (e.Type.Name != "TaskWorkflow" && e.Type.Name != "JobWorkflow" && e.Type.Name != "PokeWorkflow") {
+				continue
+			}
 		}
 		runs = append(runs, CronRun{
 			WorkflowID: wfID,
@@ -952,7 +1026,7 @@ func (o cronOps) listRuns(ctx context.Context, in *CronJobRef) (*CronRunList, er
 	slices.SortFunc(runs, func(a, b CronRun) int {
 		return strings.Compare(b.StartTime, a.StartTime)
 	})
-	return &CronRunList{ID: id, Runs: runs}, nil
+	return &CronRunList{ID: targetID, Runs: runs}, nil
 }
 
 func onceLookupID(id string) string {
@@ -1106,23 +1180,24 @@ func cronJobFromSchedule(s tasksengine.Schedule) CronJob {
 		interval = s.Spec.Interval[0].Interval
 	}
 	return CronJob{
-		ID:           s.ScheduleId,
-		Name:         s.ScheduleId,
-		Kind:         "recurring",
-		Cron:         expr,
-		Interval:     interval,
-		Timezone:     tz,
-		Handler:      in.URL,
-		Method:       in.Method,
-		Paused:       s.State.Paused,
-		Status:       status,
-		TaskQueue:    s.Action.TaskQueue,
-		WorkflowType: s.Action.WorkflowType.Name,
-		ActionCount:  s.Info.ActionCount,
-		NextRunAt:    s.Info.NextActionTime,
-		LastRunAt:    s.Info.UpdateTime,
-		CreatedAt:    s.Info.CreateTime,
-		RetryPolicy:  in.Retry,
+		ID:            s.ScheduleId,
+		Name:          s.ScheduleId,
+		Kind:          "recurring",
+		Cron:          expr,
+		Interval:      interval,
+		Timezone:      tz,
+		Handler:       in.URL,
+		Method:        in.Method,
+		Paused:        s.State.Paused,
+		OverlapPolicy: overlapPolicySkip,
+		Status:        status,
+		TaskQueue:     s.Action.TaskQueue,
+		WorkflowType:  s.Action.WorkflowType.Name,
+		ActionCount:   s.Info.ActionCount,
+		NextRunAt:     s.Info.NextActionTime,
+		LastRunAt:     s.Info.UpdateTime,
+		CreatedAt:     s.Info.CreateTime,
+		RetryPolicy:   in.Retry,
 	}
 }
 

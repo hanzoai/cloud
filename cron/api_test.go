@@ -47,6 +47,16 @@ func setupCronAPITest(t *testing.T) (*zip.App, *tasksengine.Embedded) {
 		t.Fatalf("worker: %v", err)
 	}
 	t.Cleanup(w.Stop)
+	bcli, err := tasksclient.Dial(tasksclient.Options{Address: eng.Address(), Namespace: namespace})
+	if err != nil {
+		t.Fatalf("Dial backup: %v", err)
+	}
+	t.Cleanup(bcli.Close)
+	bw := newBackupWorker(bcli)
+	if err := bw.Start(); err != nil {
+		t.Fatalf("backup worker: %v", err)
+	}
+	t.Cleanup(bw.Stop)
 
 	prevEng := cronTasksEngine
 	cronTasksEngine = func() *tasksengine.Embedded { return eng }
@@ -242,4 +252,118 @@ func TestCronAPIOneShotAndValidation(t *testing.T) {
 	if st != http.StatusOK || !bytes.Contains(body, []byte(`"kind":"once"`)) {
 		t.Fatalf("GET one-shot = %d: %s", st, body)
 	}
+}
+
+func TestCronAPIPlatformAdminSchedulesAndOverlapSkip(t *testing.T) {
+	app, eng := setupCronAPITest(t)
+
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	RegisterTask("api-admin-backup-probe", func(_ context.Context, _ json.RawMessage) (string, error) {
+		started <- struct{}{}
+		<-release
+		return "done", nil
+	})
+	t.Cleanup(func() { UnregisterTask("api-admin-backup-probe") })
+
+	fk := &fakeKube{entries: map[string]entry{
+		"probe-backup": {
+			Name: "probe-backup", Schedule: "23 3 * * *", Kind: kindTask, Backup: "Probe",
+			Task: taskSpec{Task: "api-admin-backup-probe"},
+		},
+	}}
+	setWiring(fk, nil, quick)
+
+	view := eng.View(tasksengine.Org(org()))
+	if err := reconcile(context.Background(), view, fk, activityLog()); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+
+	reqAs := func(method, path, orgID string, super bool, body any) (int, []byte) {
+		var r io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			r = bytes.NewReader(b)
+		}
+		req := httptest.NewRequest(method, path, r)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("X-User-Id", "u-test")
+		req.Header.Set("X-Org-Id", orgID)
+		if super {
+			req.Header.Set("X-User-Owner", "admin")
+			req.Header.Set("X-User-IsAdmin", "true")
+		}
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, out
+	}
+
+	// Non-SuperAdmin in platform org must NOT see or control cron-probe-backup.
+	st, body := reqAs(http.MethodGet, "/v1/cron", org(), false, nil)
+	if st != http.StatusOK || bytes.Contains(body, []byte("cron-probe-backup")) {
+		t.Fatalf("non-admin GET /v1/cron leaked platform schedule: status=%d body=%s", st, body)
+	}
+	if st, _ = reqAs(http.MethodPost, "/v1/cron/schedules/probe-backup/pause", org(), false, nil); st != http.StatusNotFound {
+		t.Fatalf("non-admin pause platform schedule = %d, want 404", st)
+	}
+	if st, _ = reqAs(http.MethodPost, "/v1/cron/schedules/cron-probe-backup/trigger", org(), false, nil); st != http.StatusNotFound {
+		t.Fatalf("non-admin trigger platform schedule = %d, want 404", st)
+	}
+
+	// SuperAdmin in platform org sees cron-probe-backup with queue=cloud-backup & overlap_policy=SKIP.
+	st, body = reqAs(http.MethodGet, "/v1/cron", org(), true, nil)
+	if st != http.StatusOK {
+		t.Fatalf("super GET /v1/cron = %d: %s", st, body)
+	}
+	var list CronJobList
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatalf("unmarshal list: %v", err)
+	}
+	if len(list.Jobs) != 1 || list.Jobs[0].ID != "cron-probe-backup" || list.Jobs[0].TaskQueue != backupTaskQueue || list.Jobs[0].OverlapPolicy != overlapPolicySkip {
+		t.Fatalf("unexpected super admin /v1/cron list: %+v", list.Jobs)
+	}
+
+	// SuperAdmin pause & resume work by bare name or full schedule id.
+	st, body = reqAs(http.MethodPost, "/v1/cron/schedules/probe-backup/pause", org(), true, map[string]any{"note": "maint"})
+	if st != http.StatusOK || !bytes.Contains(body, []byte(`"paused":true`)) {
+		t.Fatalf("super pause = %d: %s", st, body)
+	}
+	st, body = reqAs(http.MethodPost, "/v1/cron/schedules/cron-probe-backup/resume", org(), true, nil)
+	if st != http.StatusOK || !bytes.Contains(body, []byte(`"paused":false`)) {
+		t.Fatalf("super resume = %d: %s", st, body)
+	}
+
+	// SuperAdmin trigger starts one run; a second trigger while active MUST return SKIPPED_OVERLAP.
+	st, body = reqAs(http.MethodPost, "/v1/cron/schedules/probe-backup/trigger", org(), true, nil)
+	if st != http.StatusOK {
+		t.Fatalf("first trigger = %d: %s", st, body)
+	}
+	var trig1 CronTriggered
+	if err := json.Unmarshal(body, &trig1); err != nil || trig1.WorkflowID == "" {
+		t.Fatalf("unexpected first trigger: %s", body)
+	}
+	select {
+	case <-started:
+	case <-time.After(15 * time.Second):
+		t.Fatal("triggered platform backup never started")
+	}
+
+	st, body = reqAs(http.MethodPost, "/v1/cron/schedules/probe-backup/trigger", org(), true, nil)
+	if st != http.StatusOK {
+		t.Fatalf("overlap trigger = %d: %s", st, body)
+	}
+	var trig2 CronTriggered
+	if err := json.Unmarshal(body, &trig2); err != nil {
+		t.Fatalf("unmarshal overlap trigger: %v", err)
+	}
+	if trig2.Status != "SKIPPED_OVERLAP" || trig2.WorkflowID != trig1.WorkflowID {
+		t.Fatalf("overlap trigger = %+v, want SKIPPED_OVERLAP with workflow %q", trig2, trig1.WorkflowID)
+	}
+	close(release)
 }
