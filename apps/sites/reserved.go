@@ -61,7 +61,7 @@ var baseReserved = func() map[string]bool {
 		// first-party ALLOWLIST, so removing that list without naming them here
 		// would let a site published in our own org answer on oci.hanzo.ai or
 		// git.hanzo.ai — the hosts a registry client and every CI push resolve.
-		"oci", "pkg", "registry", "npm", "ci", "cd", "s3", "git", "forge", "runner",
+		"oci", "pkg", "registry", "npm", "ci", "cd", "s3", "git", "factory", "forge", "runner",
 		// Product hosts. A denylist takes on the obligation an allowlist did not:
 		// a NEW internal host is shadowable until its label is named here. These
 		// are the ones that exist today — chat.hanzo.ai and models.hanzo.ai were
