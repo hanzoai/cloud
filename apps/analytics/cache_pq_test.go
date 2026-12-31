@@ -47,4 +47,22 @@ func TestNewHanzoKVPromotesInternalAndFailsClosedUnderRequirePQ(t *testing.T) {
 		_ = got.Close()
 		t.Fatal("NewHanzoKV(kv-ha:6381 plaintext) succeeded with HANZO_ZAP_REQUIRE_PQ=true, want nil fail-closed")
 	}
+
+	// Pure-PQ binary ZAP endpoints (including embedded hanzod :9182) succeed even with HANZO_ZAP_REQUIRE_PQ=true.
+	for _, raw := range []string{
+		"zap+pq://127.0.0.1:9182/0",
+		"zap+purepq://hanzod.zt:9182/0",
+		"zap://hanzod.zt:9182/0",
+		"kv://hanzod.zt:9182/0",
+	} {
+		got := NewHanzoKV(raw)
+		if got == nil {
+			t.Fatalf("NewHanzoKV(%q) returned nil, want Pure-PQ ZAP client", raw)
+		}
+		if got.zap == nil || got.client != nil {
+			_ = got.Close()
+			t.Fatalf("NewHanzoKV(%q): zap=%v client=%v, want Pure-PQ ZAP client only", raw, got.zap != nil, got.client != nil)
+		}
+		_ = got.Close()
+	}
 }

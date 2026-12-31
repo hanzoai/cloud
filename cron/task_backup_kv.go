@@ -352,16 +352,29 @@ func decodeZAPScanReply(rep kvdriver.ZAPCmdReply) (uint64, []string, error) {
 	return cursor, keys, nil
 }
 
-func parseBackupKVURL(raw string) (*kvc.Options, error) {
+func normalizeBackupKVURL(raw string) (normURL string, isZT bool) {
 	norm := strings.TrimSpace(raw)
-	// github.com/hanzokv/go/v9 expects kv:// or kvs:// schemes.
+	defaultScheme := "kv"
+	defaultPort := "6381"
 	switch {
+	case kvdriver.IsZAPURL(norm):
+		// Preserve zap+pq://, zap+purepq://, zap:// verbatim for ZAP/hanzokv v9.23+.
+		defaultScheme = "zap+pq"
+		defaultPort = "9653"
+		if s, ok := cloudzt.ServiceName(norm); ok && strings.EqualFold(s, "hanzod") {
+			defaultPort = "9182"
+		}
 	case strings.HasPrefix(norm, "redis://"):
 		norm = "kv://" + strings.TrimPrefix(norm, "redis://")
 	case strings.HasPrefix(norm, "rediss://"):
 		norm = "kvs://" + strings.TrimPrefix(norm, "rediss://")
 	}
-	normURL, _, isZT := cloudzt.NormalizeURL(norm, "kv", "6381")
+	normURL, _, isZT = cloudzt.NormalizeURL(norm, defaultScheme, defaultPort)
+	return normURL, isZT
+}
+
+func parseBackupKVURL(raw string) (*kvc.Options, error) {
+	normURL, isZT := normalizeBackupKVURL(raw)
 	opt, err := kvc.ParseURL(normURL)
 	if err != nil {
 		return nil, err

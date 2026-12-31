@@ -148,6 +148,31 @@ func TestKVBackupInProcess(t *testing.T) {
 			t.Fatalf("parseBackupKVURL(%q) Addr = %q, want kv-ha:6381", raw, opt.Addr)
 		}
 	}
+	for _, tc := range []struct {
+		raw      string
+		wantAddr string
+		wantZT   bool
+	}{
+		{"zap+pq://127.0.0.1:9182/0", "127.0.0.1:9182", false},
+		{"zap+purepq://hanzod.zt:9182/0", "hanzod.zt:9182", true},
+		{"zap://hanzod.zt:9182/0", "hanzod.zt:9182", true},
+	} {
+		norm, isZT := normalizeBackupKVURL(tc.raw)
+		if norm != tc.raw || isZT != tc.wantZT {
+			t.Fatalf("normalizeBackupKVURL(%q) = (%q, zt=%v), want (%q, zt=%v)", tc.raw, norm, isZT, tc.raw, tc.wantZT)
+		}
+		eff, ok := kvdriver.ResolveEndpoint(tc.raw)
+		if !ok || eff != tc.raw {
+			t.Fatalf("ResolveEndpoint(%q) = (%q, %v), want (%q, true)", tc.raw, eff, ok, tc.raw)
+		}
+		opts, err := kvdriver.ParseZAPURL(eff)
+		if err != nil {
+			t.Fatalf("ParseZAPURL(%q): %v", eff, err)
+		}
+		if opts.Addr != tc.wantAddr || opts.DB != 0 {
+			t.Fatalf("ParseZAPURL(%q) = (addr=%q, db=%d), want (%q, 0)", eff, opts.Addr, opts.DB, tc.wantAddr)
+		}
+	}
 }
 
 func TestDatastoreBackupVerifyAndFreshFull(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,18 +32,19 @@ import (
 // Exact wire constants matching hanzoai/kv/modules/zap/zap_protocol.h.
 // Pure binary ZAP v1 KV protocol — zero HTTP, zero JSON anywhere on the wire.
 const (
-	zapKVMagic       = "ZAP\x00"
-	zapKVVersion     = uint16(1)
-	zapKVHeaderSize  = 16
-	zapKVRootFixed   = 20 // request root: [0..3] db, [4..11] op ptr, [12..19] args ptr
-	zapKVMsgTypeBin  = uint16(302)
-	zapKVReqDB       = 0
-	zapKVReqOp       = 4
-	zapKVReqArgs     = 12
-	zapKVRespStatus  = 0
-	zapKVRespBody    = 4
-	zapKVDefaultPort = "9653"
-	zapKVMaxFrame    = 16 << 20 // 16 MiB bound on a single KV ZAP frame
+	zapKVMagic        = "ZAP\x00"
+	zapKVVersion      = uint16(1)
+	zapKVHeaderSize   = 16
+	zapKVRootFixed    = 20 // request root: [0..3] db, [4..11] op ptr, [12..19] args ptr
+	zapKVMsgTypeBin   = uint16(302)
+	zapKVReqDB        = 0
+	zapKVReqOp        = 4
+	zapKVReqArgs      = 12
+	zapKVRespStatus   = 0
+	zapKVRespBody     = 4
+	zapKVDefaultPort  = "9653"
+	zapKVEmbeddedPort = "9182"
+	zapKVMaxFrame     = 16 << 20 // 16 MiB bound on a single KV ZAP frame
 
 	// Binary TLV tags matching ZAP_VAL_* in zap_protocol.h.
 	ZAPValNull   byte = 0x00
@@ -63,6 +65,7 @@ const (
 	envHanzoZAPTLSCA         = "HANZO_ZAP_TLS_CA"
 	envHanzoZAPTLSServerName = "ZAP_TLS_SERVER_NAME"
 	envHanzoPQTLSDIR         = "HANZO_PQ_TLS_DIR"
+	envHAQuasarTLSDir        = "HA_QUASAR_TLS_DIR"
 )
 
 // ErrNotFound is returned by ZAPClient.Get / HGet when the key or field does
@@ -143,7 +146,11 @@ func ParseZAPURL(rawURL string) (ZAPOptions, error) {
 	}
 	port := u.Port()
 	if port == "" {
-		port = zapKVDefaultPort
+		if isEmbeddedHanzodHost(host) {
+			port = zapKVEmbeddedPort
+		} else {
+			port = zapKVDefaultPort
+		}
 	}
 	opts := ZAPOptions{
 		Addr:    net.JoinHostPort(host, port),
@@ -182,6 +189,18 @@ func resolveKVZAPTLSEnv(opts *ZAPOptions) error {
 	sn := opts.ServerName
 	if sn == "" {
 		sn = env.First(envKVZAPTLSServerName)
+	}
+	if cert == "" && key == "" && ca == "" &&
+		env.First(envHanzoZAPTLSCert, envHanzoZAPTLSKey, envHanzoZAPTLSCA, envHanzoPQTLSDIR) == "" {
+		if qdir := strings.TrimSpace(os.Getenv(envHAQuasarTLSDir)); qdir != "" {
+			if p := filepath.Join(qdir, "ca.crt"); fileExists(p) {
+				ca = p
+			}
+			c, k := filepath.Join(qdir, "tls.crt"), filepath.Join(qdir, "tls.key")
+			if fileExists(c) && fileExists(k) {
+				cert, key = c, k
+			}
+		}
 	}
 	resolved, err := cloudzt.ResolvePQTLSFiles(cloudzt.PQTLSFiles{
 		CertFile:   cert,
@@ -999,7 +1018,7 @@ func (c *ZAPClient) Eval(ctx context.Context, script string, keys []string, args
 
 const EnvHanzoPQTLSDIR = envHanzoPQTLSDIR
 
-func ReadZAPKVFrame(r io.Reader) ([]byte, error)                 { return readZAPKVFrame(r) }
+func ReadZAPKVFrame(r io.Reader) ([]byte, error) { return readZAPKVFrame(r) }
 func EncodeZAPKVRequest(db uint32, op string, args [][]byte) []byte {
 	return encodeZAPKVRequest(db, op, EncodeZAPKVBinaryArgs(args))
 }

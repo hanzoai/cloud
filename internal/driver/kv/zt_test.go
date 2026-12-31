@@ -149,3 +149,36 @@ func TestKVDialsOverZTMock(t *testing.T) {
 		t.Fatalf("dialed services = %v, want [kv.zt]", dialed)
 	}
 }
+
+func TestNormalizeAndResolvePurePQZAPKVURLs(t *testing.T) {
+	t.Setenv("KV_ZAP_URL", "")
+	cases := []struct {
+		raw      string
+		wantNorm string
+		wantZT   bool
+		wantAddr string
+		wantDB   int
+	}{
+		{"zap+pq://127.0.0.1:9182/0", "zap+pq://127.0.0.1:9182/0", false, "127.0.0.1:9182", 0},
+		{"zap+purepq://hanzod.zt:9182/0", "zap+purepq://hanzod.zt:9182/0", true, "hanzod.zt:9182", 0},
+		{"zap://hanzod.zt:9182/0", "zap://hanzod.zt:9182/0", true, "hanzod.zt:9182", 0},
+		{"zap+pq://hanzod.zt/0", "zap+pq://hanzod.zt:9182/0", true, "hanzod.zt:9182", 0},
+	}
+	for _, tc := range cases {
+		norm, _, isZT := normalizeKVURL(tc.raw)
+		if norm != tc.wantNorm || isZT != tc.wantZT {
+			t.Errorf("normalizeKVURL(%q) = (%q, zt=%v), want (%q, zt=%v)", tc.raw, norm, isZT, tc.wantNorm, tc.wantZT)
+		}
+		eff, ok := ResolveEndpoint(tc.raw)
+		if !ok || eff != tc.raw {
+			t.Errorf("ResolveEndpoint(%q) = (%q, %v), want (%q, true)", tc.raw, eff, ok, tc.raw)
+		}
+		opts, err := ParseZAPURL(eff)
+		if err != nil {
+			t.Fatalf("ParseZAPURL(%q): %v", eff, err)
+		}
+		if opts.Addr != tc.wantAddr || opts.DB != tc.wantDB {
+			t.Errorf("ParseZAPURL(%q) = (addr=%q, db=%d), want (addr=%q, db=%d)", eff, opts.Addr, opts.DB, tc.wantAddr, tc.wantDB)
+		}
+	}
+}
