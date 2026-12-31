@@ -34,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/ha/hanzodlease"
 	"hanzo.ai/ha/lease"
 )
@@ -460,15 +461,23 @@ func (f failClosedLeaseStore) CompareAndSwap(context.Context, string, int64, lea
 }
 
 func loadQuasarLeaseTLSFromEnv() (*tls.Config, error) {
-	caFile := strings.TrimSpace(os.Getenv("QUASAR_CA_FILE"))
-	certFile := strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE"))
-	keyFile := strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE"))
+	resolved, err := zt.ResolvePQTLSFiles(zt.PQTLSFiles{
+		CAFile:     strings.TrimSpace(os.Getenv("QUASAR_CA_FILE")),
+		CertFile:   strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE")),
+		KeyFile:    strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE")),
+		ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
+	})
+	if err != nil {
+		return nil, err
+	}
+	caFile, certFile, keyFile := resolved.CAFile, resolved.CertFile, resolved.KeyFile
 	if caFile == "" && certFile == "" && keyFile == "" {
 		return nil, nil
 	}
+	serverName := cmp.Or(resolved.ServerName, zt.DefaultPQTLSServerName)
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS13,
-		ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
+		ServerName: serverName,
 	}
 	if caFile != "" {
 		pemBytes, err := os.ReadFile(caFile)

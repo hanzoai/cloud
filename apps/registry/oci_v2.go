@@ -3,6 +3,7 @@ package registry
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -15,22 +16,44 @@ import (
 )
 
 // OCIFactory optionally builds the embedded *oci.Handler mounted by Use when
-// OCI_V2_ENABLED=true. Nil defaults to NewOCIHandlerFromEnv (Pure-PQ Hanzo S3 +
-// optional Pure-PQ ZAP KV + Hanzo IAM MLDSA65 verifier).
+// Pure-PQ S3 credentials or OCIFactory are configured (unless OCI_V2_ENABLED=false).
+// Nil defaults to NewOCIHandlerFromEnv (Pure-PQ Hanzo S3 + optional Pure-PQ ZAP KV
+// + Hanzo IAM MLDSA65 verifier).
 var OCIFactory func(deps cloud.Deps) (*oci.Handler, error)
 
 // PkgFactory optionally builds the embedded package registry http.Handler
-// mounted by Use when PKG_ENABLED=true. Nil defaults to NewPkgHandlerFromEnv
-// (hanzo.ai/pkg backed by Pure-PQ Hanzo S3 + optional Pure-PQ ZAP KV + Hanzo
-// IAM MLDSA65 verifier).
+// mounted by Use when Pure-PQ S3 credentials or PkgFactory are configured
+// (unless PKG_ENABLED=false). Nil defaults to NewPkgHandlerFromEnv (hanzo.ai/pkg
+// backed by Pure-PQ Hanzo S3 + optional Pure-PQ ZAP KV + Hanzo IAM MLDSA65 verifier).
 var PkgFactory func(deps cloud.Deps) (http.Handler, error)
 
+// ociV2Enabled reports whether the embedded hanzo.ai/oci Distribution v1.1
+// plugin mounts at /v2/*. Mounted by default whenever S3 credentials or a
+// custom OCIFactory are configured; set OCI_V2_ENABLED=false to disable.
 func ociV2Enabled() bool {
-	return env.Bool("OCI_V2_ENABLED", false)
+	if v := strings.TrimSpace(os.Getenv("OCI_V2_ENABLED")); v != "" {
+		return env.Bool("OCI_V2_ENABLED", true)
+	}
+	if OCIFactory != nil {
+		return true
+	}
+	return env.First("OCI_S3_ACCESS_KEY", "S3_ADMIN_ACCESS_KEY", "S3_ACCESS_KEY") != "" &&
+		env.First("OCI_S3_SECRET_KEY", "S3_ADMIN_SECRET_KEY", "S3_SECRET_KEY") != ""
 }
 
+// pkgEnabled reports whether the embedded hanzo.ai/pkg package registry plugin
+// mounts at /v1/pkg/* and native prefixes. Mounted by default whenever S3
+// credentials or a custom PkgFactory are configured; set PKG_ENABLED=false to
+// disable.
 func pkgEnabled() bool {
-	return env.Bool("PKG_ENABLED", false)
+	if v := strings.TrimSpace(os.Getenv("PKG_ENABLED")); v != "" {
+		return env.Bool("PKG_ENABLED", true)
+	}
+	if PkgFactory != nil {
+		return true
+	}
+	return env.First("PKG_S3_ACCESS_KEY", "S3_ADMIN_ACCESS_KEY", "S3_ACCESS_KEY") != "" &&
+		env.First("PKG_S3_SECRET_KEY", "S3_ADMIN_SECRET_KEY", "S3_SECRET_KEY") != ""
 }
 
 // MountOCI mounts an embedded hanzo.ai/oci Handler at /v2 and /v2/* on app
@@ -166,11 +189,10 @@ func ociIAMVerifierFromEnv(deps cloud.Deps, authService string, httpClient *http
 	}
 
 	verifier := oci.NewIAMVerifier(oci.IAMVerifierConfig{
-		Service:          authService,
-		Issuers:          issuers,
-		JWKSURLs:         jwksURLs,
-		HTTPClient:       httpClient,
-		AllowLegacyRS256: env.Bool("OCI_AUTH_ALLOW_LEGACY_RS256", false),
+		Service:    authService,
+		Issuers:    issuers,
+		JWKSURLs:   jwksURLs,
+		HTTPClient: httpClient,
 	})
 	if certFile := env.Or("OCI_AUTH_CERT_FILE", ""); certFile != "" {
 		if err := verifier.LoadPEMFile(certFile); err != nil {
@@ -266,11 +288,10 @@ func pkgIAMVerifierFromEnv(deps cloud.Deps, authService string, httpClient *http
 	}
 
 	verifier := pkg.NewIAMVerifier(pkg.IAMVerifierConfig{
-		Service:          authService,
-		Issuers:          issuers,
-		JWKSURLs:         jwksURLs,
-		HTTPClient:       httpClient,
-		AllowLegacyRS256: env.Bool("PKG_AUTH_ALLOW_LEGACY_RS256", false),
+		Service:    authService,
+		Issuers:    issuers,
+		JWKSURLs:   jwksURLs,
+		HTTPClient: httpClient,
 	})
 	if certFile := env.Or("PKG_AUTH_CERT_FILE", ""); certFile != "" {
 		if err := verifier.LoadPEMFile(certFile); err != nil {

@@ -451,29 +451,41 @@ func TestTLSConfig_PubSubTLSServerName(t *testing.T) {
 		}
 	})
 
-	t.Run("fails_closed_when_unset", func(t *testing.T) {
+	t.Run("defaults_to_mesh_internal_sni_when_unset", func(t *testing.T) {
 		t.Setenv(envPubSubTLSServerName, "")
+		t.Setenv(envCloudPubSubTLSServerName, "")
+		t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "")
+		t.Setenv("ZAP_TLS_SERVER_NAME", "")
 		cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
 		if err != nil {
 			t.Fatalf("TLSConfig: %v", err)
 		}
-		if cliCfg.ServerName != "" {
-			t.Fatalf("ServerName = %q, want empty", cliCfg.ServerName)
+		if cliCfg.ServerName != cloudzt.DefaultPQTLSServerName {
+			t.Fatalf("ServerName = %q, want %q", cliCfg.ServerName, cloudzt.DefaultPQTLSServerName)
 		}
 		if cliCfg.InsecureSkipVerify {
 			t.Fatal("InsecureSkipVerify must remain false")
 		}
-		// Dialing 127.0.0.1 without ServerName override must fail closed.
-		if conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg); err == nil {
-			conn.Close()
-			t.Fatal("expected dial to 127.0.0.1 without matching SAN to fail closed")
+		conn, err := tls.Dial("tcp", ln.Addr().String(), cliCfg)
+		if err != nil {
+			t.Fatalf("tls.Dial with default ServerName failed: %v", err)
 		}
-		// Simulating NATS URL-host fallback (pubsub.hanzo.svc) must also fail closed.
-		fallbackCfg := cliCfg.Clone()
-		fallbackCfg.ServerName = "pubsub.hanzo.svc"
-		if conn, err := tls.Dial("tcp", ln.Addr().String(), fallbackCfg); err == nil {
-			conn.Close()
-			t.Fatal("expected dial with pubsub.hanzo.svc ServerName to fail closed")
+		st := conn.ConnectionState()
+		conn.Close()
+		if st.Version != tls.VersionTLS13 || !IsPQCurve(st.CurveID) {
+			t.Fatalf("expected TLS 1.3 + MLKEM1024, got version=%x curve=%v", st.Version, st.CurveID)
+		}
+	})
+
+	t.Run("honors_cloud_pubsub_tls_server_name_alias", func(t *testing.T) {
+		t.Setenv(envPubSubTLSServerName, "")
+		t.Setenv(envCloudPubSubTLSServerName, "hanzo-pq-zap.internal")
+		cliCfg, err := TLSConfig("tls://pubsub.hanzo.svc:4222")
+		if err != nil {
+			t.Fatalf("TLSConfig: %v", err)
+		}
+		if cliCfg.ServerName != "hanzo-pq-zap.internal" {
+			t.Fatalf("ServerName = %q, want hanzo-pq-zap.internal", cliCfg.ServerName)
 		}
 	})
 

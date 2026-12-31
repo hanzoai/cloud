@@ -193,8 +193,13 @@ func loadZAPTLSConfig(addr, ztService, certFile, keyFile, caFile, serverName str
 		if ztService != "" {
 			serverName = cloudzt.MeshServerName(ztService, pair)
 		} else if host, _, err := net.SplitHostPort(addr); err == nil && host != "" {
-			serverName = host
+			serverName = cloudzt.MeshServerName(host, pair)
+		} else {
+			serverName = cloudzt.DefaultPQTLSServerName
 		}
+	}
+	if serverName == "" {
+		serverName = cloudzt.DefaultPQTLSServerName
 	}
 	base.ServerName = serverName
 

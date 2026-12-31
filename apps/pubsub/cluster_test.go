@@ -140,7 +140,6 @@ accounts {
 	srv = nil
 	t.Setenv("PUBSUB_EMBED", "true")
 	t.Setenv("PUBSUB_CONFIG", confPath)
-	t.Setenv("PUBSUB_PQ_TLS", "true")
 	t.Setenv("HANZO_PQ_TLS_DIR", tlsDir)
 	t.Setenv("PUBSUB_HOST", "127.0.0.1")
 	t.Setenv("PUBSUB_PORT", strconv.Itoa(clientPort))
@@ -239,11 +238,9 @@ func TestEmbeddedBrokerThreeNodeJetStreamClusterPurePQ(t *testing.T) {
 	}, ",")
 
 	t.Setenv("HANZO_PQ_TLS_DIR", tlsDir)
-	t.Setenv("PUBSUB_PQ_TLS", "true")
 	t.Setenv("PUBSUB_CLUSTER_NAME", "hanzo-pubsub-test")
 	t.Setenv("PUBSUB_CLUSTER_HOST", "127.0.0.1")
 	t.Setenv("PUBSUB_ROUTES", routes)
-	t.Setenv("PUBSUB_TLS_SERVER_NAME", "hanzo-pq-zap.internal")
 
 	var brokers [3]*embeddedBroker
 	for i := 0; i < 3; i++ {
@@ -419,6 +416,11 @@ func TestEmbeddedBrokerNativeHanzodQuasarHA(t *testing.T) {
 	}))
 	defer hanzodSrv.Close()
 
+	t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(t.TempDir()))
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", "")
 	probePort := freeTCPPort(t)
 	clientPort := freeTCPPort(t)
 	t.Setenv("PUBSUB_HA_ENABLED", "true")

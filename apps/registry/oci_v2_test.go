@@ -121,9 +121,15 @@ func signTestPkgToken(t *testing.T, priv *mldsa.PrivateKey, issuer, owner string
 }
 
 func TestRegistryUseMountsOCIWhenEnabled(t *testing.T) {
-	// Default (OCI_V2_ENABLED unset): /v2/ is not mounted.
+	// Without S3 creds or OCIFactory, /v2/ is not mounted (keeps /v1/registry typed-only).
 	t.Setenv("OCI_V2_ENABLED", "")
 	t.Setenv("PKG_ENABLED", "")
+	t.Setenv("OCI_S3_ACCESS_KEY", "")
+	t.Setenv("OCI_S3_SECRET_KEY", "")
+	t.Setenv("S3_ADMIN_ACCESS_KEY", "")
+	t.Setenv("S3_ADMIN_SECRET_KEY", "")
+	t.Setenv("S3_ACCESS_KEY", "")
+	t.Setenv("S3_SECRET_KEY", "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	appOff := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
 	compose(appOff)
@@ -136,17 +142,35 @@ func TestRegistryUseMountsOCIWhenEnabled(t *testing.T) {
 	}
 	_ = respOff.Body.Close()
 	if respOff.StatusCode != http.StatusNotFound {
-		t.Fatalf("GET /v2/ with OCI_V2_ENABLED unset = %d, want 404", respOff.StatusCode)
+		t.Fatalf("GET /v2/ without S3/OCIFactory = %d, want 404", respOff.StatusCode)
 	}
 
-	// Enabled (OCI_V2_ENABLED=true): /v2/* serves hanzo.ai/oci Handler.
+	// Configured (OCIFactory set, OCI_V2_ENABLED unset): mounts automatically with zero toggle.
 	prevFactory := OCIFactory
 	t.Cleanup(func() { OCIFactory = prevFactory })
 	handler, priv := newTestOCIPlugin(t)
 	OCIFactory = func(cloud.Deps) (*oci.Handler, error) {
 		return handler, nil
 	}
-	t.Setenv("OCI_V2_ENABLED", "true")
+
+	// Explicit opt-out (OCI_V2_ENABLED=false) disables mount even when configured.
+	t.Setenv("OCI_V2_ENABLED", "false")
+	appDisabled := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
+	compose(appDisabled)
+	if err := Use(appDisabled, cloud.Deps{}); err != nil {
+		t.Fatalf("Use(OCI_V2_ENABLED=false): %v", err)
+	}
+	respDis, err := appDisabled.Test(httptest.NewRequest(http.MethodGet, "/v2/", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("appDisabled.Test(/v2/): %v", err)
+	}
+	_ = respDis.Body.Close()
+	if respDis.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /v2/ with OCI_V2_ENABLED=false = %d, want 404", respDis.StatusCode)
+	}
+
+	// Default on with OCI_V2_ENABLED unset when configured: /v2/* serves hanzo.ai/oci Handler.
+	t.Setenv("OCI_V2_ENABLED", "")
 	appOn := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
 	compose(appOn)
 	if err := Use(appOn, cloud.Deps{}); err != nil {
@@ -305,9 +329,15 @@ func TestOCIIAMVerifierFromEnvTrustsCloudIssuerAndDefaultIAM(t *testing.T) {
 func TestRegistryUseMountsPkgWhenEnabled(t *testing.T) {
 	t.Setenv("OCI_V2_ENABLED", "")
 	t.Setenv("PKG_ENABLED", "")
+	t.Setenv("PKG_S3_ACCESS_KEY", "")
+	t.Setenv("PKG_S3_SECRET_KEY", "")
+	t.Setenv("S3_ADMIN_ACCESS_KEY", "")
+	t.Setenv("S3_ADMIN_SECRET_KEY", "")
+	t.Setenv("S3_ACCESS_KEY", "")
+	t.Setenv("S3_SECRET_KEY", "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
-	// Default (PKG_ENABLED unset): /v1/pkg/ and /-/ping are not mounted.
+	// Without S3 creds or PkgFactory: /v1/pkg/ and /-/ping are not mounted.
 	appOff := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
 	compose(appOff)
 	if err := Use(appOff, cloud.Deps{}); err != nil {
@@ -320,23 +350,40 @@ func TestRegistryUseMountsPkgWhenEnabled(t *testing.T) {
 		}
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("GET %s with PKG_ENABLED unset = %d, want 404", p, resp.StatusCode)
+			t.Fatalf("GET %s without S3/PkgFactory = %d, want 404", p, resp.StatusCode)
 		}
 	}
 
-	// Enabled (PKG_ENABLED=true): mounts embedded hanzo.ai/pkg Handler on both
-	// /v1/pkg/* and pkg.hanzo.ai native prefixes (/-, /go, /cargo, /pypi, /generic).
+	// Configured (PkgFactory set, PKG_ENABLED unset): mounts embedded hanzo.ai/pkg
+	// Handler automatically on /v1/pkg/* and native prefixes (/-, /go, /cargo, /pypi, /generic).
 	prevPkgFactory := PkgFactory
 	t.Cleanup(func() { PkgFactory = prevPkgFactory })
 	pkgHandler, priv := newTestPkgPlugin(t)
 	PkgFactory = func(cloud.Deps) (http.Handler, error) {
 		return pkgHandler, nil
 	}
-	t.Setenv("PKG_ENABLED", "true")
+
+	// Explicit opt-out (PKG_ENABLED=false) disables mount even when configured.
+	t.Setenv("PKG_ENABLED", "false")
+	appDisabled := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
+	compose(appDisabled)
+	if err := Use(appDisabled, cloud.Deps{}); err != nil {
+		t.Fatalf("Use(PKG_ENABLED=false): %v", err)
+	}
+	respDis, err := appDisabled.Test(httptest.NewRequest(http.MethodGet, "/-/ping", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /-/ping (disabled): %v", err)
+	}
+	_ = respDis.Body.Close()
+	if respDis.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /-/ping with PKG_ENABLED=false = %d, want 404", respDis.StatusCode)
+	}
+
+	t.Setenv("PKG_ENABLED", "")
 	appOn := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
 	compose(appOn)
 	if err := Use(appOn, cloud.Deps{}); err != nil {
-		t.Fatalf("Use(PKG_ENABLED=true): %v", err)
+		t.Fatalf("Use(default on): %v", err)
 	}
 
 	for _, p := range []string{"/-/ping", "/v1/pkg/-/ping", "/v1/pkg/healthz"} {

@@ -609,6 +609,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 			return nil, nil, fmt.Errorf("pubsub quasarha Pure-PQ ZAP TLS: %w", err)
 		}
 		cfg.ServerName = cmp.Or(
+			strings.TrimSpace(os.Getenv("HANZO_ZAP_TLS_SERVER_NAME")),
 			strings.TrimSpace(os.Getenv("ZAP_TLS_SERVER_NAME")),
 			strings.TrimSpace(os.Getenv("HANZO_HA_TLS_SERVER_NAME")),
 			cloudzt.MeshInternalSNI,

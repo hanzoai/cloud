@@ -1,6 +1,7 @@
 package zt
 
 import (
+	"crypto/tls"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,5 +121,26 @@ func TestResolvePQTLSFiles_PartialKeypairFailsClosed(t *testing.T) {
 	t.Setenv(envHanzoZAPTLSCert, "/only/cert.crt")
 	if _, err := ResolvePQTLSFiles(PQTLSFiles{}); err == nil {
 		t.Fatal("explicit cert without key must fail closed")
+	}
+}
+
+func TestResolvePQTLSFiles_ServerNamePrecedenceAndDefault(t *testing.T) {
+	t.Cleanup(SetDefaultPQTLSPathForTest(t.TempDir()))
+	t.Setenv(envHanzoZAPTLSCert, "")
+	t.Setenv(envHanzoZAPTLSKey, "")
+	t.Setenv(envHanzoZAPTLSCA, "")
+	t.Setenv(envHanzoPQTLSDir, "")
+	t.Setenv(envHanzoZAPTLSServerName, "hanzo.override.internal")
+	t.Setenv(envZAPTLSServerName, "legacy.override.internal")
+	got, err := ResolvePQTLSFiles(PQTLSFiles{})
+	if err != nil {
+		t.Fatalf("ResolvePQTLSFiles: %v", err)
+	}
+	if got.ServerName != "hanzo.override.internal" {
+		t.Fatalf("ServerName = %q, want hanzo.override.internal", got.ServerName)
+	}
+
+	if gotSN := MeshServerName("", tls.Certificate{}); gotSN != DefaultPQTLSServerName {
+		t.Fatalf("MeshServerName(empty) = %q, want %q", gotSN, DefaultPQTLSServerName)
 	}
 }

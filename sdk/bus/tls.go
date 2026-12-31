@@ -18,14 +18,15 @@ import (
 )
 
 const (
-	envZAPTLSCert          = "HANZO_ZAP_TLS_CERT"
-	envZAPTLSKey           = "HANZO_ZAP_TLS_KEY"
-	envZAPTLSCA            = "HANZO_ZAP_TLS_CA"
-	envPQTLSDIR            = "HANZO_PQ_TLS_DIR"
-	envZAPRequirePQ        = "HANZO_ZAP_REQUIRE_PQ"
-	envPubSubTLSServerName = "PUBSUB_TLS_SERVER_NAME"
-	envPubSubPQTLS         = "PUBSUB_PQ_TLS"
-	envCloudPubSubPQTLS    = "CLOUD_PUBSUB_PQ_TLS"
+	envZAPTLSCert               = "HANZO_ZAP_TLS_CERT"
+	envZAPTLSKey                = "HANZO_ZAP_TLS_KEY"
+	envZAPTLSCA                 = "HANZO_ZAP_TLS_CA"
+	envPQTLSDIR                 = "HANZO_PQ_TLS_DIR"
+	envZAPRequirePQ             = "HANZO_ZAP_REQUIRE_PQ"
+	envPubSubTLSServerName      = "PUBSUB_TLS_SERVER_NAME"
+	envCloudPubSubTLSServerName = "CLOUD_PUBSUB_TLS_SERVER_NAME"
+	envPubSubPQTLS              = "PUBSUB_PQ_TLS"
+	envCloudPubSubPQTLS         = "CLOUD_PUBSUB_PQ_TLS"
 )
 
 // pqCurves enforces 100% pure post-quantum TLS 1.3 key exchange (FIPS 203
@@ -190,10 +191,11 @@ func ValidateURL(rawURL string) error {
 // It loads CA and optional client mTLS certs from HANZO_ZAP_TLS_CA,
 // HANZO_ZAP_TLS_CERT, and HANZO_ZAP_TLS_KEY (falling back to
 // HANZO_PQ_TLS_DIR and canonical /etc/hanzo/pq-zap-tls/{ca.crt,tls.crt,tls.key}).
-// When PUBSUB_TLS_SERVER_NAME is non-empty, it sets tls.Config.ServerName
-// to override URL hostname verification while keeping full certificate
-// verification. Partial cert/key configuration fails closed. Plaintext loopback
-// URLs return (nil, nil) when HANZO_ZAP_REQUIRE_PQ is not true.
+// ServerName resolves from PUBSUB_TLS_SERVER_NAME, CLOUD_PUBSUB_TLS_SERVER_NAME,
+// HANZO_ZAP_TLS_SERVER_NAME, or ZAP_TLS_SERVER_NAME, defaulting to canonical
+// "hanzo-pq-zap.internal" while keeping full certificate verification. Partial
+// cert/key configuration fails closed. Plaintext loopback URLs return (nil, nil)
+// when HANZO_ZAP_REQUIRE_PQ is not true.
 func TLSConfig(rawURL string) (*tls.Config, error) {
 	if err := ValidateURL(rawURL); err != nil {
 		return nil, err
@@ -208,12 +210,22 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 		return nil, err
 	}
 
+	serverName := env.First(
+		envPubSubTLSServerName,
+		envCloudPubSubTLSServerName,
+		"HANZO_ZAP_TLS_SERVER_NAME",
+		"ZAP_TLS_SERVER_NAME",
+	)
+	if serverName == "" {
+		serverName = cloudzt.DefaultPQTLSServerName
+	}
+
 	cfg := &tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		MaxVersion:             tls.VersionTLS13,
 		SessionTicketsDisabled: true,
 		CurvePreferences:       append([]tls.CurveID(nil), pqCurves...),
-		ServerName:             env.Or(envPubSubTLSServerName, ""),
+		ServerName:             serverName,
 	}
 
 	if caFile != "" {

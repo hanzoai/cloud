@@ -29,6 +29,7 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/zap"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 func TestPubSubBroker_ZAPOnlyDisablesHTTPMonitorAndHAProbe(t *testing.T) {
@@ -83,7 +84,6 @@ func TestPubSubBroker_ZAPOnlyDisablesHTTPMonitorAndHAProbe(t *testing.T) {
 			t.Setenv(env.HanzoZAPOnlyEnv, "")
 			t.Setenv(envKey, "true")
 			t.Setenv("HANZO_PQ_TLS_DIR", tlsDir)
-			t.Setenv("PUBSUB_PQ_TLS", "true")
 			t.Setenv("PUBSUB_HTTP_PORT", strconv.Itoa(httpMonPort))
 			t.Setenv("PUBSUB_HTTP_HOST", "127.0.0.1")
 			t.Setenv("PUBSUB_HA_ENABLED", "true")
@@ -138,6 +138,11 @@ func TestPubSubBroker_DefaultsDisableHTTPMonitorAndExposeFoldedHealth(t *testing
 		t.Fatalf("write server.conf: %v", err)
 	}
 
+	t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(t.TempDir()))
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", "")
 	t.Setenv(env.CloudZAPOnlyEnv, "")
 	t.Setenv(env.HanzoZAPOnlyEnv, "")
 	t.Setenv(PubSubZAPOnlyEnv, "")

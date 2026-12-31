@@ -216,22 +216,22 @@ func TestConnect_PubSubTLSServerName(t *testing.T) {
 		}
 	})
 
-	t.Run("fails_closed_when_unset", func(t *testing.T) {
+	t.Run("defaults_to_mesh_internal_sni_when_unset", func(t *testing.T) {
 		t.Setenv("PUBSUB_TLS_SERVER_NAME", "")
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		t.Setenv("CLOUD_PUBSUB_TLS_SERVER_NAME", "")
+		t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", "")
+		t.Setenv("ZAP_TLS_SERVER_NAME", "")
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
 		cl, err := Connect(ctx, &Config{
 			URL:  rawURL,
-			Name: "tls-sni-unset",
+			Name: "tls-sni-default",
 		})
-		if err == nil {
-			_ = cl.Close()
-			t.Fatal("expected Connect without PUBSUB_TLS_SERVER_NAME to fail closed")
+		if err != nil {
+			t.Fatalf("Connect with default MeshInternalSNI failed: %v", err)
 		}
-		if !strings.Contains(err.Error(), "x509:") {
-			t.Fatalf("expected x509 certificate verification error, got: %v", err)
-		}
+		_ = cl.Close()
 	})
 
 	t.Run("fails_closed_when_mismatched", func(t *testing.T) {

@@ -43,8 +43,24 @@ const MeshInternalSNI = fabric.MeshInternalSNI
 func IsHost(host string) bool { return fabric.IsHost(host) }
 
 // MeshServerName selects the TLS SNI/verification hostname for a dial target.
+// When clientCert is the shared Pure-PQ mesh certificate (CN=hanzo-pq-zap.internal)
+// and dialHost is a mesh/cluster target (not loopback), it defaults to
+// MeshInternalSNI ("hanzo-pq-zap.internal") so workloads need zero *_SERVER_NAME
+// env vars.
 func MeshServerName(dialHost string, clientCert tls.Certificate) string {
-	return fabric.MeshServerName(dialHost, clientCert)
+	if sn := fabric.MeshServerName(dialHost, clientCert); sn != "" && sn != dialHost {
+		return sn
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(dialHost), "."))
+	if h == "" {
+		return DefaultPQTLSServerName
+	}
+	if h != "localhost" && h != "127.0.0.1" && h != "::1" && len(clientCert.Certificate) > 0 {
+		if leaf, err := x509.ParseCertificate(clientCert.Certificate[0]); err == nil && leaf.Subject.CommonName == MeshInternalSNI {
+			return MeshInternalSNI
+		}
+	}
+	return dialHost
 }
 
 // ServiceName extracts the logical hanzozt service name from an endpoint or host.

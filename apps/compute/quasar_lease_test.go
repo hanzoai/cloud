@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/ha/lease"
 	"hanzo.ai/ha/topology"
 	tasks "hanzo.ai/tasks/pkg/tasks"
@@ -355,10 +356,15 @@ func TestQuasarLeaseAuthorityFromEnvFailClosed(t *testing.T) {
 		t.Fatal("http:// endpoint succeeded, want fail-closed error")
 	}
 
+	t.Cleanup(zt.SetDefaultPQTLSPathForTest(t.TempDir()))
 	t.Setenv("QUASAR_ZAP_ENDPOINTS", "zap+pq://127.0.0.1:9182")
 	t.Setenv("QUASAR_CA_FILE", "")
 	t.Setenv("QUASAR_CERT_FILE", "")
 	t.Setenv("QUASAR_KEY_FILE", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", "")
 	if _, err := NewQuasarLeaseAuthorityFromEnv("node-1", nil); err == nil {
 		t.Fatal("zap+pq:// without PQ TLS succeeded, want fail-closed ErrPQConfigRequired")
 	}

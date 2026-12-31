@@ -32,6 +32,7 @@ import (
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"hanzo.ai/cloud/sdk/tenure"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/ha"
 	"hanzo.ai/ha/kine"
 	metrics "hanzo.ai/o11y/metrics"
@@ -839,13 +840,23 @@ func quasarStoreFromEnv(log luxlog.Logger) (*kine.Store, []string) {
 		return nil, nil
 	}
 
-	caFile := strings.TrimSpace(os.Getenv("QUASAR_CA_FILE"))
-	certFile := strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE"))
-	keyFile := strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE"))
+	resolved, resolveErr := cloudzt.ResolvePQTLSFiles(cloudzt.PQTLSFiles{
+		CAFile:     strings.TrimSpace(os.Getenv("QUASAR_CA_FILE")),
+		CertFile:   strings.TrimSpace(os.Getenv("QUASAR_CERT_FILE")),
+		KeyFile:    strings.TrimSpace(os.Getenv("QUASAR_KEY_FILE")),
+		ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
+	})
+	if resolveErr != nil {
+		log.Error("quasar PQ TLS resolve failed (failing closed)", "error", resolveErr)
+		return tenure.NewQuasarKineStore(kine.Config{Endpoints: eps, RequirePQ: true}), eps
+	}
+	caFile := resolved.CAFile
+	certFile := resolved.CertFile
+	keyFile := resolved.KeyFile
 	var tlsCfg *tls.Config
 	if useTLS || caFile != "" || certFile != "" {
 		base := &tls.Config{
-			ServerName: strings.TrimSpace(os.Getenv("QUASAR_SERVER_NAME")),
+			ServerName: cmp.Or(resolved.ServerName, cloudzt.DefaultPQTLSServerName),
 		}
 		if caFile != "" {
 			pem, err := os.ReadFile(caFile)
