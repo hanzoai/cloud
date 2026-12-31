@@ -218,3 +218,12 @@ func TestCloudflareUnderEdgeIsMetered(t *testing.T) {
 		t.Fatalf("meteredTrees lacks /v1/edge/cloudflare/: %v", meteredTrees)
 	}
 }
+
+func TestCloudflareRowAddedDownstreamIsBilled(t *testing.T) {
+	old := manifest.Apps
+	t.Cleanup(func() { manifest.Apps = old })
+	manifest.InsertBefore("edge", manifest.App{Name: "cloudflare", Prefixes: []string{"/v1/edge/cloudflare"}})
+	if !Billable(http.MethodPost, "/v1/edge/cloudflare/r2/buckets") {
+		t.Fatal("Billable(POST /v1/edge/cloudflare/r2/buckets) = false")
+	}
+}
