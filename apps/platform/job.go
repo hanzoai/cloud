@@ -136,6 +136,9 @@ func forgeRunnerLabels(requested []string) []string {
 func runnerNode(labels []string) (string, error) {
 	arch := ""
 	for _, l := range labels {
+		if isSizingLabel(l) {
+			continue
+		}
 		if cloud.Podless(l) {
 			return "", fmt.Errorf("runner: label %q names a platform with no node in this cluster", l)
 		}
@@ -522,7 +525,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		return "", fmt.Errorf("runner: Hanzo Factory job needs labels")
 	}
 	for _, l := range ev.Labels {
-		if !safeLabel.MatchString(l) {
+		if !isValidRunnerLabel(l) {
 			return "", fmt.Errorf("runner: malformed label")
 		}
 	}
@@ -653,14 +656,15 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		}
 		pod["nodeSelector"] = selector
 		annotations[archAnnotation] = pick.arch
-		// Placement supplies the final requests and history-sized limits.
+		// Placement supplies the final Burstable QoS requests and cgroup limits.
 		container["resources"] = pick.shape.resources()
-		// The guest sees the host's cores. Bound default compiler fan-out by
-		// the admitted VM, including when its memory shrank after light runs.
-		workers := strconv.FormatInt(max(1, min(pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
+		// Derive default compiler fan-out cleanly from ceil(CPULimit) (bounded to
+		// [2, 8]) or explicit jobs=N override so runners use their admitted cgroup.
+		workers := strconv.FormatInt(compilerJobs(pick.shape.lim.cpu, pick.jobs), 10)
 		for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
 			container["env"] = append(container["env"].([]any), envVar(key, workers))
 		}
+		container["env"] = append(container["env"].([]any), envVar("MAKEFLAGS", "-j"+workers))
 		container["env"] = append(container["env"].([]any), runnerCacheEnv()...)
 		sidecar := brokerShape(v.bounds)
 		broker["resources"] = sidecar.resources()
@@ -710,7 +714,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		// The runner takes the oldest job of its pool its labels cover, which may
 		// be another repository's than the one that queued it.
 		s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "name", name,
-			"workload", work, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
+			"workload", work, "profile", pick.profile, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
 			"cpu", milli(pick.shape.req.cpu), "memory", binary(pick.shape.req.mem),
 			"cpu_limit", milli(pick.shape.lim.cpu), "memory_limit", binary(pick.shape.lim.mem),
 			"memory_max", binary(memoryMax),

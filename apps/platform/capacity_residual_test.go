@@ -18,8 +18,8 @@ func TestStandardResidualBudget(t *testing.T) {
 	if err != nil || c.shape.lim.mem != 3685*mi || pl.cost(c.shape).lim.mem != 4069*mi || c.clamped == "" {
 		t.Fatalf("budget including VM and broker: %+v %v", c, err)
 	}
-	if req := c.shape.scheduled(pl.bounds).req; req.mem != 0 || req.cpu != 0 {
-		t.Fatal("introduced a standing compute request")
+	if req := c.shape.scheduled(pl.bounds).req; req.mem != DefaultRunnerMemRequestBytes || req.cpu != MinRunnerCPURequestMilli {
+		t.Fatalf("expected Burstable QoS compute requests (250m / 256Mi), got %+v", req)
 	}
 	full := n
 	full.name = "van"

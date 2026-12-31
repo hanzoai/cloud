@@ -178,7 +178,8 @@ func brokerSecurityContext() map[string]any {
 // it does a runner's (size), so the pod is admitted wherever a GitHub runner's is.
 func brokerShape(b bounds) shape {
 	lim := amount{1000, 128 * mi, 64 * mi}.max(b.min).min(b.max)
-	return shape{req: amount{disk: 16 * mi}, lim: lim}.scheduled(b)
+	req := amount{disk: 16 * mi}.max(b.min).max(b.least(lim)).min(lim)
+	return shape{req: req, lim: lim}
 }
 
 func listOf(v any) []any {

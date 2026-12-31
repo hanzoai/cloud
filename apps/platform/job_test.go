@@ -403,8 +403,8 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		t.Fatal("no ephemeral-storage limit: one runaway job evicts every neighbour")
 	}
 	req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
-	if req["cpu"] != "0" || req["memory"] != "0" || lim["memory"] != "16Gi" {
-		t.Fatalf("expected zero compute requests with the 16Gi baseline limit, got %v", res)
+	if req["cpu"] != "250m" || req["memory"] != "256Mi" || lim["memory"] != "16Gi" {
+		t.Fatalf("expected Burstable 250m/256Mi requests with the 16Gi baseline limit, got %v", res)
 	}
 }
 
@@ -718,7 +718,7 @@ func TestADeployJobOutranksTheOtherRunners(t *testing.T) {
 	}
 }
 
-// The workload's history changes its limits while compute requests stay zero.
+// The workload's history changes its limits while Burstable compute requests stay non-zero.
 func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 	ctx := context.Background()
 	release, lint, test := []string{"linux-amd64", "release"}, []string{"linux-amd64", "lint"}, []string{"linux-amd64", "test"}
@@ -736,26 +736,26 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		labels             []string
 		runs               []run
 		cpuLimit, memLimit string
-		workers            string // one to a core, each with 1.5Gi
+		workers            string // max(2, min(8, ceil(CPULimit)))
 	}{
 		// A release build, 11-12.5 cores on average, all 32 at its peak, 20-30Gi: the
 		// p90 of the mean CPU (12.5 cores) with 25% headroom, a CPU limit four times
 		// it held to evo's 29 cores; its memory its largest peak (30Gi) with headroom.
-		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi", "25"},
+		{release, []run{{12000, 32000, 20 << 30}, {11000, 32000, 22 << 30}, {12500, 32000, 30 << 30}}, "29", "38400Mi", "8"},
 		// A lint job, under a core and 900Mi: its CPU request is its use with
 		// headroom, its CPU limit the baseline limit, its memory the floor.
 		{lint, []run{{800, 3000, 900 << 20}}, "4", "8Gi", "4"},
 		// The suite's CPU is what most runs use; its memory its largest peak with
 		// headroom, not what the newest run used.
 		{test, suite, "4", "38400Mi", "4"},
-		{[]string{"linux-amd64"}, nil, "4", "3Gi", "2"},
-		{[]string{"linux-arm64"}, nil, "4", "3Gi", "2"},
+		{[]string{"linux-amd64"}, nil, "6", "3Gi", "6"},
+		{[]string{"linux-arm64"}, nil, "6", "3Gi", "6"},
 		{[]string{"heavy-linux-amd64"}, nil, "4", "16Gi", "4"},
 		{[]string{"xl-linux-amd64"}, nil, "4", "16Gi", "4"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "4", "3Gi", "2"},
-		{[]string{"ubuntu-latest"}, nil, "4", "3Gi", "2"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "4", "1Gi", "1"},
-		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "4", "5Gi", "3"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "6", "3Gi", "6"},
+		{[]string{"ubuntu-latest"}, nil, "6", "3Gi", "6"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "6", "1Gi", "6"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "6", "5Gi", "6"},
 	} {
 		t.Setenv(runnerRuntimeEnv, "")
 		s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), liveLimits())...)
@@ -780,8 +780,8 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 		res := containers[0].(map[string]any)["resources"].(map[string]any)
 		req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
-		if req["cpu"] != "0" || req["memory"] != "0" || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
-			t.Errorf("%v: %v up to %v, want zero requests up to %s / %s", c.labels, req, lim, c.cpuLimit, c.memLimit)
+		if req["cpu"] != "250m" || req["memory"] != "256Mi" || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
+			t.Errorf("%v: %v up to %v, want 250m/256Mi requests up to %s / %s", c.labels, req, lim, c.cpuLimit, c.memLimit)
 		}
 		env := map[string]any{}
 		for _, raw := range containers[0].(map[string]any)["env"].([]any) {
@@ -792,6 +792,9 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 			if env[key] != c.workers {
 				t.Errorf("%v %s = %v, want %s", c.labels, key, env[key], c.workers)
 			}
+		}
+		if env["MAKEFLAGS"] != "-j"+c.workers {
+			t.Errorf("%v MAKEFLAGS = %v, want -j%s", c.labels, env["MAKEFLAGS"], c.workers)
 		}
 		if req["ephemeral-storage"] != "10Gi" || lim["ephemeral-storage"] != "80Gi" {
 			t.Errorf("%v: disk %v up to %v, want 10Gi up to 80Gi", c.labels, req["ephemeral-storage"], lim["ephemeral-storage"])
@@ -1021,7 +1024,7 @@ func TestTheLiveQuotaHoldsSixRunners(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := readRunner(job)
-		if r.shape != (shape{amount{0, 0, 10*gi + 16*mi}, amount{5000, 16*gi + 128*mi, 80*gi + 64*mi}}) {
+		if r.shape != (shape{amount{250, 256 * mi, 10*gi + 16*mi}, amount{5000, 16*gi + 128*mi, 80*gi + 64*mi}}) {
 			t.Fatalf("runner %d: %+v, want the baseline plus broker", i+1, r.shape)
 		}
 		limits = limits.add(r.shape.lim).add(amount{1000, 32 * mi, 0})
@@ -1086,7 +1089,7 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The CPU limit follows node capacity (plus broker). The memory limit includes headroom (plus broker).
-	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{0, 0, 10*gi + 16*mi}) || r.shape.lim != (amount{30000, 38400*mi + 128*mi, 80*gi + 64*mi}) {
+	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{250, 256 * mi, 10*gi + 16*mi}) || r.shape.lim != (amount{30000, 38400*mi + 128*mi, 80*gi + 64*mi}) {
 		t.Fatalf("release runner on %s sized %+v", r.node, r.shape)
 	}
 	bind(t, s, name, "evo")
@@ -1229,8 +1232,8 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 		t.Helper()
 		asked := 10 * gi
 		for _, r := range jobs(s) {
-			if r.shape.req.mem != 0 || r.shape.req.cpu != 0 {
-				t.Fatalf("%s asks %d of memory up to %d: compute requests must be zero", r.name, r.shape.req.mem, r.shape.lim.mem)
+			if r.shape.req.mem != 256*mi || r.shape.req.cpu != 250 {
+				t.Fatalf("%s asks %dm/%d of compute up to %d: expected Burstable 250m/256Mi requests", r.name, r.shape.req.cpu, r.shape.req.mem, r.shape.lim.mem)
 			}
 			if r.node == "van" {
 				asked += r.shape.lim.mem + 6*gi
@@ -1272,7 +1275,7 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 		}
 	}
 	for _, r := range jobs(s) {
-		if r.node != "van" || r.shape.req.mem != 0 || r.shape.lim.mem != floorMem+128*mi {
+		if r.node != "van" || r.shape.req.mem != 256*mi || r.shape.lim.mem != floorMem+128*mi {
 			t.Fatalf("light runner %s on %s sized %+v, want van and floorMem+broker", r.name, r.node, r.shape)
 		}
 	}
@@ -1301,7 +1304,7 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	if _, err := launch(s, ctx, ev); err != nil {
 		t.Fatalf("a runner of a workload with no history: %v", err)
 	}
-	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 0 || r[0].shape.lim.mem != baselineMem+128*mi {
+	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 256*mi || r[0].shape.lim.mem != baselineMem+128*mi {
 		t.Fatalf("runners %+v, want one on van at baselineMem plus its broker", r)
 	}
 	fitsVan(s)

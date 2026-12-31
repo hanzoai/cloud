@@ -1169,11 +1169,38 @@ type run struct{ cpu, peak, mem int64 }
 // shape is a runner container's requests and limits.
 type shape struct{ req, lim amount }
 
-// scheduled converts the placement budget to Kubernetes requests. Explicit
-// zeroes prevent Kubernetes from defaulting a missing request to its limit.
-// Honor namespace minimums and limit-to-request ratios for both containers.
+// scheduled converts the placement budget into Burstable QoS Kubernetes
+// requests. Every runner receives non-zero CPU (>= 250m) and memory (>= 256Mi,
+// or explicit >= 128Mi) requests so cgroup v2 cpu.weight fair-shares cleanly
+// and serving workloads always preempt CI runners under contention, while still
+// letting an idle runner burst up to its limits. Honor namespace minimums and
+// limit-to-request ratios without ever exceeding limits.
 func (sh shape) scheduled(b bounds) shape {
-	sh.req = amount{disk: sh.req.disk}.max(b.min).max(b.least(sh.lim))
+	return sh.scheduledFor(b, RunnerResources{})
+}
+
+func (sh shape) scheduledFor(b bounds, sizing RunnerResources) shape {
+	cpuReq := sizing.CPURequest
+	if cpuReq < MinRunnerCPURequestMilli {
+		cpuReq = MinRunnerCPURequestMilli
+	}
+	memReq := sizing.MemRequest
+	if memReq <= 0 {
+		memReq = DefaultRunnerMemRequestBytes
+	} else if memReq < MinRunnerMemRequestBytes {
+		memReq = MinRunnerMemRequestBytes
+	}
+	req := amount{cpu: cpuReq, mem: memReq, disk: sh.req.disk}.max(b.min).max(b.least(sh.lim))
+	if sh.lim.cpu > 0 {
+		req.cpu = min(req.cpu, sh.lim.cpu)
+	}
+	if sh.lim.mem > 0 {
+		req.mem = min(req.mem, sh.lim.mem)
+	}
+	if sh.lim.disk > 0 {
+		req.disk = min(req.disk, sh.lim.disk)
+	}
+	sh.req = req
 	return sh
 }
 
@@ -1186,14 +1213,17 @@ func (sh shape) resources() map[string]any {
 // follows the largest recent peak with headroom. A confirmed OOM raises the
 // floor. Convert to Kubernetes requests with scheduled after placement.
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
-	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem, 0)
+	return sizeFor(runs, top, b, headroom, baselineCPU, baselineCPULimit, baselineMem, floorMem, 0)
 }
 
-func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseMem, minMem, burstMem int64) (shape, amount) {
+func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseCPULim, baseMem, minMem, burstMem int64) (shape, amount) {
+	if baseCPULim <= 0 {
+		baseCPULim = baselineCPULimit
+	}
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
 	want := amount{baseCPU, baseMem, runnerDisk}
-	floor := amount{baselineCPULimit, 0, runnerDiskLimit}
+	floor := amount{baseCPULim, 0, runnerDiskLimit}
 	burst := floor
 	above := int64(0) // the least memory a node must give: the largest peak with half the headroom, to the MiB
 	if len(runs) > 0 {
@@ -1228,6 +1258,7 @@ func p90(vs []int64) int64 {
 type placement struct {
 	need     need
 	standard bool              // the shared Factory Linux labels, without a specialized class
+	sizing   RunnerResources   // per-run Burstable cgroup profile / explicit label sizing
 	selector map[string]string // labels a node must carry: the microVM label and the runtime class's selector
 	tolerate []toleration      // the runner's tolerations and the runtime class's
 	overhead amount            // the runtime class's overhead, which the scheduler and the quota add to the pod
@@ -1238,7 +1269,26 @@ type placement struct {
 	policy   policy
 }
 
-func (pl placement) baseCPU() int64 { return baselineCPU }
+func (pl placement) scheduledSizing() RunnerResources {
+	if pl.standard || pl.sizing.Explicit {
+		return pl.sizing
+	}
+	return RunnerResources{}
+}
+
+func (pl placement) baseCPU() int64 {
+	if (pl.standard || pl.sizing.Explicit) && pl.sizing.CPURequest > 0 {
+		return pl.sizing.CPURequest
+	}
+	return baselineCPU
+}
+
+func (pl placement) baseCPULimit() int64 {
+	if (pl.standard || pl.sizing.Explicit) && pl.sizing.CPULimit > 0 {
+		return pl.sizing.CPULimit
+	}
+	return baselineCPULimit
+}
 
 // The broker has its own limits even when neither container reserves CPU or
 // memory. Include it in the pod's cost without inflating the main container.
@@ -1251,27 +1301,51 @@ func (pl placement) cost(sh shape) charge {
 }
 
 // A runner can claim another repository's job in the same pool. Only use
-// the small budget for the standard labels. Keep heavy, xl, deploy, GPU
-// and unknown labels on their existing budget.
+// the small budget for the standard labels (plus optional per-run sizing
+// labels). Keep heavy, xl, deploy, GPU and unknown labels on their existing
+// budget unless explicitly overridden via sizing labels.
 func standardPool(ev cloud.JobEvent) bool {
 	if len(ev.Labels) == 0 {
 		return false
 	}
+	hasStandard := false
 	for _, l := range ev.Labels {
+		if isSizingLabel(l) {
+			continue
+		}
 		switch strings.ToLower(l) {
 		case "linux-amd64", "linux-arm64", "ubuntu-24.04", "ubuntu-latest":
+			hasStandard = true
 		default:
 			return false
 		}
 	}
-	return true
+	return hasStandard
 }
 
 // Grow on the first peak. Require three finished runs on this architecture
 // before shrinking a pool below its cold budget.
 func (pl placement) memory(n node) (base, least int64) {
+	if pl.sizing.Explicit {
+		rr := pl.sizing.Clamp(n.alloc)
+		return rr.MemLimit, min(rr.MemRequest, rr.MemLimit)
+	}
 	if !pl.standard {
 		return baselineMem, floorMem
+	}
+	if pl.sizing.Profile != "" && pl.sizing.Profile != "default" && pl.sizing.MemLimit > 0 {
+		base = pl.sizing.MemLimit
+		least = standardMin
+		if pl.policy.floorMem > 0 {
+			least = pl.policy.floorMem
+		}
+		if least > base {
+			least = base
+		}
+		if len(pl.runs[n.labels["kubernetes.io/arch"]]) < 3 {
+			return base, base
+		}
+		return base, least
 	}
 	base = standardMem
 	if pl.policy.baseMem > 0 {
@@ -1297,6 +1371,8 @@ type choice struct {
 	runs       int     // finished runs it was sized from; 0 is the baseline
 	score      float64 // the share of the node's tighter resource left after it
 	clamped    string  // the quota limit that held its limits below what it would take, or ""
+	jobs       int64   // explicit compiler concurrency override (0 = auto from CPULimit)
+	profile    string  // resolved sizing profile/preset name
 }
 
 // matches reports whether n is a node of the job's architecture that carries
@@ -1368,9 +1444,32 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		top.req.disk = min(top.req.disk, halfDisk-extra.req.disk)
 		top.lim = top.lim.min(q.hard.lim.sub(extra.lim))
 	}
+	if pl.sizing.Explicit {
+		rr := pl.sizing.Clamp(n.alloc)
+		wantDisk := min(max(rr.EphemeralRequest, pl.bounds.min.disk), pl.bounds.max.disk, top.lim.disk, top.req.disk)
+		limDisk := min(max(rr.EphemeralLimit, wantDisk), pl.bounds.max.disk, top.lim.disk)
+		wantMem := min(max(rr.MemLimit, pl.bounds.min.mem), pl.bounds.max.mem, top.lim.mem, top.req.mem) &^ (mi - 1)
+		limCPU := min(rr.CPULimit, pl.bounds.max.cpu, top.lim.cpu)
+		reqCPU := min(max(rr.CPURequest, pl.bounds.min.cpu, pl.bounds.least(amount{cpu: limCPU}).cpu), limCPU, top.req.cpu)
+		limCPU = min(limCPU, pl.bounds.capped(amount{cpu: reqCPU}).cpu)
+		sh := shape{
+			req: amount{cpu: reqCPU, mem: wantMem, disk: wantDisk},
+			lim: amount{cpu: limCPU, mem: wantMem, disk: limDisk},
+		}
+		floor := amount{cpu: min(rr.CPURequest, limCPU), mem: rr.MemLimit, disk: limDisk}
+		clamped := ""
+		for _, q := range pl.quotas {
+			left := q.hard.lim.sub(q.used.lim).sub(extra.lim)
+			if r := sh.lim.over(left); r != "" && clamped == "" {
+				clamped = q.name + " limits." + r
+			}
+			sh.lim = sh.lim.min(left)
+		}
+		return sh, floor, clamped, 0
+	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
 	base, least := pl.memory(n)
-	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
+	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseCPULimit(), base, least, 0)
 	clamped := ""
 	// A colocated guest can leave enough room for a learned standard
 	// runner above its measured floor, but short of full headroom. Apply
@@ -1378,7 +1477,7 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 	// original shape so fits reports temporary pressure, not errOutgrown.
 	if left := pl.limitRoom(n) - n.limits - extra.lim.mem; pl.standard && len(runs) >= 3 && n.limits > 0 && left >= least && left < sh.lim.mem {
 		top.req.mem = min(top.req.mem, left)
-		fit, minFit := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), base, least, 0)
+		fit, minFit := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseCPULimit(), base, least, 0)
 		if fit.req.mem >= max(least, pl.bounds.min.mem, minFit.mem) {
 			sh, floor, clamped = fit, minFit, "node limits.memory"
 		}
@@ -1422,7 +1521,7 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	if r := floor.over(sh.lim); r != "" {
 		return "no quota left for limits." + r, true
 	}
-	c := pl.cost(sh.scheduled(pl.bounds))
+	c := pl.cost(sh.scheduledFor(pl.bounds, pl.scheduledSizing()))
 	for _, q := range pl.quotas {
 		if r := q.overflows(c); r != "" {
 			return "quota " + q.name + " " + r + ": " + q.gap(r, c), true
@@ -1514,7 +1613,11 @@ func (pl placement) place(nodes []node) (choice, error) {
 			continue
 		}
 		if s := pl.score(n, sh); !found || s > best.score {
-			best = choice{node: n.name, arch: n.labels["kubernetes.io/arch"], shape: sh, runs: runs, score: s, clamped: clamped}
+			best = choice{
+				node: n.name, arch: n.labels["kubernetes.io/arch"],
+				shape: sh, runs: runs, score: s, clamped: clamped,
+				jobs: pl.sizing.Jobs, profile: pl.sizing.Profile,
+			}
 			found = true
 		}
 	}
@@ -2134,11 +2237,12 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 	pl := v.placement(nd, priority, p, runs)
 	pl.broker = brokerShape(v.bounds)
 	pl.standard = standardPool(ev)
+	pl.sizing = ResolveRunnerResources(ev.Repo, ev.Labels)
 	c, err := pl.place(v.nodes)
 	if err != nil {
 		return c, v, err
 	}
-	c.shape = c.shape.scheduled(v.bounds)
+	c.shape = c.shape.scheduledFor(v.bounds, pl.scheduledSizing())
 	charged := pl.cost(c.shape)
 	if err := v.share(ev.Org, priority, c.arch, charged, p); err != nil {
 		return choice{}, v, err
