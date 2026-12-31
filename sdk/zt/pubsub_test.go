@@ -114,19 +114,40 @@ func TestPreparePubSubURL(t *testing.T) {
 			wantURL string
 			wantZT  bool
 		}{
+			{"zap://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
+			{"zap://cloud.zt:9653", "tls://cloud.zt:9653", true},
+			{"zap://127.0.0.1:4222", "tls://127.0.0.1:4222", false},
 			{"pubsub+pq://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
 			{"pubsub+tls://pubsub.hanzo.svc:4222", "tls://pubsub.hanzo.svc:4222", false},
 			{"zap+pq://user:pass@cloud.zt:9653", "tls://user:pass@cloud.zt:9653", true},
 			{"zap+native+pq://cloud.zt:9653", "tls://cloud.zt:9653", true},
+			{"zap+purepq://cloud.zt:9653", "tls://cloud.zt:9653", true},
 			{"pubsub+pq+zt://user:pass@pubsub", "tls://user:pass@pubsub.zt:4222", true},
 		}
 		for _, tc := range cases {
-			got, dialer := PreparePubSubURL(tc.in, nil)
+			tlsCfg := &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.CurveP256},
+				NextProtos:         []string{"h2"},
+				InsecureSkipVerify: true,
+			}
+			got, dialer := PreparePubSubURL(tc.in, tlsCfg)
 			if got != tc.wantURL {
 				t.Errorf("PreparePubSubURL(%q) url = %q, want %q", tc.in, got, tc.wantURL)
 			}
 			if (dialer != nil) != tc.wantZT {
 				t.Errorf("PreparePubSubURL(%q) ztDialer=%v, want %v", tc.in, dialer != nil, tc.wantZT)
+			}
+			if tlsCfg.MinVersion != tls.VersionTLS13 || tlsCfg.MaxVersion != tls.VersionTLS13 {
+				t.Errorf("PreparePubSubURL(%q) did not pin TLS 1.3: min=%x max=%x", tc.in, tlsCfg.MinVersion, tlsCfg.MaxVersion)
+			}
+			if len(tlsCfg.CurvePreferences) != 1 || tlsCfg.CurvePreferences[0] != tls.MLKEM1024 {
+				t.Errorf("PreparePubSubURL(%q) CurvePreferences = %v, want [MLKEM1024]", tc.in, tlsCfg.CurvePreferences)
+			}
+			if len(tlsCfg.NextProtos) != 0 {
+				t.Errorf("PreparePubSubURL(%q) NextProtos = %v, want nil", tc.in, tlsCfg.NextProtos)
+			}
+			if tlsCfg.InsecureSkipVerify {
+				t.Errorf("PreparePubSubURL(%q) left InsecureSkipVerify=true", tc.in)
 			}
 		}
 	})

@@ -37,7 +37,7 @@ const (
 
 	// PubSubZAPOnlyEnv skips binding standalone PubSub TCP side-ports
 	// (:4222 client, :6222 cluster routes, :8222 monitor, :8223 HA probe) once
-	// all clients speak Pure-PQ ZAP (zap+pq://cloud.zt:9653). The embedded
+	// all clients speak Pure-PQ ZAP (zap://cloud.zt:9653). The embedded
 	// JetStream broker stays reachable in-process via InProcessConn() and over
 	// :9653 ZAP event-bus opcodes.
 	PubSubZAPOnlyEnv = "PUBSUB_ZAP_ONLY"
@@ -84,9 +84,10 @@ func pubsubPQTLSEnabled() bool {
 }
 
 // parsePubSubRoutes parses comma-separated PUBSUB_ROUTES entries, accepting
-// pubsub-route://, pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://,
-// tls://, pubsub://, and legacy nats-route:// so manifests never need to write
-// nats-route://. Each route is normalized internally for the cluster broker.
+// canonical zap://, alongside pubsub-route://, pubsub+pq://, pubsub+tls://,
+// zap+pq://, zap+native+pq://, zap+purepq://, tls://, pubsub://, and legacy
+// nats-route:// so manifests never need to write nats-route://. Each route is
+// normalized internally for the cluster broker.
 func parsePubSubRoutes(routesStr string) []*neturl.URL {
 	var normalized []string
 	for _, raw := range strings.Split(routesStr, ",") {
@@ -111,7 +112,7 @@ func normalizeRouteURL(u *neturl.URL) *neturl.URL {
 	}
 	cp := *u
 	switch strings.ToLower(cp.Scheme) {
-	case "pubsub-route", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq", "zap+purepq", "tls", "pubsub":
+	case "zap", "zaps", "pubsub-route", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq", "zap+purepq", "tls", "pubsub":
 		cp.Scheme = "nats-route"
 	}
 	return &cp
@@ -346,7 +347,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	if zapOnly {
 		// Single-port Pure-PQ ZAP mode: skip binding standalone PubSub client (:4222)
 		// and cluster route (:6222) listeners; in-process apps use InProcessConn()
-		// and external callers speak zap+pq://cloud.zt:9653.
+		// and external callers speak zap://cloud.zt:9653.
 		opts.DontListen = true
 		opts.Port = 0
 		opts.Host = ""
@@ -706,7 +707,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	// CLOUD_ZAP_ONLY/HANZO_ZAP_ONLY=true).
 	if probeAddr := pubsubEnv("PUBSUB_HA_PROBE_ADDR", ""); !env.DisabledValue(probeAddr) {
 		lowerProbe := strings.ToLower(probeAddr)
-		isPQProbe := strings.HasPrefix(lowerProbe, "zap+pq://") || strings.HasPrefix(lowerProbe, "zap+purepq://")
+		isPQProbe := strings.HasPrefix(lowerProbe, "zap://") || strings.HasPrefix(lowerProbe, "zap+pq://") || strings.HasPrefix(lowerProbe, "zap+purepq://")
 		switch {
 		case pubsubZAPOnly():
 			log.Info("pubsub quasarha standalone probe disabled under PUBSUB_ZAP_ONLY=true (served via :9653 /readyz + /v1/events/health)", "disabled_addr", probeAddr)

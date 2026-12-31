@@ -151,7 +151,7 @@ func HTTPClient(timeout time.Duration) *http.Client {
 
 // HTTPTransport returns an *http.Transport whose DialContext routes *.zt and
 // zt://<service> over the hanzozt fabric and whose protocol table routes
-// zap+pq:// (and zap*://) over Pure-PQ mTLS 1.3 ZAP.
+// zap:// (and fleet cutover zap+*:// aliases) over Pure-PQ mTLS 1.3 ZAP.
 func HTTPTransport(base *http.Transport) *http.Transport {
 	tr := fabric.HTTPTransport(base)
 	registerZAPProtocols(tr, defaultPurePQZAP)

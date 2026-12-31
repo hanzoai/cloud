@@ -97,7 +97,7 @@ const (
 
 // ErrZapHTTPForbidden is returned fail-closed whenever legacy ZAP-HTTP/1.0
 // schemes (zap-http://, zap+http://, zaphttp://) are requested.
-var ErrZapHTTPForbidden = errors.New("zt zap: legacy ZAP-HTTP/1.0 transport is forbidden; use Pure Native Binary PQ ZAP (zap+native+pq:// or zap+pq://)")
+var ErrZapHTTPForbidden = errors.New("zt zap: legacy ZAP-HTTP/1.0 transport is forbidden; use Pure Native Binary PQ ZAP (zap://)")
 
 // ErrP256Banned is returned unconditionally whenever NIST P-256 (CurveP256 /
 // SecP256r1MLKEM768 / elliptic.P256()) is encountered.
@@ -394,8 +394,9 @@ func IsZapHTTPScheme(scheme string) bool {
 }
 
 // IsZAPScheme reports whether scheme targets Pure Native Binary PQ ZAP
-// (zap+native+pq://, zap+native://, zap+pq://, zap+purepq://, zap+pq+zt://,
-// zap+purepq+zt://, zap+native+pq+zt://, zap://, zaps://, zap+zt://).
+// (canonical zap://, plus fleet cutover aliases zaps://, zap+pq://,
+// zap+purepq://, zap+native://, zap+native+pq://, zap+zt://, zap+pq+zt://,
+// zap+purepq+zt://, zap+native+pq+zt://).
 func IsZAPScheme(scheme string) bool {
 	switch strings.ToLower(strings.TrimSpace(scheme)) {
 	case "zap", "zaps", "zap+pq", "zap+purepq", "zap+native", "zap+native+pq",
@@ -650,7 +651,7 @@ func (z *PurePQZAPTransport) roundTripTo(req *http.Request, addr string, explici
 
 	svcURL := req.URL.Scheme + "://" + addr
 	if explicitTarget {
-		svcURL = "zap+pq://" + addr
+		svcURL = "zap://" + addr
 	}
 	ztSvc, _ := ServiceName(svcURL)
 	pool := z.poolFor(addr, ztSvc)
@@ -1107,6 +1108,8 @@ func (z *PurePQZAPTransport) hardenInjectedTLS(addr, ztSvc string) (*tls.Config,
 		}
 	}
 	base := z.tlsConfig.Clone()
+	base.MinVersion = tls.VersionTLS13
+	base.MaxVersion = tls.VersionTLS13
 	base.SessionTicketsDisabled = true
 	base.NextProtos = nil
 	if base.ServerName == "" {
@@ -1248,6 +1251,8 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 		serverName = MeshServerName(dialHost, cert)
 	}
 	base := &tls.Config{
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
 		Certificates:           []tls.Certificate{cert},
 		RootCAs:                pool,
 		ServerName:             serverName,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"net/url"
@@ -41,9 +42,9 @@ func IsPQCurve(c tls.CurveID) bool {
 }
 
 // URLRequiresTLS reports whether rawURL (which may be a comma-separated list of
-// PubSub URLs) requests Pure-PQ TLS or ZAP transport (pubsub+pq://,
-// pubsub+tls://, zap+pq://, zap+native+pq://, zap+purepq://, tls://, wss://,
-// zt://).
+// PubSub URLs) requests Pure-PQ TLS or ZAP transport (zap://, zaps://,
+// pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://, zap+purepq://,
+// tls://, wss://, zt://).
 func URLRequiresTLS(rawURL string) bool {
 	for _, part := range strings.Split(rawURL, ",") {
 		part = strings.TrimSpace(part)
@@ -55,8 +56,9 @@ func URLRequiresTLS(rawURL string) bool {
 			continue
 		}
 		switch strings.ToLower(u.Scheme) {
-		case "tls", "pubsub+pq", "pubsub+tls", "pubsub+zt", "pubsub+pq+zt",
-			"zap+pq", "zap+native+pq", "zap+purepq", "zap+zt", "zap+pq+zt",
+		case "zap", "zaps", "tls", "pubsub+pq", "pubsub+tls", "pubsub+zt", "pubsub+pq+zt",
+			"zap+pq", "zap+native", "zap+native+pq", "zap+purepq", "zap+zt", "zap+pq+zt",
+			"zap+purepq+zt", "zap+native+pq+zt",
 			"nats+tls", "wss", "zt":
 			return true
 		}
@@ -65,7 +67,8 @@ func URLRequiresTLS(rawURL string) bool {
 }
 
 // IsZAPNativeURL reports whether rawURL addresses a native Pure-PQ ZAP endpoint
-// (zap+pq://, zap+native+pq://, zap+purepq://).
+// (canonical zap://, plus fleet cutover aliases zap+pq://, zap+native+pq://,
+// zap+purepq://, zaps://, zap+zt://, zap+pq+zt://).
 func IsZAPNativeURL(rawURL string) bool {
 	for _, part := range strings.Split(rawURL, ",") {
 		part = strings.TrimSpace(part)
@@ -77,16 +80,18 @@ func IsZAPNativeURL(rawURL string) bool {
 			continue
 		}
 		switch strings.ToLower(u.Scheme) {
-		case "zap+pq", "zap+native+pq", "zap+purepq":
+		case "zap", "zaps", "zap+pq", "zap+native", "zap+native+pq", "zap+purepq",
+			"zap+zt", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt":
 			return true
 		}
 	}
 	return false
 }
 
-// NormalizeDialURL rewrites PubSub/ZAP schemes (pubsub+pq://, pubsub+tls://,
-// zap+pq://, zap+native+pq://) into driver-compatible tls:// / zt:// URLs
-// while preserving credentials, host, port, and query parameters.
+// NormalizeDialURL rewrites PubSub/ZAP schemes (zap://, pubsub+pq://,
+// pubsub+tls://, zap+pq://, zap+native+pq://, zap+purepq://) into
+// driver-compatible tls:// / zt:// URLs while preserving credentials, host,
+// port, and query parameters.
 func NormalizeDialURL(rawURL string) string {
 	return cloudzt.NormalizePubSubURL(rawURL)
 }
@@ -156,6 +161,15 @@ func redactPart(raw string) string {
 // set, any non-loopback plaintext PubSub URL (pubsub://, nats://, ws://, or
 // bare non-loopback host) is refused.
 func ValidateURL(rawURL string) error {
+	for _, part := range strings.Split(rawURL, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if u, err := url.Parse(part); err == nil && cloudzt.IsZapHTTPScheme(u.Scheme) {
+			return fmt.Errorf("bus pq-tls: %w: scheme=%q", cloudzt.ErrZapHTTPForbidden, u.Scheme)
+		}
+	}
 	if !env.Bool(envZAPRequirePQ, false) && !env.ZAPOnly() {
 		return nil
 	}
@@ -174,7 +188,7 @@ func ValidateURL(rawURL string) error {
 		}
 		host := u.Hostname()
 		if !isLoopbackHost(host) {
-			return fmt.Errorf("bus pq-tls: plaintext pubsub URL %q to non-loopback host %q is forbidden when %s or %s is enabled (use pubsub+pq:// or zap+pq://): %w",
+			return fmt.Errorf("bus pq-tls: plaintext pubsub URL %q to non-loopback host %q is forbidden when %s or %s is enabled (use zap:// or pubsub+pq://): %w",
 				redactPart(part), host, envZAPRequirePQ, env.CloudZAPOnlyEnv, cloudzt.ErrPQRequired)
 		}
 	}
@@ -182,8 +196,9 @@ func ValidateURL(rawURL string) error {
 }
 
 // TLSConfig builds a Pure-PQ TLS 1.3 *tls.Config for dialing PubSub when
-// rawURL uses a PQ/TLS scheme (pubsub+pq://, pubsub+tls://, zap+pq://,
-// zap+native+pq://, tls://, wss://, zt://) or HANZO_ZAP_REQUIRE_PQ is true.
+// rawURL uses a PQ/TLS scheme (zap://, pubsub+pq://, pubsub+tls://, zap+pq://,
+// zap+native+pq://, zap+purepq://, tls://, wss://, zt://) or
+// HANZO_ZAP_REQUIRE_PQ is true.
 //
 // Non-loopback plaintext URLs fail closed when HANZO_ZAP_REQUIRE_PQ=true or
 // CLOUD_ZAP_ONLY=true / HANZO_ZAP_ONLY=true.
@@ -194,8 +209,8 @@ func ValidateURL(rawURL string) error {
 // ServerName resolves from PUBSUB_TLS_SERVER_NAME, CLOUD_PUBSUB_TLS_SERVER_NAME,
 // HANZO_ZAP_TLS_SERVER_NAME, or ZAP_TLS_SERVER_NAME, defaulting to canonical
 // "hanzo-pq-zap.internal" while keeping full certificate verification. Partial
-// cert/key configuration fails closed. Plaintext loopback URLs return (nil, nil)
-// when HANZO_ZAP_REQUIRE_PQ is not true.
+// cert/key configuration or non-ML-DSA (e.g. P-256) certificates fail closed.
+// Plaintext loopback URLs return (nil, nil) when HANZO_ZAP_REQUIRE_PQ is not true.
 func TLSConfig(rawURL string) (*tls.Config, error) {
 	if err := ValidateURL(rawURL); err != nil {
 		return nil, err
@@ -224,6 +239,7 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 		MinVersion:             tls.VersionTLS13,
 		MaxVersion:             tls.VersionTLS13,
 		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 		CurvePreferences:       append([]tls.CurveID(nil), pqCurves...),
 		ServerName:             serverName,
 	}
@@ -232,6 +248,9 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 		caPEM, err := os.ReadFile(caFile)
 		if err != nil {
 			return nil, fmt.Errorf("bus pq-tls: read CA %s: %w", caFile, err)
+		}
+		if err := verifyMLDSAPEM(caPEM, caFile); err != nil {
+			return nil, err
 		}
 		pool, err := x509.SystemCertPool()
 		if err != nil || pool == nil {
@@ -252,6 +271,15 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bus pq-tls: load client keypair (%s, %s): %w", certFile, keyFile, err)
 		}
+		for i, der := range cert.Certificate {
+			parsed, perr := x509.ParseCertificate(der)
+			if perr != nil {
+				return nil, fmt.Errorf("bus pq-tls: parse client cert[%d]: %w", i, perr)
+			}
+			if verr := cloudzt.VerifyMLDSACert(parsed); verr != nil {
+				return nil, fmt.Errorf("bus pq-tls: client cert[%d]: %w", i, verr)
+			}
+		}
 		cfg.Certificates = []tls.Certificate{cert}
 	}
 
@@ -259,10 +287,38 @@ func TLSConfig(rawURL string) (*tls.Config, error) {
 	return zaptransport.PurePQTLSConfig(cfg), nil
 }
 
-// Dial establishes a transport connection to rawURL (supporting pubsub+pq://,
-// pubsub+tls://, zap+pq://, zap+native+pq://, tls://, zt://, and local
-// pubsub://), enforcing Pure-PQ TLS 1.3 (MLKEM1024 + ML-DSA-65) and failing
-// closed on forbidden non-loopback plaintext URLs.
+func verifyMLDSAPEM(caPEM []byte, caFile string) error {
+	rest := caPEM
+	found := 0
+	for len(rest) > 0 {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		parsed, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return fmt.Errorf("bus pq-tls: parse CA %s[%d]: %w", caFile, found, err)
+		}
+		if err := cloudzt.VerifyMLDSACert(parsed); err != nil {
+			return fmt.Errorf("bus pq-tls: CA %s[%d]: %w", caFile, found, err)
+		}
+		found++
+	}
+	if found == 0 {
+		return fmt.Errorf("bus pq-tls: no certificates parsed from CA %s", caFile)
+	}
+	return nil
+}
+
+// Dial establishes a transport connection to rawURL (supporting canonical
+// zap://, plus pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://,
+// zap+purepq://, tls://, zt://, and local pubsub://), enforcing Pure-PQ TLS 1.3
+// (MLKEM1024 + ML-DSA-65, NextProtos: nil) and failing closed on forbidden
+// non-loopback plaintext URLs.
 func Dial(ctx context.Context, rawURL string) (net.Conn, error) {
 	if strings.TrimSpace(rawURL) == "" {
 		rawURL = URL()

@@ -232,7 +232,7 @@ func TestEmbeddedBrokerThreeNodeJetStreamClusterPurePQ(t *testing.T) {
 	clientPorts := [3]int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
 	clusterPorts := [3]int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
 	routes := strings.Join([]string{
-		fmt.Sprintf("pubsub-route://127.0.0.1:%d", clusterPorts[0]),
+		fmt.Sprintf("zap://127.0.0.1:%d", clusterPorts[0]),
 		fmt.Sprintf("pubsub+pq://127.0.0.1:%d", clusterPorts[1]),
 		fmt.Sprintf("pubsub-route://127.0.0.1:%d", clusterPorts[2]),
 	}, ",")
@@ -506,16 +506,18 @@ func TestZTLoopbackHostTransportRewritesZTHostHeader(t *testing.T) {
 
 func TestParsePubSubRoutes(t *testing.T) {
 	raw := strings.Join([]string{
+		"zap://ruser:rpass@cloud-pubsub-headless.zt:6222",
 		"pubsub-route://ruser:rpass@cloud-0.pubsub.hanzo.svc:6222",
 		"pubsub+pq://cloud-1.pubsub.hanzo.svc:6222",
 		"pubsub+tls://cloud-2.pubsub.hanzo.svc:6222",
 		"zap+pq://cloud-3.zt:6222",
 	}, ",")
 	routes := parsePubSubRoutes(raw)
-	if len(routes) != 4 {
-		t.Fatalf("len(routes) = %d, want 4", len(routes))
+	if len(routes) != 5 {
+		t.Fatalf("len(routes) = %d, want 5", len(routes))
 	}
 	wantHosts := []string{
+		"cloud-pubsub-headless.zt:6222",
 		"cloud-0.pubsub.hanzo.svc:6222",
 		"cloud-1.pubsub.hanzo.svc:6222",
 		"cloud-2.pubsub.hanzo.svc:6222",
@@ -534,6 +536,9 @@ func TestParsePubSubRoutes(t *testing.T) {
 	}
 	if routes[0].User == nil || routes[0].User.Username() != "ruser" {
 		t.Fatalf("route[0] userinfo lost: %v", routes[0].User)
+	}
+	if routes[1].User == nil || routes[1].User.Username() != "ruser" {
+		t.Fatalf("route[1] userinfo lost: %v", routes[1].User)
 	}
 }
 

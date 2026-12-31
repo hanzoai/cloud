@@ -26,10 +26,12 @@ func SetPubSubDialerForTest(fn func(context.Context, string) (net.Conn, error)) 
 }
 
 // NormalizePubSubURL normalizes Hanzo PubSub and Pure-PQ ZAP URL schemes
-// (pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://, zap+purepq://,
-// nats+tls://) onto tls:// (and pubsub+zt://, pubsub+pq+zt:// onto zt://) so
-// underlying PubSub transport drivers negotiate Pure-PQ TLS 1.3 cleanly while
-// preserving credentials, hosts, ports, and query parameters.
+// (canonical zap://, plus zaps://, pubsub+pq://, pubsub+tls://, zap+pq://,
+// zap+native://, zap+native+pq://, zap+purepq://, nats+tls://) onto tls://
+// (and pubsub+zt://, pubsub+pq+zt://, zap+zt://, zap+pq+zt://,
+// zap+purepq+zt://, zap+native+pq+zt:// onto zt://) so underlying PubSub
+// transport drivers negotiate Pure-PQ TLS 1.3 cleanly while preserving
+// credentials, hosts, ports, and query parameters.
 func NormalizePubSubURL(rawURL string) string {
 	parts := strings.Split(rawURL, ",")
 	changed := false
@@ -45,11 +47,11 @@ func NormalizePubSubURL(rawURL string) string {
 			continue
 		}
 		switch strings.ToLower(u.Scheme) {
-		case "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq", "zap+purepq", "nats+tls":
+		case "zap", "zaps", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native", "zap+native+pq", "zap+purepq", "nats+tls":
 			u.Scheme = "tls"
 			changed = true
 			out = append(out, u.String())
-		case "pubsub+zt", "pubsub+pq+zt", "zap+zt", "zap+pq+zt":
+		case "pubsub+zt", "pubsub+pq+zt", "zap+zt", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt":
 			u.Scheme = "zt"
 			changed = true
 			out = append(out, u.String())
@@ -63,8 +65,22 @@ func NormalizePubSubURL(rawURL string) string {
 	return strings.Join(out, ",")
 }
 
-// PreparePubSubURL normalizes PubSub/Pure-PQ ZAP schemes and any zt://<svc> or
-// *.zt PubSub URLs, attaching the hanzozt fabric dialer when needed.
+// PreparePubSubURL normalizes PubSub/Pure-PQ ZAP schemes (including canonical
+// zap://) and any zt://<svc> or *.zt PubSub URLs, attaching the hanzozt fabric
+// dialer when needed and enforcing Pure-PQ TLS 1.3 (ML-KEM-1024 + ML-DSA-65,
+// NextProtos: nil) on tlsCfg when present.
 func PreparePubSubURL(rawURL string, tlsCfg *tls.Config) (string, CustomDialer) {
-	return fabric.PreparePubSubURL(NormalizePubSubURL(rawURL), tlsCfg)
+	norm := NormalizePubSubURL(rawURL)
+	if tlsCfg != nil && norm != rawURL {
+		hardened := PurePQTLSConfig(tlsCfg)
+		tlsCfg.MinVersion = hardened.MinVersion
+		tlsCfg.MaxVersion = hardened.MaxVersion
+		tlsCfg.CurvePreferences = hardened.CurvePreferences
+		tlsCfg.NextProtos = nil
+		tlsCfg.SessionTicketsDisabled = true
+		tlsCfg.ClientSessionCache = nil
+		tlsCfg.InsecureSkipVerify = false
+		tlsCfg.VerifyConnection = hardened.VerifyConnection
+	}
+	return fabric.PreparePubSubURL(norm, tlsCfg)
 }

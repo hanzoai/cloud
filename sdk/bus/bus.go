@@ -43,13 +43,13 @@ func URL() string {
 	}
 	scheme := "pubsub://"
 	if pqDefaultEnabled() {
-		scheme = "pubsub+pq://"
+		scheme = "zap://"
 	}
 	return scheme + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 }
 
 // Display is URL with the client's password hidden: what a log line, an error or a
-// health answer may say. URL itself can carry the credential (pubsub+pq://user:password@host),
+// health answer may say. URL itself can carry the credential (zap://user:password@host),
 // which is how a client of the shared cluster is given one without a second knob.
 func Display() string {
 	u, err := neturl.Parse(URL())

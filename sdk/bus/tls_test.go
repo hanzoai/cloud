@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
@@ -557,11 +559,14 @@ func TestPubSubAndZAPSchemesEnforcePurePQMLKEM1024(t *testing.T) {
 	}()
 
 	addr := ln.Addr().String()
-	for _, scheme := range []string{"pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq"} {
+	for _, scheme := range []string{"zap", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq", "zap+purepq"} {
 		t.Run(scheme, func(t *testing.T) {
 			rawURL := scheme + "://" + addr
 			if !URLRequiresTLS(rawURL) {
 				t.Fatalf("URLRequiresTLS(%q) = false, want true", rawURL)
+			}
+			if strings.HasPrefix(scheme, "zap") && !IsZAPNativeURL(rawURL) {
+				t.Fatalf("IsZAPNativeURL(%q) = false, want true", rawURL)
 			}
 			if got := NormalizeDialURL(rawURL); got != "tls://"+addr {
 				t.Fatalf("NormalizeDialURL(%q) = %q, want %q", rawURL, got, "tls://"+addr)
@@ -572,6 +577,9 @@ func TestPubSubAndZAPSchemesEnforcePurePQMLKEM1024(t *testing.T) {
 			}
 			if cfg == nil || cfg.MinVersion != tls.VersionTLS13 || cfg.MaxVersion != tls.VersionTLS13 {
 				t.Fatalf("TLSConfig(%q) not pinned to TLS 1.3: %+v", rawURL, cfg)
+			}
+			if len(cfg.NextProtos) != 0 {
+				t.Fatalf("TLSConfig(%q) NextProtos = %v, want nil", rawURL, cfg.NextProtos)
 			}
 			if len(cfg.CurvePreferences) != 1 || cfg.CurvePreferences[0] != tls.MLKEM1024 {
 				t.Fatalf("TLSConfig(%q) CurvePreferences = %v, want [MLKEM1024]", rawURL, cfg.CurvePreferences)
@@ -587,11 +595,174 @@ func TestPubSubAndZAPSchemesEnforcePurePQMLKEM1024(t *testing.T) {
 			}
 			st := tc.ConnectionState()
 			conn.Close()
-			if st.Version != tls.VersionTLS13 || !IsPQCurve(st.CurveID) {
-				t.Fatalf("Dial(%q) negotiated version=%x curve=%v, want TLS 1.3 + MLKEM1024", rawURL, st.Version, st.CurveID)
+			if st.Version != tls.VersionTLS13 || !IsPQCurve(st.CurveID) || st.NegotiatedProtocol != "" {
+				t.Fatalf("Dial(%q) negotiated version=%x curve=%v alpn=%q, want TLS 1.3 + MLKEM1024 + empty ALPN", rawURL, st.Version, st.CurveID, st.NegotiatedProtocol)
 			}
 		})
 	}
+}
+
+func generateP256Bundle(t *testing.T, dnsNames []string) (dir, certPath, keyPath, caPath string) {
+	t.Helper()
+	dir = t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate P-256 key: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "hanzo-pq-zap.internal"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		DNSNames:              dnsNames,
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create P-256 cert: %v", err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal P-256 key: %v", err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	caPath = filepath.Join(dir, "ca.crt")
+	certPath = filepath.Join(dir, "tls.crt")
+	keyPath = filepath.Join(dir, "tls.key")
+	if err := os.WriteFile(caPath, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir, certPath, keyPath, caPath
+}
+
+func TestZAPSchemeFailClosedMissingAndP256Certs(t *testing.T) {
+	t.Run("missing_certs_fail_closed_on_mtls_dial", func(t *testing.T) {
+		srvDir, srvCertPath, srvKeyPath, srvCAPath := generateMLDSA65Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+		_ = srvDir
+		srvCert, err := tls.LoadX509KeyPair(srvCertPath, srvKeyPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		caPEM, err := os.ReadFile(srvCAPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		caPool := x509.NewCertPool()
+		caPool.AppendCertsFromPEM(caPEM)
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+			Certificates:     []tls.Certificate{srvCert},
+			ClientCAs:        caPool,
+			ClientAuth:       tls.RequireAndVerifyClientCert,
+			MinVersion:       tls.VersionTLS13,
+			MaxVersion:       tls.VersionTLS13,
+			CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		go func() {
+			if c, aerr := ln.Accept(); aerr == nil {
+				_ = c.(*tls.Conn).Handshake()
+				_ = c.Close()
+			}
+		}()
+
+		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(t.TempDir()))
+		t.Setenv(envZAPTLSCert, "")
+		t.Setenv(envZAPTLSKey, "")
+		t.Setenv(envZAPTLSCA, "")
+		t.Setenv(envPQTLSDIR, "")
+		t.Setenv(envPubSubTLSServerName, "hanzo-pq-zap.internal")
+
+		if c, err := Dial(context.Background(), "zap://"+ln.Addr().String()); err == nil {
+			_ = c.Close()
+			t.Fatal("Dial(zap://) succeeded without PQ mTLS credentials, want fail-closed error")
+		}
+	})
+
+	t.Run("p256_client_and_ca_rejected_in_tls_config", func(t *testing.T) {
+		p256Dir, p256Cert, p256Key, p256CA := generateP256Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+		pqDir, _, _, pqCA := generateMLDSA65Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+		_ = pqDir
+
+		// P-256 CA + P-256 client cert rejected.
+		t.Setenv(envPQTLSDIR, p256Dir)
+		t.Setenv(envZAPTLSCert, "")
+		t.Setenv(envZAPTLSKey, "")
+		t.Setenv(envZAPTLSCA, "")
+		if _, err := TLSConfig("zap://pubsub.hanzo.svc:4222"); err == nil || !errors.Is(err, cloudzt.ErrNonPQCertificate) {
+			t.Fatalf("TLSConfig(zap://) with P-256 bundle = %v, want ErrNonPQCertificate", err)
+		}
+
+		// Valid ML-DSA CA + P-256 client cert rejected.
+		t.Setenv(envPQTLSDIR, "")
+		t.Setenv(envZAPTLSCA, pqCA)
+		t.Setenv(envZAPTLSCert, p256Cert)
+		t.Setenv(envZAPTLSKey, p256Key)
+		if _, err := TLSConfig("zap://pubsub.hanzo.svc:4222"); err == nil || !errors.Is(err, cloudzt.ErrNonPQCertificate) {
+			t.Fatalf("TLSConfig(zap://) with P-256 client cert = %v, want ErrNonPQCertificate", err)
+		}
+
+		// P-256 CA alone rejected.
+		t.Setenv(envZAPTLSCA, p256CA)
+		t.Setenv(envZAPTLSCert, "")
+		t.Setenv(envZAPTLSKey, "")
+		if _, err := TLSConfig("zap://pubsub.hanzo.svc:4222"); err == nil || !errors.Is(err, cloudzt.ErrNonPQCertificate) {
+			t.Fatalf("TLSConfig(zap://) with P-256 CA = %v, want ErrNonPQCertificate", err)
+		}
+	})
+
+	t.Run("p256_server_rejected_on_dial", func(t *testing.T) {
+		pqDir, _, _, _ := generateMLDSA65Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+		_, p256Cert, p256Key, _ := generateP256Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+		srvPair, err := tls.LoadX509KeyPair(p256Cert, p256Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+			Certificates: []tls.Certificate{srvPair},
+			MinVersion:   tls.VersionTLS13,
+			MaxVersion:   tls.VersionTLS13,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		go func() {
+			if c, aerr := ln.Accept(); aerr == nil {
+				_ = c.(*tls.Conn).Handshake()
+				_ = c.Close()
+			}
+		}()
+
+		t.Setenv(envPQTLSDIR, pqDir)
+		t.Setenv(envZAPTLSCert, "")
+		t.Setenv(envZAPTLSKey, "")
+		t.Setenv(envZAPTLSCA, "")
+		t.Setenv(envPubSubTLSServerName, "hanzo-pq-zap.internal")
+		if c, err := Dial(context.Background(), "zap://"+ln.Addr().String()); err == nil {
+			_ = c.Close()
+			t.Fatal("Dial(zap://) against P-256 server succeeded, want fail-closed error")
+		}
+	})
+
+	t.Run("legacy_zap_http_rejected_fail_closed", func(t *testing.T) {
+		if err := ValidateURL("zap-http://pubsub.hanzo.svc:9653"); !errors.Is(err, cloudzt.ErrZapHTTPForbidden) {
+			t.Fatalf("ValidateURL(zap-http://) = %v, want ErrZapHTTPForbidden", err)
+		}
+	})
 }
 
 func TestPlaintextNonLoopbackFailsClosedUnderPQAndZAPOnly(t *testing.T) {
@@ -635,11 +806,19 @@ func TestDefaultURLNeverUsesNATSScheme(t *testing.T) {
 	t.Setenv(env.CloudZAPOnlyEnv, "")
 	t.Setenv(env.HanzoZAPOnlyEnv, "")
 
-	t.Run("with_pq_certs_defaults_to_pubsub_pq", func(t *testing.T) {
+	t.Run("with_pq_certs_defaults_to_zap", func(t *testing.T) {
 		dir, _, _, _ := generateMLDSA65Bundle(t, []string{"localhost"})
 		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(dir))
-		if got := URL(); got != "pubsub+pq://127.0.0.1:4222" {
-			t.Fatalf("URL() = %q, want pubsub+pq://127.0.0.1:4222", got)
+		if got := URL(); got != "zap://127.0.0.1:4222" {
+			t.Fatalf("URL() = %q, want zap://127.0.0.1:4222", got)
+		}
+	})
+
+	t.Run("with_pq_flags_defaults_to_zap", func(t *testing.T) {
+		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(t.TempDir()))
+		t.Setenv(envZAPRequirePQ, "true")
+		if got := URL(); got != "zap://127.0.0.1:4222" {
+			t.Fatalf("URL() with %s=true = %q, want zap://127.0.0.1:4222", envZAPRequirePQ, got)
 		}
 	})
 

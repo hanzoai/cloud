@@ -30,6 +30,7 @@ func TestKafkaRefusesUnreadableRetention(t *testing.T) {
 
 func TestKafkaDialsPubSubZTWithoutCoreDNS(t *testing.T) {
 	for _, rawURL := range []string{
+		"zap://user:pass@pubsub.zt:4222",
 		"tls://user:pass@pubsub.zt:4222",
 		"pubsub+pq://user:pass@pubsub.zt:4222",
 		"zap+pq://user:pass@pubsub.zt:4222",

@@ -5,13 +5,20 @@
 
 package zt
 
-import "hanzo.ai/fabric"
+import (
+	"os"
+	"strings"
+
+	"hanzo.ai/fabric"
+)
 
 const (
-	DefaultS3Endpoint     = fabric.DefaultS3Endpoint
-	DefaultMPCEndpoint    = fabric.DefaultMPCEndpoint
-	DefaultMPCAPIEndpoint = fabric.DefaultMPCAPIEndpoint
-	DefaultEgressEndpoint = fabric.DefaultEgressEndpoint
+	// Canonical zero-config Pure-PQ ZAP endpoints over the Hanzo Zero Trust
+	// mesh (ML-KEM-1024 + FIPS 204 ML-DSA-65, NextProtos: nil, fail-closed).
+	DefaultS3Endpoint     = "zap://s3.zt"
+	DefaultMPCEndpoint    = "zap://mpc.zt"
+	DefaultMPCAPIEndpoint = "zap://mpc-api.zt"
+	DefaultEgressEndpoint = "zap://egress.zt"
 )
 
 // InClusterMode reports whether this process is running inside a Kubernetes
@@ -19,10 +26,29 @@ const (
 func InClusterMode() bool { return fabric.InClusterMode() }
 
 // ResolveServiceEndpoint returns explicit when non-empty; otherwise returns
-// "zt://<service>" when InClusterMode is true, or "" outside cluster/ZT mode.
+// "zap://<service>.zt" when InClusterMode is true, or "" outside cluster/ZT mode.
 func ResolveServiceEndpoint(explicit, service string) string {
-	return fabric.ResolveServiceEndpoint(explicit, service)
+	if s := strings.TrimSpace(explicit); s != "" {
+		return s
+	}
+	svc := strings.TrimSpace(service)
+	if svc == "" || !InClusterMode() {
+		return ""
+	}
+	if strings.Contains(svc, "://") {
+		return svc
+	}
+	return "zap://" + strings.TrimSuffix(strings.ToLower(svc), Suffix) + Suffix
 }
 
-// DefaultEgressURL resolves the effective hanzo-egress endpoint.
-func DefaultEgressURL() string { return fabric.DefaultEgressURL() }
+// DefaultEgressURL resolves the effective hanzo-egress endpoint from explicit
+// HANZO_EGRESS_URL / EGRESS_URL overrides, falling back to zap://egress.zt in
+// cluster/ZT mode.
+func DefaultEgressURL() string {
+	for _, k := range []string{"HANZO_EGRESS_URL", "EGRESS_URL"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ResolveServiceEndpoint("", "egress")
+}
