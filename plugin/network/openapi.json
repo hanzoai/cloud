@@ -2713,12 +2713,21 @@
             "description": "FailureDomain is the independent failure domain of the replacement node.",
             "type": "string"
           },
+          "fencingToken": {
+            "description": "FencingToken is the strictly monotonic fencing epoch assigned to this failover.",
+            "format": "uint64",
+            "type": "integer"
+          },
           "id": {
             "description": "ID is the unique receipt identifier.",
             "type": "string"
           },
           "reason": {
             "description": "Reason states why failover occurred (e.g. node_offline, heartbeat_expired,\nnode_deleted, node_degraded, policy_mismatch, capacity_restored).",
+            "type": "string"
+          },
+          "receiptId": {
+            "description": "ReceiptID is the deterministic content-addressed identifier of the signed\nML-DSA-65 hanzo.receipt/v1 envelope attesting to this failover.",
             "type": "string"
           },
           "reconciledAt": {
@@ -2757,6 +2766,11 @@
           "failureDomain": {
             "description": "FailureDomain identifies the node's independent failure domain (zone,\nhost, ISP, or ASN, e.g. \"us-west-1/asn-15169\"). Required.",
             "type": "string"
+          },
+          "fencingToken": {
+            "description": "FencingToken optionally presents the caller's monotonic fencing epoch;\nwhen non-zero, any token below the node's high-water or eviction fence\nis rejected fail-closed with 409 Conflict.",
+            "format": "uint64",
+            "type": "integer"
           },
           "network": {
             "description": "Network optionally declares the target network: oss, mainnet, testnet, or\ndevnet (empty when unspecified). Production networks (mainnet, testnet,\ndevnet) are restricted strictly to admin org owners.",
@@ -2831,6 +2845,11 @@
           "failureDomain": {
             "description": "FailureDomain is the node's failure domain (zone, host, ISP, or ASN).",
             "type": "string"
+          },
+          "fencingToken": {
+            "description": "FencingToken is the highest monotonic fencing epoch observed for this node.",
+            "format": "uint64",
+            "type": "integer"
           },
           "healthy": {
             "description": "Healthy is true when the node's live effective status is online.",
@@ -2923,6 +2942,11 @@
             "description": "FailureDomain is the failure domain of the hosting node.",
             "type": "string"
           },
+          "fencingToken": {
+            "description": "FencingToken is the monotonic fencing epoch certifying this placement.",
+            "format": "uint64",
+            "type": "integer"
+          },
           "nodeId": {
             "description": "NodeID is the mesh node hosting this replica.",
             "type": "string"
@@ -2955,6 +2979,16 @@
           "artifactDigest": {
             "description": "ArtifactDigest is an optional content-addressed artifact digest (e.g.\nsha256:...) pinned by this publish revision.",
             "type": "string"
+          },
+          "expectedFencingToken": {
+            "description": "ExpectedFencingToken optionally enforces an exact CAS precondition on\nthe app's current fencing epoch so concurrent contenders fail closed (409).",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "fencingToken": {
+            "description": "FencingToken optionally presents the caller's monotonic fencing epoch;\nany stale token below the app's current high-water epoch fails closed (409).",
+            "format": "uint64",
+            "type": "integer"
           },
           "policy": {
             "$ref": "#/components/schemas/network.MeshPublishPolicy",
@@ -3090,6 +3124,11 @@
             },
             "type": "array"
           },
+          "fencingToken": {
+            "description": "FencingToken is the app's current high-water monotonic fencing epoch.",
+            "format": "uint64",
+            "type": "integer"
+          },
           "healthyReplicas": {
             "description": "HealthyReplicas is the number of assigned replicas currently healthy.",
             "format": "int64",
@@ -3141,6 +3180,16 @@
             "description": "App is the DNS-label application name bound from the :app path segment.",
             "type": "string"
           },
+          "expectedFencingToken": {
+            "description": "ExpectedFencingToken optionally enforces an exact CAS precondition on\nthe app's current fencing epoch so concurrent failover contenders fail closed (409).",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "fencingToken": {
+            "description": "FencingToken optionally presents the caller's monotonic fencing epoch;\nany stale token below the app's current high-water epoch fails closed (409).",
+            "format": "uint64",
+            "type": "integer"
+          },
           "heartbeatTtlSeconds": {
             "description": "HeartbeatTTLSeconds optionally overrides the heartbeat freshness TTL in\nseconds for this reconciliation run (0 uses the default 90s; max 86400s).",
             "format": "int64",
@@ -3163,6 +3212,11 @@
           "desiredReplicas": {
             "description": "DesiredReplicas is the policy's replication.min target.",
             "format": "int64",
+            "type": "integer"
+          },
+          "fencingToken": {
+            "description": "FencingToken is the post-reconciliation high-water monotonic fencing epoch.",
+            "format": "uint64",
             "type": "integer"
           },
           "independentDomains": {

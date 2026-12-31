@@ -206,6 +206,7 @@ struct MeshNodeIn {
     DisplayName          text       @80
     Platform             text       @88
     Version              text       @96
+    FencingToken         u64        @104
 }
 
 struct MeshNodeList {
@@ -235,14 +236,17 @@ struct MeshNodeView {
     Platform             text       @120
     Version              text       @128
     LastHeartbeatAt      text       @136
+    FencingToken         u64        @144
 }
 
 struct MeshPublishIn {
-    App            text  @0
-    Version        text  @8
-    ArtifactDigest text  @16
-    StorageGB      f64   @24
-    Policy         bytes @32
+    App                  text      @0
+    Version              text      @8
+    ArtifactDigest       text      @16
+    StorageGB            f64       @24
+    Policy               bytes     @32
+    FencingToken         u64       @40
+    ExpectedFencingToken list<u64> @48
 }
 
 struct MeshPublishList {
@@ -253,34 +257,38 @@ struct MeshPublishView {
     App                text        @0
     Org                text        @8
     Revision           i64         @16
-    ManifestDigest     text        @24
-    Manifest           bytes       @32
-    Status             text        @40
-    DesiredReplicas    i64         @48
-    ActiveReplicas     i64         @56
-    HealthyReplicas    i64         @64
-    IndependentDomains i64         @72
-    Placements         list<bytes> @80
-    FailoverHistory    list<bytes> @88
-    CreatedAt          text        @96
-    UpdatedAt          text        @104
+    FencingToken       u64         @24
+    ManifestDigest     text        @32
+    Manifest           bytes       @40
+    Status             text        @48
+    DesiredReplicas    i64         @56
+    ActiveReplicas     i64         @64
+    HealthyReplicas    i64         @72
+    IndependentDomains i64         @80
+    Placements         list<bytes> @88
+    FailoverHistory    list<bytes> @96
+    CreatedAt          text        @104
+    UpdatedAt          text        @112
 }
 
 struct MeshReconcileIn {
-    App                 text @0
-    HeartbeatTTLSeconds i64  @8
+    App                  text      @0
+    HeartbeatTTLSeconds  i64       @8
+    FencingToken         u64       @16
+    ExpectedFencingToken list<u64> @24
 }
 
 struct MeshReconcileView {
     App                text        @0
     Revision           i64         @8
-    Status             text        @16
-    DesiredReplicas    i64         @24
-    ActiveReplicas     i64         @32
-    IndependentDomains i64         @40
-    Placements         list<bytes> @48
-    Receipts           list<bytes> @56
-    ReconciledAt       text        @64
+    FencingToken       u64         @16
+    Status             text        @24
+    DesiredReplicas    i64         @32
+    ActiveReplicas     i64         @40
+    IndependentDomains i64         @48
+    Placements         list<bytes> @56
+    Receipts           list<bytes> @64
+    ReconciledAt       text        @72
 }
 
 struct NetworkSettlementAckIn {
