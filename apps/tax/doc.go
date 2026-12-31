@@ -11,7 +11,7 @@
 // furnishes them, corrects a furnished one by superseding it, and exports the
 // year's return for the IRS.
 //
-// It serves /v1/tax. What it does NOT do is part of the product and is said on
+// It serves /v1/finance/tax. What it does NOT do is part of the product and is said on
 // every operation it applies to: it does not file with the IRS (filing through
 // IRIS needs the payer's own Transmitter Control Code, and is an owner step
 // recorded here, never performed), it does not run IRS TIN Matching (that needs

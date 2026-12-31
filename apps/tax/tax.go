@@ -27,7 +27,7 @@ type state struct {
 
 var mounted *cloud.Service[state]
 
-// Use mounts /v1/tax.
+// Use mounts /v1/finance/tax.
 //
 // The two things tax will not act without — the data-plane master a TIN is
 // sealed under, and the audit trail every change is written to — are asked for
@@ -67,7 +67,7 @@ func Shutdown() error {
 // the root; the ops read what it parks.
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
-	g := app.Group("/v1/tax")
+	g := app.Group("/v1/finance/tax")
 
 	g.Get("/profile", o.profile)
 	g.Put("/profile", o.putProfile)

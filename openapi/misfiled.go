@@ -90,6 +90,9 @@ func misfiled(path, app string) (string, bool) {
 		return r, false
 	case r == "/v1/admin" && second(path) == app:
 		return r, false
+	case (app == "tax" || app == "treasury") && r == "/v1/finance" && second(path) == app:
+		// Both are sub-resources of finance, each served over its own store.
+		return r, false
 	case (app == "social" || app == "post") && (r == "/v1/channel" || r == "/v1/post"):
 		// /v1/channel and /v1/post are the two domain nouns over social's single
 		// store, scheduler, and publisher (HIP-0139 §7.2), served by the post plugin.

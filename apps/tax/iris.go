@@ -386,10 +386,10 @@ func steps(status string) []string {
 		return []string{
 			"Sign in to the IRIS Taxpayer Portal with this payer's IRIS Transmitter Control Code (apply at IRS e-Services; approval takes up to 45 days).",
 			"Download the portal's CSV template for this form and tax year, carry these columns into it, and upload it (Pub 5717 §3.5); corrections go in their own file.",
-			"Record the Receipt ID IRIS returns: POST /v1/tax/filings/{id}/receipt.",
+			"Record the Receipt ID IRIS returns: POST /v1/finance/tax/filings/{id}/receipt.",
 		}
 	case "submitted":
-		return []string{"Check the acknowledgment in IRIS and record it: POST /v1/tax/filings/{id}/receipt with the status IRIS gave."}
+		return []string{"Check the acknowledgment in IRIS and record it: POST /v1/finance/tax/filings/{id}/receipt with the status IRIS gave."}
 	case "rejected":
 		return []string{"Fix what IRIS rejected — correct a form whose figures, name or TIN were wrong — and export again: a rejected submission filed nothing, so the next export carries its forms again, as originals."}
 	}
@@ -420,7 +420,7 @@ type exportIn struct {
 //
 // It DOES NOT FILE WITH THE IRS. Submitting through IRIS needs the payer's own
 // Transmitter Control Code and a person at the portal; the answer lists those
-// steps, and POST /v1/tax/filings/{id}/receipt records what IRIS answered.
+// steps, and POST /v1/finance/tax/filings/{id}/receipt records what IRIS answered.
 //
 // Example: {"year": 2026, "kind": "1099-NEC"}
 func (o ops) export(ctx context.Context, in *exportIn) (*Filing, error) {

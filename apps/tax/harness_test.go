@@ -339,7 +339,7 @@ func (e *env) recipient(org string) string {
 // profile writes org's W-9.
 func (e *env) profile(org string, cls Classification, typ TINType, tin string, electronic bool) {
 	e.t.Helper()
-	e.must(200, http.MethodPut, "/v1/tax/profile", admin(org), map[string]any{
+	e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin(org), map[string]any{
 		"name": strings.ToUpper(org[:1]) + org[1:] + " Holdings", "classification": cls,
 		"address": map[string]any{"line1": "1 Market St", "city": "San Francisco", "state": "CA", "zip": "94105"},
 		"phone":   "415-555-0100", "tin": tin, "tinType": typ, "electronicConsent": electronic,
@@ -351,13 +351,13 @@ func (e *env) profile(org string, cls Classification, typ TINType, tin string, e
 func (e *env) certify(org string) {
 	e.t.Helper()
 	var p Profile
-	e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin(org), nil, &p)
+	e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin(org), nil, &p)
 	if p.Certification.Status != certPending || p.Certification.Document == "" {
 		e.t.Fatalf("certify opened %+v", p.Certification)
 	}
 	e.must(200, http.MethodPost, "/v1/legal/documents/"+p.Certification.Document+"/sign/complete", admin(org),
 		map[string]any{"signed": true}, nil)
-	e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin(org), nil, &p)
+	e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin(org), nil, &p)
 	if p.Certification.Status != certCertified {
 		e.t.Fatalf("certify recorded %+v", p.Certification)
 	}
@@ -367,8 +367,8 @@ func (e *env) certify(org string) {
 func (e *env) share(payer, payee string, cat Category) string {
 	e.t.Helper()
 	var w W9
-	e.must(201, http.MethodPost, "/v1/tax/w9", admin(payer), map[string]any{"payee": payee, "category": cat}, &w)
-	e.must(200, http.MethodPost, "/v1/tax/w9/"+w.ID+"/grant", admin(payee), nil, nil)
+	e.must(201, http.MethodPost, "/v1/finance/tax/w9", admin(payer), map[string]any{"payee": payee, "category": cat}, &w)
+	e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+w.ID+"/grant", admin(payee), nil, nil)
 	return w.ID
 }
 

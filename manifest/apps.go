@@ -575,7 +575,7 @@ var Apps = []App{
 	// over train's store, kept in its bucket under its org key and installed in its
 	// published set, and a store has one owner.
 	{Name: "train", Prefixes: []string{"/v1/train", "/v1/capabilities"}, Embedded: true},
-	{Name: "treasury", Prefixes: []string{"/v1/admin/treasury", "/v1/treasury"}, Embedded: true, Lazy: true},
+	{Name: "treasury", Prefixes: []string{"/v1/finance/treasury"}, Embedded: true, Lazy: true},
 	// Eager for kms's reason: admin holds the deployment's one audit trail, and
 	// every audited write in every process appends to it over the plane, so it is
 	// up before the first write and never evicted. It also keeps the operator
@@ -638,7 +638,7 @@ var Apps = []App{
 	// W-9s and 1099s between the companies formed here. Beside legal, whose
 	// e-signature it asks for the W-9 certification, and after company, which forms
 	// the entities it serves.
-	{Name: "tax", Prefixes: []string{"/v1/tax"}, Embedded: true, Lazy: true},
+	{Name: "tax", Prefixes: []string{"/v1/finance/tax"}, Embedded: true, Lazy: true},
 	// An org as an economic principal: the composed read over company, tax, wallet
 	// and agents, sanctions screening, the clearance a payer asks before it pays,
 	// and the signed statement of which principal an agent answers to. After tax,

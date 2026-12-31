@@ -15,8 +15,8 @@ import (
 // untypedByDesign is the CLOSED list of this package's operations that are not
 // typed ops, each with the wire fact that keeps it raw.
 var untypedByDesign = map[string]string{
-	"GET /v1/tax/forms/{id}/pdf": "answers PDF BYTES under a Content-Disposition. A typed op's only response path is c.JSON.",
-	"GET /v1/tax/inbox/{id}/pdf": "answers PDF BYTES under a Content-Disposition. A typed op's only response path is c.JSON.",
+	"GET /v1/finance/tax/forms/{id}/pdf": "answers PDF BYTES under a Content-Disposition. A typed op's only response path is c.JSON.",
+	"GET /v1/finance/tax/inbox/{id}/pdf": "answers PDF BYTES under a Content-Disposition. A typed op's only response path is c.JSON.",
 }
 
 func describedApp(t *testing.T) *zip.App {
@@ -49,7 +49,7 @@ func TestEveryRouteIsTypedAndDescribed(t *testing.T) {
 	}
 	served, typed := map[string]bool{}, map[string]bool{}
 	for path, item := range doc.Paths {
-		if !strings.HasPrefix(path, "/v1/tax") || strings.HasSuffix(path, "/health") {
+		if !strings.HasPrefix(path, "/v1/finance/tax") || strings.HasSuffix(path, "/health") {
 			continue
 		}
 		for method, op := range item {
@@ -61,7 +61,7 @@ func TestEveryRouteIsTypedAndDescribed(t *testing.T) {
 		}
 	}
 	for key := range reg.Ops {
-		if _, path, ok := strings.Cut(key, " "); ok && strings.HasPrefix(path, "/v1/tax") {
+		if _, path, ok := strings.Cut(key, " "); ok && strings.HasPrefix(path, "/v1/finance/tax") {
 			typed[key] = true
 		}
 	}
@@ -98,10 +98,10 @@ func TestNoTrailNoChange(t *testing.T) {
 	e := &env{t: t, app: app}
 	body := map[string]any{"name": "Acme", "classification": CCorp, "tinType": EIN, "tin": "12-3456789",
 		"address": map[string]any{"line1": "1 Market St", "city": "SF", "state": "CA", "zip": "94105"}}
-	if code := e.do("PUT", "/v1/tax/profile", admin("acme"), body, nil); code != 503 {
+	if code := e.do("PUT", "/v1/finance/tax/profile", admin("acme"), body, nil); code != 503 {
 		t.Fatalf("a change with no trail = %d, want 503", code)
 	}
-	if code := e.do("GET", "/v1/tax/profile", member("acme"), nil, nil); code != 404 {
+	if code := e.do("GET", "/v1/finance/tax/profile", member("acme"), nil, nil); code != 404 {
 		t.Fatalf("the refused change was made anyway: %d", code)
 	}
 }

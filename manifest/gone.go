@@ -9,7 +9,10 @@ import (
 
 // dead are the addresses that answer 410.
 var dead = []string{
+	"/v1/admin/treasury",
 	"/v1/resp",
+	"/v1/tax",
+	"/v1/treasury",
 }
 
 // Gone reports whether path is at or under a retired address, in any case.

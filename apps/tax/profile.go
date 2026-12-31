@@ -111,7 +111,7 @@ type Consent struct {
 // before consenting, stated once and returned with every profile.
 const Disclosure = "Electronic delivery of Forms 1099. By consenting, this organization agrees to receive " +
 	"Copy B of every Form 1099-NEC and 1099-MISC furnished to it through Hanzo in its Hanzo tax inbox " +
-	"(/v1/tax/inbox) instead of on paper. Scope and duration: the consent covers every statement any payer " +
+	"(/v1/finance/tax/inbox) instead of on paper. Scope and duration: the consent covers every statement any payer " +
 	"furnishes through Hanzo, for every year, until withdrawn. If you do not consent, each statement is " +
 	"owed to you on paper at the address in this profile. You may obtain a paper copy of any statement from " +
 	"the payer that issued it. You may withdraw consent at any time by setting electronicConsent to false " +
@@ -119,7 +119,7 @@ const Disclosure = "Electronic delivery of Forms 1099. By consenting, this organ
 	"it. Hanzo stops furnishing statements electronically if this organization's account is closed. Keep " +
 	"this profile's address current so a paper statement reaches you. To access, print and keep a " +
 	"statement you need a browser or HTTP client able to read JSON and PDF; each statement stays in the " +
-	"inbox and downloadable as a PDF at /v1/tax/inbox/{id}/pdf, and is not removed."
+	"inbox and downloadable as a PDF at /v1/finance/tax/inbox/{id}/pdf, and is not removed."
 
 // Certification is the W-9 Part II certification, signed through /v1/legal.
 type Certification struct {
@@ -195,7 +195,7 @@ type Profile struct {
 	// Phone is the number a 1099 this org files as PAYER prints for it.
 	Phone string `json:"phone,omitempty"`
 	// TIN is Part I, masked to its last four digits. The full number is answered
-	// only by GET /v1/tax/w9/{id}/tin, to a payer this org granted it to.
+	// only by GET /v1/finance/tax/w9/{id}/tin, to a payer this org granted it to.
 	TIN string `json:"tin"`
 	// TINType is which Part I box: ssn (an SSN or ITIN) or ein.
 	TINType TINType `json:"tinType"`

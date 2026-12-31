@@ -26,7 +26,7 @@ import (
 // w9as writes org's W-9 as a corporation under name.
 func (e *env) w9as(org, name, ein string) {
 	e.t.Helper()
-	e.must(200, http.MethodPut, "/v1/tax/profile", admin(org), map[string]any{
+	e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin(org), map[string]any{
 		"name": name, "classification": "c_corp", "tin": ein, "tinType": "ein",
 		"address": map[string]any{"line1": "1 Market St", "city": "San Francisco", "state": "CA", "zip": "94105"},
 	}, nil)
@@ -35,7 +35,7 @@ func (e *env) w9as(org, name, ein string) {
 // w8as writes org's W-8BEN-E as a corporation resident in country.
 func (e *env) w8as(org, name, country, city string) {
 	e.t.Helper()
-	e.must(200, http.MethodPut, "/v1/tax/profile", admin(org), map[string]any{
+	e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin(org), map[string]any{
 		"form": "w8bene", "name": name,
 		"address": map[string]any{"line1": "1 Main Street", "city": city, "country": country},
 		"w8":      map[string]any{"country": country, "chapter3": "corporation", "chapter4": "active_nffe", "capacity": "Director"},
@@ -121,12 +121,12 @@ func TestIntentNeedsAPayerThatCleared(t *testing.T) {
 		e := world(t)
 		// drifter formed nothing: its own identity is not verified.
 		e.clear("drifter", map[string]any{"payee": "globex", "amount": "100.00"})
-		if code, b := e.raw(http.MethodPost, "/v1/tax/w9", admin("drifter"), map[string]any{"payee": "globex"}); code != http.StatusConflict {
+		if code, b := e.raw(http.MethodPost, "/v1/finance/tax/w9", admin("drifter"), map[string]any{"payee": "globex"}); code != http.StatusConflict {
 			t.Fatalf("an unverified payer asked for a W-9 on a clearance it could not pass = %d %s, want 409", code, b)
 		}
 		e.clear("acme", map[string]any{"payee": "globex", "amount": "100.00"})
 		var w struct{ ID string }
-		e.must(201, http.MethodPost, "/v1/tax/w9", admin("acme"), map[string]any{"payee": "globex"}, &w)
+		e.must(201, http.MethodPost, "/v1/finance/tax/w9", admin("acme"), map[string]any{"payee": "globex"}, &w)
 
 		// A clearance from long ago says nothing about a payment about to be made.
 		old := time.Now().Add(-intentWindow - time.Hour).Unix()
@@ -134,7 +134,7 @@ func TestIntentNeedsAPayerThatCleared(t *testing.T) {
 		VALUES ('clr_old', 'acme', 'initech', 0, '{}', $1, 1)`, old); err != nil {
 			t.Fatal(err)
 		}
-		if code, b := e.raw(http.MethodPost, "/v1/tax/w9", admin("acme"), map[string]any{"payee": "initech"}); code != http.StatusConflict {
+		if code, b := e.raw(http.MethodPost, "/v1/finance/tax/w9", admin("acme"), map[string]any{"payee": "initech"}); code != http.StatusConflict {
 			t.Fatalf("a W-9 asked on a stale clearance = %d %s, want 409", code, b)
 		}
 	})

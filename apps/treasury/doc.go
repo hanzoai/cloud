@@ -6,8 +6,8 @@
 // capital and never unbounded minting. Where finance tracks what each CUSTOMER holds
 // and spends, treasury tracks what the PLATFORM holds.
 //
-// It answers under its own name: GET /v1/treasury{,/accounts} for the tenant and the
-// SuperAdmin /v1/admin/treasury/* reserve mutations (HIP-0139 §3.2 — the operator's
+// It answers under its own name: GET /v1/finance/treasury{,/accounts} for the tenant and the
+// SuperAdmin /v1/finance/treasury/* reserve mutations (HIP-0139 §3.2 — the operator's
 // view of <name>, served by <name>). The full table is below.
 //
 // It is the cloud-facing adapter around the ledger-of-record PORT (ledger.Backend):
@@ -30,14 +30,14 @@
 // from the validated IAM identity, house/reserve is locked to SuperAdmin, and a
 // per-org caller only ever sees its own tenant:
 //
-//	GET  /v1/treasury                  (org)          reserve health + policy (the pool backing MY payouts)
-//	GET  /v1/treasury/accounts         (org)          MY ledger accounts (admin: ?scope=house | ?org=<t>)
-//	GET  /v1/admin/treasury            (SuperAdmin) full report + journal + anchor status
-//	POST /v1/admin/treasury/policy     (SuperAdmin) set the revenue-share %
-//	POST /v1/admin/treasury/sweep      (SuperAdmin) accrue the revenue-share into the fund for a period
-//	POST /v1/admin/treasury/seed       (SuperAdmin) inject bootstrap capital into the fund
-//	POST /v1/admin/treasury/anchor        (SuperAdmin) anchor the ledger root on Hanzo L1
-//	PUT  /v1/admin/treasury/anchor/signer (SuperAdmin) the reserve MPC wallet that signs anchors
+//	GET  /v1/finance/treasury                  (org)          reserve health + policy (the pool backing MY payouts)
+//	GET  /v1/finance/treasury/accounts         (org)          MY ledger accounts (admin: ?scope=house | ?org=<t>)
+//	GET  /v1/finance/treasury/report        (SuperAdmin) full report + journal + anchor status
+//	POST /v1/finance/treasury/policy        (SuperAdmin) set the revenue-share %
+//	POST /v1/finance/treasury/sweep         (SuperAdmin) accrue the revenue-share into the fund for a period
+//	POST /v1/finance/treasury/seed          (SuperAdmin) inject bootstrap capital into the fund
+//	POST /v1/finance/treasury/anchor        (SuperAdmin) anchor the ledger root on Hanzo L1
+//	PUT  /v1/finance/treasury/anchor/signer (SuperAdmin) the reserve MPC wallet that signs anchors
 //
 // The three surfaces (admin.hanzo.ai SuperAdmin, console.hanzo.ai per-org customer,
 // finance.hanzo.ai per-org operator) are the SAME engine projected by IAM scope. A
@@ -45,6 +45,4 @@
 // The reserve-fund admin board is the `treasury` admin head (distinct from the
 // existing /v1/admin/finance COGS/margin god-view in apps/admin — they compose,
 // never collide).
-//
-// serve.go auto-registers GET /v1/treasury/health.
 package treasury

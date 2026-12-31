@@ -68,7 +68,7 @@ func TestW8Validation(t *testing.T) {
 		put := func(mut func(m map[string]any)) int {
 			m := w8bene()
 			mut(m)
-			code, _, _ := e.raw(http.MethodPut, "/v1/tax/profile", admin("wien"), m, nil)
+			code, _, _ := e.raw(http.MethodPut, "/v1/finance/tax/profile", admin("wien"), m, nil)
 			return code
 		}
 		w8 := func(m map[string]any) map[string]any { return m["w8"].(map[string]any) }
@@ -104,9 +104,9 @@ func TestW8Validation(t *testing.T) {
 		// A hybrid entity claiming treaty benefits is the W-8BEN-E's own case.
 		hybrid := w8bene()
 		w8(hybrid)["chapter3"] = "partnership"
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("hybrid"), hybrid, nil)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("hybrid"), hybrid, nil)
 		var p Profile
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), w8bene(), &p)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), w8bene(), &p)
 		if p.Form != FormW8BENE || p.W8 == nil || p.W8.Chapter3 != "corporation" || p.ForeignTIN != "****5432" || p.Valid {
 			t.Fatalf("profile = %+v, want a W-8BEN-E, foreign TIN masked, not valid before it is certified", p)
 		}
@@ -114,19 +114,19 @@ func TestW8Validation(t *testing.T) {
 		ben := map[string]any{"form": "w8ben", "name": "Anna Berger",
 			"address": map[string]any{"line1": "Hauptplatz 2", "city": "Graz", "country": "AT"},
 			"w8":      map[string]any{"country": "AT", "chapter4": "active_nffe"}}
-		if code, _, _ := e.raw(http.MethodPut, "/v1/tax/profile", admin("anna"), ben, nil); code != 400 {
+		if code, _, _ := e.raw(http.MethodPut, "/v1/finance/tax/profile", admin("anna"), ben, nil); code != 400 {
 			t.Fatalf("a W-8BEN with a chapter 4 status = %d, want 400", code)
 		}
 		lob := map[string]any{"form": "w8ben", "name": "Anna Berger", "foreignTin": "AT123456789",
 			"address": map[string]any{"line1": "Hauptplatz 2", "city": "Graz", "country": "AT"},
 			"w8": map[string]any{"country": "AT", "birth": "1984-02-11",
 				"treaty": map[string]any{"country": "AT", "article": "12", "rateBps": 0, "income": "royalties", "lob": "no_lob"}}}
-		if code, _, _ := e.raw(http.MethodPut, "/v1/tax/profile", admin("anna"), lob, nil); code != 400 {
+		if code, _, _ := e.raw(http.MethodPut, "/v1/finance/tax/profile", admin("anna"), lob, nil); code != 400 {
 			t.Fatalf("a W-8BEN with a line 14b limitation on benefits = %d, want 400", code)
 		}
 		delete(ben["w8"].(map[string]any), "chapter4")
 		ben["w8"].(map[string]any)["birth"] = "1984-02-11"
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("anna"), ben, &p)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("anna"), ben, &p)
 		if p.Form != FormW8BEN || p.W8.Birth != "1984-02-11" {
 			t.Fatalf("W-8BEN = %+v", p)
 		}
@@ -139,12 +139,12 @@ func TestW8ExchangedAndCertified(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := newEnv(t)
 		e.profile("acme", CCorp, EIN, acmeEIN, true)
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), w8bene(), nil)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), w8bene(), nil)
 		e.payTo("acme", "wien", 50000)
 		id := e.share("acme", "wien", Royalties)
 
 		var w W9
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+id, admin("acme"), nil, &w)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+id, admin("acme"), nil, &w)
 		if w.Profile == nil || w.Profile.Form != FormW8BENE || w.Profile.W8 == nil || w.Profile.ForeignTIN != "****5432" {
 			t.Fatalf("payer's view = %+v, want the W-8BEN-E with its foreign TIN masked", w.Profile)
 		}
@@ -154,17 +154,17 @@ func TestW8ExchangedAndCertified(t *testing.T) {
 
 		// A SuperAdmin inside the org is not a person who can certify for it.
 		sa := who{org: "wien", super: true}
-		if code, _, _ := e.raw(http.MethodPost, "/v1/tax/profile/certify", sa, nil, nil); code != http.StatusForbidden {
+		if code, _, _ := e.raw(http.MethodPost, "/v1/finance/tax/profile/certify", sa, nil, nil); code != http.StatusForbidden {
 			t.Fatalf("SuperAdmin certify = %d, want 403", code)
 		}
 		e.certify("wien")
 		var p Profile
-		e.must(200, http.MethodGet, "/v1/tax/profile", member("wien"), nil, &p)
+		e.must(200, http.MethodGet, "/v1/finance/tax/profile", member("wien"), nil, &p)
 		signed := time.Unix(p.Certification.Signed, 0).In(earliest)
 		if !p.Valid || p.Expires != time.Date(signed.Year()+4, 1, 1, 0, 0, 0, 0, latest).Unix()-1 {
 			t.Fatalf("certified W-8 = valid %v, expires %d; want valid through Dec 31 of the third year after %d", p.Valid, p.Expires, signed.Year())
 		}
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+id, admin("acme"), nil, &w)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+id, admin("acme"), nil, &w)
 		if !w.Profile.Valid || w.Profile.Certification.Status != certCertified {
 			t.Fatalf("payer sees %+v, want the certified W-8", w.Profile)
 		}
@@ -172,7 +172,7 @@ func TestW8ExchangedAndCertified(t *testing.T) {
 		// A change in circumstances: a new version the signature does not cover.
 		m := w8bene()
 		m["address"].(map[string]any)["line1"] = "Kaerntner Strasse 5"
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), m, &p)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), m, &p)
 		if p.Valid || p.Certification.Status != certNone {
 			t.Fatalf("after a change of facts the W-8 = valid %v, %s; want invalid until certified again", p.Valid, p.Certification.Status)
 		}
@@ -187,25 +187,25 @@ func TestForeignPayeeIsNotOn1099(t *testing.T) {
 		e.profile("acme", CCorp, EIN, acmeEIN, true)
 		m := w8bene()
 		m["w8"].(map[string]any)["treaty"] = map[string]any{}
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), m, nil)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), m, nil)
 		e.payTo("acme", "wien", 300000)
 		e.share("acme", "wien", Services)
 
 		var l Ledger
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", admin("acme"), nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", admin("acme"), nil, &l)
 		line := l.Payees[0].Lines[0]
 		if !line.Verdict.Reportable || line.Verdict.Rules[len(line.Verdict.Rules)-1].Code != "w8_lapsed" {
 			t.Fatalf("an uncertified W-8 = %+v, want reportable under w8_lapsed", line.Verdict)
 		}
 
 		e.certify("wien")
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", admin("acme"), nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", admin("acme"), nil, &l)
 		line = l.Payees[0].Lines[0]
 		if line.Verdict.Reportable || line.Verdict.Rules[len(line.Verdict.Rules)-1].Code != "foreign" || len(l.Payees[0].Totals) != 0 {
 			t.Fatalf("a valid W-8 = %+v, want not reportable under the foreign rule", l.Payees[0])
 		}
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		if len(p.Forms) != 0 {
 			t.Fatalf("a 1099 was prepared for a foreign payee on a valid W-8: %+v", p.Forms)
 		}
@@ -218,13 +218,13 @@ func TestForeignTINNeverAtRest(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := newEnv(t)
 		e.profile("acme", CCorp, EIN, acmeEIN, true)
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), w8bene(), nil)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), w8bene(), nil)
 		e.payTo("acme", "wien", 50000)
 		id := e.share("acme", "wien", Royalties)
 		e.certify("wien")
 
 		var full tinOut
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+id+"/tin", admin("acme"), nil, &full)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+id+"/tin", admin("acme"), nil, &full)
 		if full.ForeignTIN != wienFTIN {
 			t.Fatalf("the full read answered %q, want the foreign TIN", full.ForeignTIN)
 		}
@@ -244,8 +244,8 @@ func TestForeignTINNeverAtRest(t *testing.T) {
 			w    who
 			path string
 		}{
-			{member("wien"), "/v1/tax/profile"}, {admin("acme"), "/v1/tax/w9"}, {admin("acme"), "/v1/tax/w9/" + id},
-			{admin("wien"), "/v1/tax/w9/" + id}, {admin("wien"), "/v1/legal/documents"},
+			{member("wien"), "/v1/finance/tax/profile"}, {admin("acme"), "/v1/finance/tax/w9"}, {admin("acme"), "/v1/finance/tax/w9/" + id},
+			{admin("wien"), "/v1/finance/tax/w9/" + id}, {admin("wien"), "/v1/legal/documents"},
 		} {
 			_, b, _ := e.raw(http.MethodGet, c.path, c.w, nil, nil)
 			leaks("GET "+c.path, string(b))
@@ -292,7 +292,7 @@ func TestFormRequestedBeforeThePayment(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := newEnv(t)
 		e.profile("acme", CCorp, EIN, acmeEIN, true)
-		if code, _, _ := e.raw(http.MethodPost, "/v1/tax/w9", admin("acme"), map[string]any{"payee": "wien"}, nil); code != http.StatusConflict {
+		if code, _, _ := e.raw(http.MethodPost, "/v1/finance/tax/w9", admin("acme"), map[string]any{"payee": "wien"}, nil); code != http.StatusConflict {
 			t.Fatalf("a request with neither a payment nor a clearance = %d, want 409", code)
 		}
 	})

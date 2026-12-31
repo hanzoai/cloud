@@ -55,7 +55,7 @@ var supportRefused = []struct{ method, path string }{
 	{"POST", "/v1/company/payment"},
 	{"POST", "/v1/dns/domain/register"}, {"POST", "/v1/dns/domain/renew"}, {"POST", "/v1/dns/domain/transfer"},
 	{"POST", "/v1/company/esign"}, {"POST", "/v1/company/ein"}, {"POST", "/v1/company/advance"},
-	{"PUT", "/v1/tax/profile"}, {"POST", "/v1/tax/profile/certify"}, {"POST", "/v1/tax/w9"}, {"POST", "/v1/tax/w9/f1/grant"},
+	{"PUT", "/v1/finance/tax/profile"}, {"POST", "/v1/finance/tax/profile/certify"}, {"POST", "/v1/finance/tax/w9"}, {"POST", "/v1/finance/tax/w9/f1/grant"},
 	{"POST", "/v1/captable/shares/transfer"}, {"POST", "/v1/captable/shares"}, {"POST", "/v1/captable/rounds/r1/close"},
 	{"POST", "/v1/company/fundraise/safe"}, {"POST", "/v1/company/genesis"}, {"POST", "/v1/company/kyc"},
 	{"POST", "/v1/commerce/store/s1/charge"}, {"POST", "/v1/commerce/store/s1/checkout/charge"},
@@ -68,7 +68,7 @@ var supportRefused = []struct{ method, path string }{
 	{"POST", "/v1/dataroom/trust/requests/r1/grant"}, {"POST", "/v1/o11y/roles"}, {"POST", "/v1/o11y/service_accounts/s1/roles"},
 	{"PUT", "/v1/commerce/wallet/w1"},
 	{"POST", "/v1/esign/o/acme/sign/t1/complete"}, {"POST", "/v1/legal/documents/d1/sign"}, {"POST", "/v1/legal/filings"},
-	{"POST", "/v1/tax/filings"}, {"POST", "/v1/tax/forms/f1/furnish"}, {"POST", "/v1/compliance/accreditation"},
+	{"POST", "/v1/finance/tax/filings"}, {"POST", "/v1/finance/tax/forms/f1/furnish"}, {"POST", "/v1/compliance/accreditation"},
 	{"POST", "/v1/compliance/verifications/v1/decision"},
 	// Links, tokens and invitations.
 	{"POST", "/v1/agent/chat/conversations/c1/shares"}, {"DELETE", "/v1/agent/chat/conversations/c1/shares/s1"},

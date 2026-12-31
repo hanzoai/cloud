@@ -376,6 +376,7 @@ func isCriticalSecurityMutation(method, path string) bool {
 	}
 	return strings.HasPrefix(path, "/v1/kms/") ||
 		strings.HasPrefix(path, "/v1/admin/") ||
+		strings.HasPrefix(path, "/v1/finance/treasury/") ||
 		strings.HasPrefix(path, "/v1/iam/") ||
 		strings.HasPrefix(path, "/v1/security/") ||
 		strings.HasPrefix(path, "/v1/principals/")

@@ -1,6 +1,6 @@
 package tax
 
-// tax_test.go drives /v1/tax end to end over real payments: acme (a C
+// tax_test.go drives /v1/finance/tax end to end over real payments: acme (a C
 // corporation) pays globex (an individual contractor) and initech on the x402
 // rail, and every property the surface promises is asked of what it answers, of
 // what it stored, and of what it logged.
@@ -64,7 +64,7 @@ func TestPreparedFromRealTransfers(t *testing.T) {
 		}
 
 		var l Ledger
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", admin("acme"), nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", admin("acme"), nil, &l)
 		if l.ThresholdCents != 200000 {
 			t.Fatalf("ledger header = %+v", l)
 		}
@@ -87,7 +87,7 @@ func TestPreparedFromRealTransfers(t *testing.T) {
 		}
 
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		if len(p.Forms) != 1 {
 			t.Fatalf("prepared %d forms, want one — initech is under the threshold: %+v", len(p.Forms), p)
 		}
@@ -127,28 +127,28 @@ func TestFurnishedToInboxAndImmutable(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
 
-		if code := e.do(http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil); code != http.StatusConflict {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil); code != http.StatusConflict {
 			t.Fatalf("furnishing an unreviewed draft = %d, want 409", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
 		var f Form
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, &f)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, &f)
 		if f.Status != Furnished || f.Delivery != "electronic" {
 			t.Fatalf("furnished = %+v", f)
 		}
 
 		var inbox statementList
-		e.must(200, http.MethodGet, "/v1/tax/inbox?year=2026", member("globex"), nil, &inbox)
+		e.must(200, http.MethodGet, "/v1/finance/tax/inbox?year=2026", member("globex"), nil, &inbox)
 		if len(inbox.Data) != 1 || inbox.Data[0].ID != id || box(inbox.Data[0].Boxes, "1a") != 250000 {
 			t.Fatalf("globex inbox = %+v", inbox)
 		}
 		if inbox.Data[0].Recipient.TIN != "***-**-6789" {
 			t.Fatalf("Copy B recipient TIN = %q, want truncated", inbox.Data[0].Recipient.TIN)
 		}
-		code, pdf, hdr := e.raw(http.MethodGet, "/v1/tax/inbox/"+id+"/pdf", member("globex"), nil, nil)
+		code, pdf, hdr := e.raw(http.MethodGet, "/v1/finance/tax/inbox/"+id+"/pdf", member("globex"), nil, nil)
 		if code != 200 || hdr.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(string(pdf), "%PDF-1.4") ||
 			!strings.Contains(string(pdf), "Copy B - For Recipient") || !strings.Contains(string(pdf), acmeEIN) ||
 			strings.Contains(string(pdf), globexSSN) || !strings.Contains(string(pdf), "***-**-6789") {
@@ -157,12 +157,12 @@ func TestFurnishedToInboxAndImmutable(t *testing.T) {
 
 		// Immutable: every door refuses.
 		for path, want := range map[string]int{"/review": 409, "/void": 409, "/furnish": 200} {
-			if code := e.do(http.MethodPost, "/v1/tax/forms/"+id+path, admin("acme"), nil, nil); code != want {
+			if code := e.do(http.MethodPost, "/v1/finance/tax/forms/"+id+path, admin("acme"), nil, nil); code != want {
 				t.Fatalf("%s on a furnished form = %d, want %d", path, code, want)
 			}
 		}
 		var again Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &again)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &again)
 		if len(again.Forms) != 0 || len(again.Skipped) != 1 {
 			t.Fatalf("re-preparing touched a furnished form: %+v", again)
 		}
@@ -205,17 +205,17 @@ func TestCorrectionSupersedes(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 		before, _ := e.storeFor("acme").form(context.Background(), id)
 
-		if code := e.do(http.MethodPost, "/v1/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"boxes": []Amount{{Box: "1a", Cents: 200000}}}, nil); code != 400 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"boxes": []Amount{{Box: "1a", Cents: 200000}}}, nil); code != 400 {
 			t.Fatalf("a correction with no reason = %d, want 400", code)
 		}
 		var c Form
-		e.must(201, http.MethodPost, "/v1/tax/forms/"+id+"/correct", admin("acme"),
+		e.must(201, http.MethodPost, "/v1/finance/tax/forms/"+id+"/correct", admin("acme"),
 			map[string]any{"reason": "a settlement was refunded", "boxes": []Amount{{Box: "1a", Cents: 200000}}}, &c)
 		if !c.Corrected || c.Supersedes != id || c.Account != id || c.Status != Draft || box(c.Boxes, "1a") != 200000 {
 			t.Fatalf("correction = %+v", c)
@@ -225,17 +225,17 @@ func TestCorrectionSupersedes(t *testing.T) {
 			t.Fatal("correcting a form changed the form it corrects")
 		}
 		var orig Form
-		e.must(200, http.MethodGet, "/v1/tax/forms/"+id, admin("acme"), nil, &orig)
+		e.must(200, http.MethodGet, "/v1/finance/tax/forms/"+id, admin("acme"), nil, &orig)
 		if orig.SupersededBy != c.ID {
 			t.Fatalf("original supersededBy = %q, want %q", orig.SupersededBy, c.ID)
 		}
-		if code := e.do(http.MethodPost, "/v1/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"reason": "again"}, nil); code != 409 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"reason": "again"}, nil); code != 409 {
 			t.Fatalf("correcting a superseded form = %d, want 409", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/furnish", admin("acme"), nil, nil)
 		var inbox statementList
-		e.must(200, http.MethodGet, "/v1/tax/inbox", member("globex"), nil, &inbox)
+		e.must(200, http.MethodGet, "/v1/finance/tax/inbox", member("globex"), nil, &inbox)
 		if len(inbox.Data) != 2 || inbox.Data[0].SupersededBy != c.ID || !inbox.Data[1].Corrected || inbox.Data[1].Supersedes != id {
 			t.Fatalf("inbox after correction = %+v", inbox)
 		}
@@ -252,7 +252,7 @@ func TestCorrectionSupersedes(t *testing.T) {
 		if other, err := taxpeer.TaxInbox(cloud.For(context.Background(), "acme"), &client.InboxIn{}); err != nil || len(other.Received) != 0 {
 			t.Fatalf("the payer read the payee's inbox: %+v %v", other, err)
 		}
-		_, pdf, _ := e.raw(http.MethodGet, "/v1/tax/inbox/"+c.ID+"/pdf", member("globex"), nil, nil)
+		_, pdf, _ := e.raw(http.MethodGet, "/v1/finance/tax/inbox/"+c.ID+"/pdf", member("globex"), nil, nil)
 		if !strings.Contains(string(pdf), "(CORRECTED)") {
 			t.Fatal("a corrected Copy B does not say CORRECTED")
 		}
@@ -267,7 +267,7 @@ func TestBackupWithholdingFollowsSection3406(t *testing.T) {
 		e := world(t)
 		prep := func() Form {
 			var p Prepared
-			e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+			e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 			if len(p.Forms) != 1 {
 				t.Fatalf("prepared %+v", p)
 			}
@@ -306,7 +306,7 @@ func TestBackupWithholdingFollowsSection3406(t *testing.T) {
 		}
 		// Changing a W-9 fact voids the certification: the warning is back, and still
 		// no withholding.
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("globex"), map[string]any{
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("globex"), map[string]any{
 			"name": "Globex Holdings LLC", "classification": Individual,
 			"address": map[string]any{"line1": "1 Market St", "city": "San Francisco", "state": "CA", "zip": "94105"},
 			"tinType": SSN,
@@ -319,49 +319,49 @@ func TestBackupWithholdingFollowsSection3406(t *testing.T) {
 func TestW9ReadNeedsLiveGrant(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := world(t)
-		if code := e.do(http.MethodPost, "/v1/tax/w9", admin("globex"), map[string]any{"payee": "acme"}, nil); code != http.StatusConflict {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/w9", admin("globex"), map[string]any{"payee": "acme"}, nil); code != http.StatusConflict {
 			t.Fatalf("a W-9 request with no payment from the requester = %d, want 409", code)
 		}
 		var w W9
-		e.must(201, http.MethodPost, "/v1/tax/w9", admin("acme"), map[string]any{"payee": "globex"}, &w)
+		e.must(201, http.MethodPost, "/v1/finance/tax/w9", admin("acme"), map[string]any{"payee": "globex"}, &w)
 		id := w.ID
 		read := func() W9 {
 			var got W9
-			e.must(200, http.MethodGet, "/v1/tax/w9/"+id, admin("acme"), nil, &got)
+			e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+id, admin("acme"), nil, &got)
 			return got
 		}
 		if got := read(); got.Status != shareRequested || got.Profile != nil {
 			t.Fatalf("before a grant the payer read %+v", got)
 		}
-		if code := e.do(http.MethodGet, "/v1/tax/w9/"+id+"/tin", admin("acme"), nil, nil); code != 403 {
+		if code := e.do(http.MethodGet, "/v1/finance/tax/w9/"+id+"/tin", admin("acme"), nil, nil); code != 403 {
 			t.Fatalf("full TIN before a grant = %d", code)
 		}
-		if code := e.do(http.MethodPost, "/v1/tax/w9/"+id+"/grant", admin("acme"), nil, nil); code != 404 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/w9/"+id+"/grant", admin("acme"), nil, nil); code != 404 {
 			t.Fatalf("the payer granting its own request = %d, want 404", code)
 		}
-		if code := e.do(http.MethodPost, "/v1/tax/w9/"+id+"/grant", member("globex"), nil, nil); code != 403 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/w9/"+id+"/grant", member("globex"), nil, nil); code != 403 {
 			t.Fatalf("a member granting = %d, want 403", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/w9/"+id+"/grant", admin("globex"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+id+"/grant", admin("globex"), nil, nil)
 		got := read()
 		if got.Status != shareGranted || got.Profile == nil || got.Profile.TIN != "***-**-6789" || got.Profile.Name != "Globex Holdings" {
 			t.Fatalf("after the grant the payer read %+v", got)
 		}
 		var full tinOut
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+id+"/tin", admin("acme"), nil, &full)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+id+"/tin", admin("acme"), nil, &full)
 		if full.TIN != globexSSN {
 			t.Fatalf("full TIN = %q", full.TIN)
 		}
 		for _, w := range []who{member("acme"), {org: "acme", super: true}, admin("globex")} {
-			if code := e.do(http.MethodGet, "/v1/tax/w9/"+id+"/tin", w, nil, nil); code != 403 {
+			if code := e.do(http.MethodGet, "/v1/finance/tax/w9/"+id+"/tin", w, nil, nil); code != 403 {
 				t.Fatalf("full TIN as %+v = %d, want 403", w, code)
 			}
 		}
-		e.must(200, http.MethodPost, "/v1/tax/w9/"+id+"/revoke", admin("globex"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+id+"/revoke", admin("globex"), nil, nil)
 		if got := read(); got.Status != shareRevoked || got.Profile != nil {
 			t.Fatalf("after revocation the payer read %+v", got)
 		}
-		if code := e.do(http.MethodGet, "/v1/tax/w9/"+id+"/tin", admin("acme"), nil, nil); code != 403 {
+		if code := e.do(http.MethodGet, "/v1/finance/tax/w9/"+id+"/tin", admin("acme"), nil, nil); code != 403 {
 			t.Fatalf("full TIN after revocation = %d", code)
 		}
 		// The full read was audited, once, as the payer's act.
@@ -388,41 +388,41 @@ func TestCrossOrgIsolation(t *testing.T) {
 		e.certify("globex")
 		wid := e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 
 		stranger := admin("initech")
 		for _, path := range []string{
-			"/v1/tax/forms/" + id, "/v1/tax/forms/" + id + "/pdf", "/v1/tax/inbox/" + id, "/v1/tax/inbox/" + id + "/pdf",
-			"/v1/tax/w9/" + wid, "/v1/tax/w9/" + wid + "/tin",
+			"/v1/finance/tax/forms/" + id, "/v1/finance/tax/forms/" + id + "/pdf", "/v1/finance/tax/inbox/" + id, "/v1/finance/tax/inbox/" + id + "/pdf",
+			"/v1/finance/tax/w9/" + wid, "/v1/finance/tax/w9/" + wid + "/tin",
 		} {
 			if code := e.do(http.MethodGet, path, stranger, nil, nil); code != 404 {
 				t.Fatalf("GET %s as a stranger = %d, want 404", path, code)
 			}
 		}
-		for _, path := range []string{"/v1/tax/w9/" + wid + "/revoke", "/v1/tax/forms/" + id + "/correct", "/v1/tax/forms/" + id + "/void"} {
+		for _, path := range []string{"/v1/finance/tax/w9/" + wid + "/revoke", "/v1/finance/tax/forms/" + id + "/correct", "/v1/finance/tax/forms/" + id + "/void"} {
 			if code := e.do(http.MethodPost, path, stranger, map[string]any{"reason": "x"}, nil); code != 404 {
 				t.Fatalf("POST %s as a stranger = %d, want 404", path, code)
 			}
 		}
 		var mine formList
-		e.must(200, http.MethodGet, "/v1/tax/forms", stranger, nil, &mine)
+		e.must(200, http.MethodGet, "/v1/finance/tax/forms", stranger, nil, &mine)
 		var inbox statementList
-		e.must(200, http.MethodGet, "/v1/tax/inbox", member("initech"), nil, &inbox)
+		e.must(200, http.MethodGet, "/v1/finance/tax/inbox", member("initech"), nil, &inbox)
 		if len(mine.Data) != 0 || len(inbox.Data) != 0 {
 			t.Fatalf("a stranger lists %d forms and %d statements", len(mine.Data), len(inbox.Data))
 		}
 		// initech's own year shows only what initech paid — nothing.
 		var l Ledger
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", stranger, nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", stranger, nil, &l)
 		if len(l.Payees) != 0 {
 			t.Fatalf("initech's year shows another org's payments: %+v", l.Payees)
 		}
 		// And the payee's own read of its profile is its own.
 		var gp Profile
-		e.must(200, http.MethodGet, "/v1/tax/profile", member("initech"), nil, &gp)
+		e.must(200, http.MethodGet, "/v1/finance/tax/profile", member("initech"), nil, &gp)
 		if gp.Name != "Initech Holdings" {
 			t.Fatalf("initech read %q", gp.Name)
 		}
@@ -435,21 +435,21 @@ func TestAuthority(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := world(t)
 		for _, c := range []struct{ method, path string }{
-			{http.MethodPut, "/v1/tax/profile"}, {http.MethodPost, "/v1/tax/profile/certify"},
-			{http.MethodPost, "/v1/tax/w9"}, {http.MethodPost, "/v1/tax/forms"}, {http.MethodGet, "/v1/tax/forms"},
-			{http.MethodGet, "/v1/tax/payments?year=2026"}, {http.MethodPost, "/v1/tax/filings"},
+			{http.MethodPut, "/v1/finance/tax/profile"}, {http.MethodPost, "/v1/finance/tax/profile/certify"},
+			{http.MethodPost, "/v1/finance/tax/w9"}, {http.MethodPost, "/v1/finance/tax/forms"}, {http.MethodGet, "/v1/finance/tax/forms"},
+			{http.MethodGet, "/v1/finance/tax/payments?year=2026"}, {http.MethodPost, "/v1/finance/tax/filings"},
 		} {
 			if code := e.do(c.method, c.path, member("acme"), map[string]any{"year": 2026}, nil); code != 403 {
 				t.Fatalf("%s %s as a member = %d, want 403", c.method, c.path, code)
 			}
 		}
-		if code := e.do(http.MethodGet, "/v1/tax/profile", who{}, nil, nil); code != 401 {
+		if code := e.do(http.MethodGet, "/v1/finance/tax/profile", who{}, nil, nil); code != 401 {
 			t.Fatalf("an unauthenticated read = %d, want 401", code)
 		}
-		e.must(200, http.MethodGet, "/v1/tax/profile", member("acme"), nil, nil)
-		e.must(200, http.MethodGet, "/v1/tax/inbox", member("acme"), nil, nil)
+		e.must(200, http.MethodGet, "/v1/finance/tax/profile", member("acme"), nil, nil)
+		e.must(200, http.MethodGet, "/v1/finance/tax/inbox", member("acme"), nil, nil)
 
-		e.must(200, http.MethodPost, "/v1/tax/forms", who{org: "acme", super: true}, map[string]any{"year": year()}, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", who{org: "acme", super: true}, map[string]any{"year": year()}, nil)
 		rows, _, err := e.rec.Query(context.Background(), audit.Filter{Org: "acme", Action: "tax.form.prepared"})
 		if err != nil || len(rows) == 0 {
 			t.Fatalf("SuperAdmin's prepare was not audited: %v", err)
@@ -468,16 +468,16 @@ func TestIRISExport(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		if code := e.do(http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
 			t.Fatalf("exporting before anything is furnished = %d, want 409", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 
 		var f Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
 		if f.Status != "exported" || len(f.Parts) != 1 || f.Parts[0].Type != "original" || f.Parts[0].Records != 1 || f.Due != "2027-02-01" {
 			t.Fatalf("filing = %+v", f)
 		}
@@ -498,42 +498,42 @@ func TestIRISExport(t *testing.T) {
 		}
 
 		var again Filing
-		e.must(200, http.MethodGet, "/v1/tax/filings/"+f.ID, admin("acme"), nil, &again)
+		e.must(200, http.MethodGet, "/v1/finance/tax/filings/"+f.ID, admin("acme"), nil, &again)
 		if again.Parts[0].CSV != f.Parts[0].CSV || again.Parts[0].Digest != f.Parts[0].Digest {
 			t.Fatal("a re-read rebuilt a different file")
 		}
 		var list filingList
-		e.must(200, http.MethodGet, "/v1/tax/filings", admin("acme"), nil, &list)
+		e.must(200, http.MethodGet, "/v1/finance/tax/filings", admin("acme"), nil, &list)
 		if len(list.Data) != 1 || list.Data[0].Parts[0].CSV != "" {
 			t.Fatalf("the listing carries a file: %+v", list)
 		}
-		if code := e.do(http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
 			t.Fatalf("exporting the same forms twice = %d, want 409", code)
 		}
 
 		// The payer records IRIS's answer; nothing else moves the status.
-		if code := e.do(http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, nil); code != 409 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, nil); code != 409 {
 			t.Fatalf("accepting a filing never submitted = %d, want 409", code)
 		}
-		if code := e.do(http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"),
+		if code := e.do(http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"),
 			map[string]any{"status": "submitted", "receiptId": "2027-1-abc", "tcc": "D12"}, nil); code != 400 {
 			t.Fatalf("a malformed TCC = %d, want 400", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"),
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"),
 			map[string]any{"status": "submitted", "receiptId": "2027-12345678901-abc123def", "tcc": "d1234"}, &f)
 		if f.Status != "submitted" || f.TCC != "D1234" {
 			t.Fatalf("after submission = %+v", f)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, &f)
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, &f)
 
 		// A correction of a filed form goes in a correction file, marked Corrected.
 		var c Form
-		e.must(201, http.MethodPost, "/v1/tax/forms/"+id+"/correct", admin("acme"),
+		e.must(201, http.MethodPost, "/v1/finance/tax/forms/"+id+"/correct", admin("acme"),
 			map[string]any{"reason": "refund", "boxes": []Amount{{Box: "1a", Cents: 210000}}}, &c)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/furnish", admin("acme"), nil, nil)
 		var fc Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &fc)
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &fc)
 		if len(fc.Parts) != 1 || fc.Parts[0].Type != "correction" || !strings.Contains(fc.Parts[0].CSV, "2100.00") {
 			t.Fatalf("correction filing = %+v", fc)
 		}
@@ -550,21 +550,21 @@ func TestEveryStateChangeIsAudited(t *testing.T) {
 		e.certify("globex")
 		wid := e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 		var c Form
-		e.must(201, http.MethodPost, "/v1/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"reason": "r", "boxes": []Amount{{Box: "1a", Cents: 1}}}, &c)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/void", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/w9/"+wid+"/match", admin("acme"), map[string]any{"result": "matched"}, nil)
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+wid+"/tin", admin("acme"), nil, nil)
+		e.must(201, http.MethodPost, "/v1/finance/tax/forms/"+id+"/correct", admin("acme"), map[string]any{"reason": "r", "boxes": []Amount{{Box: "1a", Cents: 1}}}, &c)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/void", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+wid+"/match", admin("acme"), map[string]any{"result": "matched"}, nil)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+wid+"/tin", admin("acme"), nil, nil)
 		var f Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
-		e.must(200, http.MethodGet, "/v1/tax/filings/"+f.ID, admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"),
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
+		e.must(200, http.MethodGet, "/v1/finance/tax/filings/"+f.ID, admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"),
 			map[string]any{"status": "submitted", "receiptId": "r1", "tcc": "D1234"}, nil)
-		e.must(200, http.MethodPost, "/v1/tax/w9/"+wid+"/revoke", admin("globex"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+wid+"/revoke", admin("globex"), nil, nil)
 
 		want := map[string][]string{
 			"acme": {"tax.profile.updated", "tax.w9.requested", "tax.form.prepared", "tax.form.reviewed", "tax.form.furnished",
@@ -597,24 +597,24 @@ func TestPaperWhenNotConsenting(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
 		var f Form
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, &f)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, &f)
 		if f.Status != Owed || f.Delivery != "paper" || f.Recipient.Address.Line1 == "" {
 			t.Fatalf("owed = %+v", f)
 		}
 		var inbox statementList
-		e.must(200, http.MethodGet, "/v1/tax/inbox", member("globex"), nil, &inbox)
+		e.must(200, http.MethodGet, "/v1/finance/tax/inbox", member("globex"), nil, &inbox)
 		if len(inbox.Data) != 0 {
 			t.Fatal("a statement owed on paper was delivered electronically without consent")
 		}
-		code, pdf, _ := e.raw(http.MethodGet, "/v1/tax/forms/"+id+"/pdf?copy=B", admin("acme"), nil, nil)
+		code, pdf, _ := e.raw(http.MethodGet, "/v1/finance/tax/forms/"+id+"/pdf?copy=B", admin("acme"), nil, nil)
 		if code != 200 || !strings.Contains(string(pdf), "Copy B - For Recipient") {
 			t.Fatalf("the payer's printable Copy B = %d", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/mailed", admin("acme"), nil, &f)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/mailed", admin("acme"), nil, &f)
 		if f.Status != Furnished || f.MailedAt == 0 {
 			t.Fatalf("mailed = %+v", f)
 		}
@@ -630,12 +630,12 @@ func TestTINNeverAtRestOrInLogs(t *testing.T) {
 		e.certify("globex")
 		wid := e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
-		e.must(200, http.MethodGet, "/v1/tax/w9/"+wid+"/tin", admin("acme"), nil, nil)
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodGet, "/v1/finance/tax/w9/"+wid+"/tin", admin("acme"), nil, nil)
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil)
 
 		secrets := []string{"123456789", "123-45-6789", "12-3456789", "456789012", "45-6789012"}
 		leaks := func(where, s string) {
@@ -652,17 +652,17 @@ func TestTINNeverAtRestOrInLogs(t *testing.T) {
 			w    who
 			path string
 		}{
-			{member("acme"), "/v1/tax/profile"}, {member("globex"), "/v1/tax/profile"}, {admin("acme"), "/v1/tax/w9"},
-			{admin("acme"), "/v1/tax/w9/" + wid}, {admin("globex"), "/v1/tax/w9/" + wid}, {admin("acme"), "/v1/tax/forms"},
-			{admin("acme"), "/v1/tax/forms/" + id}, {member("globex"), "/v1/tax/inbox"}, {member("globex"), "/v1/tax/inbox/" + id},
-			{admin("acme"), "/v1/tax/payments?year=2026"}, {admin("acme"), "/v1/tax/filings"},
+			{member("acme"), "/v1/finance/tax/profile"}, {member("globex"), "/v1/finance/tax/profile"}, {admin("acme"), "/v1/finance/tax/w9"},
+			{admin("acme"), "/v1/finance/tax/w9/" + wid}, {admin("globex"), "/v1/finance/tax/w9/" + wid}, {admin("acme"), "/v1/finance/tax/forms"},
+			{admin("acme"), "/v1/finance/tax/forms/" + id}, {member("globex"), "/v1/finance/tax/inbox"}, {member("globex"), "/v1/finance/tax/inbox/" + id},
+			{admin("acme"), "/v1/finance/tax/payments?year=2026"}, {admin("acme"), "/v1/finance/tax/filings"},
 			{member("globex"), "/v1/legal/documents"},
 		} {
 			_, b, _ := e.raw(http.MethodGet, c.path, c.w, nil, nil)
 			leaks("GET "+c.path, string(b))
 		}
 		// The payee's Copy B masks the payee; the payer's EIN prints, as the law requires.
-		_, pdf, _ := e.raw(http.MethodGet, "/v1/tax/inbox/"+id+"/pdf", member("globex"), nil, nil)
+		_, pdf, _ := e.raw(http.MethodGet, "/v1/finance/tax/inbox/"+id+"/pdf", member("globex"), nil, nil)
 		leaks("Copy B", strings.ReplaceAll(string(pdf), acmeEIN, ""))
 
 		// Every value of every row of every org's tax store.
@@ -729,28 +729,28 @@ func TestProfileValidation(t *testing.T) {
 			"name": "Acme", "classification": CCorp, "tinType": EIN, "tin": "07-1234567",
 			"address": map[string]any{"line1": "1 Market St", "city": "SF", "state": "CA", "zip": "94105"},
 		}
-		code, b, _ := e.raw(http.MethodPut, "/v1/tax/profile", admin("acme"), base, nil)
+		code, b, _ := e.raw(http.MethodPut, "/v1/finance/tax/profile", admin("acme"), base, nil)
 		if code != 400 || !strings.Contains(string(b), "EIN prefix") || strings.Contains(string(b), "071234567") {
 			t.Fatalf("a bad EIN prefix = %d %s", code, b)
 		}
 		base["tin"], base["tinType"] = "123-45-6789", SSN
-		if code := e.do(http.MethodPut, "/v1/tax/profile", admin("acme"), base, nil); code != 400 {
+		if code := e.do(http.MethodPut, "/v1/finance/tax/profile", admin("acme"), base, nil); code != 400 {
 			t.Fatalf("a corporation stating an SSN = %d, want 400", code)
 		}
 		base["classification"], base["exemptPayee"] = Individual, "5"
-		if code := e.do(http.MethodPut, "/v1/tax/profile", admin("acme"), base, nil); code != 400 {
+		if code := e.do(http.MethodPut, "/v1/finance/tax/profile", admin("acme"), base, nil); code != 400 {
 			t.Fatalf("an individual with an exempt payee code = %d, want 400", code)
 		}
 		delete(base, "exemptPayee")
 		var p Profile
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("acme"), base, &p)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("acme"), base, &p)
 		if p.TIN != "***-**-6789" || p.Version != 1 || p.Certification.Status != certNone || p.Disclosure == "" {
 			t.Fatalf("profile = %+v", p)
 		}
 		// An address change keeps the TIN without re-sending it, and makes a new version.
 		delete(base, "tin")
 		base["address"] = map[string]any{"line1": "2 Pine St", "city": "Oakland", "state": "CA", "zip": "94612"}
-		e.must(200, http.MethodPut, "/v1/tax/profile", admin("acme"), base, &p)
+		e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("acme"), base, &p)
 		if p.TIN != "***-**-6789" || p.Version != 2 {
 			t.Fatalf("after an address change = %+v", p)
 		}
@@ -763,11 +763,11 @@ func TestCertifiedOnlyByItsSigner(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := world(t)
 		// Platform authority does not sign a company's certification.
-		if code := e.do(http.MethodPost, "/v1/tax/profile/certify", who{org: "globex", super: true}, nil, nil); code != 403 {
+		if code := e.do(http.MethodPost, "/v1/finance/tax/profile/certify", who{org: "globex", super: true}, nil, nil); code != 403 {
 			t.Fatalf("a SuperAdmin certifying globex's W-9 = %d, want 403", code)
 		}
 		var p Profile
-		e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin("globex"), nil, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin("globex"), nil, &p)
 		first := p.Certification.Document
 		if p.Certification.Status != certPending || first == "" || p.Certification.Signer != "u_globex" {
 			t.Fatalf("certify opened %+v", p.Certification)
@@ -779,7 +779,7 @@ func TestCertifiedOnlyByItsSigner(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("the clerk's completion = %d: %s", code, b)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin("globex"), nil, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin("globex"), nil, &p)
 		if p.Certification.Status == certCertified {
 			t.Fatal("a W-9 certified by a signature its signer never gave")
 		}
@@ -789,7 +789,7 @@ func TestCertifiedOnlyByItsSigner(t *testing.T) {
 		// The signer's own completion of the fresh request certifies it, as the signer.
 		e.must(200, http.MethodPost, "/v1/legal/documents/"+p.Certification.Document+"/sign/complete", admin("globex"),
 			map[string]any{"signed": true}, nil)
-		e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin("globex"), nil, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin("globex"), nil, &p)
 		if p.Certification.Status != certCertified || p.Certification.By != "u_globex" {
 			t.Fatalf("the signer's own completion = %+v", p.Certification)
 		}
@@ -805,24 +805,24 @@ func TestSuperAdminNeverHoldsATIN(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 
 		super := who{org: "acme", super: true}
-		code, b, _ := e.raw(http.MethodPost, "/v1/tax/filings", super, map[string]any{"year": 2026, "kind": NEC}, nil)
+		code, b, _ := e.raw(http.MethodPost, "/v1/finance/tax/filings", super, map[string]any{"year": 2026, "kind": NEC}, nil)
 		if code != 403 || strings.Contains(string(b), "123456789") {
 			t.Fatalf("a SuperAdmin's export = %d: %s", code, b)
 		}
 		var f Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
-		code, b, _ = e.raw(http.MethodGet, "/v1/tax/filings/"+f.ID, super, nil, nil)
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
+		code, b, _ = e.raw(http.MethodGet, "/v1/finance/tax/filings/"+f.ID, super, nil, nil)
 		if code != 403 || strings.Contains(string(b), "123456789") {
 			t.Fatalf("a SuperAdmin's re-read of the export = %d: %s", code, b)
 		}
 		// The listing, which carries no file, still answers a SuperAdmin.
-		e.must(200, http.MethodGet, "/v1/tax/filings", super, nil, nil)
+		e.must(200, http.MethodGet, "/v1/finance/tax/filings", super, nil, nil)
 	})
 }
 
@@ -833,26 +833,26 @@ func TestRejectedFilingIsExportedAgain(t *testing.T) {
 		e.certify("globex")
 		e.share("acme", "globex", Services)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		id := p.Forms[0].ID
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+id+"/furnish", admin("acme"), nil, nil)
 		var f Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"),
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &f)
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"),
 			map[string]any{"status": "submitted", "receiptId": "2027-1-abc", "tcc": "D1234"}, nil)
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "rejected"}, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+f.ID+"/receipt", admin("acme"), map[string]any{"status": "rejected"}, nil)
 
 		var again Filing
-		e.must(201, http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &again)
+		e.must(201, http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, &again)
 		if !slices.Equal(again.Forms, []string{id}) || len(again.Parts) != 1 || again.Parts[0].Type != "original" {
 			t.Fatalf("the rejected return's forms were not exported again as originals: %+v", again)
 		}
 		// An accepted one stays filed.
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+again.ID+"/receipt", admin("acme"),
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+again.ID+"/receipt", admin("acme"),
 			map[string]any{"status": "submitted", "receiptId": "2027-2-abc", "tcc": "D1234"}, nil)
-		e.must(200, http.MethodPost, "/v1/tax/filings/"+again.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, nil)
-		if code := e.do(http.MethodPost, "/v1/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
+		e.must(200, http.MethodPost, "/v1/finance/tax/filings/"+again.ID+"/receipt", admin("acme"), map[string]any{"status": "accepted"}, nil)
+		if code := e.do(http.MethodPost, "/v1/finance/tax/filings", admin("acme"), map[string]any{"year": 2026, "kind": NEC}, nil); code != 409 {
 			t.Fatalf("exporting an accepted return again = %d, want 409", code)
 		}
 	})
@@ -864,7 +864,7 @@ func TestNoFormulaReachesTheExport(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := newEnv(t)
 		for _, name := range []string{"=HYPERLINK(1)", "+1 Holdings", "-2 Holdings", "@SUM(A1)"} {
-			code, b, _ := e.raw(http.MethodPut, "/v1/tax/profile", admin("acme"), map[string]any{
+			code, b, _ := e.raw(http.MethodPut, "/v1/finance/tax/profile", admin("acme"), map[string]any{
 				"name": name, "classification": CCorp, "tinType": EIN, "tin": acmeEIN,
 				"address": map[string]any{"line1": "1 Market St", "city": "SF", "state": "CA", "zip": "94105"},
 			}, nil)
@@ -878,7 +878,7 @@ func TestNoFormulaReachesTheExport(t *testing.T) {
 			{"line1": "1 Market St", "city": "SF", "state": "=1", "zip": "94105"},
 			{"line1": "1 Market St", "city": "SF", "state": "CA", "zip": "94105", "country": "+X"},
 		} {
-			if code := e.do(http.MethodPut, "/v1/tax/profile", admin("acme"), map[string]any{
+			if code := e.do(http.MethodPut, "/v1/finance/tax/profile", admin("acme"), map[string]any{
 				"name": "Acme", "classification": CCorp, "tinType": EIN, "tin": acmeEIN, "address": addr,
 			}, nil); code != 400 {
 				t.Fatalf("an address %v = %d, want 400", addr, code)
@@ -915,26 +915,26 @@ func TestCorrectionRecomputesBackup(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		e := world(t)
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		f := p.Forms[0]
 		if !f.Backup.Required || f.Backup.DueCents != 60000 {
 			t.Fatalf("no W-9 → %+v", f.Backup)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+f.ID+"/review", admin("acme"), nil, nil)
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+f.ID+"/furnish", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+f.ID+"/review", admin("acme"), nil, nil)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+f.ID+"/furnish", admin("acme"), nil, nil)
 		var c Form
-		e.must(201, http.MethodPost, "/v1/tax/forms/"+f.ID+"/correct", admin("acme"),
+		e.must(201, http.MethodPost, "/v1/finance/tax/forms/"+f.ID+"/correct", admin("acme"),
 			map[string]any{"reason": "refunded in full", "boxes": []Amount{{Box: "1a", Cents: 0}}}, &c)
 		if !c.Backup.Required || c.Backup.DueCents != 0 {
 			t.Fatalf("a return corrected to zero still owes %d¢ of backup withholding", c.Backup.DueCents)
 		}
 		// One live correction per form: a second is refused until the first is voided.
-		if code := e.do(http.MethodPost, "/v1/tax/forms/"+f.ID+"/correct", admin("acme"),
+		if code := e.do(http.MethodPost, "/v1/finance/tax/forms/"+f.ID+"/correct", admin("acme"),
 			map[string]any{"reason": "again", "boxes": []Amount{{Box: "1a", Cents: 1}}}, nil); code != 409 {
 			t.Fatalf("a second correction of one form = %d, want 409", code)
 		}
-		e.must(200, http.MethodPost, "/v1/tax/forms/"+c.ID+"/void", admin("acme"), nil, nil)
-		e.must(201, http.MethodPost, "/v1/tax/forms/"+f.ID+"/correct", admin("acme"),
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms/"+c.ID+"/void", admin("acme"), nil, nil)
+		e.must(201, http.MethodPost, "/v1/finance/tax/forms/"+f.ID+"/correct", admin("acme"),
 			map[string]any{"reason": "partly refunded", "boxes": []Amount{{Box: "1a", Cents: 100000}}}, &c)
 		if c.Backup.DueCents != 24000 {
 			t.Fatalf("24%% of $1,000 = %d¢", c.Backup.DueCents)

@@ -270,7 +270,7 @@ func reported(k Kind, boxes []Amount) int64 {
 func notes(c content) []string {
 	var out []string
 	if c.W9 != shareGranted {
-		out = append(out, "No W-9 from this payee: its name, address and TIN are unknown. Request it with POST /v1/tax/w9.")
+		out = append(out, "No W-9 from this payee: its name, address and TIN are unknown. Request it with POST /v1/finance/tax/w9.")
 	}
 	if c.Backup.Required {
 		out = append(out, fmt.Sprintf("Backup withholding of %s applies and was not withheld on Hanzo's rails; the payer owes it.", money.Cents(c.Backup.DueCents)))
@@ -318,7 +318,7 @@ type Prepared struct {
 
 // Prepares the caller org's 1099 drafts for a tax year, as the PAYER: one
 // 1099-NEC and/or 1099-MISC per payee whose reportable payments on Hanzo's rails
-// reach the year's threshold, from the same derivation GET /v1/tax/payments
+// reach the year's threshold, from the same derivation GET /v1/finance/tax/payments
 // answers. Org admins only.
 //
 // Each draft carries the payee as its W-9 names it — under a live grant, and
@@ -386,7 +386,7 @@ func (o ops) prepareOne(ctx context.Context, st *store, payer string, payerP Par
 			continue
 		}
 		if r.status.final() {
-			return nil, fmt.Sprintf("%s %d to %s is %s; correct it to change it (POST /v1/tax/forms/%s/correct)", k, year, payee, r.status, r.id), nil
+			return nil, fmt.Sprintf("%s %d to %s is %s; correct it to change it (POST /v1/finance/tax/forms/%s/correct)", k, year, payee, r.status, r.id), nil
 		}
 		if r.supersedes == "" {
 			draft = r
@@ -548,9 +548,9 @@ func (o ops) void(ctx context.Context, in *formRef) (*Form, error) {
 // Furnishes Copy B of a reviewed 1099 to its payee. Org admins only.
 //
 // When the payee's tax profile consents to electronic delivery, Copy B is
-// delivered into the payee's /v1/tax/inbox and the form is furnished. Otherwise it
+// delivered into the payee's /v1/finance/tax/inbox and the form is furnished. Otherwise it
 // is OWED on paper at the payee's address: mailing it is the payer's, and
-// POST /v1/tax/forms/{id}/mailed records it. Either way the statement is final
+// POST /v1/finance/tax/forms/{id}/mailed records it. Either way the statement is final
 // from this call — the form can no longer change, only be corrected. Calling it
 // again on a form furnished electronically re-delivers Copy B if the inbox lacks
 // it, and changes nothing else.

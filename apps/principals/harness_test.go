@@ -269,7 +269,7 @@ func (e *env) form(org, name string, founders ...string) {
 // w9 writes org's W-9.
 func (e *env) w9(org string, cls tax.Classification, typ tax.TINType, tin string) {
 	e.t.Helper()
-	e.must(200, http.MethodPut, "/v1/tax/profile", admin(org), map[string]any{
+	e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin(org), map[string]any{
 		"name": org + " Inc", "classification": cls, "tin": tin, "tinType": typ,
 		"address": map[string]any{"line1": "1 Market St", "city": "San Francisco", "state": "CA", "zip": "94105"},
 	}, nil)
@@ -279,17 +279,17 @@ func (e *env) w9(org string, cls tax.Classification, typ tax.TINType, tin string
 func (e *env) certify(org string) {
 	e.t.Helper()
 	var p tax.Profile
-	e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin(org), nil, &p)
+	e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin(org), nil, &p)
 	e.must(200, http.MethodPost, "/v1/legal/documents/"+p.Certification.Document+"/sign/complete", admin(org), map[string]any{"signed": true}, nil)
-	e.must(200, http.MethodPost, "/v1/tax/profile/certify", admin(org), nil, &p)
+	e.must(200, http.MethodPost, "/v1/finance/tax/profile/certify", admin(org), nil, &p)
 }
 
 // grant has payer ask payee for its form and payee grant it.
 func (e *env) grant(payer, payee string) {
 	e.t.Helper()
 	var w tax.W9
-	e.must(201, http.MethodPost, "/v1/tax/w9", admin(payer), map[string]any{"payee": payee}, &w)
-	e.must(200, http.MethodPost, "/v1/tax/w9/"+w.ID+"/grant", admin(payee), nil, nil)
+	e.must(201, http.MethodPost, "/v1/finance/tax/w9", admin(payer), map[string]any{"payee": payee}, &w)
+	e.must(200, http.MethodPost, "/v1/finance/tax/w9/"+w.ID+"/grant", admin(payee), nil, nil)
 }
 
 // clear asks for a clearance as a member of payer.

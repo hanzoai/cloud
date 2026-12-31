@@ -140,8 +140,8 @@ var support = []struct{ at, what string }{
 	{"/v1/esign/o/*/sign", "signatures"},
 	{"/v1/legal/documents/*/sign", "signatures"},
 	{"/v1/legal/filings", "filings"},
-	{"/v1/tax/filings", "filings"},
-	{"/v1/tax/forms", "filings"},
+	{"/v1/finance/tax/filings", "filings"},
+	{"/v1/finance/tax/forms", "filings"},
 	{"/v1/compliance", "identity verification"},
 	{"/v1/company/ein", "filings"},
 	{"/v1/company/advance", "filings"},
@@ -149,8 +149,8 @@ var support = []struct{ at, what string }{
 	{"/v1/company/genesis", "the cap table"},
 	{"/v1/company/fundraise", "securities"},
 	{"/v1/captable", "the cap table"},
-	{"/v1/tax/profile", "tax certifications"},
-	{"/v1/tax/w9", "tax certifications"},
+	{"/v1/finance/tax/profile", "tax certifications"},
+	{"/v1/finance/tax/w9", "tax certifications"},
 }
 
 // custody is every read that hands a credential's VALUE out, refused to a support

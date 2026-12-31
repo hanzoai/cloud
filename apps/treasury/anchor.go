@@ -33,7 +33,7 @@ import (
 //	TREASURY_ANCHOR_SIGNER_KMS_REF  KMS secret ref for the anchor signer key
 //
 // Phase 1 ships the root computation, the config surface and an HONEST status: with
-// no signer wired, POST /v1/admin/treasury/anchor returns the root that WOULD be
+// no signer wired, POST /v1/finance/treasury/anchor returns the root that WOULD be
 // committed plus the exact remaining step, and records nothing false. Phase 2 wires
 // the luxfi/geth submit + on-chain record behind this same status/handler.
 const defaultHanzoChainID = 36963
@@ -127,8 +127,8 @@ func (a *anchorer) signerKeyHex() string {
 	return strings.TrimSpace(string(value))
 }
 
-// anchorStatus is the anchor view embedded in GET /v1/admin/treasury and returned by
-// POST /v1/admin/treasury/anchor.
+// anchorStatus is the anchor view embedded in GET /v1/finance/treasury/report and returned by
+// POST /v1/finance/treasury/anchor.
 type anchorStatus struct {
 	ChainID          int64  `json:"chainId"`
 	RPCConfigured    bool   `json:"rpcConfigured"`
@@ -192,7 +192,7 @@ func (a *anchorer) status(ctx context.Context, b rooted) anchorStatus {
 	}
 	switch {
 	case a.configured(ctx):
-		st.Note = "chain wiring present; POST /v1/admin/treasury/anchor to commit the current root to Hanzo L1 (" + strconv.FormatInt(a.chainID, 10) + ")"
+		st.Note = "chain wiring present; POST /v1/finance/treasury/anchor to commit the current root to Hanzo L1 (" + strconv.FormatInt(a.chainID, 10) + ")"
 	default:
 		st.Note = "anchor pending chain wiring — set TREASURY_ANCHOR_RPC_URL + provision TREASURY_ANCHOR_SIGNER_KEY from KMS (KMSSecret, ref TREASURY_ANCHOR_SIGNER_KMS_REF; never a plaintext key) + deploy contracts/TreasuryAnchor.sol on chain " + strconv.FormatInt(a.chainID, 10) + " (set TREASURY_ANCHOR_CONTRACT) to enable on-chain commits"
 	}

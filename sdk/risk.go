@@ -498,6 +498,7 @@ var (
 		"/v1/admin/",
 		"/v1/iam/",
 		"/v1/account/orgs",
+		"/v1/finance/treasury/",
 	}
 )
 

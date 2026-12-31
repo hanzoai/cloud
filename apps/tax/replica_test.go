@@ -99,7 +99,7 @@ func TestAnotherOrgIsReadOnlyWhereItIsOwned(t *testing.T) {
 
 	read := func(when string) {
 		t.Helper()
-		for _, path := range []string{"/v1/tax/w9/" + grant.id + "/tin", "/v1/tax/w9/" + grant.id} {
+		for _, path := range []string{"/v1/finance/tax/w9/" + grant.id + "/tin", "/v1/finance/tax/w9/" + grant.id} {
 			code, body, _ := e.raw(http.MethodGet, path, admin(payer), nil, nil)
 			if code != http.StatusServiceUnavailable {
 				t.Fatalf("%s: GET %s on the replica that does not own %s = %d, want 503: %s", when, path, payee, code, body)
@@ -121,7 +121,7 @@ func TestAnotherOrgIsReadOnlyWhereItIsOwned(t *testing.T) {
 	// Furnishing into the payee's inbox is refused before the form moves: a form
 	// marked furnished whose Copy B never reached the payee would be a record of a
 	// statement nobody received.
-	if code, body, _ := e.raw(http.MethodPost, "/v1/tax/forms/"+form.id+"/furnish", admin(payer), nil, nil); code != http.StatusServiceUnavailable {
+	if code, body, _ := e.raw(http.MethodPost, "/v1/finance/tax/forms/"+form.id+"/furnish", admin(payer), nil, nil); code != http.StatusServiceUnavailable {
 		t.Fatalf("furnish across replicas = %d, want 503: %s", code, body)
 	}
 	got, err := pst.form(ctx, form.id)

@@ -6,7 +6,7 @@ package tax
 //
 // Three reads, and none answers a full number. tax_standing is the caller's own
 // form; tax_payee is what the caller, as a payer, holds for one payee — the same
-// answer GET /v1/tax/w9/{id} gives, decided by the same grant in the payee's own
+// answer GET /v1/finance/tax/w9/{id} gives, decided by the same grant in the payee's own
 // file. A payer that has not been granted a payee's form learns where its request
 // stands and nothing of the form.
 
@@ -128,7 +128,7 @@ func (o ops) payer(ctx context.Context, payer, payee string) (bool, error) {
 
 // Answers the Copy B statements furnished to the caller — every 1099 a payer on
 // Hanzo delivered to it, oldest first — without their figures: who furnished each,
-// its kind and year, and whether a correction replaced it. GET /v1/tax/inbox reads
+// its kind and year, and whether a correction replaced it. GET /v1/finance/tax/inbox reads
 // the figures.
 func (p rpc) inbox(ctx context.Context, in *client.InboxIn) (*client.Inbox, error) {
 	org, ok := cloud.Tenant(ctx)

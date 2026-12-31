@@ -92,13 +92,13 @@ func summary(v *iam.View) iam.Summary {
 	}
 	switch {
 	case v.Tax == nil:
-		missing = append(missing, principal.Step{Code: "tax_form", Who: "org", Where: "PUT /v1/tax/profile",
+		missing = append(missing, principal.Step{Code: "tax_form", Who: "org", Where: "PUT /v1/finance/tax/profile",
 			What: "Certify a W-9 (a U.S. person) or a W-8BEN or W-8BEN-E (a foreign person): a payer asks for it before it pays.", Rule: ruleUnknown})
 	case !v.Tax.Valid && v.Tax.USPerson:
-		missing = append(missing, principal.Step{Code: "w9", Who: "org", Where: "PUT /v1/tax/profile",
+		missing = append(missing, principal.Step{Code: "w9", Who: "org", Where: "PUT /v1/finance/tax/profile",
 			What: "The W-9 carries no TIN.", Rule: ruleW9})
 	case !v.Tax.Valid:
-		missing = append(missing, principal.Step{Code: "w8", Who: "org", Where: "POST /v1/tax/profile/certify",
+		missing = append(missing, principal.Step{Code: "w8", Who: "org", Where: "POST /v1/finance/tax/profile/certify",
 			What: "The W-8 is uncertified for its current facts or expired: certify it.", Rule: ruleW8})
 	}
 	if missing == nil {

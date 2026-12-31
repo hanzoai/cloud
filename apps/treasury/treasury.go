@@ -146,29 +146,21 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// plugin program. This surface reads the SuperAdmin bit, the caller's org and
 	// two query parameters off the request that install parks on the context.
 	o := ops{s: s}
-	own := app.Group("/v1/treasury")
-	// ONE scope-aware engine, three tenancy surfaces (HIP finance):
-	// per-org reads derive the tenant from the validated IAM identity and see ONLY
-	// their own accounts; the reserve fund + revenue-share + house mutations are
-	// locked to SuperAdmin under /v1/admin/treasury* (the console admin-proxy
-	// convention, enveloped).
-	//
+	g := app.Group("/v1/finance/treasury")
 	// Every route is a TYPED op: ONE registry entry that is at once the REST
 	// route, the OpenAPI operation with its schemas, the MCP tool, the CLI command
-	// and the generated SDK method. The tenant surface and the operator surface
-	// are two declared prefixes, so each opens its own group and the report at
-	// either root is that group's empty leaf.
-	own.Get("", o.myTreasury)          // per-org: reserve transparency + policy
-	own.Get("/accounts", o.myAccounts) // per-org: own ledger accounts (admin: ?org=/?scope=house)
-	admin := app.Group("/v1/admin/treasury")
-	admin.Get("", o.adminReport)            // SuperAdmin: report + journal + anchor
-	admin.Post("/policy", o.adminSetPolicy) // SuperAdmin: set revenue-share %
-	admin.Post("/sweep", o.adminSweep)      // SuperAdmin: accrue revenue-share
-	admin.Post("/seed", o.adminSeed)        // SuperAdmin: inject reserve capital
-	admin.Post("/anchor", o.adminAnchor)    // SuperAdmin: anchor ledger root on Hanzo L1
+	// and the generated SDK method. The first two read for any validated org,
+	// scoped to it; the rest are SuperAdmin's, checked by each op.
+	g.Get("", o.myTreasury)             // per-org: reserve transparency + policy
+	g.Get("/accounts", o.myAccounts)    // per-org: own ledger accounts (admin: ?org=/?scope=house)
+	g.Get("/report", o.adminReport)     // SuperAdmin: report + journal + anchor
+	g.Post("/policy", o.adminSetPolicy) // SuperAdmin: set revenue-share %
+	g.Post("/sweep", o.adminSweep)      // SuperAdmin: accrue revenue-share
+	g.Post("/seed", o.adminSeed)        // SuperAdmin: inject reserve capital
+	g.Post("/anchor", o.adminAnchor)    // SuperAdmin: anchor ledger root on Hanzo L1
 	// The anchor's SIGNER is a sub-resource of the anchor, not a second verb on
 	// the treasury: binding it is idempotent, so it is a PUT on the thing it sets.
-	admin.Put("/anchor/signer", o.adminSetAnchorSigner) // SuperAdmin: the reserve MPC wallet that signs anchors
+	g.Put("/anchor/signer", o.adminSetAnchorSigner) // SuperAdmin: the reserve MPC wallet that signs anchors
 
 	log.Info("treasury mounted", "brand", cloud.Brand(), "ledgerOfRecord", record.Name(), "anchor", s.State.anchor.configured(context.Background()))
 	return nil
@@ -316,7 +308,7 @@ func (o ops) myAccounts(ctx context.Context, in *accountsIn) (*accountsOut, erro
 // Every admin op answers the { status, msg, data } envelope the console's admin
 // proxy unwraps (cloud.OK — identical to clients/admin and clients/referrals), so
 // each Out spells that envelope out around its own data. The customer
-// /v1/treasury surface stays bare JSON, read through the /cloud proxy.
+// /v1/finance/treasury surface stays bare JSON, read through the /cloud proxy.
 
 // journalIn bounds one page of the double-entry journal.
 type journalIn struct {
@@ -366,7 +358,7 @@ func (o ops) adminReport(ctx context.Context, in *journalIn) (*adminReportOut, e
 	}}, nil
 }
 
-// policyRequest is the POST /v1/admin/treasury/policy body.
+// policyRequest is the POST /v1/finance/treasury/policy body.
 type policyRequest struct {
 	// RevenueShareBps is the share of net platform revenue a sweep accrues into the
 	// reserve fund, in basis points. 0–10000; 2000 (20%) is the platform default.
@@ -413,7 +405,7 @@ func (o ops) adminSetPolicy(ctx context.Context, in *policyRequest) (*policyOut,
 	return &policyOut{Status: "ok", Data: policyData{Policy: pol}}, nil
 }
 
-// sweepRequest is the POST /v1/admin/treasury/sweep body. RevenueCents is the net
+// sweepRequest is the POST /v1/finance/treasury/sweep body. RevenueCents is the net
 // platform revenue MEASURED for the period (the caller — a cron or an operator —
 // supplies it from the revenue view; treasury does the accounting, not the metering,
 // keeping the concerns orthogonal). Period defaults to the current UTC month.
@@ -492,7 +484,7 @@ func (o ops) adminSweep(ctx context.Context, in *sweepRequest) (*sweepOut, error
 	}}, nil
 }
 
-// seedRequest is the POST /v1/admin/treasury/seed body — a bootstrap capital
+// seedRequest is the POST /v1/finance/treasury/seed body — a bootstrap capital
 // injection into the reserve fund. Ref (optional) is an idempotency key; without one
 // each seed is a distinct injection.
 type seedRequest struct {

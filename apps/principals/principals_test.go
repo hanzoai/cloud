@@ -31,7 +31,7 @@ func world(t *testing.T) *env {
 	e.form("acme", "Acme Robotics, Inc.", "Ada Lovelace")
 	e.form("globex", "Globex Corporation", "Hank Scorpio")
 	e.w9("acme", tax.CCorp, tax.EIN, acmeEIN)
-	e.must(200, http.MethodPut, "/v1/tax/profile", admin("wien"), map[string]any{
+	e.must(200, http.MethodPut, "/v1/finance/tax/profile", admin("wien"), map[string]any{
 		"form": "w8bene", "name": "Wien Robotik GmbH", "foreignTin": wienFTIN,
 		"address": map[string]any{"line1": "Ringstrasse 1", "city": "Wien", "zip": "1010", "country": "AT"},
 		"w8": map[string]any{"country": "AT", "chapter3": "corporation", "chapter4": "active_nffe", "capacity": "Director",

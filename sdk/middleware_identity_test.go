@@ -615,7 +615,7 @@ func TestIdentityValidator(t *testing.T) {
 }
 
 // TestSuperAdminGate_RequiresAdminOrgAndIsAdmin locks the exact SuperAdmin
-// invariant the cloud admin surfaces (incl. /v1/admin/treasury/*) gate on:
+// invariant the cloud admin surfaces (incl. /v1/finance/treasury/*) gate on:
 //
 //	SuperAdmin  ⟺  validated principal with (owner == adminOrg) AND isAdmin
 //

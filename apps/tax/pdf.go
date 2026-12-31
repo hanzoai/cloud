@@ -34,7 +34,7 @@ import (
 )
 
 func init() {
-	spec.Describe("/v1/tax/forms/:id/pdf", http.MethodGet,
+	spec.Describe("/v1/finance/tax/forms/:id/pdf", http.MethodGet,
 		"Download a 1099 the org prepared, as a PDF",
 		"Answers one 1099 the caller org prepared as payer as a one-page PDF — `application/pdf` under "+
 			"a Content-Disposition naming the form — rendered from the form's own content: the payer's copy by "+
@@ -42,7 +42,7 @@ func init() {
 			"is truncated; the payer's prints in full, as the law requires on every form.\n\n"+
 			"The render is a pure function of the form, so the same form renders the same bytes every time. "+
 			"Org admins only; another org's form is not found. It files nothing and mails nothing.")
-	spec.Describe("/v1/tax/inbox/:id/pdf", http.MethodGet,
+	spec.Describe("/v1/finance/tax/inbox/:id/pdf", http.MethodGet,
 		"Download a Copy B furnished to the org, as a PDF",
 		"Answers one Copy B furnished to the caller org as a one-page PDF — `application/pdf` under a "+
 			"Content-Disposition naming the form — rendered from the statement exactly as it was furnished, "+

@@ -44,7 +44,7 @@ func TestPreparedFromEventsAcrossRails(t *testing.T) {
 
 		e.share("acme", "globex", Services)
 		var l Ledger
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", admin("acme"), nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", admin("acme"), nil, &l)
 		if len(l.Payees) != 1 || l.Payees[0].Payee != "globex" {
 			t.Fatalf("payees = %+v", l.Payees)
 		}
@@ -80,7 +80,7 @@ func TestPreparedFromEventsAcrossRails(t *testing.T) {
 		}
 
 		var p Prepared
-		e.must(200, http.MethodPost, "/v1/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
+		e.must(200, http.MethodPost, "/v1/finance/tax/forms", admin("acme"), map[string]any{"year": year()}, &p)
 		if len(p.Forms) != 1 || box(p.Forms[0].Boxes, "1a") != reportable {
 			t.Fatalf("prepared %+v, want one 1099-NEC with box 1a = the reportable events, %d¢", p.Forms, reportable)
 		}
@@ -102,7 +102,7 @@ func TestAThirdOrgSeesNoPayment(t *testing.T) {
 			t.Fatalf("a third org read %+v (%v)", out, err)
 		}
 		var l Ledger
-		e.must(200, http.MethodGet, "/v1/tax/payments?year=2026", admin("initech"), nil, &l)
+		e.must(200, http.MethodGet, "/v1/finance/tax/payments?year=2026", admin("initech"), nil, &l)
 		if len(l.Payees) != 0 {
 			t.Fatalf("a third org's year = %+v", l.Payees)
 		}

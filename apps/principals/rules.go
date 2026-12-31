@@ -282,12 +282,12 @@ func (d *decision) tax(c Case) {
 	case c.Category == tax.Merchandise:
 		d.Withholding = principal.Withholding{Rate: "0", Amount: usd(0), Reason: "A payment for goods is withheld on by neither chapter.", Rule: ruleGoods}
 	case held != nil:
-		d.Required = append(d.Required, principal.Step{Code: "w8", Who: "payee", Where: "POST /v1/tax/profile/certify",
+		d.Required = append(d.Required, principal.Step{Code: "w8", Who: "payee", Where: "POST /v1/finance/tax/profile/certify",
 			What: "The payee renews its " + label(held.Form) + ": it is uncertified for its current facts or expired, and certifying it again renews it.",
 			Rule: ruleLapsed})
 		d.Withholding = principal.Withholding{Reason: "Undetermined until the payee's form is valid again.", Rule: ruleLapsed}
 	default:
-		d.Required = append(d.Required, principal.Step{Code: "tax_form", Who: "payee", Where: "POST /v1/tax/w9",
+		d.Required = append(d.Required, principal.Step{Code: "tax_form", Who: "payee", Where: "POST /v1/finance/tax/w9",
 			What: "The payee grants the payer its W-9 (a U.S. person) or its W-8BEN or W-8BEN-E (a foreign person).", Rule: ruleUnknown})
 		d.Facts = append(d.Facts, principal.Fact{Code: "us_person", Blocks: true, Rule: ruleUnknown,
 			Question: "Is the payee a U.S. person? Its form answers it: backup withholding at 24% on a U.S. person without a TIN, " +
@@ -309,14 +309,14 @@ func (d *decision) domestic(c Case, held *client.TaxForm) {
 	case !v.Reportable:
 		d.Withholding = principal.Withholding{Rate: "0", Amount: usd(0), Reason: last.Reason, Rule: ruleNotReportable}
 	case held == nil || held.TIN == "":
-		d.Required = append(d.Required, principal.Step{Code: "w9", Who: "payee", Where: "POST /v1/tax/w9",
+		d.Required = append(d.Required, principal.Step{Code: "w9", Who: "payee", Where: "POST /v1/finance/tax/w9",
 			What: "The payee furnishes its W-9 with its TIN.", Rule: ruleW9})
 		d.withhold("backup", tax.BackupRate*100, c.Cents,
 			"The payer holds no TIN for this U.S. payee: paid without one, 24% of this payment is withheld as backup withholding "+
 				"once the year's reportable total to the payee reaches the threshold.", ruleW9)
 		d.Facts = append(d.Facts, principal.Fact{Code: "year_total", Rule: ruleW9,
 			Question: "Does this payment bring the year's total paid to this payee in the 1099 box it is reported in to the threshold? " +
-				"Backup withholding and the 1099 turn on it; GET /v1/tax/payments sums the year so far."})
+				"Backup withholding and the 1099 turn on it; GET /v1/finance/tax/payments sums the year so far."})
 		d.Reporting = append(d.Reporting, principal.Obligation{Code: "945", Form: "945", Filer: c.Payer, Jurisdiction: "US",
 			Authority: "IRS", Due: fmt.Sprintf("January 31, %d", c.Year+1), When: "when backup withholding is withheld", Rule: rule945})
 	default:
