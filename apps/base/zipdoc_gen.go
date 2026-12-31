@@ -35,6 +35,15 @@ func init() {
 			"baseHealth.status":  "Status is \"ok\" when the subsystem is serving.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/base GET /v1/base/link/:org/:grant", zip.Doc{
+		Description: "Serves the holder of a link.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/base OPTIONS /v1/base/link/:org/:grant", zip.Doc{
+		Description: "Serves the holder of a link.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/base PATCH /v1/base/link/:org/:grant", zip.Doc{
+		Description: "Serves the holder of a link.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/base POST /base/delete", zip.Doc{
 		Description: "Removes records from one collection of the caller's org Base, by id, all in one\ntransaction or none. An id that names no record is not an error: deleting what\nis already gone changes nothing. The collection's relations cascade as Base's\nown delete does, and every delete is stamped with the source and the caller.",
 		Fields: map[string]string{

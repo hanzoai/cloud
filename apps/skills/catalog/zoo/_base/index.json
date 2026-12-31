@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read base bases: Lists every Base the caller can reach, one per org their token carries., Describes ONE org's Base — whether its store exists, and what it occupies..",
@@ -34,6 +34,14 @@
       "service": "base",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/base_health/SKILL.md"
+    },
+    {
+      "description": "Read base link: Read one record by a link.",
+      "digest": "sha256:d39471adedeec9e1328e573baa48d6a9e5b52b58c7bf23af65d8e24dbdc3b6ff",
+      "name": "base_link",
+      "service": "base",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/base_link/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

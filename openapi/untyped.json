@@ -1,5 +1,5 @@
 {
-  "operations": 974,
+  "operations": 976,
   "products": {
     "account": 2,
     "ad": 1,
@@ -7,7 +7,7 @@
     "ai": 325,
     "authz": 3,
     "auto": 4,
-    "base": 2,
+    "base": 4,
     "billing": 17,
     "blueprint": 1,
     "bot": 5,

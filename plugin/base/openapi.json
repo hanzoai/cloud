@@ -169,6 +169,64 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/base/link/{org}/{grant}": {
+      "get": {
+        "operationId": "get_base_link_by_org_by_grant",
+        "summary": "Read one record by a link",
+        "description": "Answers the fields the link names, of the one record it names, to whoever sends its token in X-Link-Token. An unknown, revoked or expired link and a wrong token all answer the same 404.",
+        "tags": [
+          "base"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "x-public": true
+      },
+      "patch": {
+        "operationId": "patch_base_link_by_org_by_grant",
+        "summary": "Write one record by a link",
+        "description": "Writes fields the link names, and only those, to the one record it names. Any other field in the body is a 400; a link whose writes are spent answers 409.",
+        "tags": [
+          "base"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "x-public": true
+      }
     }
   },
   "components": {

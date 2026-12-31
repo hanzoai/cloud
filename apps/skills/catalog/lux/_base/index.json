@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 3,
+  "skill_count": 4,
   "skills": [
     {
       "description": "Read base bases: Lists every Base the caller can reach, one per org their token carries., Describes ONE org's Base — whether its store exists, and what it occupies..",
@@ -34,6 +34,14 @@
       "service": "base",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/base_health/SKILL.md"
+    },
+    {
+      "description": "Read base link: Read one record by a link.",
+      "digest": "sha256:63c2378800055fada51f93fc722e4c4254a8d58376769a0a0e4232a0db0dbbf0",
+      "name": "base_link",
+      "service": "base",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/base_link/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

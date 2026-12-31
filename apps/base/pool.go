@@ -21,6 +21,7 @@ import (
 	"hanzo.ai/ai/address"
 	baseapp "hanzo.ai/base"
 	"hanzo.ai/base/apis"
+	"hanzo.ai/base/core"
 	"hanzo.ai/base/graph"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
@@ -368,6 +369,10 @@ func (p *pool) open(org, seg string) (*appEntry, error) {
 		_ = closeBaseApp(app)
 		return nil, fmt.Errorf("base[%s]: client address: %w", org, err)
 	}
+	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
+		bindLinks(e)
+		return e.Next()
+	})
 	h, mux, err := handler(app)
 	if err != nil {
 		_ = closeBaseApp(app)

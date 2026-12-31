@@ -15,6 +15,11 @@ import (
 	"hanzo.ai/cloud/sdk/spec"
 )
 
+// linkWire: a link's body is the fields of whatever collection its grant names,
+// so there is no one shape to state, and a field it does not name is refused by
+// name where a typed decode would drop it (link.go).
+const linkWire = "the body's keys are the granted collection's fields, different for every grant"
+
 // untypedByDesign is the CLOSED list of base operations that are NOT typed ops,
 // each with the wire fact that forbids typing it.
 //
@@ -30,6 +35,9 @@ import (
 // mount ever serves a fixed, knowable set of addresses, it belongs in the typed
 // registry and this list should shrink.
 var untypedByDesign = map[string]string{
+	"GET /v1/base/link/{org}/{grant}":   linkWire,
+	"PATCH /v1/base/link/{org}/{grant}": linkWire,
+
 	"GET /v1/base/{wildcard1}":    baseRelay,
 	"POST /v1/base/{wildcard1}":   baseRelay,
 	"PUT /v1/base/{wildcard1}":    baseRelay,

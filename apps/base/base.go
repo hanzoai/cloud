@@ -19,12 +19,13 @@ import (
 
 	luxlog "lux.network/log"
 
-	baseapp "hanzo.ai/base"
 	"hanzo.ai/backoff"
+	baseapp "hanzo.ai/base"
 	"hanzo.ai/base/apis"
 	"hanzo.ai/base/core"
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
@@ -78,6 +79,10 @@ type subsystem struct {
 	platformErr     error
 	platformReady   chan struct{}
 	platformDone    chan struct{}
+	// audit takes every use of a link, and origins says which pages may make one
+	// (link.go).
+	audit   *audit.Recorder
+	origins func(ctx context.Context, org string) []string
 }
 
 // mounted is the active subsystem (nil until Mount succeeds with the embed on).
@@ -154,6 +159,13 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 	//
 	// An org HAS a Base, and it is the one below.
 
+	// A link's holder is signed out: the token is the credential, and only these
+	// three reach a Base without a principal (link.go). Published whatever the
+	// embed says, like the ops above.
+	hosting.Raw(http.MethodGet, "/link/:org/:grant", useLink)
+	hosting.Raw(http.MethodPatch, "/link/:org/:grant", useLink)
+	hosting.Raw(http.MethodOptions, "/link/:org/:grant", useLink)
+
 	if !embedEnabled() {
 		log.Info("base embed disabled; /v1/base + /v1/waitlist off (set CLOUD_BASE_EMBED=1 to enable)")
 		return &subsystem{}, nil
@@ -211,6 +223,8 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 		pool:          p,
 		stopBus:       stopBus,
 		realtime:      newRealtimeRouter(co, p, selfURL),
+		audit:         deps.Audit,
+		origins:       linkOrigins,
 		grants:        newRealtimeGrantAuthority(deps, co),
 		platformReady: make(chan struct{}),
 		platformDone:  make(chan struct{}),
