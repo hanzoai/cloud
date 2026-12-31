@@ -86,7 +86,7 @@ var supportRefused = []struct{ method, path string }{
 	{"POST", "/v1/projects/p1/releases/r1/activate"}, {"POST", "/v1/project/p1/releases/r1/activate"},
 	{"POST", "/v1/social/posts"}, {"POST", "/v1/social/posts/p1/publish"}, {"PUT", "/v1/social/posts/p1"},
 	{"POST", "/v1/marketing/calendar"}, {"POST", "/v1/content/publish"},
-	{"POST", "/v1/cloudflare/workers/scripts/w1/subdomain"}, {"POST", "/v1/ad/campaigns/a1/launch"}, {"POST", "/v1/campaign/c1/launch"},
+	{"POST", "/v1/edge/cloudflare/workers/scripts/w1/subdomain"}, {"POST", "/v1/ad/campaigns/a1/launch"}, {"POST", "/v1/campaign/c1/launch"},
 	// o11y, every write, its POST queries included.
 	{"POST", "/v1/o11y/dashboards"}, {"PUT", "/v1/o11y/dashboards/d1/public"}, {"DELETE", "/v1/o11y/dashboards/d1/public"},
 	{"PUT", "/v1/o11y/channels/c1"}, {"POST", "/v1/o11y/query_range"}, {"POST", "/v1/o11y/service_accounts"},

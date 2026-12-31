@@ -162,8 +162,7 @@ func register(id string, build func() Registrar) {
 const defaultRegistrar = "namecom"
 
 // registrarFromEnv builds the registrar this deployment resells, named by
-// DOMAIN_REGISTRAR. A name no file registered is refused at MOUNT rather than at the
-// first purchase.
+// DOMAIN_REGISTRAR. A name no file registered is an error.
 func registrarFromEnv() (Registrar, error) {
 	id := env.Or("DOMAIN_REGISTRAR", defaultRegistrar)
 	build, ok := registrars[id]

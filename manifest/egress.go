@@ -42,9 +42,9 @@ var Egress = map[string]EgressRule{
 	// Email sends through the provider the org configured: SendGrid or SES. The
 	// endpoint an org enters for its own provider is the one tenant destination,
 	// admitted only when the org's connector names it.
-	// Edge talks to Cloudflare's API with the org's token, which the app already
-	// holds; its address is the one constant in provider_cf.go.
-	"edge": {Hosts: []string{"api.cloudflare.com"}},
+	// Edge talks to Cloudflare's API with the org's token (provider_cf.go) and to
+	// name.com, the default registrar (dns/namecom).
+	"edge": {Hosts: []string{"api.cloudflare.com", "api.name.com", "api.dev.name.com"}},
 	// Folded seo (api.dataforseo.com) and catalog (api.github.com) share search's egress grant.
 	"search": {Hosts: []string{"api.dataforseo.com", "api.github.com"}},
 	// Ad launches and reads campaigns on Meta's and LinkedIn's marketing APIs

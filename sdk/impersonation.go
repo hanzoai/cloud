@@ -96,7 +96,7 @@ var support = []struct{ at, what string }{
 	{"/v1/social/posts", "publication"},       // one scheduled in the past publishes at once
 	{"/v1/marketing/calendar", "publication"}, // so does one scheduled ahead, after the session
 	{"/v1/content/publish", "publication"},
-	{"/v1/cloudflare/workers/scripts/*/subdomain", "publication"},
+	{"/v1/edge/cloudflare/workers/scripts/*/subdomain", "publication"},
 	{"/v1/ad/campaigns/*/launch", "publication"},
 	{"/v1/campaign/*/launch", "publication"},
 	// o11y, every write: the tenant's telemetry — dashboards and their public links,

@@ -35,8 +35,18 @@ import (
 // DOMAIN_REGISTRAR names one of the registrars registrar.go holds, defaulting to
 // name.com. Its wholesale credentials come from the platform secret store (KMS) via
 // operator-injected env, named by the registrar itself — never hard-coded here.
+//
+// A registrar or store that cannot be built leaves these routes answering 503;
+// the rest of edge still starts. The meter name stays "dns": spend caps key on it.
 func useDomain(app cloud.Router, deps cloud.Deps) error {
-	return cloud.Use(app, deps, "dns", buildState, domainRoutes)
+	return cloud.Use(app, deps, "dns", func(b cloud.Base) (state, error) {
+		st, err := buildState(b)
+		if err != nil {
+			b.Log.Error("domains unavailable", "err", err)
+			return state{fault: err}, nil
+		}
+		return st, nil
+	}, domainRoutes)
 }
 
 // opened is the ownership store Use opened; Shutdown closes it, which writes it
@@ -59,6 +69,8 @@ type state struct {
 	svc *Service
 	reg Registrar
 	log luxlog.Logger
+	// fault is why the subsystem could not be built.
+	fault error
 }
 
 func buildState(b cloud.Base) (state, error) {
@@ -107,7 +119,12 @@ func domainRoutes(app cloud.Router, s *cloud.Service[state]) {
 	// a 409 and the registrar's own 4xx reach the caller as themselves. Used here
 	// as group middleware — Terminal over c.Continue is the same function doing
 	// the same job one level out, which is what lets the leaves be typed ops.
-	g.Use(zip.H(cloud.Terminal(func(c *zip.Ctx) error { return c.Continue() })))
+	g.Use(zip.H(cloud.Terminal(func(c *zip.Ctx) error {
+		if s.State.fault != nil {
+			return zip.Errorf(http.StatusServiceUnavailable, "domains are unavailable")
+		}
+		return c.Continue()
+	})))
 	o := ops{s: s}
 
 	g.Get("/health", o.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))

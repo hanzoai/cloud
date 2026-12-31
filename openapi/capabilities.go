@@ -131,7 +131,8 @@ type CapabilitiesOptions struct {
 
 // externalEgressCapabilities are capabilities whose primary function depends on
 // outbound internet or third-party SaaS egress and therefore cannot operate in
-// airgapped, local-only, or sovereign deployments.
+// airgapped, local-only, or sovereign deployments. edge is not listed: its
+// ingress and gateway work offline.
 var externalEgressCapabilities = map[string]bool{
 	"ad":          true,
 	"campaign":    true,

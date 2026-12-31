@@ -1,11 +1,16 @@
 package dns
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	luxlog "lux.network/log"
+
 	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // A second registrar is a file: a type, its methods, and this one line. Nothing in
@@ -66,8 +71,7 @@ func TestDomainHealthNamesTheRegistrarsOwnCredentials(t *testing.T) {
 	}
 }
 
-// A name no file registered is refused at MOUNT, so a deployment configured for a
-// registrar that does not exist fails to start rather than 503ing every purchase.
+// A name no file registered is refused, and the domain routes answer 503.
 func TestDomainAnUnknownRegistrarIsRefusedAtUse(t *testing.T) {
 	t.Setenv("DOMAIN_REGISTRAR", "carrier-pigeon")
 	_, err := buildState(cloud.NewBase(cloud.Deps{}, "domain"))
@@ -76,6 +80,18 @@ func TestDomainAnUnknownRegistrarIsRefusedAtUse(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "carrier-pigeon") || !strings.Contains(err.Error(), "namecom") {
 		t.Fatalf("error = %q, want it to name the miss and what IS registered", err)
+	}
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	if err := useDomain(app, cloud.Deps{}); err != nil {
+		t.Fatalf("useDomain failed the whole app: %v", err)
+	}
+	res, err := app.Test(httptest.NewRequest("GET", "/v1/edge/domains/health", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("health = %d, want 503", res.StatusCode)
 	}
 }
 
