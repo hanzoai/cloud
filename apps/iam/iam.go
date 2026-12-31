@@ -289,6 +289,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeDirectory()
 	exposeSubject()
 	exposeOrg()
+	exposeOrigins()
 	exposeGitHub()
 	exposeSelf()
 	exposeVoided()

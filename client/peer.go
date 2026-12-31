@@ -1225,6 +1225,10 @@ const (
 	// probe which orgs exist.
 	IAMOrg = "iam_org"
 
+	// IAMAppOrigins answers the web origins the caller's org's applications are
+	// registered at, for a route that admits those pages alone.
+	IAMAppOrigins = "iam_app_origins"
+
 	// IAMRunner is the credential one CI job's runner signs in to the Factory with, signed
 	// for the caller's org as the runner starts and good for the job's life. The org is
 	// the caller's: an input names none.
@@ -2851,6 +2855,15 @@ type LinkedIn struct {
 // in with it.
 type Linked struct {
 	Subject string `json:"subject"`
+}
+
+// AppOriginsIn asks for the CALLER's org: the org is the plane identity's.
+type AppOriginsIn struct{}
+
+// AppOrigins are the web origins an org's applications are registered at.
+type AppOrigins struct {
+	// Origins are scheme://host[:port], each once.
+	Origins []string `json:"origins"`
 }
 
 // OrgIn names one org by its exact name.

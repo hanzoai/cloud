@@ -21,6 +21,7 @@ const App = "iam"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.IAMAppOrigins,
 	client.IAMApproval,
 	client.IAMDirectory,
 	client.IAMDirectoryChanges,
@@ -39,6 +40,13 @@ var Ops = []string{
 	iam.IAMSelf,
 	client.IAMSubject,
 	iam.IAMVoided,
+}
+
+// IAMAppOrigins the web origins the caller's org's applications are registered at.
+//
+// Calls client.IAMAppOrigins on iam over the peer plane.
+func IAMAppOrigins(ctx context.Context, in *client.AppOriginsIn) (*client.AppOrigins, error) {
+	return plane.Call[client.AppOriginsIn, client.AppOrigins](ctx, App, client.IAMAppOrigins, in)
 }
 
 // IAMApproval whether the caller is off the waitlist.
