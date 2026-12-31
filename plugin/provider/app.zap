@@ -707,6 +707,11 @@ struct mirrorSetupReq {
     GitLab      bytes @32
 }
 
+struct openrouterSecretOut {
+    Header text @0
+    Secret text @8
+}
+
 struct providerRef {
     Provider text @0
 }
@@ -1277,6 +1282,10 @@ interface provider {
     # example GitHub created and linked while GitLab requires OAuth connect) is
     # clearly reported without losing the successful mirror.
     post_provider_mirrors_setup(req: mirrorSetupReq) returns (rep: mirrorSetupOut)
+    # Mints the secret OpenRouter's Broadcast destination must send in the
+    # X-Webhook-Secret header. It is shown once and replaces any earlier one. An
+    # owner or admin of the organization only.
+    post_provider_openrouter_webhook_secret() returns (rep: openrouterSecretOut)
     # Joins every public channel in the caller org's workspace.
     # Org admin, because it changes what the whole workspace sees: after it the agent
     # is a member of every public room and answers in all of them.
@@ -1318,7 +1327,7 @@ interface provider {
 }
 
 # ---------------------------------------------------------------------
-# 76 op(s) here. What follows is what this schema does not carry.
+# 77 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (6) — the op is absent; the field has no wire form:
 #   get_provider_quickbooks_accounts  quickbooksQueryOut.Response  map[string]interface {}  (map)

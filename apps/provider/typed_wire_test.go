@@ -87,7 +87,7 @@ var untypedByDesign = map[string]string{
 	"GET /v1/provider/threads/webhook":   "Threads webhook verification: echoes bare `hub.challenge` text after token check.",
 	"POST /v1/provider/threads/webhook":  "Threads webhook delivery: `X-Hub-Signature-256` HMAC covers the RAW request bytes.",
 	"POST /v1/provider/openrouter/webhook": "the credential is read from the destination's own Headers map BEFORE the " +
-		"body is touched, so a caller with no key never buys a decode — an order zip's pre-handler unmarshal inverts.",
+		"body is touched, so a caller with no secret never buys a decode — an order zip's pre-handler unmarshal inverts.",
 
 	// ── a person's GitHub return ──
 	"GET /v1/provider/github/user/callback": "a browser leg: GitHub returns the person here, and it answers a 302 to " +

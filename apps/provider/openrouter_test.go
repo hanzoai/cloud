@@ -9,16 +9,18 @@ package provider
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/apps/event"
 	"zap-proto.io/zip"
 )
 
@@ -106,96 +108,180 @@ func TestDeliveryBecomesAUsageRow(t *testing.T) {
 	}
 }
 
-// keys is the PROJECT store: it holds one key, minted with a project, and knows
-// nothing about any other. The real event.Admit is what asks it.
-type keys map[string]event.Attribution
-
-func (k keys) Resolve(_ context.Context, key string) (event.Attribution, bool, error) {
-	at, ok := k[key]
-	return at, ok, nil
+// book is a warehouse that remembers what it was given.
+type book struct {
+	mu   sync.Mutex
+	rows map[string][]any // org/span id
 }
 
-// TestProjectKeyIsAdmitted is the defect this endpoint was built with, in one test:
-// a key minted by `POST /v1/project` lives in the PROJECT store and IAM has never
-// heard of it, so an endpoint that resolves through IAM alone refuses the very key
-// it tells a destination to create. The endpoint calls event.Admit, which asks the
-// project store first — and admitting a key only that store holds is the proof the
-// endpoint goes through it, since nothing else in the estate can answer for one.
-// event.Admit asks IAM second (TestAdmitAsksBothIssuers), so an IAM-issued key
-// arrives here by the same call.
-//
-// The two outcomes are DISTINGUISHABLE, which is what makes this a test of admission
-// rather than of a status code: a refused delivery answers 401 and never touches the
-// warehouse, while an ADMITTED one gets as far as the write and answers 503 in a
-// process with no warehouse behind it.
-func TestProjectKeyIsAdmitted(t *testing.T) {
-	app := newApp(t, newKMS(t))
-	projects(t, keys{"pk-project": {Org: "hanzo", Project: "openrouter"}})
+func (b *book) ensure(context.Context) error { return nil }
 
-	if code, body := post(t, app, delivery, "Bearer pk-project"); code != http.StatusServiceUnavailable {
-		t.Fatalf("a project key answered %d, want 503 — it was refused before the write (%s)", code, body)
+func (b *book) held(_ context.Context, org string, ids []string) (map[string]bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[string]bool{}
+	for _, id := range ids {
+		if _, ok := b.rows[org+"/"+id]; ok {
+			out[id] = true
+		}
 	}
+	return out, nil
 }
 
-// TestForgedKeyIsRefusedBeforeTheBody: neither issuer knows the key, so nothing is
-// read. The payload is deliberately malformed — an endpoint that decoded first
-// would answer 400 and tell a stranger its wire; this one answers 401 to every shape.
-func TestForgedKeyIsRefusedBeforeTheBody(t *testing.T) {
-	app := newApp(t, newKMS(t))
-	projects(t, keys{"pk-project": {Org: "hanzo", Project: "openrouter"}})
-
-	for _, tc := range []struct{ name, auth, body string }{
-		{"no credential at all", "", delivery},
-		{"a forged key", "Bearer pk-forged", delivery},
-		{"a bare secret in the header", "hunter2", delivery},
-		{"a body that would not parse", "Bearer pk-forged", "{not-json"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if code, body := post(t, app, tc.body, tc.auth); code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401 (%s)", code, body)
-			}
-		})
-	}
+func (b *book) insert(_ context.Context, row []any) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.rows[row[4].(string)+"/"+row[0].(string)] = row
+	return nil
 }
 
-// TestEmptyDeliveryIsAccepted keeps Test Connection green: OpenRouter saves a
-// destination only if it answers 2xx to an empty payload, so an endpoint that 400s
-// one can never be configured at all.
-func TestEmptyDeliveryIsAccepted(t *testing.T) {
-	app := newApp(t, newKMS(t))
-	projects(t, keys{"pk-project": {Org: "hanzo"}})
-
-	code, body := post(t, app, "", "Bearer pk-project")
-	if code != http.StatusOK {
-		t.Fatalf("empty payload = %d, want 200 (%s)", code, body)
-	}
-	var r receipt
-	if err := json.Unmarshal(body, &r); err != nil || r.Stored != 0 {
-		t.Fatalf("receipt = %s, want stored 0", body)
-	}
-}
-
-// projects installs the project store this endpoint resolves against, and takes it
-// back down: the registry is package state in analytics, shared by every test here.
-func projects(t *testing.T, k keys) {
+func ledgerOf(t *testing.T) *book {
 	t.Helper()
-	event.SetKeyResolver(k)
-	t.Cleanup(func() { event.SetKeyResolver(nil) })
+	b := &book{rows: map[string][]any{}}
+	was := usage
+	usage = b
+	t.Cleanup(func() { usage = was })
+	return b
 }
 
-// post drives one Broadcast delivery at the endpoint.
-func post(t *testing.T, app *zip.App, body, auth string) (int, []byte) {
+// mint asks for org's webhook secret as an admin, or as a plain member.
+func mint(t *testing.T, app *zip.App, org string, admin bool) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/provider/openrouter/webhook/secret", nil)
+	req.Header.Set("X-Org-Id", org)
+	req.Header.Set("X-User-Id", "u1")
+	if admin {
+		req.Header.Set("X-User-IsOrgAdmin", "true")
+	}
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("mint: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out openrouterSecretOut
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out.Secret
+}
+
+func secretOf(t *testing.T, app *zip.App, org string) string {
+	t.Helper()
+	code, secret := mint(t, app, org, true)
+	if code != http.StatusCreated || secret == "" {
+		t.Fatalf("mint %s = %d %q", org, code, secret)
+	}
+	return secret
+}
+
+// aged is the fixture with its generation started at.
+func aged(at time.Time) string {
+	return strings.ReplaceAll(delivery, "1767225600000000000", strconv.FormatInt(at.UnixNano(), 10))
+}
+
+// post drives one Broadcast delivery at the endpoint with headers.
+func post(t *testing.T, app *zip.App, body string, headers ...string) (int, receipt) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, openrouterPath, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
 	}
 	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("Test POST %s: %v", openrouterPath, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	var r receipt
 	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, b
+	_ = json.Unmarshal(b, &r)
+	return resp.StatusCode, r
+}
+
+func TestWebhookSecretIsAccepted(t *testing.T) {
+	app := newApp(t, newKMS(t))
+	b := ledgerOf(t)
+	secret := secretOf(t, app, "hanzo")
+
+	code, r := post(t, app, aged(time.Now()), openrouterHeader, secret)
+	if code != http.StatusOK || r.Stored != 1 || r.Dropped != 1 {
+		t.Fatalf("delivery = %d %+v, want 200 stored 1 dropped 1", code, r)
+	}
+	if _, ok := b.rows["hanzo/00f067aa0ba902b7"]; !ok {
+		t.Fatalf("the row was not filed under the secret's org: %v", b.rows)
+	}
+}
+
+// TestKeysAndWrongSecretsAreRefused: no API key writes the ledger, a public one
+// least of all, on either header; a secret that is not the sealed one is refused
+// before the body is read.
+func TestKeysAndWrongSecretsAreRefused(t *testing.T) {
+	app := newApp(t, newKMS(t))
+	b := ledgerOf(t)
+	secret := secretOf(t, app, "hanzo")
+	other := secretOf(t, app, "rival")
+	// rival's random part under hanzo's name.
+	grafted := secret[:strings.LastIndex(secret, "_")] + other[strings.LastIndex(other, "_"):]
+
+	for _, h := range [][]string{
+		nil,
+		{"Authorization", "Bearer pk-project"},
+		{openrouterHeader, "pk-project"},
+		{"Authorization", "Bearer sk-server"},
+		{openrouterHeader, "sk-server"},
+		{openrouterHeader, secret + "0"},
+		{openrouterHeader, grafted},
+		{openrouterHeader, "orwh__"},
+		{openrouterHeader, "orwh_" + hex.EncodeToString([]byte("nobody")) + "_00"},
+		{"Authorization", "Bearer " + secret},
+	} {
+		if code, _ := post(t, app, "{not-json", h...); code != http.StatusUnauthorized {
+			t.Errorf("headers %v = %d, want 401", h, code)
+		}
+	}
+	if len(b.rows) != 0 {
+		t.Fatalf("a refused delivery wrote %d rows", len(b.rows))
+	}
+}
+
+func TestMintingReplacesAndNeedsAnAdmin(t *testing.T) {
+	app := newApp(t, newKMS(t))
+	ledgerOf(t)
+	if code, secret := mint(t, app, "hanzo", false); code != http.StatusForbidden || secret != "" {
+		t.Fatalf("a member minted: %d", code)
+	}
+	old := secretOf(t, app, "hanzo")
+	fresh := secretOf(t, app, "hanzo")
+	if code, _ := post(t, app, "", openrouterHeader, old); code != http.StatusUnauthorized {
+		t.Fatalf("a replaced secret answered %d, want 401", code)
+	}
+	// Test Connection posts an empty payload and must get a 200.
+	if code, r := post(t, app, "", openrouterHeader, fresh); code != http.StatusOK || r.Stored != 0 {
+		t.Fatalf("empty payload = %d %+v, want 200 stored 0", code, r)
+	}
+}
+
+// TestADeliveryIsTakenOnce: the same generation again writes nothing, moved in
+// time or not, and an old or future one is never written.
+func TestADeliveryIsTakenOnce(t *testing.T) {
+	app := newApp(t, newKMS(t))
+	b := ledgerOf(t)
+	secret := secretOf(t, app, "hanzo")
+	now := time.Now()
+
+	for _, at := range []time.Time{now.Add(-openrouterMaxAge - time.Minute), now.Add(openrouterSkew + time.Hour)} {
+		if _, r := post(t, app, aged(at), openrouterHeader, secret); r.Stored != 0 {
+			t.Fatalf("a generation started %v was written", at)
+		}
+	}
+	if _, r := post(t, app, aged(now.Add(-time.Hour)), openrouterHeader, secret); r.Stored != 1 {
+		t.Fatalf("first delivery stored %d", r.Stored)
+	}
+	for _, body := range []string{aged(now.Add(-time.Hour)), aged(now)} {
+		code, r := post(t, app, body, openrouterHeader, secret)
+		if code != http.StatusOK || r.Stored != 0 || r.Dropped != 2 {
+			t.Fatalf("replay = %d %+v, want 200 stored 0 dropped 2", code, r)
+		}
+	}
+	if len(b.rows) != 1 {
+		t.Fatalf("%d rows, want 1", len(b.rows))
+	}
 }

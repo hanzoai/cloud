@@ -35,15 +35,16 @@
 // NAME is a label OpenRouter's own console shows; the secret never appears in the
 // trace and is never written or logged.
 //
-// AUTHENTICATION IS A HANZO KEY, because Broadcast signs nothing. Its only
-// authentication is a Headers map the destination sends verbatim (OpenRouter's
-// X-OpenRouter-Signature belongs to the per-job video callback, a different
-// endpoint, and Broadcast does not emit it). So the credential is one cloud already
-// mints, and it is admitted by the ONE sequence every keyed endpoint admits by —
-// event.Admit, which asks BOTH issuers: the project store a key minted with a
-// project lives in, then IAM. Either names the org every row is filed under, and an
-// endpoint that asks one issuer refuses every key the other minted. No key, or a
-// key naming no org, is 401 and nothing is read.
+// AUTHENTICATION IS THE ORGANIZATION'S WEBHOOK SECRET (openrouter_auth.go),
+// because Broadcast signs nothing: its only authentication is a Headers map the
+// destination sends verbatim (OpenRouter's X-OpenRouter-Signature belongs to the
+// per-job video callback, a different endpoint). No API key is accepted, a public
+// one least of all: it sits in browser bundles and these rows are a ledger. No
+// secret, or a wrong one, is 401 and nothing is read.
+//
+// A DELIVERY IS TAKEN ONCE. A generation already in the ledger under its span id
+// is not written again, and one that started more than openrouterMaxAge ago is
+// not written at all, so a captured delivery cannot be played back.
 //
 // Raw, not a typed op, and the reason is the BODY: a typed op publishes its In as THE
 // request schema, and this decodes the SUBSET of OpenTelemetry's OTLP/JSON a usage row
@@ -54,14 +55,15 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/datastore"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
@@ -84,13 +86,23 @@ const (
 	// otlpError is OTLP's STATUS_CODE_ERROR. Unset (0) and OK (1) both describe a
 	// call that answered, which is what `success` means in this ledger.
 	otlpError = 2
+
+	// openrouterMaxAge is how old a generation may be when it arrives: room to
+	// replay a delivery that failed, and no more. openrouterSkew is how far ahead
+	// of this clock one may claim to be.
+	openrouterMaxAge = 72 * time.Hour
+	openrouterSkew   = time.Hour
+
+	// openrouterLookup is how many ids one "already stored?" question carries.
+	openrouterLookup = 500
 )
 
 // receipt is what the endpoint answers.
 type receipt struct {
 	// Stored is how many usage rows this delivery wrote.
 	Stored int `json:"stored"`
-	// Dropped is how many spans named no generation to meter.
+	// Dropped is how many spans wrote nothing: no generation to meter, already
+	// stored, or outside the accepted age.
 	Dropped int `json:"dropped"`
 }
 
@@ -155,11 +167,14 @@ func (n *num) UnmarshalJSON(b []byte) error {
 // openrouterWebhook admits one Broadcast delivery and files its generations.
 func openrouterWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	// THE CREDENTIAL IS READ FIRST, before the body is touched: a caller holding no
-	// key never buys a decode.
-	at, ok := event.Admit(c.Context(), presented(c))
+	// secret never buys a decode.
+	org, ok := openrouterSender(s, c.Header(openrouterHeader))
 	if !ok {
+		// Until an admin sets the secret every delivery ends here, and the sender
+		// may not send it again.
+		s.Log.Warn("openrouter webhook: delivery rejected", "secretSent", c.Header(openrouterHeader) != "")
 		return zip.Errorf(http.StatusUnauthorized,
-			"a Hanzo key is required: send it as Authorization: Bearer")
+			"the webhook secret is required: send it in the "+openrouterHeader+" header")
 	}
 	body := c.Body()
 	if len(body) > maxTrace {
@@ -173,43 +188,98 @@ func openrouterWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		}
 	}
 	var rows [][]any
+	var ids []string
+	seen := map[string]bool{}
 	dropped := 0
 	now := time.Now()
 	for _, rs := range t.ResourceSpans {
 		for _, ss := range rs.ScopeSpans {
 			for _, sp := range ss.Spans {
-				row, ok := usageRow(at.Org, sp, now)
-				if !ok {
+				row, ok := usageRow(org, sp, now)
+				if !ok || sp.SpanID == "" || seen[sp.SpanID] || !timely(sp, now) {
 					dropped++
 					continue
 				}
+				seen[sp.SpanID] = true
 				rows = append(rows, row)
+				ids = append(ids, sp.SpanID)
 			}
 		}
 	}
+	stored := 0
 	if len(rows) > 0 {
-		if err := datastore.EnsureCloudUsage(c.Context()); err != nil {
+		if err := usage.ensure(c.Context()); err != nil {
 			s.Log.Warn("openrouter usage: no warehouse", "err", err)
 			return zip.Errorf(http.StatusServiceUnavailable, "warehouse unavailable")
 		}
+		held, err := usage.held(c.Context(), org, ids)
+		if err != nil {
+			s.Log.Warn("openrouter usage: could not ask what is stored", "err", err)
+			return zip.Errorf(http.StatusServiceUnavailable, "warehouse unavailable")
+		}
 		for i, row := range rows {
-			if err := datastore.Exec(c.Context(), openrouterInsert, row...); err != nil {
-				s.Log.Warn("openrouter usage insert", "err", err, "stored", i, "offered", len(rows))
+			if held[ids[i]] {
+				dropped++
+				continue
+			}
+			if err := usage.insert(c.Context(), row); err != nil {
+				s.Log.Warn("openrouter usage insert", "err", err, "stored", stored, "offered", len(rows))
 				return zip.Errorf(http.StatusServiceUnavailable, "warehouse unavailable")
+			}
+			stored++
+		}
+	}
+	return c.JSON(http.StatusOK, receipt{Stored: stored, Dropped: dropped})
+}
+
+// timely is whether a span's own start is recent enough to be written. One that
+// states none is filed at receipt, and the stored-id check alone guards it.
+func timely(s span, now time.Time) bool {
+	if s.Start <= 0 {
+		return true
+	}
+	age := now.Sub(time.Unix(0, int64(s.Start)))
+	return age <= openrouterMaxAge && age >= -openrouterSkew
+}
+
+// ledger is what a delivery asks of the warehouse.
+type ledger interface {
+	ensure(ctx context.Context) error
+	// held is which of ids org already has an openrouter row for.
+	held(ctx context.Context, org string, ids []string) (map[string]bool, error)
+	insert(ctx context.Context, row []any) error
+}
+
+// usage is the warehouse; a test puts its own here.
+var usage ledger = warehouse{}
+
+type warehouse struct{}
+
+func (warehouse) ensure(ctx context.Context) error { return datastore.EnsureCloudUsage(ctx) }
+
+func (warehouse) held(ctx context.Context, org string, ids []string) (map[string]bool, error) {
+	held := map[string]bool{}
+	for part := range slices.Chunk(ids, openrouterLookup) {
+		args := []any{org, openrouter}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := datastore.Query(ctx, "SELECT id FROM hanzo.cloud_usage WHERE organization = ? AND provider = ? AND id IN (?"+
+			strings.Repeat(",?", len(part)-1)+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if id, ok := r["id"].(string); ok {
+				held[id] = true
 			}
 		}
 	}
-	return c.JSON(http.StatusOK, receipt{Stored: len(rows), Dropped: dropped})
+	return held, nil
 }
 
-// presented reads the key off the request. Broadcast sends a fixed Headers map, so
-// there is ONE carrier — the Authorization header every other keyed caller uses.
-func presented(c *zip.Ctx) string {
-	parts := strings.SplitN(strings.TrimSpace(c.Header("authorization")), " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return ""
-	}
-	return strings.TrimSpace(parts[1])
+func (warehouse) insert(ctx context.Context, row []any) error {
+	return datastore.Exec(ctx, openrouterInsert, row...)
 }
 
 // openrouterInsert is the ONE statement this endpoint writes, and its column order is

@@ -1043,13 +1043,12 @@ func init() {
 			"everywhere. Enable the Cost and Identity field categories: cost is the money and identity "+
 			"carries `openrouter.api_key_name`, which is what says WHICH key spent it — it lands in "+
 			"`account` as openrouter/<key name>.\n\n"+
-			"AUTHENTICATION IS A HANZO KEY. Broadcast signs nothing; its only authentication is the "+
-			"destination's Headers map, so send a key as `Authorization: Bearer pk-…` and it is "+
-			"admitted exactly as /v1/event admits a beacon's: a project key resolves through the "+
-			"project that minted it, an IAM-issued key through IAM. That key names the org every row "+
-			"is filed under; it can write and cannot read. No key, or a key that names no org, is 401 "+
-			"and nothing is stored.\n\n"+
-			"The body is OTLP/JSON — `{resourceSpans:[{scopeSpans:[{spans:[…]}]}]}` — exactly as "+
+			"AUTHENTICATION IS THE ORGANIZATION'S WEBHOOK SECRET. Broadcast signs nothing; its only "+
+			"authentication is the destination's Headers map. An owner or admin mints the secret at "+
+			"`POST /v1/provider/openrouter/webhook/secret` and adds it there as `X-Webhook-Secret`. No "+
+			"API key is accepted. A missing or wrong secret is 401 and nothing is stored. A generation "+
+			"already stored, or one that started more than 72 hours ago, is not written again.\n\n"+
+		"The body is OTLP/JSON — `{resourceSpans:[{scopeSpans:[{spans:[…]}]}]}` — exactly as "+
 			"OpenTelemetry defines it; the model, tokens and cost are read from each span's `gen_ai.*` "+
 			"attributes and the key name from `openrouter.api_key_name`. The answer is "+
 			"`{stored, dropped}`: how many generations became rows, and how many spans named no model. "+
@@ -1251,10 +1250,10 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// verified fail-closed before acting on the payload.
 	g.Raw(http.MethodPost, gitlabWebhookLeaf, cloud.Terminal(cloud.Handle(s, gitlabWebhook)))
 	// OpenRouter's Broadcast destination (openrouter.go). Raw and Terminal like its
-	// siblings, and public at the JWT layer for the same reason: the credential is a
-	// key in the destination's Headers map, admitted INSIDE the handler through the
-	// admission /v1/event uses. A literal, so it is matched before the /:provider
-	// wildcards below.
+	// siblings, and public at the JWT layer for the same reason: the credential is the
+	// organization's webhook secret in the destination's Headers map, checked INSIDE
+	// the handler. Literals, so they are matched before the /:provider wildcards below.
+	g.Post("/openrouter/webhook/secret", o.openrouterWebhookSecret, zip.WithStatus(http.StatusCreated))
 	g.Raw(http.MethodPost, openrouterLeaf, cloud.Terminal(cloud.Handle(s, openrouterWebhook)))
 	// A person's own GitHub (github_user.go): connect, the callback GitHub returns
 	// to, the completion the signed-in console makes, disconnect and status. The

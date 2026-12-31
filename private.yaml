@@ -74292,6 +74292,16 @@ components:
             $ref: '#/components/schemas/provider.PropSpec'
           type: array
       type: object
+    provider.openrouterSecretOut:
+      properties:
+        header:
+          description: Header is the header the destination must send.
+          type: string
+        secret:
+          description: Secret is its value. It is not shown again; minting again replaces
+            it.
+          type: string
+      type: object
     provider.providerView:
       properties:
         accounts:
@@ -209047,7 +209057,7 @@ paths:
       description: |-
         OpenRouter's spend is invisible to every Hanzo money lens because those lenses read hanzo.cloud_usage and OpenRouter meters keys of its own. Point a Broadcast destination (Settings ▸ Observability ▸ Webhook) at this endpoint and each generation span becomes ONE row in that same ledger with provider `openrouter`, so one query answers what we spend everywhere. Enable the Cost and Identity field categories: cost is the money and identity carries `openrouter.api_key_name`, which is what says WHICH key spent it — it lands in `account` as openrouter/<key name>.
 
-        AUTHENTICATION IS A HANZO KEY. Broadcast signs nothing; its only authentication is the destination's Headers map, so send a key as `Authorization: Bearer pk-…` and it is admitted exactly as /v1/event admits a beacon's: a project key resolves through the project that minted it, an IAM-issued key through IAM. That key names the org every row is filed under; it can write and cannot read. No key, or a key that names no org, is 401 and nothing is stored.
+        AUTHENTICATION IS THE ORGANIZATION'S WEBHOOK SECRET. Broadcast signs nothing; its only authentication is the destination's Headers map. An owner or admin mints the secret at `POST /v1/provider/openrouter/webhook/secret` and adds it there as `X-Webhook-Secret`. No API key is accepted. A missing or wrong secret is 401 and nothing is stored. A generation already stored, or one that started more than 72 hours ago, is not written again.
 
         The body is OTLP/JSON — `{resourceSpans:[{scopeSpans:[{spans:[…]}]}]}` — exactly as OpenTelemetry defines it; the model, tokens and cost are read from each span's `gen_ai.*` attributes and the key name from `openrouter.api_key_name`. The answer is `{stored, dropped}`: how many generations became rows, and how many spans named no model. Those are OpenRouter's trace and span parents — they carry no cost to meter. An empty payload stores nothing and answers 200, which is what makes Test Connection pass. A warehouse that cannot take the rows answers 503 so the delivery shows red and can be replayed: a row is keyed by its span id, so a redelivery collapses rather than double-counting.
       operationId: post_provider_openrouter_webhook
@@ -209070,6 +209080,33 @@ paths:
       - provider
       x-app: provider
       x-public: true
+  /v1/provider/openrouter/webhook/secret:
+    post:
+      description: |-
+        Mints the secret OpenRouter's Broadcast destination must send in the
+        X-Webhook-Secret header. It is shown once and replaces any earlier one. An
+        owner or admin of the organization only.
+      operationId: post_provider_openrouter_webhook_secret
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/provider.openrouterSecretOut'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Mints the secret OpenRouter's Broadcast destination must send in the
+        X-Webhook-Secret header.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
   /v1/provider/quickbooks/accounts:
     get:
       description: |-

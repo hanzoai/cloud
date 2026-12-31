@@ -1626,6 +1626,13 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/openrouter/webhook", zip.Doc{
 		Description: "Admits one Broadcast delivery and files its generations.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/openrouter/webhook/secret", zip.Doc{
+		Description: "Mints the secret OpenRouter's Broadcast destination must send in the\nX-Webhook-Secret header. It is shown once and replaces any earlier one. An\nowner or admin of the organization only.",
+		Fields: map[string]string{
+			"openrouterSecretOut.header": "Header is the header the destination must send.",
+			"openrouterSecretOut.secret": "Secret is its value. It is not shown again; minting again replaces it.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/commands", zip.Doc{
 		Description: "Handles a Slack slash command (application/x-www-form-urlencoded)\nat https://{domain}/v1/provider/slack/commands. Same HMAC gate; deduped on\ntrigger_id; acks within Slack's 3s budget (empty 200) and posts the answer\nasynchronously via the command's response_url on the channel.",
 	})

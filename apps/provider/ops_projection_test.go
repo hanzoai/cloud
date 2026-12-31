@@ -33,6 +33,7 @@ var typedOps = []string{
 	"POST /v1/connection/:provider/device",
 	"POST /v1/connection/:provider/device/:flow/poll",
 	"GET /v1/provider",
+	"POST /v1/provider/openrouter/webhook/secret",
 	"GET /v1/provider/:provider",
 	"GET /v1/provider/github/installations",
 	"GET /v1/provider/github/repos",

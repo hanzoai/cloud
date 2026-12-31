@@ -7441,6 +7441,10 @@
    "doc": "Creates (or idempotently resolves) and links GitHub and/or GitLab\noutbound mirrors for a Hanzo Factory repository in one call.\n\nAt least one of github.enabled or gitlab.enabled must be true. Each enabled\nprovider is invoked independently with link_repo set to the Factory\nrepository, and per-provider outcomes are returned so partial success (for\nexample GitHub created and linked while GitLab requires OAuth connect) is\nclearly reported without losing the successful mirror."
   },
   {
+   "id": "post_provider_openrouter_webhook_secret",
+   "doc": "Mints the secret OpenRouter's Broadcast destination must send in the\nX-Webhook-Secret header. It is shown once and replaces any earlier one. An\nowner or admin of the organization only."
+  },
+  {
    "id": "post_provider_slack_join",
    "doc": "Joins every public channel in the caller org's workspace.\n\nOrg admin, because it changes what the whole workspace sees: after it the agent\nis a member of every public room and answers in all of them."
   },

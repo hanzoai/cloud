@@ -269,7 +269,6 @@ apps/projects internal/migratetest
 apps/projects internal/remote
 apps/projects internal/runs
 apps/prompt harness/sqltest
-apps/provider apps/event
 apps/provider apps/kms
 apps/provider datastore
 apps/provider factory
