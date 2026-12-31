@@ -228,37 +228,3 @@ func (s *slicer) slice(capability, operation, under string) (body []byte, ok boo
 	}
 	return body, true, nil
 }
-
-// isZooPath reports whether p is the /v1/zoo root or an address beneath it.
-func isZooPath(p string) bool {
-	return p == "/v1/zoo" || strings.HasPrefix(p, "/v1/zoo/")
-}
-
-// withoutZoo returns a slicer over the same document with /v1/zoo and /v1/zoo/*
-// omitted, so non-Zoo brand hosts never advertise Zoo operations or schemas.
-func (s *slicer) withoutZoo() *slicer {
-	kept := make([]member, 0, len(s.members))
-	for _, m := range s.members {
-		if !isZooPath(m.path) {
-			kept = append(kept, m)
-		}
-	}
-	return &slicer{
-		head:     s.head,
-		tags:     s.tags,
-		members:  kept,
-		schemas:  s.schemas,
-		security: s.security,
-	}
-}
-
-// emptyDoc marshals the document head with an empty paths map when brand
-// filtering leaves no paths.
-func (s *slicer) emptyDoc() ([]byte, error) {
-	out := make(map[string]any, len(s.head)+1)
-	for k, v := range s.head {
-		out[k] = v
-	}
-	out["paths"] = map[string]any{}
-	return json.Marshal(out)
-}

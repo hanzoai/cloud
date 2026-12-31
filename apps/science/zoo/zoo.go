@@ -135,7 +135,6 @@ func Shutdown() error {
 func routes(app cloud.Router, s *cloud.Service[*state]) {
 	o := ops{s: s}
 	g := app.Group("/v1/zoo")
-	g.Use(zip.H(zooBrandGate))
 	g.Use(zip.H(o.zooRootHTMLMiddleware))
 	g.Get("", o.home)
 	g.Get("/health", o.health)

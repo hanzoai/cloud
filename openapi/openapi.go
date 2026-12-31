@@ -6,7 +6,6 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
@@ -162,15 +161,6 @@ func init() {
 // process.
 const documentCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=86400"
 
-// isNonZooBrandHost reports whether host belongs to a registered white-label
-// brand other than Zoo (e.g. hanzo.ai, lux.network, pars.network, bootno.de).
-// Zoo hosts (zoo.ngo, zoo.network, zoo.cloud) and unbranded/local/test hosts
-// return false so Zoo remains visible there.
-func isNonZooBrandHost(host string) bool {
-	b, ok := brand.ForHostOK(host)
-	return ok && b != "zoo"
-}
-
 func serve(app *zip.App, doc func() (*spec.Document, error)) {
 	render := sync.OnceValues(func() ([]byte, error) {
 		d, err := doc()
@@ -193,27 +183,6 @@ func serve(app *zip.App, doc func() (*spec.Document, error)) {
 		}
 		return newSlicer(whole)
 	})
-	narrowNoZoo := sync.OnceValues(func() (*slicer, error) {
-		s, err := narrow()
-		if err != nil {
-			return nil, err
-		}
-		return s.withoutZoo(), nil
-	})
-	renderNoZoo := sync.OnceValues(func() ([]byte, error) {
-		s, err := narrowNoZoo()
-		if err != nil {
-			return nil, err
-		}
-		body, ok, err := s.slice("", "", "")
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return s.emptyDoc()
-		}
-		return body, nil
-	})
 	answer := func(c *zip.Ctx) error {
 		capability, operation, under := c.Query("capability"), c.Query("operation"), c.Query("path")
 		// ?tag= is the OpenAPI reader's word for a capability (slice.go). Two
@@ -225,21 +194,13 @@ func serve(app *zip.App, doc func() (*spec.Document, error)) {
 			}
 			capability = tag
 		}
-		hideZoo := isNonZooBrandHost(addressed(c))
 		if capability == "" && operation == "" && under == "" {
-			var body []byte
-			var err error
-			if hideZoo {
-				body, err = renderNoZoo()
-			} else {
-				body, err = render()
-			}
+			body, err := render()
 			if err != nil {
 				return zip.ErrInternal(err.Error())
 			}
 			c.SetHeader("Content-Type", "application/json")
 			c.SetHeader("Cache-Control", documentCache)
-			c.SetHeader("Vary", "Host")
 			return c.Bytes(200, body)
 		}
 		if (capability != "" && !name.MatchString(capability)) || (operation != "" && !name.MatchString(operation)) {
@@ -248,13 +209,7 @@ func serve(app *zip.App, doc func() (*spec.Document, error)) {
 		if under != "" && !prefix.MatchString(under) {
 			return zip.ErrBadRequest("path is an address prefix: '/' then letters, digits, '.', '_', '~', '-', '/', '{' and '}'")
 		}
-		var s *slicer
-		var err error
-		if hideZoo {
-			s, err = narrowNoZoo()
-		} else {
-			s, err = narrow()
-		}
+		s, err := narrow()
 		if err != nil {
 			return zip.ErrInternal(err.Error())
 		}
@@ -267,7 +222,6 @@ func serve(app *zip.App, doc func() (*spec.Document, error)) {
 		}
 		c.SetHeader("Content-Type", "application/json")
 		c.SetHeader("Cache-Control", documentCache)
-		c.SetHeader("Vary", "Host")
 		return c.Bytes(200, body)
 	}
 	app.Raw(http.MethodGet, Path, answer)
