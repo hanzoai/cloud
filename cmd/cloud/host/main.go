@@ -50,10 +50,10 @@ import (
 
 // Main runs the Hanzo Cloud light-host CLI entrypoint.
 func Main() {
-	// `cloud secret fetch` reads this service's own secrets and exits — the same
-	// secret.Boot a Go service calls at startup, delivered as files for a
-	// workload that is not Go. It serves nothing and mounts nothing, so it is
-	// answered here, ahead of every listener the server below sets up.
+	// `cloud secret fetch`, `cloud secret exec`, and `cloud secret token` read
+	// this service's own secrets or workload tokens and exit (or exec the target
+	// workload directly with in-memory secret env vars). None serves a listener,
+	// so they are answered here ahead of every listener the server sets up.
 	if len(os.Args) > 1 && os.Args[1] == "secret" {
 		if err := secret.Run(context.Background(), os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "cloud:", err)

@@ -22,7 +22,10 @@
 // against the caller's org; this package is the boot fact — what THIS process
 // needs to open its own doors, read once, before it serves anything.
 //
-// Boot is the whole API for a Go service. `cloud secret fetch` is the same read
-// for a workload that is not Go: an init container writes the values into a
-// memory-backed emptyDir the app then reads (fetch.go).
+// Boot is the whole API for a Go service. `cloud secret fetch` delivers the
+// same read to a memory-backed emptyDir for non-Go workloads (fetch.go), and
+// `cloud secret exec` injects the resolved keys directly into a child process's
+// environment via syscall.Exec with zero files on disk (exec.go). Both talk to
+// IAM and KMS over Pure-PQ ZAP (default zap+pq://cloud.zt:9653) and refuse
+// non-loopback plaintext HTTP fail-closed.
 package secret

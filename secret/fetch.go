@@ -30,15 +30,17 @@ import (
 // Run executes the `secret` verb. args is everything after the verb itself.
 func Run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("cloud secret: fetch --path <p> --key <k>[=<file>] [--key …] --out <dir>")
+		return errors.New("cloud secret: usage: cloud secret <fetch|exec|token> ...")
 	}
 	switch args[0] {
 	case "token":
 		return writeToken(ctx, args[1:])
 	case "fetch":
 		return fetch(ctx, args[1:])
+	case "exec":
+		return execWithSecrets(ctx, args[1:])
 	default:
-		return fmt.Errorf("cloud secret: no verb %q — the verb is fetch", args[0])
+		return fmt.Errorf("cloud secret: no verb %q — supported verbs are fetch, exec, token", args[0])
 	}
 }
 

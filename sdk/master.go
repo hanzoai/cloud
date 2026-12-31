@@ -22,6 +22,7 @@ package cloud
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hanzo.ai/cloud/sdk/locus"
@@ -48,6 +49,13 @@ import (
 // under a root that sits beside the ciphertext protects nothing from the reader
 // who has both.
 const MasterEnv = "CLOUD_KMS_MASTER_KEY_REF"
+
+// MasterFileEnv names a file holding the 32-byte data-plane master key (raw 32
+// bytes, 64-char hex, or base64), typically on a memory-backed tmpfs mount
+// (mode 0400, e.g. /run/hanzo/boot/master.key). When set, BootMaster reads the
+// root KEK from this file and fails closed on read or decode errors rather than
+// falling back to the environment or minting a dev key.
+const MasterFileEnv = "CLOUD_KMS_MASTER_KEY_FILE"
 
 // The ring. It holds shares: no single holder can produce the root, and the
 // sealed form travels as ordinary configuration because ciphertext is safe to
@@ -156,6 +164,20 @@ func resolveMaster(dataDir string) error {
 		return nil
 	}
 
+	if file := strings.TrimSpace(os.Getenv(MasterFileEnv)); file != "" {
+		k, err := readMasterFile(file)
+		if err != nil {
+			// Fail closed. A deployment that configured CLOUD_KMS_MASTER_KEY_FILE
+			// must not silently fall back to an environment key or mint a dev key.
+			return err
+		}
+		if err := cek.SetMaster(k); err != nil {
+			return fmt.Errorf("master: %w", err)
+		}
+		master, masterFrom = k, MasterFileEnv
+		return nil
+	}
+
 	if k, ok := decodeMaster(os.Getenv(MasterEnv)); ok {
 		if err := cek.SetMaster(k); err != nil {
 			return fmt.Errorf("master: %w", err)
@@ -170,7 +192,7 @@ func resolveMaster(dataDir string) error {
 	// a key minted there opens none of it and seals every new snapshot under a
 	// root no other pod holds.
 	if object.ConfiguredShared() {
-		return fmt.Errorf("master: no key configured, and this process keeps its stores in an object store (S3_ADMIN_ACCESS_KEY), so an empty disk is a new pod and not a new deployment; set %s or the ring", MasterEnv)
+		return fmt.Errorf("master: no key configured, and this process keeps its stores in an object store (S3_ADMIN_ACCESS_KEY), so an empty disk is a new pod and not a new deployment; set %s, %s, or the ring", MasterFileEnv, MasterEnv)
 	}
 	// Without one, the disk is the one question that tells a laptop from a
 	// deployment that has lost its KMS.
@@ -225,6 +247,35 @@ func decodeMaster(s string) ([]byte, bool) {
 	return k, true
 }
 
+// readMasterFile reads a 32-byte master key from path (accepting raw 32 bytes,
+// 64-character hex, or standard/raw base64) and wipes the raw read buffer.
+func readMasterFile(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("master: read %s (%s): %w", MasterFileEnv, path, err)
+	}
+	defer clear(raw)
+
+	if len(raw) == 32 {
+		out := make([]byte, 32)
+		copy(out, raw)
+		return out, nil
+	}
+	s := strings.TrimSpace(string(raw))
+	if len(s) == 64 {
+		if k, err := hex.DecodeString(s); err == nil && len(k) == 32 {
+			return k, nil
+		}
+	}
+	if k, err := base64.StdEncoding.DecodeString(s); err == nil && len(k) == 32 {
+		return k, nil
+	}
+	if k, err := base64.RawStdEncoding.DecodeString(s); err == nil && len(k) == 32 {
+		return k, nil
+	}
+	return nil, fmt.Errorf("master: %s (%s) must contain 32 raw bytes, 64 hex chars, or base64-encoded 32-byte key", MasterFileEnv, path)
+}
+
 // ringMaster opens the sealed root with a quorum of the ring. The endpoint and
 // the ciphertext are ordinary configuration; the shares are not, and no share
 // lives here.
@@ -232,6 +283,10 @@ func ringMaster(endpoint string) ([]byte, error) {
 	if raw := strings.TrimSpace(os.Getenv(MasterEnv)); raw != "" {
 		return nil, fmt.Errorf("master: %s and %s are both set — a root reachable from the environment is only as strong as the environment, so the ring is not a second opinion; unset %s",
 			RingEndpointEnv, MasterEnv, MasterEnv)
+	}
+	if file := strings.TrimSpace(os.Getenv(MasterFileEnv)); file != "" {
+		return nil, fmt.Errorf("master: %s and %s are both set — a root reachable from a local file is only as strong as that file, so the ring is not a second opinion; unset %s",
+			RingEndpointEnv, MasterFileEnv, MasterFileEnv)
 	}
 	sealedB64 := strings.TrimSpace(os.Getenv(RingSealedEnv))
 	if sealedB64 == "" {
