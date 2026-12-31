@@ -79,7 +79,7 @@ func TestJitConfigThenWithdraw(t *testing.T) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/orgs/luxfi/actions/runners/generate-jitconfig":
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"runner":{"id":4242,"name":"runner-github-bank-7"},"encoded_jit_config":"abc"}`))
+			_, _ = w.Write([]byte(`{"runner":{"id":4242,"name":"github-worker-bank-7"},"encoded_jit_config":"abc"}`))
 		case r.Method == http.MethodDelete && r.URL.Path == "/orgs/luxfi/actions/runners/4242":
 			deleted = r.URL.Path
 			w.WriteHeader(http.StatusNoContent)
@@ -94,7 +94,7 @@ func TestJitConfigThenWithdraw(t *testing.T) {
 	githubAPIBase = srv.URL
 	t.Cleanup(func() { githubAPIBase = old })
 
-	jit, id, err := jitConfig(context.Background(), "tok", "luxfi", "runner-github-bank-7", []string{"linux-amd64"})
+	jit, id, err := jitConfig(context.Background(), "tok", "luxfi", "github-worker-bank-7", []string{"linux-amd64"})
 	if err != nil || jit != "abc" || id != 4242 {
 		t.Fatalf("jitConfig = %q, %d, %v; want abc, 4242, nil", jit, id, err)
 	}
@@ -203,48 +203,48 @@ func TestShortCountsTheRunnersThatWillTakeAJob(t *testing.T) {
 		return r
 	}
 	jobs := map[string]client.RunnerJob{
-		"runner-github-dev-1": {Name: "runner-github-dev-1", Created: now.Add(-time.Minute).Unix()},      // starting
-		"runner-github-dev-2": {Name: "runner-github-dev-2", Created: now.Add(-10 * time.Minute).Unix()}, // stuck, or busy
-		"runner-github-dev-3": {Name: "runner-github-dev-3", Done: true},                                 // finished
+		"github-worker-dev-1": {Name: "github-worker-dev-1", Created: now.Add(-time.Minute).Unix()},      // starting
+		"github-worker-dev-2": {Name: "github-worker-dev-2", Created: now.Add(-10 * time.Minute).Unix()}, // stuck, or busy
+		"github-worker-dev-3": {Name: "github-worker-dev-3", Done: true},                                 // finished
 	}
 	amd := "linux-amd64"
 	for name, c := range map[string]shortCase{
 		"no runners: every job is owed, oldest first": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd), job(11, 9*time.Minute, amd)},
-			owed:   []string{"runner-github-dev-11", "runner-github-dev-10"},
+			owed:   []string{"github-worker-dev-11", "github-worker-dev-10"},
 		},
 		"an idle runner of any name takes the oldest": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd), job(11, 9*time.Minute, amd)},
 			regs:   []ghRunner{reg(1, "evo", "online", false, "self-hosted", amd)},
-			owed:   []string{"runner-github-dev-10"},
+			owed:   []string{"github-worker-dev-10"},
 		},
 		"a runner whose Job is starting takes one": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-1", "offline", false, amd)},
+			regs:   []ghRunner{reg(1, "github-worker-dev-1", "offline", false, amd)},
 		},
 		"a runner a delivery is launching now takes one": {
 			queued: []queuedJob{job(12, 30*time.Second, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-12", "offline", false, amd)},
+			regs:   []ghRunner{reg(1, "github-worker-dev-12", "offline", false, amd)},
 		},
 		"a stuck runner takes none": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-2", "offline", false, amd)},
-			owed:   []string{"runner-github-dev-10"},
+			regs:   []ghRunner{reg(1, "github-worker-dev-2", "offline", false, amd)},
+			owed:   []string{"github-worker-dev-10"},
 		},
 		"a busy runner takes none": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "evo", "online", true, amd), reg(2, "runner-github-dev-1", "online", true, amd)},
-			owed:   []string{"runner-github-dev-10"},
+			regs:   []ghRunner{reg(1, "evo", "online", true, amd), reg(2, "github-worker-dev-1", "online", true, amd)},
+			owed:   []string{"github-worker-dev-10"},
 		},
 		"a finished runner takes none, though GitHub still says online": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-3", "online", false, amd)},
-			owed:   []string{"runner-github-dev-10"},
+			regs:   []ghRunner{reg(1, "github-worker-dev-3", "online", false, amd)},
+			owed:   []string{"github-worker-dev-10"},
 		},
 		"a runner takes only a job whose labels it has": {
 			queued: []queuedJob{job(10, 5*time.Minute, amd)},
 			regs:   []ghRunner{reg(1, "evo", "online", false, "linux-arm64")},
-			owed:   []string{"runner-github-dev-10"},
+			owed:   []string{"github-worker-dev-10"},
 		},
 		"the narrowest runner that fits is spent first": {
 			queued: []queuedJob{job(10, 9*time.Minute, amd), job(11, 5*time.Minute, amd, "gpu")},
@@ -252,16 +252,16 @@ func TestShortCountsTheRunnersThatWillTakeAJob(t *testing.T) {
 		},
 		"a job whose runner took another job gets a runner under its next name": {
 			queued: []queuedJob{job(2, 20*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-2", "online", true, amd)},
-			owed:   []string{"runner-github-dev-2-r1"},
+			regs:   []ghRunner{reg(1, "github-worker-dev-2", "online", true, amd)},
+			owed:   []string{"github-worker-dev-2-r1"},
 		},
 		"a job whose runner is stuck on the cluster gets no second one": {
 			queued: []queuedJob{job(2, 20*time.Minute, amd)},
-			regs:   []ghRunner{reg(1, "runner-github-dev-2", "offline", false, amd)},
+			regs:   []ghRunner{reg(1, "github-worker-dev-2", "offline", false, amd)},
 		},
 		"a job whose runner finished gets one under its next name at once": {
 			queued: []queuedJob{job(3, 20*time.Minute, amd)},
-			owed:   []string{"runner-github-dev-3-r1"},
+			owed:   []string{"github-worker-dev-3-r1"},
 		},
 	} {
 		var got []string
@@ -274,14 +274,14 @@ func TestShortCountsTheRunnersThatWillTakeAJob(t *testing.T) {
 	}
 
 	// The finished Job is answered for platform to reclaim.
-	if p := short([]queuedJob{job(3, 20*time.Minute, amd)}, nil, jobs, nil, now); !slices.Equal(p.reclaim, []string{"runner-github-dev-3"}) {
-		t.Fatalf("reclaim %v, want runner-github-dev-3", p.reclaim)
+	if p := short([]queuedJob{job(3, 20*time.Minute, amd)}, nil, jobs, nil, now); !slices.Equal(p.reclaim, []string{"github-worker-dev-3"}) {
+		t.Fatalf("reclaim %v, want github-worker-dev-3", p.reclaim)
 	}
 
 	// A registration with no Job on an old job's name may be a delivery's whose
 	// Job is not listed yet: the first sighting leaves the job alone, and only a
 	// second sighting of the same registration withdraws it and reuses the name.
-	queued, regs := []queuedJob{job(13, 20*time.Minute, amd)}, []ghRunner{reg(77, "runner-github-dev-13", "offline", false, amd)}
+	queued, regs := []queuedJob{job(13, 20*time.Minute, amd)}, []ghRunner{reg(77, "github-worker-dev-13", "offline", false, amd)}
 	first := short(queued, regs, jobs, nil, now)
 	if len(first.owed) != 0 || !first.sighted[77] {
 		t.Fatalf("first sighting: owed %+v, sighted %v; want nothing owed and 77 sighted", first.owed, first.sighted)
@@ -485,7 +485,7 @@ func TestGitHubRunnersStartsWhatNoRunnerTakes(t *testing.T) {
 	if err != nil || out.Started != 2 {
 		t.Fatalf("started %v, %v; want 2", out, err)
 	}
-	if want := []string{"runner-github-dev-71", "runner-github-dev-82"}; !slices.Equal(f.minted, want) {
+	if want := []string{"github-worker-dev-71", "github-worker-dev-82"}; !slices.Equal(f.minted, want) {
 		t.Fatalf("minted %v, want %v", f.minted, want)
 	}
 	for _, ev := range *got {
@@ -502,15 +502,15 @@ func TestGitHubRunnersStartsWhatNoRunnerTakes(t *testing.T) {
 	// read twice it would spend a second runner here.
 	now := time.Now().Unix()
 	out, err = planeGitHubRunners(context.Background(), &client.GitHubRunnersIn{Free: 5, Jobs: []client.RunnerJob{
-		{Name: "runner-github-dev-71", Created: now}, {Name: "runner-github-dev-82", Created: now},
+		{Name: "github-worker-dev-71", Created: now}, {Name: "github-worker-dev-82", Created: now},
 	}})
-	if err != nil || out.Started != 1 || len(f.minted) != 3 || f.minted[2] != "runner-github-cli-91" {
+	if err != nil || out.Started != 1 || len(f.minted) != 3 || f.minted[2] != "github-worker-cli-91" {
 		t.Fatalf("second pass started %v, %v, minted %v; want cli's job alone", out, err, f.minted)
 	}
 
 	// Covered, every job: nothing starts.
 	out, err = planeGitHubRunners(context.Background(), &client.GitHubRunnersIn{Free: 5, Jobs: []client.RunnerJob{
-		{Name: "runner-github-dev-71", Created: now}, {Name: "runner-github-dev-82", Created: now}, {Name: "runner-github-cli-91", Created: now},
+		{Name: "github-worker-dev-71", Created: now}, {Name: "github-worker-dev-82", Created: now}, {Name: "github-worker-cli-91", Created: now},
 	}})
 	if err != nil || out.Started != 0 || len(f.minted) != 3 {
 		t.Fatalf("covered pass started %v, %v, minted %v; want nothing", out, err, f.minted)
@@ -552,14 +552,14 @@ func TestGitHubRunnersRenamesARunnerWhoseNameIsTaken(t *testing.T) {
 	f := reconcileFixture(t)
 	f.runs = map[string]map[string][]int64{"dev": {"queued": {7}}}
 	f.jobs[7] = f.jobs[7][:1]
-	f.runners = []map[string]any{{"id": 400, "name": "runner-github-dev-71", "status": "online", "busy": true,
+	f.runners = []map[string]any{{"id": 400, "name": "github-worker-dev-71", "status": "online", "busy": true,
 		"labels": []map[string]any{{"name": "linux-amd64"}}}}
 	got := launches(t, fitting(10))
 	out, err := planeGitHubRunners(context.Background(), &client.GitHubRunnersIn{Free: 5, Jobs: []client.RunnerJob{
-		{Name: "runner-github-dev-71", Created: time.Now().Add(-20 * time.Minute).Unix()},
+		{Name: "github-worker-dev-71", Created: time.Now().Add(-20 * time.Minute).Unix()},
 	}})
-	if err != nil || out.Started != 1 || !slices.Equal(f.minted, []string{"runner-github-dev-71-r1"}) || (*got)[0].Try != 1 || f.gone != nil {
-		t.Fatalf("started %+v, %v, minted %v, launched %+v, withdrew %v; want runner-github-dev-71-r1 as try 1",
+	if err != nil || out.Started != 1 || !slices.Equal(f.minted, []string{"github-worker-dev-71-r1"}) || (*got)[0].Try != 1 || f.gone != nil {
+		t.Fatalf("started %+v, %v, minted %v, launched %+v, withdrew %v; want github-worker-dev-71-r1 as try 1",
 			out, err, f.minted, *got, f.gone)
 	}
 }
@@ -572,11 +572,11 @@ func TestGitHubRunnersReclaimsAFinishedRunner(t *testing.T) {
 	f.jobs[7] = f.jobs[7][:1]
 	launches(t, fitting(10))
 	out, err := planeGitHubRunners(context.Background(), &client.GitHubRunnersIn{Free: 5, Jobs: []client.RunnerJob{
-		{Name: "runner-github-dev-71", Done: true},
+		{Name: "github-worker-dev-71", Done: true},
 	}})
-	if err != nil || out.Started != 1 || !slices.Equal(out.Reclaim, []string{"runner-github-dev-71"}) ||
-		!slices.Equal(f.minted, []string{"runner-github-dev-71-r1"}) {
-		t.Fatalf("%+v, %v, minted %v; want runner-github-dev-71 reclaimed and runner-github-dev-71-r1 started", out, err, f.minted)
+	if err != nil || out.Started != 1 || !slices.Equal(out.Reclaim, []string{"github-worker-dev-71"}) ||
+		!slices.Equal(f.minted, []string{"github-worker-dev-71-r1"}) {
+		t.Fatalf("%+v, %v, minted %v; want github-worker-dev-71 reclaimed and github-worker-dev-71-r1 started", out, err, f.minted)
 	}
 }
 
@@ -587,7 +587,7 @@ func TestGitHubRunnersWithdrawsADeadRegistrationSeenTwice(t *testing.T) {
 	f := reconcileFixture(t)
 	f.runs = map[string]map[string][]int64{"dev": {"queued": {7}}}
 	f.jobs[7] = f.jobs[7][:1]
-	f.runners = []map[string]any{{"id": 400, "name": "runner-github-dev-71", "status": "offline", "busy": false,
+	f.runners = []map[string]any{{"id": 400, "name": "github-worker-dev-71", "status": "offline", "busy": false,
 		"labels": []map[string]any{{"name": "linux-amd64"}}}}
 	launches(t, fitting(10))
 
@@ -596,8 +596,8 @@ func TestGitHubRunnersWithdrawsADeadRegistrationSeenTwice(t *testing.T) {
 		t.Fatalf("first sighting: %+v, %v, withdrew %v, minted %v; want nothing touched", out, err, f.gone, f.minted)
 	}
 	out, err = planeGitHubRunners(context.Background(), &client.GitHubRunnersIn{Free: 5})
-	if err != nil || out.Started != 1 || !slices.Equal(f.gone, []int64{400}) || !slices.Equal(f.minted, []string{"runner-github-dev-71"}) {
-		t.Fatalf("second sighting: %+v, %v, withdrew %v, minted %v; want 400 withdrawn and runner-github-dev-71 minted", out, err, f.gone, f.minted)
+	if err != nil || out.Started != 1 || !slices.Equal(f.gone, []int64{400}) || !slices.Equal(f.minted, []string{"github-worker-dev-71"}) {
+		t.Fatalf("second sighting: %+v, %v, withdrew %v, minted %v; want 400 withdrawn and github-worker-dev-71 minted", out, err, f.gone, f.minted)
 	}
 }
 
@@ -605,7 +605,7 @@ func TestGitHubRunnersWithdrawsADeadRegistrationSeenTwice(t *testing.T) {
 // launch and no withdraw, even of a registration seen dead before.
 func TestGitHubRunnersActsOnNoHalfRead(t *testing.T) {
 	f := reconcileFixture(t)
-	f.runners = []map[string]any{{"id": 400, "name": "runner-github-dev-71", "status": "offline", "busy": false,
+	f.runners = []map[string]any{{"id": 400, "name": "github-worker-dev-71", "status": "offline", "busy": false,
 		"labels": []map[string]any{{"name": "linux-amd64"}}}}
 	sightings.Lock()
 	sightings.by[111] = map[int64]bool{400: true}

@@ -206,7 +206,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	if ev.Action != "queued" {
 		if ev.Action == "in_progress" || ev.Action == "completed" {
 			doneEv := cloud.JobEvent{
-				Provider: "forge",
+				Provider: "factory",
 				Repo:     owner + "/" + ev.Repository.Name,
 				ID:       ev.Job.ID,
 			}
@@ -233,7 +233,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return zip.Errorf(http.StatusServiceUnavailable, "Factory credential unavailable")
 	}
 	name, err := cloud.OnWorkflowJob(c.Context(), cloud.JobEvent{
-		Org: org, Provider: "forge", Repo: owner + "/" + ev.Repository.Name, ID: ev.Job.ID,
+		Org: org, Provider: "factory", Repo: owner + "/" + ev.Repository.Name, ID: ev.Job.ID,
 		Labels: ev.Job.Labels, URL: "https://" + fc.Host(),
 	})
 	if errors.Is(err, cloud.ErrRunnerCapacity) {

@@ -318,7 +318,7 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
-	if name != "runner-factory-gui-42" {
+	if name != "factory-worker-gui-42" {
 		t.Fatalf("name %q", name)
 	}
 	job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
@@ -925,8 +925,8 @@ func TestLaunchRendersAGitHubRunner(t *testing.T) {
 	name, err = launch(s, context.Background(), cloud.JobEvent{
 		Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: 7, Labels: []string{"hanzo-build-linux-amd64"}, Token: "jit", Try: 2,
 	})
-	if err != nil || name != "runner-github-gui-7-r2" {
-		t.Fatalf("try 2: %q, %v; want runner-github-gui-7-r2", name, err)
+	if err != nil || name != "github-worker-gui-7-r2" {
+		t.Fatalf("try 2: %q, %v; want github-worker-gui-7-r2", name, err)
 	}
 }
 
@@ -1621,7 +1621,7 @@ func TestRunnerNode(t *testing.T) {
 // alphabets differ, and the Job name has to be composed in Kubernetes's. It was
 // composed in the repository's instead, which the API server refuses:
 //
-//	Job.batch "runner-factory-hanzoai_extension-3903" is invalid: metadata.name:
+//	Job.batch "factory-worker-hanzoai_extension-3903" is invalid: metadata.name:
 //	a lowercase RFC 1123 subdomain must consist of lowercase alphanumeric
 //	characters, '-' or '.'
 //
@@ -1640,7 +1640,7 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 		{"weird__name__", "weird--name"},
 		{"_leading", "leading"},
 	} {
-		if got, want := cloud.RunnerName("forge", tc.in, 3903, 0), "runner-factory-"+tc.want+"-3903"; got != want {
+		if got, want := cloud.RunnerName("forge", tc.in, 3903, 0), "factory-worker-"+tc.want+"-3903"; got != want {
 			t.Errorf("RunnerName(%q) = %q, want %q", tc.in, got, want)
 		}
 	}
@@ -1665,8 +1665,8 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 	if got := cloud.RunnerName("github", long, 52011983745, 3); len(got) > 63 || !strings.HasSuffix(got, "-52011983745-r3") {
 		t.Errorf("try 3 of a long repository: %q", got)
 	}
-	if got := cloud.RunnerName("github", "dev", 71, 1); got != "runner-github-dev-71-r1" {
-		t.Errorf("try 1: %q, want runner-github-dev-71-r1", got)
+	if got := cloud.RunnerName("github", "dev", 71, 1); got != "github-worker-dev-71-r1" {
+		t.Errorf("try 1: %q, want github-worker-dev-71-r1", got)
 	}
 }
 

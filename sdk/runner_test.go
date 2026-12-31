@@ -13,27 +13,27 @@ import (
 // beside a hyphen is neither, so foo._bar was a Job the API server refused.
 func TestRunnerNameIsAnObjectName(t *testing.T) {
 	for repo, want := range map[string]string{
-		"foo._bar":          "runner-github-foo.bar-7",
-		"a.-b":              "runner-github-a.b-7",
-		"a..b":              "runner-github-a.b-7",
-		"hanzo.ai":          "runner-github-hanzo.ai-7",
-		"hanzoai_extension": "runner-github-hanzoai-extension-7",
-		"weird__name__":     "runner-github-weird--name-7",
-		"_.lead":            "runner-github-lead-7",
-		"trail._":           "runner-github-trail-7",
-		"Ünï.code":          "runner-github-n.code-7",
+		"foo._bar":          "github-worker-foo.bar-7",
+		"a.-b":              "github-worker-a.b-7",
+		"a..b":              "github-worker-a.b-7",
+		"hanzo.ai":          "github-worker-hanzo.ai-7",
+		"hanzoai_extension": "github-worker-hanzoai-extension-7",
+		"weird__name__":     "github-worker-weird--name-7",
+		"_.lead":            "github-worker-lead-7",
+		"trail._":           "github-worker-trail-7",
+		"Ünï.code":          "github-worker-n.code-7",
 	} {
 		if got := RunnerName("github", repo, 7, 0); got != want {
 			t.Errorf("RunnerName(%q) = %q, want %q", repo, got, want)
 		}
 	}
-	// Factory runners (including legacy "forge" provider events) always use the
-	// canonical runner-factory- pod prefix.
+	// Factory workers (including legacy "forge" provider events) always use the
+	// canonical factory-worker- pod prefix.
 	for _, provider := range []string{"factory", "forge"} {
-		if got, want := RunnerName(provider, "cloud", 42, 0), "runner-factory-cloud-42"; got != want {
+		if got, want := RunnerName(provider, "cloud", 42, 0), "factory-worker-cloud-42"; got != want {
 			t.Errorf("RunnerName(%q, cloud, 42, 0) = %q, want %q", provider, got, want)
 		}
-		if got, want := RunnerName(provider, "cloud", 42, 2), "runner-factory-cloud-42-r2"; got != want {
+		if got, want := RunnerName(provider, "cloud", 42, 2), "factory-worker-cloud-42-r2"; got != want {
 			t.Errorf("RunnerName(%q, cloud, 42, 2) = %q, want %q", provider, got, want)
 		}
 	}

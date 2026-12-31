@@ -117,9 +117,9 @@ func TestForgeWebhookSaysWhyNoRunnerStarted(t *testing.T) {
 // A launched runner is still answered 200 with its name.
 func TestForgeWebhookNamesTheRunnerItLaunched(t *testing.T) {
 	code, body := deliverQueued(t, func(context.Context, cloud.JobEvent) (string, error) {
-		return "runner-forge-gui-7", nil
+		return "factory-worker-gui-7", nil
 	})
-	if code != http.StatusOK || body["runner"] != "runner-forge-gui-7" {
+	if code != http.StatusOK || body["runner"] != "factory-worker-gui-7" {
 		t.Fatalf("launched = %d %v, want 200 naming the runner", code, body)
 	}
 }
