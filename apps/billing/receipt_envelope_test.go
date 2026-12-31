@@ -302,6 +302,42 @@ func TestReplayReceiptsDeterministicBillingAndPlacementState(t *testing.T) {
 	if got := replay1.HighWaterFence[r6.LeaseKey]; got != 4 {
 		t.Fatalf("HighWaterFence = %d, want 4", got)
 	}
+
+	// Out-of-order delivery (failover arriving before initial placements) + duplicates
+	// MUST produce the exact bit-for-bit identical StateHash and ActiveNodes!
+	outOfOrder := []ReceiptEnvelopeV1{r6, r5, r3, r6, r4, r2, r1, r4}
+	replay3, err := ReplayVerifiedReceipts(outOfOrder, sk.PublicKey())
+	if err != nil {
+		t.Fatalf("ReplayVerifiedReceipts(outOfOrder): %v", err)
+	}
+	if replay3.StateHash != replay1.StateHash {
+		t.Fatalf("out-of-order StateHash diverged: %q vs %q", replay3.StateHash, replay1.StateHash)
+	}
+	if pl3 := replay3.Placements["acme/ledger-ui"]; pl3 == nil || len(pl3.ActiveNodes) != 2 || pl3.Evictions != 1 {
+		t.Fatalf("out-of-order corrupted placement state: %+v", pl3)
+	}
+	if _, evictedStillPresent := replay3.Placements["acme/ledger-ui"].ActiveNodes["node-b"]; evictedStillPresent {
+		t.Fatal("out-of-order replay resurrected evicted node-b")
+	}
+
+	// Multi-domain keyring verification + org scoping fail-closed checks.
+	keyring := map[string]*mldsa.PublicKey{"key-worker-1": sk.PublicKey()}
+	replay4, err := ReplayVerifiedReceiptsWithKeys(outOfOrder, keyring, "acme")
+	if err != nil {
+		t.Fatalf("ReplayVerifiedReceiptsWithKeys: %v", err)
+	}
+	if replay4.StateHash != replay1.StateHash {
+		t.Fatalf("keyring replay StateHash diverged: %q vs %q", replay4.StateHash, replay1.StateHash)
+	}
+	if _, err := ReplayVerifiedReceiptsWithKeys(outOfOrder, nil, "acme"); !errors.Is(err, ErrReceiptSignatureInvalid) {
+		t.Fatalf("empty keyring err = %v, want ErrReceiptSignatureInvalid", err)
+	}
+	if _, err := ReplayVerifiedReceiptsWithKeys(outOfOrder, map[string]*mldsa.PublicKey{"other-key": sk.PublicKey()}, "acme"); !errors.Is(err, ErrReceiptSignatureInvalid) {
+		t.Fatalf("unknown signer_key_id err = %v, want ErrReceiptSignatureInvalid", err)
+	}
+	if _, err := ReplayVerifiedReceiptsWithKeys(outOfOrder, keyring, "hanzo"); !errors.Is(err, ErrReceiptOrgMismatch) {
+		t.Fatalf("wrong expectedOrg err = %v, want ErrReceiptOrgMismatch", err)
+	}
 }
 
 // End-to-end HTTP POST /v1/billing/usage carrying a signed ReceiptEnvelopeV1:

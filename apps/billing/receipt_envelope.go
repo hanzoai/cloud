@@ -749,6 +749,14 @@ func (l *ReceiptLog) Receipts() []ReceiptEnvelopeV1 {
 	return out
 }
 
+// HighWaterFence returns the highest committed fencing token observed for (org, leaseKey).
+func (l *ReceiptLog) HighWaterFence(org, leaseKey string) uint64 {
+	key := strings.TrimSpace(org) + "\x00" + strings.TrimSpace(leaseKey)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.maxFence[key]
+}
+
 func cloneReceipt(r ReceiptEnvelopeV1) ReceiptEnvelopeV1 {
 	if r.SignerPublicKey != nil {
 		r.SignerPublicKey = bytes.Clone(r.SignerPublicKey)
@@ -817,10 +825,68 @@ func ReplayVerifiedReceipts(receipts []ReceiptEnvelopeV1, expectedPub *mldsa.Pub
 	return ReplayReceipts(receipts)
 }
 
+// ReplayVerifiedReceiptsWithKeys verifies every receipt's FIPS 204 ML-DSA-65
+// signature offline against an explicit trusted keyring keyed by SignerKeyID
+// before deterministically reconstructing billing and placement state.
+// Fails closed when trustedKeys is empty, when a receipt's SignerKeyID is not
+// trusted (or maps to nil), when expectedOrg is non-empty and differs from
+// receipt.OrgID, or when any signature, Finality, or ReceiptID check fails.
+func ReplayVerifiedReceiptsWithKeys(
+	receipts []ReceiptEnvelopeV1,
+	trustedKeys map[string]*mldsa.PublicKey,
+	expectedOrg string,
+) (*ReplayState, error) {
+	if len(trustedKeys) == 0 {
+		return nil, fmt.Errorf("%w: trusted keyring is required (fail-closed)", ErrReceiptSignatureInvalid)
+	}
+	wantOrg := strings.TrimSpace(expectedOrg)
+	for i, r := range receipts {
+		if wantOrg != "" && strings.TrimSpace(r.OrgID) != wantOrg {
+			return nil, fmt.Errorf("replay[%d] %s: %w: got org %q, want %q", i, r.ReceiptID, ErrReceiptOrgMismatch, r.OrgID, wantOrg)
+		}
+		kid := strings.TrimSpace(r.SignerKeyID)
+		pub := trustedKeys[kid]
+		if pub == nil {
+			return nil, fmt.Errorf("replay[%d] %s: %w: untrusted signer_key_id %q", i, r.ReceiptID, ErrReceiptSignatureInvalid, kid)
+		}
+		if err := r.VerifyMLDSA65(pub); err != nil {
+			return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+		}
+	}
+	return ReplayReceipts(receipts)
+}
+
+func receiptPlacementSeq(r ReceiptEnvelopeV1) int64 {
+	if r.Verification.Placement != nil {
+		return r.Verification.Placement.Seq
+	}
+	return 0
+}
+
+func compareReceiptsCanonical(a, b ReceiptEnvelopeV1) int {
+	if a.FencingToken != b.FencingToken {
+		if a.FencingToken < b.FencingToken {
+			return -1
+		}
+		return 1
+	}
+	if sa, sb := receiptPlacementSeq(a), receiptPlacementSeq(b); sa != sb {
+		if sa < sb {
+			return -1
+		}
+		return 1
+	}
+	if cmpTime := a.IssuedAt.UTC().Compare(b.IssuedAt.UTC()); cmpTime != 0 {
+		return cmpTime
+	}
+	return strings.Compare(a.ReceiptID, b.ReceiptID)
+}
+
 // ReplayReceipts deterministically rebuilds query, billing, and placement state
 // solely from the authoritative receipt log. Duplicate ReceiptIDs are skipped
-// idempotently so replaying a log with retries yields the exact identical state
-// and StateHash.
+// idempotently and unique receipts are canonically ordered before applying state
+// transitions, so out-of-order delivery and retries yield the exact identical
+// state and StateHash.
 func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 	st := &ReplayState{
 		TotalReceipts:  len(receipts),
@@ -829,6 +895,7 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 		HighWaterFence: make(map[string]uint64),
 	}
 	seen := make(map[string]string, len(receipts))
+	unique := make([]ReceiptEnvelopeV1, 0, len(receipts))
 
 	getAcct := func(org, acct string) *ReplayAccountLedger {
 		key := org + ":" + acct
@@ -845,6 +912,7 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 		return row
 	}
 
+	// Pass 1: validate, detect ReceiptID conflicts, and deduplicate idempotently.
 	for _, r := range receipts {
 		if r.ProtocolVersion == "" {
 			r.ProtocolVersion = ReceiptProtocolVersionV1
@@ -873,7 +941,15 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 		}
 		seen[id] = bodyDigest
 		st.UniqueReceipts++
+		unique = append(unique, cloneReceipt(r))
+	}
 
+	// Canonically order unique receipts so out-of-order delivery across restarts
+	// or partitioned log shards reconstructs the exact same causal state.
+	slices.SortFunc(unique, compareReceiptsCanonical)
+
+	// Pass 2: apply economic ledger, high-water fencing, and placement transitions.
+	for _, r := range unique {
 		if strings.TrimSpace(r.LeaseKey) != "" && r.FencingToken > st.HighWaterFence[r.LeaseKey] {
 			st.HighWaterFence[r.LeaseKey] = r.FencingToken
 		}
@@ -882,7 +958,7 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 		if r.Pricing.AmountDecimal != "" {
 			amt, err := credit.ParseUSD(r.Pricing.AmountDecimal)
 			if err != nil {
-				return nil, fmt.Errorf("replay %s amount: %w", id, err)
+				return nil, fmt.Errorf("replay %s amount: %w", r.ReceiptID, err)
 			}
 			if amt.Sign() > 0 {
 				payer := strings.TrimSpace(r.Pricing.PayerAccount)
