@@ -110,7 +110,7 @@ func (o ops) listCatalog(ctx context.Context, _ *cloud.Unit) (*catalogOut, error
 // providerDisplayName returns a human display name for a provider-backed connector. It is a
 // best-effort static label (the provider capitalized); the full activepieces metadata
 // (rich display name, logo, actions) is available from the auto engine's
-// /v1/autopilot/providers surface, which the console can merge for the "add a connector"
+// /v1/autopilot/provider surface, which the console can merge for the "add a connector"
 // picker. Kept static here so the catalog never blocks on a cross-service call.
 func providerDisplayName(_ context.Context, _ string, provider string) string {
 	if len(provider) == 0 {

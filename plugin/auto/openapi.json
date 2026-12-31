@@ -722,6 +722,18 @@
         "x-tool": true
       }
     },
+    "/v1/autopilot/health": {
+      "get": {
+        "operationId": "get_autopilot_health",
+        "summary": "Reports that the autopilot subsystem is serving",
+        "description": "A public liveness probe. It reads no tenant.",
+        "tags": [
+          "auto"
+        ],
+        "security": [],
+        "x-public": true
+      }
+    },
     "/v1/autopilot/home": {
       "get": {
         "operationId": "get_autopilot_home",

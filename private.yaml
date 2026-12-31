@@ -124971,6 +124971,16 @@ paths:
       x-app: auto
       x-public: true
       x-tool: true
+  /v1/autopilot/health:
+    get:
+      description: A public liveness probe. It reads no tenant.
+      operationId: get_autopilot_health
+      security: []
+      summary: Reports that the autopilot subsystem is serving
+      tags:
+      - auto
+      x-app: auto
+      x-public: true
   /v1/autopilot/home:
     get:
       description: |-

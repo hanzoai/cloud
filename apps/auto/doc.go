@@ -12,8 +12,8 @@
 //   - sdk/principal     — the ONE tenant gate. Every data handler resolves the
 //     org from principal.Org; a client-forged X-Org-Id with no bearer is refused.
 //
-// Surface (served at /v1/autopilot/* and /v1/autopilot/*, all org-gated except the
-// compose-root generic GET /v1/autopilot/health). A ✓ marks a TYPED op — one registry
+// Surface (served at /v1/autopilot/*, all org-gated except the public
+// GET /v1/autopilot/health). A ✓ marks a TYPED op — one registry
 // entry from which the REST route, the OpenAPI operation, the MCP tool, the CLI
 // command and every generated SDK method follow; the four without one are routes
 // and nothing else, and each names the wire fact that keeps it there at its handler:

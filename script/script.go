@@ -38,10 +38,8 @@ func Missing(id string) error {
 //
 //	✓ POST /v1/autopilot/provider/:id/run   run one provider action in-process
 //
-// This is the native replacement for the standalone ActivePieces Node engine's
-// /v1/autopilot/providers/{provider}/run — same {action,auth,props} -> {ok,output,error}
-// contract, executed in goja in-process (no `auto` pod). It is org-gated: only
-// a validated principal may run a provider, and the caller's resolved
+// It speaks {action,auth,props} -> {ok,output,error} and runs in goja in-process.
+// It is org-gated: only a validated principal may run a provider, and the caller's resolved
 // credential travels in the request `auth`. The route is DISTINCT from
 // automations' GET /v1/autopilot/provider (the catalogue), so the two
 // subsystems compose without collision. It is a TYPED op — one registry entry

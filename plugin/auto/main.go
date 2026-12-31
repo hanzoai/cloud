@@ -23,6 +23,8 @@ func main() {
 		Price:    cloud.Metered,
 		Use:      auto.Use,
 		Shutdown: auto.Shutdown,
+		// auto serves /v1/autopilot/health itself.
+		OwnsHealth: true,
 	}}, []string{"auto"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

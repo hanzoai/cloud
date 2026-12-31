@@ -162,7 +162,9 @@ type ops struct{ s *cloud.Service[state] }
 // come the REST route, the OpenAPI operation, the MCP tool, the CLI command and
 // every generated SDK method; an untyped route is in none of them.
 //
-// FOUR stay untyped, and each names a wire fact a typed op cannot carry today. They
+// The health probe is raw and public, so it is no tool.
+//
+// FOUR more stay untyped, and each names a wire fact a typed op cannot carry today. They
 // are marked below and the reason is restated at each handler. Prose is not a gate, so
 // each fact is also PINNED by a test (untyped_wire_test.go): retyping any of these four
 // turns one red and names the fact that was lost. Three of the four break on inputs no
@@ -180,6 +182,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
 
 	g := app.Group("/v1/autopilot")
+	g.Raw(http.MethodGet, "/health", health)
 	g.Get("/provider", o.connectors)
 
 	g.Get("/flows", o.listFlows)
@@ -275,8 +278,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Raw(http.MethodPost, "/hooks/:source/:event", cloud.Handle(s, inboundHook))
 }
 
-// gone answers the retired /v1/autopilot prefix. The app's health probe keeps its
-// own route there, registered ahead of this.
+func health(c *zip.Ctx) error {
+	return c.JSON(http.StatusOK, map[string]string{"service": "auto", "status": "ok"})
+}
+
+// gone answers the retired /v1/auto prefix.
 func gone(*zip.Ctx) error { return zip.Errorf(http.StatusGone, "gone") }
 
 // Shutdown closes the store. Idempotent — safe when nothing is mounted.
@@ -749,6 +755,10 @@ func (o ops) createVersion(ctx context.Context, in *createVersionIn) (*FlowVersi
 // must be told the rules here. Declared through the same registry Register uses, so a
 // description renders only while the router actually serves the route.
 func init() {
+	spec.Open("/v1/autopilot/health", http.MethodGet)
+	spec.Describe("/v1/autopilot/health", http.MethodGet,
+		"Reports that the autopilot subsystem is serving",
+		"A public liveness probe. It reads no tenant.")
 	spec.Describe("/v1/autopilot/flows/:id/operations", http.MethodPost,
 		"Edit a flow — rename it, retarget its trigger, or add, move and delete steps",
 		"Applies ONE flow operation and answers the thing it changed. The operation is named "+

@@ -369,6 +369,7 @@ func TestOpsAddressThroughArgumentsAlone(t *testing.T) {
 // fleet-wide by count, and a count is flat when one route converts and another
 // arrives raw in the same change, which is exactly what this catches.
 var untypedByDesign = map[string]string{
+	"GET /v1/autopilot/health": "a public liveness probe, which is no MCP tool or CLI command",
 	"POST /v1/autopilot/flows/{id}/operations": "answers TWO success bodies — the Flow on CHANGE_STATUS, " +
 		"the FlowVersion otherwise — and an op declares one Out. TestOperationsAnswersTwoBodyShapes " +
 		"drives both.",

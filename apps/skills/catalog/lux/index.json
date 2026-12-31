@@ -62,7 +62,7 @@
     },
     {
       "name": "autopilot",
-      "skill_count": 10,
+      "skill_count": 11,
       "url": "/.well-known/agent-skills/_autopilot/index.json"
     },
     {
@@ -686,7 +686,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 846,
+  "skill_count": 847,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -1314,6 +1314,14 @@
       "service": "autopilot",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/autopilot_flows/SKILL.md"
+    },
+    {
+      "description": "Read autopilot health: Reports that the autopilot subsystem is serving.",
+      "digest": "sha256:38e91162e4004549114b754f2b5306cb45597ba4932e37e9272fe4f5bc30c244",
+      "name": "autopilot_health",
+      "service": "autopilot",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/autopilot_health/SKILL.md"
     },
     {
       "description": "Read autopilot home: Returns the continuously synthesized Home Pulse summary: real Needs You / Working / Completed counters, prioritized Inbox attention cards, and Activity / Briefing / Schedule summaries scoped to the authenticated principal's authorized organizations and worksp",

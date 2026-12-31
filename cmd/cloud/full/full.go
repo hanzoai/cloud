@@ -76,6 +76,8 @@ var plugins = []cloud.Plugin{
 		Price:    cloud.Metered,
 		Use:      auto.Use,
 		Shutdown: auto.Shutdown,
+		// auto serves /v1/autopilot/health itself.
+		OwnsHealth: true,
 	},
 	{
 		Name:       "flag",
