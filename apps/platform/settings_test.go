@@ -298,8 +298,8 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 func TestPlatformSettings_UnifiedSandboxRunnerImageFallback(t *testing.T) {
 	t.Setenv(runnerImageEnv, "")
 	t.Setenv(sandboxImageEnv, "")
-	if got := resolveDefaultRunnerImage(); got != "oci.hanzo.ai/hanzoai/runner:1.0.2" {
-		t.Fatalf("zero-env defaultRunnerImage = %q, want oci.hanzo.ai/hanzoai/runner:1.0.2", got)
+	if got := resolveDefaultRunnerImage(); got != "oci.hanzo.ai/hanzoai/runner:1.0.7" {
+		t.Fatalf("zero-env defaultRunnerImage = %q, want oci.hanzo.ai/hanzoai/runner:1.0.7", got)
 	}
 
 	const sharedImg = "oci.hanzo.ai/hanzoai/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

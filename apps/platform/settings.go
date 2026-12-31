@@ -46,7 +46,7 @@ const (
 	// defaultRunnerImage is the pinned Unified Native Hanzo OS Runner image used
 	// out of the box across CI, CD/GitOps, and sandboxes when no live
 	// admin.hanzo.ai override, RUNNER_IMAGE, or SANDBOX_IMAGE env pin is set.
-	defaultRunnerImage = "oci.hanzo.ai/hanzoai/runner:1.0.2"
+	defaultRunnerImage = "oci.hanzo.ai/hanzoai/runner:1.0.7"
 
 	// defaultSitesHost is the canonical apex domain under which deployed apps
 	// receive their default HTTPS hostname (<slug>.<sitesHost>).
