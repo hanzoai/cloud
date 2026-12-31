@@ -1,7 +1,7 @@
 ---
 name: settings_settings
 version: "8.0.0"
-description: "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS.."
+description: "Read settings settings: Reads the caller org's configuration for one product (for `profile` and `feedback`, the caller's own), with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS.."
 ---
 
 # Zoo · SETTINGS · settings
@@ -14,7 +14,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/settings/{product}` — Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS.
+- `GET https://api.zoo.ngo/v1/settings/{product}` — Reads the caller org's configuration for one product (for `profile` and `feedback`, the caller's own), with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS.
 
 ## Parameters
 

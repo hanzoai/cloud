@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/settings_pref/SKILL.md"
     },
     {
-      "description": "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
-      "digest": "sha256:a6b27e8491bc3004c672f9356140304aa2d4030ebf23c3623276560558da7981",
+      "description": "Read settings settings: Reads the caller org's configuration for one product (for `profile` and `feedback`, the caller's own), with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
+      "digest": "sha256:84412e6a84dbbe239990b5b9a8abdf9afad68368f66f23acd406491ce57ecf26",
       "name": "settings_settings",
       "service": "settings",
       "type": "skill-md",

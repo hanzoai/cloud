@@ -82,7 +82,7 @@ require (
 	hanzo.ai/base v1.5.115-0.20261227080230-59c95c5d8c58
 	hanzo.ai/cek v0.2.13-0.20261220063739-d68ae1ff9ba9
 	hanzo.ai/ci v1.0.135-0.20261228230046-443c157b0d5f
-	hanzo.ai/commerce v1.50.302-0.20261228192547-2ab59d5ac7dc
+	hanzo.ai/commerce v1.50.304-0.20261231073822-e296c56fdbe9
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/dev/go v0.7.29
@@ -317,7 +317,6 @@ require (
 	github.com/hanzoai/authz v1.10.37 // indirect
 	github.com/hanzoai/go-fuse/v2 v2.9.4 // indirect
 	github.com/hanzoai/go-openai-realtime v1.0.0 // indirect
-	github.com/hanzoai/goauthorizenet v1.0.0 // indirect
 	github.com/hanzoai/gochimp3 v1.0.0 // indirect
 	github.com/hanzoai/goexif v1.0.4 // indirect
 	github.com/hanzoai/govaluate v0.1.0 // indirect
@@ -455,7 +454,6 @@ require (
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pkg/sftp v1.13.10 // indirect
 	github.com/pkoukk/tiktoken-go v0.1.7 // indirect
-	github.com/plaid/plaid-go/v15 v15.3.0 // indirect
 	github.com/plivo/plivo-go/v7 v7.57.0 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
 	github.com/posener/complete v1.2.3 // indirect
