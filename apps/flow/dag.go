@@ -1737,6 +1737,7 @@ var allowedPlatformPrefixes = []string{
 	"/v1/studio",
 	"/v1/prompt",
 	"/v1/crm",
+	"/v1/links",
 	"/v1/auto",
 	"/v1/event",
 	"/v1/ai",

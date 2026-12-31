@@ -23,7 +23,7 @@ const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 // One capital letter is what turns this class of test from pedantry into the
 // difference between fail-closed and fail-open.
 func TestTheDialNamesRoots(t *testing.T) {
-	for _, in := range []string{"/v1/crm/companies", "/V1/CRM/companies", "/v1/crm", "/v1/crm/"} {
+	for _, in := range []string{"/v1/crm/companies", "/V1/CRM/companies", "/v1/crm", "/v1/crm/", "/v1/links", "/v1/links/abc"} {
 		if !governs(in) {
 			t.Errorf("%s answers under a governed root and was not governed", in)
 		}

@@ -216,6 +216,8 @@ const Unasked = "a change is made on purpose"
 // governs below are deleted: a dial with one position is not a dial.
 var governed = []string{
 	"/v1/crm/",
+	// Short links: a sibling page must not repoint or delete one.
+	"/v1/links",
 	// A person's GitHub connection: a sibling page carrying their cookie must
 	// not be able to disconnect it or complete a flow on their behalf.
 	"/v1/provider/github/user/",
