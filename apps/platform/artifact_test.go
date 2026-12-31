@@ -111,12 +111,10 @@ func TestRunnerArtifact_TheReleaseRecipeIsAccepted(t *testing.T) {
 	})
 }
 
-// The other half, so the deployment requirement above is a fact and not a
-// comment: with no domain and no CLOUD_PLATFORM_GIT_HOSTS, the release recipe is
-// REFUSED. This is the production configuration as measured, and it is why the
-// `plugins` job carries the env var it does. The day Hanzo Factory is trusted by
-// some other derivation, this test goes red and says so.
-func TestRunnerArtifact_ForgeIsRefusedUntilTheDeploymentTrustsIt(t *testing.T) {
+// With no domain and no CLOUD_PLATFORM_GIT_HOSTS, Hanzo Factory and .zt hosts
+// are trusted by default via defaultGitProviderHosts, while unknown external
+// hosts remain refused with 400.
+func TestRunnerArtifact_UntrustedHostIsRefusedWhileFactoryIsTrustedByDefault(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		prev := selfGitHost
 		selfGitHost = ""
@@ -124,7 +122,7 @@ func TestRunnerArtifact_ForgeIsRefusedUntilTheDeploymentTrustsIt(t *testing.T) {
 
 		app := runnerApp(t)
 		code, body := postRunner(t, app, map[string]any{
-			"repo": "https://git.hanzo.ai/hanzoai/cloud",
+			"repo": "https://git.untrusted.example/hanzoai/cloud",
 			"sha":  "0abcdef1234567890a1b2c3d4e5f60718293a4bc",
 			"tag":  "v1.801.533", "bucket": "plugins",
 			"binaries": []any{
@@ -132,23 +130,29 @@ func TestRunnerArtifact_ForgeIsRefusedUntilTheDeploymentTrustsIt(t *testing.T) {
 			},
 		})
 		if code != http.StatusBadRequest {
-			t.Fatalf("want 400 for an untrusted forge, got %d (%s)", code, body)
+			t.Fatalf("want 400 for an untrusted host, got %d (%s)", code, body)
 		}
 		if !strings.Contains(string(body), "not an allowed git provider") {
 			t.Fatalf("refusal should name the reason, got %s", body)
 		}
-		// github.com stays trusted with no configuration at all, which is what makes
-		// this a MISSING TRUST rather than a broken endpoint.
-		code, body = postRunner(t, app, map[string]any{
-			"repo": "https://github.com/hanzoai/cloud",
-			"sha":  "0abcdef1234567890a1b2c3d4e5f60718293a4bc",
-			"tag":  "v1.801.533", "bucket": "plugins",
-			"binaries": []any{
-				map[string]any{"name": "plugins", "run": "make -f mk/fleet.mk dist", "out": "dist/*"},
-			},
-		})
-		if code != http.StatusAccepted {
-			t.Fatalf("github.com should need no configuration, got %d (%s)", code, body)
+		// Hanzo Factory, .zt hosts, and github.com stay trusted with no
+		// extra deployment configuration.
+		for _, repo := range []string{
+			"https://git.hanzo.ai/hanzoai/cloud",
+			"https://git.zt/hanzoai/cloud",
+			"https://github.com/hanzoai/cloud",
+		} {
+			code, body = postRunner(t, app, map[string]any{
+				"repo": repo,
+				"sha":  "0abcdef1234567890a1b2c3d4e5f60718293a4bc",
+				"tag":  "v1.801.533", "bucket": "plugins",
+				"binaries": []any{
+					map[string]any{"name": "plugins", "run": "make -f mk/fleet.mk dist", "out": "dist/*"},
+				},
+			})
+			if code != http.StatusAccepted {
+				t.Fatalf("%s should need no configuration, got %d (%s)", repo, code, body)
+			}
 		}
 	})
 }

@@ -32,12 +32,13 @@ func TestApexOfMultiLabelSuffix(t *testing.T) {
 	}
 }
 
-// RED proof: the OLD assignment (deps.Domain verbatim) refuses Hanzo Factory.
+// RED proof: the OLD assignment (deps.Domain verbatim) refuses a deployment's
+// sibling git host (checked on a domain outside defaultGitProviderHosts).
 func TestOldDomainVerbatimRefusedTheForge(t *testing.T) {
 	saved := selfGitHost
 	defer func() { selfGitHost = saved }()
-	selfGitHost = "api.hanzo.ai" // what the code did before the apex reduction
-	if hostAllowed("git.hanzo.ai") {
-		t.Fatal("expected the old behaviour to REFUSE git.hanzo.ai — if this passes, the bug never existed")
+	selfGitHost = "api.lux.network" // what the code did before the apex reduction
+	if hostAllowed("git.lux.network") {
+		t.Fatal("expected the old behaviour to REFUSE git.lux.network — if this passes, the bug never existed")
 	}
 }

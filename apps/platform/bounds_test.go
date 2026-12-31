@@ -46,6 +46,39 @@ func TestValidateRepoURL(t *testing.T) {
 	}
 }
 
+func TestValidateRepoURL_HanzoFactoryAndZT(t *testing.T) {
+	saved := selfGitHost
+	selfGitHost = ""
+	t.Cleanup(func() { selfGitHost = saved })
+
+	ok := []string{
+		"https://git.zt/hanzoai/oci",
+		"https://git.hanzo.zt/hanzo-inc/cloud",
+		"https://factory.zt/hanzoai/cloud",
+		"https://factory.hanzo.zt/hanzoai/cloud",
+		"https://factory.hanzo.ai/hanzoai/resp",
+		"https://git.hanzo.ai/hanzoai/cloud",
+	}
+	for _, u := range ok {
+		if _, err := validateRepoURL(u); err != nil {
+			t.Errorf("validateRepoURL(%q) should pass via defaultGitProviderHosts, got %v", u, err)
+		}
+	}
+
+	bad := map[string]string{
+		"https://evil.example/foo/bar":       "unknown host",
+		"https://evil.zt/hanzoai/oci":        "unlisted .zt host",
+		"http://git.zt/hanzoai/oci":          "non-https",
+		"https://user:pw@git.zt/hanzoai/oci": "embedded creds",
+		"https://git.zt/hanzoai/oci;id":      "shell metachar",
+	}
+	for u, why := range bad {
+		if _, err := validateRepoURL(u); err == nil {
+			t.Errorf("validateRepoURL(%q) MUST reject (%s)", u, why)
+		}
+	}
+}
+
 func TestValidateDockerfile(t *testing.T) {
 	for _, ok := range []string{"Dockerfile", "docker/Dockerfile", "svc/api/Dockerfile.prod", "a-b_c.d"} {
 		if _, err := validateDockerfile(ok); err != nil {
