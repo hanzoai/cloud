@@ -235,7 +235,7 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | search | OSS | one ranked result set over an org's data |
 | security | OSS | secret scanning (a local twin already ships) |
 | seo | OSS | search visibility as data; the vendor account and metering are seams |
-| settings | OSS | per-product org settings; members read, owner or admin writes |
+| settings | OSS | per-product org settings; owner or admin writes, `profile` and `feedback` are each person's own |
 | share | OSS | a public URL for a service on your own machine |
 | sites | OSS | published sites |
 | skills | OSS | the skill catalogue an AI client reads |

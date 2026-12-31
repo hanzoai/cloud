@@ -109,6 +109,9 @@ func AdminList(ctx context.Context, org string) ([]View, error) {
 	}
 	views := make([]View, 0, len(rows))
 	for _, st := range rows {
+		if strings.Contains(st.Product, "/") {
+			continue // one person's own document (personal), not the org's
+		}
 		views = append(views, toView(st))
 	}
 	return views, nil

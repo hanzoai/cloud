@@ -214,7 +214,8 @@ type productIn struct {
 	Product string `json:"product"`
 }
 
-// GetSettings reads the caller org's configuration for one product, with every
+// GetSettings reads the caller org's configuration for one product (for
+// `profile` and `feedback`, the caller's own), with every
 // secret field MASKED — only the names of the set secrets come back, never their
 // values, which live in KMS. A product the org has never configured is not a 404:
 // it answers 200 with an empty config object, so the console's Settings tab always
@@ -229,10 +230,17 @@ func (o settingsOps) getSettings(ctx context.Context, in *productIn) (*View, err
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.read(ctx, org, product)
+	document := product
+	if personal[product] {
+		if document, err = ownDocument(ctx, product); err != nil {
+			return nil, err
+		}
+	}
+	v, err := s.read(ctx, org, document)
 	if err != nil {
 		return nil, err
 	}
+	v.Product = product
 	return &v, nil
 }
 
@@ -271,8 +279,10 @@ type settingsReq struct {
 }
 
 // PutSettings writes the caller org's configuration for one product and answers the
-// stored result, secrets masked. It takes an owner or admin of the org, or a
-// SuperAdmin; any other member is refused (403) and reads only. Secret VALUES are sealed into KMS under
+// stored result, secrets masked. `profile` and `feedback` are each caller's own:
+// any member, or their API key, writes theirs, and they hold no secrets. Every
+// other product is the organization's and takes an owner or admin of it, or a
+// SuperAdmin; a member, and any API key, is refused (403). Secret VALUES are sealed into KMS under
 // orgs/{org}/settings/{product}/{key} and never touch this deployment's database;
 // with no KMS configured a write that carries any secret is refused whole (503)
 // rather than dropping it or persisting it in the clear. A secret the body omits
@@ -283,17 +293,28 @@ func (o settingsOps) putSettings(ctx context.Context, in *settingsReq) (*View, e
 	if !ok {
 		return nil, principal.RefusedFrom(ctx)
 	}
-	if !cloud.Admin.Admits(cloud.AuthorityIn(ctx)) {
-		return nil, zip.ErrForbidden("changing an organization's settings takes an owner or admin of it")
-	}
 	product, err := requireProduct(in.Product)
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.write(ctx, org, product, in.Config, in.Secrets)
+	document := product
+	switch {
+	case personal[product]:
+		// A secret is the organization's to keep: its KMS name has no person.
+		if len(in.Secrets) > 0 {
+			return nil, zip.ErrBadRequest("a personal setting holds no secrets")
+		}
+		if document, err = ownDocument(ctx, product); err != nil {
+			return nil, err
+		}
+	case !cloud.Admin.Admits(cloud.AuthorityIn(ctx)):
+		return nil, zip.ErrForbidden("changing an organization's settings takes an owner or admin of it")
+	}
+	v, err := s.write(ctx, org, document, in.Config, in.Secrets)
 	if err != nil {
 		return nil, err
 	}
+	v.Product = product
 	return &v, nil
 }
 

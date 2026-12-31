@@ -208513,7 +208513,8 @@ paths:
   /v1/settings/{product}:
     get:
       description: |-
-        Reads the caller org's configuration for one product, with every
+        Reads the caller org's configuration for one product (for
+        `profile` and `feedback`, the caller's own), with every
         secret field MASKED — only the names of the set secrets come back, never their
         values, which live in KMS. A product the org has never configured is not a 404:
         it answers 200 with an empty config object, so the console's Settings tab always
@@ -208539,9 +208540,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Reads the caller org's configuration for one product, with every secret
-        field MASKED — only the names of the set secrets come back, never their values,
-        which live in KMS.
+      summary: Reads the caller org's configuration for one product (for `profile`
+        and `feedback`, the caller's own), with every secret field MASKED — only the
+        names of the set secrets come back, never their values, which live in KMS.
       tags:
       - settings
       x-app: settings
@@ -208550,8 +208551,10 @@ paths:
     put:
       description: |-
         Writes the caller org's configuration for one product and answers the
-        stored result, secrets masked. It takes an owner or admin of the org, or a
-        SuperAdmin; any other member is refused (403) and reads only. Secret VALUES are sealed into KMS under
+        stored result, secrets masked. `profile` and `feedback` are each caller's own:
+        any member, or their API key, writes theirs, and they hold no secrets. Every
+        other product is the organization's and takes an owner or admin of it, or a
+        SuperAdmin; a member, and any API key, is refused (403). Secret VALUES are sealed into KMS under
         orgs/{org}/settings/{product}/{key} and never touch this deployment's database;
         with no KMS configured a write that carries any secret is refused whole (503)
         rather than dropping it or persisting it in the clear. A secret the body omits
