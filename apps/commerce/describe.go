@@ -37,6 +37,7 @@ import (
 
 func init() {
 	describeAdmin()
+	describeConnected()
 	describeWebhooks()
 	describeCatalog()
 	describePublic()
@@ -437,6 +438,98 @@ func describeStore() {
 			"Admin-gated.")
 }
 
+// ---- the connected shop, the checkout session and a shopper's own reads ----
+
+func describeConnected() {
+	spec.Describe("/v1/commerce/checkout/sessions", http.MethodPost,
+		"Start a checkout for a basket",
+		"For a store that sells on Shopify, the caller's own cart becomes a Shopify cart and the answer is its checkout address: Shopify sets the prices and takes the money. The cart is held by its secret. Any other store needs a storefront key and is answered with a hosted payment link, or 503 where checkout is not available.")
+	spec.Describe("/v1/commerce/source/sources", http.MethodGet,
+		"List connected shops",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Lists the shops connected to the organization.")
+	spec.Describe("/v1/commerce/source/sources", http.MethodPost,
+		"Connect a shop",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Registers a shop of a provider, with its sync mode and the writes allowed; credentials are sealed. Answers 201 with the source.")
+	spec.Describe("/v1/commerce/source/sources/:sourceid", http.MethodGet,
+		"Read a connected shop",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Answers the source, its progress and the number of pending outbound jobs.")
+	spec.Describe("/v1/commerce/source/sources/:sourceid", http.MethodPatch,
+		"Change a connected shop",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Changes its names, locations, price list, sync mode, writes or credentials. Sending checkout \"native\" releases the store from the shop's checkout and changes nothing else.")
+	spec.Describe("/v1/commerce/source/sources/:sourceid", http.MethodDelete,
+		"Disconnect a shop",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Disconnects the source.")
+	spec.Describe("/v1/commerce/source/sources/:sourceid/reconcile", http.MethodPost,
+		"Compare a shop with commerce",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Reads the shop's history into commerce in the background and answers 202; progress is on the source. For Shopify it also records where the shop's webhooks are delivered.")
+	spec.Describe("/v1/commerce/source/publish/:kind", http.MethodPost,
+		"Publish a change to connected shops",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. kind is product, coupon, inventory, fulfillment or refund. The change is recorded in commerce and sent to the connected shops allowed to receive it.")
+	spec.Describe("/v1/commerce/source/shopify/app", http.MethodGet,
+		"The embedded Shopify app page",
+		"The HTML Shopify's admin frames. It holds no data; everything it shows is read with a Shopify session token.")
+	spec.Describe("/v1/commerce/source/shopify/app/app.js", http.MethodGet,
+		"The embedded app's script",
+		"Static script of the embedded Shopify app.")
+	spec.Describe("/v1/commerce/source/shopify/app/view.js", http.MethodGet,
+		"The embedded app's views",
+		"Static script of the embedded Shopify app.")
+	spec.Describe("/v1/commerce/source/shopify/app/overview", http.MethodGet,
+		"What a connected Shopify store holds",
+		"Answers the store's connection, mode, writes and sales. Authorized by the Shopify session token of that shop.")
+	spec.Describe("/v1/commerce/source/shopify/session", http.MethodPost,
+		"Open the embedded app's session",
+		"Verifies the Shopify session token and answers the connection state of that shop; for a connected shop with no usable token, exchanges and seals one.")
+	spec.Describe("/v1/commerce/source/shopify/link", http.MethodPost,
+		"Begin connecting a shop to an organization",
+		"Authorized by the Shopify session token. Answers the Hanzo IAM sign-in address, with PKCE, that decides which organization the shop joins.")
+	spec.Describe("/v1/commerce/source/shopify/callback", http.MethodGet,
+		"Return from sign-in",
+		"Where IAM sends the browser back. Only an administrator of the organization goes on, to a page that asks to confirm; a shop active in another organization is refused.")
+	spec.Describe("/v1/commerce/source/shopify/callback", http.MethodPost,
+		"Confirm the connection",
+		"Consumes the one-time ticket of the confirmation page and connects the shop, read-only until staff switch writes on.")
+	spec.Describe("/v1/commerce/source/shopify/pixel", http.MethodPost,
+		"Install the marketing pixel",
+		"Authorized by the Shopify session token. Installs the pixel with a publishable pk- key, only on a connected store whose marketing writes are on.")
+	spec.Describe("/v1/commerce/source/shopify/webhook", http.MethodPost,
+		"Receive a Shopify webhook",
+		"Authenticated by Shopify's HMAC over the body; 401 without it. A delivery is applied once.")
+	spec.Describe("/v1/commerce/source/shopify/flow", http.MethodPost,
+		"Receive a Shopify Flow action",
+		"Authenticated by Shopify's HMAC over the body; 401 without it. An action run is applied once.")
+	spec.Describe("/v1/commerce/source/woocommerce/connect", http.MethodPost,
+		"Connect a WooCommerce shop",
+		"The caller is signed in as staff of the store; the organization is the one that identity acts in, never one the request names. Registers the shop and answers the secret its plugin signs requests with.")
+	spec.Describe("/v1/commerce/source/woocommerce/ingest", http.MethodPost,
+		"Receive the plugin's changes",
+		"Authenticated by the shop's own signature over the request; 401 without it. Applies the topic the request names.")
+	spec.Describe("/v1/commerce/source/woocommerce/sync", http.MethodPost,
+		"Receive the plugin's bulk sync",
+		"The same signed intake as ingest.")
+	spec.Describe("/v1/commerce/source/woocommerce/webhook", http.MethodPost,
+		"Receive a WooCommerce webhook",
+		"Takes the plugin's signed request or WooCommerce's own webhook signature; 401 without either.")
+	spec.Describe("/v1/commerce/source/woocommerce/export", http.MethodPost,
+		"Export one customer's data",
+		"Signed by the shop. Answers what commerce holds for the customer named by id or email.")
+	spec.Describe("/v1/commerce/source/woocommerce/erase", http.MethodPost,
+		"Erase one customer's data",
+		"Signed by the shop. Erases what commerce holds for the customer named by id or email, and answers how many records.")
+	spec.Describe("/v1/commerce/source/woocommerce/outbound", http.MethodPost,
+		"Collect and acknowledge outbound jobs",
+		"Signed by the shop. Hands the plugin the changes waiting for it and takes its acknowledgements.")
+	spec.Describe("/v1/commerce/store/customers/me", http.MethodGet,
+		"The signed-in shopper",
+		"The shopper of this storefront, signed in through Hanzo IAM; the customer record is created on the first visit. 401 to anyone else.")
+	spec.Describe("/v1/commerce/store/orders", http.MethodGet,
+		"The signed-in shopper's orders",
+		"The shopper's own placed orders, newest first. A guest reaches an order by its cart instead.")
+	spec.Describe("/v1/commerce/store/orders/:orderid", http.MethodGet,
+		"Read one order as its buyer",
+		"Answered to the signed-in shopper who paid, or to the holder of the cart's secret; 404 to anyone else. An order handed to the shop's own checkout answers 202 until the shop reports it paid.")
+}
+
 // ---- /v1/commerce/<kind> — the merchant resource table ----
 //
 // Seventeen kinds, seven operations each, and ONE handler behind all 119.
@@ -480,7 +573,7 @@ type merchantKind struct {
 // who reaches the route at all, and — for the paywalled kinds — what the org must
 // hold to be admitted past it.
 func (m merchantKind) gate() string {
-	s := "Any valid access token reaches it."
+	s := "It takes the store's staff: an admin, or a credential that may write the store."
 	if m.admin {
 		s = "The token must carry the ADMIN permission; an ordinary access token is refused."
 	}
@@ -580,6 +673,11 @@ func describeMerchant() {
 }
 
 var merchantKinds = []merchantKind{{
+	kind: "page", noun: "page", plural: "pages", sortBy: "the last-updated time",
+	what: "A page is the merchant's own written page, such as a policy or a contact page. The " +
+		"storefront serves published ones only, and the native checkout sells only where " +
+		"terms-of-service and privacy-policy are published.",
+}, {
 	kind: "collection", noun: "collection", plural: "collections",
 	sortBy: "the slug", scope: "Collection", paywalled: true,
 	what: "A collection is a merchandising group a storefront renders — a slug and name, copy and " +
