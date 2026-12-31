@@ -164,15 +164,73 @@ func readRun(ctx context.Context, m *factory.Client, owner, name, id string) (*w
 	return &v, nil
 }
 
-// actOnRun stops or restarts Hanzo Factory run, as the caller, and answers the run as
-// Hanzo Factory holds it afterwards.
-func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*factory.Client, context.Context, string, string, int64) error) (*workflowRun, error) {
+// actOnNativeRun stops or restarts a native apps/git run directly in Store.
+// When in.Repo is empty and the run is not found in the caller's native store,
+// handled is false so the caller can return the Factory coordinate refusal.
+func (o ops) actOnNativeRun(
+	ctx context.Context,
+	t tenant,
+	in *runRef,
+	verb string,
+	native func(*Store, context.Context, string, string) (Run, []Task, error),
+) (*workflowRun, bool, error) {
+	st, err := storeFor(o.s, t.org)
+	if err != nil {
+		return nil, true, internalErr(err)
+	}
+	repoName := strings.TrimSuffix(strings.TrimSpace(in.Repo), ".git")
+	r, err := st.Run(ctx, in.ID)
+	if errors.Is(err, errNotFound) || (err == nil && r.Org != t.org) {
+		if repoName == "" {
+			return nil, false, nil
+		}
+		return nil, true, zip.ErrNotFound("run not found")
+	}
+	if err != nil {
+		return nil, true, internalErr(err)
+	}
+	if repoName != "" && r.Repo != repoName {
+		return nil, true, zip.ErrNotFound("run not found")
+	}
+	if t.project != "" && r.Project != t.project {
+		return nil, true, zip.ErrNotFound("run not found")
+	}
+	updated, tasks, err := native(st, ctx, t.org, r.ID)
+	if err != nil {
+		switch {
+		case errors.Is(err, errNotFound):
+			return nil, true, zip.ErrNotFound("run not found")
+		case errors.Is(err, errInvalidState):
+			return nil, true, zip.Errorf(http.StatusConflict, "the run cannot be %sed as it stands", verb)
+		}
+		return nil, true, internalErr(err)
+	}
+	v := view(updated)
+	for _, k := range tasks {
+		v.Jobs = append(v.Jobs, taskView(k))
+	}
+	return &v, true, nil
+}
+
+// actOnRun stops or restarts a run — in the native apps/git store for a bare
+// repo name (or a run found in the org's store), or on Hanzo Factory as the
+// caller for an owner/name coordinate — and answers the run afterwards.
+func (o ops) actOnRun(
+	ctx context.Context,
+	in *runRef,
+	verb string,
+	do func(*factory.Client, context.Context, string, string, int64) error,
+	native func(*Store, context.Context, string, string) (Run, []Task, error),
+) (*workflowRun, error) {
 	t, err := tenantOf(ctx)
 	if err != nil {
 		return nil, err
 	}
 	owner, name, ok := place(in.Repo)
 	if !ok {
+		if v, handled, nerr := o.actOnNativeRun(ctx, t, in, verb, native); handled {
+			return v, nerr
+		}
 		return nil, zip.ErrBadRequest("a run is stopped or restarted by its repository, owner/name")
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(in.ID), 10, 64)
@@ -195,25 +253,22 @@ func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*fac
 	return readRun(ctx, m, owner, name, in.ID)
 }
 
-// cancelRun stops a run of Hanzo Factory repository that has not finished.
-//
-// Hanzo Factory's own ACL decides: it is the caller's write access to the
-// repository, acting as the caller, that stops it. A run that already finished
-// is 409.
+// cancelRun stops a run that has not finished, natively in apps/git for a bare
+// repository name (or native run id) or on Hanzo Factory for owner/name.
+// A run that already finished is 409.
 //
 // Example: {"id": "25603", "repo": "hanzoai/cli"}
 func (o ops) cancelRun(ctx context.Context, in *runRef) (*workflowRun, error) {
-	return o.actOnRun(ctx, in, "cancel", (*factory.Client).Cancel)
+	return o.actOnRun(ctx, in, "cancel", (*factory.Client).Cancel, (*Store).CancelRun)
 }
 
-// rerunRun starts a finished run of Hanzo Factory repository again.
-//
-// The same ACL as cancel: the caller's write access to the repository. A run
-// still going is 409.
+// rerunRun starts a finished run again, natively in apps/git for a bare
+// repository name (or native run id) or on Hanzo Factory for owner/name.
+// A run still going is 409.
 //
 // Example: {"id": "25603", "repo": "hanzoai/cli"}
 func (o ops) rerunRun(ctx context.Context, in *runRef) (*workflowRun, error) {
-	return o.actOnRun(ctx, in, "rerun", (*factory.Client).Rerun)
+	return o.actOnRun(ctx, in, "rerun", (*factory.Client).Rerun, (*Store).RerunRun)
 }
 
 // runLogRef addresses one run's log.
@@ -407,7 +462,11 @@ var taskLogRead int64 = 32 << 20
 
 // taskView is one task of a run this app scheduled, as a job.
 func taskView(k Task) runJob {
-	v := runJob{ID: k.ID, Name: k.Job, Status: k.Status, Runner: k.Runner}
+	status := k.Status
+	if status == Blocked {
+		status = Waiting
+	}
+	v := runJob{ID: k.ID, Name: k.Job, Status: status, Runner: k.Runner}
 	if k.Started > 0 {
 		v.StartedAt = time.Unix(0, k.Started).UTC()
 	}

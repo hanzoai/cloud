@@ -7,14 +7,21 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/secret"
 	"zap-proto.io/zip"
 )
 
@@ -122,10 +129,11 @@ CREATE TABLE IF NOT EXISTS queue (
 `
 }
 
-// Status names a run's or a task's progress. They are the same four words the
-// wire's Result uses plus the two that precede a result, so nothing has to be
-// translated between the database and the protocol.
+// Status names a run's or a task's progress. Blocked is a task whose `needs:`
+// upstream jobs have not yet succeeded; Lease skips it until Report unblocks it
+// to Waiting. The remaining six words are the wire protocol's own vocabulary.
 const (
+	Blocked   = "blocked"
 	Waiting   = "waiting"
 	Running   = "running"
 	Success   = "success"
@@ -450,21 +458,52 @@ func (s *Store) bump(ctx context.Context, org string) error {
 	return err
 }
 
-// Job is one job of a workflow and the declared pool that will execute it.
+// Job is one job of a workflow, the declared pool that will execute it, and the
+// upstream job names (`needs:`) that must succeed before it can be leased.
 type Job struct {
-	Name string
-	Pool string
+	Name  string
+	Pool  string
+	Needs []string
+}
+
+type blockedMeta struct {
+	Needs []string `json:"needs"`
+}
+
+func encodeBlockedNeeds(needs []string) string {
+	if len(needs) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(blockedMeta{Needs: needs})
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func decodeBlockedNeeds(steps string) []string {
+	if !strings.HasPrefix(steps, "{") {
+		return nil
+	}
+	var m blockedMeta
+	if json.Unmarshal([]byte(steps), &m) != nil {
+		return nil
+	}
+	return dedupeStrings(m.Needs)
 }
 
 // Open records a run and its tasks in ONE transaction, and answers with the run.
 //
 // It is idempotent on (repo, commit, workflow): a redelivered trigger finds the
 // existing row and creates no second run, so the dispatcher may retry as often
-// as it likes and a runner can never be handed the same commit twice.
+// as it likes and a runner can never be handed the same commit twice. Jobs with
+// unsatisfied `needs:` start in Blocked so Lease skips them until every required
+// upstream job reaches Success.
 func (s *Store) Open(ctx context.Context, r Run, jobs []Job) (Run, bool, error) {
 	texts := []string{r.Org, r.Project, r.Repo, r.Ref, r.Commit, r.Event, r.Workflow, r.Actor}
 	for _, j := range jobs {
 		texts = append(texts, j.Name, j.Pool)
+		texts = append(texts, j.Needs...)
 	}
 	if err := dialect.Text(texts...); err != nil {
 		return Run{}, false, fmt.Errorf("open run: %w", err)
@@ -505,13 +544,26 @@ func (s *Store) Open(ctx context.Context, r Run, jobs []Job) (Run, bool, error) 
 		r.Actor, r.Status, r.Number, r.CreatedAt, r.UpdatedAt); err != nil {
 		return Run{}, false, fmt.Errorf("insert run: %w", err)
 	}
+	docNeeds := parseJobNeeds(r.Doc)
 	for _, j := range jobs {
+		needs := dedupeStrings(j.Needs)
+		if len(needs) == 0 {
+			needs = docNeeds[j.Name]
+		}
+		status := Waiting
+		steps := ""
+		if len(needs) > 0 {
+			status = Blocked
+			if len(docNeeds[j.Name]) == 0 {
+				steps = encodeBlockedNeeds(needs)
+			}
+		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO task (run,org,pool,job,status,created_at) VALUES ($1,$2,$3,$4,$5,$6)`,
-			r.ID, r.Org, j.Pool, j.Name, Waiting, now); err != nil {
+			`INSERT INTO task (run,org,pool,job,status,steps,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+			r.ID, r.Org, j.Pool, j.Name, status, steps, now); err != nil {
 			return Run{}, false, fmt.Errorf("insert task: %w", err)
 		}
-		if err := stateJob(ctx, tx, r, j.Name, Waiting); err != nil {
+		if err := stateJob(ctx, tx, r, j.Name, status); err != nil {
 			return Run{}, false, err
 		}
 	}
@@ -524,7 +576,15 @@ func (s *Store) Open(ctx context.Context, r Run, jobs []Job) (Run, bool, error) 
 		return Run{}, false, err
 	}
 	if created, err := s.Tasks(ctx, r.ID); err == nil && len(created) > 0 {
-		enqueueTasksActivities(r.Org, created)
+		ready := make([]Task, 0, len(created))
+		for _, k := range created {
+			if k.Status == Waiting {
+				ready = append(ready, k)
+			}
+		}
+		if len(ready) > 0 {
+			enqueueTasksActivities(r.Org, ready)
+		}
 	}
 	return r, true, nil
 }
@@ -650,9 +710,12 @@ func (s *Store) Task(ctx context.Context, id int64) (Task, error) { return taskA
 // Run reads one run.
 func (s *Store) Run(ctx context.Context, id string) (Run, error) { return runAt(ctx, s.db, id) }
 
-// Tasks reads one run's tasks, in the order they were created.
-func (s *Store) Tasks(ctx context.Context, run string) ([]Task, error) {
-	rows, err := s.db.QueryContext(ctx,
+type querySource interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func tasksAt(ctx context.Context, q querySource, run string) ([]Task, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT id,run,org,pool,job,runner,status,steps,started,stopped,log_length,log_size,log_sealed,created_at
 		 FROM task WHERE run=$1 ORDER BY id`, run)
 	if err != nil {
@@ -669,6 +732,11 @@ func (s *Store) Tasks(ctx context.Context, run string) ([]Task, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// Tasks reads one run's tasks, in the order they were created.
+func (s *Store) Tasks(ctx context.Context, run string) ([]Task, error) {
+	return tasksAt(ctx, s.db, run)
 }
 
 // Runs lists an org's runs, newest first.
@@ -699,7 +767,8 @@ func (s *Store) Runs(ctx context.Context, org, project, repo string, limit int) 
 	return out, rows.Err()
 }
 
-// Report records a task's progress and its run's, and answers with the result
+// Report records a task's progress and its run's, advances any downstream
+// `needs:` jobs once upstream dependencies settle, and answers with the result
 // the store now holds — which is how a runner learns its task was stopped from
 // somewhere else.
 func (s *Store) Report(ctx context.Context, id int64, status string, stopped int64, steps string) (Task, error) {
@@ -725,21 +794,319 @@ func (s *Store) Report(ctx context.Context, id int64, status string, stopped int
 		status, stopped, steps, id); err != nil {
 		return Task{}, err
 	}
+	t.Status, t.Stopped, t.Steps = status, stopped, steps
+
+	var unblocked []Task
 	runStatus := status
 	if !done(status) {
 		runStatus = Running
+	}
+	if r, rerr := runAt(ctx, tx, t.Run); rerr == nil {
+		if err := stateJob(ctx, tx, r, t.Job, status); err != nil {
+			return Task{}, err
+		}
+		if tasks, terr := tasksAt(ctx, tx, t.Run); terr == nil && len(tasks) > 0 {
+			if done(status) {
+				var derr error
+				tasks, unblocked, derr = advanceDAG(ctx, tx, r, tasks)
+				if derr != nil {
+					return Task{}, derr
+				}
+				if len(unblocked) > 0 {
+					if _, berr := tx.ExecContext(ctx,
+						`INSERT INTO queue (org,version) VALUES ($1,1) ON CONFLICT(org) DO UPDATE SET version=queue.version+1`,
+						r.Org); berr != nil {
+						return Task{}, fmt.Errorf("bump queue: %w", berr)
+					}
+				}
+			}
+			runStatus = aggregateRunStatus(tasks)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE run SET status=$1, updated_at=$2 WHERE id=$3`,
 		runStatus, time.Now().Unix(), t.Run); err != nil {
 		return Task{}, err
 	}
-	if r, err := runAt(ctx, tx, t.Run); err == nil {
-		if err := stateJob(ctx, tx, r, t.Job, status); err != nil {
-			return Task{}, err
+	if err := tx.Commit(); err != nil {
+		return Task{}, err
+	}
+	if len(unblocked) > 0 {
+		enqueueTasksActivities(t.Org, unblocked)
+	}
+	return t, nil
+}
+
+// advanceDAG transitions Blocked tasks in r whose `needs:` are satisfied to
+// Waiting, and marks Blocked tasks whose required upstream failed or was
+// cancelled to Skipped or Cancelled (cascading transitively to a fixed point).
+func advanceDAG(ctx context.Context, tx *sql.Tx, r Run, tasks []Task) ([]Task, []Task, error) {
+	docNeeds := parseJobNeeds(r.Doc)
+	statusByJob := make(map[string]string, len(tasks))
+	needsByJob := make(map[string][]string, len(tasks))
+	for _, k := range tasks {
+		statusByJob[k.Job] = k.Status
+		if ns := docNeeds[k.Job]; len(ns) > 0 {
+			needsByJob[k.Job] = ns
+		} else if k.Status == Blocked {
+			if ns := decodeBlockedNeeds(k.Steps); len(ns) > 0 {
+				needsByJob[k.Job] = ns
+			}
 		}
 	}
-	t.Status, t.Stopped, t.Steps = status, stopped, steps
-	return t, tx.Commit()
+	nowNano := time.Now().UnixNano()
+	var unblocked []Task
+	for {
+		changed := false
+		for i := range tasks {
+			if tasks[i].Status != Blocked {
+				continue
+			}
+			deps := needsByJob[tasks[i].Job]
+			if len(deps) == 0 {
+				if _, err := tx.ExecContext(ctx, `UPDATE task SET status=$1, steps='' WHERE id=$2`,
+					Waiting, tasks[i].ID); err != nil {
+					return nil, nil, err
+				}
+				tasks[i].Status, tasks[i].Steps = Waiting, ""
+				statusByJob[tasks[i].Job] = Waiting
+				unblocked = append(unblocked, tasks[i])
+				changed = true
+				continue
+			}
+			allSuccess := true
+			var failStatus string
+			for _, dep := range deps {
+				ds, ok := statusByJob[dep]
+				if !ok {
+					allSuccess = false
+					failStatus = Skipped
+					break
+				}
+				switch ds {
+				case Success:
+					continue
+				case Cancelled:
+					allSuccess = false
+					failStatus = Cancelled
+				case Failure, Skipped:
+					allSuccess = false
+					if failStatus != Cancelled {
+						failStatus = Skipped
+					}
+				default:
+					allSuccess = false
+				}
+			}
+			if failStatus != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE task SET status=$1, stopped=$2, steps='' WHERE id=$3`,
+					failStatus, nowNano, tasks[i].ID); err != nil {
+					return nil, nil, err
+				}
+				if err := stateJob(ctx, tx, r, tasks[i].Job, failStatus); err != nil {
+					return nil, nil, err
+				}
+				tasks[i].Status, tasks[i].Stopped, tasks[i].Steps = failStatus, nowNano, ""
+				statusByJob[tasks[i].Job] = failStatus
+				changed = true
+			} else if allSuccess {
+				if _, err := tx.ExecContext(ctx, `UPDATE task SET status=$1, steps='' WHERE id=$2`,
+					Waiting, tasks[i].ID); err != nil {
+					return nil, nil, err
+				}
+				tasks[i].Status, tasks[i].Steps = Waiting, ""
+				statusByJob[tasks[i].Job] = Waiting
+				unblocked = append(unblocked, tasks[i])
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	return tasks, unblocked, nil
+}
+
+// aggregateRunStatus derives the run's overall status from all of its tasks.
+func aggregateRunStatus(tasks []Task) string {
+	if len(tasks) == 0 {
+		return Waiting
+	}
+	var hasRunning, hasWaiting, hasStarted, hasFailure, hasCancelled, hasSuccess bool
+	for _, k := range tasks {
+		switch k.Status {
+		case Running:
+			hasRunning = true
+			hasStarted = true
+		case Waiting, Blocked:
+			hasWaiting = true
+		case Failure:
+			hasFailure = true
+			hasStarted = true
+		case Cancelled:
+			hasCancelled = true
+			hasStarted = true
+		case Success:
+			hasSuccess = true
+			hasStarted = true
+		case Skipped:
+			hasStarted = true
+		}
+	}
+	if hasRunning {
+		return Running
+	}
+	if hasWaiting {
+		if hasStarted {
+			return Running
+		}
+		return Waiting
+	}
+	if hasFailure {
+		return Failure
+	}
+	if hasCancelled {
+		return Cancelled
+	}
+	if hasSuccess {
+		return Success
+	}
+	return Skipped
+}
+
+// CancelRun stops an unfinished native run and every non-terminal task in it.
+// Returns errNotFound when id does not belong to org, and errInvalidState when
+// the run has already finished.
+func (s *Store) CancelRun(ctx context.Context, org, id string) (Run, []Task, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	r, err := runAt(ctx, tx, id)
+	if errors.Is(err, errNotFound) || (err == nil && r.Org != org) {
+		return Run{}, nil, errNotFound
+	}
+	if err != nil {
+		return Run{}, nil, err
+	}
+	if done(r.Status) {
+		return Run{}, nil, errInvalidState
+	}
+	tasks, err := tasksAt(ctx, tx, r.ID)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	now := time.Now().Unix()
+	nowNano := time.Now().UnixNano()
+	var cancelledTasks []Task
+	for i := range tasks {
+		if done(tasks[i].Status) {
+			continue
+		}
+		steps := tasks[i].Steps
+		if tasks[i].Status == Blocked {
+			steps = ""
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE task SET status=$1, stopped=$2, steps=$3 WHERE id=$4`,
+			Cancelled, nowNano, steps, tasks[i].ID); err != nil {
+			return Run{}, nil, err
+		}
+		if err := stateJob(ctx, tx, r, tasks[i].Job, Cancelled); err != nil {
+			return Run{}, nil, err
+		}
+		tasks[i].Status, tasks[i].Stopped, tasks[i].Steps = Cancelled, nowNano, steps
+		cancelledTasks = append(cancelledTasks, tasks[i])
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE run SET status=$1, updated_at=$2 WHERE id=$3`,
+		Cancelled, now, r.ID); err != nil {
+		return Run{}, nil, err
+	}
+	r.Status, r.UpdatedAt = Cancelled, now
+	if err := tx.Commit(); err != nil {
+		return Run{}, nil, err
+	}
+	for _, k := range cancelledTasks {
+		RunnerHost{}.ReportTaskLifecycle(r.Org, k.ID, Cancelled, k.Runner)
+	}
+	return r, tasks, nil
+}
+
+// RerunRun re-enqueues a finished native run with fresh task IDs (preserving
+// the run's ID, number, and any `needs:` DAG). Returns errNotFound when id does
+// not belong to org, and errInvalidState when the run is still active.
+func (s *Store) RerunRun(ctx context.Context, org, id string) (Run, []Task, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	r, err := runAt(ctx, tx, id)
+	if errors.Is(err, errNotFound) || (err == nil && r.Org != org) {
+		return Run{}, nil, errNotFound
+	}
+	if err != nil {
+		return Run{}, nil, err
+	}
+	if !done(r.Status) {
+		return Run{}, nil, errInvalidState
+	}
+	oldTasks, err := tasksAt(ctx, tx, r.ID)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	docNeeds := parseJobNeeds(r.Doc)
+	for _, ot := range oldTasks {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM task_output WHERE task=$1`, ot.ID); err != nil {
+			return Run{}, nil, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM task WHERE run=$1`, r.ID); err != nil {
+		return Run{}, nil, err
+	}
+	now := time.Now().Unix()
+	for _, ot := range oldTasks {
+		status := Waiting
+		if len(docNeeds[ot.Job]) > 0 {
+			status = Blocked
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO task (run,org,pool,job,status,steps,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+			r.ID, r.Org, ot.Pool, ot.Job, status, "", now); err != nil {
+			return Run{}, nil, fmt.Errorf("re-insert task: %w", err)
+		}
+		if err := stateJob(ctx, tx, r, ot.Job, status); err != nil {
+			return Run{}, nil, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE run SET status=$1, updated_at=$2 WHERE id=$3`,
+		Waiting, now, r.ID); err != nil {
+		return Run{}, nil, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO queue (org,version) VALUES ($1,1) ON CONFLICT(org) DO UPDATE SET version=queue.version+1`,
+		r.Org); err != nil {
+		return Run{}, nil, fmt.Errorf("bump queue: %w", err)
+	}
+	created, err := tasksAt(ctx, tx, r.ID)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	r.Status, r.UpdatedAt = Waiting, now
+	if err := tx.Commit(); err != nil {
+		return Run{}, nil, err
+	}
+	ready := make([]Task, 0, len(created))
+	for _, k := range created {
+		if k.Status == Waiting {
+			ready = append(ready, k)
+		}
+	}
+	if len(ready) > 0 {
+		enqueueTasksActivities(r.Org, ready)
+	}
+	return r, created, nil
 }
 
 // done reports whether a status is final.
@@ -1250,7 +1617,7 @@ func (o ops) startRun(ctx context.Context, in *runStart) (*workflowRuns, error) 
 	if err := st.Owe(ctx, e); err != nil {
 		return nil, internalErr(err)
 	}
-	if err := deliver(o.s, ctx, st, e); err != nil {
+	if err := deliverFor(o.s, ctx, st, e, true); err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
 	}
 	if err := st.Took(ctx, e.ID); err != nil {
@@ -1387,4 +1754,311 @@ func stateJob(ctx context.Context, q execer, r Run, job, status string) error {
 		Context: jobContext(r.Workflow, job, r.Event), State: taskState(status),
 		Description: status, Creator: "run",
 	})
+}
+
+// ── KMS Actions secrets & S3 Actions artifacts ────────────────────────────────
+
+var secretRefRE = regexp.MustCompile(`\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)\b`)
+
+func isAbsentSecret(err error) bool {
+	return errors.Is(err, secret.ErrNone) || errors.Is(err, secret.ErrUnconfigured) || errors.Is(err, cloud.ErrNoPeer)
+}
+
+func readSecretBundle(ctx context.Context, kms secret.Store, ref string, dst map[string]string) error {
+	if ref == "" {
+		return nil
+	}
+	raw, err := kms.GetSecret(ctx, ref)
+	if err != nil {
+		if isAbsentSecret(err) {
+			return nil
+		}
+		return err
+	}
+	raw = []byte(strings.TrimSpace(string(raw)))
+	if len(raw) == 0 {
+		return nil
+	}
+	var kv map[string]string
+	if err := json.Unmarshal(raw, &kv); err != nil {
+		return fmt.Errorf("git secrets %s: %w", ref, err)
+	}
+	for k, v := range kv {
+		k = strings.TrimSpace(k)
+		if k != "" {
+			dst[k] = v
+		}
+	}
+	return nil
+}
+
+// loadWorkflowSecrets reads org-level and repo-level Actions secret bundles from
+// KMS under /orgs/<org>/actions/secrets and /orgs/<org>/actions/repos/<repo>/secrets
+// (repo overrides org). Returns an empty map gracefully when KMS is nil or not
+// configured, or when no secrets exist for the org/repo.
+func loadWorkflowSecrets(ctx context.Context, kms secret.Store, org, repo string) (map[string]string, error) {
+	out := map[string]string{}
+	if kms == nil || secret.OrgPath(org) == "" {
+		return out, nil
+	}
+	kctx := plane.For(ctx, org)
+	if err := readSecretBundle(kctx, kms, secret.OrgPath(org, "actions", "secrets"), out); err != nil {
+		return nil, err
+	}
+	repo = strings.TrimSuffix(strings.TrimSpace(repo), ".git")
+	if repo != "" && secret.ValidSubpath(repo) {
+		if err := readSecretBundle(kctx, kms, secret.OrgPath(org, "actions", "repos", repo, "secrets"), out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// referencedSecrets extracts distinct `secrets.<NAME>` identifiers from a
+// workflow document, excluding built-in tokens.
+func referencedSecrets(doc []byte) []string {
+	matches := secretRefRE.FindAllSubmatch(doc, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		name := string(m[1])
+		if name == "GITHUB_TOKEN" || name == "HANZO_TOKEN" || slices.Contains(out, name) {
+			continue
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// loadWorkflowSecretsForDoc loads the org/repo Actions secret bundles from KMS
+// and resolves any individual `secrets.<NAME>` keys referenced by doc under
+// /orgs/<org>/actions/repos/<repo>/<NAME> (then /orgs/<org>/actions/<NAME>).
+func loadWorkflowSecretsForDoc(ctx context.Context, kms secret.Store, org, repo string, doc []byte) (map[string]string, error) {
+	out, err := loadWorkflowSecrets(ctx, kms, org, repo)
+	if err != nil || kms == nil || secret.OrgPath(org) == "" || len(doc) == 0 {
+		return out, err
+	}
+	names := referencedSecrets(doc)
+	if len(names) == 0 {
+		return out, nil
+	}
+	kctx := plane.For(ctx, org)
+	repo = strings.TrimSuffix(strings.TrimSpace(repo), ".git")
+	repoOK := repo != "" && secret.ValidSubpath(repo)
+	for _, name := range names {
+		if repoOK {
+			if val, rerr := kms.GetSecret(kctx, secret.OrgPath(org, "actions", "repos", repo, name)); rerr == nil {
+				out[name] = string(val)
+				continue
+			} else if !isAbsentSecret(rerr) {
+				return nil, rerr
+			}
+		}
+		if _, exists := out[name]; exists {
+			continue
+		}
+		if val, oerr := kms.GetSecret(kctx, secret.OrgPath(org, "actions", name)); oerr == nil {
+			out[name] = string(val)
+		} else if !isAbsentSecret(oerr) {
+			return nil, oerr
+		}
+	}
+	return out, nil
+}
+
+// LoadSecrets returns the KMS-backed Actions secrets for (org, repo), or an
+// empty map when KMS is not configured.
+func (h RunnerHost) LoadSecrets(ctx context.Context, org, repo string) (map[string]string, error) {
+	if h.s == nil {
+		return map[string]string{}, nil
+	}
+	return loadWorkflowSecrets(ctx, h.s.KMS, org, repo)
+}
+
+// LoadRunSecrets returns the KMS-backed Actions secrets for a leased Run,
+// resolving both org/repo secret bundles and individual keys named in run.Doc.
+func (h RunnerHost) LoadRunSecrets(ctx context.Context, run Run) (map[string]string, error) {
+	if h.s == nil {
+		return map[string]string{}, nil
+	}
+	return loadWorkflowSecretsForDoc(ctx, h.s.KMS, run.Org, run.Repo, run.Doc)
+}
+
+// maxArtifactBytes bounds one Actions artifact stored in object storage.
+const maxArtifactBytes int64 = 512 << 20
+
+// Artifact describes one workflow run artifact stored in S3 (objects.Blobs).
+type Artifact struct {
+	Org      string    `json:"org"`
+	RunID    string    `json:"runId"`
+	Name     string    `json:"name"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified,omitzero"`
+}
+
+// ArtifactStore stores and retrieves workflow run artifacts in objects.Blobs
+// under `artifacts/<org>/<runID>/<name>`, sharing the same S3 bucket as logs.go.
+type ArtifactStore struct {
+	blobs objects.Blobs
+}
+
+// NewArtifactStore wraps blobs as an Actions artifact store.
+func NewArtifactStore(blobs objects.Blobs) *ArtifactStore {
+	return &ArtifactStore{blobs: blobs}
+}
+
+func artifactPrefix(org, runID string) (string, error) {
+	if !orgRE.MatchString(org) {
+		return "", fmt.Errorf("git artifacts: invalid org %q", org)
+	}
+	if runID == "" || len(runID) > 128 || strings.ContainsAny(runID, `/\`) || runID == "." || runID == ".." || !secret.ValidSubpath(runID) {
+		return "", fmt.Errorf("git artifacts: invalid run id %q", runID)
+	}
+	return "artifacts/" + org + "/" + runID + "/", nil
+}
+
+func artifactKey(org, runID, name string) (key, clean string, err error) {
+	prefix, err := artifactPrefix(org, runID)
+	if err != nil {
+		return "", "", err
+	}
+	clean = strings.Trim(strings.TrimSpace(name), "/")
+	if clean == "" || strings.Contains(clean, `\`) || !secret.ValidSubpath(clean) {
+		return "", "", fmt.Errorf("git artifacts: invalid artifact name %q", name)
+	}
+	return prefix + clean, clean, nil
+}
+
+// Put writes one artifact of exact size bytes for (org, runID, name).
+func (a *ArtifactStore) Put(ctx context.Context, org, runID, name string, r io.Reader, size int64) (Artifact, error) {
+	if a == nil || a.blobs == nil {
+		return Artifact{}, objects.ErrNoBlobs
+	}
+	if size < 0 || size > maxArtifactBytes {
+		return Artifact{}, fmt.Errorf("git artifacts: invalid size %d", size)
+	}
+	key, clean, err := artifactKey(org, runID, name)
+	if err != nil {
+		return Artifact{}, err
+	}
+	if err := a.blobs.Put(ctx, key, r, size); err != nil {
+		return Artifact{}, fmt.Errorf("git artifacts put %s: %w", clean, err)
+	}
+	return Artifact{Org: org, RunID: runID, Name: clean, Size: size, Modified: time.Now().UTC()}, nil
+}
+
+// Get opens one artifact for reading and returns its metadata, or objects.ErrNoBlob.
+func (a *ArtifactStore) Get(ctx context.Context, org, runID, name string) (io.ReadCloser, Artifact, error) {
+	if a == nil || a.blobs == nil {
+		return nil, Artifact{}, objects.ErrNoBlobs
+	}
+	key, clean, err := artifactKey(org, runID, name)
+	if err != nil {
+		return nil, Artifact{}, err
+	}
+	var (
+		meta  objects.Blob
+		found bool
+	)
+	if err := a.blobs.List(ctx, key, func(b objects.Blob) error {
+		if b.Key == key {
+			meta = b
+			found = true
+		}
+		return nil
+	}); err != nil {
+		return nil, Artifact{}, fmt.Errorf("git artifacts stat %s: %w", clean, err)
+	}
+	if !found {
+		return nil, Artifact{}, fmt.Errorf("%w: %s", objects.ErrNoBlob, clean)
+	}
+	art := Artifact{Org: org, RunID: runID, Name: clean, Size: meta.Size, Modified: meta.Modified}
+	if meta.Size == 0 {
+		return io.NopCloser(strings.NewReader("")), art, nil
+	}
+	rc, err := a.blobs.Range(ctx, key, 0, meta.Size)
+	if err != nil {
+		return nil, Artifact{}, fmt.Errorf("git artifacts get %s: %w", clean, err)
+	}
+	return rc, art, nil
+}
+
+// List returns every artifact stored for (org, runID) in key order.
+func (a *ArtifactStore) List(ctx context.Context, org, runID string) ([]Artifact, error) {
+	if a == nil || a.blobs == nil {
+		return nil, objects.ErrNoBlobs
+	}
+	prefix, err := artifactPrefix(org, runID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Artifact
+	if err := a.blobs.List(ctx, prefix, func(b objects.Blob) error {
+		name := strings.TrimPrefix(b.Key, prefix)
+		if name == "" {
+			return nil
+		}
+		out = append(out, Artifact{Org: org, RunID: runID, Name: name, Size: b.Size, Modified: b.Modified})
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("git artifacts list: %w", err)
+	}
+	return out, nil
+}
+
+// Delete removes one artifact; missing artifacts succeed idempotently.
+func (a *ArtifactStore) Delete(ctx context.Context, org, runID, name string) error {
+	if a == nil || a.blobs == nil {
+		return objects.ErrNoBlobs
+	}
+	key, _, err := artifactKey(org, runID, name)
+	if err != nil {
+		return err
+	}
+	return a.blobs.Delete(ctx, key)
+}
+
+// DeleteRun removes every artifact stored for (org, runID).
+func (a *ArtifactStore) DeleteRun(ctx context.Context, org, runID string) error {
+	list, err := a.List(ctx, org, runID)
+	if err != nil {
+		return err
+	}
+	for _, art := range list {
+		if err := a.Delete(ctx, org, runID, art.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Artifacts returns the S3-backed Actions artifact store for this git service.
+func (h RunnerHost) Artifacts() *ArtifactStore {
+	if h.s == nil {
+		return NewArtifactStore(nil)
+	}
+	return NewArtifactStore(h.s.State.logs)
+}
+
+// PutArtifact writes one workflow run artifact to S3.
+func (h RunnerHost) PutArtifact(ctx context.Context, org, runID, name string, r io.Reader, size int64) (Artifact, error) {
+	return h.Artifacts().Put(ctx, org, runID, name, r, size)
+}
+
+// GetArtifact opens one workflow run artifact from S3.
+func (h RunnerHost) GetArtifact(ctx context.Context, org, runID, name string) (io.ReadCloser, Artifact, error) {
+	return h.Artifacts().Get(ctx, org, runID, name)
+}
+
+// ListArtifacts lists every artifact stored for one workflow run.
+func (h RunnerHost) ListArtifacts(ctx context.Context, org, runID string) ([]Artifact, error) {
+	return h.Artifacts().List(ctx, org, runID)
+}
+
+// DeleteArtifact removes one workflow run artifact from S3.
+func (h RunnerHost) DeleteArtifact(ctx context.Context, org, runID, name string) error {
+	return h.Artifacts().Delete(ctx, org, runID, name)
 }

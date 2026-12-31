@@ -357,3 +357,98 @@ func TestADeliveryEndsWhenTheOrgIsLost(t *testing.T) {
 		t.Fatal("the delivery's context was left open after it returned")
 	}
 }
+
+// TestNoteRefTagAndBranchFilters proves noteRef records arbitrary refs (including
+// refs/tags/...) and trigger events ("create", "push") without hardcoding
+// "refs/heads/", and deliver only opens workflows whose `on:` trigger matches.
+func TestNoteRefTagAndBranchFilters(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		declarePoolFor(t, app, "acme", "evo", []string{"linux/amd64"})
+
+		ciDoc := `name: ci
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: [linux/amd64]
+    steps:
+      - run: echo test
+`
+		relDoc := `name: release
+on:
+  push:
+    tags: ['v*']
+  create:
+jobs:
+  build:
+    runs-on: [linux/amd64]
+    steps:
+      - run: echo build
+  publish:
+    runs-on: [linux/amd64]
+    needs: build
+    steps:
+      - run: echo publish
+`
+		commit := gitPush(t, app, "acme", "widgets", map[string]string{
+			".hanzo/workflows/ci.yml":      ciDoc,
+			".hanzo/workflows/release.yml": relDoc,
+		})
+		s := mounted.Load()
+		st, err := storeFor(s, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Branch push to main opens ONLY ci.yml, never the tag-only release.yml.
+		drain(s, t.Context(), "acme")
+		runs, err := st.Runs(t.Context(), "acme", "", "widgets", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runs) != 1 || runs[0].Workflow != ".hanzo/workflows/ci.yml" || runs[0].Event != "push" {
+			t.Fatalf("after branch push runs = %+v, want only ci.yml", runs)
+		}
+
+		// Tag create recorded via noteRef preserves fullRef + event="create".
+		noteRef(s, t.Context(), "acme", "", "widgets", "refs/tags/v1.2.0", commit, "u_acme", "create")
+		owed, err := st.Owed(t.Context(), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(owed) != 1 || owed[0].Ref != "refs/tags/v1.2.0" || owed[0].Event != "create" {
+			t.Fatalf("tag note = %+v, want refs/tags/v1.2.0 create", owed)
+		}
+
+		drain(s, t.Context(), "acme")
+		runs, err = st.Runs(t.Context(), "acme", "", "widgets", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runs) != 2 {
+			t.Fatalf("after tag create runs = %+v, want 2 runs", runs)
+		}
+		var relRun Run
+		for _, r := range runs {
+			if r.Workflow == ".hanzo/workflows/release.yml" {
+				relRun = r
+			}
+		}
+		if relRun.ID == "" || relRun.Ref != "refs/tags/v1.2.0" || relRun.Event != "create" {
+			t.Fatalf("release run = %+v, want refs/tags/v1.2.0 create", relRun)
+		}
+		tasks, err := st.Tasks(t.Context(), relRun.ID)
+		if err != nil || len(tasks) != 2 {
+			t.Fatalf("release tasks = %+v, %v", tasks, err)
+		}
+		statusByJob := map[string]string{}
+		for _, k := range tasks {
+			statusByJob[k.Job] = k.Status
+		}
+		if statusByJob["build"] != Waiting || statusByJob["publish"] != Blocked {
+			t.Fatalf("release task statuses = %+v, want build=waiting publish=blocked", statusByJob)
+		}
+	})
+}

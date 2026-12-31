@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS journal (
 CREATE INDEX IF NOT EXISTS ix_journal_open ON journal(taken_at, created_at);
 `
 
-// Note is one push that owes a run.
+// Note is one push or trigger event that owes a run.
 type Note struct {
 	ID        string
 	Org       string
@@ -79,6 +79,7 @@ type Note struct {
 	Ref       string
 	Commit    string
 	Pusher    string
+	Event     string
 	CreatedAt int64
 	TakenAt   int64
 	Attempts  int64
@@ -94,9 +95,42 @@ func fact(org, project, repo, ref, commit string) string {
 	return "push_" + hex.EncodeToString(h[:16])
 }
 
+// factEvent is a note's identity for an arbitrary trigger event ("push", "create",
+// "workflow_dispatch", "schedule"). For "push" (or empty) it equals fact so
+// existing push idempotency keys are preserved verbatim.
+func factEvent(org, project, repo, ref, commit, event string) string {
+	ev := strings.ToLower(strings.TrimSpace(event))
+	if ev == "" || ev == "push" {
+		return fact(org, project, repo, ref, commit)
+	}
+	h := sha256.Sum256([]byte(strings.Join([]string{org, project, repo, ref, commit, ev}, "\x00")))
+	return ev + "_" + hex.EncodeToString(h[:16])
+}
+
+// noteEvent recovers the workflow trigger event for e from e.Event or e.ID's
+// prefix, defaulting to "push".
+func noteEvent(e Note) string {
+	if ev := strings.ToLower(strings.TrimSpace(e.Event)); ev != "" {
+		return ev
+	}
+	switch {
+	case strings.HasPrefix(e.ID, "create_"):
+		return "create"
+	case strings.HasPrefix(e.ID, "workflow_dispatch_"):
+		return "workflow_dispatch"
+	case strings.HasPrefix(e.ID, "schedule_"):
+		return "schedule"
+	default:
+		return "push"
+	}
+}
+
 // Owe records that a push owes a run. It is the write that must land before the
 // push is answered, so it is one INSERT and nothing else.
 func (s *Store) Owe(ctx context.Context, e Note) error {
+	if e.ID == "" {
+		e.ID = factEvent(e.Org, e.Project, e.Repo, e.Ref, e.Commit, e.Event)
+	}
 	if err := dialect.Text(e.ID, e.Org, e.Project, e.Repo, e.Ref, e.Commit, e.Pusher); err != nil {
 		return fmt.Errorf("note push: %w", err)
 	}
@@ -131,6 +165,7 @@ func (s *Store) owedAt(ctx context.Context, limit int, now int64) ([]Note, error
 			&e.Pusher, &e.CreatedAt, &e.TakenAt, &e.Attempts, &e.Fault, &e.RetryAt); err != nil {
 			return nil, err
 		}
+		e.Event = noteEvent(e)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -183,23 +218,42 @@ func (s *Store) Faulted(ctx context.Context, e Note, why string) error {
 	return err
 }
 
-// note writes the journal row for one advanced branch. It runs INSIDE the push,
-// before the client is answered, and it is the only part of CI that does.
-func note(s *cloud.Service[state], ctx context.Context, org, project, repo, branch, commit, pusher string) {
+// noteRef writes the journal row for one ref update (branch or tag) and trigger
+// event ("push", "create", "workflow_dispatch", "schedule") without assuming
+// "refs/heads/". It runs INSIDE the push before the client is answered.
+func noteRef(s *cloud.Service[state], ctx context.Context, org, project, repo, fullRef, commit, pusher, event string) {
 	st, err := storeFor(s, org)
 	if err != nil {
 		s.Log.Error("git: journal store", "org", org, "repo", repo, "err", err)
 		return
 	}
-	ref := "refs/heads/" + branch
-	e := Note{ID: fact(org, project, repo, ref, commit), Org: org, Project: project,
-		Repo: repo, Ref: ref, Commit: commit, Pusher: pusher}
+	ev := strings.ToLower(strings.TrimSpace(event))
+	if ev == "" {
+		ev = "push"
+	}
+	e := Note{
+		ID:      factEvent(org, project, repo, fullRef, commit, ev),
+		Org:     org,
+		Project: project,
+		Repo:    repo,
+		Ref:     fullRef,
+		Commit:  commit,
+		Pusher:  pusher,
+		Event:   ev,
+	}
 	if err := st.Owe(ctx, e); err != nil {
-		s.Log.Error("git: journal push", "org", org, "repo", repo, "ref", ref, "err", err)
+		s.Log.Error("git: journal push", "org", org, "repo", repo, "ref", fullRef, "event", ev, "err", err)
 	}
 }
 
+// note writes the journal row for one advanced branch. It runs INSIDE the push,
+// before the client is answered, and it is the only part of CI that does.
+func note(s *cloud.Service[state], ctx context.Context, org, project, repo, branch, commit, pusher string) {
+	noteRef(s, ctx, org, project, repo, "refs/heads/"+branch, commit, pusher, "push")
+}
+
 // deliver turns one owed entry into a run: read the workflows at the commit,
+// match each workflow's `on:` triggers against the entry's event and ref,
 // resolve each job's pool from the capacity this org has DECLARED, and open the
 // run and its tasks. Reports the reason it could not, which the caller records
 // on the row so the entry stays owed and visible.
@@ -207,6 +261,10 @@ func note(s *cloud.Service[state], ctx context.Context, org, project, repo, bran
 // The org itself reads the repository: a linked one as far as its own
 // installation reaches (link.go).
 func deliver(s *cloud.Service[state], ctx context.Context, st *Store, e Note) error {
+	return deliverFor(s, ctx, st, e, false)
+}
+
+func deliverFor(s *cloud.Service[state], ctx context.Context, st *Store, e Note, manual bool) error {
 	r, err := st.Get(ctx, e.Org, e.Project, e.Repo)
 	if err != nil {
 		return fmt.Errorf("open repo: %w", err)
@@ -226,24 +284,46 @@ func deliver(s *cloud.Service[state], ctx context.Context, st *Store, e Note) er
 	if len(docs) == 0 {
 		return nil // this repository declares no workflows it may run: nothing is owed
 	}
+	ev := noteEvent(e)
+	type matchedDoc struct {
+		doc   document
+		event string
+	}
+	matched := make([]matchedDoc, 0, len(docs))
+	for _, d := range docs {
+		tr, err := parseWorkflowTriggers(d.body)
+		if err != nil {
+			return fmt.Errorf("%s: %w", d.name, err)
+		}
+		switch {
+		case tr.matches(ev, e.Ref):
+			matched = append(matched, matchedDoc{doc: d, event: ev})
+		case manual && ev != "workflow_dispatch" && tr.matches("workflow_dispatch", e.Ref):
+			matched = append(matched, matchedDoc{doc: d, event: "workflow_dispatch"})
+		}
+	}
+	if len(matched) == 0 {
+		return nil // no workflow matches this event/ref: nothing is owed
+	}
 	pools, err := st.Pools(ctx, e.Org)
 	if err != nil {
 		return err
 	}
-	for _, d := range docs {
+	for _, m := range matched {
+		d := m.doc
 		jobs, err := assign(d.body, pools)
 		if err != nil {
 			return fmt.Errorf("%s: %w", d.name, err)
 		}
 		run := Run{Org: e.Org, Project: e.Project, Repo: e.Repo, Ref: e.Ref,
-			Commit: e.Commit, Event: "push", Workflow: d.name, Doc: d.body, Actor: e.Pusher}
+			Commit: e.Commit, Event: m.event, Workflow: d.name, Doc: d.body, Actor: e.Pusher}
 		out, fresh, err := st.Open(ctx, run, jobs)
 		if err != nil {
 			return err
 		}
 		if fresh {
 			s.Log.Info("git: run opened", "org", e.Org, "repo", e.Repo, "workflow", d.name,
-				"run", out.ID, "number", out.Number, "jobs", len(jobs), "commit", shortSHA(e.Commit))
+				"event", m.event, "run", out.ID, "number", out.Number, "jobs", len(jobs), "commit", shortSHA(e.Commit))
 		}
 	}
 	return nil
@@ -340,11 +420,13 @@ func unfiled(ctx context.Context, repo Repository, commit string, docs []documen
 	return out, nil
 }
 
-// declared is the slice of a workflow document this plugin reads: which jobs it
-// has, and which capacity each one asks for. Nothing else is read, because
-// nothing else is this plugin's to decide — act, on the runner, is what executes
-// a job, and it reads the same document from the run.
+// declared is the slice of a workflow document this plugin reads: when it
+// triggers (`on:`), which jobs it has, their `needs:` dependencies, and which
+// capacity each one asks for. Nothing else is read, because nothing else is
+// this plugin's to decide — act, on the runner, is what executes a job, and it
+// reads the same document from the run.
 type declared struct {
+	On   yaml.Node `yaml:"on"`
 	Jobs map[string]struct {
 		RunsOn yaml.Node `yaml:"runs-on"`
 		Uses   string    `yaml:"uses"`
@@ -352,10 +434,10 @@ type declared struct {
 	} `yaml:"jobs"`
 }
 
-// assign resolves each job in a document to a DECLARED pool. A job that asks for
-// capacity nobody declared fails the whole document: half a workflow is not a
-// workflow, and a run whose other half can never start is worse than a push that
-// stays visibly owed.
+// assign resolves each job in a document to a DECLARED pool and validates its
+// `needs:` dependency graph. A job that asks for capacity nobody declared fails
+// the whole document: half a workflow is not a workflow, and a run whose other
+// half can never start is worse than a push that stays visibly owed.
 func assign(doc []byte, pools []Pool) ([]Job, error) {
 	var d declared
 	if err := yaml.Unmarshal(doc, &d); err != nil {
@@ -366,13 +448,14 @@ func assign(doc []byte, pools []Pool) ([]Job, error) {
 	}
 	out := make([]Job, 0, len(d.Jobs))
 	for name := range d.Jobs {
-		want := labels(d.Jobs[name].RunsOn)
+		job := d.Jobs[name]
+		want := labels(job.RunsOn)
 		p, ok := carries(pools, want)
 		if !ok {
 			return nil, fmt.Errorf("job %q asks for %s and "+noPoolFault,
 				name, strings.Join(want, "+"))
 		}
-		out = append(out, Job{Name: name, Pool: p.Name})
+		out = append(out, Job{Name: name, Pool: p.Name, Needs: dedupeStrings(labels(job.Needs))})
 	}
 	// Deterministic, because a map is not: two deliveries of one push must
 	// produce the same tasks in the same order.
@@ -380,6 +463,9 @@ func assign(doc []byte, pools []Pool) ([]Job, error) {
 		for j := i; j > 0 && out[j].Name < out[j-1].Name; j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
+	}
+	if err := validateJobDAG(out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

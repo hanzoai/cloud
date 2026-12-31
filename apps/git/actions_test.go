@@ -580,3 +580,108 @@ func TestARunIsCancelledAndRerunAsTheCaller(t *testing.T) {
 		}
 	})
 }
+
+// TestNativeRunCancelAndRerun proves native apps/git runs can be cancelled and
+// re-enqueued directly through POST /v1/git/runs/:id/{cancel,rerun} with either
+// a bare repository name or an empty repo (addressed by native run id).
+func TestNativeRunCancelAndRerun(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountApp(t)
+		declarePoolFor(t, app, "acme", "evo", []string{"linux/amd64"})
+		doc := `name: ci
+on: push
+jobs:
+  build:
+    runs-on: [linux/amd64]
+    steps:
+      - run: echo build
+  deploy:
+    runs-on: [linux/amd64]
+    needs: build
+    steps:
+      - run: echo deploy
+`
+		pushWorkflow(t, app, "acme", "widgets", doc)
+		s := mounted.Load()
+		drain(s, t.Context(), "acme")
+
+		st, err := storeFor(s, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs, err := st.Runs(t.Context(), "acme", "", "widgets", 10)
+		if err != nil || len(runs) != 1 {
+			t.Fatalf("runs = %+v, %v", runs, err)
+		}
+		runID := runs[0].ID
+		origTasks, err := st.Tasks(t.Context(), runID)
+		if err != nil || len(origTasks) != 2 {
+			t.Fatalf("orig tasks = %+v, %v", origTasks, err)
+		}
+
+		// Rerun while still active is 409.
+		if code, out := do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/rerun", "acme", map[string]string{"repo": "widgets"}); code != http.StatusConflict {
+			t.Fatalf("rerun active = %d %s, want 409", code, out)
+		}
+
+		// Cross-org and wrong-repo cancels are 404.
+		if code, out := do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/cancel", "other", map[string]string{"repo": "widgets"}); code != http.StatusNotFound {
+			t.Fatalf("cross-org cancel = %d %s, want 404", code, out)
+		}
+		if code, out := do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/cancel", "acme", map[string]string{"repo": "wrong-repo"}); code != http.StatusNotFound {
+			t.Fatalf("wrong-repo cancel = %d %s, want 404", code, out)
+		}
+
+		// Cancel with bare repo name succeeds and cancels every job.
+		code, out := do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/cancel", "acme", map[string]string{"repo": "widgets"})
+		if code != http.StatusOK {
+			t.Fatalf("native cancel = %d %s", code, out)
+		}
+		var cancelled workflowRun
+		if err := json.Unmarshal(out, &cancelled); err != nil {
+			t.Fatal(err)
+		}
+		if cancelled.ID != runID || cancelled.Status != Cancelled || len(cancelled.Jobs) != 2 {
+			t.Fatalf("cancelled view = %+v", cancelled)
+		}
+		for _, j := range cancelled.Jobs {
+			if j.Status != Cancelled {
+				t.Fatalf("cancelled job = %+v, want cancelled", j)
+			}
+		}
+
+		// Cancelling a finished run again is 409.
+		if code, out := do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/cancel", "acme", map[string]string{"repo": "widgets"}); code != http.StatusConflict {
+			t.Fatalf("cancel finished = %d %s, want 409", code, out)
+		}
+
+		// Rerun by native run id alone (empty repo) re-enqueues with fresh task IDs and preserves DAG.
+		code, out = do(t, app, http.MethodPost, "/v1/git/runs/"+runID+"/rerun", "acme", map[string]string{})
+		if code != http.StatusOK {
+			t.Fatalf("native rerun = %d %s", code, out)
+		}
+		var rerun workflowRun
+		if err := json.Unmarshal(out, &rerun); err != nil {
+			t.Fatal(err)
+		}
+		if rerun.ID != runID || rerun.Status != Waiting || len(rerun.Jobs) != 2 {
+			t.Fatalf("rerun view = %+v", rerun)
+		}
+		newTasks, err := st.Tasks(t.Context(), runID)
+		if err != nil || len(newTasks) != 2 {
+			t.Fatalf("rerun tasks = %+v, %v", newTasks, err)
+		}
+		byJob := map[string]Task{}
+		for _, k := range newTasks {
+			byJob[k.Job] = k
+			for _, old := range origTasks {
+				if k.ID == old.ID {
+					t.Fatalf("rerun reused task id %d", k.ID)
+				}
+			}
+		}
+		if byJob["build"].Status != Waiting || byJob["deploy"].Status != Blocked {
+			t.Fatalf("rerun task DAG = %+v, want build=waiting deploy=blocked", byJob)
+		}
+	})
+}
