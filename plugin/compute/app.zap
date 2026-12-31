@@ -461,6 +461,17 @@ struct gpuQuery {
     All            bool @33
 }
 
+struct gpuRef {
+    ID text @0
+}
+
+struct gpuRunCancel {
+    ID           text @0
+    Run          text @8
+    Reason       text @16
+    FencingToken u64  @24
+}
+
 struct gpuRunFilter {
     GPU          text @0
     Status       text @8
@@ -470,7 +481,7 @@ struct gpuRunFilter {
     LineageID    text @40
 }
 
-struct gpuRef {
+struct gpuRunRef {
     ID text @0
 }
 
@@ -512,17 +523,6 @@ struct invokeView {
     Payload bytes @8
     Code    text  @16
     Message text  @24
-}
-
-struct gpuRunCancel {
-    ID           text @0
-    Run          text @8
-    Reason       text @16
-    FencingToken u64  @24
-}
-
-struct gpuRunRef {
-    ID text @0
 }
 
 struct k8sClusterRef {
@@ -1261,7 +1261,7 @@ interface compute {
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
 # blocked (24) — the op is absent; the field has no wire form:
-#   cancelGpuRun  gpuRunCanceled  compute.gpuRunCanceled  (reaches one)
+#   cancelGpuRun  gpuRunCanceled.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   claimCommunityWork  communityClaimOut.Lease  compute.ScopedCommunityLease  (reaches one)
 #   claimCommunityWork  communityClaimOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   claimCommunityWork  communityClaimReq.Env  map[string]string  (map)
@@ -1269,7 +1269,7 @@ interface compute {
 #   completeGpuRun  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
 #   createComputeReservation  FleetReservation.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   createFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
-#   createGpuRun  gpuRun  compute.gpuRun  (reaches one)
+#   createGpuRun  gpuRun.Progress  compute.gpuProgress  (reaches one)
 #   deleteComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   deleteFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   getGpuRun  gpuRun  compute.gpuRun  (reaches one)
@@ -1279,7 +1279,7 @@ interface compute {
 #   listComputeReservations  reservationList.Reservations  []compute.FleetReservation  (no wire form)
 #   listFleetReservations  reservationList  compute.reservationList  (reaches one)
 #   listGpuAlerts  gpuAlertList.Alerts  []interface {}  (no wire form)
-#   listGpuRuns  gpuRunList  compute.gpuRunList  (reaches one)
+#   listGpuRuns  gpuRunList.Runs  []compute.gpuRun  (no wire form)
 #   renewComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   renewFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   renewGpuRun  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)

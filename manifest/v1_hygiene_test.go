@@ -109,6 +109,7 @@ var capabilityEdition = map[string]Edition{
 	"settings":     EditionOSS,
 	"skills":       EditionOSS,
 	"social":       EditionOSS,
+	"post":         EditionOSS,
 	"space":        EditionOSS,
 	"studio":       EditionOSS,
 	"sync":         EditionOSS,

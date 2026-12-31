@@ -20,7 +20,6 @@ func TestRewriteFlowNamespacePath(t *testing.T) {
 		"/v1/flows/namespaces/runs/schedules/s1/trigger": "/v1/workflow/namespaces/gpu/schedules/s1/trigger",
 		"/v1/flow/namespaces/runs/activities":            "/v1/workflow/namespaces/gpu/activities",
 		"/v1/flows/namespaces/gpu/activities":            "/v1/workflow/namespaces/gpu/activities",
-		"/v1/flows/namespaces/gpu/activities":            "/v1/workflow/namespaces/gpu/activities",
 		"/v1/flows/namespaces/default/workflows":         "/v1/workflow/namespaces/default/workflows",
 		"/v1/flows/namespaces/runs-custom/activities":    "/v1/workflow/namespaces/runs-custom/activities",
 	}

@@ -796,7 +796,7 @@
       "post": {
         "operationId": "post_pubsub_publish",
         "summary": "Puts one message on the org's bus.",
-        "description": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core NATS: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
+        "description": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core PubSub: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
         "tags": [
           "pubsub"
         ],
@@ -846,8 +846,8 @@
     "/v1/pubsub/request": {
       "post": {
         "operationId": "post_pubsub_request",
-        "summary": "Sends one request on the org's bus and waits for one reply — the synchronous half of pub/sub, for callers speaking to a responder subscribed on the NATS port.",
-        "description": "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the NATS port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
+        "summary": "Sends one request on the org's bus and waits for one reply — the synchronous half of pub/sub, for callers speaking to a responder subscribed on the PubSub port.",
+        "description": "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the PubSub port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
         "tags": [
           "pubsub"
         ],
@@ -1342,7 +1342,7 @@
       "pubsub.busPublish": {
         "properties": {
           "data": {
-            "description": "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the NATS port.",
+            "description": "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the PubSub port.",
             "type": "string"
           },
           "headers": {

@@ -1,11 +1,11 @@
 #!/bin/sh
-# make test-guards: whatever is passed to make, a server starts only as devnet or testnet
+# make guards: whatever is passed to make, a server starts only as devnet or testnet
 # with the sandbox, or not at all. Runs a copy of the Makefile against stubs; builds nothing.
 set -eu
 src=$(cd "$(dirname "$0")/.." && pwd)
 make=${MAKE:-make}
 for v in SHELL .SHELLFLAGS SANDBOX GUARD LAUNCH WRITE_ENV RUN_ENV ALLOWED QUIET SECRET_NAMES NOKEYS; do
-	grep -q "^override $v " "$src/Makefile" "$src/mk/go.mk" || { echo "test-guards: $v is not defined with override" >&2; exit 1; }
+	grep -q "^override $v " "$src/Makefile" "$src/mk/go.mk" || { echo "guards: $v is not defined with override" >&2; exit 1; }
 done
 
 d=$(mktemp -d)
@@ -77,5 +77,5 @@ run ignore GUARD=: mainnet
 n=$((n + 1))
 { [ ! -e "$d/got" ] && grep -q 'launch refused' "$d/r/.dev/cloud.log"; } || fail "-i: the check before exec did not refuse mainnet"
 
-[ "$bad" = 0 ] || { echo "test-guards: $bad of $n cases failed" >&2; exit 1; }
-echo "test-guards: $n cases passed"
+[ "$bad" = 0 ] || { echo "guards: $bad of $n cases failed" >&2; exit 1; }
+echo "guards: $n cases passed"

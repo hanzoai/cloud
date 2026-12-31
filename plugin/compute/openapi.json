@@ -3597,11 +3597,11 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/compute.gpuRunCancel"
-              },
               "example": {
                 "reason": "superseded"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.gpuRunCancel"
               }
             }
           },

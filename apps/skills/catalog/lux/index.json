@@ -82,7 +82,7 @@
     },
     {
       "name": "billing",
-      "skill_count": 26,
+      "skill_count": 27,
       "url": "/.well-known/agent-skills/_billing/index.json"
     },
     {
@@ -322,7 +322,7 @@
     },
     {
       "name": "iam",
-      "skill_count": 36,
+      "skill_count": 37,
       "url": "/.well-known/agent-skills/_iam/index.json"
     },
     {
@@ -691,7 +691,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 845,
+  "skill_count": 847,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -1548,6 +1548,14 @@
       "url": "/.well-known/agent-skills/billing_discovery/SKILL.md"
     },
     {
+      "description": "Read billing groups: Get consolidated real-time billing rollup across a group and its entire descendant subtree.",
+      "digest": "sha256:972bfad153464024691f58d138ec74d0e2eba4559f89ae776a24918f76f413ae",
+      "name": "billing_groups",
+      "service": "billing",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/billing_groups/SKILL.md"
+    },
+    {
       "description": "Read billing invoices: Lists the caller's invoices, newest first, with the count beside them., Is the order invoice a link shows, read on the brand of the host it is asked on: a link read on another brand's host is a miss., Is the order invoice a link shows, as a PDF to print or ",
       "digest": "sha256:0af95f5fe5b4ebb24d1a966de85afd717fa47a91b37822ca39ca1841cfecb465",
       "name": "billing_invoices",
@@ -2004,7 +2012,7 @@
     },
     {
       "description": "Read channel analytics: Returns post delivery counts and upstream engagement metrics for one social channel..",
-      "digest": "sha256:45c957fc2d8cdb9eb2d6ce7416a274de0c50e0a9e277a1108449526bb4655f26",
+      "digest": "sha256:861fdf063195712a65c98b0f835f31b236eb0b20917c64becd9c086b96a33ef5",
       "name": "channel_analytics",
       "service": "channel",
       "type": "skill-md",
@@ -2012,7 +2020,7 @@
     },
     {
       "description": "Read channel channel: Returns the caller organization's connected and registered social channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`)., Returns one connected social channel by id for the caller's organization..",
-      "digest": "sha256:11d4318460f746ab7c1a71bff8da11963a68b45e1938e843948d377ec3cdef23",
+      "digest": "sha256:ada0a9a2b36a03d18ea786bb1e7e3a0d8ccc27a68056275f4e7d0e970684f0f0",
       "name": "channel_channel",
       "service": "channel",
       "type": "skill-md",
@@ -2020,7 +2028,7 @@
     },
     {
       "description": "Read channel groups: Lists the employee and brand channel groups configured across the caller organization's channels (such as executive profiles and brand accounts) with channel counts..",
-      "digest": "sha256:69dff9e9eb4a798d46fc2be5b2af7a605b2ee276f3f5d55f3601edc65a7c7f52",
+      "digest": "sha256:0fc2fdeed53961010f43cd1f01494d835812b6b5a02e30c26977f5c003dc8632",
       "name": "channel_groups",
       "service": "channel",
       "type": "skill-md",
@@ -2028,7 +2036,7 @@
     },
     {
       "description": "Read channel providers: Lists every supported social and publishing network along with whether OAuth application credentials are ready on this deployment or sealed for the org..",
-      "digest": "sha256:c0f786b6f9ceeb50cbf1530e701f3706a8195946833ad60c8382a9124af41a4e",
+      "digest": "sha256:e4bfede435bebcdec2352b1afdfbc087e27423037ea37d1948b166ac3a40f6d6",
       "name": "channel_providers",
       "service": "channel",
       "type": "skill-md",
@@ -3784,6 +3792,14 @@
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
     },
     {
+      "description": "Read iam groups: List organization groups visible to the caller, Get organization group details, descendant tree, admins, and effective billing org.",
+      "digest": "sha256:b005679fdb73bd253b81fae0b6840091f91fa4363c379958a562c42b9f0f7d49",
+      "name": "iam_groups",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_groups/SKILL.md"
+    },
+    {
       "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",
       "digest": "sha256:30ad71930d23dfd08e4cb6dcde4995f89a1bc718ec2b83270058dc7bbc54522c",
       "name": "iam_health",
@@ -5532,7 +5548,7 @@
     },
     {
       "description": "Read post analytics: Returns delivery status, release URL, and upstream engagement metrics for one post..",
-      "digest": "sha256:4cdc1f907acd9e60d19c07c3928b9edd839ded5ea11a07ab206b33bf7fa32c4a",
+      "digest": "sha256:1244cbbec3d9bc14f02a47530ca7fe06ebac9be27169cd7d78aaab1177ddd9f5",
       "name": "post_analytics",
       "service": "post",
       "type": "skill-md",
@@ -5540,7 +5556,7 @@
     },
     {
       "description": "Read post channels: Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Lux%20AI`)..",
-      "digest": "sha256:7b9626b1170faa1c34c57cdeb660ae33b363c917481a62d638c5cd0a9dd56f5a",
+      "digest": "sha256:a022aea81167aabf9048ac5e7df025d2bbe9be38e584aeb9d43d217d145f1b95",
       "name": "post_channels",
       "service": "post",
       "type": "skill-md",
@@ -5548,7 +5564,7 @@
     },
     {
       "description": "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization..",
-      "digest": "sha256:53eb313aa32329fa1712949451f12c9fc707ce3164120f4efbafef03402ff96d",
+      "digest": "sha256:9bf2610c2503dca088018b1c2f0b1de37bb8d5f7d6f09f818893bee150f7fd54",
       "name": "post_post",
       "service": "post",
       "type": "skill-md",

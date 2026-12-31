@@ -899,6 +899,11 @@
    "doc": "Removes one card or account the caller has saved, at the\naddress a hosted checkout reaches it by. One set of rows, two spellings: a card\ndetached at either is gone from both, because there is one store behind them."
   },
   {
+   "id": "getBillingGroupSummary",
+   "doc": "Returns the consolidated real-time billing rollup\nacross the queried group node and its entire descendant subtree, walking UP\nparent_org to resolve effective payer inheritance and evaluating monthly\nspend caps at every node in the subtree. Fail-closed 403 for callers who are\nneither SuperAdmin nor owner of the group or an ancestor.",
+   "read": true
+  },
+  {
    "id": "getInvoice",
    "doc": "Reads one invoice out of the caller's org.\n\nThe org scopes the read by construction — the store is namespaced to it — so an\nid belonging to another tenant is not found rather than found and then filtered.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
    "read": true
@@ -1148,6 +1153,10 @@
   {
    "id": "post_billing_wire_reconcile",
    "doc": "Credits the wallet that holds a wire's reference with the cents the bank received, once.\nA reference nobody was given credits nothing (404), a repeat posts nothing and answers\n`credited: false`, and a repeat for another amount is 409.\n\nSuperAdmin only. Every reconcile is on the audit trail as wire.reconciled, naming who\nattested the receipt, and recorded by commerce as a billing event.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
+   "id": "putBillingGroup",
+   "doc": "Creates or updates a unified billing group node in the nested\nparent_org billing tree, including optional payer/credit policy and child org\nattachments. Enforces fail-closed RBAC, cycle rejection (409), single-parent\norg uniqueness (409), bare-group protection (409), and MaxBillingGroupDepth\n(400)."
   },
   {
    "id": "put_billing_recharge",
@@ -3572,11 +3581,11 @@
   },
   {
    "id": "post_git_runs_by_id_cancel",
-   "doc": "Stops a run of Hanzo Factory repository that has not finished.\n\nHanzo Factory's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409."
+   "doc": "Stops a run that has not finished, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run that already finished is 409."
   },
   {
    "id": "post_git_runs_by_id_rerun",
-   "doc": "Starts a finished run of Hanzo Factory repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409."
+   "doc": "Starts a finished run again, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run still going is 409."
   },
   {
    "id": "post_git_workspace",
@@ -4051,9 +4060,35 @@
    "read": true
   },
   {
+   "id": "iamAttachGroupOrg",
+   "doc": "Attaches an existing organization or sub-group as a child of\nthe target group node. Enforces dual-authority (group_owner of parent AND\nowner/admin of target child org, or SuperAdmin), single parent per org (409),\ncycle rejection (409), repo-coordinate protection on group nodes, and\nMaxGroupDepth (400)."
+  },
+  {
+   "id": "iamCreateGroup",
+   "doc": "Creates a new organization group node in the nested org tree.\nThe caller becomes group_owner of the new node. When parentOrg is set, the\ncaller must be group_owner of parentOrg (or SuperAdmin), and tree invariants\n(no cycles, depth \u003c= MaxGroupDepth) are enforced fail-closed."
+  },
+  {
+   "id": "iamDetachGroupOrg",
+   "doc": "Removes the parent link between a group and one of its direct\nchild orgs or sub-groups. Allowed for group_owner of the parent, admin/owner\nof the child org, or SuperAdmin."
+  },
+  {
+   "id": "iamGetGroup",
+   "doc": "Returns node metadata, direct children, the full descendant subtree,\nadministrator assignments, and the resolved effective billing organization.\nFail-closed 403 for callers who are neither SuperAdmin nor an admin/member of\nthe group or its ancestors, and 404 when the group does not exist.",
+   "read": true
+  },
+  {
+   "id": "iamListGroups",
+   "doc": "Lists organization groups the caller administers (or belongs to),\nor all organization groups for a SuperAdmin.",
+   "read": true
+  },
+  {
    "id": "iamPublicStats",
    "doc": "Answers with live aggregate counts of active Hanzo IAM users and\norganizations. Results are cached in-process for 5 minutes and carry public\nedge Cache-Control headers. When the identity store is unavailable, it fails\nclosed with HTTP 503 rather than returning zeroes.",
    "read": true
+  },
+  {
+   "id": "iamUpdateGroupBillingPolicy",
+   "doc": "Updates the unified billing account, payment method\nreference, shared credit pool, spend caps, and optional SSO policy on a group\nnode (inheritable by all descendants). Requires group_owner,\ngroup_billing_admin, or SuperAdmin."
   },
   {
    "id": "listOrganizations",
@@ -6938,6 +6973,89 @@
    "doc": "Registers or updates an org-scoped plugin under one of the five\ncanonical plugin kinds (native, oauth, key, channel, mcp). For kind=\"mcp\", it\nvalidates the remote endpoint, seals any supplied authSecret into KMS under the\norg's namespace, and optionally discovers remote MCP tools on demand."
   }
  ],
+ "post": [
+  {
+   "id": "delete_channel_by_id",
+   "doc": "Disconnects a social channel from the caller's organization and purges its sealed token from KMS."
+  },
+  {
+   "id": "delete_post_by_id",
+   "doc": "Removes one post record from the caller's organization."
+  },
+  {
+   "id": "get_channel",
+   "doc": "Returns the caller organization's connected and registered social channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).",
+   "read": true
+  },
+  {
+   "id": "get_channel_by_id",
+   "doc": "Returns one connected social channel by id for the caller's organization.",
+   "read": true
+  },
+  {
+   "id": "get_channel_by_id_analytics",
+   "doc": "Returns post delivery counts and upstream engagement metrics for one social channel.",
+   "read": true
+  },
+  {
+   "id": "get_channel_groups",
+   "doc": "Lists the employee and brand channel groups configured across the caller\norganization's channels (such as executive profiles and brand accounts) with channel counts.",
+   "read": true
+  },
+  {
+   "id": "get_channel_providers",
+   "doc": "Lists every supported social and publishing network along with whether\nOAuth application credentials are ready on this deployment or sealed for the org.",
+   "read": true
+  },
+  {
+   "id": "get_post",
+   "doc": "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+   "read": true
+  },
+  {
+   "id": "get_post_by_id",
+   "doc": "Returns one post by id for the caller's organization.",
+   "read": true
+  },
+  {
+   "id": "get_post_by_id_analytics",
+   "doc": "Returns delivery status, release URL, and upstream engagement metrics for one post.",
+   "read": true
+  },
+  {
+   "id": "get_post_channels",
+   "doc": "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+   "read": true
+  },
+  {
+   "id": "patch_post_by_id",
+   "doc": "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields."
+  },
+  {
+   "id": "post_channel_connect",
+   "doc": "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals\nand connects a credentialed social channel into Hanzo KMS, optionally assigning it to\nan employee or brand group (`group`)."
+  },
+  {
+   "id": "post_post",
+   "doc": "Stores a new draft, scheduled post, or immediate publish (`status: \"now\"`),\nsupporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`),\nand employee/brand group (`group`) fanout."
+  },
+  {
+   "id": "post_post_by_id_publish",
+   "doc": "Immediately publishes a draft, scheduled, or failed post to its target channel(s)\nand returns the updated post record with its external post ID or failure reason."
+  },
+  {
+   "id": "put_channel_by_id",
+   "doc": "Modifies a social channel's display metadata, status, group, or disabled flag."
+  },
+  {
+   "id": "put_channel_by_id_group",
+   "doc": "Assigns a channel to an employee or brand group (or clears the group when empty)."
+  },
+  {
+   "id": "put_post_by_id",
+   "doc": "Replaces one post's content, target channel, schedule, status, and media."
+  }
+ ],
  "principal": [
   {
    "id": "get_principal",
@@ -7665,11 +7783,11 @@
   },
   {
    "id": "post_pubsub_publish",
-   "doc": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core NATS: delivered to current\nsubscribers, receipt {ok}, nothing retained."
+   "doc": "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core PubSub: delivered to current\nsubscribers, receipt {ok}, nothing retained."
   },
   {
    "id": "post_pubsub_request",
-   "doc": "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the NATS port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout."
+   "doc": "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the PubSub port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout."
   },
   {
    "id": "put_mq_stream_by_name",
@@ -9310,65 +9428,12 @@
  "skills": [],
  "social": [
   {
-   "id": "delete_channel_by_id",
-   "doc": "Disconnects a social channel from the caller's organization and purges its sealed token from KMS."
-  },
-  {
-   "id": "delete_post_by_id",
-   "doc": "Removes one post record from the caller's organization."
-  },
-  {
    "id": "delete_social_accounts_by_id",
    "doc": "Removes one connected account from the org and answers 204 with no\nbody; an id that is not there is 404.\n\nIt removes the account record only. Posts that already published through it keep\ntheir published state and their recorded external ids — this does not retract\nanything from the network."
   },
   {
    "id": "delete_social_posts_by_id",
    "doc": "Removes one post from the org and answers 204 with no body; an id that\nis not there is 404.\n\nIt deletes the record here only. A post that has already published is not\nretracted from the network by deleting it."
-  },
-  {
-   "id": "get_channel",
-   "doc": "Returns the caller organization's connected and registered social channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).",
-   "read": true
-  },
-  {
-   "id": "get_channel_by_id",
-   "doc": "Returns one connected social channel by id for the caller's organization.",
-   "read": true
-  },
-  {
-   "id": "get_channel_by_id_analytics",
-   "doc": "Returns post delivery counts and upstream engagement metrics for one social channel.",
-   "read": true
-  },
-  {
-   "id": "get_channel_groups",
-   "doc": "Lists the employee and brand channel groups configured across the caller\norganization's channels (such as executive profiles and brand accounts) with channel counts.",
-   "read": true
-  },
-  {
-   "id": "get_channel_providers",
-   "doc": "Lists every supported social and publishing network along with whether\nOAuth application credentials are ready on this deployment or sealed for the org.",
-   "read": true
-  },
-  {
-   "id": "get_post",
-   "doc": "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
-   "read": true
-  },
-  {
-   "id": "get_post_by_id",
-   "doc": "Returns one post by id for the caller's organization.",
-   "read": true
-  },
-  {
-   "id": "get_post_by_id_analytics",
-   "doc": "Returns delivery status, release URL, and upstream engagement metrics for one post.",
-   "read": true
-  },
-  {
-   "id": "get_post_channels",
-   "doc": "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
-   "read": true
   },
   {
    "id": "get_social_accounts",
@@ -9406,22 +9471,6 @@
    "read": true
   },
   {
-   "id": "patch_post_by_id",
-   "doc": "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields."
-  },
-  {
-   "id": "post_channel_connect",
-   "doc": "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals\nand connects a credentialed social channel into Hanzo KMS, optionally assigning it to\nan employee or brand group (`group`)."
-  },
-  {
-   "id": "post_post",
-   "doc": "Stores a new draft, scheduled post, or immediate publish (`status: \"now\"`),\nsupporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`),\nand employee/brand group (`group`) fanout."
-  },
-  {
-   "id": "post_post_by_id_publish",
-   "doc": "Immediately publishes a draft, scheduled, or failed post to its target channel(s)\nand returns the updated post record with its external post ID or failure reason."
-  },
-  {
    "id": "post_social_accounts",
    "doc": "Records a social account for the org and answers 201 with the\nstored row, including the generated id later calls address it by."
   },
@@ -9432,18 +9481,6 @@
   {
    "id": "post_social_posts_by_id_publish",
    "doc": "Publishes the post immediately to the connected accounts on its channel\nand answers with the updated row, carrying the account and external id it\npublished under.\n\nIt is IDEMPOTENT: a post that has already published, or that another caller is\npublishing right now, comes back unchanged rather than being posted twice. That\nclaim is taken before any network call, which is what makes a double submit safe.\n\nThe two failure shapes differ on purpose. Having no connected account for the\nchannel is the caller's to fix, so it is recorded ON the post as failed with the\nreason and answers normally. A deployment that lacks the network's own credentials\ncannot publish for anyone, so that is a 503 naming exactly what is missing."
-  },
-  {
-   "id": "put_channel_by_id",
-   "doc": "Modifies a social channel's display metadata, status, group, or disabled flag."
-  },
-  {
-   "id": "put_channel_by_id_group",
-   "doc": "Assigns a channel to an employee or brand group (or clears the group when empty)."
-  },
-  {
-   "id": "put_post_by_id",
-   "doc": "Replaces one post's content, target channel, schedule, status, and media."
   },
   {
    "id": "put_social_accounts_by_id",

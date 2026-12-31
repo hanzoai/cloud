@@ -68,19 +68,20 @@ PACK            ?= core
 
 include mk/fleet.mk
 
-.PHONY: help setup up down status logs devnet testnet mainnet env smoke hooks \
-        build apps ship plugin hanzo gen compose clean \
-        test test-git test-guards test-ci lint zipdoc-check closure-check tidy \
+.PHONY: help setup up down status logs smoke devnet testnet mainnet env hooks \
+        build apps ship plugin derive hanzo image host hypervisor \
+        guards credentials prose closure compose lint test ci tidy clean \
+        gen test-guards test-git zipdoc-check closure-check test-ci \
         local-image vm-host vm-host-install
 
 override SOCKETS = command -v lsof >/dev/null 2>&1 || command -v ss >/dev/null 2>&1
 
-##@ Everyday
+##@ Runtime
 
 help: ## List targets (the default).
-	@awk 'BEGIN{FS=":.*## "} /^##@ /{printf "\n%s\n", substr($$0,5); next} /^[a-zA-Z0-9_-]+:.*## /{printf "  make %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN{FS=":.*## "} /^##@ /{printf "\n%s\n", substr($$0,5); next} /^[a-zA-Z0-9_-]+:.*## /{printf "  make %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Check tools, Go version and sign-in; installs nothing.
+setup: ## Verify toolchain, Go runtime, and Factory auth; installs nothing.
 	@bad=0; \
 	  need=$$(awk '$$1=="go"{print $$2; exit}' go.mod); \
 	  if command -v $(GO) >/dev/null 2>&1; then \
@@ -266,7 +267,7 @@ mainnet: ## The same for mainnet (CONFIRM=mainnet, admin sign-in).
 
 ##@ Build
 
-build: ## Build the host into ./bin.
+build: ## Compile host (cloud) and confinement supervisor (confine) into ./bin.
 	@mkdir -p bin
 	CGO_ENABLED=$(CGO_ENABLED) $(SAFEGO) build $(DEBUG_GCFLAGS) -tags "$(TAGS)" -ldflags="$(LDFLAGS) $(call stamp,$(VERSION))" -o bin/cloud ./cmd/cloud
 	CGO_ENABLED=$(CGO_ENABLED) $(SAFEGO) build -trimpath -ldflags="$(LDFLAGS)" -o bin/confine ./cmd/confine
@@ -274,30 +275,30 @@ build: ## Build the host into ./bin.
 
 PLUGIN_BUILD = CGO_ENABLED=$(CGO_ENABLED) $(SAFEGO) build $(if $(filter 1,$(DEBUG)),,-trimpath) $(DEBUG_GCFLAGS) -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o bin/
 
-apps: ## Build every app plugin into ./bin.
+apps: ## Compile all plugin binaries into ./bin.
 	@mkdir -p bin
 	$(PLUGIN_BUILD) $(addprefix ./plugin/,$(APPS))
 	@echo ">> apps: $(words $(APPS)) binaries in ./bin ($$(du -sh bin | cut -f1))"
 
-ship: build apps ## Build the host and every plugin.
+ship: build apps ## Compile host and all plugin binaries into ./bin.
 	@echo ">> ship: cloud + $(words $(APPS)) per-app plugins in ./bin ($$(du -sh bin | cut -f1))"
 
-plugin: ## Build one plugin: APP=iam.
+plugin: ## Compile one plugin binary (APP=iam).
 	@test -n "$(APP)" || { echo "usage: make plugin APP=<name>"; echo "apps: $(APPS)"; exit 1; }
 	@echo "$(APPS)" | tr ' ' '\n' | grep -qx "$(APP)" || { echo "no app named $(APP) in manifest/apps.go"; exit 1; }
 	@mkdir -p bin
 	$(PLUGIN_BUILD) ./plugin/$(APP)
 
-gen: ## Regenerate every generated file.
+derive: ## Derive code, clients, specs, catalogs, and closure witness from source.
 	$(SAFEGO) run ./plugin/gen-app-cmds
 	$(SAFEGO) run ./client/gen
 	@$(MAKE) --no-print-directory documents
 
-hanzo: ## Build the control CLI into ./bin.
+hanzo: ## Compile control CLI into ./bin.
 	@mkdir -p bin
 	CGO_ENABLED=$(CGO_ENABLED) $(SAFEGO) build -ldflags="$(LDFLAGS) -X main.version=$(VERSION)" -o bin/$@ ./cmd/$@
 
-##@ Verify
+##@ Invariants
 
 # gate NAME COMMAND...: every gate runs; SUMMARY reports the failures.
 override GATE = failed=""; ran=0; gate() { n=$$1; shift; echo "== $$n"; ran=$$((ran+1)); "$$@" || failed="$$failed $$n"; }
@@ -312,11 +313,11 @@ ZIPDOC           = env GO="$(SAFEGO)" sh mk/zipdoc.sh check
 # $(MAKE) spelled in a recipe line would run that line under make -n.
 override SELF = $(MAKE)
 
-test-guards: ## Check no override escapes the sandbox (stubs).
+guards: ## Prove sandbox isolation invariants hold under override attempts (stubs).
 	@MAKE="$(SELF)" sh mk/guards.sh
 
-test-git: ## Check only the CLI sees the Factory token (stubs).
-	@[ "$(origin GIT_CONFIG_KEY_0)" = file ] || { echo "skip test-git: the caller set GIT_CONFIG_COUNT"; exit 0; }; \
+credentials: ## Prove credential isolation restricts Factory tokens to CLI helper (stubs).
+	@[ "$(origin GIT_CONFIG_KEY_0)" = file ] || { echo "skip credentials: the caller set GIT_CONFIG_COUNT"; exit 0; }; \
 	  set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 	  printf '#!/bin/sh\necho username=stub\necho password=stub-token\n' > "$$dir/hanzo"; \
 	  printf '#!/bin/sh\ntouch "%s/leaked"\n' "$$dir" > "$$dir/other"; chmod +x "$$dir/hanzo" "$$dir/other"; \
@@ -327,24 +328,24 @@ test-git: ## Check only the CLI sees the Factory token (stubs).
 	  printf '%s\n\n' "$$got" | git credential reject; \
 	  case "$$got" in *password=stub-token*) ;; *) echo "FAIL: the CLI helper was not asked" >&2; exit 1 ;; esac; \
 	  [ ! -e leaked ] || { echo "FAIL: another credential helper saw the Factory token" >&2; exit 1; }; \
-	  echo "ok test-git"
+	  echo "ok credentials"
 
 # CI also runs generated-current, host-is-light, oss-proxy-build, race and perf steps.
-test: ## Run every local gate; CI runs more (test-ci).
+test: ## Execute all local invariant proofs, unit tests, license, and egress checks.
 	@$(GATE); $(TRACKED); trap stray EXIT; \
-	  gate test-guards $(SELF) --no-print-directory test-guards; \
-	  gate test-git $(SELF) --no-print-directory test-git; \
-	  gate closure-check $(CLOSURE); \
-	  gate zipdoc-check $(ZIPDOC); \
+	  gate guards $(SELF) --no-print-directory guards; \
+	  gate credentials $(SELF) --no-print-directory credentials; \
+	  gate closure $(CLOSURE); \
+	  gate prose $(ZIPDOC); \
 	  gate tests $(NOKEYS) "$$mark" $(TEST_ENV) CGO_ENABLED=$(CGO_ENABLED) $(GO) test -tags "$(TEST_TAGS)" ./...; \
 	  gate license env CGO_ENABLED=0 $(SAFEGO) run ./cmd/license ./cmd/cloud ./plugin/...; \
 	  gate egress env CGO_ENABLED=0 $(SAFEGO) run ./cmd/egress; \
 	  $(SUMMARY)
 
-test-ci: ## Run CI's steps (perf: CLOUD_TEST_SQL_DSN; WRITE=1).
+ci: ## Reproduce full CI pipeline locally (CLOUD_TEST_SQL_DSN, WRITE=1).
 	@set -eu; dir=$$(mktemp -d); $(TRACKED); trap 'stray; rm -rf "$$dir"' EXIT; \
 	  awk -v dir="$$dir" '/^test:/{t=1;next} /^[^ #]/{t=0} !t{next} /^  - name:/{f=sprintf("%s/%02d-%s.sh",dir,++n,$$3); r=0; next} /^    run: \|/{r=1;next} r{sub(/^      /,""); print > f}' hanzo.yml; \
-	  echo "test-ci runs these steps of hanzo.yml:"; \
+	  echo "ci runs these steps of hanzo.yml:"; \
 	  for s in "$$dir"/*.sh; do n=$${s##*/[0-9][0-9]-}; n=$${n%.sh}; case $$n in \
 	      oss-proxy-build) what="fetches modules into your Go module cache, then builds and vets every package" ;; \
 	      generated-current) what="regenerates sources, in a temporary copy unless WRITE=1" ;; \
@@ -357,21 +358,21 @@ test-ci: ## Run CI's steps (perf: CLOUD_TEST_SQL_DSN; WRITE=1).
 	      generated-current) \
 	        if [ "$(WRITE)" = 1 ]; then $(NOKEYS) "$$mark" bash "$$s"; else \
 	          mkdir "$$dir/copy" && git ls-files -z -co --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$$dir/copy" \
-	            && ( cd "$$dir/copy" && git init -q && git add -A -f && git -c user.name=test-ci -c user.email=test-ci@localhost -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm copy && $(NOKEYS) "$$mark" bash "$$s" ); fi ;; \
+	            && ( cd "$$dir/copy" && git init -q && git add -A -f && git -c user.name=ci -c user.email=ci@localhost -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm copy && $(NOKEYS) "$$mark" bash "$$s" ); fi ;; \
 	      *) $(NOKEYS) "$$mark" bash "$$s" ;; esac || failed="$$failed $$n"; done; \
 	  $(SUMMARY)
 
-lint: zipdoc-check ## Run go vet and the doc-comment check.
+lint: prose ## Run static analyzer (go vet) and source prose verification.
 	CGO_ENABLED=$(CGO_ENABLED) $(SAFEGO) vet -tags "$(TEST_TAGS)" ./...
 
-zipdoc-check: ## Check lifted doc comments match source.
+prose: ## Verify lifted doc prose matches annotated source declarations.
 	@$(ZIPDOC)
-	@echo ">> zipdoc: every lifted file matches its source"
+	@echo ">> prose: every lifted file matches its source"
 
-closure-check: ## Check the generated documents' inputs.
+closure: ## Verify dependency graph closure matches emitted specification witness.
 	@$(CLOSURE)
 
-compose: ## Boot every plugin alone and check routes.
+compose: ## Boot every plugin in isolation and prove route graph composition.
 	@$(GUARD)
 	@$(NOKEYS) $(MAKE) --no-print-directory apps
 	@rm -rf $(COMPOSE_DIR) && mkdir -p $(COMPOSE_DIR)/home && chmod 700 $(COMPOSE_DIR)/home
@@ -435,7 +436,7 @@ $(LOCAL_PACK): cmd/pack/main.go cmd/pack/layout.go go.mod
 	@mkdir -p $(LOCAL_DIR)
 	@CGO_ENABLED=0 $(SAFEGO) build -trimpath -ldflags="-s -w" -o $@ ./cmd/pack
 
-local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build an OCI image of this checkout.
+image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Assemble immutable local OCI image from this checkout.
 	@mkdir -p $(LOCAL_BIN)
 	@set -eu; \
 	  if [ -n "$(APP)" ] && [ -f "$(LOCAL_BIN)/.fleet" ]; then \
@@ -474,13 +475,13 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build an OCI image of this checko
 	  printf '%s\n' "$$sig" > $(LOCAL_TREE_STAMP); \
 	  printf '%s\n' "$$ref"
 
-vm-host: ## Check what hanzo-vm needs here.
+host: ## Verify host virtualization prerequisites (KVM, hypervisor binary).
 	@./scripts/vm-host.sh check
 
-vm-host-install: ## Install cloud-hypervisor (pinned).
+hypervisor: ## Install pinned hypervisor binary into ~/.local/bin.
 	@./scripts/vm-host.sh install
 
-##@ Other
+##@ Workspace
 
 env: ## Write local-dev OAuth secrets from KMS to .env.
 	@set -eu; \
@@ -526,7 +527,7 @@ hooks: ## Turn on the public-repo push guard.
 	git config core.hooksPath .githooks
 	@echo "pre-push guard active"
 
-clean: ## Remove build output; CONFIRM=data removes .dev too.
+clean: ## Remove build artifacts (CONFIRM=data removes .dev state too).
 	@if [ "$(CONFIRM)" = data ]; then \
 	    if { [ -f .dev/cloud.pid ] && kill -0 "$$(cat .dev/cloud.pid)" 2>/dev/null; }; then echo "refused: .dev/cloud.pid names a running process: make down first" >&2; exit 1; fi; \
 	    $(BUSY); for a in "$(UP_LISTEN)" "$(UP_ZAP_LISTEN)" "$(LISTENING)" "$$(cat .dev/cloud.zap 2>/dev/null || echo $(UP_ZAP_LISTEN))"; do \
@@ -536,3 +537,14 @@ clean: ## Remove build output; CONFIRM=data removes .dev too.
 	  fi
 	rm -rf bin dist $(COMPOSE_DIR)
 	@if [ "$(CONFIRM)" = data ]; then rm -rf "$$(pwd -P)/.dev"; echo "removed .dev (this copy's data and keys)"; fi
+
+# Compatibility aliases preserved for callers and muscle memory; hidden from `make help`.
+gen: derive
+test-guards: guards
+test-git: credentials
+zipdoc-check: prose
+closure-check: closure
+test-ci: ci
+local-image: image
+vm-host: host
+vm-host-install: hypervisor

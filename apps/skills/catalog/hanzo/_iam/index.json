@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 36,
+  "skill_count": 37,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -66,6 +66,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
+    },
+    {
+      "description": "Read iam groups: List organization groups visible to the caller, Get organization group details, descendant tree, admins, and effective billing org.",
+      "digest": "sha256:f808b531c39d865d58513b48f490942c96221bbadfcce61492d33eecf691c960",
+      "name": "iam_groups",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_groups/SKILL.md"
     },
     {
       "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",

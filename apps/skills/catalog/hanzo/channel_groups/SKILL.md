@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/channel/groups` → `social.channelGroupList` object with fields: `data`.
+- `/v1/channel/groups` → `post.channelGroupList` object with fields: `data`.
 
 ## Example
 

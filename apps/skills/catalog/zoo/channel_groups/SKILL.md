@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/channel/groups` → `social.channelGroupList` object with fields: `data`.
+- `/v1/channel/groups` → `post.channelGroupList` object with fields: `data`.
 
 ## Example
 

@@ -22,7 +22,8 @@ struct productIn {
 }
 
 interface settings {
-    # Reads the caller org's configuration for one product, with every
+    # Reads the caller org's configuration for one product (for
+    # `profile` and `feedback`, the caller's own), with every
     # secret field MASKED — only the names of the set secrets come back, never their
     # values, which live in KMS. A product the org has never configured is not a 404:
     # it answers 200 with an empty config object, so the console's Settings tab always

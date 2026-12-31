@@ -3475,8 +3475,8 @@
     "/v1/git/runs/{id}/cancel": {
       "post": {
         "operationId": "post_git_runs_by_id_cancel",
-        "summary": "Stops a run of Hanzo Factory repository that has not finished.",
-        "description": "Stops a run of Hanzo Factory repository that has not finished.\n\nHanzo Factory's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409.",
+        "summary": "Stops a run that has not finished, natively in apps/git for a bare repository name (or native run id) or on Hanzo Factory for owner/name.",
+        "description": "Stops a run that has not finished, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run that already finished is 409.",
         "tags": [
           "git"
         ],
@@ -3601,8 +3601,8 @@
     "/v1/git/runs/{id}/rerun": {
       "post": {
         "operationId": "post_git_runs_by_id_rerun",
-        "summary": "Starts a finished run of Hanzo Factory repository again.",
-        "description": "Starts a finished run of Hanzo Factory repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409.",
+        "summary": "Starts a finished run again, natively in apps/git for a bare repository name (or native run id) or on Hanzo Factory for owner/name.",
+        "description": "Starts a finished run again, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run still going is 409.",
         "tags": [
           "git"
         ],

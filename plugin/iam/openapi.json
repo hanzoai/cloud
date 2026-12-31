@@ -2193,6 +2193,291 @@
         "x-public": true
       }
     },
+    "/v1/iam/groups": {
+      "get": {
+        "operationId": "iamListGroups",
+        "summary": "List organization groups visible to the caller",
+        "description": "Lists organization groups the caller administers (or belongs to),\nor all organization groups for a SuperAdmin.",
+        "tags": [
+          "iam"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.GroupListOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "iamCreateGroup",
+        "summary": "Create an organization group node in the nested org tree",
+        "description": "Creates a new organization group node in the nested org tree.\nThe caller becomes group_owner of the new node. When parentOrg is set, the\ncaller must be group_owner of parentOrg (or SuperAdmin), and tree invariants\n(no cycles, depth \u003c= MaxGroupDepth) are enforced fail-closed.",
+        "tags": [
+          "iam"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.CreateGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.GroupDetail"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/iam/groups/{group}": {
+      "get": {
+        "operationId": "iamGetGroup",
+        "summary": "Get organization group details, descendant tree, admins, and effective billing org",
+        "description": "Returns node metadata, direct children, the full descendant subtree,\nadministrator assignments, and the resolved effective billing organization.\nFail-closed 403 for callers who are neither SuperAdmin nor an admin/member of\nthe group or its ancestors, and 404 when the group does not exist.",
+        "tags": [
+          "iam"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the target group/org slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.GroupDetail"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/iam/groups/{group}/billing-policy": {
+      "put": {
+        "operationId": "iamUpdateGroupBillingPolicy",
+        "summary": "Update unified billing policy and spend caps on an organization group",
+        "description": "Updates the unified billing account, payment method\nreference, shared credit pool, spend caps, and optional SSO policy on a group\nnode (inheritable by all descendants). Requires group_owner,\ngroup_billing_admin, or SuperAdmin.",
+        "tags": [
+          "iam"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the target group/org slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.UpdateGroupBillingPolicyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.GroupDetail"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/iam/groups/{group}/orgs": {
+      "post": {
+        "operationId": "iamAttachGroupOrg",
+        "summary": "Attach an organization or sub-group under a parent group",
+        "description": "Attaches an existing organization or sub-group as a child of\nthe target group node. Enforces dual-authority (group_owner of parent AND\nowner/admin of target child org, or SuperAdmin), single parent per org (409),\ncycle rejection (409), repo-coordinate protection on group nodes, and\nMaxGroupDepth (400).",
+        "tags": [
+          "iam"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the parent group/org slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/iam.AttachGroupOrgIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.GroupDetail"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/iam/groups/{group}/orgs/{org}": {
+      "delete": {
+        "operationId": "iamDetachGroupOrg",
+        "summary": "Detach an organization or sub-group from its parent group",
+        "description": "Removes the parent link between a group and one of its direct\nchild orgs or sub-groups. Allowed for group_owner of the parent, admin/owner\nof the child org, or SuperAdmin.",
+        "tags": [
+          "iam"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the parent group/org slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "description": "Org is the child org/group slug to detach from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.DetachGroupOrgOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/iam/health": {
       "get": {
         "operationId": "get_iam_health",
@@ -9397,6 +9682,36 @@
         },
         "type": "object"
       },
+      "iam.AttachGroupOrgIn": {
+        "properties": {
+          "displayName": {
+            "description": "DisplayName is an optional human-readable display name for a newly attached org.",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the parent group/org slug from the path.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"org\" (default), \"mirror\", or \"group\" (to nest a sub-group).",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is an optional monthly spend cap in USD cents for the child.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "description": "Org is the child organization or sub-group slug to attach.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is \"canonical\" (default), \"mirror\", or \"group\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "iam.AuditLog": {
         "properties": {
           "action": {
@@ -9566,6 +9881,49 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "iam.CreateGroupIn": {
+        "properties": {
+          "billingAccountId": {
+            "description": "BillingAccountID is an optional unified payer account identifier.",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "DisplayName is an optional human-readable display name.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\" (default), \"org\", or \"mirror\". Groups always have allowsRepos=false.",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is an optional monthly spend cap in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parentOrg": {
+            "description": "ParentOrg optionally attaches the new node under an existing parent group/org.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef is an optional payment method reference.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is an optional shared credit pool in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "description": "Slug is the unique lowercase node slug (3..40 chars, [a-z0-9-]).",
+            "type": "string"
+          },
+          "ssoPolicyJson": {
+            "description": "SSOPolicyJSON is an optional JSON-encoded SSO policy (default \"{}\").",
+            "type": "string"
           }
         },
         "type": "object"
@@ -9889,6 +10247,23 @@
         },
         "type": "object"
       },
+      "iam.DetachGroupOrgOut": {
+        "properties": {
+          "detached": {
+            "description": "Detached is true when the child was detached.",
+            "type": "boolean"
+          },
+          "group": {
+            "description": "Group is the parent group/org slug.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the detached child slug.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "iam.FaceId": {
         "properties": {
           "faceIdData": {
@@ -9903,6 +10278,194 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.GroupAdmin": {
+        "properties": {
+          "role": {
+            "description": "Role is \"group_owner\", \"group_billing_admin\", or \"group_security_admin\".",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the IAM subject identifier of the administrator.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.GroupChild": {
+        "properties": {
+          "allowsRepos": {
+            "description": "AllowsRepos is false for \"group\" and true for \"org\"/\"mirror\".",
+            "type": "boolean"
+          },
+          "attachedAt": {
+            "description": "AttachedAt is the RFC3339 attachment timestamp.",
+            "type": "string"
+          },
+          "attachedBy": {
+            "description": "AttachedBy is the subject who attached this child.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\", \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the child's monthly spend cap in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "description": "Org is the child org/group slug.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is the membership role (\"canonical\", \"mirror\", or \"group\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.GroupDescendant": {
+        "properties": {
+          "allowsRepos": {
+            "description": "AllowsRepos is false for \"group\" and true for \"org\"/\"mirror\".",
+            "type": "boolean"
+          },
+          "depth": {
+            "description": "Depth is the distance below the queried group (direct child = 1).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Kind is \"group\", \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the descendant's monthly spend cap in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is the immediate parent slug of this descendant.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Slug is the descendant org/group slug.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.GroupDetail": {
+        "properties": {
+          "admins": {
+            "description": "Admins lists administrator assignments on this node.",
+            "items": {
+              "$ref": "#/components/schemas/iam.GroupAdmin"
+            },
+            "type": "array"
+          },
+          "allowsRepos": {
+            "description": "AllowsRepos is always false for kind=\"group\" and true for \"org\"/\"mirror\".",
+            "type": "boolean"
+          },
+          "billingAccountId": {
+            "description": "BillingAccountID is the unified payer account configured on this node.",
+            "type": "string"
+          },
+          "children": {
+            "description": "Children lists direct children attached to this node.",
+            "items": {
+              "$ref": "#/components/schemas/iam.GroupChild"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "description": "CreatedAt is the RFC3339 creation timestamp.",
+            "type": "string"
+          },
+          "createdBy": {
+            "description": "CreatedBy is the subject who created this node.",
+            "type": "string"
+          },
+          "depth": {
+            "description": "Depth is this node's distance from the tree root (0 for a root node).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "descendants": {
+            "description": "Descendants lists every node in the descendant subtree in deterministic BFS order.",
+            "items": {
+              "$ref": "#/components/schemas/iam.GroupDescendant"
+            },
+            "type": "array"
+          },
+          "displayName": {
+            "description": "DisplayName is the human-readable name of this node.",
+            "type": "string"
+          },
+          "effectiveBillingAccountId": {
+            "description": "EffectiveBillingAccountID is the billingAccountId inherited from EffectiveBillingOrg.",
+            "type": "string"
+          },
+          "effectiveBillingOrg": {
+            "description": "EffectiveBillingOrg is the nearest self-or-ancestor slug with a billing policy.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\" (umbrella/department, allowsRepos=false), \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the optional monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is the parent group/org slug; empty for a root node.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef references the payment method attached to this node.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is the shared credit pool in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "description": "Slug is the unique lowercase identifier of this org/group node.",
+            "type": "string"
+          },
+          "ssoPolicyJson": {
+            "description": "SSOPolicyJSON is the JSON-encoded SSO policy for this node.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is the RFC3339 last-update timestamp.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.GroupListOut": {
+        "properties": {
+          "count": {
+            "description": "Count is len(Groups).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "groups": {
+            "description": "Groups are the org/group nodes visible to the caller.",
+            "items": {
+              "$ref": "#/components/schemas/iam.OrgGroup"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -10294,6 +10857,65 @@
             "type": "boolean"
           },
           "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.OrgGroup": {
+        "properties": {
+          "allowsRepos": {
+            "description": "AllowsRepos is always false for kind=\"group\" and true for \"org\"/\"mirror\".",
+            "type": "boolean"
+          },
+          "billingAccountId": {
+            "description": "BillingAccountID is the unified payer account configured on this node.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is the RFC3339 creation timestamp.",
+            "type": "string"
+          },
+          "createdBy": {
+            "description": "CreatedBy is the subject who created this node.",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "DisplayName is the human-readable name of this node.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\" (umbrella/department, allowsRepos=false), \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the optional monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is the parent group/org slug; empty for a root node.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef references the payment method attached to this node.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is the shared credit pool in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "description": "Slug is the unique lowercase identifier of this org/group node.",
+            "type": "string"
+          },
+          "ssoPolicyJson": {
+            "description": "SSOPolicyJSON is the JSON-encoded SSO policy for this node.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is the RFC3339 last-update timestamp.",
             "type": "string"
           }
         },
@@ -11457,6 +12079,45 @@
           },
           "updatedAt": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "iam.UpdateGroupBillingPolicyIn": {
+        "properties": {
+          "billingAccountId": {
+            "description": "BillingAccountID sets the unified billing account when non-nil.",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the target group/org slug from the path.",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents sets this node's monthly spend cap in USD cents when non-nil.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "orgCaps": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "OrgCaps optionally updates monthlyCapCents for descendant orgs in this subtree.",
+            "type": "object"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef sets the payment method reference when non-nil.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents sets the shared credit pool in USD cents when non-nil.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ssoPolicyJson": {
+            "description": "SSOPolicyJSON sets the JSON-encoded SSO policy when non-nil.",
             "type": "string"
           }
         },

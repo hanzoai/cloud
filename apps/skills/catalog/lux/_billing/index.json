@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 26,
+  "skill_count": 27,
   "skills": [
     {
       "description": "Read billing accounts: Answers the caller's billing accounts: the org itself, its currency, when it was opened, and the caller's own standing in it., Answers one billing account's roster..",
@@ -82,6 +82,14 @@
       "service": "billing",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/billing_discovery/SKILL.md"
+    },
+    {
+      "description": "Read billing groups: Get consolidated real-time billing rollup across a group and its entire descendant subtree.",
+      "digest": "sha256:972bfad153464024691f58d138ec74d0e2eba4559f89ae776a24918f76f413ae",
+      "name": "billing_groups",
+      "service": "billing",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/billing_groups/SKILL.md"
     },
     {
       "description": "Read billing invoices: Lists the caller's invoices, newest first, with the count beside them., Is the order invoice a link shows, read on the brand of the host it is asked on: a link read on another brand's host is a miss., Is the order invoice a link shows, as a PDF to print or ",

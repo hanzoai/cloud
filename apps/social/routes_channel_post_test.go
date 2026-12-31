@@ -6,6 +6,10 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"hanzo.ai/cloud/sdk"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
 )
 
 func TestUnifiedChannelAndPostLifecycle(t *testing.T) {
@@ -202,5 +206,42 @@ func TestUnifiedChannelAndPostLifecycle(t *testing.T) {
 	}
 	if code, _ := req(t, app, http.MethodDelete, "/v1/channel/"+c3.Channel.ID, "hanzo", nil); code != http.StatusNoContent {
 		t.Fatalf("DELETE /v1/channel/:id = %d, want 204", code)
+	}
+}
+
+// TestPostPluginStandalone verifies that MountPost mounts /v1/post and /v1/channel
+// cleanly as a standalone Cloud plugin app without requiring social.Use.
+func TestPostPluginStandalone(t *testing.T) {
+	_ = Shutdown()
+	_ = Shutdown()
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	if err := MountPost(app, cloud.Deps{MasterKey: testMaster}); err != nil {
+		t.Fatalf("MountPost: %v", err)
+	}
+	t.Cleanup(func() { _ = Shutdown() })
+
+	code, chBody := req(t, app, http.MethodPost, "/v1/channel/connect", "hanzo", map[string]any{
+		"provider": "x",
+		"handle":   "@antje_worring",
+		"group":    "Antje Worring",
+	})
+	if code != http.StatusOK || !bytes.Contains(chBody, []byte("Antje Worring")) {
+		t.Fatalf("standalone POST /v1/channel/connect = %d (%s)", code, chBody)
+	}
+
+	future := time.Now().Unix() + 3600
+	code, postBody := req(t, app, http.MethodPost, "/v1/post", "hanzo", map[string]any{
+		"content":    "Standalone post plugin active",
+		"group":      "Antje Worring",
+		"scheduleAt": future,
+	})
+	if code != http.StatusCreated || !bytes.Contains(postBody, []byte("Standalone post plugin active")) {
+		t.Fatalf("standalone POST /v1/post = %d (%s)", code, postBody)
+	}
+
+	// Legacy /v1/social is not mounted when only post plugin is enabled.
+	if code, _ := req(t, app, http.MethodGet, "/v1/social/summary", "hanzo", nil); code != http.StatusNotFound {
+		t.Fatalf("standalone /v1/social/summary = %d, want 404", code)
 	}
 }

@@ -1414,7 +1414,7 @@
             "type": "integer"
           },
           "route": {
-            "description": "Route is the HTTP invocation path (defaults to /v1/functions/\u003capp\u003e/invoke).",
+            "description": "Route is the HTTP invocation path (defaults to /v1/function/\u003capp\u003e/invoke).",
             "type": "string"
           },
           "runtime": {

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 36,
+  "skill_count": 37,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -66,6 +66,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
+    },
+    {
+      "description": "Read iam groups: List organization groups visible to the caller, Get organization group details, descendant tree, admins, and effective billing org.",
+      "digest": "sha256:231c8e5e798fa5b886a2dcdb763ef627d3f116690f05237c18bd3c256d9fa512",
+      "name": "iam_groups",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_groups/SKILL.md"
     },
     {
       "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",

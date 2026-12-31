@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
@@ -72,28 +73,28 @@ type state struct {
 	flight *publishFlight
 }
 
-// mounted is the active service so Shutdown can release the store.
-var mounted *cloud.Service[state]
+var (
+	mountMu       sync.Mutex
+	mountRefs     int
+	mounted       *cloud.Service[state]
+	stopScheduler = func() {}
+)
 
-// stopScheduler stops the event/timer-driven scheduler. Set by Use, called by
-// Shutdown; the no-op default keeps Shutdown safe before/without a Use.
-var stopScheduler = func() {}
-
-// Use wires the social surface onto app per HIP-0106. It keeps a package global
-// (mounted) for Shutdown, so it constructs the Service value directly — the same
-// "complex flavour" clients/crm uses.
-func Use(app cloud.Router, deps cloud.Deps) error {
-	if app == nil {
-		return errors.New("social: nil app")
+func ensureMounted(deps cloud.Deps, name string) (*cloud.Service[state], error) {
+	mountMu.Lock()
+	defer mountMu.Unlock()
+	if mounted != nil {
+		mountRefs++
+		return mounted, nil
 	}
 	if cloud.DataDir() == "" {
-		return fmt.Errorf("social.Use:  empty DataDir")
+		return nil, fmt.Errorf("social: empty DataDir")
 	}
 	store, err := openStore(cloud.DataDir(), deps.MasterKey, deps.KMS)
 	if err != nil {
-		return fmt.Errorf("social.Use:  open store: %w", err)
+		return nil, fmt.Errorf("social: open store: %w", err)
 	}
-	b := cloud.NewBase(deps, "social")
+	b := cloud.NewBase(deps, name)
 	s := &cloud.Service[state]{
 		Base:  b,
 		State: state{store: store, pub: newPublisher(deps), flight: newPublishFlight()},
@@ -105,26 +106,51 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if !locus.BootMigrateDisabled() {
 		if err := recoverStale(s); err != nil {
 			_ = store.Close()
-			return fmt.Errorf("social.Use:  recover: %w", err)
+			return nil, fmt.Errorf("social: recover: %w", err)
 		}
 	}
 	mounted = s
+	mountRefs = 1
 	stopScheduler = startScheduler(s)
-
 	exposeTarget()
 	exposePlane()
-	routes(app, s)
+	return s, nil
+}
 
-	b.Log.Info("social mounted", "brand", cloud.Brand())
+// Use wires the social surface (/v1/social) onto app per HIP-0106. It shares
+// its store, scheduler, and internal plane with MountPost so social and post
+// plugins can be enabled independently or together.
+func Use(app cloud.Router, deps cloud.Deps) error {
+	if app == nil {
+		return errors.New("social: nil app")
+	}
+	s, err := ensureMounted(deps, "social")
+	if err != nil {
+		return err
+	}
+	routes(app, s)
+	s.Log.Info("social mounted", "brand", cloud.Brand())
 	return nil
 }
 
-// routes registers the social surface: the account + post CRUD, the publish
-// action, the org's app credentials, the two read-only roll-ups, and the
-// canonical /v1/channel and /v1/post surfaces. All of them are typed ops — see
-// typed.go, routes_channel.go, and routes_post.go — so each is one registry
-// entry carrying its REST route, OpenAPI operation, MCP tool, CLI command and
-// generated SDK method.
+// MountPost wires the unified post & channel plugin (/v1/post, /v1/channel)
+// onto app while sharing the social store, durable scheduler, and KMS plane.
+func MountPost(app cloud.Router, deps cloud.Deps) error {
+	if app == nil {
+		return errors.New("post: nil app")
+	}
+	s, err := ensureMounted(deps, "post")
+	if err != nil {
+		return err
+	}
+	mountChannelRoutes(app, s)
+	mountPostRoutes(app, s)
+	s.Log.Info("post mounted", "brand", cloud.Brand())
+	return nil
+}
+
+// routes registers the /v1/social surface: account + post CRUD, publish
+// action, org app credentials, and summary/provider roll-ups.
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/social")
 	// Bridge FIRST. A typed op receives only a context, so the validated org
@@ -158,9 +184,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Put("/posts/:id", o.updatePost)
 	g.Delete("/posts/:id", o.deletePost)
 	g.Post("/posts/:id/publish", o.publish)
-
-	mountChannelRoutes(app, s)
-	mountPostRoutes(app, s)
 }
 
 // limitOf reads the caller's ?limit token. It TRIMS before parsing and falls back
@@ -268,12 +291,20 @@ func mapPublishErr(err error) error {
 	}
 }
 
-// Shutdown stops the scheduler and closes the social store, in that order (drain the
-// background publisher before releasing its store). Idempotent.
+// Shutdown stops the scheduler and closes the social store once all active
+// social/post mounts have released it. Idempotent.
 func Shutdown() error {
+	mountMu.Lock()
+	defer mountMu.Unlock()
+	if mountRefs > 1 {
+		mountRefs--
+		return nil
+	}
+	mountRefs = 0
 	stopScheduler()
 	stopScheduler = func() {}
 	if mounted == nil || mounted.State.store == nil {
+		mounted = nil
 		return nil
 	}
 	err := mounted.State.store.Close()

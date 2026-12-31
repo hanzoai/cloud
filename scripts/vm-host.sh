@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# vm-host.sh — what hanzo-vm needs from this host before `make local-image` boots it.
+# vm-host.sh — what hanzo-vm needs from this host before `make image` boots it.
 #
-#   make vm-host           check, and name what is missing
-#   make vm-host-install   install the pinned cloud-hypervisor into ~/.local/bin
+#   make host         check, and name what is missing
+#   make hypervisor   install the pinned cloud-hypervisor into ~/.local/bin
 #
 # On Linux x86-64 hanzo-vm drives a cloud-hypervisor child process, which it
 # looks up on PATH and then in ~/.local/bin. With none it answers
@@ -50,7 +50,7 @@ hanzo-vm needs cloud-hypervisor on Linux x86-64 and none is on PATH or in $DIR.
 Without it the boot fails as "Virtualization is not supported on this machine",
 though KVM here is fine. Install the pinned $VERSION release with:
 
-    make vm-host-install
+    make hypervisor
 EOF
     return 1
   fi

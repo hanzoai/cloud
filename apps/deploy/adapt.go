@@ -232,7 +232,7 @@ func compileFn(in CompileInput) ([]*unstructured.Unstructured, error) {
 	}
 	route := strings.TrimSpace(fn.Route)
 	if route == "" {
-		route = "/v1/functions/" + in.App + "/invoke"
+		route = "/v1/function/" + in.App + "/invoke"
 	}
 	if !strings.HasPrefix(route, "/") || strings.ContainsAny(route, " \t\r\n") {
 		return nil, zip.ErrBadRequest("fn.route must be an absolute URL path")

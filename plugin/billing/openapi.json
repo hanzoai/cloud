@@ -1098,6 +1098,106 @@
         "x-public": true
       }
     },
+    "/v1/billing/groups/{group}": {
+      "put": {
+        "operationId": "putBillingGroup",
+        "summary": "Create or update a unified billing group node and its child organizations",
+        "description": "Creates or updates a unified billing group node in the nested\nparent_org billing tree, including optional payer/credit policy and child org\nattachments. Enforces fail-closed RBAC, cycle rejection (409), single-parent\norg uniqueness (409), bare-group protection (409), and MaxBillingGroupDepth\n(400).",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the target org/group slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/billing.PutBillingGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing.BillingGroupNode"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/billing/groups/{group}/summary": {
+      "get": {
+        "operationId": "getBillingGroupSummary",
+        "summary": "Get consolidated real-time billing rollup across a group and its entire descendant subtree",
+        "description": "Returns the consolidated real-time billing rollup\nacross the queried group node and its entire descendant subtree, walking UP\nparent_org to resolve effective payer inheritance and evaluating monthly\nspend caps at every node in the subtree. Fail-closed 403 for callers who are\nneither SuperAdmin nor owner of the group or an ancestor.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "Group is the target billing group/org slug from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing.BillingGroupSummaryOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/billing/invoices": {
       "get": {
         "operationId": "get_billing_invoices",
@@ -3988,6 +4088,218 @@
         },
         "type": "object"
       },
+      "billing.BillingGroupNode": {
+        "properties": {
+          "displayName": {
+            "description": "DisplayName is the node's display name.",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the node slug (1:1 with the Org slug).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\", \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "orgs": {
+            "description": "Orgs lists direct child organizations attached to this node.",
+            "items": {
+              "$ref": "#/components/schemas/billing.BillingGroupOrgSpec"
+            },
+            "type": "array"
+          },
+          "ownerSubject": {
+            "description": "OwnerSubject is the subject that owns this billing group configuration.",
+            "type": "string"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is the parent group/org slug; empty for a root node.",
+            "type": "string"
+          },
+          "payerAccountId": {
+            "description": "PayerAccountID is the payer account configured directly on this node.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef is the payment method reference configured on this node.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is the shared credit pool in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is the RFC3339 last-update timestamp.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.BillingGroupNodeSummary": {
+        "properties": {
+          "capExceeded": {
+            "description": "CapExceeded is true when MonthlyCapCents \u003e 0 and SpendCents \u003e MonthlyCapCents.",
+            "type": "boolean"
+          },
+          "depth": {
+            "description": "Depth is this node's depth relative to the queried group (queried node = 0).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Kind is \"group\", \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is this node's monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "description": "Org is this node's slug.",
+            "type": "string"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is this node's parent slug (empty for a tree root).",
+            "type": "string"
+          },
+          "receiptCount": {
+            "description": "ReceiptCount is the total exact-once usage count across this node and its descendants.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "selfReceiptCount": {
+            "description": "SelfReceiptCount is the count of exact-once usage rows metered directly on this org.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "selfSpendCents": {
+            "description": "SelfSpendCents is usage metered directly on this org in whole USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "spendCents": {
+            "description": "SpendCents is the rolled-up spend across this node and all its descendants in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "spendUsd": {
+            "description": "SpendUSD is the exact rolled-up decimal USD spend across this node and its descendants.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.BillingGroupOrgSpec": {
+        "properties": {
+          "displayName": {
+            "description": "DisplayName is an optional display name for the child node.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"org\" (default), \"mirror\", or \"group\" (for nested departments).",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is the child's monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org": {
+            "description": "Org is the child organization or sub-group slug.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "billing.BillingGroupSummaryOut": {
+        "properties": {
+          "anyCapExceeded": {
+            "description": "AnyCapExceeded is true when this node or any descendant exceeded its monthly cap.",
+            "type": "boolean"
+          },
+          "capExceeded": {
+            "description": "CapExceeded is true when this node's own monthly cap is exceeded.",
+            "type": "boolean"
+          },
+          "displayName": {
+            "description": "DisplayName is this node's display name.",
+            "type": "string"
+          },
+          "effectivePayerAccountId": {
+            "description": "EffectivePayerAccountID is the payerAccountId inherited from EffectivePayerOrg.",
+            "type": "string"
+          },
+          "effectivePayerOrg": {
+            "description": "EffectivePayerOrg is the nearest self-or-ancestor slug with a payer configured.",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the queried billing group/org slug.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\", \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is this node's monthly spend cap in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "orgs": {
+            "description": "Orgs is the deterministic line-item breakdown across self and every descendant node.",
+            "items": {
+              "$ref": "#/components/schemas/billing.BillingGroupNodeSummary"
+            },
+            "type": "array"
+          },
+          "parentOrg": {
+            "description": "ParentOrg is the immediate parent slug; empty when this node is a root.",
+            "type": "string"
+          },
+          "payerAccountId": {
+            "description": "PayerAccountID is the effective payer account id resolved for this node.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef is the effective payment method reference.",
+            "type": "string"
+          },
+          "remainingCreditCents": {
+            "description": "RemainingCreditCents is max(0, SharedCreditCents - TotalSpendCents).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is the shared credit pool in USD cents (local or inherited).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalReceiptCount": {
+            "description": "TotalReceiptCount is the total exact-once receipt/usage count across self and all descendants.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalSpendCents": {
+            "description": "TotalSpendCents is the exact rolled-up spend across self and all descendants in USD cents.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalSpendUsd": {
+            "description": "TotalSpendUSD is the exact rolled-up decimal USD spend across self and all descendants.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "billing.BillingInvoice": {
         "properties": {
           "amountDue": {
@@ -5227,6 +5539,52 @@
           },
           "usdCents": {
             "description": "UsdCents is the credit the payment buys, exactly.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "billing.PutBillingGroupIn": {
+        "properties": {
+          "displayName": {
+            "description": "DisplayName is an optional human-readable display name.",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the target org/group slug from the path.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is \"group\" (default), \"org\", or \"mirror\".",
+            "type": "string"
+          },
+          "monthlyCapCents": {
+            "description": "MonthlyCapCents is this node's monthly spend cap in USD cents (0 = uncapped).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "orgs": {
+            "description": "Orgs attaches or updates child organizations/sub-groups under this node.",
+            "items": {
+              "$ref": "#/components/schemas/billing.BillingGroupOrgSpec"
+            },
+            "type": "array"
+          },
+          "parentOrg": {
+            "description": "ParentOrg optionally attaches this node under an existing parent group/org.",
+            "type": "string"
+          },
+          "payerAccountId": {
+            "description": "PayerAccountID is the unified billing payer account configured on this node.",
+            "type": "string"
+          },
+          "paymentMethodRef": {
+            "description": "PaymentMethodRef is the payment method reference configured on this node.",
+            "type": "string"
+          },
+          "sharedCreditCents": {
+            "description": "SharedCreditCents is the shared credit pool in USD cents configured on this node.",
             "format": "int64",
             "type": "integer"
           }

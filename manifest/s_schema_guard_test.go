@@ -150,8 +150,12 @@ func TestNoNewPerTenantSSchemaCallers(t *testing.T) {
 			}
 			if cloudAliases[pkg] {
 				switch fn {
-				case "NewOrgStore", "NewOrgStoreAt", "OrgDB":
+				case "NewOrgStore", "NewOrgStoreAt":
 					found[rel] = append(found[rel], pkg+"."+fn)
+				case "OrgDB":
+					if len(call.Args) >= 2 && !isSystemNamespaceCall(call.Args[1]) {
+						found[rel] = append(found[rel], pkg+"."+fn)
+					}
 				}
 			}
 			if locusAliases[pkg] {

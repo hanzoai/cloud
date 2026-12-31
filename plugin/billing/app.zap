@@ -87,6 +87,44 @@ struct AutoRechargeEdit {
     Currency       text @24
 }
 
+struct BillingGroupNode {
+    Group             text        @0
+    Kind              text        @8
+    ParentOrg         text        @16
+    DisplayName       text        @24
+    PayerAccountID    text        @32
+    PaymentMethodRef  text        @40
+    SharedCreditCents i64         @48
+    MonthlyCapCents   i64         @56
+    OwnerSubject      text        @64
+    UpdatedAt         text        @72
+    Orgs              list<bytes> @80
+}
+
+struct BillingGroupRef {
+    Group text @0
+}
+
+struct BillingGroupSummaryOut {
+    Group                   text        @0
+    Kind                    text        @8
+    ParentOrg               text        @16
+    DisplayName             text        @24
+    PayerAccountID          text        @32
+    EffectivePayerOrg       text        @40
+    EffectivePayerAccountID text        @48
+    PaymentMethodRef        text        @56
+    SharedCreditCents       i64         @64
+    RemainingCreditCents    i64         @72
+    MonthlyCapCents         i64         @80
+    CapExceeded             bool        @88
+    AnyCapExceeded          bool        @89
+    TotalSpendCents         i64         @96
+    TotalSpendUSD           text        @104
+    TotalReceiptCount       i64         @112
+    Orgs                    list<bytes> @120
+}
+
 struct CapVerdict {
     Allow      bool @0
     Reason     text @8
@@ -314,6 +352,18 @@ struct PriceQuote {
     Premium           f64  @112
     Increment         i64  @120
     Disclosure        text @128
+}
+
+struct PutBillingGroupIn {
+    Group             text        @0
+    Kind              text        @8
+    ParentOrg         text        @16
+    DisplayName       text        @24
+    PayerAccountID    text        @32
+    PaymentMethodRef  text        @40
+    SharedCreditCents i64         @48
+    MonthlyCapCents   i64         @56
+    Orgs              list<bytes> @64
 }
 
 struct RaiseIn {
@@ -752,6 +802,12 @@ interface billing {
     # address a hosted checkout reaches it by. One set of rows, two spellings: a card
     # detached at either is gone from both, because there is one store behind them.
     delete_billing_portal_methods_by_id(req: methodRef) returns (rep: Detachment)
+    # Returns the consolidated real-time billing rollup
+    # across the queried group node and its entire descendant subtree, walking UP
+    # parent_org to resolve effective payer inheritance and evaluating monthly
+    # spend caps at every node in the subtree. Fail-closed 403 for callers who are
+    # neither SuperAdmin nor owner of the group or an ancestor.
+    getBillingGroupSummary(req: BillingGroupRef) returns (rep: BillingGroupSummaryOut)
     # Reads one invoice out of the caller's org.
     # The org scopes the read by construction — the store is namespaced to it — so an
     # id belonging to another tenant is not found rather than found and then filtered.
@@ -1202,6 +1258,12 @@ interface billing {
     # attested the receipt, and recorded by commerce as a billing event.
     # A named handler, not a closure, so zipdoc can lift this prose into the registry.
     post_billing_wire_reconcile(req: wireReconcileIn) returns (rep: WireCredit)
+    # Creates or updates a unified billing group node in the nested
+    # parent_org billing tree, including optional payer/credit policy and child org
+    # attachments. Enforces fail-closed RBAC, cycle rejection (409), single-parent
+    # org uniqueness (409), bare-group protection (409), and MaxBillingGroupDepth
+    # (400).
+    putBillingGroup(req: PutBillingGroupIn) returns (rep: BillingGroupNode)
     # Sets the auto-reload rule of the wallet the caller pays from, and answers with the
     # rule as stored.
     # The org's own account's rule is its admins' to change, and the platform's; a
@@ -1273,7 +1335,7 @@ interface billing {
 }
 
 # ---------------------------------------------------------------------
-# 63 op(s) here. What follows is what this schema does not carry.
+# 65 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (4) — the op is absent; the field has no wire form:
 #   get_billing_checkouts_by_id  checkoutView.Links  map[string]string  (map)
@@ -1281,10 +1343,12 @@ interface billing {
 #   post_billing_checkouts  checkoutView  billing.checkoutView  (reaches one)
 #   post_billing_usage  usageReport.Receipt  billing.ReceiptEnvelopeV1  (reaches one)
 #
-# opaque (53) — crosses, arrives without its name:
+# opaque (56) — crosses, arrives without its name:
 #   AgentOrder.Token  client.TokenRoom
 #   AgentPayment.Error  client.AgentError
 #   AgentPayment.Invoice  client.Invoice
+#   BillingGroupNode.Orgs  billing.BillingGroupOrgSpec (list element)
+#   BillingGroupSummaryOut.Orgs  billing.BillingGroupNodeSummary (list element)
 #   Collected.Invoice  client.Invoice
 #   CreditBalance.Balances  client.CreditEntry (list element)
 #   CreditBreakdown.Tags  client.CreditTag (list element)
@@ -1304,6 +1368,7 @@ interface billing {
 #   PaymentConfig.Stripe  client.StripePublicConfig
 #   PlanLinkState.Link  client.PlanLink
 #   PlanLinkState.Plans  client.LendablePlan (list element)
+#   PutBillingGroupIn.Orgs  billing.BillingGroupOrgSpec (list element)
 #   RaiseIn.Lines  client.InvoiceLine (list element)
 #   Recharge.Results  client.Recharged (list element)
 #   Rollup.Balance  client.RollupBalance

@@ -13,6 +13,15 @@ struct ApplicationRef {
     Name  text @8
 }
 
+struct AttachGroupOrgIn {
+    Group           text @0
+    Org             text @8
+    Kind            text @16
+    Role            text @24
+    DisplayName     text @32
+    MonthlyCapCents i64  @40
+}
+
 struct AuditLog {
     Model        bytes @0
     Owner        text  @8
@@ -53,6 +62,18 @@ struct Cert {
     PrivateKey       text  @144
 }
 
+struct CreateGroupIn {
+    Slug              text @0
+    Kind              text @8
+    ParentOrg         text @16
+    DisplayName       text @24
+    BillingAccountID  text @32
+    PaymentMethodRef  text @40
+    SharedCreditCents i64  @48
+    MonthlyCapCents   i64  @56
+    SSOPolicyJSON     text @64
+}
+
 struct CreateOrganizationInput {
     Organization bytes @0
 }
@@ -90,9 +111,39 @@ struct DeleteSessionOut {
     Deleted bool @0
 }
 
+struct DetachGroupOrgIn {
+    Group text @0
+    Org   text @8
+}
+
+struct DetachGroupOrgOut {
+    Group    text @0
+    Org      text @8
+    Detached bool @16
+}
+
 struct GetOrganizationInput {
     Owner text @0
     Name  text @8
+}
+
+struct GroupDetail {
+    OrgGroup                  bytes       @0
+    Depth                     i64         @8
+    EffectiveBillingOrg       text        @16
+    EffectiveBillingAccountID text        @24
+    Children                  list<bytes> @32
+    Descendants               list<bytes> @40
+    Admins                    list<bytes> @48
+}
+
+struct GroupListOut {
+    Groups list<bytes> @0
+    Count  i64         @8
+}
+
+struct GroupRef {
+    Group text @0
 }
 
 struct Input {
@@ -1164,6 +1215,29 @@ interface iam {
     get_iam_workspaces(req: workspaces_ListInput) returns (rep: workspaces_ListOutput)
     # Returns one workspace: what it is called and how it is set up.
     get_iam_workspaces_by_owner_by_name(req: workspaces_Ref) returns (rep: Workspace)
+    # Attaches an existing organization or sub-group as a child of
+    # the target group node. Enforces dual-authority (group_owner of parent AND
+    # owner/admin of target child org, or SuperAdmin), single parent per org (409),
+    # cycle rejection (409), repo-coordinate protection on group nodes, and
+    # MaxGroupDepth (400).
+    iamAttachGroupOrg(req: AttachGroupOrgIn) returns (rep: GroupDetail)
+    # Creates a new organization group node in the nested org tree.
+    # The caller becomes group_owner of the new node. When parentOrg is set, the
+    # caller must be group_owner of parentOrg (or SuperAdmin), and tree invariants
+    # (no cycles, depth <= MaxGroupDepth) are enforced fail-closed.
+    iamCreateGroup(req: CreateGroupIn) returns (rep: GroupDetail)
+    # Removes the parent link between a group and one of its direct
+    # child orgs or sub-groups. Allowed for group_owner of the parent, admin/owner
+    # of the child org, or SuperAdmin.
+    iamDetachGroupOrg(req: DetachGroupOrgIn) returns (rep: DetachGroupOrgOut)
+    # Returns node metadata, direct children, the full descendant subtree,
+    # administrator assignments, and the resolved effective billing organization.
+    # Fail-closed 403 for callers who are neither SuperAdmin nor an admin/member of
+    # the group or its ancestors, and 404 when the group does not exist.
+    iamGetGroup(req: GroupRef) returns (rep: GroupDetail)
+    # Lists organization groups the caller administers (or belongs to),
+    # or all organization groups for a SuperAdmin.
+    iamListGroups() returns (rep: GroupListOut)
     # Answers with live aggregate counts of active Hanzo IAM users and
     # organizations. Results are cached in-process for 5 minutes and carry public
     # edge Cache-Control headers. When the identity store is unavailable, it fails
@@ -1385,9 +1459,9 @@ interface iam {
 }
 
 # ---------------------------------------------------------------------
-# 82 op(s) here. What follows is what this schema does not carry.
+# 87 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (38) — the op is absent; the field has no wire form:
+# blocked (39) — the op is absent; the field has no wire form:
 #   addProvider  Provider.HttpHeaders  map[string]string  (map)
 #   addProvider  Provider.UserMapping  map[string]string  (map)
 #   addProvider  providerResult.Provider  schema.Provider  (reaches one)
@@ -1403,6 +1477,7 @@ interface iam {
 #   get_iam_service-accounts  Answer  httpx.Answer  (reaches one)
 #   get_iam_users  ListOutput.Users  []*schema.User  (no wire form)
 #   get_iam_users_by_owner_by_name  User.Properties  map[string]string  (map)
+#   iamUpdateGroupBillingPolicy  UpdateGroupBillingPolicyIn.OrgCaps  map[string]int64  (map)
 #   listProviders  listProvidersOut.Providers  []*schema.Provider  (no wire form)
 #   post_iam_applications  Application  schema.Application  (reaches one)
 #   post_iam_applications  Application  schema.Application  (reaches one)
@@ -1427,10 +1502,15 @@ interface iam {
 #   upsertApplication  reply.Data  interface {}  (any)
 #   upsertUser  reply  bootstrap.reply  (reaches one)
 #
-# opaque (46) — crosses, arrives without its name:
+# opaque (51) — crosses, arrives without its name:
 #   AuditLog.Model  orm.Model[hanzo.ai/iam/pkg/schema.AuditLog]
 #   Cert.Model  orm.Model[hanzo.ai/iam/pkg/schema.Cert]
 #   CreateOrganizationInput.Organization  schema.Organization
+#   GroupDetail.Admins  iam.GroupAdmin (list element)
+#   GroupDetail.Children  iam.GroupChild (list element)
+#   GroupDetail.Descendants  iam.GroupDescendant (list element)
+#   GroupDetail.OrgGroup  iam.OrgGroup
+#   GroupListOut.Groups  iam.OrgGroup (list element)
 #   Invitation.Model  orm.Model[hanzo.ai/iam/pkg/schema.Invitation]
 #   Key.Model  orm.Model[hanzo.ai/iam/pkg/schema.Key]
 #   ListOrganizationsOutput.Organizations  schema.Organization (list element)

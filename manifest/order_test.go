@@ -29,7 +29,7 @@ var frozen = []string{
 	"x402", "cd", "function", "task", "template", "blueprint",
 	"framework", "knowledge", "graph", "help", "patrol", "content", "webhook",
 	"ml", "label", "reference", "dataset", "usage", "ad",
-	"campaign", "validator", "social", "event", "ci", "git", "sync",
+	"campaign", "validator", "social", "post", "event", "ci", "git", "sync",
 	"compute", "captable", "code", "network", "form",
 	"dataroom", "explorer", "market", "security", "provider", "destination", "edge",
 	"team", "meet", "settings", "notify",

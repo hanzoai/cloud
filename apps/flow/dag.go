@@ -814,7 +814,7 @@ func stepClass(kind string) int {
 		return classDecision
 	case "mcp", "tool", "mcp_tool", "function":
 		return classTool
-	case "http", "connector", "action", "request", "webhook_out", "api", "notify", "tel", "base", "email", "social", "inbox", "campaign", "content", "marketing":
+	case "http", "connector", "action", "request", "webhook_out", "api", "notify", "tel", "base", "email", "social", "post", "channel", "inbox", "campaign", "content", "cms", "marketing":
 		return classHTTP
 	case "media", "comfy", "studio", "image", "video", "audio", "gpu", "render":
 		return classMedia
@@ -1742,6 +1742,8 @@ var allowedPlatformPrefixes = []string{
 	"/v1/ai",
 	"/v1/email",
 	"/v1/social",
+	"/v1/post",
+	"/v1/channel",
 	"/v1/campaign",
 	"/v1/content",
 	"/v1/marketing",
@@ -1782,9 +1784,9 @@ func platformEndpoint(kind string, cfg map[string]any) (string, bool, error) {
 	rawURL := strVal(cfg, "url")
 
 	if rawURL == "" && (endpoint != "" || kind == "notify" || kind == "tel" || kind == "base" ||
-		kind == "email" || kind == "social" || kind == "inbox" || kind == "campaign" || kind == "content" || kind == "marketing" ||
+		kind == "email" || kind == "social" || kind == "post" || kind == "channel" || kind == "inbox" || kind == "campaign" || kind == "content" || kind == "cms" || kind == "marketing" ||
 		service == "notify" || service == "tel" || service == "decisions" || service == "base" ||
-		service == "email" || service == "social" || service == "inbox" || service == "campaign" || service == "content" || service == "marketing") {
+		service == "email" || service == "social" || service == "post" || service == "channel" || service == "inbox" || service == "campaign" || service == "content" || service == "cms" || service == "marketing") {
 		if endpoint == "" {
 			switch cmp.Or(service, kind) {
 			case "notify":
@@ -1816,6 +1818,51 @@ func platformEndpoint(kind string, cfg map[string]any) (string, bool, error) {
 				endpoint = "/v1/email"
 			case "social":
 				endpoint = "/v1/social/posts"
+			case "post":
+				op := strings.ToLower(cmp.Or(strVal(cfg, "operation"), strVal(cfg, "action")))
+				id := strings.TrimSpace(strVal(cfg, "id"))
+				switch op {
+				case "publish":
+					if id != "" {
+						endpoint = "/v1/post/" + url.PathEscape(id) + "/publish"
+					} else {
+						endpoint = "/v1/post"
+					}
+				case "analytics":
+					if id != "" {
+						endpoint = "/v1/post/" + url.PathEscape(id) + "/analytics"
+					} else {
+						endpoint = "/v1/post"
+					}
+				case "channels":
+					endpoint = "/v1/post/channels"
+				default:
+					endpoint = "/v1/post"
+				}
+			case "channel":
+				id := strings.TrimSpace(strVal(cfg, "id"))
+				switch strings.ToLower(cmp.Or(strVal(cfg, "operation"), strVal(cfg, "action"))) {
+				case "groups":
+					endpoint = "/v1/channel/groups"
+				case "providers":
+					endpoint = "/v1/channel/providers"
+				case "connect":
+					endpoint = "/v1/channel/connect"
+				case "group":
+					if id != "" {
+						endpoint = "/v1/channel/" + url.PathEscape(id) + "/group"
+					} else {
+						endpoint = "/v1/channel/groups"
+					}
+				case "analytics":
+					if id != "" {
+						endpoint = "/v1/channel/" + url.PathEscape(id) + "/analytics"
+					} else {
+						endpoint = "/v1/channel"
+					}
+				default:
+					endpoint = "/v1/channel"
+				}
 			case "inbox":
 				switch strings.ToLower(strVal(cfg, "operation")) {
 				case "request", "requests":
@@ -1827,8 +1874,13 @@ func platformEndpoint(kind string, cfg map[string]any) (string, bool, error) {
 				}
 			case "campaign":
 				endpoint = "/v1/campaign"
-			case "content":
-				endpoint = "/v1/content/generate"
+			case "content", "cms":
+				if strings.ToLower(cmp.Or(strVal(cfg, "operation"), strVal(cfg, "action"))) == "publish" ||
+					(strVal(cfg, "doctype") != "" && strVal(cfg, "name") != "" && strVal(cfg, "brief") == "" && strVal(cfg, "prompt") == "") {
+					endpoint = "/v1/content/publish"
+				} else {
+					endpoint = "/v1/content/generate"
+				}
 			case "marketing":
 				endpoint = "/v1/marketing/campaigns"
 			}
@@ -1951,7 +2003,22 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 	if err != nil {
 		return nil, stepClientError{err}
 	}
-	method := strings.ToUpper(cmp.Or(strVal(cfg, "method"), http.MethodPost))
+	method := strings.ToUpper(strVal(cfg, "method"))
+	if method == "" {
+		switch strings.ToLower(cmp.Or(strVal(cfg, "operation"), strVal(cfg, "action"))) {
+		case "channels", "groups", "providers", "list", "analytics":
+			if strings.HasPrefix(safePath, "/v1/post/channels") ||
+				strings.HasSuffix(safePath, "/analytics") ||
+				strings.HasPrefix(safePath, "/v1/channel/groups") ||
+				strings.HasPrefix(safePath, "/v1/channel/providers") {
+				method = http.MethodGet
+			} else {
+				method = http.MethodPost
+			}
+		default:
+			method = http.MethodPost
+		}
+	}
 	switch method {
 	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 	default:

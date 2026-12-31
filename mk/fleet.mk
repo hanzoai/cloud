@@ -92,7 +92,7 @@ describe: ## Write every app's document.
 	@echo ">> $$(ls $(ROOT)/plugin/*/openapi.json | wc -l) app documents"
 	# The witness, written by the sweep that generates the documents rather than
 	# beside it: openapi/closure.json says what these documents were generated FROM,
-	# and it is only true if the same run produced both. `make closure-check` reads
+	# and it is only true if the same run produced both. `make closure` reads
 	# it back in two seconds, which is how a go.mod bump stops being invisible until
 	# the fifty-minute gate. Here rather than in the per-app describe because 121
 	# concurrent writers to one file is a race, and one `go list` covers the fleet.
@@ -123,7 +123,7 @@ check: documents ## Fail if a generated document is stale.
 	  echo ""; \
 	  echo "   Not a failure HERE, and only here: this target just regenerated the whole"; \
 	  echo "   fleet from source, so 'the surface is unchanged' is a measurement it took"; \
-	  echo "   rather than a claim it inherited. 'make closure-check' regenerates nothing,"; \
+	  echo "   rather than a claim it inherited. 'make closure' regenerates nothing,"; \
 	  echo "   so there the same drift stays fatal — a witness refreshed beside documents"; \
 	  echo "   nobody rebuilt is exactly how a partial rebuild gets laundered as fresh."; \
 	  echo ""; \
@@ -142,9 +142,9 @@ check: documents ## Fail if a generated document is stale.
 	  echo "        same sweep on a linux runner — quiet checkout, RAM-backed scratch, no root"; \
 	  echo "        needed — and commits what it wrote."; \
 	  echo ""; \
-	  echo "        by hand:  make gen  # then commit \$$(make -s paths)"; \
+	  echo "        by hand:  make derive  # then commit \$$(make -s paths)"; \
 	  echo ""; \
-	  echo "  openapi/closure.json alone means only dependencies moved — run 'make gen'"; \
+	  echo "  openapi/closure.json alone means only dependencies moved — run 'make derive'"; \
 	  echo "  to refresh generated outputs and metadata."; \
 	  echo ""; \
 	  exit 1; \

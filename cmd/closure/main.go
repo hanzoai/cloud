@@ -140,7 +140,7 @@ func run(write bool, describable []string) error {
 	// current" and exited 0. A gate that silently checks nothing is worse than no
 	// gate, because it is believed.
 	if len(describable) == 0 {
-		return fmt.Errorf("-describable is required — run `make closure` or `make closure-check`, which pass mk/fleet.mk's $(DESCRIBABLE)")
+		return fmt.Errorf("-describable is required — run `make closure`, which passes mk/fleet.mk's $(DESCRIBABLE)")
 	}
 	root, err := repoRoot()
 	if err != nil {

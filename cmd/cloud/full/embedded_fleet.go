@@ -303,6 +303,12 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(social.Shutdown),
 	},
 	{
+		Name:     "post",
+		Price:    cloud.Free,
+		Use:      social.MountPost,
+		Shutdown: cloud.CtxShutdown(social.Shutdown),
+	},
+	{
 		Name:     "ci",
 		Price:    cloud.Free,
 		Use:      ci.Use,

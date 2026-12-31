@@ -40,7 +40,13 @@ func mountSocial(t *testing.T) *zip.App {
 	if err := Use(app, cloud.Deps{MasterKey: testMaster}); err != nil {
 		t.Fatalf("Use:  %v", err)
 	}
-	t.Cleanup(func() { _ = Shutdown() })
+	if err := MountPost(app, cloud.Deps{MasterKey: testMaster}); err != nil {
+		t.Fatalf("MountPost:  %v", err)
+	}
+	t.Cleanup(func() {
+		_ = Shutdown()
+		_ = Shutdown()
+	})
 	return app
 }
 

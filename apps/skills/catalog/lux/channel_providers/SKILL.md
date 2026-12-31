@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/channel/providers` → `social.channelProviderList` object with fields: `data`.
+- `/v1/channel/providers` → `post.channelProviderList` object with fields: `data`.
 
 ## Example
 

@@ -838,14 +838,13 @@ interface git {
     # mechanism with one idempotency rule and not two that can disagree. Asking
     # twice for the same commit yields the same run.
     post_git_runs(req: runStart) returns (rep: workflowRuns)
-    # Stops a run of Hanzo Factory repository that has not finished.
-    # Hanzo Factory's own ACL decides: it is the caller's write access to the
-    # repository, acting as the caller, that stops it. A run that already finished
-    # is 409.
+    # Stops a run that has not finished, natively in apps/git for a bare
+    # repository name (or native run id) or on Hanzo Factory for owner/name.
+    # A run that already finished is 409.
     post_git_runs_by_id_cancel(req: runRef) returns (rep: workflowRun)
-    # Starts a finished run of Hanzo Factory repository again.
-    # The same ACL as cancel: the caller's write access to the repository. A run
-    # still going is 409.
+    # Starts a finished run again, natively in apps/git for a bare
+    # repository name (or native run id) or on Hanzo Factory for owner/name.
+    # A run still going is 409.
     post_git_runs_by_id_rerun(req: runRef) returns (rep: workflowRun)
     # Sets the org's code workspace up for the caller and answers it:
     # the namespace, made when the org has none, and the caller's Factory account and

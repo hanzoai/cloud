@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -259,7 +260,16 @@ func TestScheduler_DurableTasksOneShotPublishesOnce(t *testing.T) {
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "tasks.sock")
+	sockDir := dir
+	if len(filepath.Join(sockDir, "tasks.sock")) > 95 {
+		shortDir, err := os.MkdirTemp("/tmp", "ts-*")
+		if err != nil {
+			t.Fatalf("short socket temp dir: %v", err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(shortDir) })
+		sockDir = shortDir
+	}
+	sock := filepath.Join(sockDir, "tasks.sock")
 	eng, err := tasksengine.Embed(ctx, tasksengine.EmbedConfig{
 		Address: sock,
 		DataDir: filepath.Join(dir, "data"),

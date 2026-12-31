@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read channel analytics: Returns post delivery counts and upstream engagement metrics for one social channel..",
-      "digest": "sha256:40ed2e1d67973e18b2d6585147df7948d8752d44cb225083f0ad382ad7816597",
+      "digest": "sha256:0f89ddb13be6d6f9e0f10e7b19eda73f6db8cab4139883fa3b3ee96a21dd7a77",
       "name": "channel_analytics",
       "service": "channel",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read channel channel: Returns the caller organization's connected and registered social channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`)., Returns one connected social channel by id for the caller's organization..",
-      "digest": "sha256:695cfa6fb245abb1b7f4eab29f48011365940507312e2a1118dfe0d15ddbf3cf",
+      "digest": "sha256:d9a2b2b17d0e2eb2725065f9ebd9f9fb34100c06462fece59726d8bc31439f5d",
       "name": "channel_channel",
       "service": "channel",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read channel groups: Lists the employee and brand channel groups configured across the caller organization's channels (such as executive profiles and brand accounts) with channel counts..",
-      "digest": "sha256:7858652adba52d537f48fa77c212a3698ff985ace30cc41c2313bac36f51522b",
+      "digest": "sha256:a7c340dec1633db6ea550e5d21795e93723b1860c335ccea42053dc3b20e1a4e",
       "name": "channel_groups",
       "service": "channel",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read channel providers: Lists every supported social and publishing network along with whether OAuth application credentials are ready on this deployment or sealed for the org..",
-      "digest": "sha256:cd9dc521b28b6cf1069d1bb6a07e066d8744fe46fee01fbaa373bd1bcd628626",
+      "digest": "sha256:ad6c82343d7ebcf097ee212ccd91cd6e108d0de4647d144cc84eb141e95390cc",
       "name": "channel_providers",
       "service": "channel",
       "type": "skill-md",

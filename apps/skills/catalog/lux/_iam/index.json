@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 36,
+  "skill_count": 37,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -66,6 +66,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
+    },
+    {
+      "description": "Read iam groups: List organization groups visible to the caller, Get organization group details, descendant tree, admins, and effective billing org.",
+      "digest": "sha256:b005679fdb73bd253b81fae0b6840091f91fa4363c379958a562c42b9f0f7d49",
+      "name": "iam_groups",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_groups/SKILL.md"
     },
     {
       "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",

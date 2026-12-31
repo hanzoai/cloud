@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/post/{id}/analytics` → `social.postAnalyticsOut` object with fields: `accountId`, `channel`, `externalId`, `metrics`, `postId`, `releaseUrl`, `status`.
+- `/v1/post/{id}/analytics` → `post.postAnalyticsOut` object with fields: `accountId`, `channel`, `externalId`, `metrics`, `postId`, `releaseUrl`, `status`.
 
 ## Example
 

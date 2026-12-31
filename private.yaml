@@ -16549,6 +16549,187 @@ components:
         state:
           type: string
       type: object
+    billing.BillingGroupNode:
+      properties:
+        displayName:
+          description: DisplayName is the node's display name.
+          type: string
+        group:
+          description: Group is the node slug (1:1 with the Org slug).
+          type: string
+        kind:
+          description: Kind is "group", "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the monthly spend cap in USD cents (0 =
+            uncapped).
+          format: int64
+          type: integer
+        orgs:
+          description: Orgs lists direct child organizations attached to this node.
+          items:
+            $ref: '#/components/schemas/billing.BillingGroupOrgSpec'
+          type: array
+        ownerSubject:
+          description: OwnerSubject is the subject that owns this billing group configuration.
+          type: string
+        parentOrg:
+          description: ParentOrg is the parent group/org slug; empty for a root node.
+          type: string
+        payerAccountId:
+          description: PayerAccountID is the payer account configured directly on
+            this node.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef is the payment method reference configured
+            on this node.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents is the shared credit pool in USD cents.
+          format: int64
+          type: integer
+        updatedAt:
+          description: UpdatedAt is the RFC3339 last-update timestamp.
+          type: string
+      type: object
+    billing.BillingGroupNodeSummary:
+      properties:
+        capExceeded:
+          description: CapExceeded is true when MonthlyCapCents > 0 and SpendCents
+            > MonthlyCapCents.
+          type: boolean
+        depth:
+          description: Depth is this node's depth relative to the queried group (queried
+            node = 0).
+          format: int64
+          type: integer
+        kind:
+          description: Kind is "group", "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is this node's monthly spend cap in USD cents
+            (0 = uncapped).
+          format: int64
+          type: integer
+        org:
+          description: Org is this node's slug.
+          type: string
+        parentOrg:
+          description: ParentOrg is this node's parent slug (empty for a tree root).
+          type: string
+        receiptCount:
+          description: ReceiptCount is the total exact-once usage count across this
+            node and its descendants.
+          format: int64
+          type: integer
+        selfReceiptCount:
+          description: SelfReceiptCount is the count of exact-once usage rows metered
+            directly on this org.
+          format: int64
+          type: integer
+        selfSpendCents:
+          description: SelfSpendCents is usage metered directly on this org in whole
+            USD cents.
+          format: int64
+          type: integer
+        spendCents:
+          description: SpendCents is the rolled-up spend across this node and all
+            its descendants in USD cents.
+          format: int64
+          type: integer
+        spendUsd:
+          description: SpendUSD is the exact rolled-up decimal USD spend across this
+            node and its descendants.
+          type: string
+      type: object
+    billing.BillingGroupOrgSpec:
+      properties:
+        displayName:
+          description: DisplayName is an optional display name for the child node.
+          type: string
+        kind:
+          description: Kind is "org" (default), "mirror", or "group" (for nested departments).
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the child's monthly spend cap in USD cents
+            (0 = uncapped).
+          format: int64
+          type: integer
+        org:
+          description: Org is the child organization or sub-group slug.
+          type: string
+      type: object
+    billing.BillingGroupSummaryOut:
+      properties:
+        anyCapExceeded:
+          description: AnyCapExceeded is true when this node or any descendant exceeded
+            its monthly cap.
+          type: boolean
+        capExceeded:
+          description: CapExceeded is true when this node's own monthly cap is exceeded.
+          type: boolean
+        displayName:
+          description: DisplayName is this node's display name.
+          type: string
+        effectivePayerAccountId:
+          description: EffectivePayerAccountID is the payerAccountId inherited from
+            EffectivePayerOrg.
+          type: string
+        effectivePayerOrg:
+          description: EffectivePayerOrg is the nearest self-or-ancestor slug with
+            a payer configured.
+          type: string
+        group:
+          description: Group is the queried billing group/org slug.
+          type: string
+        kind:
+          description: Kind is "group", "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is this node's monthly spend cap in USD cents.
+          format: int64
+          type: integer
+        orgs:
+          description: Orgs is the deterministic line-item breakdown across self and
+            every descendant node.
+          items:
+            $ref: '#/components/schemas/billing.BillingGroupNodeSummary'
+          type: array
+        parentOrg:
+          description: ParentOrg is the immediate parent slug; empty when this node
+            is a root.
+          type: string
+        payerAccountId:
+          description: PayerAccountID is the effective payer account id resolved for
+            this node.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef is the effective payment method reference.
+          type: string
+        remainingCreditCents:
+          description: RemainingCreditCents is max(0, SharedCreditCents - TotalSpendCents).
+          format: int64
+          type: integer
+        sharedCreditCents:
+          description: SharedCreditCents is the shared credit pool in USD cents (local
+            or inherited).
+          format: int64
+          type: integer
+        totalReceiptCount:
+          description: TotalReceiptCount is the total exact-once receipt/usage count
+            across self and all descendants.
+          format: int64
+          type: integer
+        totalSpendCents:
+          description: TotalSpendCents is the exact rolled-up spend across self and
+            all descendants in USD cents.
+          format: int64
+          type: integer
+        totalSpendUsd:
+          description: TotalSpendUSD is the exact rolled-up decimal USD spend across
+            self and all descendants.
+          type: string
+      type: object
     billing.BillingInvoice:
       properties:
         amountDue:
@@ -17544,6 +17725,46 @@ components:
           type: string
         usdCents:
           description: UsdCents is the credit the payment buys, exactly.
+          format: int64
+          type: integer
+      type: object
+    billing.PutBillingGroupIn:
+      properties:
+        displayName:
+          description: DisplayName is an optional human-readable display name.
+          type: string
+        group:
+          description: Group is the target org/group slug from the path.
+          type: string
+        kind:
+          description: Kind is "group" (default), "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is this node's monthly spend cap in USD cents
+            (0 = uncapped).
+          format: int64
+          type: integer
+        orgs:
+          description: Orgs attaches or updates child organizations/sub-groups under
+            this node.
+          items:
+            $ref: '#/components/schemas/billing.BillingGroupOrgSpec'
+          type: array
+        parentOrg:
+          description: ParentOrg optionally attaches this node under an existing parent
+            group/org.
+          type: string
+        payerAccountId:
+          description: PayerAccountID is the unified billing payer account configured
+            on this node.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef is the payment method reference configured
+            on this node.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents is the shared credit pool in USD cents configured
+            on this node.
           format: int64
           type: integer
       type: object
@@ -21199,7 +21420,7 @@ components:
           format: int64
           type: integer
         route:
-          description: Route is the HTTP invocation path (defaults to /v1/functions/<app>/invoke).
+          description: Route is the HTTP invocation path (defaults to /v1/function/<app>/invoke).
           type: string
         runtime:
           description: Runtime is the optional language/runtime label (e.g. go, node,
@@ -42672,6 +42893,30 @@ components:
             $ref: '#/components/schemas/iam.Application'
           type: array
       type: object
+    iam.AttachGroupOrgIn:
+      properties:
+        displayName:
+          description: DisplayName is an optional human-readable display name for
+            a newly attached org.
+          type: string
+        group:
+          description: Group is the parent group/org slug from the path.
+          type: string
+        kind:
+          description: Kind is "org" (default), "mirror", or "group" (to nest a sub-group).
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is an optional monthly spend cap in USD cents
+            for the child.
+          format: int64
+          type: integer
+        org:
+          description: Org is the child organization or sub-group slug to attach.
+          type: string
+        role:
+          description: Role is "canonical" (default), "mirror", or "group".
+          type: string
+      type: object
     iam.AuditLog:
       properties:
         action:
@@ -42796,6 +43041,42 @@ components:
           items:
             type: string
           type: array
+      type: object
+    iam.CreateGroupIn:
+      properties:
+        billingAccountId:
+          description: BillingAccountID is an optional unified payer account identifier.
+          type: string
+        displayName:
+          description: DisplayName is an optional human-readable display name.
+          type: string
+        kind:
+          description: Kind is "group" (default), "org", or "mirror". Groups always
+            have allowsRepos=false.
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is an optional monthly spend cap in USD cents.
+          format: int64
+          type: integer
+        parentOrg:
+          description: ParentOrg optionally attaches the new node under an existing
+            parent group/org.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef is an optional payment method reference.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents is an optional shared credit pool in USD
+            cents.
+          format: int64
+          type: integer
+        slug:
+          description: Slug is the unique lowercase node slug (3..40 chars, [a-z0-9-]).
+          type: string
+        ssoPolicyJson:
+          description: SSOPolicyJSON is an optional JSON-encoded SSO policy (default
+            "{}").
+          type: string
       type: object
     iam.CreateInput:
       properties:
@@ -43036,6 +43317,18 @@ components:
         deleted:
           type: boolean
       type: object
+    iam.DetachGroupOrgOut:
+      properties:
+        detached:
+          description: Detached is true when the child was detached.
+          type: boolean
+        group:
+          description: Group is the parent group/org slug.
+          type: string
+        org:
+          description: Org is the detached child slug.
+          type: string
+      type: object
     iam.FaceId:
       properties:
         faceIdData:
@@ -43047,6 +43340,154 @@ components:
           type: string
         name:
           type: string
+      type: object
+    iam.GroupAdmin:
+      properties:
+        role:
+          description: Role is "group_owner", "group_billing_admin", or "group_security_admin".
+          type: string
+        subject:
+          description: Subject is the IAM subject identifier of the administrator.
+          type: string
+      type: object
+    iam.GroupChild:
+      properties:
+        allowsRepos:
+          description: AllowsRepos is false for "group" and true for "org"/"mirror".
+          type: boolean
+        attachedAt:
+          description: AttachedAt is the RFC3339 attachment timestamp.
+          type: string
+        attachedBy:
+          description: AttachedBy is the subject who attached this child.
+          type: string
+        kind:
+          description: Kind is "group", "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the child's monthly spend cap in USD cents.
+          format: int64
+          type: integer
+        org:
+          description: Org is the child org/group slug.
+          type: string
+        role:
+          description: Role is the membership role ("canonical", "mirror", or "group").
+          type: string
+      type: object
+    iam.GroupDescendant:
+      properties:
+        allowsRepos:
+          description: AllowsRepos is false for "group" and true for "org"/"mirror".
+          type: boolean
+        depth:
+          description: Depth is the distance below the queried group (direct child
+            = 1).
+          format: int64
+          type: integer
+        kind:
+          description: Kind is "group", "org", or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the descendant's monthly spend cap in USD
+            cents.
+          format: int64
+          type: integer
+        parentOrg:
+          description: ParentOrg is the immediate parent slug of this descendant.
+          type: string
+        slug:
+          description: Slug is the descendant org/group slug.
+          type: string
+      type: object
+    iam.GroupDetail:
+      properties:
+        admins:
+          description: Admins lists administrator assignments on this node.
+          items:
+            $ref: '#/components/schemas/iam.GroupAdmin'
+          type: array
+        allowsRepos:
+          description: AllowsRepos is always false for kind="group" and true for "org"/"mirror".
+          type: boolean
+        billingAccountId:
+          description: BillingAccountID is the unified payer account configured on
+            this node.
+          type: string
+        children:
+          description: Children lists direct children attached to this node.
+          items:
+            $ref: '#/components/schemas/iam.GroupChild'
+          type: array
+        createdAt:
+          description: CreatedAt is the RFC3339 creation timestamp.
+          type: string
+        createdBy:
+          description: CreatedBy is the subject who created this node.
+          type: string
+        depth:
+          description: Depth is this node's distance from the tree root (0 for a root
+            node).
+          format: int64
+          type: integer
+        descendants:
+          description: Descendants lists every node in the descendant subtree in deterministic
+            BFS order.
+          items:
+            $ref: '#/components/schemas/iam.GroupDescendant'
+          type: array
+        displayName:
+          description: DisplayName is the human-readable name of this node.
+          type: string
+        effectiveBillingAccountId:
+          description: EffectiveBillingAccountID is the billingAccountId inherited
+            from EffectiveBillingOrg.
+          type: string
+        effectiveBillingOrg:
+          description: EffectiveBillingOrg is the nearest self-or-ancestor slug with
+            a billing policy.
+          type: string
+        kind:
+          description: Kind is "group" (umbrella/department, allowsRepos=false), "org",
+            or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the optional monthly spend cap in USD cents
+            (0 = uncapped).
+          format: int64
+          type: integer
+        parentOrg:
+          description: ParentOrg is the parent group/org slug; empty for a root node.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef references the payment method attached to
+            this node.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents is the shared credit pool in USD cents.
+          format: int64
+          type: integer
+        slug:
+          description: Slug is the unique lowercase identifier of this org/group node.
+          type: string
+        ssoPolicyJson:
+          description: SSOPolicyJSON is the JSON-encoded SSO policy for this node.
+          type: string
+        updatedAt:
+          description: UpdatedAt is the RFC3339 last-update timestamp.
+          type: string
+      type: object
+    iam.GroupListOut:
+      properties:
+        count:
+          description: Count is len(Groups).
+          format: int64
+          type: integer
+        groups:
+          description: Groups are the org/group nodes visible to the caller.
+          items:
+            $ref: '#/components/schemas/iam.OrgGroup'
+          type: array
       type: object
     iam.Input:
       properties:
@@ -43382,6 +43823,54 @@ components:
             is an answer-time mark, never stored: deliver sets it on copies.
           type: boolean
         url:
+          type: string
+      type: object
+    iam.OrgGroup:
+      properties:
+        allowsRepos:
+          description: AllowsRepos is always false for kind="group" and true for "org"/"mirror".
+          type: boolean
+        billingAccountId:
+          description: BillingAccountID is the unified payer account configured on
+            this node.
+          type: string
+        createdAt:
+          description: CreatedAt is the RFC3339 creation timestamp.
+          type: string
+        createdBy:
+          description: CreatedBy is the subject who created this node.
+          type: string
+        displayName:
+          description: DisplayName is the human-readable name of this node.
+          type: string
+        kind:
+          description: Kind is "group" (umbrella/department, allowsRepos=false), "org",
+            or "mirror".
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents is the optional monthly spend cap in USD cents
+            (0 = uncapped).
+          format: int64
+          type: integer
+        parentOrg:
+          description: ParentOrg is the parent group/org slug; empty for a root node.
+          type: string
+        paymentMethodRef:
+          description: PaymentMethodRef references the payment method attached to
+            this node.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents is the shared credit pool in USD cents.
+          format: int64
+          type: integer
+        slug:
+          description: Slug is the unique lowercase identifier of this org/group node.
+          type: string
+        ssoPolicyJson:
+          description: SSOPolicyJSON is the JSON-encoded SSO policy for this node.
+          type: string
+        updatedAt:
+          description: UpdatedAt is the RFC3339 last-update timestamp.
           type: string
       type: object
     iam.Organization:
@@ -44252,6 +44741,38 @@ components:
           type: string
         updatedAt:
           format: date-time
+          type: string
+      type: object
+    iam.UpdateGroupBillingPolicyIn:
+      properties:
+        billingAccountId:
+          description: BillingAccountID sets the unified billing account when non-nil.
+          type: string
+        group:
+          description: Group is the target group/org slug from the path.
+          type: string
+        monthlyCapCents:
+          description: MonthlyCapCents sets this node's monthly spend cap in USD cents
+            when non-nil.
+          format: int64
+          type: integer
+        orgCaps:
+          additionalProperties:
+            format: int64
+            type: integer
+          description: OrgCaps optionally updates monthlyCapCents for descendant orgs
+            in this subtree.
+          type: object
+        paymentMethodRef:
+          description: PaymentMethodRef sets the payment method reference when non-nil.
+          type: string
+        sharedCreditCents:
+          description: SharedCreditCents sets the shared credit pool in USD cents
+            when non-nil.
+          format: int64
+          type: integer
+        ssoPolicyJson:
+          description: SSOPolicyJSON sets the JSON-encoded SSO policy when non-nil.
           type: string
       type: object
     iam.UpdateInput:
@@ -70056,6 +70577,573 @@ components:
             name the platform's cluster overlay.
           type: string
       type: object
+    post.channelAnalyticsMetric:
+      properties:
+        data:
+          description: Data holds the per-day points across the window.
+          items:
+            $ref: '#/components/schemas/post.channelAnalyticsTick'
+          type: array
+        label:
+          description: Label names the metric (for example "Impressions", "Followers",
+            "Likes").
+          type: string
+        total:
+          description: Total sums the metric across the requested window.
+          format: int64
+          type: integer
+      type: object
+    post.channelAnalyticsOut:
+      properties:
+        channelId:
+          description: ChannelID is the channel identifier.
+          type: string
+        failed:
+          description: Failed is the number of failed publish attempts on this channel.
+          format: int64
+          type: integer
+        groupName:
+          description: GroupName is the employee or brand group the channel belongs
+            to, when set.
+          type: string
+        handle:
+          description: Handle is the channel's public handle.
+          type: string
+        metrics:
+          description: Metrics holds engagement time series reported by the upstream
+            social network.
+          items:
+            $ref: '#/components/schemas/post.channelAnalyticsMetric'
+          type: array
+        posts:
+          description: Posts is the total number of posts associated with this channel.
+          format: int64
+          type: integer
+        provider:
+          description: Provider is the social network identifier.
+          type: string
+        published:
+          description: Published is the number of published posts on this channel.
+          format: int64
+          type: integer
+        scheduled:
+          description: Scheduled is the number of scheduled posts queued for this
+            channel.
+          format: int64
+          type: integer
+      type: object
+    post.channelAnalyticsTick:
+      properties:
+        date:
+          description: Date is the YYYY-MM-DD date of the measurement.
+          type: string
+        total:
+          description: Total is the metric value recorded for Date.
+          format: int64
+          type: integer
+      type: object
+    post.channelConnectIn:
+      properties:
+        accountId:
+          description: AccountID is the network-side identifier or handle paired with
+            Credential when required (for example Bluesky handle or Mastodon server).
+          type: string
+        credential:
+          description: Credential is the secret app password, bot secret, or webhook
+            URL for non-OAuth networks (sealed directly into Hanzo KMS).
+          type: string
+        fields:
+          additionalProperties:
+            type: string
+          description: Fields holds any additional non-secret connector parameters.
+          type: object
+        group:
+          description: Group optionally assigns the connected channel to an employee
+            or brand group (for example "Antje Worring" or "Hanzo AI").
+          type: string
+        handle:
+          description: Handle records a display handle when registering a channel
+            without immediate OAuth redirect.
+          type: string
+        label:
+          description: Label optionally names a personal connection slot when Personal
+            is true.
+          type: string
+        personal:
+          description: Personal connects the channel strictly under the caller's own
+            personal user slot rather than shared org credentials.
+          type: boolean
+        provider:
+          description: Provider is the network to connect (for example "x", "linkedin",
+            "facebook", "instagram", "bluesky", "discord-webhook").
+          type: string
+        return:
+          description: Return is the optional validated HTTPS URL to redirect the
+            browser back to after OAuth consent completes.
+          type: string
+      type: object
+    post.channelConnectOut:
+      properties:
+        authorizeUrl:
+          description: AuthorizeURL is the browser OAuth consent URL to open when
+            connecting an OAuth-based social network.
+          type: string
+        channel:
+          $ref: '#/components/schemas/post.channelItem'
+          description: Channel carries the connected channel record when Connected
+            is true.
+        connected:
+          description: Connected is true when the channel was connected immediately
+            without requiring a browser redirect.
+          type: boolean
+        group:
+          description: Group echoes the employee or brand group assigned to this connection
+            flow.
+          type: string
+        provider:
+          description: Provider is the normalized network identifier.
+          type: string
+      type: object
+    post.channelGroupItem:
+      properties:
+        channels:
+          description: Channels is the number of channels assigned to this group.
+          format: int64
+          type: integer
+        id:
+          description: ID is the group identifier.
+          type: string
+        name:
+          description: Name is the human-readable employee or brand group label (for
+            example "Antje Worring" or "Hanzo AI").
+          type: string
+      type: object
+    post.channelGroupList:
+      properties:
+        data:
+          description: Data holds all non-empty channel groups in the caller's org.
+          items:
+            $ref: '#/components/schemas/post.channelGroupItem'
+          type: array
+      type: object
+    post.channelItem:
+      properties:
+        createdAt:
+          description: CreatedAt is when the channel was recorded, in unix seconds.
+          format: int64
+          type: integer
+        disabled:
+          description: Disabled reports whether publishing to this channel is paused.
+          type: boolean
+        externalId:
+          description: ExternalID is the upstream platform identifier bound to the
+            sealed credential.
+          type: string
+        groupId:
+          description: GroupID is the identifier of the employee or brand group this
+            channel belongs to.
+          type: string
+        groupName:
+          description: GroupName is the employee or brand group name (for example
+            "Antje Worring", "Zach Kelling", or "Hanzo AI").
+          type: string
+        handle:
+          description: Handle is the public handle or account label on the network
+            (for example "@antje_worring" or "@hanzoai").
+          type: string
+        id:
+          description: ID is the unique channel identifier used across /v1/channel,
+            /v1/post, CLI, and MCP.
+          type: string
+        name:
+          description: Name is the human-readable display name of the channel profile
+            or page.
+          type: string
+        picture:
+          description: Picture is the avatar image URL of the connected channel.
+          type: string
+        profile:
+          description: Profile is the upstream profile username or slug on the network.
+          type: string
+        provider:
+          description: Provider is the social or publishing network identifier (for
+            example x, linkedin, facebook, instagram, bluesky, discord, youtube, tiktok,
+            threads, mastodon).
+          type: string
+        refreshNeeded:
+          description: RefreshNeeded reports whether the upstream OAuth grant has
+            expired and needs interactive reconnection.
+          type: boolean
+        status:
+          description: 'Status is the connection lifecycle state: connected, disconnected,
+            or error.'
+          type: string
+        updatedAt:
+          description: UpdatedAt is when the channel row was last updated, in unix
+            seconds.
+          format: int64
+          type: integer
+      type: object
+    post.channelList:
+      properties:
+        data:
+          description: Data holds the matching channels ordered newest-updated first.
+          items:
+            $ref: '#/components/schemas/post.channelItem'
+          type: array
+      type: object
+    post.channelProviderItem:
+      properties:
+        credentialsConfigured:
+          description: CredentialsConfigured is true when OAuth app credentials are
+            configured for the deployment or sealed by the org, or when the network
+            uses direct credentials.
+          type: boolean
+        missingCredentials:
+          description: MissingCredentials lists any unset environment variable names
+            when CredentialsConfigured is false.
+          items:
+            type: string
+          type: array
+        provider:
+          description: Provider is the network identifier (for example "x", "linkedin",
+            "bluesky").
+          type: string
+      type: object
+    post.channelProviderList:
+      properties:
+        data:
+          description: Data holds readiness entries for all supported social and publishing
+            networks.
+          items:
+            $ref: '#/components/schemas/post.channelProviderItem'
+          type: array
+      type: object
+    post.channelSetGroupIn:
+      properties:
+        group:
+          description: Group is the employee or brand group name to assign (for example
+            "Antje Worring" or "Hanzo AI"). Pass an empty string to clear the group.
+          type: string
+      type: object
+    post.channelUpdateIn:
+      properties:
+        disabled:
+          description: Disabled pauses or resumes publishing to this channel.
+          type: boolean
+        group:
+          description: Group updates the employee or brand group name when non-empty.
+          type: string
+        handle:
+          description: Handle updates the public handle of the channel.
+          type: string
+        name:
+          description: Name updates the human-readable display name of the channel.
+          type: string
+        picture:
+          description: Picture updates the avatar image URL of the channel.
+          type: string
+        provider:
+          description: Provider optionally updates the network identifier.
+          type: string
+        status:
+          description: Status updates the lifecycle state (connected, disconnected,
+            or error).
+          type: string
+      type: object
+    post.postAnalyticsMetric:
+      properties:
+        data:
+          description: Data holds the dated points for the metric.
+          items:
+            $ref: '#/components/schemas/post.postAnalyticsTick'
+          type: array
+        label:
+          description: Label names the metric (for example "Impressions", "Likes",
+            "Reposts", "Replies").
+          type: string
+        total:
+          description: Total sums the metric over the window.
+          format: int64
+          type: integer
+      type: object
+    post.postAnalyticsOut:
+      properties:
+        accountId:
+          description: AccountID is the connected channel ID that published the post,
+            when set.
+          type: string
+        channel:
+          description: Channel is the social network identifier.
+          type: string
+        externalId:
+          description: ExternalID is the upstream platform post identifier or URL.
+          type: string
+        metrics:
+          description: Metrics holds upstream engagement metrics for the post when
+            available.
+          items:
+            $ref: '#/components/schemas/post.postAnalyticsMetric'
+          type: array
+        postId:
+          description: PostID is the post identifier.
+          type: string
+        releaseUrl:
+          description: ReleaseURL is the public permalink of the live post when available.
+          type: string
+        status:
+          description: Status is the post's current delivery status.
+          type: string
+      type: object
+    post.postAnalyticsTick:
+      properties:
+        date:
+          description: Date is the YYYY-MM-DD date of the measurement.
+          type: string
+        total:
+          description: Total is the metric value recorded on Date.
+          format: int64
+          type: integer
+      type: object
+    post.postCreateIn:
+      properties:
+        accountId:
+          description: AccountID targets one specific connected channel ID (for example
+            a personal executive X account rather than every X account in the org).
+          type: string
+        accountIds:
+          description: AccountIDs fans the post out across a specific list of connected
+            channel IDs.
+          items:
+            type: string
+          type: array
+        channel:
+          description: Channel is the target social network (for example "x", "linkedin",
+            "bluesky"). Defaults to "x" when no Channels, AccountID, AccountIDs, or
+            Group is given.
+          type: string
+        channels:
+          description: Channels fans the post out across multiple social networks
+            in one call (for example ["x", "linkedin", "bluesky"]).
+          items:
+            type: string
+          type: array
+        content:
+          description: Content is the text body of the post (required, bounded at
+            8192 characters).
+          type: string
+        group:
+          description: Group fans the post out across all connected channels in the
+            named employee or brand group (for example "Antje Worring" or "Hanzo AI").
+          type: string
+        idempotencyKey:
+          description: 'IdempotencyKey makes the create safe to repeat: the same key
+            again returns the posts the first call made and sends nothing.'
+          type: string
+        media:
+          description: Media attaches up to 10 image or video URLs to the post.
+          items:
+            type: string
+          type: array
+        scheduleAt:
+          description: ScheduleAt is the unix timestamp in seconds when a scheduled
+            post becomes due (0 or <= now publishes immediately when Status is "scheduled"
+            or "now").
+          format: int64
+          type: integer
+        status:
+          description: 'Status sets the initial lifecycle: "draft", "scheduled", or
+            "now" (alias for immediate publish). When omitted, defaults to "scheduled"
+            if ScheduleAt > 0, else "draft".'
+          type: string
+      type: object
+    post.postCreateOut:
+      properties:
+        accountId:
+          description: AccountID is the connected channel ID targeted or published
+            through.
+          type: string
+        channel:
+          description: Channel is the primary post's social network identifier.
+          type: string
+        content:
+          description: Content is the stored post body text.
+          type: string
+        createdAt:
+          description: CreatedAt is when the post was created, in unix seconds.
+          format: int64
+          type: integer
+        error:
+          description: Error carries any publish refusal message when an immediate
+            publish failed.
+          type: string
+        existing:
+          description: Existing names the posts an earlier create with the same idempotencyKey
+            already made; they were not sent again.
+          items:
+            type: string
+          type: array
+        externalGroup:
+          description: ExternalGroup carries the employee or brand group name when
+            targeted by group.
+          type: string
+        externalId:
+          description: ExternalID is the upstream post ID or URL when published immediately.
+          type: string
+        id:
+          description: ID is the primary created post identifier.
+          type: string
+        media:
+          description: Media lists the attached media URLs.
+          items:
+            type: string
+          type: array
+        posts:
+          description: Posts lists every created post row when a multi-channel or
+            group fanout produced more than one post.
+          items:
+            $ref: '#/components/schemas/post.postItem'
+          type: array
+        releaseUrl:
+          description: ReleaseURL is the live post URL when reported by the network.
+          type: string
+        scheduleAt:
+          description: ScheduleAt is the scheduled publish time in unix seconds.
+          format: int64
+          type: integer
+        status:
+          description: Status is the resulting lifecycle state after creation (and
+            immediate publish when requested).
+          type: string
+        updatedAt:
+          description: UpdatedAt is when the post was last updated, in unix seconds.
+          format: int64
+          type: integer
+      type: object
+    post.postItem:
+      properties:
+        accountId:
+          description: AccountID is the specific connected channel ID targeted by
+            or used to publish this post.
+          type: string
+        channel:
+          description: Channel is the target network identifier (for example "x",
+            "linkedin", "bluesky").
+          type: string
+        content:
+          description: Content is the post body text (up to 8192 characters).
+          type: string
+        createdAt:
+          description: CreatedAt is when the post was created, in unix seconds.
+          format: int64
+          type: integer
+        error:
+          description: Error records the failure or partial-fanout reason from the
+            last publish attempt, if any.
+          type: string
+        externalGroup:
+          description: ExternalGroup is the employee, brand, or batch group associated
+            with the post.
+          type: string
+        externalId:
+          description: ExternalID is the upstream network post ID or URL returned
+            upon publish.
+          type: string
+        externalIntegrationId:
+          description: ExternalIntegrationId is the upstream connector account ID
+            when bound.
+          type: string
+        id:
+          description: ID is the unique post identifier.
+          type: string
+        media:
+          description: Media lists attached image or video URLs (always serialized
+            as an array).
+          items:
+            type: string
+          type: array
+        origin:
+          description: Origin indicates the post's creation source ("native").
+          type: string
+        releaseUrl:
+          description: ReleaseURL is the public permalink of the published post on
+            the social network when known.
+          type: string
+        scheduleAt:
+          description: ScheduleAt is the scheduled publish time in unix seconds (0
+            when unscheduled or immediate).
+          format: int64
+          type: integer
+        status:
+          description: 'Status is the post lifecycle state: draft, scheduled, submitted,
+            published, failed, or rejected.'
+          type: string
+        updatedAt:
+          description: UpdatedAt is when the post was last updated, in unix seconds.
+          format: int64
+          type: integer
+      type: object
+    post.postList:
+      properties:
+        data:
+          description: Data holds the matching posts ordered newest-updated first.
+          items:
+            $ref: '#/components/schemas/post.postItem'
+          type: array
+      type: object
+    post.postPatchIn:
+      properties:
+        accountId:
+          description: AccountID updates the pinned connected channel ID when provided.
+          type: string
+        channel:
+          description: Channel updates the target social network identifier when provided.
+          type: string
+        content:
+          description: Content updates the post body text when provided.
+          type: string
+        media:
+          description: Media replaces the attached media URL list when provided.
+          items:
+            type: string
+          type: array
+        scheduleAt:
+          description: ScheduleAt updates the scheduled unix timestamp in seconds
+            when provided.
+          format: int64
+          type: integer
+        status:
+          description: Status updates the post lifecycle state (draft or scheduled)
+            when provided.
+          type: string
+      type: object
+    post.postUpdateIn:
+      properties:
+        accountId:
+          description: AccountID optionally pins the post to a specific connected
+            channel ID.
+          type: string
+        channel:
+          description: Channel is the target social network identifier (defaults to
+            "x").
+          type: string
+        content:
+          description: Content is the updated post body text (required).
+          type: string
+        media:
+          description: Media replaces the attached media URL list.
+          items:
+            type: string
+          type: array
+        scheduleAt:
+          description: ScheduleAt is the scheduled unix timestamp in seconds.
+          format: int64
+          type: integer
+        status:
+          description: Status is the post lifecycle state (draft or scheduled; defaults
+            to draft).
+          type: string
+      type: object
     principal.AgentBrief:
       properties:
         id:
@@ -75447,7 +76535,7 @@ components:
         data:
           description: |-
             Data is the payload, carried verbatim as UTF-8 text (typically JSON).
-            Binary payloads belong on the NATS port.
+            Binary payloads belong on the PubSub port.
           type: string
         headers:
           additionalProperties:
@@ -94656,280 +95744,6 @@ components:
             at most 64 secret fields per product.
           type: object
       type: object
-    social.channelAnalyticsMetric:
-      properties:
-        data:
-          description: Data holds the per-day points across the window.
-          items:
-            $ref: '#/components/schemas/social.channelAnalyticsTick'
-          type: array
-        label:
-          description: Label names the metric (for example "Impressions", "Followers",
-            "Likes").
-          type: string
-        total:
-          description: Total sums the metric across the requested window.
-          format: int64
-          type: integer
-      type: object
-    social.channelAnalyticsOut:
-      properties:
-        channelId:
-          description: ChannelID is the channel identifier.
-          type: string
-        failed:
-          description: Failed is the number of failed publish attempts on this channel.
-          format: int64
-          type: integer
-        groupName:
-          description: GroupName is the employee or brand group the channel belongs
-            to, when set.
-          type: string
-        handle:
-          description: Handle is the channel's public handle.
-          type: string
-        metrics:
-          description: Metrics holds engagement time series reported by the upstream
-            social network.
-          items:
-            $ref: '#/components/schemas/social.channelAnalyticsMetric'
-          type: array
-        posts:
-          description: Posts is the total number of posts associated with this channel.
-          format: int64
-          type: integer
-        provider:
-          description: Provider is the social network identifier.
-          type: string
-        published:
-          description: Published is the number of published posts on this channel.
-          format: int64
-          type: integer
-        scheduled:
-          description: Scheduled is the number of scheduled posts queued for this
-            channel.
-          format: int64
-          type: integer
-      type: object
-    social.channelAnalyticsTick:
-      properties:
-        date:
-          description: Date is the YYYY-MM-DD date of the measurement.
-          type: string
-        total:
-          description: Total is the metric value recorded for Date.
-          format: int64
-          type: integer
-      type: object
-    social.channelConnectIn:
-      properties:
-        accountId:
-          description: AccountID is the network-side identifier or handle paired with
-            Credential when required (for example Bluesky handle or Mastodon server).
-          type: string
-        credential:
-          description: Credential is the secret app password, bot secret, or webhook
-            URL for non-OAuth networks (sealed directly into Hanzo KMS).
-          type: string
-        fields:
-          additionalProperties:
-            type: string
-          description: Fields holds any additional non-secret connector parameters.
-          type: object
-        group:
-          description: Group optionally assigns the connected channel to an employee
-            or brand group (for example "Antje Worring" or "Hanzo AI").
-          type: string
-        handle:
-          description: Handle records a display handle when registering a channel
-            without immediate OAuth redirect.
-          type: string
-        label:
-          description: Label optionally names a personal connection slot when Personal
-            is true.
-          type: string
-        personal:
-          description: Personal connects the channel strictly under the caller's own
-            personal user slot rather than shared org credentials.
-          type: boolean
-        provider:
-          description: Provider is the network to connect (for example "x", "linkedin",
-            "facebook", "instagram", "bluesky", "discord-webhook").
-          type: string
-        return:
-          description: Return is the optional validated HTTPS URL to redirect the
-            browser back to after OAuth consent completes.
-          type: string
-      type: object
-    social.channelConnectOut:
-      properties:
-        authorizeUrl:
-          description: AuthorizeURL is the browser OAuth consent URL to open when
-            connecting an OAuth-based social network.
-          type: string
-        channel:
-          $ref: '#/components/schemas/social.channelItem'
-          description: Channel carries the connected channel record when Connected
-            is true.
-        connected:
-          description: Connected is true when the channel was connected immediately
-            without requiring a browser redirect.
-          type: boolean
-        group:
-          description: Group echoes the employee or brand group assigned to this connection
-            flow.
-          type: string
-        provider:
-          description: Provider is the normalized network identifier.
-          type: string
-      type: object
-    social.channelGroupItem:
-      properties:
-        channels:
-          description: Channels is the number of channels assigned to this group.
-          format: int64
-          type: integer
-        id:
-          description: ID is the group identifier.
-          type: string
-        name:
-          description: Name is the human-readable employee or brand group label (for
-            example "Antje Worring" or "Hanzo AI").
-          type: string
-      type: object
-    social.channelGroupList:
-      properties:
-        data:
-          description: Data holds all non-empty channel groups in the caller's org.
-          items:
-            $ref: '#/components/schemas/social.channelGroupItem'
-          type: array
-      type: object
-    social.channelItem:
-      properties:
-        createdAt:
-          description: CreatedAt is when the channel was recorded, in unix seconds.
-          format: int64
-          type: integer
-        disabled:
-          description: Disabled reports whether publishing to this channel is paused.
-          type: boolean
-        externalId:
-          description: ExternalID is the upstream platform identifier bound to the
-            sealed credential.
-          type: string
-        groupId:
-          description: GroupID is the identifier of the employee or brand group this
-            channel belongs to.
-          type: string
-        groupName:
-          description: GroupName is the employee or brand group name (for example
-            "Antje Worring", "Zach Kelling", or "Hanzo AI").
-          type: string
-        handle:
-          description: Handle is the public handle or account label on the network
-            (for example "@antje_worring" or "@hanzoai").
-          type: string
-        id:
-          description: ID is the unique channel identifier used across /v1/channel,
-            /v1/post, CLI, and MCP.
-          type: string
-        name:
-          description: Name is the human-readable display name of the channel profile
-            or page.
-          type: string
-        picture:
-          description: Picture is the avatar image URL of the connected channel.
-          type: string
-        profile:
-          description: Profile is the upstream profile username or slug on the network.
-          type: string
-        provider:
-          description: Provider is the social or publishing network identifier (for
-            example x, linkedin, facebook, instagram, bluesky, discord, youtube, tiktok,
-            threads, mastodon).
-          type: string
-        refreshNeeded:
-          description: RefreshNeeded reports whether the upstream OAuth grant has
-            expired and needs interactive reconnection.
-          type: boolean
-        status:
-          description: 'Status is the connection lifecycle state: connected, disconnected,
-            or error.'
-          type: string
-        updatedAt:
-          description: UpdatedAt is when the channel row was last updated, in unix
-            seconds.
-          format: int64
-          type: integer
-      type: object
-    social.channelList:
-      properties:
-        data:
-          description: Data holds the matching channels ordered newest-updated first.
-          items:
-            $ref: '#/components/schemas/social.channelItem'
-          type: array
-      type: object
-    social.channelProviderItem:
-      properties:
-        credentialsConfigured:
-          description: CredentialsConfigured is true when OAuth app credentials are
-            configured for the deployment or sealed by the org, or when the network
-            uses direct credentials.
-          type: boolean
-        missingCredentials:
-          description: MissingCredentials lists any unset environment variable names
-            when CredentialsConfigured is false.
-          items:
-            type: string
-          type: array
-        provider:
-          description: Provider is the network identifier (for example "x", "linkedin",
-            "bluesky").
-          type: string
-      type: object
-    social.channelProviderList:
-      properties:
-        data:
-          description: Data holds readiness entries for all supported social and publishing
-            networks.
-          items:
-            $ref: '#/components/schemas/social.channelProviderItem'
-          type: array
-      type: object
-    social.channelSetGroupIn:
-      properties:
-        group:
-          description: Group is the employee or brand group name to assign (for example
-            "Antje Worring" or "Hanzo AI"). Pass an empty string to clear the group.
-          type: string
-      type: object
-    social.channelUpdateIn:
-      properties:
-        disabled:
-          description: Disabled pauses or resumes publishing to this channel.
-          type: boolean
-        group:
-          description: Group updates the employee or brand group name when non-empty.
-          type: string
-        handle:
-          description: Handle updates the public handle of the channel.
-          type: string
-        name:
-          description: Name updates the human-readable display name of the channel.
-          type: string
-        picture:
-          description: Picture updates the avatar image URL of the channel.
-          type: string
-        provider:
-          description: Provider optionally updates the network identifier.
-          type: string
-        status:
-          description: Status updates the lifecycle state (connected, disconnected,
-            or error).
-          type: string
-      type: object
     social.orgApp:
       properties:
         clientId:
@@ -94984,299 +95798,6 @@ components:
           items:
             $ref: '#/components/schemas/social.orgAppWrite'
           type: array
-      type: object
-    social.postAnalyticsMetric:
-      properties:
-        data:
-          description: Data holds the dated points for the metric.
-          items:
-            $ref: '#/components/schemas/social.postAnalyticsTick'
-          type: array
-        label:
-          description: Label names the metric (for example "Impressions", "Likes",
-            "Reposts", "Replies").
-          type: string
-        total:
-          description: Total sums the metric over the window.
-          format: int64
-          type: integer
-      type: object
-    social.postAnalyticsOut:
-      properties:
-        accountId:
-          description: AccountID is the connected channel ID that published the post,
-            when set.
-          type: string
-        channel:
-          description: Channel is the social network identifier.
-          type: string
-        externalId:
-          description: ExternalID is the upstream platform post identifier or URL.
-          type: string
-        metrics:
-          description: Metrics holds upstream engagement metrics for the post when
-            available.
-          items:
-            $ref: '#/components/schemas/social.postAnalyticsMetric'
-          type: array
-        postId:
-          description: PostID is the post identifier.
-          type: string
-        releaseUrl:
-          description: ReleaseURL is the public permalink of the live post when available.
-          type: string
-        status:
-          description: Status is the post's current delivery status.
-          type: string
-      type: object
-    social.postAnalyticsTick:
-      properties:
-        date:
-          description: Date is the YYYY-MM-DD date of the measurement.
-          type: string
-        total:
-          description: Total is the metric value recorded on Date.
-          format: int64
-          type: integer
-      type: object
-    social.postCreateIn:
-      properties:
-        accountId:
-          description: AccountID targets one specific connected channel ID (for example
-            a personal executive X account rather than every X account in the org).
-          type: string
-        accountIds:
-          description: AccountIDs fans the post out across a specific list of connected
-            channel IDs.
-          items:
-            type: string
-          type: array
-        channel:
-          description: Channel is the target social network (for example "x", "linkedin",
-            "bluesky"). Defaults to "x" when no Channels, AccountID, AccountIDs, or
-            Group is given.
-          type: string
-        channels:
-          description: Channels fans the post out across multiple social networks
-            in one call (for example ["x", "linkedin", "bluesky"]).
-          items:
-            type: string
-          type: array
-        content:
-          description: Content is the text body of the post (required, bounded at
-            8192 characters).
-          type: string
-        group:
-          description: Group fans the post out across all connected channels in the
-            named employee or brand group (for example "Antje Worring" or "Hanzo AI").
-          type: string
-        idempotencyKey:
-          description: 'IdempotencyKey makes the create safe to repeat: the same key
-            again returns the posts the first call made and sends nothing.'
-          type: string
-        media:
-          description: Media attaches up to 10 image or video URLs to the post.
-          items:
-            type: string
-          type: array
-        scheduleAt:
-          description: ScheduleAt is the unix timestamp in seconds when a scheduled
-            post becomes due (0 or <= now publishes immediately when Status is "scheduled"
-            or "now").
-          format: int64
-          type: integer
-        status:
-          description: 'Status sets the initial lifecycle: "draft", "scheduled", or
-            "now" (alias for immediate publish). When omitted, defaults to "scheduled"
-            if ScheduleAt > 0, else "draft".'
-          type: string
-      type: object
-    social.postCreateOut:
-      properties:
-        accountId:
-          description: AccountID is the connected channel ID targeted or published
-            through.
-          type: string
-        channel:
-          description: Channel is the primary post's social network identifier.
-          type: string
-        content:
-          description: Content is the stored post body text.
-          type: string
-        createdAt:
-          description: CreatedAt is when the post was created, in unix seconds.
-          format: int64
-          type: integer
-        error:
-          description: Error carries any publish refusal message when an immediate
-            publish failed.
-          type: string
-        existing:
-          description: Existing names the posts an earlier create with the same idempotencyKey
-            already made; they were not sent again.
-          items:
-            type: string
-          type: array
-        externalGroup:
-          description: ExternalGroup carries the employee or brand group name when
-            targeted by group.
-          type: string
-        externalId:
-          description: ExternalID is the upstream post ID or URL when published immediately.
-          type: string
-        id:
-          description: ID is the primary created post identifier.
-          type: string
-        media:
-          description: Media lists the attached media URLs.
-          items:
-            type: string
-          type: array
-        posts:
-          description: Posts lists every created post row when a multi-channel or
-            group fanout produced more than one post.
-          items:
-            $ref: '#/components/schemas/social.postItem'
-          type: array
-        releaseUrl:
-          description: ReleaseURL is the live post URL when reported by the network.
-          type: string
-        scheduleAt:
-          description: ScheduleAt is the scheduled publish time in unix seconds.
-          format: int64
-          type: integer
-        status:
-          description: Status is the resulting lifecycle state after creation (and
-            immediate publish when requested).
-          type: string
-        updatedAt:
-          description: UpdatedAt is when the post was last updated, in unix seconds.
-          format: int64
-          type: integer
-      type: object
-    social.postItem:
-      properties:
-        accountId:
-          description: AccountID is the specific connected channel ID targeted by
-            or used to publish this post.
-          type: string
-        channel:
-          description: Channel is the target network identifier (for example "x",
-            "linkedin", "bluesky").
-          type: string
-        content:
-          description: Content is the post body text (up to 8192 characters).
-          type: string
-        createdAt:
-          description: CreatedAt is when the post was created, in unix seconds.
-          format: int64
-          type: integer
-        error:
-          description: Error records the failure or partial-fanout reason from the
-            last publish attempt, if any.
-          type: string
-        externalGroup:
-          description: ExternalGroup is the employee, brand, or batch group associated
-            with the post.
-          type: string
-        externalId:
-          description: ExternalID is the upstream network post ID or URL returned
-            upon publish.
-          type: string
-        externalIntegrationId:
-          description: ExternalIntegrationId is the upstream connector account ID
-            when bound.
-          type: string
-        id:
-          description: ID is the unique post identifier.
-          type: string
-        media:
-          description: Media lists attached image or video URLs (always serialized
-            as an array).
-          items:
-            type: string
-          type: array
-        origin:
-          description: Origin indicates the post's creation source ("native").
-          type: string
-        releaseUrl:
-          description: ReleaseURL is the public permalink of the published post on
-            the social network when known.
-          type: string
-        scheduleAt:
-          description: ScheduleAt is the scheduled publish time in unix seconds (0
-            when unscheduled or immediate).
-          format: int64
-          type: integer
-        status:
-          description: 'Status is the post lifecycle state: draft, scheduled, submitted,
-            published, failed, or rejected.'
-          type: string
-        updatedAt:
-          description: UpdatedAt is when the post was last updated, in unix seconds.
-          format: int64
-          type: integer
-      type: object
-    social.postList:
-      properties:
-        data:
-          description: Data holds the matching posts ordered newest-updated first.
-          items:
-            $ref: '#/components/schemas/social.postItem'
-          type: array
-      type: object
-    social.postPatchIn:
-      properties:
-        accountId:
-          description: AccountID updates the pinned connected channel ID when provided.
-          type: string
-        channel:
-          description: Channel updates the target social network identifier when provided.
-          type: string
-        content:
-          description: Content updates the post body text when provided.
-          type: string
-        media:
-          description: Media replaces the attached media URL list when provided.
-          items:
-            type: string
-          type: array
-        scheduleAt:
-          description: ScheduleAt updates the scheduled unix timestamp in seconds
-            when provided.
-          format: int64
-          type: integer
-        status:
-          description: Status updates the post lifecycle state (draft or scheduled)
-            when provided.
-          type: string
-      type: object
-    social.postUpdateIn:
-      properties:
-        accountId:
-          description: AccountID optionally pins the post to a specific connected
-            channel ID.
-          type: string
-        channel:
-          description: Channel is the target social network identifier (defaults to
-            "x").
-          type: string
-        content:
-          description: Content is the updated post body text (required).
-          type: string
-        media:
-          description: Media replaces the attached media URL list.
-          items:
-            type: string
-          type: array
-        scheduleAt:
-          description: ScheduleAt is the scheduled unix timestamp in seconds.
-          format: int64
-          type: integer
-        status:
-          description: Status is the post lifecycle state (draft or scheduled; defaults
-            to draft).
-          type: string
       type: object
     social.socialAccount:
       properties:
@@ -127724,6 +128245,83 @@ paths:
       - billing
       x-app: billing
       x-public: true
+  /v1/billing/groups/{group}:
+    put:
+      description: |-
+        Creates or updates a unified billing group node in the nested
+        parent_org billing tree, including optional payer/credit policy and child org
+        attachments. Enforces fail-closed RBAC, cycle rejection (409), single-parent
+        org uniqueness (409), bare-group protection (409), and MaxBillingGroupDepth
+        (400).
+      operationId: putBillingGroup
+      parameters:
+      - description: Group is the target org/group slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/billing.PutBillingGroupIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/billing.BillingGroupNode'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Create or update a unified billing group node and its child organizations
+      tags:
+      - billing
+      x-app: billing
+      x-public: true
+      x-tool: true
+  /v1/billing/groups/{group}/summary:
+    get:
+      description: |-
+        Returns the consolidated real-time billing rollup
+        across the queried group node and its entire descendant subtree, walking UP
+        parent_org to resolve effective payer inheritance and evaluating monthly
+        spend caps at every node in the subtree. Fail-closed 403 for callers who are
+        neither SuperAdmin nor owner of the group or an ancestor.
+      operationId: getBillingGroupSummary
+      parameters:
+      - description: Group is the target billing group/org slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/billing.BillingGroupSummaryOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Get consolidated real-time billing rollup across a group and its entire
+        descendant subtree
+      tags:
+      - billing
+      x-app: billing
+      x-public: true
+      x-tool: true
   /v1/billing/invoices:
     get:
       description: |-
@@ -133556,7 +134154,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelList'
+                $ref: '#/components/schemas/post.channelList'
           description: ok
         default:
           content:
@@ -133567,8 +134165,8 @@ paths:
       summary: Returns the caller organization's connected and registered social channels,
         optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/{id}:
@@ -133595,8 +134193,8 @@ paths:
       summary: Disconnects a social channel from the caller's organization and purges
         its sealed token from KMS.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     get:
@@ -133614,7 +134212,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelItem'
+                $ref: '#/components/schemas/post.channelItem'
           description: ok
         default:
           content:
@@ -133624,8 +134222,8 @@ paths:
           description: refused
       summary: Returns one connected social channel by id for the caller's organization.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     put:
@@ -133642,14 +134240,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.channelUpdateIn'
+              $ref: '#/components/schemas/post.channelUpdateIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelItem'
+                $ref: '#/components/schemas/post.channelItem'
           description: ok
         default:
           content:
@@ -133660,8 +134258,8 @@ paths:
       summary: Modifies a social channel's display metadata, status, group, or disabled
         flag.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/{id}/analytics:
@@ -133688,7 +134286,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelAnalyticsOut'
+                $ref: '#/components/schemas/post.channelAnalyticsOut'
           description: ok
         default:
           content:
@@ -133699,8 +134297,8 @@ paths:
       summary: Returns post delivery counts and upstream engagement metrics for one
         social channel.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/{id}/group:
@@ -133718,14 +134316,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.channelSetGroupIn'
+              $ref: '#/components/schemas/post.channelSetGroupIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelItem'
+                $ref: '#/components/schemas/post.channelItem'
           description: ok
         default:
           content:
@@ -133736,8 +134334,8 @@ paths:
       summary: Assigns a channel to an employee or brand group (or clears the group
         when empty).
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/connect:
@@ -133751,14 +134349,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.channelConnectIn'
+              $ref: '#/components/schemas/post.channelConnectIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelConnectOut'
+                $ref: '#/components/schemas/post.channelConnectOut'
           description: ok
         default:
           content:
@@ -133770,8 +134368,8 @@ paths:
         seals and connects a credentialed social channel into Hanzo KMS, optionally
         assigning it to an employee or brand group (`group`).
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/groups:
@@ -133785,7 +134383,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelGroupList'
+                $ref: '#/components/schemas/post.channelGroupList'
           description: ok
         default:
           content:
@@ -133797,8 +134395,8 @@ paths:
         organization's channels (such as executive profiles and brand accounts) with
         channel counts.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/channel/providers:
@@ -133812,7 +134410,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelProviderList'
+                $ref: '#/components/schemas/post.channelProviderList'
           description: ok
         default:
           content:
@@ -133824,8 +134422,8 @@ paths:
         OAuth application credentials are ready on this deployment or sealed for the
         org.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/chat:
@@ -163336,11 +163934,9 @@ paths:
   /v1/git/runs/{id}/cancel:
     post:
       description: |-
-        Stops a run of Hanzo Factory repository that has not finished.
-
-        Hanzo Factory's own ACL decides: it is the caller's write access to the
-        repository, acting as the caller, that stops it. A run that already finished
-        is 409.
+        Stops a run that has not finished, natively in apps/git for a bare
+        repository name (or native run id) or on Hanzo Factory for owner/name.
+        A run that already finished is 409.
       operationId: post_git_runs_by_id_cancel
       parameters:
       - description: ID is the run to read, from the :id path segment.
@@ -163372,7 +163968,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Stops a run of Hanzo Factory repository that has not finished.
+      summary: Stops a run that has not finished, natively in apps/git for a bare
+        repository name (or native run id) or on Hanzo Factory for owner/name.
       tags:
       - git
       x-app: git
@@ -163440,10 +164037,9 @@ paths:
   /v1/git/runs/{id}/rerun:
     post:
       description: |-
-        Starts a finished run of Hanzo Factory repository again.
-
-        The same ACL as cancel: the caller's write access to the repository. A run
-        still going is 409.
+        Starts a finished run again, natively in apps/git for a bare
+        repository name (or native run id) or on Hanzo Factory for owner/name.
+        A run still going is 409.
       operationId: post_git_runs_by_id_rerun
       parameters:
       - description: ID is the run to read, from the :id path segment.
@@ -163475,7 +164071,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Starts a finished run of Hanzo Factory repository again.
+      summary: Starts a finished run again, natively in apps/git for a bare repository
+        name (or native run id) or on Hanzo Factory for owner/name.
       tags:
       - git
       x-app: git
@@ -167736,6 +168333,218 @@ paths:
       - iam
       x-app: iam
       x-public: true
+  /v1/iam/groups:
+    get:
+      description: |-
+        Lists organization groups the caller administers (or belongs to),
+        or all organization groups for a SuperAdmin.
+      operationId: iamListGroups
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.GroupListOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: List organization groups visible to the caller
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Creates a new organization group node in the nested org tree.
+        The caller becomes group_owner of the new node. When parentOrg is set, the
+        caller must be group_owner of parentOrg (or SuperAdmin), and tree invariants
+        (no cycles, depth <= MaxGroupDepth) are enforced fail-closed.
+      operationId: iamCreateGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.CreateGroupIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.GroupDetail'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Create an organization group node in the nested org tree
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
+  /v1/iam/groups/{group}:
+    get:
+      description: |-
+        Returns node metadata, direct children, the full descendant subtree,
+        administrator assignments, and the resolved effective billing organization.
+        Fail-closed 403 for callers who are neither SuperAdmin nor an admin/member of
+        the group or its ancestors, and 404 when the group does not exist.
+      operationId: iamGetGroup
+      parameters:
+      - description: Group is the target group/org slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.GroupDetail'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Get organization group details, descendant tree, admins, and effective
+        billing org
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
+  /v1/iam/groups/{group}/billing-policy:
+    put:
+      description: |-
+        Updates the unified billing account, payment method
+        reference, shared credit pool, spend caps, and optional SSO policy on a group
+        node (inheritable by all descendants). Requires group_owner,
+        group_billing_admin, or SuperAdmin.
+      operationId: iamUpdateGroupBillingPolicy
+      parameters:
+      - description: Group is the target group/org slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.UpdateGroupBillingPolicyIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.GroupDetail'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Update unified billing policy and spend caps on an organization group
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
+  /v1/iam/groups/{group}/orgs:
+    post:
+      description: |-
+        Attaches an existing organization or sub-group as a child of
+        the target group node. Enforces dual-authority (group_owner of parent AND
+        owner/admin of target child org, or SuperAdmin), single parent per org (409),
+        cycle rejection (409), repo-coordinate protection on group nodes, and
+        MaxGroupDepth (400).
+      operationId: iamAttachGroupOrg
+      parameters:
+      - description: Group is the parent group/org slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/iam.AttachGroupOrgIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.GroupDetail'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Attach an organization or sub-group under a parent group
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
+  /v1/iam/groups/{group}/orgs/{org}:
+    delete:
+      description: |-
+        Removes the parent link between a group and one of its direct
+        child orgs or sub-groups. Allowed for group_owner of the parent, admin/owner
+        of the child org, or SuperAdmin.
+      operationId: iamDetachGroupOrg
+      parameters:
+      - description: Group is the parent group/org slug from the path.
+        in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      - description: Org is the child org/group slug to detach from the path.
+        in: path
+        name: org
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.DetachGroupOrgOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Detach an organization or sub-group from its parent group
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
   /v1/iam/health:
     get:
       description: |-
@@ -203519,7 +204328,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postList'
+                $ref: '#/components/schemas/post.postList'
           description: ok
         default:
           content:
@@ -203530,8 +204339,8 @@ paths:
       summary: Returns the caller organization's posts, optionally filtered by status,
         network channel, specific channel ID (`accountId`), or employee/brand `group`.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     post:
@@ -203544,14 +204353,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.postCreateIn'
+              $ref: '#/components/schemas/post.postCreateIn'
         required: true
       responses:
         "201":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postCreateOut'
+                $ref: '#/components/schemas/post.postCreateOut'
           description: created
         default:
           content:
@@ -203563,8 +204372,8 @@ paths:
         "now"`), supporting single-network, multi-network (`channels`), specific channel
         ID (`accountId` / `accountIds`), and employee/brand group (`group`) fanout.'
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/post/{id}:
@@ -203589,8 +204398,8 @@ paths:
           description: refused
       summary: Removes one post record from the caller's organization.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     get:
@@ -203608,7 +204417,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postItem'
+                $ref: '#/components/schemas/post.postItem'
           description: ok
         default:
           content:
@@ -203618,8 +204427,8 @@ paths:
           description: refused
       summary: Returns one post by id for the caller's organization.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     patch:
@@ -203637,14 +204446,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.postPatchIn'
+              $ref: '#/components/schemas/post.postPatchIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postItem'
+                $ref: '#/components/schemas/post.postItem'
           description: ok
         default:
           content:
@@ -203655,8 +204464,8 @@ paths:
       summary: Partially updates one post's content, target channel, schedule, status,
         or media while preserving omitted fields.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
     put:
@@ -203673,14 +204482,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/social.postUpdateIn'
+              $ref: '#/components/schemas/post.postUpdateIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postItem'
+                $ref: '#/components/schemas/post.postItem'
           description: ok
         default:
           content:
@@ -203691,8 +204500,8 @@ paths:
       summary: Replaces one post's content, target channel, schedule, status, and
         media.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/post/{id}/analytics:
@@ -203712,7 +204521,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postAnalyticsOut'
+                $ref: '#/components/schemas/post.postAnalyticsOut'
           description: ok
         default:
           content:
@@ -203723,8 +204532,8 @@ paths:
       summary: Returns delivery status, release URL, and upstream engagement metrics
         for one post.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/post/{id}/publish:
@@ -203745,7 +204554,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.postItem'
+                $ref: '#/components/schemas/post.postItem'
           description: ok
         default:
           content:
@@ -203757,8 +204566,8 @@ paths:
         channel(s) and returns the updated post record with its external post ID or
         failure reason.
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/post/channels:
@@ -203794,7 +204603,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/social.channelList'
+                $ref: '#/components/schemas/post.channelList'
           description: ok
         default:
           content:
@@ -203805,8 +204614,8 @@ paths:
       summary: Returns the caller organization's connected publishing channels, optionally
         filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).
       tags:
-      - social
-      x-app: social
+      - post
+      x-app: post
       x-public: true
       x-tool: true
   /v1/principal:
@@ -210971,7 +211780,7 @@ paths:
         the write is DURABLE — the receipt names the stream and sequence only after
         JetStream has it on storage, and a repeated Nats-Msg-Id header within the
         dedup window answers duplicate instead of storing twice. When nothing
-        captures it, the message goes out core NATS: delivered to current
+        captures it, the message goes out core PubSub: delivered to current
         subscribers, receipt {ok}, nothing retained.
       operationId: post_pubsub_publish
       requestBody:
@@ -211009,7 +211818,7 @@ paths:
       description: |-
         Sends one request on the org's bus and waits for one reply — the
         synchronous half of pub/sub, for callers speaking to a responder subscribed
-        on the NATS port. 404 when nobody is listening on the subject; 408 when a
+        on the PubSub port. 404 when nobody is listening on the subject; 408 when a
         responder exists but no reply arrived within the timeout.
       operationId: post_pubsub_request
       requestBody:
@@ -211036,7 +211845,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Sends one request on the org's bus and waits for one reply — the synchronous
-        half of pub/sub, for callers speaking to a responder subscribed on the NATS
+        half of pub/sub, for callers speaking to a responder subscribed on the PubSub
         port.
       tags:
       - pubsub
@@ -234936,6 +235745,9 @@ tags:
 - description: 'Package plugin serves two orthogonal plugin surfaces under the canonical
     Hanzo OS model (HIP-1505):'
   name: plugins
+- description: 'Package social is Post (/v1/post): publishing to every channel you
+    own, now or on a schedule.'
+  name: post
 - description: 'Package principals serves an org as an economic principal: who it
     is, what it may pay, and which agents answer to it.'
   name: principal

@@ -86,7 +86,7 @@ type DeployFnSpec struct {
 	Runtime string `json:"runtime,omitempty"`
 	// Handler is the optional function entrypoint identifier.
 	Handler string `json:"handler,omitempty"`
-	// Route is the HTTP invocation path (defaults to /v1/functions/<app>/invoke).
+	// Route is the HTTP invocation path (defaults to /v1/function/<app>/invoke).
 	Route string `json:"route,omitempty"`
 	// Port is the container HTTP port (defaults to 8080).
 	Port int `json:"port,omitempty"`

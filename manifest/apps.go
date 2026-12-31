@@ -75,6 +75,7 @@ const (
 	Auto     = "auto"
 	Research = "research"
 	Social   = "social"
+	Post     = "post"
 )
 
 var Apps = []App{
@@ -369,9 +370,11 @@ var Apps = []App{
 	{Name: "ad", Prefixes: []string{"/v1/ad", "/v1/ads"}, Embedded: true, Lazy: true},
 	{Name: "campaign", Prefixes: []string{"/v1/campaign"}, Embedded: true, Lazy: true},
 	{Name: "validator", Prefixes: []string{"/v1/validator"}, Embedded: true, Lazy: true},
-	// Unified social capability: /v1/channel and /v1/post are the two domain nouns
-	// over social's single account + post store (HIP-0139 §7.2).
-	{Name: "social", Prefixes: []string{"/v1/social", "/v1/channel", "/v1/post"}, Embedded: true},
+	// Unified publishing & channel capabilities: /v1/social (legacy CRUD & org credentials)
+	// and post (/v1/post, /v1/channel) share the same embedded social store & tasks scheduler
+	// so social and post can be enabled independently or together.
+	{Name: "social", Prefixes: []string{"/v1/social"}, Embedded: true},
+	{Name: "post", Pkg: "social", Prefixes: []string{"/v1/post", "/v1/channel"}, Embedded: true},
 	// The INGESTION endpoint is load-bearing, not decorative: apps/event/event.go's
 	// `endpoints` table serves /v1/event, and every beacon the products emit lands on it.
 	// Listing only the read endpoints (as this row did) sent every write to commerce's

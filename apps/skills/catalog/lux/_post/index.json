@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read post analytics: Returns delivery status, release URL, and upstream engagement metrics for one post..",
-      "digest": "sha256:4cdc1f907acd9e60d19c07c3928b9edd839ded5ea11a07ab206b33bf7fa32c4a",
+      "digest": "sha256:1244cbbec3d9bc14f02a47530ca7fe06ebac9be27169cd7d78aaab1177ddd9f5",
       "name": "post_analytics",
       "service": "post",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read post channels: Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Lux%20AI`)..",
-      "digest": "sha256:7b9626b1170faa1c34c57cdeb660ae33b363c917481a62d638c5cd0a9dd56f5a",
+      "digest": "sha256:a022aea81167aabf9048ac5e7df025d2bbe9be38e584aeb9d43d217d145f1b95",
       "name": "post_channels",
       "service": "post",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read post post: Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`., Returns one post by id for the caller's organization..",
-      "digest": "sha256:53eb313aa32329fa1712949451f12c9fc707ce3164120f4efbafef03402ff96d",
+      "digest": "sha256:9bf2610c2503dca088018b1c2f0b1de37bb8d5f7d6f09f818893bee150f7fd54",
       "name": "post_post",
       "service": "post",
       "type": "skill-md",

@@ -1,0 +1,1631 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Hanzo Cloud API",
+    "description": "Package social is Post (/v1/post): publishing to every channel you own, now or on a schedule.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://api.hanzo.ai"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "channel"
+    },
+    {
+      "name": "post"
+    }
+  ],
+  "paths": {
+    "/v1/channel": {
+      "get": {
+        "operationId": "get_channel",
+        "summary": "Returns the caller organization's connected and registered social channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).",
+        "description": "Returns the caller organization's connected and registered social channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "description": "Provider keeps only channels on the named network (for example \"x\" or \"linkedin\"). Omit for all networks.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "Group keeps only channels belonging to the named employee or brand group (matching groupId or case-insensitive groupName).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of channels returned (default 200, max 1000).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/connect": {
+      "post": {
+        "operationId": "post_channel_connect",
+        "summary": "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals and connects a credentialed social channel into Hanzo KMS, optionally assigning it to an employee or brand group (`group`).",
+        "description": "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals\nand connects a credentialed social channel into Hanzo KMS, optionally assigning it to\nan employee or brand group (`group`).",
+        "tags": [
+          "channel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.channelConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelConnectOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/groups": {
+      "get": {
+        "operationId": "get_channel_groups",
+        "summary": "Lists the employee and brand channel groups configured across the caller organization's channels (such as executive profiles and brand accounts) with channel counts.",
+        "description": "Lists the employee and brand channel groups configured across the caller\norganization's channels (such as executive profiles and brand accounts) with channel counts.",
+        "tags": [
+          "channel"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelGroupList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/providers": {
+      "get": {
+        "operationId": "get_channel_providers",
+        "summary": "Lists every supported social and publishing network along with whether OAuth application credentials are ready on this deployment or sealed for the org.",
+        "description": "Lists every supported social and publishing network along with whether\nOAuth application credentials are ready on this deployment or sealed for the org.",
+        "tags": [
+          "channel"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelProviderList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/{id}": {
+      "delete": {
+        "operationId": "delete_channel_by_id",
+        "summary": "Disconnects a social channel from the caller's organization and purges its sealed token from KMS.",
+        "description": "Disconnects a social channel from the caller's organization and purges its sealed token from KMS.",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the channel identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_channel_by_id",
+        "summary": "Returns one connected social channel by id for the caller's organization.",
+        "description": "Returns one connected social channel by id for the caller's organization.",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the channel identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_channel_by_id",
+        "summary": "Modifies a social channel's display metadata, status, group, or disabled flag.",
+        "description": "Modifies a social channel's display metadata, status, group, or disabled flag.",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.channelUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/{id}/analytics": {
+      "get": {
+        "operationId": "get_channel_by_id_analytics",
+        "summary": "Returns post delivery counts and upstream engagement metrics for one social channel.",
+        "description": "Returns post delivery counts and upstream engagement metrics for one social channel.",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the channel identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "Days is the lookback window in days (7, 30, or 90; defaults to 7).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelAnalyticsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/channel/{id}/group": {
+      "put": {
+        "operationId": "put_channel_by_id_group",
+        "summary": "Assigns a channel to an employee or brand group (or clears the group when empty).",
+        "description": "Assigns a channel to an employee or brand group (or clears the group when empty).",
+        "tags": [
+          "channel"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.channelSetGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/post": {
+      "get": {
+        "operationId": "get_post",
+        "summary": "Returns the caller organization's posts, optionally filtered by status, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+        "description": "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status keeps only posts in one state (draft, scheduled, published, or failed).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "description": "Channel keeps only posts targeting one social network (for example \"x\" or \"linkedin\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "description": "AccountID keeps only posts targeting or published by one specific connected channel ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "Group keeps only posts belonging to one employee or brand channel group (for example \"Antje Worring\" or \"Hanzo AI\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of posts returned (default 200, max 1000).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_post",
+        "summary": "Stores a new draft, scheduled post, or immediate publish (`status: \"now\"`), supporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`), and employee/brand group (`group`) fanout.",
+        "description": "Stores a new draft, scheduled post, or immediate publish (`status: \"now\"`),\nsupporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`),\nand employee/brand group (`group`) fanout.",
+        "tags": [
+          "post"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.postCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postCreateOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/post/channels": {
+      "get": {
+        "operationId": "get_post_channels",
+        "summary": "Returns the caller organization's connected publishing channels, optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+        "description": "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "description": "Provider keeps only channels on the named network (for example \"x\" or \"linkedin\"). Omit for all networks.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "Group keeps only channels belonging to the named employee or brand group (matching groupId or case-insensitive groupName).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of channels returned (default 200, max 1000).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.channelList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/post/{id}": {
+      "delete": {
+        "operationId": "delete_post_by_id",
+        "summary": "Removes one post record from the caller's organization.",
+        "description": "Removes one post record from the caller's organization.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the post identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_post_by_id",
+        "summary": "Returns one post by id for the caller's organization.",
+        "description": "Returns one post by id for the caller's organization.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the post identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "patch": {
+        "operationId": "patch_post_by_id",
+        "summary": "Partially updates one post's content, target channel, schedule, status, or media while preserving omitted fields.",
+        "description": "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.postPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_post_by_id",
+        "summary": "Replaces one post's content, target channel, schedule, status, and media.",
+        "description": "Replaces one post's content, target channel, schedule, status, and media.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/post.postUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/post/{id}/analytics": {
+      "get": {
+        "operationId": "get_post_by_id_analytics",
+        "summary": "Returns delivery status, release URL, and upstream engagement metrics for one post.",
+        "description": "Returns delivery status, release URL, and upstream engagement metrics for one post.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the post identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postAnalyticsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/post/{id}/publish": {
+      "post": {
+        "operationId": "post_post_by_id_publish",
+        "summary": "Immediately publishes a draft, scheduled, or failed post to its target channel(s) and returns the updated post record with its external post ID or failure reason.",
+        "description": "Immediately publishes a draft, scheduled, or failed post to its target channel(s)\nand returns the updated post record with its external post ID or failure reason.",
+        "tags": [
+          "post"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the post identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/post.postItem"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "post.channelAnalyticsMetric": {
+        "properties": {
+          "data": {
+            "description": "Data holds the per-day points across the window.",
+            "items": {
+              "$ref": "#/components/schemas/post.channelAnalyticsTick"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "Label names the metric (for example \"Impressions\", \"Followers\", \"Likes\").",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total sums the metric across the requested window.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelAnalyticsOut": {
+        "properties": {
+          "channelId": {
+            "description": "ChannelID is the channel identifier.",
+            "type": "string"
+          },
+          "failed": {
+            "description": "Failed is the number of failed publish attempts on this channel.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "groupName": {
+            "description": "GroupName is the employee or brand group the channel belongs to, when set.",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle is the channel's public handle.",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "Metrics holds engagement time series reported by the upstream social network.",
+            "items": {
+              "$ref": "#/components/schemas/post.channelAnalyticsMetric"
+            },
+            "type": "array"
+          },
+          "posts": {
+            "description": "Posts is the total number of posts associated with this channel.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "description": "Provider is the social network identifier.",
+            "type": "string"
+          },
+          "published": {
+            "description": "Published is the number of published posts on this channel.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scheduled": {
+            "description": "Scheduled is the number of scheduled posts queued for this channel.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelAnalyticsTick": {
+        "properties": {
+          "date": {
+            "description": "Date is the YYYY-MM-DD date of the measurement.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is the metric value recorded for Date.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelConnectIn": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID is the network-side identifier or handle paired with Credential when required (for example Bluesky handle or Mastodon server).",
+            "type": "string"
+          },
+          "credential": {
+            "description": "Credential is the secret app password, bot secret, or webhook URL for non-OAuth networks (sealed directly into Hanzo KMS).",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Fields holds any additional non-secret connector parameters.",
+            "type": "object"
+          },
+          "group": {
+            "description": "Group optionally assigns the connected channel to an employee or brand group (for example \"Antje Worring\" or \"Hanzo AI\").",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle records a display handle when registering a channel without immediate OAuth redirect.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Label optionally names a personal connection slot when Personal is true.",
+            "type": "string"
+          },
+          "personal": {
+            "description": "Personal connects the channel strictly under the caller's own personal user slot rather than shared org credentials.",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "Provider is the network to connect (for example \"x\", \"linkedin\", \"facebook\", \"instagram\", \"bluesky\", \"discord-webhook\").",
+            "type": "string"
+          },
+          "return": {
+            "description": "Return is the optional validated HTTPS URL to redirect the browser back to after OAuth consent completes.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelConnectOut": {
+        "properties": {
+          "authorizeUrl": {
+            "description": "AuthorizeURL is the browser OAuth consent URL to open when connecting an OAuth-based social network.",
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/post.channelItem",
+            "description": "Channel carries the connected channel record when Connected is true."
+          },
+          "connected": {
+            "description": "Connected is true when the channel was connected immediately without requiring a browser redirect.",
+            "type": "boolean"
+          },
+          "group": {
+            "description": "Group echoes the employee or brand group assigned to this connection flow.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider is the normalized network identifier.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelGroupItem": {
+        "properties": {
+          "channels": {
+            "description": "Channels is the number of channels assigned to this group.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the group identifier.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the human-readable employee or brand group label (for example \"Antje Worring\" or \"Hanzo AI\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelGroupList": {
+        "properties": {
+          "data": {
+            "description": "Data holds all non-empty channel groups in the caller's org.",
+            "items": {
+              "$ref": "#/components/schemas/post.channelGroupItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelItem": {
+        "properties": {
+          "createdAt": {
+            "description": "CreatedAt is when the channel was recorded, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "description": "Disabled reports whether publishing to this channel is paused.",
+            "type": "boolean"
+          },
+          "externalId": {
+            "description": "ExternalID is the upstream platform identifier bound to the sealed credential.",
+            "type": "string"
+          },
+          "groupId": {
+            "description": "GroupID is the identifier of the employee or brand group this channel belongs to.",
+            "type": "string"
+          },
+          "groupName": {
+            "description": "GroupName is the employee or brand group name (for example \"Antje Worring\", \"Zach Kelling\", or \"Hanzo AI\").",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle is the public handle or account label on the network (for example \"@antje_worring\" or \"@hanzoai\").",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the unique channel identifier used across /v1/channel, /v1/post, CLI, and MCP.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the human-readable display name of the channel profile or page.",
+            "type": "string"
+          },
+          "picture": {
+            "description": "Picture is the avatar image URL of the connected channel.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "Profile is the upstream profile username or slug on the network.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider is the social or publishing network identifier (for example x, linkedin, facebook, instagram, bluesky, discord, youtube, tiktok, threads, mastodon).",
+            "type": "string"
+          },
+          "refreshNeeded": {
+            "description": "RefreshNeeded reports whether the upstream OAuth grant has expired and needs interactive reconnection.",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "Status is the connection lifecycle state: connected, disconnected, or error.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the channel row was last updated, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the matching channels ordered newest-updated first.",
+            "items": {
+              "$ref": "#/components/schemas/post.channelItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelProviderItem": {
+        "properties": {
+          "credentialsConfigured": {
+            "description": "CredentialsConfigured is true when OAuth app credentials are configured for the deployment or sealed by the org, or when the network uses direct credentials.",
+            "type": "boolean"
+          },
+          "missingCredentials": {
+            "description": "MissingCredentials lists any unset environment variable names when CredentialsConfigured is false.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "description": "Provider is the network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelProviderList": {
+        "properties": {
+          "data": {
+            "description": "Data holds readiness entries for all supported social and publishing networks.",
+            "items": {
+              "$ref": "#/components/schemas/post.channelProviderItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelSetGroupIn": {
+        "properties": {
+          "group": {
+            "description": "Group is the employee or brand group name to assign (for example \"Antje Worring\" or \"Hanzo AI\"). Pass an empty string to clear the group.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.channelUpdateIn": {
+        "properties": {
+          "disabled": {
+            "description": "Disabled pauses or resumes publishing to this channel.",
+            "type": "boolean"
+          },
+          "group": {
+            "description": "Group updates the employee or brand group name when non-empty.",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle updates the public handle of the channel.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name updates the human-readable display name of the channel.",
+            "type": "string"
+          },
+          "picture": {
+            "description": "Picture updates the avatar image URL of the channel.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Provider optionally updates the network identifier.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status updates the lifecycle state (connected, disconnected, or error).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.postAnalyticsMetric": {
+        "properties": {
+          "data": {
+            "description": "Data holds the dated points for the metric.",
+            "items": {
+              "$ref": "#/components/schemas/post.postAnalyticsTick"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "Label names the metric (for example \"Impressions\", \"Likes\", \"Reposts\", \"Replies\").",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total sums the metric over the window.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.postAnalyticsOut": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID is the connected channel ID that published the post, when set.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel is the social network identifier.",
+            "type": "string"
+          },
+          "externalId": {
+            "description": "ExternalID is the upstream platform post identifier or URL.",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "Metrics holds upstream engagement metrics for the post when available.",
+            "items": {
+              "$ref": "#/components/schemas/post.postAnalyticsMetric"
+            },
+            "type": "array"
+          },
+          "postId": {
+            "description": "PostID is the post identifier.",
+            "type": "string"
+          },
+          "releaseUrl": {
+            "description": "ReleaseURL is the public permalink of the live post when available.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the post's current delivery status.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.postAnalyticsTick": {
+        "properties": {
+          "date": {
+            "description": "Date is the YYYY-MM-DD date of the measurement.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is the metric value recorded on Date.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.postCreateIn": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID targets one specific connected channel ID (for example a personal executive X account rather than every X account in the org).",
+            "type": "string"
+          },
+          "accountIds": {
+            "description": "AccountIDs fans the post out across a specific list of connected channel IDs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "channel": {
+            "description": "Channel is the target social network (for example \"x\", \"linkedin\", \"bluesky\"). Defaults to \"x\" when no Channels, AccountID, AccountIDs, or Group is given.",
+            "type": "string"
+          },
+          "channels": {
+            "description": "Channels fans the post out across multiple social networks in one call (for example [\"x\", \"linkedin\", \"bluesky\"]).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "content": {
+            "description": "Content is the text body of the post (required, bounded at 8192 characters).",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group fans the post out across all connected channels in the named employee or brand group (for example \"Antje Worring\" or \"Hanzo AI\").",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "IdempotencyKey makes the create safe to repeat: the same key again returns the posts the first call made and sends nothing.",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media attaches up to 10 image or video URLs to the post.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt is the unix timestamp in seconds when a scheduled post becomes due (0 or \u003c= now publishes immediately when Status is \"scheduled\" or \"now\").",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status sets the initial lifecycle: \"draft\", \"scheduled\", or \"now\" (alias for immediate publish). When omitted, defaults to \"scheduled\" if ScheduleAt \u003e 0, else \"draft\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.postCreateOut": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID is the connected channel ID targeted or published through.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel is the primary post's social network identifier.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the stored post body text.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the post was created, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Error carries any publish refusal message when an immediate publish failed.",
+            "type": "string"
+          },
+          "existing": {
+            "description": "Existing names the posts an earlier create with the same idempotencyKey already made; they were not sent again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "externalGroup": {
+            "description": "ExternalGroup carries the employee or brand group name when targeted by group.",
+            "type": "string"
+          },
+          "externalId": {
+            "description": "ExternalID is the upstream post ID or URL when published immediately.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the primary created post identifier.",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media lists the attached media URLs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "posts": {
+            "description": "Posts lists every created post row when a multi-channel or group fanout produced more than one post.",
+            "items": {
+              "$ref": "#/components/schemas/post.postItem"
+            },
+            "type": "array"
+          },
+          "releaseUrl": {
+            "description": "ReleaseURL is the live post URL when reported by the network.",
+            "type": "string"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt is the scheduled publish time in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status is the resulting lifecycle state after creation (and immediate publish when requested).",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the post was last updated, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.postItem": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID is the specific connected channel ID targeted by or used to publish this post.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the post body text (up to 8192 characters).",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the post was created, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
+            "type": "string"
+          },
+          "externalGroup": {
+            "description": "ExternalGroup is the employee, brand, or batch group associated with the post.",
+            "type": "string"
+          },
+          "externalId": {
+            "description": "ExternalID is the upstream network post ID or URL returned upon publish.",
+            "type": "string"
+          },
+          "externalIntegrationId": {
+            "description": "ExternalIntegrationId is the upstream connector account ID when bound.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the unique post identifier.",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media lists attached image or video URLs (always serialized as an array).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "description": "Origin indicates the post's creation source (\"native\").",
+            "type": "string"
+          },
+          "releaseUrl": {
+            "description": "ReleaseURL is the public permalink of the published post on the social network when known.",
+            "type": "string"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt is the scheduled publish time in unix seconds (0 when unscheduled or immediate).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status is the post lifecycle state: draft, scheduled, submitted, published, failed, or rejected.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the post was last updated, in unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "post.postList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the matching posts ordered newest-updated first.",
+            "items": {
+              "$ref": "#/components/schemas/post.postItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "post.postPatchIn": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID updates the pinned connected channel ID when provided.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel updates the target social network identifier when provided.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content updates the post body text when provided.",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media replaces the attached media URL list when provided.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt updates the scheduled unix timestamp in seconds when provided.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status updates the post lifecycle state (draft or scheduled) when provided.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "post.postUpdateIn": {
+        "properties": {
+          "accountId": {
+            "description": "AccountID optionally pins the post to a specific connected channel ID.",
+            "type": "string"
+          },
+          "channel": {
+            "description": "Channel is the target social network identifier (defaults to \"x\").",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content is the updated post body text (required).",
+            "type": "string"
+          },
+          "media": {
+            "description": "Media replaces the attached media URL list.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheduleAt": {
+            "description": "ScheduleAt is the scheduled unix timestamp in seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status is the post lifecycle state (draft or scheduled; defaults to draft).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "problem-details": {
+        "description": "An RFC 9457 problem document.",
+        "properties": {
+          "code": {
+            "description": "A stable token a client can branch on, when the refusal names one.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What was refused, for a person to read.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The status's reason phrase.",
+            "type": "string"
+          },
+          "type": {
+            "description": "about:blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+      }
+    }
+  }
+}

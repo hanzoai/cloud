@@ -100,3 +100,67 @@ func TestUnifiedDAGMarketingSocialEmailInboxSteps(t *testing.T) {
 		}
 	}
 }
+
+// TestUnifiedDAGPostChannelAndCMSPublishSteps verifies that native hanzo.flow/v1
+// DAGs can invoke /v1/post, /v1/channel, and /v1/content/publish across org-scoped
+// connected channels and employee/brand groups.
+func TestUnifiedDAGPostChannelAndCMSPublishSteps(t *testing.T) {
+	app := harness(t)
+
+	var mu sync.Mutex
+	seen := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen[r.Method+" "+r.URL.Path] = r.Header.Get("X-Org-Id")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/channel/groups":
+			_, _ = w.Write([]byte(`{"data":[{"id":"antje","name":"Antje Worring","channels":2}]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/content/publish":
+			_, _ = w.Write([]byte(`{"status":"distributed","channels":["x","linkedin"]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/post":
+			_, _ = w.Write([]byte(`{"id":"post_flow_1","status":"published"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HANZO_API_URL", srv.URL)
+
+	graph := map[string]any{
+		"schema": "hanzo.flow/v1",
+		"nodes": []any{
+			map[string]any{"id": "groups", "type": "channel", "data": map[string]any{"operation": "groups"}},
+			map[string]any{"id": "cms_pub", "type": "cms", "data": map[string]any{"doctype": "Post", "name": "launch-note"}},
+			map[string]any{"id": "post_send", "type": "post", "data": map[string]any{"content": "Published via Flow", "group": "Antje Worring"}},
+			map[string]any{"id": "out", "type": "output", "data": map[string]any{"template": "{{cms_pub.data.status}}:{{post_send.data.id}}"}},
+		},
+		"edges": []any{
+			map[string]any{"source": "groups", "target": "cms_pub"},
+			map[string]any{"source": "cms_pub", "target": "post_send"},
+			map[string]any{"source": "post_send", "target": "out"},
+		},
+	}
+
+	wfID := createUnifiedWorkflow(t, app, "a", "hanzo", "hdr.a.sig", "hanzo-post-flow", graph)
+	st, body := doWithAuth(t, app, http.MethodPost, "/v1/flows/runs", "a", "hanzo", "hdr.a.sig", `{"workflow":"`+wfID+`"}`)
+	if st != http.StatusOK {
+		t.Fatalf("post DAG run = %d body=%s", st, body)
+	}
+	var res dagRunResponse
+	if err := json.Unmarshal([]byte(body), &res); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if res.Status != "completed" || res.Summary != "distributed:post_flow_1" {
+		t.Fatalf("unexpected result: status=%s summary=%q", res.Status, res.Summary)
+	}
+
+	mu.Lock()
+	for _, k := range []string{"GET /v1/channel/groups", "POST /v1/content/publish", "POST /v1/post"} {
+		if seen[k] != "hanzo" {
+			t.Errorf("%s saw X-Org-Id=%q, want hanzo", k, seen[k])
+		}
+	}
+	mu.Unlock()
+}

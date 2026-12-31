@@ -99,9 +99,9 @@ func misfiled(path, app string) (string, bool) {
 		return r, false
 	case app == "ai" && Wire[strings.TrimPrefix(r, "/v1/")]:
 		return r, false
-	case app == "social" && (r == "/v1/channel" || r == "/v1/post"):
+	case (app == "social" || app == "post") && (r == "/v1/channel" || r == "/v1/post"):
 		// /v1/channel and /v1/post are the two domain nouns over social's single
-		// store, scheduler, and publisher (HIP-0139 §7.2).
+		// store, scheduler, and publisher (HIP-0139 §7.2), served by the post plugin.
 		return r, false
 	case app == "flow" && (r == "/v1/flows" || r == "/v1/cron" || r == "/v1/workflow" || (r == "/v1/admin" && second(path) == "workflow")):
 		// /v1/flows, /v1/cron, /v1/workflow, and /v1/admin/workflow/* live in the unified flow app (hanzoai/tasks).

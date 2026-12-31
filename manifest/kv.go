@@ -130,6 +130,7 @@ var kvGlobalSpaces = []string{
 	"settings",
 	"skills",
 	"social",
+	"post",
 	"space",
 	"studio",
 	"sync",
