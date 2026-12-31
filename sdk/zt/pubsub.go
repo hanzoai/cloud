@@ -31,7 +31,8 @@ func SetPubSubDialerForTest(fn func(context.Context, string) (net.Conn, error)) 
 // (and pubsub+zt://, pubsub+pq+zt://, zap+zt://, zap+pq+zt://,
 // zap+purepq+zt://, zap+native+pq+zt:// onto zt://) so underlying PubSub
 // transport drivers negotiate Pure-PQ TLS 1.3 cleanly while preserving
-// credentials, hosts, ports, and query parameters.
+// credentials, hosts, explicit ports, and query parameters. Port-less zap://
+// (and cutover zap+*://) URLs default to DefaultZAPPort ("9999", HIP-0114).
 func NormalizePubSubURL(rawURL string) string {
 	parts := strings.Split(rawURL, ",")
 	changed := false
@@ -46,13 +47,20 @@ func NormalizePubSubURL(rawURL string) string {
 			out = append(out, p)
 			continue
 		}
-		switch strings.ToLower(u.Scheme) {
+		origScheme := strings.ToLower(u.Scheme)
+		switch origScheme {
 		case "zap", "zaps", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native", "zap+native+pq", "zap+purepq", "nats+tls":
 			u.Scheme = "tls"
+			if IsZAPScheme(origScheme) && u.Port() == "" && u.Hostname() != "" {
+				u.Host = net.JoinHostPort(u.Hostname(), DefaultZAPPort)
+			}
 			changed = true
 			out = append(out, u.String())
 		case "pubsub+zt", "pubsub+pq+zt", "zap+zt", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt":
 			u.Scheme = "zt"
+			if IsZAPScheme(origScheme) && u.Port() == "" && u.Hostname() != "" {
+				u.Host = net.JoinHostPort(u.Hostname(), DefaultZAPPort)
+			}
 			changed = true
 			out = append(out, u.String())
 		default:

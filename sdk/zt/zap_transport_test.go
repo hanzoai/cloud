@@ -7,6 +7,7 @@ package zt
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
@@ -674,4 +675,173 @@ func TestCanonicalZAPScheme_UnconditionalPurePQFailClosed(t *testing.T) {
 			t.Fatal("RoundTrip(zap://) against P-256 server succeeded, want fail-closed error")
 		}
 	})
+}
+
+func TestZAPDefaultPort9999AndExplicitPortPreserved(t *testing.T) {
+	cases := []struct {
+		raw      string
+		wantHost string
+		wantPort string
+	}{
+		{"zap://cloud.zt", "cloud.zt", "9999"},
+		{"zap://cloud.zt:9653", "cloud.zt", "9653"},
+		{"zap://s3.zt", "s3.zt", "9999"},
+		{"zap://s3.zt:18901", "s3.zt", "18901"},
+		{"zap://mpc.zt", "mpc.zt", "9999"},
+		{"zap://mpc.zt:9182", "mpc.zt", "9182"},
+		{"zap://pubsub.zt", "pubsub.zt", "9999"},
+		{"zap+pq://cloud.zt", "cloud.zt", "9999"},
+		{"zap+native+pq://cloud.zt", "cloud.zt", "9999"},
+		{"zap+native+pq://cloud.zt:9653", "cloud.zt", "9653"},
+		{"zap://[::1]", "::1", "9999"},
+		{"zap://[::1]:9653", "::1", "9653"},
+		{"cloud.zt", "cloud.zt", "9999"},
+		{"cloud.zt:9653", "cloud.zt", "9653"},
+	}
+	for _, tc := range cases {
+		h, p, err := ResolveZAPTarget(tc.raw)
+		if err != nil {
+			t.Errorf("ResolveZAPTarget(%q) error: %v", tc.raw, err)
+			continue
+		}
+		if h != tc.wantHost || p != tc.wantPort {
+			t.Errorf("ResolveZAPTarget(%q) = (%q, %q), want (%q, %q)", tc.raw, h, p, tc.wantHost, tc.wantPort)
+		}
+	}
+	if _, _, err := ResolveZAPTarget("zap-http://cloud.zt"); !errors.Is(err, ErrZapHTTPForbidden) {
+		t.Fatalf("ResolveZAPTarget(zap-http://cloud.zt) = %v, want ErrZapHTTPForbidden", err)
+	}
+
+	b := makeTestPQBundle(t, MeshInternalSNI)
+	b.setEnv(t)
+
+	var sawState atomic.Value
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvTLS := transport.PurePQTLSConfig(&tls.Config{
+		Certificates:           []tls.Certificate{b.srvPair},
+		ClientCAs:              b.caPool,
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		SessionTicketsDisabled: true,
+	})
+	pqLn := transport.WrapPurePQListener(rawLn, srvTLS)
+	t.Cleanup(func() { _ = pqLn.Close() })
+	go func() {
+		for {
+			c, aerr := pqLn.Accept()
+			if aerr != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				if tc, ok := nc.(*tls.Conn); ok {
+					if err := tc.Handshake(); err != nil {
+						return
+					}
+					sawState.Store(tc.ConnectionState())
+				}
+				br := bufio.NewReader(nc)
+				var rbuf, wbuf []byte
+				for {
+					var err error
+					rbuf, err = ReadZapFrameInto(br, rbuf, DefaultMaxZAPFrameSize)
+					if err != nil {
+						return
+					}
+					msg, err := zaplib.Parse(rbuf)
+					if err != nil {
+						return
+					}
+					op, err := ReadOpRequest(msg)
+					if err != nil {
+						return
+					}
+					wbuf, err = WriteZapFrame(nc, wbuf, BuildOpResponseBytes(OpResponse{
+						Status:  http.StatusOK,
+						Payload: []byte("ok:" + op.OpID),
+					}))
+					if err != nil {
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+	srvAddr := rawLn.Addr().String()
+
+	// Verify TCP dial target defaults to :9999 when omitted and preserves explicit :port,
+	// while still negotiating Pure-PQ ML-KEM-1024 + ML-DSA-65 (NextProtos: nil).
+	var dialedTCP atomic.Value
+	tr := NewPurePQZAPTransportWithOptions(PurePQZAPOptions{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			dialedTCP.Store(addr)
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, srvAddr)
+		},
+		DialZT: func(ctx context.Context, svc string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", srvAddr)
+		},
+	})
+	t.Cleanup(func() { _ = tr.Close() })
+
+	tcpCases := []struct {
+		url      string
+		wantAddr string
+	}{
+		{"zap://cloud.hanzo.svc/v1/health", "cloud.hanzo.svc:9999"},
+		{"zap://cloud.hanzo.svc:9653/v1/health", "cloud.hanzo.svc:9653"},
+		{"zap+pq://s3.hanzo.svc/v1/health", "s3.hanzo.svc:9999"},
+		{"zap+pq://s3.hanzo.svc:18901/v1/health", "s3.hanzo.svc:18901"},
+	}
+	for _, tc := range tcpCases {
+		req, _ := http.NewRequest(http.MethodGet, tc.url, nil)
+		resp, err := tr.RoundTrip(req)
+		if err != nil {
+			t.Fatalf("RoundTrip(%q): %v", tc.url, err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if got, _ := dialedTCP.Load().(string); got != tc.wantAddr {
+			t.Fatalf("RoundTrip(%q) dialed TCP %q, want %q", tc.url, got, tc.wantAddr)
+		}
+		st, ok := sawState.Load().(tls.ConnectionState)
+		if !ok || st.Version != tls.VersionTLS13 || st.CurveID != tls.MLKEM1024 || st.NegotiatedProtocol != "" {
+			t.Fatalf("RoundTrip(%q) negotiated version=%x curve=%v alpn=%q, want TLS 1.3 + MLKEM1024 + nil ALPN",
+				tc.url, st.Version, st.CurveID, st.NegotiatedProtocol)
+		}
+		if len(st.PeerCertificates) == 0 || st.PeerCertificates[0].PublicKeyAlgorithm != x509.MLDSA {
+			t.Fatalf("RoundTrip(%q) peer cert not ML-DSA", tc.url)
+		}
+	}
+
+	// Verify port-less *.zt targets resolve to :9999 pools while explicit :9653 stays separate.
+	for _, u := range []string{
+		"zap://cloud.zt/v1/health",
+		"zap://cloud.zt:9653/v1/health",
+		"zap://s3.zt/v1/health",
+		"zap://mpc.zt/v1/health",
+		"zap://pubsub.zt/v1/health",
+	} {
+		req, _ := http.NewRequest(http.MethodGet, u, nil)
+		resp, err := tr.RoundTrip(req)
+		if err != nil {
+			t.Fatalf("RoundTrip(%q): %v", u, err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+	}
+	tr.mu.RLock()
+	for _, wantKey := range []string{
+		"zt://cloud|cloud.zt:9999",
+		"zt://cloud|cloud.zt:9653",
+		"zt://s3|s3.zt:9999",
+		"zt://mpc|mpc.zt:9999",
+		"zt://pubsub|pubsub.zt:9999",
+	} {
+		if _, ok := tr.pools[wantKey]; !ok {
+			t.Errorf("expected ZAP connection pool %q to exist (pools=%v)", wantKey, tr.pools)
+		}
+	}
+	tr.mu.RUnlock()
 }

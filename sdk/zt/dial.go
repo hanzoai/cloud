@@ -66,8 +66,21 @@ func MeshServerName(dialHost string, clientCert tls.Certificate) string {
 // ServiceName extracts the logical hanzozt service name from an endpoint or host.
 func ServiceName(endpoint string) (string, bool) { return fabric.ServiceName(endpoint) }
 
-// NormalizeURL rewrites any ZT endpoint into a canonical "<svc>.zt" URL or host:port.
+// NormalizeURL rewrites any ZT endpoint into a canonical "<svc>.zt" URL or
+// host:port. Port-less zap:// (and cutover zap+*://) URLs default to
+// DefaultZAPPort ("9999", HIP-0114) when defaultPort is empty, while preserving
+// any explicit :port verbatim.
 func NormalizeURL(raw, defaultScheme, defaultPort string) (normalized, service string, isZT bool) {
+	if defaultPort == "" {
+		trimmed := strings.TrimSpace(raw)
+		if idx := strings.Index(trimmed, "://"); idx > 0 {
+			if IsZAPScheme(trimmed[:idx]) {
+				defaultPort = DefaultZAPPort
+			}
+		} else if IsZAPScheme(defaultScheme) {
+			defaultPort = DefaultZAPPort
+		}
+	}
 	return fabric.NormalizeURL(raw, defaultScheme, defaultPort)
 }
 
@@ -133,8 +146,14 @@ func DialContext(ctx context.Context, service string) (net.Conn, error) {
 	return fabric.DialContext(ctx, service)
 }
 
-// DialAddr dials a "<service>.zt[:port]" address over the fabric.
+// DialAddr dials a "<service>.zt[:port]" (or zap://<service>.zt[:port]) address
+// over the fabric.
 func DialAddr(ctx context.Context, network string, addr string) (net.Conn, error) {
+	if strings.Contains(addr, "://") {
+		if h, p, err := ResolveZAPTarget(addr); err == nil {
+			addr = net.JoinHostPort(h, p)
+		}
+	}
 	return fabric.DialAddr(ctx, network, addr)
 }
 

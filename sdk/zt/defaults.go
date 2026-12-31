@@ -13,12 +13,18 @@ import (
 )
 
 const (
+	// DefaultZAPPort is the canonical Pure-PQ ZAP port (HIP-0114). Port-less
+	// zap://<host> endpoints default to :9999 just as https:// defaults to :443.
+	DefaultZAPPort = "9999"
+
 	// Canonical zero-config Pure-PQ ZAP endpoints over the Hanzo Zero Trust
 	// mesh (ML-KEM-1024 + FIPS 204 ML-DSA-65, NextProtos: nil, fail-closed).
+	DefaultCloudEndpoint  = "zap://cloud.zt"
 	DefaultS3Endpoint     = "zap://s3.zt"
 	DefaultMPCEndpoint    = "zap://mpc.zt"
 	DefaultMPCAPIEndpoint = "zap://mpc-api.zt"
 	DefaultEgressEndpoint = "zap://egress.zt"
+	DefaultPubSubEndpoint = "zap://pubsub.zt"
 )
 
 // InClusterMode reports whether this process is running inside a Kubernetes

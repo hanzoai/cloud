@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"net/textproto"
+	neturl "net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -393,6 +394,61 @@ func IsZapHTTPScheme(scheme string) bool {
 	return false
 }
 
+// DefaultZAPAddr ensures addr carries a port, defaulting to DefaultZAPPort
+// ("9999", HIP-0114) when none is specified while preserving any explicit
+// :port verbatim.
+func DefaultZAPAddr(addr string) string {
+	s := strings.TrimSpace(addr)
+	if s == "" {
+		return ""
+	}
+	if host, port, err := net.SplitHostPort(s); err == nil {
+		if port != "" {
+			return s
+		}
+		return net.JoinHostPort(host, DefaultZAPPort)
+	}
+	host := strings.TrimPrefix(strings.TrimSuffix(s, "]"), "[")
+	return net.JoinHostPort(host, DefaultZAPPort)
+}
+
+// ResolveZAPTarget resolves a zap:// (or fleet cutover zap+*://) URL or
+// host[:port] into its host and port, defaulting port-less endpoints to
+// DefaultZAPPort ("9999", HIP-0114) and preserving explicit :port verbatim.
+func ResolveZAPTarget(raw string) (host, port string, err error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", "", errors.New("zt zap: empty target")
+	}
+	if strings.Contains(s, "://") {
+		u, perr := neturl.Parse(s)
+		if perr != nil {
+			return "", "", fmt.Errorf("zt zap: parse %q: %w", s, perr)
+		}
+		if IsZapHTTPScheme(u.Scheme) {
+			return "", "", fmt.Errorf("%w: scheme=%q", ErrZapHTTPForbidden, u.Scheme)
+		}
+		if !IsZAPScheme(u.Scheme) {
+			return "", "", fmt.Errorf("zt zap: unsupported scheme %q", u.Scheme)
+		}
+		h := u.Hostname()
+		if h == "" {
+			return "", "", fmt.Errorf("zt zap: empty host in %q", s)
+		}
+		p := u.Port()
+		if p == "" {
+			p = DefaultZAPPort
+		}
+		return h, p, nil
+	}
+	addr := DefaultZAPAddr(s)
+	h, p, serr := net.SplitHostPort(addr)
+	if serr != nil || h == "" {
+		return "", "", fmt.Errorf("zt zap: invalid target %q", s)
+	}
+	return h, p, nil
+}
+
 // IsZAPScheme reports whether scheme targets Pure Native Binary PQ ZAP
 // (canonical zap://, plus fleet cutover aliases zaps://, zap+pq://,
 // zap+purepq://, zap+native://, zap+native+pq://, zap+zt://, zap+pq+zt://,
@@ -509,6 +565,7 @@ type PurePQZAPOptions struct {
 	Getenv            func(string) string
 	TLSConfig         *tls.Config
 	DialZT            func(context.Context, string) (net.Conn, error)
+	DialContext       func(context.Context, string, string) (net.Conn, error)
 }
 
 // PurePQZAPTransport is a pooled http.RoundTripper carrying zero-JSON Pure
@@ -540,6 +597,7 @@ type PurePQZAPTransport struct {
 	getenvFn          func(string) string
 	tlsConfig         *tls.Config
 	dialZTFn          func(context.Context, string) (net.Conn, error)
+	dialTCPFn         func(context.Context, string, string) (net.Conn, error)
 
 	tlsMu       sync.RWMutex
 	tlsCache    map[string]*cachedZAPPQTLS
@@ -586,6 +644,7 @@ func NewPurePQZAPTransportWithOptions(opts PurePQZAPOptions) *PurePQZAPTransport
 		getenvFn:          opts.Getenv,
 		tlsConfig:         opts.TLSConfig,
 		dialZTFn:          opts.DialZT,
+		dialTCPFn:         opts.DialContext,
 		tlsCache:          make(map[string]*cachedZAPPQTLS),
 		tlsCacheTTL:       defaultZAPTLSCacheTTL,
 	}
@@ -640,7 +699,22 @@ func (z *PurePQZAPTransport) roundTripTo(req *http.Request, addr string, explici
 		return nil, context.Cause(ctx)
 	}
 
-	opReq, err := z.httpRequestToOp(req, addr)
+	dialAddr := DefaultZAPAddr(addr)
+	svcURL := req.URL.Scheme + "://" + dialAddr
+	if explicitTarget {
+		if strings.Contains(addr, "://") {
+			h, p, err := ResolveZAPTarget(addr)
+			if err != nil {
+				return nil, err
+			}
+			dialAddr = net.JoinHostPort(h, p)
+			svcURL = addr
+		} else {
+			svcURL = "zap://" + dialAddr
+		}
+	}
+
+	opReq, err := z.httpRequestToOp(req, dialAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -649,12 +723,8 @@ func (z *PurePQZAPTransport) roundTripTo(req *http.Request, addr string, explici
 		return nil, fmt.Errorf("zt zap: invalid request frame size %d", len(wireBytes))
 	}
 
-	svcURL := req.URL.Scheme + "://" + addr
-	if explicitTarget {
-		svcURL = "zap://" + addr
-	}
 	ztSvc, _ := ServiceName(svcURL)
-	pool := z.poolFor(addr, ztSvc)
+	pool := z.poolFor(dialAddr, ztSvc)
 
 	for attempt := 0; attempt < 2; attempt++ {
 		pc, reused, err := z.acquireConn(ctx, pool, attempt > 0)
@@ -1310,6 +1380,11 @@ func (z *PurePQZAPTransport) dialPurePQ(ctx context.Context, addr, ztSvc string)
 		rawConn, err = dialZT(dctx, ztSvc)
 		if err != nil {
 			return nil, fmt.Errorf("zt zap: dial %s: %w", ztSvc, err)
+		}
+	} else if z.dialTCPFn != nil {
+		rawConn, err = z.dialTCPFn(dctx, "tcp", addr)
+		if err != nil {
+			return nil, err
 		}
 	} else {
 		nd := &net.Dialer{

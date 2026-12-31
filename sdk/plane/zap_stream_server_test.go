@@ -649,12 +649,25 @@ func TestNativePQZAPServer_MultiplexesO11yAndPeerRPCsOnSinglePort(t *testing.T) 
 		t.Fatalf("peer stream = (%d, %q)", streamResp.StatusCode, string(streamBody))
 	}
 
-	// 4. NormalizePeerAddr appends :9653 by default when no port is given.
+	// 4. NormalizePeerAddr appends :9653 by default for bare peer hostnames,
+	//    and :9999 (DefaultZAPPort, HIP-0114) for port-less zap:// URLs.
 	t.Setenv("CLOUD_ZAP_LISTEN", "")
+	if DefaultZAPPort != "9999" {
+		t.Fatalf("DefaultZAPPort = %q, want 9999", DefaultZAPPort)
+	}
 	if got := NormalizePeerAddr("cloud-1.cloud.hanzo.svc"); got != "cloud-1.cloud.hanzo.svc:9653" {
 		t.Fatalf("NormalizePeerAddr = %q, want cloud-1.cloud.hanzo.svc:9653", got)
 	}
 	if got := NormalizePeerAddr("cloud-1.cloud.hanzo.svc:19653"); got != "cloud-1.cloud.hanzo.svc:19653" {
 		t.Fatalf("NormalizePeerAddr with port = %q, want cloud-1.cloud.hanzo.svc:19653", got)
+	}
+	if got := NormalizePeerAddr("zap://cloud.zt"); got != "cloud.zt:9999" {
+		t.Fatalf("NormalizePeerAddr(zap://cloud.zt) = %q, want cloud.zt:9999", got)
+	}
+	if got := NormalizePeerAddr("zap://cloud.zt:9653"); got != "cloud.zt:9653" {
+		t.Fatalf("NormalizePeerAddr(zap://cloud.zt:9653) = %q, want cloud.zt:9653", got)
+	}
+	if got := NormalizePeerAddr("zap+pq://cloud-1.cloud.hanzo.svc"); got != "cloud-1.cloud.hanzo.svc:9999" {
+		t.Fatalf("NormalizePeerAddr(zap+pq://...) = %q, want cloud-1.cloud.hanzo.svc:9999", got)
 	}
 }

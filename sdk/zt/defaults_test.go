@@ -25,10 +25,14 @@ func TestInClusterModeAndServiceDefaults(t *testing.T) {
 	if !InClusterMode() {
 		t.Fatal("InClusterMode must be true when KUBERNETES_SERVICE_HOST is set")
 	}
-	if DefaultS3Endpoint != "zap://s3.zt" || DefaultMPCEndpoint != "zap://mpc.zt" ||
-		DefaultMPCAPIEndpoint != "zap://mpc-api.zt" || DefaultEgressEndpoint != "zap://egress.zt" {
-		t.Fatalf("canonical defaults must use zap://<svc>.zt: s3=%q mpc=%q mpc-api=%q egress=%q",
-			DefaultS3Endpoint, DefaultMPCEndpoint, DefaultMPCAPIEndpoint, DefaultEgressEndpoint)
+	if DefaultZAPPort != "9999" {
+		t.Fatalf("DefaultZAPPort = %q, want 9999", DefaultZAPPort)
+	}
+	if DefaultCloudEndpoint != "zap://cloud.zt" || DefaultS3Endpoint != "zap://s3.zt" ||
+		DefaultMPCEndpoint != "zap://mpc.zt" || DefaultMPCAPIEndpoint != "zap://mpc-api.zt" ||
+		DefaultEgressEndpoint != "zap://egress.zt" || DefaultPubSubEndpoint != "zap://pubsub.zt" {
+		t.Fatalf("canonical defaults must be port-free zap://<svc>.zt: cloud=%q s3=%q mpc=%q mpc-api=%q egress=%q pubsub=%q",
+			DefaultCloudEndpoint, DefaultS3Endpoint, DefaultMPCEndpoint, DefaultMPCAPIEndpoint, DefaultEgressEndpoint, DefaultPubSubEndpoint)
 	}
 	if got := ResolveServiceEndpoint("", "s3"); got != DefaultS3Endpoint {
 		t.Fatalf("s3 default=%q, want %q", got, DefaultS3Endpoint)

@@ -833,3 +833,110 @@ func TestDefaultURLNeverUsesNATSScheme(t *testing.T) {
 		}
 	})
 }
+
+func TestZAPDefaultPort9999AndExplicitPortPreserved(t *testing.T) {
+	cases := []struct {
+		raw      string
+		wantHost string
+		wantPort string
+		wantNorm string
+		wantZT   bool
+	}{
+		{"zap://cloud.zt", "cloud.zt", "9999", "tls://cloud.zt:9999", true},
+		{"zap://cloud.zt:9653", "cloud.zt", "9653", "tls://cloud.zt:9653", true},
+		{"zap://s3.zt", "s3.zt", "9999", "tls://s3.zt:9999", true},
+		{"zap://s3.zt:18901", "s3.zt", "18901", "tls://s3.zt:18901", true},
+		{"zap://mpc.zt", "mpc.zt", "9999", "tls://mpc.zt:9999", true},
+		{"zap://mpc.zt:9182", "mpc.zt", "9182", "tls://mpc.zt:9182", true},
+		{"zap://pubsub.zt", "pubsub.zt", "9999", "tls://pubsub.zt:9999", true},
+		{"zap+pq://cloud.zt", "cloud.zt", "9999", "tls://cloud.zt:9999", true},
+		{"zap+native+pq://pubsub.zt", "pubsub.zt", "9999", "tls://pubsub.zt:9999", true},
+		{"zap://pubsub.hanzo.svc", "pubsub.hanzo.svc", "9999", "tls://pubsub.hanzo.svc:9999", false},
+		{"zap://pubsub.hanzo.svc:9653", "pubsub.hanzo.svc", "9653", "tls://pubsub.hanzo.svc:9653", false},
+		{"pubsub+pq://pubsub.zt", "pubsub.zt", "4222", "tls://pubsub.zt", true},
+	}
+	for _, tc := range cases {
+		if got := NormalizeDialURL(tc.raw); got != tc.wantNorm {
+			t.Errorf("NormalizeDialURL(%q) = %q, want %q", tc.raw, got, tc.wantNorm)
+		}
+		host, port, ztDialer, err := resolveDialTarget(tc.raw, nil)
+		if err != nil {
+			t.Errorf("resolveDialTarget(%q) error: %v", tc.raw, err)
+			continue
+		}
+		if host != tc.wantHost || port != tc.wantPort {
+			t.Errorf("resolveDialTarget(%q) = (%q, %q), want (%q, %q)", tc.raw, host, port, tc.wantHost, tc.wantPort)
+		}
+		if (ztDialer != nil) != tc.wantZT {
+			t.Errorf("resolveDialTarget(%q) ztDialer=%v, want %v", tc.raw, ztDialer != nil, tc.wantZT)
+		}
+	}
+
+	// End-to-end Pure-PQ ML-KEM-1024 + ML-DSA-65 (NextProtos: nil) Dial on port-less zap://pubsub.zt.
+	dir, certPath, keyPath, caPath := generateMLDSA65Bundle(t, []string{"localhost", "hanzo-pq-zap.internal"})
+	t.Setenv(envZAPTLSCert, "")
+	t.Setenv(envZAPTLSKey, "")
+	t.Setenv(envZAPTLSCA, "")
+	t.Setenv(envPQTLSDIR, dir)
+	t.Setenv(envPubSubTLSServerName, "hanzo-pq-zap.internal")
+
+	srvCert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AppendCertsFromPEM(caPEM)
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates:     []tls.Certificate{srvCert},
+		ClientCAs:        caPool,
+		ClientAuth:       tls.RequireAndVerifyClientCert,
+		MinVersion:       tls.VersionTLS13,
+		MaxVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, aerr := ln.Accept()
+			if aerr != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_ = conn.(*tls.Conn).Handshake()
+			}(c)
+		}
+	}()
+
+	var dialedSvc string
+	restore := cloudzt.SetPubSubDialerForTest(func(ctx context.Context, svc string) (net.Conn, error) {
+		dialedSvc = svc
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", ln.Addr().String())
+	})
+	defer restore()
+
+	conn, err := Dial(context.Background(), "zap://pubsub.zt")
+	if err != nil {
+		t.Fatalf("Dial(zap://pubsub.zt): %v", err)
+	}
+	tc := conn.(*tls.Conn)
+	st := tc.ConnectionState()
+	_ = conn.Close()
+	if dialedSvc != "pubsub.zt" {
+		t.Fatalf("ZT dialed service = %q, want pubsub.zt", dialedSvc)
+	}
+	if st.Version != tls.VersionTLS13 || !IsPQCurve(st.CurveID) || st.NegotiatedProtocol != "" {
+		t.Fatalf("Dial(zap://pubsub.zt) negotiated version=%x curve=%v alpn=%q, want TLS 1.3 + MLKEM1024 + nil ALPN",
+			st.Version, st.CurveID, st.NegotiatedProtocol)
+	}
+	if len(st.PeerCertificates) == 0 || st.PeerCertificates[0].PublicKeyAlgorithm != x509.MLDSA {
+		t.Fatalf("Dial(zap://pubsub.zt) peer cert not ML-DSA")
+	}
+}

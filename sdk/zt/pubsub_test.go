@@ -114,9 +114,18 @@ func TestPreparePubSubURL(t *testing.T) {
 			wantURL string
 			wantZT  bool
 		}{
-			{"zap://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
+			{"zap://cloud.zt", "tls://cloud.zt:9999", true},
 			{"zap://cloud.zt:9653", "tls://cloud.zt:9653", true},
+			{"zap://s3.zt", "tls://s3.zt:9999", true},
+			{"zap://mpc.zt", "tls://mpc.zt:9999", true},
+			{"zap://pubsub.zt", "tls://pubsub.zt:9999", true},
+			{"zap://user:pass@pubsub.zt", "tls://user:pass@pubsub.zt:9999", true},
+			{"zap://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
 			{"zap://127.0.0.1:4222", "tls://127.0.0.1:4222", false},
+			{"zap://pubsub.hanzo.svc", "tls://pubsub.hanzo.svc:9999", false},
+			{"zap+pq://pubsub.zt", "tls://pubsub.zt:9999", true},
+			{"zap+native+pq://cloud.zt", "tls://cloud.zt:9999", true},
+			{"zap+pq+zt://pubsub", "tls://pubsub.zt:9999", true},
 			{"pubsub+pq://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
 			{"pubsub+tls://pubsub.hanzo.svc:4222", "tls://pubsub.hanzo.svc:4222", false},
 			{"zap+pq://user:pass@cloud.zt:9653", "tls://user:pass@cloud.zt:9653", true},

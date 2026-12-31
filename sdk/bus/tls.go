@@ -314,11 +314,33 @@ func verifyMLDSAPEM(caPEM []byte, caFile string) error {
 	return nil
 }
 
+func resolveDialTarget(first string, tlsCfg *tls.Config) (host, port string, ztDialer cloudzt.CustomDialer, err error) {
+	dialURL, ztDialer := cloudzt.PreparePubSubURL(first, tlsCfg)
+	if !strings.Contains(dialURL, "://") {
+		dialURL = "pubsub://" + dialURL
+	}
+	u, err := url.Parse(dialURL)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("bus dial: parse %q: %w", redactPart(first), err)
+	}
+	host = u.Hostname()
+	port = u.Port()
+	if port == "" {
+		if IsZAPNativeURL(first) {
+			port = cloudzt.DefaultZAPPort
+		} else {
+			port = strconv.Itoa(defaultPort)
+		}
+	}
+	return host, port, ztDialer, nil
+}
+
 // Dial establishes a transport connection to rawURL (supporting canonical
 // zap://, plus pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://,
 // zap+purepq://, tls://, zt://, and local pubsub://), enforcing Pure-PQ TLS 1.3
 // (MLKEM1024 + ML-DSA-65, NextProtos: nil) and failing closed on forbidden
-// non-loopback plaintext URLs.
+// non-loopback plaintext URLs. Port-less zap:// (and cutover zap+*://) URLs
+// default to canonical port 9999 (HIP-0114) while preserving explicit :port.
 func Dial(ctx context.Context, rawURL string) (net.Conn, error) {
 	if strings.TrimSpace(rawURL) == "" {
 		rawURL = URL()
@@ -331,22 +353,9 @@ func Dial(ctx context.Context, rawURL string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	dialURL, ztDialer := cloudzt.PreparePubSubURL(first, tlsCfg)
-	if !strings.Contains(dialURL, "://") {
-		dialURL = "pubsub://" + dialURL
-	}
-	u, err := url.Parse(dialURL)
+	host, port, ztDialer, err := resolveDialTarget(first, tlsCfg)
 	if err != nil {
-		return nil, fmt.Errorf("bus dial: parse %q: %w", redactPart(first), err)
-	}
-	host := u.Hostname()
-	port := u.Port()
-	if port == "" {
-		if IsZAPNativeURL(first) {
-			port = "9653"
-		} else {
-			port = strconv.Itoa(defaultPort)
-		}
+		return nil, err
 	}
 	addr := net.JoinHostPort(host, port)
 

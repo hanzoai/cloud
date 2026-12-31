@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -17,9 +18,12 @@ import (
 	"zap-proto.io/zip"
 )
 
-// DefaultPeerZAPPort is the canonical primary Pure-PQ ZAP port (:9653) that
-// multiplexes HTTP-over-ZAP, o11y telemetry ZAP msg_types, and pod-to-pod peer
-// RPCs on a single listener.
+// DefaultZAPPort is the canonical Pure-PQ ZAP port (HIP-0114) used when
+// dialing port-less zap://<host> URLs.
+const DefaultZAPPort = "9999"
+
+// DefaultPeerZAPPort is the legacy primary Pure-PQ ZAP peer listener port
+// (:9653) preserved for bare peer hostnames during fleet cutover.
 const DefaultPeerZAPPort = "9653"
 
 // ZAPMsgContext carries connection-level identity for multiplexed ZAP message
@@ -121,12 +125,25 @@ func defaultRegisteredPeerTLS() *tls.Config {
 	return nil
 }
 
-// NormalizePeerAddr ensures a peer address includes a port, defaulting to the
-// primary ZAP port (CLOUD_ZAP_LISTEN port or "9653") when none is specified.
+// NormalizePeerAddr ensures a peer address includes a port.
+//
+//   - Port-less zap:// (and cutover zap+*://) URLs default to DefaultZAPPort
+//     ("9999", HIP-0114), preserving any explicit :port verbatim.
+//   - Bare peer hostnames without a scheme default to the primary peer ZAP port
+//     (CLOUD_ZAP_LISTEN port or DefaultPeerZAPPort "9653") during cutover.
 func NormalizePeerAddr(addr string) string {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
 		return ""
+	}
+	if strings.Contains(addr, "://") {
+		if u, err := url.Parse(addr); err == nil && u.Hostname() != "" {
+			port := u.Port()
+			if port == "" {
+				port = DefaultZAPPort
+			}
+			return net.JoinHostPort(u.Hostname(), port)
+		}
 	}
 	if _, _, err := net.SplitHostPort(addr); err == nil {
 		return addr
