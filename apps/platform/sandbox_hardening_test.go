@@ -190,14 +190,14 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 			wantRunnerLb: "factory",
 		},
 		{
-			name:         "github provider uses explicitly required vm class",
-			provider:     "github",
-			wantPrefix:   "github-worker-",
+			name:         "factory provider uses explicitly required vm class",
+			provider:     "factory",
+			wantPrefix:   "ci-worker-",
 			classes:      []string{vmRuntime, "visor"},
 			envOverride:  vmRuntime,
 			wantRuntime:  vmRuntime,
 			labels:       []string{"hanzo-build-linux-amd64"},
-			wantRunnerLb: "github",
+			wantRunnerLb: "factory",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

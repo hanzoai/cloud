@@ -13,23 +13,23 @@ import (
 // beside a hyphen is neither, so foo._bar was a Job the API server refused.
 func TestRunnerNameIsAnObjectName(t *testing.T) {
 	for repo, want := range map[string]string{
-		"foo._bar":          "github-worker-foo.bar-7",
-		"a.-b":              "github-worker-a.b-7",
-		"a..b":              "github-worker-a.b-7",
-		"hanzo.ai":          "github-worker-hanzo.ai-7",
-		"hanzoai_extension": "github-worker-hanzoai-extension-7",
-		"weird__name__":     "github-worker-weird--name-7",
-		"_.lead":            "github-worker-lead-7",
-		"trail._":           "github-worker-trail-7",
-		"Ünï.code":          "github-worker-n.code-7",
+		"foo._bar":          "ci-worker-foo.bar-7",
+		"a.-b":              "ci-worker-a.b-7",
+		"a..b":              "ci-worker-a.b-7",
+		"hanzo.ai":          "ci-worker-hanzo.ai-7",
+		"hanzoai_extension": "ci-worker-hanzoai-extension-7",
+		"weird__name__":     "ci-worker-weird--name-7",
+		"_.lead":            "ci-worker-lead-7",
+		"trail._":           "ci-worker-trail-7",
+		"Ünï.code":          "ci-worker-n.code-7",
 	} {
-		if got := RunnerName("github", repo, 7, 0); got != want {
+		if got := RunnerName("factory", repo, 7, 0); got != want {
 			t.Errorf("RunnerName(%q) = %q, want %q", repo, got, want)
 		}
 	}
-	// Factory workers (including legacy "forge" provider events) always use the
-	// canonical ci-worker- pod prefix.
-	for _, provider := range []string{"factory", "forge"} {
+	// Every provider (including empty or legacy strings) emits the canonical
+	// ci-worker- pod prefix.
+	for _, provider := range []string{"factory", "forge", "", "github"} {
 		if got, want := RunnerName(provider, "cloud", 42, 0), "ci-worker-cloud-42"; got != want {
 			t.Errorf("RunnerName(%q, cloud, 42, 0) = %q, want %q", provider, got, want)
 		}
@@ -48,7 +48,7 @@ func FuzzRunnerName(f *testing.F) {
 			return
 		}
 		try = min(max(try, 0), 9)
-		name := RunnerName("github", repo, id, try)
+		name := RunnerName("", repo, id, try)
 		if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
 			t.Fatalf("RunnerName(%q, %d, %d) = %q: %v", repo, id, try, name, errs)
 		}

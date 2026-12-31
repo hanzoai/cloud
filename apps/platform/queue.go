@@ -477,16 +477,12 @@ func drain(s *cloud.Service[state], ctx context.Context) {
 	free, why := v.room(runnerPolicy(ctx))
 	if free <= 0 {
 		now := time.Now()
-		for _, l := range []ledger{orgs(s), rivals(s)} {
-			l.d.stall(now)
-			l.renew(s, ctx)
-		}
+		l := orgs(s)
+		l.d.stall(now)
+		l.renew(s, ctx)
 		s.Log.Info("runner queue: no room for a runner; queued jobs wait", "why", why)
 		return
 	}
-	now := time.Now()
-	for _, l := range []ledger{orgs(s), rivals(s)} {
-		l.d.resume(now)
-	}
+	orgs(s).d.resume(time.Now())
 	drainForgePending(s, ctx, free)
 }

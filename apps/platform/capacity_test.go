@@ -366,7 +366,7 @@ func TestReadCluster(t *testing.T) {
 	// not name it, so its status does not count it, and readCluster does.
 	pendingPod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
-		"metadata": map[string]any{"name": "runner-d-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "github", "job-name": "runner-d", "controller-uid": "uid-runner-d"},
+		"metadata": map[string]any{"name": "runner-d-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "factory", "job-name": "runner-d", "controller-uid": "uid-runner-d"},
 			"creationTimestamp": time.Now().UTC().Format(time.RFC3339)},
 		"spec":   map[string]any{"containers": []any{map[string]any{"name": "runner"}}},
 		"status": map[string]any{"phase": "Pending"},
@@ -862,7 +862,7 @@ func TestWorkload(t *testing.T) {
 	for _, other := range []string{
 		workload("factory", "hanzoai/cloud", []string{"linux-amd64", "release"}),
 		workload("factory", "hanzo-inc/cloud", []string{"linux-amd64"}),
-		workload("github", "hanzo-inc/cloud", []string{"linux-amd64", "release"}),
+		workload("other", "hanzo-inc/cloud", []string{"linux-amd64", "release"}),
 	} {
 		if other == "factory/hanzo-inc/linux-amd64,release" {
 			t.Errorf("%q is another pool's workload", other)

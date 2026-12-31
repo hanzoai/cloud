@@ -185,13 +185,13 @@ var ErrRunnerCapacity = errors.New("no runner slot is free; the job stays queued
 // delivery as handled. platform's refusal wraps it, and [OnWorkflowJob] restores it from the plane's 422.
 var ErrRunnerRefused = errors.New("no runner is started for this job")
 
-// JobEvent is one workflow job a provider queued, with what a runner needs to
-// register for it. Provider is forge or github; Token is GitHub's just-in-time
-// configuration, and a Factory job carries none (its runner is its org's); URL is
-// the Factory the provider believes it is, which platform does not read: a
-// Factory runner registers with the Factory the deployment dials.
+// JobEvent is one workflow job Hanzo Factory queued, with what a runner needs
+// to register for it. Provider is factory (or legacy forge); a Factory job
+// carries no Token (its runner signs in with its org's IAM credential via its
+// broker); URL is the Factory the provider believes it is, which platform does
+// not read: a Factory runner registers with the Factory the deployment dials.
 // Try is 0 for the runner a delivery starts, and n for the nth the queue loop
-// starts for the same job after the earlier ones were taken by other jobs.
+// starts for the same job after the earlier ones exited before claiming it.
 type JobEvent struct {
 	Org      string
 	Provider string
@@ -203,10 +203,8 @@ type JobEvent struct {
 	Try      int
 }
 
-// RunnerName is the name one job's runner runs under: the Job platform creates
-// for it and, on GitHub, the registration it joins as. ONE function, because the
-// queue reconciles a registration with its Job by this name, so both sides must
-// derive it alike.
+// RunnerName is the canonical Kubernetes Job name one CI job's runner runs
+// under: always `ci-worker-<repo>-<id>` (with `-r<try>` when try > 0).
 //
 // repo is the repository's own name, never owner/name, mapped onto the alphabet
 // Kubernetes names objects in: each run of other characters inside it becomes a
@@ -217,7 +215,7 @@ type JobEvent struct {
 // jobs of one long repository cut at the id were one name, and the second never
 // got a runner. A try past 0 ends in -r<n>, which no try-0 name can, since those
 // end in a digit after a hyphen.
-func RunnerName(provider, repo string, id int64, try int) string {
+func RunnerName(_, repo string, id int64, try int) string {
 	alnum := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
 	m := make([]byte, 0, len(repo))
 	for _, r := range strings.ToLower(repo) {
@@ -248,11 +246,7 @@ func RunnerName(provider, repo string, id int64, try int) string {
 		}
 		i = j
 	}
-	prefix := provider
-	if prefix == "factory" || prefix == "forge" {
-		prefix = "ci"
-	}
-	head, tail := prefix+"-worker-", "-"+strconv.FormatInt(id, 10)
+	head, tail := "ci-worker-", "-"+strconv.FormatInt(id, 10)
 	if try > 0 {
 		tail += "-r" + strconv.Itoa(try)
 	}

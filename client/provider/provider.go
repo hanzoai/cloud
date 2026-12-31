@@ -35,7 +35,6 @@ var Ops = []string{
 	client.IntegrationsGitHubRef,
 	client.IntegrationsGitHubRepo,
 	client.IntegrationsGitHubRun,
-	client.IntegrationsGitHubRunners,
 	client.IntegrationsGoogleSend,
 	client.IntegrationsPost,
 	client.IntegrationsRun,
@@ -145,13 +144,6 @@ func IntegrationsGitHubRepo(ctx context.Context, in *client.GitHubRepoIn) (*clie
 // Calls client.IntegrationsGitHubRun on provider over the peer plane.
 func IntegrationsGitHubRun(ctx context.Context, in *client.GitHubRunIn) (*client.GitHubRun, error) {
 	return plane.Call[client.GitHubRunIn, client.GitHubRun](ctx, App, client.IntegrationsGitHubRun, in)
-}
-
-// IntegrationsGitHubRunners start a runner for each queued GitHub job no runner will take.
-//
-// Calls client.IntegrationsGitHubRunners on provider over the peer plane.
-func IntegrationsGitHubRunners(ctx context.Context, in *client.GitHubRunnersIn) (*client.GitHubRunnersOut, error) {
-	return plane.Call[client.GitHubRunnersIn, client.GitHubRunnersOut](ctx, App, client.IntegrationsGitHubRunners, in)
 }
 
 // IntegrationsGoogleSend send one email from the caller's own connected Gmail.

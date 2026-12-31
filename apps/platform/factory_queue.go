@@ -67,7 +67,11 @@ type forgeQueue struct {
 }
 
 func pendingForgeKey(ev cloud.JobEvent) string {
-	return ev.Provider + "/" + ev.Repo + "/" + strconv.FormatInt(ev.ID, 10) + "/" + strconv.Itoa(ev.Try)
+	provider := ev.Provider
+	if forgeProvider(provider) {
+		provider = "factory"
+	}
+	return provider + "/" + ev.Repo + "/" + strconv.FormatInt(ev.ID, 10) + "/" + strconv.Itoa(ev.Try)
 }
 
 func forgeDoneKey(repo string, id int64) string {

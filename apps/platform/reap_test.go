@@ -14,19 +14,18 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// A GitHub runner is named for the job whose delivery made it, but GitHub hands
-// an ephemeral runner whichever queued job its labels cover, so the job a runner
+// A runner is named for the job whose delivery made it, but Factory hands an
+// ephemeral runner whichever queued job its labels cover, so the job a runner
 // is named for says nothing of what it runs. A queue pass deletes a runner Job
-// only once it has finished (reconcileGitHub, reclaimSpentRunner) or when its
-// pod never started (reapStranded). A runner whose pod is running is left to
-// finish its job and exit, whatever the job it is named for did, even when the
-// reconcile names it.
+// only once it has finished (reclaimSpentRunner) or when its pod never started
+// (reapStranded). A runner whose pod is running is left to finish its job and
+// exit, whatever the job it is named for did.
 func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 	s := jobService(t)
 	ctx := context.Background()
 	jobs := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo")
 	start := func(id int64) string {
-		name, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzo-inc/universe", ID: id, Labels: []string{"linux-amd64"}, Token: "jit"})
+		name, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzo-inc/universe", ID: id, Labels: []string{"heavy-linux-amd64"}})
 		if err != nil {
 			t.Fatalf("launch %d: %v", id, err)
 		}
@@ -53,7 +52,7 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 	pod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
 		"metadata": map[string]any{"name": busy + "-5zktv", "namespace": "hanzo", "labels": map[string]any{
-			"hanzo.ai/runner": "github", "batch.kubernetes.io/controller-uid": string(j.GetUID())}},
+			"hanzo.ai/runner": "factory", "batch.kubernetes.io/controller-uid": string(j.GetUID())}},
 		"spec": map[string]any{"nodeName": readRunner(j).node, "containers": []any{map[string]any{"name": "runner"}}},
 		"status": map[string]any{"phase": "Running", "startTime": time.Now().Add(-31 * time.Second).UTC().Format(time.RFC3339),
 			"containerStatuses": []any{map[string]any{"name": "runner", "state": map[string]any{"running": map[string]any{}}}}},
@@ -89,18 +88,17 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 	}
 }
 
-// Every runner Job is made by launch, under admission, whichever path asked for
-// it: a GitHub delivery, a redelivery, the reconcile or Hanzo Factory's queue. A
-// runner whose pod does not exist yet is charged to the quota, so deliveries
-// past what the quota holds are refused as capacity, make no Job, and leave no
-// Job whose pod the quota would refuse.
-func TestGitHubDeliveriesMakeNoJobPastTheQuota(t *testing.T) {
+// Every runner Job is made by launch, under admission. A runner whose pod does
+// not exist yet is charged to the quota, so deliveries past what the quota
+// holds are refused as capacity, make no Job, and leave no Job whose pod the
+// quota would refuse.
+func TestDeliveriesMakeNoJobPastTheQuota(t *testing.T) {
 	s := quotaService(t, runnerQuota(map[string]any{"pods": "5", "requests.cpu": "16", "requests.memory": "66Gi", "limits.cpu": "18", "limits.memory": "66Gi"}))
 	ctx := context.Background()
 	admitted, byQuota := 0, 0
 	for i := range 12 {
-		ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzo-inc/universe", Token: "jit",
-			Labels: [][]string{{"linux-amd64"}, {"linux-arm64"}}[i%2], ID: int64(154095076246 + i), Try: i % 3}
+		ev := cloud.JobEvent{Provider: "factory", Org: "hanzo", Repo: "hanzo-inc/universe",
+			Labels: [][]string{{"heavy-linux-amd64"}, {"heavy-linux-arm64"}}[i%2], ID: int64(154095076246 + i), Try: i % 3}
 		_, err := launch(s, ctx, ev)
 		switch {
 		case err == nil:

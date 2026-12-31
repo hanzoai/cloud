@@ -103,20 +103,20 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
 	ctx := context.Background()
 	s := clusterService(t, nil, measuredLAN()...)
-	light := []string{"linux-amd64"}
-	work := workload("github", "hanzoai/universe", light)
+	light := []string{"heavy-linux-amd64"}
+	work := workload("factory", "hanzoai/universe", light)
 	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: "u0",
 		cpu: 1000, cpuPeak: 2000, mem: 6553 * mi, samples: 40}, recent(0)); err != nil {
 		t.Fatal(err)
 	}
-	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/universe", Token: "jit", Labels: light, ID: 1}
+	ev := cloud.JobEvent{Provider: "factory", Org: "hanzo", Repo: "hanzoai/universe", Labels: light, ID: 1}
 	name, err := launch(s, ctx, ev)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bind(t, s, name, "van")
 	fake := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
-	// van: the serving pod at its 10Gi request and runner 1's VM at its 14Gi
+	// van: the serving pod at its 10Gi request and runner 1's VM at its 14Gi + 128Mi broker
 	// memory.max; the guest container at 2.3Gi.
 	if err := fake.Tracker().Create(k8s.NodeMetrics, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "metrics.k8s.io/v1beta1", "kind": "NodeMetrics", "metadata": map[string]any{"name": "van"},
@@ -126,18 +126,18 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 	}
 	if err := fake.Tracker().Create(k8s.PodMetrics, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "metrics.k8s.io/v1beta1", "kind": "PodMetrics",
-		"metadata":   map[string]any{"name": name + "-pod", "namespace": "hanzo", "labels": map[string]any{"hanzo.ai/runner": "github"}},
+		"metadata":   map[string]any{"name": name + "-pod", "namespace": "hanzo", "labels": map[string]any{"hanzo.ai/runner": "factory"}},
 		"containers": []any{map[string]any{"name": "runner", "usage": map[string]any{"cpu": "1", "memory": "2355Mi"}}},
 	}}, "hanzo"); err != nil {
 		t.Fatal(err)
 	}
 	ev.ID = 2
 	if _, err := launch(s, ctx, ev); err != nil {
-		t.Fatalf("second 8Gi runner on van (24Gi used of 43.75Gi room, 14Gi more needed): %v", err)
+		t.Fatalf("second 8Gi runner on van (24Gi used of 43.75Gi room, 14Gi+broker more needed): %v", err)
 	}
 	ev.ID = 3
-	if _, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "van: no room for memory limits: 14Gi asked, 5885Mi free") {
-		t.Fatalf("third 8Gi runner on van (38Gi held of 43.75Gi room): %v", err)
+	if _, err := launch(s, ctx, ev); err == nil || !strings.Contains(err.Error(), "van: no room for memory limits: 14464Mi asked, 5629Mi free") {
+		t.Fatalf("third 8Gi runner on van: %v", err)
 	}
 }
 

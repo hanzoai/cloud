@@ -54,6 +54,7 @@ func (d slowJob) Create(ctx context.Context, obj *unstructured.Unstructured, opt
 // microVMs; five deliveries at once used to read it empty and pin all five.
 func TestLaunchesAreAdmittedOneAtATime(t *testing.T) {
 	s := liveService(t)
+	allowTestOrgs(t, s, "acme:hanzoai")
 	s.State.k8s.dyn = slowJobs{s.State.k8s.dyn}
 	var wg sync.WaitGroup
 	errs := make([]error, 5)
@@ -61,8 +62,8 @@ func TestLaunchesAreAdmittedOneAtATime(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = launch(s, context.Background(), cloud.JobEvent{Provider: "github", Org: []string{"hanzo", "acme"}[i%2],
-				Repo: "hanzoai/gui", ID: int64(500 + i), Token: "jit", Labels: []string{"linux-amd64"}})
+			_, errs[i] = launch(s, context.Background(), cloud.JobEvent{Provider: "factory", Org: []string{"hanzo", "acme"}[i%2],
+				Repo: "hanzoai/gui", ID: int64(500 + i), Labels: []string{"heavy-linux-amd64"}})
 		}()
 	}
 	wg.Wait()
@@ -93,7 +94,7 @@ func TestLaunchesAreAdmittedOneAtATime(t *testing.T) {
 func TestOnlyTheQueueLeaseHolderAdmits(t *testing.T) {
 	one := liveService(t)
 	pods := coordtest.Replicas(t, 2)
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store, credential: one.State.credential}}
 	one.Coord, two.Coord = pods("cloud-0"), pods("cloud-1")
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
@@ -101,8 +102,8 @@ func TestOnlyTheQueueLeaseHolderAdmits(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = launch(s, context.Background(), cloud.JobEvent{Provider: "github", Org: "hanzo",
-				Repo: "hanzoai/gui", ID: int64(600 + i), Token: "jit", Labels: []string{"linux-amd64"}})
+			_, errs[i] = launch(s, context.Background(), cloud.JobEvent{Provider: "factory", Org: "hanzo",
+				Repo: "hanzoai/gui", ID: int64(600 + i), Labels: []string{"heavy-linux-amd64"}})
 		}()
 	}
 	wg.Wait()
@@ -141,8 +142,9 @@ func TestBuildMicroVMsHoldTheirLimits(t *testing.T) {
 	}
 	t.Setenv(runnerRuntimeEnv, "")
 	s := clusterService(t, nil, append(lanNodes(), liveQuota(), liveLimits(), kataClass(), build("b1"), build("b2"))...)
+	allowTestOrgs(t, s, "acme:hanzoai", "zoo:hanzoai")
 	ctx := context.Background()
-	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}
+	ev := cloud.JobEvent{Provider: "factory", Org: "hanzo", Repo: "hanzoai/gui", Labels: []string{"heavy-linux-amd64"}, ID: 1}
 	for i, org := range []string{"hanzo", "acme"} {
 		ev.ID, ev.Org = int64(1+i), org
 		if _, err := launch(s, ctx, ev); err != nil {
@@ -150,7 +152,7 @@ func TestBuildMicroVMsHoldTheirLimits(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 3, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16416Mi asked, 14617Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16544Mi asked, 14361Mi free") {
 		t.Fatalf("a third runner beside two builds on evo: %v, want evo's refusal for limits", err)
 	}
 }
@@ -161,9 +163,10 @@ func TestBuildMicroVMsHoldTheirLimits(t *testing.T) {
 // leaving every other org one runner.
 func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 	s := liveService(t)
+	allowTestOrgs(t, s, "acme:acme", "hog:hog")
 	ctx := context.Background()
-	for _, c := range []struct{ arch, label string }{{"amd64", "linux-amd64"}, {"arm64", "linux-arm64"}} {
-		work := workload("github", "hog/big", []string{c.label})
+	for _, c := range []struct{ arch, label string }{{"amd64", "heavy-linux-amd64"}, {"arm64", "heavy-linux-arm64"}} {
+		work := workload("factory", "hog/big", []string{c.label})
 		for i := range 20 {
 			mem := int64(gi)
 			if i == 0 {
@@ -175,7 +178,7 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 			}
 		}
 	}
-	acme := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-arm64"}, ID: 10}
+	acme := cloud.JobEvent{Provider: "factory", Org: "acme", Repo: "acme/web", Labels: []string{"heavy-linux-arm64"}, ID: 10}
 	if _, err := launch(s, ctx, acme); err != nil {
 		t.Fatalf("acme's runner: %v", err)
 	}
@@ -185,19 +188,19 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := charge{pods: 1, req: amount{1000, gi, 0}, lim: amount{1000, 56 * gi, 0}}
-	if err := v.share("hog", "github", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); err != nil {
+	if err := v.share("hog", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); err != nil {
 		t.Fatalf("one 56Gi runner: %v", err)
 	}
-	v.runners = append(v.runners, runner{org: "hog", provider: "github", priority: runnerPriorityClass, shape: shape{lim: amount{0, 56 * gi, 0}}})
+	v.runners = append(v.runners, runner{org: "hog", provider: "factory", priority: runnerPriorityClass, shape: shape{lim: amount{0, 56 * gi, 0}}})
 	v.quotas = nil
-	if err := v.share("hog", "github", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); !errors.Is(err, errShare) || !strings.Contains(err.Error(), "org hog would hold more than half of the") {
+	if err := v.share("hog", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); !errors.Is(err, errShare) || !strings.Contains(err.Error(), "org hog would hold more than half of the") {
 		t.Fatalf("a second 56Gi runner of one org: %v, want the microVM half's refusal", err)
 	}
-	ev := cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}
+	ev := cloud.JobEvent{Provider: "factory", Org: "hog", Repo: "hog/big", Labels: []string{"heavy-linux-amd64"}, ID: 1}
 	if _, err := launch(s, ctx, ev); err != nil {
 		t.Fatalf("hog's first runner: %v", err)
 	}
-	ev.ID, ev.Labels = 2, []string{"linux-arm64"}
+	ev.ID, ev.Labels = 2, []string{"heavy-linux-arm64"}
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hog would hold more than half") {
 		t.Fatalf("hog's second 56Gi runner: %v, want its share's refusal", err)
 	}
@@ -207,28 +210,26 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 	}
 }
 
-// An org's share is a rule for contention, not a cap. Every Factory namespace of
-// the estate is org hanzo's, so hanzo's forge holding Hanzo Factory's half is
-// hanzo's org half too: with no other org in the cluster hanzo's GitHub job
-// takes a free pod. Once another org waits — refused, or with a launch in
-// flight — or holds a runner, the share applies.
+// An org's share is a rule for contention, not a cap. With no other org in the
+// cluster hanzo takes a fourth pod; once another org waits — refused, or with a
+// launch in flight — or holds a runner, the share applies.
 func TestAnOrgsShareAppliesOnlyUnderContention(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
-	forge := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cli", Token: "reg", URL: "https://git.hanzo.ai"}
+	forge := cloud.JobEvent{Provider: "factory", Org: "hanzo", Repo: "hanzoai/cli"}
 	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
 		forge.ID, forge.Labels = int64(300+i), []string{l}
 		if _, err := launch(s, ctx, forge); err != nil {
 			t.Fatalf("hanzo Factory runner %d of 3: %v", i+1, err)
 		}
 	}
-	gh := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-amd64"}, ID: 400}
-	if _, err := launch(s, ctx, gh); err != nil {
-		t.Fatalf("hanzo's GitHub runner with 3 of 6 pods free and no other org: %v", err)
+	more := cloud.JobEvent{Provider: "factory", Org: "hanzo", Repo: "hanzoai/gui", Labels: []string{"linux-amd64"}, ID: 400}
+	if _, err := launch(s, ctx, more); err != nil {
+		t.Fatalf("hanzo's fourth runner with 3 of 6 pods free and no other org: %v", err)
 	}
 	s.State.demand.note("acme", time.Now())
-	gh.ID, gh.Labels = 401, []string{"linux-arm64"}
-	if _, err := launch(s, ctx, gh); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half") {
+	more.ID, more.Labels = 401, []string{"linux-arm64"}
+	if _, err := launch(s, ctx, more); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half") {
 		t.Fatalf("hanzo's fifth runner with acme waiting: %v, want its share's refusal", err)
 	}
 	if got := s.State.demand.orgs(time.Now().Add(demandWindow)); got["acme"] {
@@ -248,20 +249,21 @@ func TestAnOrgsShareAppliesOnlyUnderContention(t *testing.T) {
 // admin's half do not hold its deploy back.
 func TestADeployRunnerHoldsNoOrgsShare(t *testing.T) {
 	s := liveService(t)
+	allowTestOrgs(t, s, "acme:acme", "admin:hanzoai")
 	ctx := context.Background()
-	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "acme", Repo: "acme/web", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
 		t.Fatalf("acme's runner: %v", err)
 	}
 	for i := range 3 {
-		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/ci", Token: "jit", Labels: []string{"linux-arm64"}, ID: int64(100 + i)}); err != nil {
+		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "admin", Repo: "hanzoai/ci", Labels: []string{"linux-arm64"}, ID: int64(100 + i)}); err != nil {
 			t.Fatalf("admin CI runner %d of 3: %v", i+1, err)
 		}
 	}
-	ev := cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/ci", Token: "jit", Labels: []string{"linux-amd64"}, ID: 199}
+	ev := cloud.JobEvent{Provider: "factory", Org: "admin", Repo: "hanzoai/ci", Labels: []string{"linux-amd64"}, ID: 199}
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org admin would hold more than half") {
 		t.Fatalf("admin's fourth CI runner: %v, want its share's refusal", err)
 	}
-	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{"deploy-linux-amd64"}, ID: 200}); err != nil {
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "admin", Repo: "hanzoai/site", Labels: []string{"deploy-linux-amd64"}, ID: 200}); err != nil {
 		t.Fatalf("admin's deploy runner with evo and the quota holding room for it: %v", err)
 	}
 }
@@ -271,20 +273,21 @@ func TestADeployRunnerHoldsNoOrgsShare(t *testing.T) {
 // deploy waiting is no org's demand.
 func TestDeployRunnersHoldHalfTheQuota(t *testing.T) {
 	s := liveService(t)
+	allowTestOrgs(t, s, "acme:acme", "admin:hanzoai")
 	ctx := context.Background()
 	for i, l := range []string{"deploy-linux-amd64", "deploy-linux-arm64", "deploy-linux-arm64"} {
-		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{l}, ID: int64(700 + i)}); err != nil {
+		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "admin", Repo: "hanzoai/site", Labels: []string{l}, ID: int64(700 + i)}); err != nil {
 			t.Fatalf("deploy runner %d of 3: %v", i+1, err)
 		}
 	}
-	_, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{"deploy-linux-amd64"}, ID: 799})
+	_, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "admin", Repo: "hanzoai/site", Labels: []string{"deploy-linux-amd64"}, ID: 799})
 	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "deploy runners would hold more than half of quota hanzo-ci-quota pods") {
 		t.Fatalf("a fourth deploy runner: %v, want the deploy half's refusal", err)
 	}
 	if got := s.State.demand.orgs(time.Now()); len(got) != 0 {
 		t.Fatalf("a refused deploy runner is an org's demand: %v", got)
 	}
-	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 800}); err != nil {
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "acme", Repo: "acme/web", Labels: []string{"linux-amd64"}, ID: 800}); err != nil {
 		t.Fatalf("acme's CI beside three deploys: %v", err)
 	}
 }
@@ -398,12 +401,12 @@ func TestAnAdmissionCutShortLeavesNoJob(t *testing.T) {
 func TestARollingUpdateAdmitsOnOneProcess(t *testing.T) {
 	one := liveService(t)
 	pods := coordtest.Replicas(t, 1)
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store, credential: one.State.credential}}
 	one.Coord, two.Coord = pods("cloud-old"), pods("cloud-new")
 	admitted, deferred := 0, 0
 	for i, s := range []*cloud.Service[state]{one, two} {
-		_, err := launch(s, context.Background(), cloud.JobEvent{Provider: "github", Org: "hanzo",
-			Repo: "hanzoai/gui", ID: int64(650 + i), Token: "jit", Labels: []string{"linux-amd64"}})
+		_, err := launch(s, context.Background(), cloud.JobEvent{Provider: "factory", Org: "hanzo",
+			Repo: "hanzoai/gui", ID: int64(650 + i), Labels: []string{"linux-amd64"}})
 		switch {
 		case err == nil:
 			admitted++
@@ -517,13 +520,13 @@ func TestAWaitAgesOnlyWhileTheClusterHasRoom(t *testing.T) {
 func TestAServedWaitIsNotHeardByTheNextHolder(t *testing.T) {
 	one := liveService(t)
 	m := coord.NewMemory()
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store, credential: one.State.credential}}
 	one.Coord, two.Coord = m.Pod("cloud-0"), m.Pod("cloud-1")
 	ctx := context.Background()
 	t.Cleanup(func() { one.Coord.Close(ctx); two.Coord.Close(ctx) })
 	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
-		if _, err := launch(one, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: int64(100 + i),
-			Labels: []string{l}, Token: "jit"}); err != nil {
+		if _, err := launch(one, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/gui", ID: int64(100 + i),
+			Labels: []string{l}}); err != nil {
 			t.Fatalf("hanzo runner %d: %v", i, err)
 		}
 	}
@@ -533,7 +536,7 @@ func TestAServedWaitIsNotHeardByTheNextHolder(t *testing.T) {
 	if one.State.demand.orgs(time.Now())["lux"] {
 		t.Fatal("the process that served lux still has it waiting")
 	}
-	_, err := launch(two, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: 199, Labels: []string{"linux-amd64"}, Token: "jit"})
+	_, err := launch(two, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/gui", ID: 199, Labels: []string{"linux-amd64"}})
 	if err != nil {
 		t.Fatalf("lux, served with nothing queued, still waits on the next holder %v; hanzo refused: %v", two.State.demand.orgs(time.Now()), err)
 	}
@@ -554,9 +557,10 @@ func TestAnOrgHoldingNoRunnerIsNotRefusedByItsShare(t *testing.T) {
 	_ = unstructured.SetNestedSlice(evoDown.Object, []any{map[string]any{"type": "Ready", "status": "False"}}, "status", "conditions")
 	t.Setenv(runnerRuntimeEnv, "")
 	s := clusterService(t, nil, testNode("dgx", "arm64", "20", "117.7Gi", nil), evoDown, liveQuota(), liveLimits(), kataClass())
+	allowTestOrgs(t, s, "acme:acme", "hog:hog")
 	ctx := context.Background()
 	for _, org := range []string{"acme", "hog"} {
-		work := workload("github", org+"/big", []string{"linux-arm64"})
+		work := workload("factory", org+"/big", []string{"heavy-linux-arm64"})
 		for i := range 20 {
 			mem := gi
 			if i == 0 {
@@ -569,11 +573,11 @@ func TestAnOrgHoldingNoRunnerIsNotRefusedByItsShare(t *testing.T) {
 		}
 	}
 	s.State.demand.wait("acme", "arm64", time.Now())
-	_, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-arm64"}, ID: 1})
+	_, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "hog", Repo: "hog/big", Labels: []string{"heavy-linux-arm64"}, ID: 1})
 	if err != nil {
 		t.Fatalf("hog's first runner with acme waiting, on an idle dgx: %v", err)
 	}
-	_, err = launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-arm64"}, ID: 2})
+	_, err = launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "hog", Repo: "hog/big", Labels: []string{"heavy-linux-arm64"}, ID: 2})
 	if !errors.Is(err, errTooManyRunners) {
 		t.Fatalf("hog's second heavy runner with acme waiting: %v, want a refusal", err)
 	}
@@ -583,13 +587,14 @@ func TestAnOrgHoldingNoRunnerIsNotRefusedByItsShare(t *testing.T) {
 // served for every process.
 func TestAnAdmittedRunnerServesItsOrgsWait(t *testing.T) {
 	s := liveService(t)
+	allowTestOrgs(t, s, "acme:acme")
 	s.Coord = coord.NewMemory().Pod("cloud-0")
 	ctx := context.Background()
 	t.Cleanup(func() { s.Coord.Close(ctx) })
 	s.State.demand.wait("acme", "", time.Now())
 	s.State.demand.wait("acme", "amd64", time.Now())
 	s.State.demand.wait("acme", "arm64", time.Now())
-	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "factory", Org: "acme", Repo: "acme/web", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
 		t.Fatalf("acme's runner: %v", err)
 	}
 	got := s.State.demand.waiting(time.Now())
@@ -621,13 +626,13 @@ func endingPod(b coord.Backend, id string) *coord.Coord {
 func TestAServeMarkedAsTheLeaseEndsIsSeenByTheNextHolder(t *testing.T) {
 	one := liveService(t)
 	m := coord.NewMemory()
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store, credential: one.State.credential}}
 	one.Coord, two.Coord = endingPod(m.Backend(), "cloud-0"), endingPod(m.Backend(), "cloud-1")
 	ctx := context.Background()
 	t.Cleanup(func() { one.Coord.Close(ctx); two.Coord.Close(ctx) })
 	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
-		if _, err := launch(one, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: int64(100 + i),
-			Labels: []string{l}, Token: "jit"}); err != nil {
+		if _, err := launch(one, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/gui", ID: int64(100 + i),
+			Labels: []string{l}}); err != nil {
 			t.Fatalf("hanzo runner %d: %v", i, err)
 		}
 	}
@@ -638,75 +643,7 @@ func TestAServeMarkedAsTheLeaseEndsIsSeenByTheNextHolder(t *testing.T) {
 	if served := two.Coord.Marked(ctx, servedMarks, 2*demandWindow); served["amd64/lux"].IsZero() || served["/lux"].IsZero() {
 		t.Fatalf("the serve did not reach the KV: %v", served)
 	}
-	if _, err := launch(two, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: 199, Labels: []string{"linux-amd64"}, Token: "jit"}); err != nil {
+	if _, err := launch(two, ctx, cloud.JobEvent{Org: "hanzo", Provider: "factory", Repo: "hanzoai/gui", ID: 199, Labels: []string{"linux-amd64"}}); err != nil {
 		t.Fatalf("lux, served as the lease moved, still waits on the next holder %v; hanzo refused: %v", two.State.demand.orgs(time.Now()), err)
-	}
-}
-
-// A provider's wait outlives a full cluster on the next lease holder. The
-// holder stops its age while the cluster is full (stall), but the KV mark it
-// heard lapses by the clock; each full pass marks it again (renew), so a lease
-// that moves after a quarter hour full still finds GitHub waiting, and the
-// forge stays at its half.
-func TestARivalOutlivesAFullClusterOnTheNextHolder(t *testing.T) {
-	one := quotaService(t, runnerQuota(map[string]any{"pods": "0"}))
-	m := coord.NewMemory()
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
-	one.Coord, two.Coord = m.Pod("cloud-0"), m.Pod("cloud-1")
-	ctx := context.Background()
-	t.Cleanup(func() { one.Coord.Close(ctx); two.Coord.Close(ctx) })
-	now := time.Now()
-	seen := now.Add(-15 * time.Minute) // refused, then full since: its mark lapsed
-	one.State.rivals.wait("github", "amd64", seen)
-	one.State.rivals.stall(seen)
-	if !one.State.rivals.waiting(now)[waiter{"github", "amd64"}] {
-		t.Fatal("a wait the cluster was full for has aged out")
-	}
-	heard(two, ctx)
-	if len(two.State.rivals.waiting(now)) != 0 {
-		t.Fatal("the next holder heard a wait no full pass marked")
-	}
-	drain(one, ctx) // a full pass
-	heard(two, ctx)
-	if !two.State.rivals.waiting(time.Now())[waiter{"github", "amd64"}] {
-		t.Fatalf("after a full pass the next holder has rivals %v, want GitHub waiting on amd64", two.State.rivals.waiting(time.Now()))
-	}
-}
-
-// A provider waits only when its runner is refused for room: a replica without
-// the queue's lease refuses for no room, and marks nothing. Its runner admitted
-// ends no wait and marks one again on any architecture: the provider may have
-// other jobs waiting, and while the runner runs it holds the quota itself.
-func TestARivalWaitsOnlyForRoomAndEndsOnlyByAge(t *testing.T) {
-	one := liveService(t)
-	pods := coordtest.Replicas(t, 2)
-	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
-	one.Coord, two.Coord = pods("cloud-0"), pods("cloud-1")
-	ctx := context.Background()
-	for _, s := range []*cloud.Service[state]{one, two} {
-		s.State.rivals.wait("github", "amd64", time.Now())
-	}
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i, s := range []*cloud.Service[state]{one, two} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, errs[i] = launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "hanzo",
-				Repo: "hanzoai/gui", ID: int64(700 + i), Token: "jit", Labels: []string{"linux-amd64"}})
-		}()
-	}
-	wg.Wait()
-	if errors.Is(errs[0], errElsewhere) == errors.Is(errs[1], errElsewhere) {
-		t.Fatalf("two replicas' launches: %v; want one refused for the lease", errs)
-	}
-	if marked := one.Coord.Marked(ctx, rivalMarks, demandWindow); len(marked) != 1 || marked["/github"].IsZero() {
-		t.Fatalf("rival marks %v (%v), want GitHub's admission alone, on any architecture: the launch refused for the lease marks none", marked, errs)
-	}
-	for _, s := range []*cloud.Service[state]{one, two} {
-		heard(s, ctx)
-		if !s.State.rivals.waiting(time.Now())[waiter{"github", "amd64"}] {
-			t.Fatalf("GitHub's amd64 runner admitted ended GitHub's wait on amd64: %v", s.State.rivals.waiting(time.Now()))
-		}
 	}
 }

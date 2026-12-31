@@ -737,7 +737,6 @@ type view struct {
 	runners []runner
 	metrics bool            // metrics.k8s.io answered, so nodes carry live usage
 	waiting map[waiter]bool // the orgs with a runner waiting for room, by architecture (demand)
-	rivals  map[waiter]bool // the providers other than Hanzo Factory with a runner waiting for room, by architecture (state.rivals)
 }
 
 const metricsListTimeout = 400 * time.Millisecond
@@ -1253,7 +1252,7 @@ func (pl placement) cost(sh shape) charge {
 // the small budget for the standard labels. Keep heavy, xl, deploy, GPU
 // and unknown labels on their existing budget.
 func standardPool(ev cloud.JobEvent) bool {
-	if !forgeProvider(ev.Provider) || len(ev.Labels) == 0 {
+	if len(ev.Labels) == 0 {
 		return false
 	}
 	for _, l := range ev.Labels {
@@ -1552,21 +1551,12 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 
 // share refuses a runner of org's job, by provider, at this priority, placed on
 // a node of arch and charging c, that would hold more than its share, saying
-// why; nil when it would not. Every share counts the runner being admitted. The
-// Factory's half is errTooManyRunners; an org's half and the deploy runners' are
-// errShare, which wait on their own share.
+// share reports whether admitting a runner of org and priority on arch with
+// charge c would take a share past half, returning errShare naming why; nil
+// when it would not. Every share counts the runner being admitted.
 //
-// Hanzo Factory's half is a rule for contention between providers, not a cap: while
-// a runner of another provider holds a quota, or waits for room on nodes of arch
-// or any (state.rivals), Hanzo Factory's runners together may hold half of it — its
-// pods, requests or limits — across every architecture and accelerator: halves
-// held per lane would add up to the whole quota. Hanzo Factory loses nothing when refused: it keeps the job
-// queued and the queue loop starts it on a later tick. A refused GitHub job is
-// delivered again only a few times, and GitHub fails it after a day. cloud's own
-// train keeps Factory jobs queued most of the day, so a Factory drained first held
-// every slot and no GitHub workflow ran. With no other provider holding or
-// waiting, Hanzo Factory takes what the quota and the nodes hold. Deploy runners,
-// which preempt every other, together hold half of a quota the same way.
+// Deploy runners, which preempt every other, together hold at most half of a
+// quota so CI keeps the rest.
 //
 // An org's share is a rule for contention, not a cap: while another org holds a
 // runner, or waits for room on nodes of arch, one org's runners may hold half of
@@ -1578,10 +1568,8 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // what the quota and the nodes hold. An org holding no runner is never refused
 // by its share: a runner whose own charge is more than half would otherwise wait
 // on every other org, and two such orgs on each other, while the nodes idle. A
-// runner registers in its org's pool (Factory owner, GitHub org) and takes that
-// pool's jobs, so the org is the runner's. A deploy runner is the platform's and
-// holds no org's share.
-func (v view) share(org, provider, priority, arch string, c charge, p policy) error {
+// deploy runner is the platform's and holds no org's share.
+func (v view) share(org, priority, arch string, c charge, p policy) error {
 	deploy := priority == deployPriorityClass
 	ours := func(r runner) bool { return r.org == org && r.priority != deployPriorityClass }
 	holds, contended := false, false
@@ -1597,30 +1585,16 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 		if !q.counts(priority) {
 			continue
 		}
-		var forge, deploys, mine charge
-		rivaled := false
-		for w := range v.rivals {
-			rivaled = rivaled || w.arch == "" || arch == "" || w.arch == arch
-		}
+		var deploys, mine charge
 		for _, r := range v.runners {
 			if !q.counts(r.priority) {
 				continue
-			}
-			if forgeProvider(r.provider) {
-				forge = forge.add(r.charge(v.runtime.overhead))
-			} else {
-				rivaled = true
 			}
 			if r.priority == deployPriorityClass {
 				deploys = deploys.add(r.charge(v.runtime.overhead))
 			}
 			if ours(r) {
 				mine = mine.add(r.charge(v.runtime.overhead))
-			}
-		}
-		if forgeProvider(provider) && rivaled {
-			if r := q.half(forge, c); r != "" {
-				return fmt.Errorf("%w: Hanzo Factory would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
 			}
 		}
 		if deploy {
@@ -1651,9 +1625,7 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 // demand is which orgs have a runner waiting for room, and on which
 // architecture: a launch in flight, one refused and not served since, or a Factory
 // job the queue loop last saw held behind its lane or its pool. It is what makes
-// an org's share apply (view.share). The providers other than Hanzo Factory with a
-// runner refused for room are kept the same way, by provider (state.rivals,
-// contends), and make Hanzo Factory's half apply. Every process keeps its own and
+// an org's share apply (view.share). Every process keeps its own and
 // marks each wait in the deployment's KV (waits); the queue lease holder, where
 // every runner is admitted (admitting), adds the others' to its own (heard), so
 // a refusal on any replica is demand where it counts.
@@ -1674,8 +1646,7 @@ type demand struct {
 	full   []span               // when the cluster was full, in order and apart
 }
 
-// waiter is an org waiting for room on nodes of one architecture, "" for any; in
-// state.rivals, a provider other than Hanzo Factory.
+// waiter is an org waiting for room on nodes of one architecture, "" for any.
 type waiter struct{ org, arch string }
 
 // span is the time from from until to.
@@ -1690,9 +1661,6 @@ const demandWindow = 10 * time.Minute
 const (
 	demandMarks = "platform:waiting"
 	servedMarks = "platform:served"
-	// rivalMarks is demandMarks for the providers other than Hanzo Factory,
-	// "<arch>/<provider>".
-	rivalMarks = "platform:rivals"
 )
 
 // enter counts a launch of org in flight until the answer it returns is called.
@@ -1845,25 +1813,14 @@ func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
 	orgs(s).mark(s, ctx, org, arch)
 }
 
-// contends records that a runner of provider, which is not Hanzo Factory, waits now
-// for room on nodes of arch, here and in the deployment's KV: while it does, the
-// forge holds no more than half of a quota (view.share). The wait ends only by
-// age: while a runner of the provider runs, it holds the quota itself, and a
-// runner admitted says nothing of the provider's other jobs still waiting, so
-// its admission marks the wait again, on any architecture (launch).
-func contends(s *cloud.Service[state], ctx context.Context, provider, arch string) {
-	rivals(s).mark(s, ctx, provider, arch)
-}
-
-// ledger is one kind of wait a process keeps and the KV set every process marks
-// it in: the orgs' (state.demand) or the other providers' (state.rivals).
+// ledger is the org wait table a process keeps and the KV set every process
+// marks it in (state.demand).
 type ledger struct {
 	d     *demand
 	marks string
 }
 
-func orgs(s *cloud.Service[state]) ledger   { return ledger{&s.State.demand, demandMarks} }
-func rivals(s *cloud.Service[state]) ledger { return ledger{&s.State.rivals, rivalMarks} }
+func orgs(s *cloud.Service[state]) ledger { return ledger{&s.State.demand, demandMarks} }
 
 // mark records, here and in the KV, that who waits now for room on nodes of arch.
 func (l ledger) mark(s *cloud.Service[state], ctx context.Context, who, arch string) {
@@ -1908,8 +1865,8 @@ func serves(s *cloud.Service[state], ctx context.Context, org, arch string) {
 	}
 }
 
-// heard adds every wait the deployment's processes marked to this one's demand
-// and rivals, less the orgs' a process has marked served since.
+// heard adds every wait the deployment's processes marked to this one's demand,
+// less the orgs' a process has marked served since.
 func heard(s *cloud.Service[state], ctx context.Context) {
 	c := shared(s)
 	if c == nil {
@@ -1920,11 +1877,10 @@ func heard(s *cloud.Service[state], ctx context.Context) {
 			s.State.demand.end(waiter{org, arch}, at, c.Skew())
 		}
 	}
-	for _, l := range []ledger{orgs(s), rivals(s)} {
-		for id, at := range c.Marked(ctx, l.marks, demandWindow) {
-			if arch, who, ok := strings.Cut(id, "/"); ok && who != "" {
-				l.d.hear(who, arch, at)
-			}
+	l := orgs(s)
+	for id, at := range c.Marked(ctx, l.marks, demandWindow) {
+		if arch, who, ok := strings.Cut(id, "/"); ok && who != "" {
+			l.d.hear(who, arch, at)
 		}
 	}
 }
@@ -2150,7 +2106,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 	}
 	heard(s, ctx)
 	now := time.Now()
-	v.waiting, v.rivals = s.State.demand.waiting(now), s.State.rivals.waiting(now)
+	v.waiting = s.State.demand.waiting(now)
 	p := runnerPolicy(ctx)
 	runs := map[string][]run{}
 	for _, n := range v.nodes {
@@ -2166,9 +2122,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		}
 	}
 	pl := v.placement(nd, priority, p, runs)
-	if forgeProvider(ev.Provider) {
-		pl.broker = brokerShape(v.bounds)
-	}
+	pl.broker = brokerShape(v.bounds)
 	pl.standard = standardPool(ev)
 	c, err := pl.place(v.nodes)
 	if err != nil {
@@ -2176,7 +2130,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 	}
 	c.shape = c.shape.scheduled(v.bounds)
 	charged := pl.cost(c.shape)
-	if err := v.share(ev.Org, ev.Provider, priority, c.arch, charged, p); err != nil {
+	if err := v.share(ev.Org, priority, c.arch, charged, p); err != nil {
 		return choice{}, v, err
 	}
 	return c, v, nil

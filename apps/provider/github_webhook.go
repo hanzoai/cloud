@@ -103,8 +103,8 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		// (github_repository.go). Same installation -> org resolution as push.
 		return handleGitHubRepositoryEvent(c, body)
 	case "workflow_job":
-		// A queued job becomes a runner that lives for it (github_runner.go).
-		return handleGitHubJobEvent(s, c, body)
+		// Propagate GitHub CI job state transitions to Factory and GitLab.
+		return handleGitHubWorkflowJobEvent(s, c, body)
 	case "issues", "issue_comment":
 		// Issue lifecycle → native todo mirror (github_issues.go). Same signed
 		// installation → org resolution as push; the todo sink is idempotent by
@@ -229,6 +229,49 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		})
 	}
 	return c.JSON(http.StatusOK, map[string]any{"ran": res.Ran, "skipped": res.Skipped})
+}
+
+// handleGitHubWorkflowJobEvent notifies apps/sync (ci + collab) when GitHub
+// reports a workflow job in progress or completed so Factory and GitLab stay
+// synced without polling. Queued jobs are ignored: Factory ci-worker-* is the
+// only CI worker path.
+func handleGitHubWorkflowJobEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
+	var ev struct {
+		Action string `json:"action"`
+		Job    struct {
+			HeadSHA string `json:"head_sha"`
+		} `json:"workflow_job"`
+		Repository struct {
+			Name     string `json:"name"`
+			FullName string `json:"full_name"`
+			Owner    struct {
+				Login string `json:"login"`
+			} `json:"owner"`
+		} `json:"repository"`
+		Installation struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+	}
+	if err := json.Unmarshal(body, &ev); err != nil {
+		return zip.ErrBadRequest("invalid workflow_job payload")
+	}
+	if (ev.Action == "in_progress" || ev.Action == "completed") && ev.Installation.ID != 0 {
+		if org, ok := OrgForExternalID("github", strconv.FormatInt(ev.Installation.ID, 10)); ok {
+			full := strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/")
+			if full == "" && ev.Repository.Owner.Login != "" && ev.Repository.Name != "" {
+				full = ev.Repository.Owner.Login + "/" + ev.Repository.Name
+			}
+			if full != "" {
+				loc := "https://github.com/" + full
+				sha := strings.TrimSpace(ev.Job.HeadSHA)
+				notifySyncEvents(s, org, "github workflow_job ci/collab sync",
+					cloud.SyncEvent{Kind: "ci", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha},
+					cloud.SyncEvent{Kind: "collab", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha},
+				)
+			}
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]any{"ignored": ev.Action})
 }
 
 // handleGitHubStatusEvent notifies apps/sync (ci + collab) when GitHub posts a

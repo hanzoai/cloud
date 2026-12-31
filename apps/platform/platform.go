@@ -81,7 +81,6 @@ type state struct {
 	resolver      fqdn.Resolver      // custom-domain ownership verification (domains.go); nil ⇒ system resolver
 	tip           tipFunc            // a branch's head commit (tip.go); nil ⇒ the build keeps the branch name
 	demand        demand             // the orgs with a runner waiting for room (capacity.go)
-	rivals        demand             // the providers other than Hanzo Factory with a runner waiting for room, by name (capacity.go)
 	pending       forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
 	reconcileWake chan struct{}      // event-driven wake for runBuildReconciler (reconcile.go)
 	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)

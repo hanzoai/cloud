@@ -870,13 +870,6 @@ const (
 	// stays here and no credential crosses: what leaves is names and addresses.
 	IntegrationsGitHubAccount = "integrations_github_account"
 
-	// IntegrationsGitHubRunners starts a runner for each job GitHub holds queued,
-	// in every organization an org connected, that no runner will take — what
-	// platform's queue loop asks once its own queue is drained, stating the runner
-	// Jobs it holds. The registrations are minted here, where the App key is, and
-	// launched the way a delivery launches one.
-	IntegrationsGitHubRunners = "integrations_github_runners"
-
 	// IntegrationsGitHubRun admits a coding run on a GitHub repository that no
 	// Factory mirror stands for, and mints its one-repository token.
 	//
@@ -3943,29 +3936,6 @@ type GitHubAccount struct {
 type GitHubAccountRepo struct {
 	Name     string `json:"name"`
 	CloneURL string `json:"cloneUrl"`
-}
-
-// GitHubRunnersIn is the cluster's side of a reconcile of GitHub's queue: how
-// many runners may still start, and every runner Job platform holds for GitHub.
-type GitHubRunnersIn struct {
-	Free int         `json:"free"`
-	Jobs []RunnerJob `json:"jobs"`
-}
-
-// RunnerJob is one runner Job: its name, which is its runner's registration
-// name too, whether it finished, and when it was created, in Unix seconds.
-type RunnerJob struct {
-	Name    string `json:"name"`
-	Done    bool   `json:"done,omitempty"`
-	Created int64  `json:"created"`
-}
-
-// GitHubRunnersOut is what a reconcile did: how many runners it started, and
-// the finished Jobs holding the name a queued job's runner needs, which platform
-// deletes so the next reconcile can start it.
-type GitHubRunnersOut struct {
-	Started int      `json:"started"`
-	Reclaim []string `json:"reclaim"`
 }
 
 // GitHubRunIn names the GitHub repository a coding run asks to work on. The org,

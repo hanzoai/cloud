@@ -23,19 +23,16 @@ import (
 	"zap-proto.io/zip"
 )
 
-// job.go — a queued workflow job becomes one runner.
+// job.go — a queued Factory workflow job becomes one ephemeral ci-worker-* runner.
 //
-// Hanzo Factory and GitHub each say when a job is queued, and that one delivery
-// becomes one Job here: a runner that registers for that job, takes it, and
-// exits. Capacity is therefore the cluster's, not a fixed pool's, and an idle
-// fleet costs nothing. A GitHub delivery that starts no runner is picked up by
-// the queue loop (queue.go).
+// Hanzo Factory delivers a webhook when a workflow job is queued, and that one
+// delivery becomes one Job here: a runner that registers for that job, takes it,
+// and exits. Capacity is therefore the cluster's, not a fixed pool's, and an
+// idle fleet costs nothing. Deferred Factory jobs are resumed by the queue loop
+// (queue.go) as cluster capacity frees.
 //
-// Platform holds the cluster and nothing about either provider. GitHub's
-// just-in-time configuration is minted by the receiver that verified the
-// delivery and arrives here as a value in the event. A Factory runner is its
-// org's: it registers with the runner credential held for the org the job bills
-// to (broker.go), and no event carries one.
+// Platform holds the cluster and launches every Factory runner under its org's
+// own IAM runner credential, mounted only in the pod's broker sidecar (broker.go).
 
 const (
 	// runnerImageEnv is an optional cluster-manifest image pin when no live
@@ -229,17 +226,6 @@ func exposeJob() {
 		},
 		zip.WithOperationID(client.PlatformJob),
 		zip.WithSummary("Run one queued workflow job on a runner that lives for it"))
-}
-
-// The registration is a credential: whoever holds it can register a runner and
-// take the owner's jobs. So it rides a Secret named for the Job and owned by it —
-// garbage-collected with the Job — and the pod reads it by reference. Nothing in
-// the Job object carries it, so `get job` shows no credential. A Factory runner's
-// is the org's runner credential, which only the pod's broker mounts (broker.go).
-func registration(name, secret string) map[string]any {
-	return map[string]any{"name": name, "valueFrom": map[string]any{
-		"secretKeyRef": map[string]any{"name": secret, "key": "token"},
-	}}
 }
 
 // createRunnerSecret writes the credential Secret BEFORE its Job is created so
@@ -455,14 +441,16 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errRunnerSettings, err)
 	}
-	if forgeProvider(ev.Provider) {
-		owner, _, _ := strings.Cut(ev.Repo, "/")
-		if err := cfg.runnerPaired(ev.Org, owner); err != nil {
-			if firstRefusal(ev.Org, owner) {
-				s.Log.Warn("Factory runner refused: no pair", "org", ev.Org, "namespace", owner, "err", err)
-			}
-			return "", err
+	if !forgeProvider(ev.Provider) {
+		return "", fmt.Errorf("runner: unknown provider %q", ev.Provider)
+	}
+	ev.Provider = "factory"
+	owner, repo, ok := strings.Cut(ev.Repo, "/")
+	if err := cfg.runnerPaired(ev.Org, owner); err != nil {
+		if firstRefusal(ev.Org, owner) {
+			s.Log.Warn("Factory runner refused: no pair", "org", ev.Org, "namespace", owner, "err", err)
 		}
+		return "", err
 	}
 	k := s.State.k8s
 	if err := k.ready(); err != nil {
@@ -480,60 +468,43 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	if err != nil {
 		return "", err
 	}
-	owner, repo, ok := strings.Cut(ev.Repo, "/")
 	if !ok || !safeSegment(owner) || !safeSegment(repo) || ev.ID <= 0 || ev.Try < 0 {
 		return "", fmt.Errorf("runner: malformed job coordinate")
+	}
+	if len(ev.Labels) == 0 {
+		return "", fmt.Errorf("runner: Hanzo Factory job needs labels")
 	}
 	for _, l := range ev.Labels {
 		if !safeLabel.MatchString(l) {
 			return "", fmt.Errorf("runner: malformed label")
 		}
 	}
-	if !forgeProvider(ev.Provider) && strings.TrimSpace(ev.Token) == "" {
-		return "", fmt.Errorf("runner: no registration for the job")
-	}
 	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
 	secret := registrationName(name)
-	var env []any
-	credential := ev.Token // a GitHub runner's one-use configuration, or the credential IAM signs a Factory job's runner for its org
-	registered := name     // what the runner calls itself to Hanzo Factory
-	switch ev.Provider {
-	case "factory", "forge":
-		ev.Provider = "factory"
-		if len(ev.Labels) == 0 {
-			return "", fmt.Errorf("runner: Hanzo Factory job needs labels")
-		}
-		// The runner presents the org's credential to the Factory this deployment dials, and to no address
-		// a caller names: the URL on the event is not read.
-		var err error
-		if ev.URL, err = forgeURL(); err != nil {
-			return "", err
-		}
-		// A runner is the org's: IAM signs its credential for this job, and an org IAM gives none has no
-		// runner. No platform pool takes the job in its place.
-		if credential, err = s.State.runnerCredential(ctx, ev.Org); err != nil {
-			return "", fmt.Errorf("runner: %w", err)
-		}
-		if registered, err = runnerName(name); err != nil {
-			return "", err
-		}
-		labels := forgeRunnerLabels(ev.Labels)
-		env = []any{
-			map[string]any{"name": "RUNNER_INSTANCE_URL", "value": ev.URL},
-			map[string]any{"name": "RUNNER_LABELS", "value": strings.Join(labels, ",")},
-			map[string]any{"name": "RUNNER_OWNER", "value": owner},
-			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
-			map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
-		}
-	case "github":
-		env = []any{
-			registration("RUNNER_JITCONFIG", secret),
-			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
-		}
-	default:
-		return "", fmt.Errorf("runner: unknown provider %q", ev.Provider)
+	// The runner presents the org's credential to the Factory this deployment dials, and to no address
+	// a caller names: the URL on the event is not read.
+	if ev.URL, err = forgeURL(); err != nil {
+		return "", err
 	}
-	env = append(env, map[string]any{"name": "RUNNER_NAME", "value": registered})
+	// A runner is the org's: IAM signs its credential for this job, and an org IAM gives none has no
+	// runner. No platform pool takes the job in its place.
+	credential, err := s.State.runnerCredential(ctx, ev.Org)
+	if err != nil {
+		return "", fmt.Errorf("runner: %w", err)
+	}
+	registered, err := runnerName(name)
+	if err != nil {
+		return "", err
+	}
+	labels := forgeRunnerLabels(ev.Labels)
+	env := []any{
+		map[string]any{"name": "RUNNER_INSTANCE_URL", "value": ev.URL},
+		map[string]any{"name": "RUNNER_LABELS", "value": strings.Join(labels, ",")},
+		map[string]any{"name": "RUNNER_OWNER", "value": owner},
+		map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
+		map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
+		map[string]any{"name": "RUNNER_NAME", "value": registered},
+	}
 	// One delivery becomes one runner, and a runner's memory is its node's, so a
 	// runner starts only where the namespace's quota and a node's room hold it
 	// (capacity.go). Deferred Factory jobs resume when capacity changes.
@@ -574,9 +545,8 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			},
 		},
 		"spec": map[string]any{
-			// No retry. GitHub's just-in-time registration is single-use, so a
-			// retried pod holds a slot it cannot use; a failed runner frees its
-			// slot, and the queue loop starts a fresh one while its job is queued.
+			// No retry. A failed runner frees its slot, and the queue loop retries
+			// with a fresh attempt if Hanzo Factory still holds the job unclaimed.
 			"backoffLimit":            int64(0),
 			"activeDeadlineSeconds":   runnerDeadline,
 			"ttlSecondsAfterFinished": runnerTTL,
@@ -612,11 +582,9 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		},
 	}}
 	pod := podSpec(job.Object)
-	var broker map[string]any // Hanzo Factory runner's credential container
-	if forgeProvider(ev.Provider) {
-		if broker, err = addRunnerBroker(pod, image, secret, ev); err != nil {
-			return "", err
-		}
+	broker, err := addRunnerBroker(pod, image, secret, ev)
+	if err != nil {
+		return "", err
 	}
 	// An org's launch counts as its demand while it runs, and as its waiting
 	// when refused for room, on the architecture the refusal binds it to
@@ -642,19 +610,14 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		container["resources"] = pick.shape.resources()
 		// The guest sees the host's cores. Bound default compiler fan-out by
 		// the admitted VM, including when its memory shrank after light runs.
-		if forgeProvider(ev.Provider) {
-			workers := strconv.FormatInt(max(1, min(pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
-			for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
-				container["env"] = append(container["env"].([]any), envVar(key, workers))
-			}
-			container["env"] = append(container["env"].([]any), runnerCacheEnv()...)
+		workers := strconv.FormatInt(max(1, min(pick.shape.lim.mem/(1536*mi), pick.shape.lim.cpu/1000)), 10)
+		for _, key := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL", "RAYON_NUM_THREADS"} {
+			container["env"] = append(container["env"].([]any), envVar(key, workers))
 		}
-		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem
-		if broker != nil {
-			sidecar := brokerShape(v.bounds)
-			broker["resources"] = sidecar.resources()
-			memoryMax += sidecar.lim.mem
-		}
+		container["env"] = append(container["env"].([]any), runnerCacheEnv()...)
+		sidecar := brokerShape(v.bounds)
+		broker["resources"] = sidecar.resources()
+		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem + sidecar.lim.mem
 		pin(pod, pick.node)
 		k8s.AvoidPressure(pod)
 		// The lease is asked again as the Job is made: a process that stalled
@@ -697,9 +660,6 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		if !deploy {
 			serves(s, ctx, ev.Org, pick.arch)
 		}
-		if !forgeProvider(ev.Provider) {
-			contends(s, ctx, ev.Provider, "") // a provider served one job at a time may have more behind it
-		}
 		// The runner takes the oldest job of its pool its labels cover, which may
 		// be another repository's than the one that queued it.
 		s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "name", name,
@@ -716,26 +676,19 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			if !deploy {
 				waits(s, ctx, ev.Org, waitsOn(err, arch))
 			}
-			if !forgeProvider(ev.Provider) && !errors.Is(err, errShare) && !errors.Is(err, errElsewhere) {
-				contends(s, ctx, ev.Provider, waitsOn(err, arch)) // refused for room, not for its org's share or the lease
+			if errors.Is(err, errElsewhere) {
+				return "", unqueuedJob{err}
 			}
-			if forgeProvider(ev.Provider) {
-				if errors.Is(err, errElsewhere) {
-					return "", unqueuedJob{err}
-				}
-				if queueErr := s.State.pending.enqueue(s, ctx, ev); queueErr != nil {
-					return "", fmt.Errorf("runner: cannot defer Factory job: %w", queueErr)
-				}
+			if queueErr := s.State.pending.enqueue(s, ctx, ev); queueErr != nil {
+				return "", fmt.Errorf("runner: cannot defer Factory job: %w", queueErr)
 			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
-		} else if forgeProvider(ev.Provider) && errors.Is(err, cloud.ErrRunnerCapacity) {
+		} else if errors.Is(err, cloud.ErrRunnerCapacity) {
 			return "", unqueuedJob{err}
 		}
 		return "", err
 	}
-	if forgeProvider(ev.Provider) {
-		s.State.pending.launch(s, ctx, ev, time.Now())
-	}
+	s.State.pending.launch(s, ctx, ev, time.Now())
 	return name, nil
 }
 

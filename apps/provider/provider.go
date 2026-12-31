@@ -727,7 +727,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeGrant()
 	exposeAccount()
 	exposeFigures()
-	exposeRunners()
 	exposeRun()
 	exposeRepo()
 	exposeRef()

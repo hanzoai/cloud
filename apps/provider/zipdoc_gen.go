@@ -910,9 +910,6 @@ func init() {
 			"GitHubRunIn.read": "Read asks for a token that can only read the repository's contents — a\nplan run's. Admission is the same either way: a plan is for someone who\ncould build.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/runners", zip.Doc{
-		Description: "Starts a runner for each job GitHub holds queued, in every\norganization an org connected, that no runner will take: oldest first, as a\ndelivery starts one, until Free have been tried or the cluster refuses one.\nIt answers the finished Jobs holding those jobs' runner names in Reclaim.\n\nIt reads every connected installation, so no org rides the call: the caller\nstates the cluster. A wrong statement starts at most Free runners a pass,\neach for a job GitHub holds queued — Free is that bound, not the cluster's\nceiling, which counts only the runners a node has placed — and two in a row\nstating too few Jobs, none at all at worst, can withdraw a registration whose\nrunner is starting. One reconcile runs at a time, within reconcileTimeout. A\njob whose runner failed to start is tried after the others for failedFor.",
-	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/google/send", zip.Doc{
 		Description: "Sends one message from the caller's own Gmail, as them: the\nFrom is the address their connection holds, whatever the request says. A token\nnear its end is rotated first; a token Google refuses is rotated once and the\nsend tried once more; a grant Google no longer honours is dropped, and the\nanswer says to connect again. Whatever happens at Google is an answer\n(GoogleSendOut.Reason), never a transport error, so the caller keeps the reason\non what it sent. A request that is not one message to one recipient is 400.\n\nA named function, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
