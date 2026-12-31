@@ -26,7 +26,7 @@ import (
 // locus.Tenants (hanzo.ai/orm/tenant: single shared schema + leading org_id +
 // forced RLS) or ZapDB KV. When a legacy file migrates off s_<hash> schemas,
 // remove it from this allowlist and decrement frozenLegacySchemaCeiling.
-const frozenLegacySchemaCeiling = 44
+const frozenLegacySchemaCeiling = 39
 
 var legacyPerTenantSchemaFiles = map[string]bool{
 	"apps/agents/agents.go":                     true,
@@ -41,11 +41,9 @@ var legacyPerTenantSchemaFiles = map[string]bool{
 	"apps/compute/device/device.go":             true,
 	"apps/dataroom/wire.go":                     true,
 	"apps/dev/runtime.go":                       true,
-	"apps/environment/environment.go":           true,
 	"apps/flags/flags.go":                       true,
 	"apps/flow/flow.go":                         true,
 	"apps/framework/framework.go":               true,
-	"apps/functions/functions.go":               true,
 	"apps/git/git.go":                           true,
 	"apps/graph/graph.go":                       true,
 	"apps/guide/guide.go":                       true,
@@ -53,8 +51,6 @@ var legacyPerTenantSchemaFiles = map[string]bool{
 	"apps/knowledge/subsystem.go":               true,
 	"apps/label/label.go":                       true,
 	"apps/network/network.go":                   true,
-	"apps/plugin/registry.go":                   true,
-	"apps/reference/reference.go":               true,
 	"apps/research/research.go":                 true,
 	"apps/s3/lab_store.go":                      true,
 	"apps/sandbox/sandbox.go":                   true,
@@ -71,7 +67,6 @@ var legacyPerTenantSchemaFiles = map[string]bool{
 	"apps/translate/translate.go":               true,
 	"apps/treasury/ledger/sqlstore/sqlstore.go": true,
 	"apps/treasury/treasury.go":                 true,
-	"apps/webhook/webhooks.go":                  true,
 	"internal/host/books.go":                    true,
 }
 

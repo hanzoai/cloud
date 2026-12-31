@@ -389,7 +389,7 @@ type ReferenceAnswer struct {
 // answer resolves one key: the tenant's override first, then the baseline. own
 // is the tenant's store, or nil for a caller with none yet — which is not an
 // error, it is an organisation that has never written one.
-func answer(set Set, s *snap, own *overrides, key string, now time.Time) (ReferenceAnswer, error) {
+func answer(set Set, s *snap, own *orgOverrides, key string, now time.Time) (ReferenceAnswer, error) {
 	a := ReferenceAnswer{Set: set.Name, Key: key}
 	if s != nil {
 		a.Version, a.Stale = s.version, s.stale(now)

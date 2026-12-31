@@ -18,6 +18,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/cloud/sdk/secret"
 	luxlog "lux.network/log"
@@ -65,6 +66,8 @@ func (m *memKMS) Sign(_ context.Context, _ string, _ []byte) ([]byte, error) {
 
 func mountRegistryApp(t *testing.T, kms secret.Store, httpClient *http.Client) (*zip.App, *Registry, func(method, path, org string, body any) (*http.Response, []byte)) {
 	t.Helper()
+	t.Setenv(locus.Env, "")
+	t.Setenv(locus.AdminEnv, "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	z := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
 	z.Use(cloud.Bridge())
@@ -154,6 +157,17 @@ func TestCanonicalPluginKindsAndIsolation(t *testing.T) {
 	_ = json.Unmarshal(body, &listed)
 	if resp.StatusCode != http.StatusOK || listed.Total != 0 {
 		t.Fatalf("beta must see 0 plugins, got %d (%s)", resp.StatusCode, body)
+	}
+
+	// beta cannot GET or DELETE acme's plugin by id, and acme's plugin survives.
+	if resp, body := do(http.MethodGet, "/v1/plugins/payments-key", "beta", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("beta GET acme plugin want 404, got %d (%s)", resp.StatusCode, body)
+	}
+	if resp, body := do(http.MethodDelete, "/v1/plugins/payments-key", "beta", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("beta DELETE acme plugin want 404, got %d (%s)", resp.StatusCode, body)
+	}
+	if resp, body := do(http.MethodGet, "/v1/plugins/payments-key", "acme", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("acme plugin must survive cross-org delete attempt, got %d (%s)", resp.StatusCode, body)
 	}
 
 	// Cross-org KMS authRef is refused.

@@ -3,19 +3,14 @@ package reference
 // override.go is a tenant's own say over the shared baseline: the entries this
 // organisation allows or denies whatever the published data says.
 //
-// ISOLATION IS PHYSICAL, NOT PREDICATED. An override lives in the
-// organisation's OWN database — a SQLite file, or on hanzo-sql its own schema —
-// reached through orgns.OrgNamespace — the one path a validated org is resolved
-// through — so a distinct organisation is a distinct database and a query in one
-// cannot reach another's rows. There is no
-// `org` column to forget in a WHERE clause, because there is no shared table.
-// This is the same physical isolation every other per-entity store in the binary
-// has (HIP-0302), and it is why the cross-tenant write in this design is
-// unrepresentable rather than merely refused.
+// ISOLATION IS SCOPED + FORCED RLS (locus.Tenants). Every override lives in the
+// shared reference schema on hanzo-sql (or one encrypted SQLite file off-cluster)
+// with leading org_id on the primary key and forced PostgreSQL row-level security.
+// Every statement acts for the validated org parked on its context via scoped().
 //
 // The wire agrees with the store: no In struct carries a scope, an org or a
 // tenant field, so a caller cannot even NAME another organisation. The
-// namespace is minted from the validated principal and from nothing else.
+// org scope is minted from the validated principal and from nothing else.
 //
 // THE BOUND IS PER TENANT, AND IT IS IN BYTES. An organisation may occupy
 // ownBudget on the shared volume; maxOverrides is that budget divided by what a
@@ -26,13 +21,60 @@ package reference
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/orm/tenant"
 )
+
+// orgKey parks the org a statement acts for. Unexported: only scoped sets it.
+type orgKey struct{}
+
+// scoped binds ctx to org for every statement made with it.
+func scoped(ctx context.Context, org string) context.Context {
+	return context.WithValue(ctx, orgKey{}, org)
+}
+
+// tenantOf is the resolver orm/tenant asks.
+func tenantOf(ctx context.Context) (string, bool) {
+	org, ok := ctx.Value(orgKey{}).(string)
+	return org, ok && org != ""
+}
+
+var tables = []tenant.Table{{
+	Name: "override",
+	Fields: []tenant.Field{
+		{Name: "set", Type: tenant.Text},
+		{Name: "key", Type: tenant.Text},
+		{Name: "verdict", Type: tenant.Text},
+		{Name: "note", Type: tenant.Text, Default: ""},
+		{Name: "at", Type: tenant.Text},
+		{Name: "by", Type: tenant.Text, Default: ""},
+	},
+	Key: []string{"set", "key"},
+}}
+
+type overrideRow struct {
+	Set     string `db:"set"`
+	Key     string `db:"key"`
+	Verdict string `db:"verdict"`
+	Note    string `db:"note"`
+	At      string `db:"at"`
+	By      string `db:"by"`
+}
+
+func (r overrideRow) toOverride() ReferenceOverride {
+	return ReferenceOverride{
+		Key:     r.Key,
+		Verdict: r.Verdict,
+		Note:    r.Note,
+		At:      r.At,
+		By:      r.By,
+	}
+}
 
 // ownBudget is THE per-organisation bound, and it is in BYTES because bytes are
 // the dimension that binds: every org's SQLite file sits on the ONE volume this
@@ -108,44 +150,43 @@ const (
 // free-text verdict cannot be counted, tested or acted on.
 func verdictOK(v string) bool { return v == Allow || v == Deny }
 
-// overrides is one organisation's override store. Its SQL is the dialect both
-// engines share (sdk/dialect) and its tests run on both (internal/sqltest).
+// overrides is the shared locus.Tenants override store for all organisations.
 type overrides struct {
-	db *sql.DB
-	d  dialect.Dialect
+	db      *tenant.DB
+	closeFn func() error
 }
 
-// openOverrides migrates and wraps a freshly opened per-org database.
-//
-// `set` is quoted because it is a keyword in the dialect and the word is the
-// one the wire uses; renaming the column would put a second name on one concept
-// for the sake of the parser. `key` is Bytewise because the list pages by it: a
-// cursor is the key last read, and `key > cursor ORDER BY key` is one order only if
-// the column compares by its bytes.
-func openOverrides(db *sql.DB) (*overrides, error) {
-	d := dialect.Of(db)
-	schema := `
-CREATE TABLE IF NOT EXISTS override (
-    "set"   TEXT NOT NULL,
-    key     TEXT NOT NULL ` + d.Bytewise() + `,
-    verdict TEXT NOT NULL,
-    note    TEXT NOT NULL DEFAULT '',
-    at      TEXT NOT NULL,
-    by      TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY ("set", key)
-)`
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if err := d.Migrate(ctx, db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, schema)
-		return err
-	}); err != nil {
-		return nil, fmt.Errorf("reference: migrate overrides: %w", err)
+// orgOverrides pairs the shared override store with one org's scoped context so
+// answer() can consult it without carrying a separate context parameter.
+type orgOverrides struct {
+	store *overrides
+	ctx   context.Context
+}
+
+func (o *orgOverrides) pick(set string, candidates []string) (ReferenceOverride, bool, error) {
+	return o.store.pick(o.ctx, set, candidates)
+}
+
+// openOverrides opens and migrates the shared locus.Tenants override database.
+func openOverrides(ctx context.Context, dataDir string) (*overrides, error) {
+	db, closeFn, err := locus.Tenants(ctx, locus.Tenancy{
+		Name:    subsystem,
+		DataDir: dataDir,
+		Tables:  tables,
+		Tenant:  tenantOf,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reference: open overrides: %w", err)
 	}
-	return &overrides{db: db, d: d}, nil
+	return &overrides{db: db, closeFn: closeFn}, nil
 }
 
-func (o *overrides) Close() error { return o.db.Close() }
+func (o *overrides) Close() error {
+	if o == nil || o.closeFn == nil {
+		return nil
+	}
+	return o.closeFn()
+}
 
 // ReferenceOverride is one entry a tenant laid over the baseline.
 type ReferenceOverride struct {
@@ -161,11 +202,10 @@ type ReferenceOverride struct {
 	By string `json:"by,omitempty"`
 }
 
-// count is how many entries this organisation holds in one set.
-func (o *overrides) count(set string) (int, error) {
-	var n int
-	err := o.db.QueryRow(`SELECT count(*) FROM override WHERE "set" = $1`, set).Scan(&n)
-	return n, err
+// count is how many entries the scoped organisation holds in one set.
+func (o *overrides) count(ctx context.Context, set string) (int, error) {
+	n, err := o.db.Select[overrideRow]("override").Where(tenant.Eq("set", set)).Count(ctx)
+	return int(n), err
 }
 
 // put writes entries, replacing an existing key. Idempotent on (set, key): the
@@ -174,7 +214,7 @@ func (o *overrides) count(set string) (int, error) {
 // The whole batch is one transaction, so a batch that would cross the per-set
 // bound writes nothing rather than half of itself — a half-applied deny list is
 // worse than a refused one, because nobody can tell which half applied.
-func (o *overrides) put(set string, in []ReferenceOverride, by string, now time.Time) (int, error) {
+func (o *overrides) put(ctx context.Context, set string, in []ReferenceOverride, by string, now time.Time) (int, error) {
 	if len(in) == 0 {
 		return 0, nil
 	}
@@ -194,80 +234,74 @@ func (o *overrides) put(set string, in []ReferenceOverride, by string, now time.
 			return 0, fmt.Errorf("an override's key and note: %w", err)
 		}
 	}
-	// It reads the set's count and then writes, so it starts as the store's one writer.
-	tx, err := o.d.BeginWrite(context.Background(), o.db)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var held int
-	if err := tx.QueryRow(`SELECT count(*) FROM override WHERE "set" = $1`, set).Scan(&held); err != nil {
-		return 0, err
-	}
-	var fresh int
-	for _, e := range in {
-		var exists int
-		if err := tx.QueryRow(`SELECT count(*) FROM override WHERE "set" = $1 AND key = $2`, set, e.Key).Scan(&exists); err != nil {
-			return 0, err
-		}
-		if exists == 0 {
-			fresh++
-		}
-	}
-	if held+fresh > maxOverrides() {
-		return 0, fmt.Errorf("this org already holds %d overrides in %q and the bound is %d", held, set, maxOverrides())
-	}
-
 	stamp := now.UTC().Format(time.RFC3339)
-	for _, e := range in {
-		if _, err := tx.Exec(
-			`INSERT INTO override ("set", key, verdict, note, at, by) VALUES ($1, $2, $3, $4, $5, $6)
-			 ON CONFLICT("set", key) DO UPDATE SET verdict = excluded.verdict, note = excluded.note, at = excluded.at, by = excluded.by`,
-			set, e.Key, e.Verdict, e.Note, stamp, by); err != nil {
-			return 0, err
+	err := o.db.Tx(ctx, func(tx *tenant.DB) error {
+		held, err := tx.Select[overrideRow]("override").Where(tenant.Eq("set", set)).Count(ctx)
+		if err != nil {
+			return err
 		}
-	}
-	if err := tx.Commit(); err != nil {
+		var fresh int
+		for _, e := range in {
+			exists, err := tx.Select[overrideRow]("override").
+				Where(tenant.And(tenant.Eq("set", set), tenant.Eq("key", e.Key))).
+				Exists(ctx)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				fresh++
+			}
+		}
+		if int(held)+fresh > maxOverrides() {
+			return fmt.Errorf("this org already holds %d overrides in %q and the bound is %d", held, set, maxOverrides())
+		}
+		for _, e := range in {
+			if err := tx.Upsert(ctx, "override", overrideRow{
+				Set:     set,
+				Key:     e.Key,
+				Verdict: e.Verdict,
+				Note:    e.Note,
+				At:      stamp,
+				By:      by,
+			}, "set", "key"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return 0, err
 	}
 	return len(in), nil
 }
 
 // clear removes one entry, reporting whether there was one.
-func (o *overrides) clear(set, key string) (bool, error) {
+func (o *overrides) clear(ctx context.Context, set, key string) (bool, error) {
 	if dialect.Text(key) != nil {
 		return false, nil // no such key can be stored, so there is none to remove
 	}
-	res, err := o.db.Exec(`DELETE FROM override WHERE "set" = $1 AND key = $2`, set, key)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
+	n, err := o.db.Delete(ctx, "override", tenant.And(tenant.Eq("set", set), tenant.Eq("key", key)))
 	return n > 0, err
 }
 
 // list pages one set's entries in key order.
-func (o *overrides) list(set, after string, limit int) ([]ReferenceOverride, error) {
+func (o *overrides) list(ctx context.Context, set, after string, limit int) ([]ReferenceOverride, error) {
 	if dialect.Text(after) != nil {
 		return []ReferenceOverride{}, nil // nothing is stored past a cursor that is not text
 	}
-	rows, err := o.db.Query(
-		`SELECT key, verdict, note, at, by FROM override WHERE "set" = $1 AND key > $2 ORDER BY key LIMIT $3`,
-		set, after, limit)
+	rows, err := o.db.Select[overrideRow]("override").
+		Where(tenant.And(tenant.Eq("set", set), tenant.Gt("key", after))).
+		OrderBy("key").
+		Limit(limit).
+		All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]ReferenceOverride, 0, limit)
-	for rows.Next() {
-		var e ReferenceOverride
-		if err := rows.Scan(&e.Key, &e.Verdict, &e.Note, &e.At, &e.By); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
+	out := make([]ReferenceOverride, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toOverride())
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // pick resolves the MOST SPECIFIC override among a bounded candidate list.
@@ -279,38 +313,29 @@ func (o *overrides) list(set, after string, limit int) ([]ReferenceOverride, err
 // but not in their own, which is a surprise nobody can debug.
 //
 // One query with a bounded IN list, never a scan of the tenant's whole set.
-func (o *overrides) pick(set string, candidates []string) (ReferenceOverride, bool, error) {
+func (o *overrides) pick(ctx context.Context, set string, candidates []string) (ReferenceOverride, bool, error) {
 	if len(candidates) == 0 {
 		return ReferenceOverride{}, false, nil
 	}
-	args := make([]any, 0, len(candidates)+1)
-	args = append(args, set)
+	valid := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		if dialect.Text(c) != nil {
 			continue // no such key can be stored, so it cannot be the answer
 		}
-		args = append(args, c)
+		valid = append(valid, c)
 	}
-	if len(args) == 1 {
+	if len(valid) == 0 {
 		return ReferenceOverride{}, false, nil
 	}
-	rows, err := o.db.Query(
-		`SELECT key, verdict, note, at, by FROM override WHERE "set" = $1 AND key IN (`+dialect.Marks(2, len(args)-1)+`)`,
-		args...)
+	rows, err := o.db.Select[overrideRow]("override").
+		Where(tenant.And(tenant.Eq("set", set), tenant.In("key", valid...))).
+		All(ctx)
 	if err != nil {
 		return ReferenceOverride{}, false, err
 	}
-	defer rows.Close()
-	found := map[string]ReferenceOverride{}
-	for rows.Next() {
-		var e ReferenceOverride
-		if err := rows.Scan(&e.Key, &e.Verdict, &e.Note, &e.At, &e.By); err != nil {
-			return ReferenceOverride{}, false, err
-		}
-		found[e.Key] = e
-	}
-	if err := rows.Err(); err != nil {
-		return ReferenceOverride{}, false, err
+	found := make(map[string]ReferenceOverride, len(rows))
+	for _, r := range rows {
+		found[r.Key] = r.toOverride()
 	}
 	// candidates is ordered most specific first, so the first hit is the answer.
 	for _, c := range candidates {

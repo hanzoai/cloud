@@ -19,11 +19,8 @@ import (
 
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/client/pubsub"
-	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/internal/kmstest"
-	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
-	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/commerce/events"
 	psembed "hanzo.ai/pubsub/embed"
 	luxlog "lux.network/log"
@@ -85,90 +82,81 @@ func TestOneStreamBindsEventSubjects(t *testing.T) {
 // Before the fix, an analytics-published event carried `org` while orgOf read only
 // `organization_id`, so the tenant resolved to "" and the event was delivered to nobody.
 func TestAnalyticsEventReachesWebhook(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		srv, err := psembed.Open(psembed.Options{Port: -1, StoreDir: t.TempDir()})
-		if err != nil {
-			t.Fatalf("embed pubsub: %v", err)
-		}
-		defer srv.Shutdown()
+	srv, err := psembed.Open(psembed.Options{Port: -1, StoreDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("embed pubsub: %v", err)
+	}
+	defer srv.Shutdown()
 
-		received := make(chan []byte, 4)
-		sub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			body, _ := io.ReadAll(r.Body)
-			received <- body
-			w.WriteHeader(http.StatusOK)
-		}))
-		defer sub.Close()
+	received := make(chan []byte, 4)
+	sub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		received <- body
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer sub.Close()
 
-		stores := cloud.NewOrgStore[*store](cloud.Base{DataDir: t.TempDir()}, "webhooks", testOpen(kmstest.New()))
-		defer func() { _ = stores.CloseAll() }()
-		d := newDispatcher(stores, luxlog.New("test"))
-		d.http = sub.Client() // the subscriber is a loopback stub
-		st, err := stores.For(principal.MustOrgNamespace("acme", ""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		now := time.Now().UTC().Format(time.RFC3339)
-		if err := st.create(context.Background(), Endpoint{
-			ID: mint.ID("wh"), Org: "acme", URL: sub.URL, Events: []string{"event.>"},
-			Secret: "whsec_spine", Status: "active", CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+	st := openTestStore(t, kmstest.New())
+	d := newDispatcher(st, luxlog.New("test"))
+	d.http = sub.Client() // the subscriber is a loopback stub
+	now := time.Now().UTC().Format(time.RFC3339)
+	if err := st.create(scoped(context.Background(), "acme"), Endpoint{
+		ID: mint.ID("wh"), Org: "acme", URL: sub.URL, Events: []string{"event.>"},
+		Secret: "whsec_spine", Status: "active", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-		// ONE knob: the bus both halves read is the pubsub export.
-		t.Setenv("PUBSUB_URL", srv.ClientURL())
-		d.start()
-		defer d.stop()
+	// ONE knob: the bus both halves read is the pubsub export.
+	t.Setenv("PUBSUB_URL", srv.ClientURL())
+	d.start()
+	defer d.stop()
 
-		batch := []event.SinkEvent{{
-			MessageID:  "m1",
-			Name:       "$pageview",
-			DistinctID: "d1",
-			Time:       time.Now().UTC(),
-			Properties: map[string]any{"path": "/pricing"},
-		}}
-		deadline := time.After(20 * time.Second)
-		tick := time.NewTicker(250 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			// The publisher is ANALYTICS. webhooks holds no publish path at all.
-			event.PublishEvents("acme", batch)
-			select {
-			case body := <-received:
-				var env event.EventEnvelope
-				if err := json.Unmarshal(body, &env); err != nil {
-					t.Fatalf("delivered body is not the analytics envelope: %v (%s)", err, body)
-				}
-				if env.Org != "acme" || env.Name != "$pageview" || env.DistinctID != "d1" {
-					t.Fatalf("envelope = %+v — org, name and person must survive the spine", env)
-				}
-				return
-			case <-tick.C:
-			case <-deadline:
-				t.Fatal("event never crossed the spine (analytics publish -> bus -> webhook)")
+	batch := []event.SinkEvent{{
+		MessageID:  "m1",
+		Name:       "$pageview",
+		DistinctID: "d1",
+		Time:       time.Now().UTC(),
+		Properties: map[string]any{"path": "/pricing"},
+	}}
+	deadline := time.After(20 * time.Second)
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		// The publisher is ANALYTICS. webhooks holds no publish path at all.
+		event.PublishEvents("acme", batch)
+		select {
+		case body := <-received:
+			var env event.EventEnvelope
+			if err := json.Unmarshal(body, &env); err != nil {
+				t.Fatalf("delivered body is not the analytics envelope: %v (%s)", err, body)
 			}
+			if env.Org != "acme" || env.Name != "$pageview" || env.DistinctID != "d1" {
+				t.Fatalf("envelope = %+v — org, name and person must survive the spine", env)
+			}
+			return
+		case <-tick.C:
+		case <-deadline:
+			t.Fatal("event never crossed the spine (analytics publish -> bus -> webhook)")
 		}
-	})
+	}
 }
 
 // TestCommerceDispatchUnaffected pins that unifying the event plane did not disturb
 // the OTHER envelope on the bus: a commerce event names its tenant organization_id,
 // and it must still resolve, match and queue exactly as before.
 func TestCommerceDispatchUnaffected(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		d := newTestDispatcher(t)
-		seedEndpoint(t, d, "acme", Endpoint{URL: "https://acme.test/h", Secret: "sk", Events: []string{"commerce.>"}})
+	d := newTestDispatcher(t)
+	seedEndpoint(t, d, "acme", Endpoint{URL: "https://acme.test/h", Secret: "sk", Events: []string{"commerce.>"}})
 
-		m := &pubsub.StreamMessage{Subject: events.SubjectOrderCreated, Data: commerceEvent(t, "acme")}
-		if err := d.handle(context.Background(), commerceSource(), m); err != nil {
-			t.Fatalf("handle: %v", err)
-		}
-		jobs := drainJobs(d)
-		if len(jobs) != 1 || jobs[0].org != "acme" || jobs[0].secret != "sk" {
-			t.Fatalf("commerce event must still queue the org's endpoint, got %+v", jobs)
-		}
-	})
+	m := &pubsub.StreamMessage{Subject: events.SubjectOrderCreated, Data: commerceEvent(t, "acme")}
+	if err := d.handle(context.Background(), commerceSource(), m); err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	jobs := drainJobs(d)
+	if len(jobs) != 1 || jobs[0].org != "acme" || jobs[0].secret != "sk" {
+		t.Fatalf("commerce event must still queue the org's endpoint, got %+v", jobs)
+	}
 }
 
 // TestWarehouseFactsAreNotDeliveredAsEnvelopes pins the OTHER vocabulary on the event
@@ -183,28 +171,26 @@ func TestCommerceDispatchUnaffected(t *testing.T) {
 // messages below carry org=acme and land on a subject this endpoint matches; exactly
 // one of them is this package's to deliver.
 func TestWarehouseFactsAreNotDeliveredAsEnvelopes(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		d := newTestDispatcher(t)
-		seedEndpoint(t, d, "acme", Endpoint{URL: "https://acme.test/h", Secret: "sk", Events: []string{"event.>"}})
-		src := analyticsSource()
+	d := newTestDispatcher(t)
+	seedEndpoint(t, d, "acme", Endpoint{URL: "https://acme.test/h", Secret: "sk", Events: []string{"event.>"}})
+	src := analyticsSource()
 
-		fact := []byte(`{"signal":"error","org":"acme","id":"f1","name":"ChunkLoadError"}`)
-		if err := d.handle(context.Background(), src, &pubsub.StreamMessage{Subject: "event.error", Data: fact}); err != nil {
-			t.Fatalf("handle fact: %v — a fact is acked, never naked into a redelivery loop", err)
-		}
-		if jobs := drainJobs(d); len(jobs) != 0 {
-			t.Fatalf("queued %d deliveries for a warehouse fact: %+v", len(jobs), jobs)
-		}
+	fact := []byte(`{"signal":"error","org":"acme","id":"f1","name":"ChunkLoadError"}`)
+	if err := d.handle(context.Background(), src, &pubsub.StreamMessage{Subject: "event.error", Data: fact}); err != nil {
+		t.Fatalf("handle fact: %v — a fact is acked, never naked into a redelivery loop", err)
+	}
+	if jobs := drainJobs(d); len(jobs) != 0 {
+		t.Fatalf("queued %d deliveries for a warehouse fact: %+v", len(jobs), jobs)
+	}
 
-		env := []byte(`{"org":"acme","id":"e1","name":"$error","distinct_id":"d1"}`)
-		if err := d.handle(context.Background(), src, &pubsub.StreamMessage{Subject: "event.error", Data: env}); err != nil {
-			t.Fatalf("handle envelope: %v", err)
-		}
-		jobs := drainJobs(d)
-		if len(jobs) != 1 || jobs[0].org != "acme" {
-			t.Fatalf("the subscriber envelope on the SAME subject must still deliver, got %+v", jobs)
-		}
-	})
+	env := []byte(`{"org":"acme","id":"e1","name":"$error","distinct_id":"d1"}`)
+	if err := d.handle(context.Background(), src, &pubsub.StreamMessage{Subject: "event.error", Data: env}); err != nil {
+		t.Fatalf("handle envelope: %v", err)
+	}
+	jobs := drainJobs(d)
+	if len(jobs) != 1 || jobs[0].org != "acme" {
+		t.Fatalf("the subscriber envelope on the SAME subject must still deliver, got %+v", jobs)
+	}
 }
 
 // analyticsSource is the streams row carrying event.> — the plane analytics owns.

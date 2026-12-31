@@ -47,7 +47,6 @@ import (
 
 	"hanzo.ai/backoff"
 
-	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/text"
 	"hanzo.ai/outbound"
 
@@ -167,11 +166,11 @@ type deliveryJob struct {
 var errStreamConsumerPanicked = errors.New("webhooks: stream consumer panicked (recovered)")
 
 type dispatcher struct {
-	stores *cloud.OrgStore[*store]
-	log    luxlog.Logger
-	http   *http.Client
-	jobs   chan deliveryJob
-	sleep  func(time.Duration) // injectable so tests run the retry ladder instantly
+	store *store
+	log   luxlog.Logger
+	http  *http.Client
+	jobs  chan deliveryJob
+	sleep func(time.Duration) // injectable so tests run the retry ladder instantly
 
 	noOrgOnce sync.Once // "log once at debug" for org-less events
 
@@ -181,33 +180,14 @@ type dispatcher struct {
 	wg     sync.WaitGroup
 }
 
-func newDispatcher(stores *cloud.OrgStore[*store], log luxlog.Logger) *dispatcher {
+func newDispatcher(st *store, log luxlog.Logger) *dispatcher {
 	return &dispatcher{
-		stores: stores,
-		log:    log,
-		http:   outbound.Client(outbound.Options{Redirects: 10}), // an org's URL: every dial judged public; the per-attempt context governs the timeout
-		jobs:   make(chan deliveryJob, queueSize),
-		sleep:  time.Sleep,
+		store: st,
+		log:   log,
+		http:  outbound.Client(outbound.Options{Redirects: 10}), // an org's URL: every dial judged public; the per-attempt context governs the timeout
+		jobs:  make(chan deliveryJob, queueSize),
+		sleep: time.Sleep,
 	}
-}
-
-// storeFor is the dispatcher's half of the ONE path to a store: the delivery loop
-// names the database the same way the API does, so an event and the endpoints it
-// fans out to can never come from different files.
-func (d *dispatcher) storeFor(org string) (*store, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, err
-	}
-	return d.stores.For(ns)
-}
-
-func (d *dispatcher) existingStoreFor(org string) (*store, bool, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, false, err
-	}
-	return d.stores.ForExisting(ns)
 }
 
 // start brings the dispatcher up against the ONE platform bus. It never blocks and never
@@ -353,15 +333,7 @@ func (d *dispatcher) handle(ctx context.Context, s streamSource, m *pubsub.Strea
 		})
 		return nil
 	}
-	st, ok, err := d.existingStoreFor(org)
-	if err != nil {
-		d.log.Warn("webhooks: open org store — will retry", "org", org, "err", err)
-		return err
-	}
-	if !ok {
-		return nil
-	}
-	eps, err := st.listActive(ctx)
+	eps, err := d.store.listActive(scoped(ctx, org))
 	if err != nil {
 		d.log.Warn("webhooks: list endpoints — will retry", "org", org, "err", err)
 		return err
@@ -370,7 +342,7 @@ func (d *dispatcher) handle(ctx context.Context, s streamSource, m *pubsub.Strea
 		if !e.matches(subject) {
 			continue
 		}
-		if err := st.reveal(ctx, &e, true, true); err != nil {
+		if err := d.store.reveal(ctx, &e, true, true); err != nil {
 			d.log.Warn("webhooks: read an endpoint's address — will retry", "org", org, "endpoint", e.ID, "err", err)
 			return err
 		}
@@ -505,11 +477,6 @@ func (d *dispatcher) recordAttempt(ctx context.Context, job deliveryJob, attempt
 	if job.org == "" || job.endpointID == "" {
 		return
 	}
-	st, err := d.storeFor(job.org)
-	if err != nil {
-		d.log.Warn("webhooks: open store for delivery log", "org", job.org, "err", err)
-		return
-	}
 	row := DeliveryRow{
 		EndpointID: job.endpointID,
 		DeliveryID: job.delivery,
@@ -521,7 +488,7 @@ func (d *dispatcher) recordAttempt(ctx context.Context, job deliveryJob, attempt
 		DurationMs: res.duration.Milliseconds(),
 		Created:    time.Now().UTC().Format(time.RFC3339),
 	}
-	if err := st.recordDelivery(ctx, row); err != nil {
+	if err := d.store.recordDelivery(scoped(ctx, job.org), row); err != nil {
 		d.log.Warn("webhooks: record delivery log", "org", job.org, "endpoint", job.endpointID, "err", err)
 	}
 }

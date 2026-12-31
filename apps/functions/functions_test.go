@@ -6,18 +6,15 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := cloud.OrgDB(t.TempDir(), principal.MustOrgNamespace("test", ""), "functions")
-	if err != nil {
-		t.Fatalf("OrgDB: %v", err)
-	}
-	s, err := openStore(db)
+	t.Setenv(locus.Env, "")
+	t.Setenv(locus.AdminEnv, "")
+	s, err := openStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -35,98 +32,92 @@ func mkFn(org, name string) Function {
 }
 
 func TestUpsertCreateThenRedeploy(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		s := testStore(t)
-		ctx := context.Background()
-		f, err := s.Upsert(ctx, mkFn("maxpower", "resize"))
-		if err != nil || f.DeployVer != 1 {
-			t.Fatalf("first deploy should be v1: %v v%d", err, f.DeployVer)
-		}
-		f2 := mkFn("maxpower", "resize")
-		f2.Code = "print('v2')"
-		f2, err = s.Upsert(ctx, f2)
-		if err != nil || f2.DeployVer != 2 {
-			t.Fatalf("redeploy should be v2: %v v%d", err, f2.DeployVer)
-		}
-		if f2.CreatedAt != f.CreatedAt {
-			t.Fatalf("createdAt must survive redeploy: %d vs %d", f2.CreatedAt, f.CreatedAt)
-		}
-		got, _ := s.Get(ctx, "maxpower", "resize")
-		if got.Code != "print('v2')" {
-			t.Fatalf("redeploy must update code, got %q", got.Code)
-		}
-	})
+	s := testStore(t)
+	ctx := context.Background()
+	f, err := s.Upsert(ctx, mkFn("maxpower", "resize"))
+	if err != nil || f.DeployVer != 1 {
+		t.Fatalf("first deploy should be v1: %v v%d", err, f.DeployVer)
+	}
+	f2 := mkFn("maxpower", "resize")
+	f2.Code = "print('v2')"
+	f2, err = s.Upsert(ctx, f2)
+	if err != nil || f2.DeployVer != 2 {
+		t.Fatalf("redeploy should be v2: %v v%d", err, f2.DeployVer)
+	}
+	if f2.CreatedAt != f.CreatedAt {
+		t.Fatalf("createdAt must survive redeploy: %d vs %d", f2.CreatedAt, f.CreatedAt)
+	}
+	got, _ := s.Get(ctx, "maxpower", "resize")
+	if got.Code != "print('v2')" {
+		t.Fatalf("redeploy must update code, got %q", got.Code)
+	}
 }
 
 func TestTenantIsolation(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		s := testStore(t)
-		ctx := context.Background()
-		if _, err := s.Upsert(ctx, mkFn("maxpower", "shared")); err != nil {
-			t.Fatalf("seed maxpower: %v", err)
-		}
-		if _, err := s.Upsert(ctx, mkFn("acme", "shared")); err != nil {
-			t.Fatalf("seed acme: %v", err)
-		}
-		_ = s.InsertInvocation(ctx, Invocation{ID: "iv1", Org: "maxpower", FunctionName: "shared", Status: "ok", CreatedAt: time.Now().Unix()})
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.Upsert(ctx, mkFn("maxpower", "shared")); err != nil {
+		t.Fatalf("seed maxpower: %v", err)
+	}
+	if _, err := s.Upsert(ctx, mkFn("acme", "shared")); err != nil {
+		t.Fatalf("seed acme: %v", err)
+	}
+	_ = s.InsertInvocation(ctx, Invocation{ID: "iv1", Org: "maxpower", FunctionName: "shared", Status: "ok", CreatedAt: time.Now().Unix()})
 
-		// acme cannot see maxpower's invocations.
-		acInv, _ := s.ListInvocations(ctx, "acme", "shared", 100)
-		if len(acInv) != 0 {
-			t.Fatalf("acme must not see maxpower invocations, got %d", len(acInv))
-		}
-		mpInv, _ := s.ListInvocations(ctx, "maxpower", "shared", 100)
-		if len(mpInv) != 1 {
-			t.Fatalf("maxpower should have 1 invocation, got %d", len(mpInv))
-		}
-		// acme delete must not touch maxpower's function or its invocation log.
-		if _, err := s.Delete(ctx, "acme", "shared"); err != nil {
-			t.Fatalf("acme delete: %v", err)
-		}
-		if _, err := s.Get(ctx, "maxpower", "shared"); err != nil {
-			t.Fatalf("maxpower function must survive acme delete: %v", err)
-		}
-		if got, _ := s.ListInvocations(ctx, "maxpower", "shared", 100); len(got) != 1 {
-			t.Fatalf("maxpower invocation log must survive acme delete, got %d", len(got))
-		}
-	})
+	// acme cannot see maxpower's invocations.
+	acInv, _ := s.ListInvocations(ctx, "acme", "shared", 100)
+	if len(acInv) != 0 {
+		t.Fatalf("acme must not see maxpower invocations, got %d", len(acInv))
+	}
+	mpInv, _ := s.ListInvocations(ctx, "maxpower", "shared", 100)
+	if len(mpInv) != 1 {
+		t.Fatalf("maxpower should have 1 invocation, got %d", len(mpInv))
+	}
+	// acme delete must not touch maxpower's function or its invocation log.
+	if _, err := s.Delete(ctx, "acme", "shared"); err != nil {
+		t.Fatalf("acme delete: %v", err)
+	}
+	if _, err := s.Get(ctx, "maxpower", "shared"); err != nil {
+		t.Fatalf("maxpower function must survive acme delete: %v", err)
+	}
+	if got, _ := s.ListInvocations(ctx, "maxpower", "shared", 100); len(got) != 1 {
+		t.Fatalf("maxpower invocation log must survive acme delete, got %d", len(got))
+	}
 }
 
 func TestStatsSinceDerivation(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		s := testStore(t)
-		ctx := context.Background()
-		now := time.Now().Unix()
-		_, _ = s.Upsert(ctx, mkFn("maxpower", "f"))
-		seed := []Invocation{
-			{ID: "a", Org: "maxpower", FunctionName: "f", Status: "ok", DurationMs: 100, CreatedAt: now - 10},
-			{ID: "b", Org: "maxpower", FunctionName: "f", Status: "ok", DurationMs: 300, CreatedAt: now - 5},
-			{ID: "c", Org: "maxpower", FunctionName: "f", Status: "error", DurationMs: 200, CreatedAt: now - 2},
+	s := testStore(t)
+	ctx := context.Background()
+	now := time.Now().Unix()
+	_, _ = s.Upsert(ctx, mkFn("maxpower", "f"))
+	seed := []Invocation{
+		{ID: "a", Org: "maxpower", FunctionName: "f", Status: "ok", DurationMs: 100, CreatedAt: now - 10},
+		{ID: "b", Org: "maxpower", FunctionName: "f", Status: "ok", DurationMs: 300, CreatedAt: now - 5},
+		{ID: "c", Org: "maxpower", FunctionName: "f", Status: "error", DurationMs: 200, CreatedAt: now - 2},
+	}
+	for _, iv := range seed {
+		if err := s.InsertInvocation(ctx, iv); err != nil {
+			t.Fatalf("seed: %v", err)
 		}
-		for _, iv := range seed {
-			if err := s.InsertInvocation(ctx, iv); err != nil {
-				t.Fatalf("seed: %v", err)
-			}
-		}
-		st, err := s.StatsSince(ctx, "maxpower", "f", now-window7d)
-		if err != nil {
-			t.Fatalf("stats: %v", err)
-		}
-		if st.Count != 3 || st.Errors != 1 || st.SumDuration != 600 {
-			t.Fatalf("derived stats wrong: %+v", st)
-		}
-		// toView folds these into REAL rollups; success rate = 2/3.
-		v := toView(&cloud.Service[state]{}, Function{Name: "f", Namespace: "default"}, st)
-		if v.Invocations7d == nil || *v.Invocations7d != 3 {
-			t.Fatalf("invocations7d should be 3, got %v", v.Invocations7d)
-		}
-		if v.SuccessRate == nil || *v.SuccessRate < 0.66 || *v.SuccessRate > 0.67 {
-			t.Fatalf("successRate should be ~0.667, got %v", v.SuccessRate)
-		}
-		if v.AvgDurationMs == nil || *v.AvgDurationMs != 200 {
-			t.Fatalf("avgDurationMs should be 200, got %v", v.AvgDurationMs)
-		}
-	})
+	}
+	st, err := s.StatsSince(ctx, "maxpower", "f", now-window7d)
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	if st.Count != 3 || st.Errors != 1 || st.SumDuration != 600 {
+		t.Fatalf("derived stats wrong: %+v", st)
+	}
+	// toView folds these into REAL rollups; success rate = 2/3.
+	v := toView(&cloud.Service[state]{}, Function{Name: "f", Namespace: "default"}, st)
+	if v.Invocations7d == nil || *v.Invocations7d != 3 {
+		t.Fatalf("invocations7d should be 3, got %v", v.Invocations7d)
+	}
+	if v.SuccessRate == nil || *v.SuccessRate < 0.66 || *v.SuccessRate > 0.67 {
+		t.Fatalf("successRate should be ~0.667, got %v", v.SuccessRate)
+	}
+	if v.AvgDurationMs == nil || *v.AvgDurationMs != 200 {
+		t.Fatalf("avgDurationMs should be 200, got %v", v.AvgDurationMs)
+	}
 }
 
 // toView must OMIT metrics (nil → "—" in UI) when there are zero invocations —

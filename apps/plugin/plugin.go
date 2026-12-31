@@ -46,7 +46,10 @@ func Use(z *zip.App, deps cloud.Deps) error {
 	if z == nil {
 		return errors.New("plugin: nil app")
 	}
-	reg := newRegistry(deps)
+	reg, err := newRegistry(deps)
+	if err != nil {
+		return err
+	}
 	mountedRegistry.Store(reg)
 	mcp.RegisterDynamic("plugins", reg)
 	o := &ops{

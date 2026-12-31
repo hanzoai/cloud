@@ -22,7 +22,7 @@ import (
 
 // defaultTenantStores names the shared hanzoai/orm/tenant PostgreSQL stores
 // provisioned by `/cloud migrate` ahead of stateless replica startup.
-var defaultTenantStores = []string{"library", "studio"}
+var defaultTenantStores = []string{"environment", "functions", "library", "plugins", "reference", "studio", "webhooks"}
 
 // runMigrate runs explicit one-shot schema and tenant-store migrations
 // (hanzoai/orm + dialect.Migrate + audit) and exits. Intended for Helm

@@ -10,7 +10,6 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/planetest"
-	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -103,112 +102,104 @@ func okSandbox(t *testing.T) *planetest.Sandboxes {
 // charged either way. The payment is drawn from the same wallet the gate weighs, so
 // a valid payment from that org is refused the same way, and nothing is settled.
 func TestInvokeRefusalCarriesTheX402Challenge(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		bs := &billServer{available: 0}
-		sb := planetest.ServeSandboxes(t)
-		s := newBilledService(t, bs.start(t))
-		seedFn(t, s, "acme", "resize")
+	bs := &billServer{available: 0}
+	sb := planetest.ServeSandboxes(t)
+	s := newBilledService(t, bs.start(t))
+	seedFn(t, s, "acme", "resize")
 
-		code0, body0, hdr0 := invokeWith(t, s, "acme", "resize", "")
-		if code0 != http.StatusPaymentRequired || hdr0.Get(client.HeaderPaymentRequired) != "" {
-			t.Fatalf("with no rail = %d %s, want a bare 402", code0, body0)
-		}
+	code0, body0, hdr0 := invokeWith(t, s, "acme", "resize", "")
+	if code0 != http.StatusPaymentRequired || hdr0.Get(client.HeaderPaymentRequired) != "" {
+		t.Fatalf("with no rail = %d %s, want a bare 402", code0, body0)
+	}
 
-		r := rail(t)
-		code, body, hdr := invokeWith(t, s, "acme", "resize", "")
-		if code != code0 || !bytes.Equal(body, body0) {
-			t.Fatalf("the refusal changed with a rail:\n %d %s\nwas %d %s", code, body, code0, body0)
-		}
-		if !bytes.Contains(body, []byte(`"code":"insufficient_balance"`)) || !bytes.Contains(body, []byte(`"billingUrl"`)) {
-			t.Fatalf("the refusal is not the money wire's: %s", body)
-		}
-		if hdr.Get(client.HeaderPaymentRequired) != "terms" || r.count(cloud.FeeTerms) != 1 {
-			t.Fatalf("PAYMENT-REQUIRED = %q after steps %v, want the terms once", hdr.Get(client.HeaderPaymentRequired), r.steps)
-		}
+	r := rail(t)
+	code, body, hdr := invokeWith(t, s, "acme", "resize", "")
+	if code != code0 || !bytes.Equal(body, body0) {
+		t.Fatalf("the refusal changed with a rail:\n %d %s\nwas %d %s", code, body, code0, body0)
+	}
+	if !bytes.Contains(body, []byte(`"code":"insufficient_balance"`)) || !bytes.Contains(body, []byte(`"billingUrl"`)) {
+		t.Fatalf("the refusal is not the money wire's: %s", body)
+	}
+	if hdr.Get(client.HeaderPaymentRequired) != "terms" || r.count(cloud.FeeTerms) != 1 {
+		t.Fatalf("PAYMENT-REQUIRED = %q after steps %v, want the terms once", hdr.Get(client.HeaderPaymentRequired), r.steps)
+	}
 
-		code, body, hdr = invokeWith(t, s, "acme", "resize", "signed")
-		if code != code0 || !bytes.Equal(body, body0) || hdr.Get(client.HeaderPaymentRequired) != "terms" || r.count(cloud.FeeSettle) != 0 {
-			t.Fatalf("a payment from an empty wallet = %d %s after %v, want the same refusal and nothing settled", code, body, r.steps)
-		}
-		if sb.Ran() != 0 || bs.debits() != 0 {
-			t.Fatalf("a refused invoke ran %d and crossed %d debits, want none", sb.Ran(), bs.debits())
-		}
-	})
+	code, body, hdr = invokeWith(t, s, "acme", "resize", "signed")
+	if code != code0 || !bytes.Equal(body, body0) || hdr.Get(client.HeaderPaymentRequired) != "terms" || r.count(cloud.FeeSettle) != 0 {
+		t.Fatalf("a payment from an empty wallet = %d %s after %v, want the same refusal and nothing settled", code, body, r.steps)
+	}
+	if sb.Ran() != 0 || bs.debits() != 0 {
+		t.Fatalf("a refused invoke ran %d and crossed %d debits, want none", sb.Ran(), bs.debits())
+	}
 }
 
 // A funded org is served on its balance as before, and is not challenged.
 func TestInvokeFundedIsServedWithoutAChallenge(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		bs := &billServer{available: 100000}
-		okSandbox(t)
-		s := newBilledService(t, bs.start(t))
-		seedFn(t, s, "acme", "resize")
-		r := rail(t)
+	bs := &billServer{available: 100000}
+	okSandbox(t)
+	s := newBilledService(t, bs.start(t))
+	seedFn(t, s, "acme", "resize")
+	r := rail(t)
 
-		code, body, hdr := invokeWith(t, s, "acme", "resize", "")
-		if code != http.StatusOK || hdr.Get(client.HeaderPaymentRequired) != "" || r.count(cloud.FeeTerms) != 0 {
-			t.Fatalf("a funded invoke = %d %s, challenge %q", code, body, hdr.Get(client.HeaderPaymentRequired))
-		}
-		if !waitFor(func() bool { return bs.peer.Charged() == 1 }) {
-			t.Fatalf("charged = %d, want the invoke fee once from the balance", bs.peer.Charged())
-		}
-	})
+	code, body, hdr := invokeWith(t, s, "acme", "resize", "")
+	if code != http.StatusOK || hdr.Get(client.HeaderPaymentRequired) != "" || r.count(cloud.FeeTerms) != 0 {
+		t.Fatalf("a funded invoke = %d %s, challenge %q", code, body, hdr.Get(client.HeaderPaymentRequired))
+	}
+	if !waitFor(func() bool { return bs.peer.Charged() == 1 }) {
+		t.Fatalf("charged = %d, want the invoke fee once from the balance", bs.peer.Charged())
+	}
 }
 
 // A payment is the fee. It is checked before the invoke and settled after it, its
 // receipt rides PAYMENT-RESPONSE, and the balance is not charged for the fee: the
 // invoke is counted at $0.
 func TestInvokePaidOverX402(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		bs := &billServer{available: 100000}
-		sb := okSandbox(t)
-		s := newBilledService(t, bs.start(t))
-		seedFn(t, s, "acme", "resize")
-		r := rail(t)
+	bs := &billServer{available: 100000}
+	sb := okSandbox(t)
+	s := newBilledService(t, bs.start(t))
+	seedFn(t, s, "acme", "resize")
+	r := rail(t)
 
-		code, body, hdr := invokeWith(t, s, "acme", "resize", "signed")
-		if code != http.StatusOK || hdr.Get(client.HeaderPaymentResponse) != "receipt" {
-			t.Fatalf("a paid invoke = %d %s, receipt %q", code, body, hdr.Get(client.HeaderPaymentResponse))
-		}
-		if len(r.steps) != 2 || r.steps[0] != cloud.FeeCheck || r.steps[1] != cloud.FeeSettle || sb.Ran() != 1 {
-			t.Fatalf("steps %v with %d runs, want a check, the run, then a settle", r.steps, sb.Ran())
-		}
-		if !waitFor(func() bool { return bs.debits() == 2 }) {
-			t.Fatalf("crossings = %d, want 2 (the invoke and its GB-seconds, counted)", bs.debits())
-		}
-		if n := bs.peer.Charged(); n != 0 {
-			t.Fatalf("charged = %d, want 0: the payment was the fee", n)
-		}
-	})
+	code, body, hdr := invokeWith(t, s, "acme", "resize", "signed")
+	if code != http.StatusOK || hdr.Get(client.HeaderPaymentResponse) != "receipt" {
+		t.Fatalf("a paid invoke = %d %s, receipt %q", code, body, hdr.Get(client.HeaderPaymentResponse))
+	}
+	if len(r.steps) != 2 || r.steps[0] != cloud.FeeCheck || r.steps[1] != cloud.FeeSettle || sb.Ran() != 1 {
+		t.Fatalf("steps %v with %d runs, want a check, the run, then a settle", r.steps, sb.Ran())
+	}
+	if !waitFor(func() bool { return bs.debits() == 2 }) {
+		t.Fatalf("crossings = %d, want 2 (the invoke and its GB-seconds, counted)", bs.debits())
+	}
+	if n := bs.peer.Charged(); n != 0 {
+		t.Fatalf("charged = %d, want 0: the payment was the fee", n)
+	}
 }
 
 // A payment that does not check out is refused before anything runs, in the
 // rail's own code. One that checks out and then does not settle leaves the fee to
 // the balance, so the invoke is never free.
 func TestInvokeX402PaymentFailures(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		bs := &billServer{available: 100000}
-		sb := okSandbox(t)
-		s := newBilledService(t, bs.start(t))
-		seedFn(t, s, "acme", "resize")
-		r := rail(t)
+	bs := &billServer{available: 100000}
+	sb := okSandbox(t)
+	s := newBilledService(t, bs.start(t))
+	seedFn(t, s, "acme", "resize")
+	r := rail(t)
 
-		r.refused = true
-		code, body, hdr := invokeWith(t, s, "acme", "resize", "signed")
-		if code != http.StatusPaymentRequired || !bytes.Contains(body, []byte(`"code":"nonce_replayed"`)) || hdr.Get(client.HeaderPaymentRequired) != "terms" {
-			t.Fatalf("a refused payment = %d %s, challenge %q", code, body, hdr.Get(client.HeaderPaymentRequired))
-		}
-		if sb.Ran() != 0 || bs.debits() != 0 {
-			t.Fatalf("a refused payment ran %d and crossed %d, want none", sb.Ran(), bs.debits())
-		}
+	r.refused = true
+	code, body, hdr := invokeWith(t, s, "acme", "resize", "signed")
+	if code != http.StatusPaymentRequired || !bytes.Contains(body, []byte(`"code":"nonce_replayed"`)) || hdr.Get(client.HeaderPaymentRequired) != "terms" {
+		t.Fatalf("a refused payment = %d %s, challenge %q", code, body, hdr.Get(client.HeaderPaymentRequired))
+	}
+	if sb.Ran() != 0 || bs.debits() != 0 {
+		t.Fatalf("a refused payment ran %d and crossed %d, want none", sb.Ran(), bs.debits())
+	}
 
-		r.refused, r.short = false, true
-		code, body, hdr = invokeWith(t, s, "acme", "resize", "signed")
-		if code != http.StatusOK || hdr.Get(client.HeaderPaymentResponse) != "failed" {
-			t.Fatalf("a payment that did not settle = %d %s, response %q", code, body, hdr.Get(client.HeaderPaymentResponse))
-		}
-		if !waitFor(func() bool { return bs.peer.Charged() == 1 }) {
-			t.Fatalf("charged = %d, want the fee from the balance once", bs.peer.Charged())
-		}
-	})
+	r.refused, r.short = false, true
+	code, body, hdr = invokeWith(t, s, "acme", "resize", "signed")
+	if code != http.StatusOK || hdr.Get(client.HeaderPaymentResponse) != "failed" {
+		t.Fatalf("a payment that did not settle = %d %s, response %q", code, body, hdr.Get(client.HeaderPaymentResponse))
+	}
+	if !waitFor(func() bool { return bs.peer.Charged() == 1 }) {
+		t.Fatalf("charged = %d, want the fee from the balance once", bs.peer.Charged())
+	}
 }

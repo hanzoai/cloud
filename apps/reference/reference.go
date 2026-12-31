@@ -95,16 +95,14 @@ const (
 )
 
 // state is this app's own data. The snapshots are process state and the
-// overrides are per-org files; shared deps live in the embedded cloud.Base.
+// overrides live in one shared locus.Tenants store; shared deps live in the embedded cloud.Base.
 type state struct {
 	plane *plane
-	own   *cloud.OrgStore[*overrides]
+	own   *overrides
 	get   download
-	// sync makes one organisation's store durable and reports whether the ship was
-	// ACKNOWLEDGED. It is a value rather than a direct call for the same reason
-	// `get` is: the behaviour it decides — whether an acknowledged write can be
-	// lost to a rollout — is the contract, and a contract that can only be
-	// exercised against a live object store is a contract nothing holds.
+	// sync is an optional post-write durability hook (defaults to immediate ack
+	// now that overrides live in shared locus.Tenants storage). Kept injectable so
+	// durability-gate unit tests can still assert 503 on unacknowledged writes.
 	sync func(namespace.Namespace) (bool, error)
 	now  func() time.Time
 	work *work
@@ -163,23 +161,17 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("reference.Use:  empty DataDir")
 	}
 	base := cloud.NewBase(deps, subsystem)
-	// The base carries the deployment's durability, so each organisation's
-	// reference.db takes the HA path — elected single writer, hydrate on open,
-	// fenced ship — the same as the two other planes in this binary that hold
-	// records (apps/research, apps/books). An override is a record and not a cache:
-	// it is why a signup was refused, so it has to survive the rollout that took the
-	// pod away. This deployment is one replica with a recreate strategy, which means
-	// every rollout is exactly that failure. A nil Durable on a local deployment
-	// leaves the store the plain local cache it has always been, and Sync
-	// acknowledges immediately.
-	own := cloud.NewOrgStore[*overrides](base, subsystem, openOverrides)
+	own, err := openOverrides(context.Background(), cloud.DataDir())
+	if err != nil {
+		return fmt.Errorf("reference.Use: %w", err)
+	}
 	s := &cloud.Service[state]{
 		Base: base,
 		State: state{
 			plane: newPlane(),
 			own:   own,
 			get:   wire,
-			sync:  own.Sync,
+			sync:  func(namespace.Namespace) (bool, error) { return true, nil },
 			now:   func() time.Time { return time.Now().UTC() },
 			work:  &work{stop: make(chan struct{})},
 		},
@@ -193,7 +185,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// Shutdown stops the loop and closes every open per-org store.
+// Shutdown stops the loop and closes the shared override store.
 func Shutdown() error {
 	s := mounted
 	if s == nil {
@@ -204,7 +196,7 @@ func Shutdown() error {
 	if s.State.work.hear != nil {
 		s.State.work.hear()
 	}
-	return s.State.own.CloseAll()
+	return s.State.own.Close()
 }
 
 // tend hydrates from the warehouse until it succeeds, sweeps once the moment it
@@ -592,37 +584,14 @@ func nsOf(ctx context.Context) (namespace.Namespace, error) {
 	return ns, nil
 }
 
-// mine opens the caller's override store, creating it on first write.
-func (o ops) mine(ctx context.Context) (*overrides, error) {
-	ns, err := nsOf(ctx)
-	if err != nil {
+// scopedFor validates the caller's org via nsOf and binds it onto ctx for
+// locus.Tenants queries.
+func (o ops) scopedFor(ctx context.Context) (context.Context, error) {
+	if _, err := nsOf(ctx); err != nil {
 		return nil, err
 	}
-	own, err := o.s.State.own.For(ns)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "reference store: %v", err)
-	}
-	return own, nil
-}
-
-// held opens the caller's override store ONLY if it already exists.
-//
-// A read must not mint a file. Every authenticated organisation reads this
-// plane, most of them have never written an override, and creating a store to
-// discover it is empty makes a directory per reader for no fact gained.
-func (o ops) held(ctx context.Context) (*overrides, error) {
-	ns, err := nsOf(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !o.s.State.own.Has(ns) {
-		return nil, nil
-	}
-	own, err := o.s.State.own.For(ns)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "reference store: %v", err)
-	}
-	return own, nil
+	org, _ := principal.OrgFrom(ctx)
+	return scoped(ctx, strings.TrimSpace(org)), nil
 }
 
 // ship is the ship-before-ack step: it names the SAME store the write went to
@@ -761,7 +730,7 @@ type ReferenceSetsOut struct {
 //
 // Example: {}
 func (o ops) sets(ctx context.Context, _ *cloud.Unit) (*ReferenceSetsOut, error) {
-	own, err := o.held(ctx)
+	sctx, err := o.scopedFor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -769,10 +738,8 @@ func (o ops) sets(ctx context.Context, _ *cloud.Unit) (*ReferenceSetsOut, error)
 	out := &ReferenceSetsOut{Sets: make([]ReferenceSet, 0, len(Catalog()))}
 	for _, set := range Catalog() {
 		view := project(set, o.s.State.plane.get(set.Name), now)
-		if own != nil {
-			if n, err := own.count(set.Name); err == nil {
-				view.Overrides = n
-			}
+		if n, err := o.s.State.own.count(sctx, set.Name); err == nil {
+			view.Overrides = n
 		}
 		if view.Stale {
 			out.Stale = append(out.Stale, set.Name)
@@ -872,7 +839,7 @@ func (o ops) set(ctx context.Context, in *ReferenceIn) (*ReferenceOut, error) {
 	if err := bounded(in.After); err != nil {
 		return nil, err
 	}
-	own, err := o.held(ctx)
+	sctx, err := o.scopedFor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -880,10 +847,7 @@ func (o ops) set(ctx context.Context, in *ReferenceIn) (*ReferenceOut, error) {
 		Set:       project(set, o.s.State.plane.get(set.Name), o.s.State.now()),
 		Overrides: []ReferenceOverride{},
 	}
-	if own == nil {
-		return out, nil
-	}
-	if n, err := own.count(set.Name); err == nil {
+	if n, err := o.s.State.own.count(sctx, set.Name); err == nil {
 		out.Set.Overrides = n
 	}
 	limit := in.Limit
@@ -891,7 +855,7 @@ func (o ops) set(ctx context.Context, in *ReferenceIn) (*ReferenceOut, error) {
 		limit = pageSize
 	}
 	limit = min(limit, maxPage)
-	got, err := own.list(set.Name, in.After, limit)
+	got, err := o.s.State.own.list(sctx, set.Name, in.After, limit)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "reference overrides: %v", err)
 	}
@@ -993,11 +957,11 @@ func (o ops) write(ctx context.Context, in *SetReferenceIn) (*SetReferenceOut, e
 		}
 		batch = append(batch, ReferenceOverride{Key: normal(set, key), Verdict: e.Verdict, Note: e.Note})
 	}
-	own, err := o.mine(ctx)
+	sctx, err := o.scopedFor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, err := own.put(set.Name, batch, actor(ctx), o.s.State.now())
+	n, err := o.s.State.own.put(sctx, set.Name, batch, actor(ctx), o.s.State.now())
 	switch {
 	case errors.Is(err, errActor):
 		return nil, zip.ErrBadRequest(err.Error())
@@ -1007,7 +971,7 @@ func (o ops) write(ctx context.Context, in *SetReferenceIn) (*SetReferenceOut, e
 	if err := o.ship(ctx); err != nil {
 		return nil, err
 	}
-	got, _ := own.count(set.Name)
+	got, _ := o.s.State.own.count(sctx, set.Name)
 	return &SetReferenceOut{Set: set.Name, Written: n, Overrides: got}, nil
 }
 
@@ -1097,14 +1061,11 @@ func (o ops) clear(ctx context.Context, in *ClearReferenceIn) (*ClearReferenceOu
 		return nil, err
 	}
 	key := normal(set, asked)
-	own, err := o.held(ctx)
+	sctx, err := o.scopedFor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if own == nil {
-		return &ClearReferenceOut{Set: set.Name, Key: key}, nil
-	}
-	gone, err := own.clear(set.Name, key)
+	gone, err := o.s.State.own.clear(sctx, set.Name, key)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "reference overrides: %v", err)
 	}
@@ -1116,7 +1077,7 @@ func (o ops) clear(ctx context.Context, in *ClearReferenceIn) (*ClearReferenceOu
 			return nil, err
 		}
 	}
-	got, _ := own.count(set.Name)
+	got, _ := o.s.State.own.count(sctx, set.Name)
 	return &ClearReferenceOut{Set: set.Name, Key: key, Cleared: gone, Overrides: got}, nil
 }
 
@@ -1200,10 +1161,11 @@ func (o ops) resolve(ctx context.Context, in *ResolveReferenceIn) (*ResolveRefer
 	if err != nil {
 		return nil, err
 	}
-	own, err := o.held(ctx)
+	sctx, err := o.scopedFor(ctx)
 	if err != nil {
 		return nil, err
 	}
+	own := &orgOverrides{store: o.s.State.own, ctx: sctx}
 	now := o.s.State.now()
 
 	out := &ResolveReferenceOut{

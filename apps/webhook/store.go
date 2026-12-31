@@ -1,11 +1,9 @@
 package webhook
 
-// store.go — one per-org (HIP-0302 physically-isolated) database holding the org's
-// webhook endpoint registry: a SQLite file, or a schema on hanzo-sql. A distinct org
-// resolves to a distinct {DataDir}/orgs/{slug}/webhooks.db (or schema), so one org can
-// never read or mutate another's endpoints — the same per-org idiom apps/books uses
-// (cloud.OrgStore over cloud.OrgDB). Each org owns its store; there is no cross-org
-// query surface. Its SQL is the dialect both engines share (sdk/dialect).
+// store.go — shared locus.Tenants database holding every org's webhook endpoint
+// registry and delivery log: one schema on hanzo-sql with leading org_id and
+// forced PostgreSQL RLS, or one encrypted SQLite file off-cluster. Every
+// statement is scoped to the validated org parked on its context via scoped().
 //
 // THE SIGNING SECRET AND THE URL ARE KMS VALUES (internal/escrow), not columns. The secret is
 // the HMAC key a subscriber verifies deliveries with. The URL is where the deliveries go,
@@ -18,12 +16,6 @@ package webhook
 // delete asks KMS to forget, and the signer and the deliverer are the only readers. Left
 // plain: ids, the event patterns, the status, the description, the timestamps and the
 // delivery log.
-//
-// A file from before holds the URL in plaintext or sealed as a field, and the secret plain,
-// concealed under org.Cipher.Conceal ("sealed." and base64, bound to the namespace and the
-// subsystem "webhooks.secret" and to no row) or sealed as a field. The open reads each once,
-// writes it to KMS, and replaces the column with its path; a row that already holds a path
-// is not touched, so a second open does nothing.
 
 import (
 	"context"
@@ -34,14 +26,28 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 
 	"hanzo.ai/cloud/internal/escrow"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/orm/tenant"
 )
+
+// orgKey parks the org a statement acts for. Unexported: only scoped sets it.
+type orgKey struct{}
+
+// scoped binds ctx to org for every statement made with it.
+func scoped(ctx context.Context, org string) context.Context {
+	return context.WithValue(ctx, orgKey{}, org)
+}
+
+// tenantOf is the resolver orm/tenant asks.
+func tenantOf(ctx context.Context) (string, bool) {
+	org, ok := ctx.Value(orgKey{}).(string)
+	return org, ok && org != ""
+}
 
 // errNotFound is the store's one "no such row" sentinel; the API layer maps it to 404.
 var errNotFound = errors.New("webhooks: endpoint not found")
@@ -56,6 +62,108 @@ const (
 	maxDeliveryError = 512
 )
 
+var tables = []tenant.Table{
+	{
+		Name: "endpoint",
+		Fields: []tenant.Field{
+			{Name: "id", Type: tenant.Text},
+			{Name: "url", Type: tenant.Text},
+			{Name: "events", Type: tenant.Text, Default: "[]"},
+			{Name: "secret", Type: tenant.Text},
+			{Name: "status", Type: tenant.Text, Default: "active"},
+			{Name: "description", Type: tenant.Text, Default: ""},
+			{Name: "created_at", Type: tenant.Text},
+			{Name: "updated_at", Type: tenant.Text},
+		},
+		Key:   []string{"id"},
+		Index: [][]string{{"status"}, {"created_at"}},
+	},
+	{
+		Name: "delivery",
+		Fields: []tenant.Field{
+			{Name: "id", Type: tenant.Int},
+			{Name: "endpoint_id", Type: tenant.Text},
+			{Name: "delivery_id", Type: tenant.Text},
+			{Name: "subject", Type: tenant.Text},
+			{Name: "attempt", Type: tenant.Int},
+			{Name: "status", Type: tenant.Text},
+			{Name: "http_status", Type: tenant.Int, Default: 0},
+			{Name: "error", Type: tenant.Text, Default: ""},
+			{Name: "duration_ms", Type: tenant.Int, Default: 0},
+			{Name: "created", Type: tenant.Text},
+		},
+		Key:   []string{"id"},
+		Index: [][]string{{"endpoint_id", "id"}, {"created"}},
+	},
+}
+
+type endpointRow struct {
+	Org         string `db:"org_id"`
+	ID          string `db:"id"`
+	URL         string `db:"url"`
+	Events      string `db:"events"`
+	Secret      string `db:"secret"`
+	Status      string `db:"status"`
+	Description string `db:"description"`
+	CreatedAt   string `db:"created_at"`
+	UpdatedAt   string `db:"updated_at"`
+}
+
+func (r endpointRow) toEndpoint() Endpoint {
+	return Endpoint{
+		ID:          r.ID,
+		Org:         r.Org,
+		Events:      decodeEvents(r.Events),
+		Status:      r.Status,
+		Description: r.Description,
+		CreatedAt:   r.CreatedAt,
+		UpdatedAt:   r.UpdatedAt,
+		urlRef:      r.URL,
+		secretRef:   r.Secret,
+	}
+}
+
+type deliveryDBRow struct {
+	ID         int64  `db:"id"`
+	EndpointID string `db:"endpoint_id"`
+	DeliveryID string `db:"delivery_id"`
+	Subject    string `db:"subject"`
+	Attempt    int64  `db:"attempt"`
+	Status     string `db:"status"`
+	HTTPStatus int64  `db:"http_status"`
+	Error      string `db:"error"`
+	DurationMs int64  `db:"duration_ms"`
+	Created    string `db:"created"`
+}
+
+func (r deliveryDBRow) toDeliveryRow() DeliveryRow {
+	return DeliveryRow{
+		EndpointID: r.EndpointID,
+		DeliveryID: r.DeliveryID,
+		Subject:    r.Subject,
+		Attempt:    int(r.Attempt),
+		Status:     r.Status,
+		HTTPStatus: int(r.HTTPStatus),
+		Error:      r.Error,
+		DurationMs: r.DurationMs,
+		Created:    r.Created,
+	}
+}
+
+type maxIDRow struct {
+	MaxID sql.NullInt64 `db:"max_id"`
+}
+
+type idRow struct {
+	ID int64 `db:"id"`
+}
+
+type usageRow struct {
+	EndpointID string `db:"endpoint_id"`
+	Status     string `db:"status"`
+	Count      int64  `db:"cnt"`
+}
+
 // usageCounts is a per-endpoint delivery tally over a time window: Deliveries is the
 // number of COMPLETED deliveries (each attempt-group contributes exactly one terminal
 // row — status 'ok' or 'failed'), Failures the subset that ultimately failed.
@@ -64,13 +172,13 @@ type usageCounts struct {
 	Failures   int
 }
 
-// store wraps one org's *sql.DB. cloud.OrgStore opens (and migrates) it exactly once
-// per org and calls Close on shutdown.
+// store wraps the shared locus.Tenants *tenant.DB for all organizations.
 type store struct {
-	db     *sql.DB
-	cipher *tenure.Cipher // opens a value a file held before KMS; nil on a process with no data-plane master
-	esc    *escrow.Escrow // keeps the URL and the signing secret
-	byOrg  sync.Map       // org -> *org.Fields, made once each
+	db      *tenant.DB
+	closeFn func() error
+	cipher  *tenure.Cipher // opens a value held before KMS; nil on a process with no data-plane master
+	esc     *escrow.Escrow // keeps the URL and the signing secret
+	byOrg   sync.Map       // org -> *tenure.Fields, made once each
 }
 
 // subsystem names the store: the database and the sealed columns' keys are made from
@@ -84,7 +192,7 @@ const (
 	legacySecretPrefix    = "sealed."
 )
 
-// errNoMaster is the open of a value a file held before KMS, on a process with no data-plane
+// errNoMaster is the open of a value held before KMS, on a process with no data-plane
 // master: only that open needs one.
 var errNoMaster = errors.New("webhooks: no data-plane master on this process, so a value the file held before KMS cannot be opened")
 
@@ -97,23 +205,31 @@ func cipherOf(master []byte) *tenure.Cipher {
 	return c
 }
 
-// openStore is the open func cloud.OrgStore calls once per org: it wraps the
-// already-opened *sql.DB, runs the (idempotent) migration, and moves what the file held
-// before KMS into it. c opens that old value; k keeps the new ones. With no KMS an endpoint
-// is neither kept nor read, so nothing is written anywhere else because KMS was missing.
-func openStore(c *tenure.Cipher, k escrow.KMS) func(db *sql.DB) (*store, error) {
-	return func(db *sql.DB) (*store, error) {
-		s := &store{db: db, cipher: c, esc: escrow.New(k, "webhooks")}
-		if err := s.migrate(); err != nil {
-			_ = db.Close()
+// openStore opens the shared locus.Tenants webhook store and moves any legacy
+// pre-KMS endpoint values into KMS. With no KMS an endpoint is neither kept nor
+// read, so nothing is written anywhere else because KMS was missing.
+func openStore(ctx context.Context, dataDir string, c *tenure.Cipher, k escrow.KMS) (*store, error) {
+	db, closeFn, err := locus.Tenants(ctx, locus.Tenancy{
+		Name:    subsystem,
+		DataDir: dataDir,
+		Tables:  tables,
+		Tenant:  tenantOf,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("webhooks: open store: %w", err)
+	}
+	s := &store{db: db, closeFn: closeFn, cipher: c, esc: escrow.New(k, subsystem)}
+	if !locus.BootMigrateDisabled() {
+		if err := s.moveToKMS(ctx); err != nil {
+			_ = closeFn()
 			return nil, err
 		}
-		return s, nil
 	}
+	return s, nil
 }
 
-// fields is the sealer for one org's rows: its namespace is the one the org's database
-// opens under.
+// fields is the sealer for one org's legacy rows: its namespace is the one the
+// org's legacy database opened under.
 func (s *store) fields(orgID string) (*tenure.Fields, error) {
 	if s.cipher == nil {
 		return nil, errNoMaster
@@ -142,103 +258,56 @@ func (s *store) row(orgID, id string) (*tenure.Row, error) {
 	return f.Row("endpoint", orgID, id), nil
 }
 
-func (s *store) Close() error { return s.db.Close() }
-
-func (s *store) migrate() error {
-	d := dialect.Of(s.db)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	ddl := `
-CREATE TABLE IF NOT EXISTS endpoint (
-  id          TEXT PRIMARY KEY,
-  org         TEXT NOT NULL,
-  url         TEXT NOT NULL,
-  events      TEXT NOT NULL DEFAULT '[]',
-  secret      TEXT NOT NULL,
-  status      TEXT NOT NULL DEFAULT 'active',
-  description TEXT NOT NULL DEFAULT '',
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS endpoint_status ON endpoint(status);
-
-CREATE TABLE IF NOT EXISTS delivery (
-  id          ` + d.Identity() + `,
-  endpoint_id TEXT    NOT NULL,
-  delivery_id TEXT    NOT NULL,
-  subject     TEXT    NOT NULL,
-  attempt     BIGINT  NOT NULL,
-  status      TEXT    NOT NULL,
-  http_status BIGINT  NOT NULL DEFAULT 0,
-  error       TEXT    NOT NULL DEFAULT '',
-  duration_ms BIGINT  NOT NULL DEFAULT 0,
-  created     TEXT    NOT NULL
-);
-CREATE INDEX IF NOT EXISTS delivery_endpoint ON delivery(endpoint_id, id DESC);`
-	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, ddl); err != nil {
-			return fmt.Errorf("webhooks migrate: %w", err)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	if d.Postgres() && locus.BootMigrateDisabled() {
+func (s *store) Close() error {
+	if s == nil || s.closeFn == nil {
 		return nil
 	}
-	return s.moveToKMS(ctx)
+	return s.closeFn()
 }
 
-// moveToKMS moves, once, the endpoints a file holds from before KMS: a URL that is plain or a
+// moveToKMS moves, once, any endpoints held from before KMS: a URL that is plain or a
 // sealed field, and a secret that is plain, concealed or a sealed field. Each is written to
 // KMS and the column replaced by its path; a column that holds a path is not touched, so a
-// second open reads and writes nothing. It runs outside the schema's transaction: it calls
-// KMS, which must not be done holding the store's write lock.
+// second open reads and writes nothing.
 func (s *store) moveToKMS(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, org, url, secret FROM endpoint
-		  WHERE (url <> '' AND substr(url, 1, 4) <> 'kms:') OR (secret <> '' AND substr(secret, 1, 4) <> 'kms:')`)
+	p, err := s.db.Platform(ctx, "webhooks: move pre-KMS endpoint values to KMS")
 	if err != nil {
 		return fmt.Errorf("webhooks migrate: %w", err)
 	}
-	type held struct{ id, org, url, secret string }
-	var found []held
-	for rows.Next() {
-		var h held
-		if err := rows.Scan(&h.id, &h.org, &h.url, &h.secret); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("webhooks migrate: %w", err)
+	rows, err := p.Select[endpointRow]("endpoint").All(ctx)
+	if err != nil {
+		return fmt.Errorf("webhooks migrate: %w", err)
+	}
+	for _, h := range rows {
+		if (h.URL == "" || escrow.Held(h.URL)) && (h.Secret == "" || escrow.Held(h.Secret)) {
+			continue
 		}
-		found = append(found, h)
-	}
-	err = rows.Err()
-	_ = rows.Close()
-	if err != nil {
-		return fmt.Errorf("webhooks migrate: %w", err)
-	}
-	for _, h := range found {
-		url, secret := h.url, h.secret
-		if !escrow.Held(url) {
-			if url, err = s.moved(ctx, h.org, h.id, "url", h.url); err != nil {
+		url, secret := h.URL, h.Secret
+		if h.URL != "" && !escrow.Held(h.URL) {
+			if url, err = s.moved(ctx, h.Org, h.ID, "url", h.URL); err != nil {
 				return err
 			}
 		}
-		if !escrow.Held(secret) {
-			if secret, err = s.moved(ctx, h.org, h.id, "secret", h.secret); err != nil {
+		if h.Secret != "" && !escrow.Held(h.Secret) {
+			if secret, err = s.moved(ctx, h.Org, h.ID, "secret", h.Secret); err != nil {
 				return err
 			}
 		}
 		// Compare-and-set on what was read: another replica that moved the row first
 		// leaves nothing here to change.
-		if _, err := s.db.ExecContext(ctx, `UPDATE endpoint SET url = $1, secret = $2 WHERE id = $3 AND url = $4 AND secret = $5`,
-			url, secret, h.id, h.url, h.secret); err != nil {
+		if _, err := p.Update(ctx, "endpoint", tenant.Row{"url": url, "secret": secret}, tenant.And(
+			tenant.Eq("org_id", h.Org),
+			tenant.Eq("id", h.ID),
+			tenant.Eq("url", h.URL),
+			tenant.Eq("secret", h.Secret),
+		)); err != nil {
 			return fmt.Errorf("webhooks migrate: %w", err)
 		}
 	}
 	return nil
 }
 
-// moved writes one value a file held before KMS to KMS, and answers what the column holds
+// moved writes one value held before KMS to KMS, and answers what the column holds
 // instead. An empty value is kept nowhere.
 func (s *store) moved(ctx context.Context, orgID, id, field, stored string) (string, error) {
 	value, err := s.old(orgID, id, field, stored)
@@ -252,7 +321,7 @@ func (s *store) moved(ctx context.Context, orgID, id, field, stored string) (str
 	return ref, nil
 }
 
-// old is the plaintext of a value a file holds from before KMS: the plain value, a secret
+// old is the plaintext of a value held before KMS: the plain value, a secret
 // concealed under the org's key, or a sealed field.
 func (s *store) old(orgID, id, field, stored string) (string, error) {
 	if strings.HasPrefix(stored, "seal:") {
@@ -266,7 +335,7 @@ func (s *store) old(orgID, id, field, stored string) (string, error) {
 	return s.unconceal(orgID, stored)
 }
 
-// unconceal is the plaintext of a secret a file holds from before the field format: the
+// unconceal is the plaintext of a secret held before the field format: the
 // plain value, or one concealed under the org's key.
 func (s *store) unconceal(orgID, stored string) (string, error) {
 	enc, ok := strings.CutPrefix(stored, legacySecretPrefix)
@@ -307,10 +376,17 @@ func (s *store) create(ctx context.Context, e Endpoint) error {
 		_ = s.esc.Drop(ctx, e.Org, url)
 		return fmt.Errorf("webhooks create: %w", err)
 	}
-	if _, err = s.db.ExecContext(ctx,
-		`INSERT INTO endpoint (id, org, url, events, secret, status, description, created_at, updated_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		e.ID, e.Org, url, encodeEvents(e.Events), secret, e.Status, e.Description, e.CreatedAt, e.UpdatedAt); err != nil {
+	if err = s.db.Insert(ctx, "endpoint", endpointRow{
+		Org:         e.Org,
+		ID:          e.ID,
+		URL:         url,
+		Events:      encodeEvents(e.Events),
+		Secret:      secret,
+		Status:      e.Status,
+		Description: e.Description,
+		CreatedAt:   e.CreatedAt,
+		UpdatedAt:   e.UpdatedAt,
+	}); err != nil {
 		_ = s.esc.Drop(ctx, e.Org, url)
 		_ = s.esc.Drop(ctx, e.Org, secret)
 		return fmt.Errorf("webhooks create: %w", err)
@@ -336,62 +412,51 @@ func (s *store) reveal(ctx context.Context, e *Endpoint, url, secret bool) error
 	return nil
 }
 
-// list returns every endpoint in this org's file (newest first).
+// list returns every endpoint in the scoped org (newest first).
 // Each carries its URL; the signing secret is not read.
 func (s *store) list(ctx context.Context) ([]Endpoint, error) {
-	eps, err := s.query(ctx, `SELECT id, org, url, events, secret, status, description, created_at, updated_at
-		FROM endpoint ORDER BY created_at DESC, id DESC`)
+	rows, err := s.db.Select[endpointRow]("endpoint").OrderBy("created_at DESC", "id DESC").All(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("webhooks query: %w", err)
 	}
-	for i := range eps {
-		if err := s.reveal(ctx, &eps[i], true, false); err != nil {
+	eps := make([]Endpoint, 0, len(rows))
+	for _, r := range rows {
+		e := r.toEndpoint()
+		if err := s.reveal(ctx, &e, true, false); err != nil {
 			return nil, err
 		}
+		eps = append(eps, e)
 	}
 	return eps, nil
 }
 
-// listActive returns only the org's ACTIVE endpoints — the set the dispatcher matches
-// an event against. A disabled endpoint is never returned here, so it is never delivered.
-// They name their URL and secret and carry neither: the dispatcher reveals the ones an
-// event matches.
+// listActive returns only the scoped org's ACTIVE endpoints — the set the dispatcher
+// matches an event against. A disabled endpoint is never returned here, so it is never
+// delivered. They name their URL and secret and carry neither: the dispatcher reveals
+// the ones an event matches.
 func (s *store) listActive(ctx context.Context) ([]Endpoint, error) {
-	return s.query(ctx, `SELECT id, org, url, events, secret, status, description, created_at, updated_at
-		FROM endpoint WHERE status = 'active' ORDER BY id`)
-}
-
-func (s *store) query(ctx context.Context, q string, args ...any) ([]Endpoint, error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.db.Select[endpointRow]("endpoint").Where(tenant.Eq("status", "active")).OrderBy("id ASC").All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("webhooks query: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	out := []Endpoint{}
-	for rows.Next() {
-		e, err := s.scan(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
+	out := make([]Endpoint, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toEndpoint())
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // get returns one endpoint by id, or errNotFound. It names its URL and secret and carries
 // neither; reveal fills them in.
 func (s *store) get(ctx context.Context, id string) (Endpoint, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT id, org, url, events, secret, status, description, created_at, updated_at
-		 FROM endpoint WHERE id = $1`, id)
-	e, err := s.scan(row)
-	if err == sql.ErrNoRows {
-		return Endpoint{}, errNotFound
-	}
+	r, ok, err := s.db.Select[endpointRow]("endpoint").Where(tenant.Eq("id", id)).First(ctx)
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("webhooks get: %w", err)
 	}
-	return e, nil
+	if !ok {
+		return Endpoint{}, errNotFound
+	}
+	return r.toEndpoint(), nil
 }
 
 // update mutates the caller-editable fields (url, events, status, description) of an
@@ -408,13 +473,17 @@ func (s *store) update(ctx context.Context, orgID, id, url string, events []stri
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("webhooks update: %w", err)
 	}
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE endpoint SET url = $1, events = $2, status = $3, description = $4, updated_at = $5 WHERE id = $6 AND org = $7`,
-		ref, encodeEvents(events), status, description, updatedAt, id, orgID)
+	n, err := s.db.Update(ctx, "endpoint", tenant.Row{
+		"url":         ref,
+		"events":      encodeEvents(events),
+		"status":      status,
+		"description": description,
+		"updated_at":  updatedAt,
+	}, tenant.Eq("id", id))
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("webhooks update: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return Endpoint{}, errNotFound
 	}
 	e, err := s.get(ctx, id)
@@ -435,11 +504,11 @@ func (s *store) del(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM endpoint WHERE id = $1`, id)
+	n, err := s.db.Delete(ctx, "endpoint", tenant.Eq("id", id))
 	if err != nil {
 		return false, fmt.Errorf("webhooks delete: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return false, nil
 	}
 	for _, ref := range []string{e.urlRef, e.secretRef} {
@@ -465,12 +534,14 @@ func (s *store) setSecret(ctx context.Context, orgID, id, secret, updatedAt stri
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("webhooks set secret: %w", err)
 	}
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE endpoint SET secret = $1, updated_at = $2 WHERE id = $3 AND org = $4`, ref, updatedAt, id, orgID)
+	n, err := s.db.Update(ctx, "endpoint", tenant.Row{
+		"secret":     ref,
+		"updated_at": updatedAt,
+	}, tenant.Eq("id", id))
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("webhooks set secret: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return Endpoint{}, errNotFound
 	}
 	e, err := s.get(ctx, id)
@@ -489,48 +560,62 @@ func (s *store) recordDelivery(ctx context.Context, r DeliveryRow) error {
 	if err := dialect.Text(r.EndpointID, r.DeliveryID, r.Subject, r.Status, r.Error, r.Created); err != nil {
 		return fmt.Errorf("webhooks record delivery: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO delivery (endpoint_id, delivery_id, subject, attempt, status, http_status, error, duration_ms, created)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		r.EndpointID, r.DeliveryID, r.Subject, r.Attempt, r.Status, r.HTTPStatus, r.Error, r.DurationMs, r.Created); err != nil {
-		return fmt.Errorf("webhooks record delivery: %w", err)
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM delivery WHERE endpoint_id = $1 AND id NOT IN (
-		   SELECT id FROM delivery WHERE endpoint_id = $2 ORDER BY id DESC LIMIT $3)`,
-		r.EndpointID, r.EndpointID, maxDeliveryRowsPerEndpoint); err != nil {
-		return fmt.Errorf("webhooks prune delivery: %w", err)
-	}
-	return nil
+	return s.db.Tx(ctx, func(tx *tenant.DB) error {
+		m, _, err := tx.Select[maxIDRow]("delivery", "MAX(id) AS max_id").First(ctx)
+		if err != nil {
+			return fmt.Errorf("webhooks record delivery: %w", err)
+		}
+		if err := tx.Insert(ctx, "delivery", deliveryDBRow{
+			ID:         m.MaxID.Int64 + 1,
+			EndpointID: r.EndpointID,
+			DeliveryID: r.DeliveryID,
+			Subject:    r.Subject,
+			Attempt:    int64(r.Attempt),
+			Status:     r.Status,
+			HTTPStatus: int64(r.HTTPStatus),
+			Error:      r.Error,
+			DurationMs: r.DurationMs,
+			Created:    r.Created,
+		}); err != nil {
+			return fmt.Errorf("webhooks record delivery: %w", err)
+		}
+		cutoff, ok, err := tx.Select[idRow]("delivery", "id").
+			Where(tenant.Eq("endpoint_id", r.EndpointID)).
+			OrderBy("id DESC").
+			Limit(1).
+			Offset(maxDeliveryRowsPerEndpoint - 1).
+			First(ctx)
+		if err != nil {
+			return fmt.Errorf("webhooks prune delivery: %w", err)
+		}
+		if ok {
+			if _, err := tx.Delete(ctx, "delivery", tenant.And(
+				tenant.Eq("endpoint_id", r.EndpointID),
+				tenant.Lt("id", cutoff.ID),
+			)); err != nil {
+				return fmt.Errorf("webhooks prune delivery: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 // deliveries returns an endpoint's delivery-attempt log, newest first, capped at limit and
 // optionally filtered to one status (e.g. "failed"). An empty status means all rows.
 func (s *store) deliveries(ctx context.Context, endpointID string, limit int, status string) ([]DeliveryRow, error) {
-	q := `SELECT endpoint_id, delivery_id, subject, attempt, status, http_status, error, duration_ms, created
-	      FROM delivery WHERE endpoint_id = $1`
-	args := []any{endpointID}
+	q := s.db.Select[deliveryDBRow]("delivery").Where(tenant.Eq("endpoint_id", endpointID))
 	if status != "" {
-		q += ` AND status = $2`
-		args = append(args, status)
+		q = q.Where(tenant.Eq("status", status))
 	}
-	q += fmt.Sprintf(` ORDER BY id DESC LIMIT $%d`, len(args)+1)
-	args = append(args, limit)
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := q.OrderBy("id DESC").Limit(limit).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("webhooks deliveries: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	out := []DeliveryRow{}
-	for rows.Next() {
-		var r DeliveryRow
-		if err := rows.Scan(&r.EndpointID, &r.DeliveryID, &r.Subject, &r.Attempt, &r.Status, &r.HTTPStatus, &r.Error, &r.DurationMs, &r.Created); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
+	out := make([]DeliveryRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toDeliveryRow())
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // usage tallies every endpoint's completed/failed deliveries since the given RFC3339
@@ -538,40 +623,23 @@ func (s *store) deliveries(ctx context.Context, endpointID string, limit int, st
 // lexical >= is a time comparison). Endpoints with no rows in the window are simply
 // absent from the map — the caller defaults them to a zero tally.
 func (s *store) usage(ctx context.Context, since string) (map[string]usageCounts, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT endpoint_id,
-		        CAST(SUM(CASE WHEN status IN ('ok','failed') THEN 1 ELSE 0 END) AS BIGINT),
-		        CAST(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS BIGINT)
-		 FROM delivery WHERE created >= $1 GROUP BY endpoint_id`, since)
+	rows, err := s.db.Select[usageRow]("delivery", "endpoint_id", "status", "COUNT(*) AS cnt").
+		Where(tenant.And(tenant.Ge("created", since), tenant.In("status", "ok", "failed"))).
+		GroupBy("endpoint_id", "status").
+		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("webhooks usage: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
 	out := map[string]usageCounts{}
-	for rows.Next() {
-		var id string
-		var deliveries, failures int
-		if err := rows.Scan(&id, &deliveries, &failures); err != nil {
-			return nil, err
+	for _, r := range rows {
+		u := out[r.EndpointID]
+		u.Deliveries += int(r.Count)
+		if r.Status == "failed" {
+			u.Failures += int(r.Count)
 		}
-		out[id] = usageCounts{Deliveries: deliveries, Failures: failures}
+		out[r.EndpointID] = u
 	}
-	return out, rows.Err()
-}
-
-// scanner abstracts *sql.Row and *sql.Rows so scan serves both get and query.
-type scanner interface {
-	Scan(dest ...any) error
-}
-
-func (s *store) scan(r scanner) (Endpoint, error) {
-	var e Endpoint
-	var events string
-	if err := r.Scan(&e.ID, &e.Org, &e.urlRef, &events, &e.secretRef, &e.Status, &e.Description, &e.CreatedAt, &e.UpdatedAt); err != nil {
-		return Endpoint{}, err
-	}
-	e.Events = decodeEvents(events)
-	return e, nil
+	return out, nil
 }
 
 // encodeEvents serializes the subject-pattern list to the stored JSON text. A nil or

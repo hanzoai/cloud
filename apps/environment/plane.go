@@ -30,17 +30,13 @@ func expose(o ops) {
 		zip.WithSummary("Keep a setup run's answer as its codebase's proposed environment"))
 }
 
-// tenant is the org a plane call acts for, and its store.
-func (o ops) tenant(ctx context.Context) (string, *Store, error) {
+// tenant is the org a plane call acts for, and a context scoped to that org.
+func (o ops) tenant(ctx context.Context) (string, context.Context, error) {
 	org, ok := cloud.Tenant(ctx)
 	if !ok {
 		return "", nil, zip.ErrForbidden("environment: the call acts for no org")
 	}
-	s, err := o.storeFor(org)
-	if err != nil {
-		return "", nil, err
-	}
-	return org, s, nil
+	return org, scoped(ctx, org), nil
 }
 
 // prepare answers what a sandbox run on a codebase carries of its environment:
@@ -54,7 +50,7 @@ func (o ops) tenant(ctx context.Context) (string, *Store, error) {
 // opens a tenant's value to — so a ref handed out here names nothing the run
 // could not already read.
 func (o ops) prepare(ctx context.Context, in *client.Codebase) (*client.Prepared, error) {
-	org, s, err := o.tenant(ctx)
+	org, sctx, err := o.tenant(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +58,7 @@ func (o ops) prepare(ctx context.Context, in *client.Codebase) (*client.Prepared
 	if err != nil {
 		return nil, err
 	}
-	r, ok, err := s.get(ctx, repo)
+	r, ok, err := o.s.State.store.get(sctx, repo)
 	if err != nil || !ok {
 		return &client.Prepared{}, err
 	}
@@ -82,7 +78,7 @@ func (o ops) prepare(ctx context.Context, in *client.Codebase) (*client.Prepared
 // because the answer is an agent's reading of a repository, and the part of it
 // that holds is still worth a person's review.
 func (o ops) suggest(ctx context.Context, in *client.Suggestion) (*client.Suggestion, error) {
-	_, s, err := o.tenant(ctx)
+	_, sctx, err := o.tenant(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +104,7 @@ func (o ops) suggest(ctx context.Context, in *client.Suggestion) (*client.Sugges
 		p.Note = "…" + strings.ToValidUTF8(p.Note[len(p.Note)-noteCap:], "")
 	}
 	session := strings.TrimSpace(in.Session)
-	if _, err := s.change(ctx, repo, time.Now().Unix(), func(r *row) {
+	if _, err := o.s.State.store.change(sctx, repo, time.Now().Unix(), func(r *row) {
 		r.proposal, r.session = &p, session
 	}); err != nil {
 		return nil, err

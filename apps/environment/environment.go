@@ -105,11 +105,11 @@ func ref(org, repo, name string) string {
 	return "orgs/" + org + "/environment/" + repo + "/" + name
 }
 
-// state is the app's handles: the per-org stores and the KMS client that holds
-// secret values.
+// state is the app's handles: the shared tenant store and the KMS client that
+// holds secret values.
 type state struct {
-	stores *cloud.OrgStore[*Store]
-	kms    secret.Store
+	store *Store
+	kms   secret.Store
 }
 
 // mounted is the one service this process serves, for Shutdown.
@@ -124,7 +124,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return errors.New("environment.Use: empty DataDir")
 	}
 	b := cloud.NewBase(deps, "environment")
-	s := &cloud.Service[state]{Base: b, State: state{stores: cloud.NewOrgStore(b, "environment", openStore), kms: deps.KMS}}
+	st, err := openStore(context.Background(), cloud.DataDir())
+	if err != nil {
+		return fmt.Errorf("environment.Use: %w", err)
+	}
+	s := &cloud.Service[state]{Base: b, State: state{store: st, kms: deps.KMS}}
 	mounted = s
 	o := ops{s: s}
 	routes(app, o)
@@ -133,12 +137,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// Shutdown closes every org's file.
+// Shutdown closes the store.
 func Shutdown(_ context.Context) error {
 	if mounted == nil {
 		return nil
 	}
-	err := mounted.State.stores.CloseAll()
+	err := mounted.State.store.Close()
 	mounted = nil
 	return err
 }
@@ -156,18 +160,9 @@ func routes(app cloud.Router, o ops) {
 	g.Delete("/:repo/secrets/:name", o.removeSecret)
 }
 
-// storeFor is the ONE way this package reaches a store: the validated org,
-// through orgns.OrgNamespace.
-func (o ops) storeFor(org string) (*Store, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, err
-	}
-	return o.s.State.stores.For(ns)
-}
-
-// caller is the org a request acts in, admitted at need, and its store.
-func (o ops) caller(ctx context.Context, need cloud.Scope) (string, *Store, error) {
+// caller is the org a request acts in, admitted at need, and a context scoped
+// to that org for every store statement.
+func (o ops) caller(ctx context.Context, need cloud.Scope) (string, context.Context, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
 		return "", nil, err
@@ -176,11 +171,7 @@ func (o ops) caller(ctx context.Context, need cloud.Scope) (string, *Store, erro
 	if need != cloud.Member && !need.Admits(cloud.AuthorityIn(ctx)) {
 		return "", nil, need.Refusal()
 	}
-	s, err := o.storeFor(org)
-	if err != nil {
-		return "", nil, err
-	}
-	return org, s, nil
+	return org, scoped(ctx, org), nil
 }
 
 func repoOf(repo string) (string, error) {
@@ -258,11 +249,11 @@ type envSecretRef struct {
 // Secret values are never answered — only which names are set. A codebase with
 // nothing saved and nothing proposed is not listed.
 func (o ops) listEnvironments(ctx context.Context, _ *cloud.Unit) (*envList, error) {
-	_, s, err := o.caller(ctx, cloud.Member)
+	_, sctx, err := o.caller(ctx, cloud.Member)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.list(ctx)
+	rows, err := o.s.State.store.list(sctx)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +270,7 @@ func (o ops) listEnvironments(ctx context.Context, _ *cloud.Unit) (*envList, err
 // surface can always draw the editor. `proposed` means a setup run's answer is
 // waiting in `proposal`; nothing in it runs until it is saved.
 func (o ops) readEnvironment(ctx context.Context, in *envRef) (*Environment, error) {
-	_, s, err := o.caller(ctx, cloud.Member)
+	_, sctx, err := o.caller(ctx, cloud.Member)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +278,7 @@ func (o ops) readEnvironment(ctx context.Context, in *envRef) (*Environment, err
 	if err != nil {
 		return nil, err
 	}
-	r, _, err := s.get(ctx, repo)
+	r, _, err := o.s.State.store.get(sctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +293,7 @@ func (o ops) readEnvironment(ctx context.Context, in *envRef) (*Environment, err
 // are set one at a time on their own address and are left as they are. Org admin
 // only.
 func (o ops) saveEnvironment(ctx context.Context, in *envSave) (*Environment, error) {
-	_, s, err := o.caller(ctx, cloud.Admin)
+	_, sctx, err := o.caller(ctx, cloud.Admin)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +305,7 @@ func (o ops) saveEnvironment(ctx context.Context, in *envSave) (*Environment, er
 	if len(install) > scriptCap || len(start) > scriptCap {
 		return nil, zip.ErrBadRequest(fmt.Sprintf("a script is at most %d bytes", scriptCap))
 	}
-	r, err := s.change(ctx, repo, time.Now().Unix(), func(r *row) {
+	r, err := o.s.State.store.change(sctx, repo, time.Now().Unix(), func(r *row) {
 		r.install, r.start, r.proposal, r.session = install, start, nil, ""
 	})
 	if err != nil {
@@ -329,7 +320,7 @@ func (o ops) saveEnvironment(ctx context.Context, in *envSave) (*Environment, er
 // first; one that will not go stops the forget, so no value outlives the record
 // that names it. Org admin only.
 func (o ops) forgetEnvironment(ctx context.Context, in *envRef) (*cloud.Unit, error) {
-	org, s, err := o.caller(ctx, cloud.Admin)
+	org, sctx, err := o.caller(ctx, cloud.Admin)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +328,7 @@ func (o ops) forgetEnvironment(ctx context.Context, in *envRef) (*cloud.Unit, er
 	if err != nil {
 		return nil, err
 	}
-	r, ok, err := s.get(ctx, repo)
+	r, ok, err := o.s.State.store.get(sctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +340,7 @@ func (o ops) forgetEnvironment(ctx context.Context, in *envRef) (*cloud.Unit, er
 			return nil, err
 		}
 	}
-	if err := s.forget(ctx, repo); err != nil {
+	if err := o.s.State.store.forget(sctx, repo); err != nil {
 		return nil, err
 	}
 	return &cloud.Unit{}, nil
@@ -362,7 +353,7 @@ func (o ops) forgetEnvironment(ctx context.Context, in *envRef) (*cloud.Unit, er
 // stream the run publishes, and no route answers it back. Setting a name that is
 // already set replaces its value. Org admin only.
 func (o ops) setSecret(ctx context.Context, in *envSecret) (*Environment, error) {
-	org, s, err := o.caller(ctx, cloud.Admin)
+	org, sctx, err := o.caller(ctx, cloud.Admin)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +368,7 @@ func (o ops) setSecret(ctx context.Context, in *envSecret) (*Environment, error)
 	if in.Value == "" || len(in.Value) > valueCap {
 		return nil, zip.ErrBadRequest(fmt.Sprintf("a secret's value is 1 to %d bytes", valueCap))
 	}
-	r, _, err := s.get(ctx, repo)
+	r, _, err := o.s.State.store.get(sctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +383,7 @@ func (o ops) setSecret(ctx context.Context, in *envSecret) (*Environment, error)
 	if err := o.s.State.kms.PutSecret(ctx, ref(org, repo, name), []byte(in.Value)); err != nil {
 		return nil, zip.Errorf(http.StatusBadGateway, "the secret was not stored")
 	}
-	r, err = s.change(ctx, repo, time.Now().Unix(), func(r *row) {
+	r, err = o.s.State.store.change(sctx, repo, time.Now().Unix(), func(r *row) {
 		if !slices.Contains(r.secrets, name) {
 			r.secrets = append(r.secrets, name)
 			slices.Sort(r.secrets)
@@ -409,7 +400,7 @@ func (o ops) setSecret(ctx context.Context, in *envSecret) (*Environment, error)
 // The value is removed from KMS, then the name from the environment; later runs
 // no longer export it. Removing a name that is not set is a 404. Org admin only.
 func (o ops) removeSecret(ctx context.Context, in *envSecretRef) (*Environment, error) {
-	org, s, err := o.caller(ctx, cloud.Admin)
+	org, sctx, err := o.caller(ctx, cloud.Admin)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +409,7 @@ func (o ops) removeSecret(ctx context.Context, in *envSecretRef) (*Environment, 
 		return nil, err
 	}
 	name := strings.TrimSpace(in.Name)
-	r, _, err := s.get(ctx, repo)
+	r, _, err := o.s.State.store.get(sctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +419,7 @@ func (o ops) removeSecret(ctx context.Context, in *envSecretRef) (*Environment, 
 	if err := o.unseal(ctx, org, repo, name); err != nil {
 		return nil, err
 	}
-	r, err = s.change(ctx, repo, time.Now().Unix(), func(r *row) {
+	r, err = o.s.State.store.change(sctx, repo, time.Now().Unix(), func(r *row) {
 		r.secrets = slices.DeleteFunc(r.secrets, func(n string) bool { return n == name })
 	})
 	if err != nil {

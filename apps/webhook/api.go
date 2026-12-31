@@ -216,7 +216,7 @@ type deliveryList struct {
 	Data []DeliveryRow `json:"data"`
 }
 
-// tenant resolves the caller's org for a TYPED op — the VALIDATED org
+// callerOrg resolves the caller's org for a TYPED op — the VALIDATED org
 // cloud.Bridge parked on the context, 401 otherwise. It is the same gate
 // apps/notify applies and the same decision principal.Org makes (a validated
 // principal, then a non-empty bounded org); OrgFrom is only how that one answer
@@ -230,7 +230,7 @@ type deliveryList struct {
 // validated principal" and "no usable org" into one answer, so a typed op can
 // see the refusal but not which half of it fired; the status, the body shape and
 // the ordering are unchanged, and the message names both halves.
-func tenant(ctx context.Context) (string, error) {
+func callerOrg(ctx context.Context) (string, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
 		return "", zip.ErrUnauthorized("webhooks: a validated principal with an org scope is required")
@@ -238,51 +238,23 @@ func tenant(ctx context.Context) (string, error) {
 	return org, nil
 }
 
-// storeFor is the ONE way this package reaches a store: it names the database
-// through orgns.OrgNamespace — the single path a validated org takes —
-// and asks the registry for that name. Nothing else here resolves a store, so
-// "which file does this request touch" has one answer from one input.
-//
-// org MUST already be validated: principal.Org for a request, or the caller's
-// own server-side resolution for an in-process client.
-func (s *state) storeFor(org string) (*store, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, err
-	}
-	return s.stores.For(ns)
-}
-
-func (s *state) existingStoreFor(org string) (*store, bool, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, false, err
-	}
-	return s.stores.ForExisting(ns)
-}
-
 // listEndpoints returns every webhook endpoint the caller's org has registered,
 // newest first, each with its 7-day delivery and failure counts. Signing secrets
 // are redacted here — a secret leaves the server only on create and on rotate.
-// The listing is physically org-scoped, so another tenant's endpoints are not
-// reachable from this route at all.
+// The listing is org-scoped via locus.Tenants (leading org_id + forced RLS), so
+// another tenant's endpoints are not reachable from this route at all.
 func (o ops) listEndpoints(ctx context.Context, _ *cloud.Unit) (*endpointList, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, ok, err := o.s.State.existingStoreFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
-	if !ok {
-		return &endpointList{Data: []Endpoint{}}, nil
-	}
-	eps, err := st.list(ctx)
+	sctx := scoped(ctx, org)
+	st := o.s.State.store
+	eps, err := st.list(sctx)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "list: %v", err)
 	}
-	usage, err := st.usage(ctx, windowStart())
+	usage, err := st.usage(sctx, windowStart())
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "usage: %v", err)
 	}
@@ -302,7 +274,7 @@ func (o ops) listEndpoints(ctx context.Context, _ *cloud.Unit) (*endpointList, e
 //
 // Example: {"url": "https://acme.example/hooks/hanzo", "events": ["commerce.order.>"], "description": "order pipeline"}
 func (o ops) createEndpoint(ctx context.Context, in *createEndpointIn) (*Endpoint, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -319,10 +291,7 @@ func (o ops) createEndpoint(ctx context.Context, in *createEndpointIn) (*Endpoin
 		return nil, verr
 	}
 
-	st, err := o.s.State.storeFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
+	st := o.s.State.store
 	now := time.Now().UTC().Format(time.RFC3339)
 	e := Endpoint{
 		ID:          mint.ID("wh"),
@@ -335,7 +304,7 @@ func (o ops) createEndpoint(ctx context.Context, in *createEndpointIn) (*Endpoin
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := st.create(ctx, e); err != nil {
+	if err := st.create(scoped(ctx, org), e); err != nil {
 		return nil, sealFault("create", err)
 	}
 	return &e, nil
@@ -347,25 +316,20 @@ func (o ops) createEndpoint(ctx context.Context, in *createEndpointIn) (*Endpoin
 //
 // Example: {"id": "wh_9f8c1d2e"}
 func (o ops) getEndpoint(ctx context.Context, in *endpointRef) (*Endpoint, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, ok, err := o.s.State.existingStoreFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
-	if !ok {
-		return nil, zip.ErrNotFound("endpoint not found")
-	}
-	e, err := st.get(ctx, strings.TrimSpace(in.ID))
+	sctx := scoped(ctx, org)
+	st := o.s.State.store
+	e, err := st.get(sctx, strings.TrimSpace(in.ID))
 	if err != nil {
 		return nil, notFoundOr(err)
 	}
-	if err := st.reveal(ctx, &e, true, false); err != nil {
+	if err := st.reveal(sctx, &e, true, false); err != nil {
 		return nil, sealFault("get", err)
 	}
-	usage, err := st.usage(ctx, windowStart())
+	usage, err := st.usage(sctx, windowStart())
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "usage: %v", err)
 	}
@@ -383,24 +347,22 @@ func (o ops) getEndpoint(ctx context.Context, in *endpointRef) (*Endpoint, error
 //
 // Example: {"id": "wh_9f8c1d2e", "url": "https://acme.example/hooks/v2", "events": ["commerce.order.paid"], "status": "disabled"}
 func (o ops) updateEndpoint(ctx context.Context, in *updateEndpointIn) (*Endpoint, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
+	sctx := scoped(ctx, org)
+	st := o.s.State.store
 	id := strings.TrimSpace(in.ID)
 	rawURL := in.URL
 	rawEvents := in.Events
 	rawDesc := in.Description
 	if strings.TrimSpace(rawURL) == "" && strings.TrimSpace(in.Status) != "" {
-		existing, gerr := st.get(ctx, id)
+		existing, gerr := st.get(sctx, id)
 		if gerr != nil {
 			return nil, notFoundOr(gerr)
 		}
-		if err := st.reveal(ctx, &existing, true, false); err != nil {
+		if err := st.reveal(sctx, &existing, true, false); err != nil {
 			return nil, sealFault("update", err)
 		}
 		rawURL = existing.URL
@@ -424,7 +386,7 @@ func (o ops) updateEndpoint(ctx context.Context, in *updateEndpointIn) (*Endpoin
 		return nil, verr
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	e, err := st.update(ctx, org, id, url, events, status, text.Trim(rawDesc, maxDescription), now)
+	e, err := st.update(sctx, org, id, url, events, status, text.Trim(rawDesc, maxDescription), now)
 	if err != nil {
 		return nil, notFoundOr(err)
 	}
@@ -438,18 +400,11 @@ func (o ops) updateEndpoint(ctx context.Context, in *updateEndpointIn) (*Endpoin
 //
 // Example: {"id": "wh_9f8c1d2e"}
 func (o ops) deleteEndpoint(ctx context.Context, in *endpointRef) (*cloud.Unit, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, ok, err := o.s.State.existingStoreFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
-	if !ok {
-		return nil, zip.ErrNotFound("endpoint not found")
-	}
-	ok, err = st.del(ctx, strings.TrimSpace(in.ID))
+	ok, err := o.s.State.store.del(scoped(ctx, org), strings.TrimSpace(in.ID))
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "delete: %v", err)
 	}
@@ -468,23 +423,18 @@ func (o ops) deleteEndpoint(ctx context.Context, in *endpointRef) (*cloud.Unit, 
 //
 // Example: {"id": "wh_9f8c1d2e", "status": "failed", "limit": 100}
 func (o ops) listDeliveries(ctx context.Context, in *listDeliveriesIn) (*deliveryList, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, ok, err := o.s.State.existingStoreFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
-	if !ok {
-		return nil, zip.ErrNotFound("endpoint not found")
-	}
+	sctx := scoped(ctx, org)
+	st := o.s.State.store
 	id := strings.TrimSpace(in.ID)
-	if _, err := st.get(ctx, id); err != nil {
+	if _, err := st.get(sctx, id); err != nil {
 		return nil, notFoundOr(err) // 404 for a missing id (or another org's id)
 	}
 	status := strings.ToLower(strings.TrimSpace(in.Status))
-	rows, err := st.deliveries(ctx, id, clampLimit(in.Limit), status)
+	rows, err := st.deliveries(sctx, id, clampLimit(in.Limit), status)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "deliveries: %v", err)
 	}
@@ -500,22 +450,17 @@ func (o ops) listDeliveries(ctx context.Context, in *listDeliveriesIn) (*deliver
 //
 // Example: {"id": "wh_9f8c1d2e"}
 func (o ops) testEndpoint(ctx context.Context, in *endpointRef) (*testResult, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, ok, err := o.s.State.existingStoreFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
-	if !ok {
-		return nil, zip.ErrNotFound("endpoint not found")
-	}
-	e, err := st.get(ctx, strings.TrimSpace(in.ID))
+	sctx := scoped(ctx, org)
+	st := o.s.State.store
+	e, err := st.get(sctx, strings.TrimSpace(in.ID))
 	if err != nil {
 		return nil, notFoundOr(err)
 	}
-	if err := st.reveal(ctx, &e, true, true); err != nil {
+	if err := st.reveal(sctx, &e, true, true); err != nil {
 		return nil, sealFault("test", err)
 	}
 	payload, _ := json.Marshal(map[string]any{
@@ -544,16 +489,12 @@ func (o ops) testEndpoint(ctx context.Context, in *endpointRef) (*testResult, er
 //
 // Example: {"id": "wh_9f8c1d2e"}
 func (o ops) rotateSecret(ctx context.Context, in *endpointRef) (*Endpoint, error) {
-	org, err := tenant(ctx)
+	org, err := callerOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
-	if err != nil {
-		return nil, openFault(err)
-	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	e, err := st.setSecret(ctx, org, strings.TrimSpace(in.ID), newSecret(), now)
+	e, err := o.s.State.store.setSecret(scoped(ctx, org), org, strings.TrimSpace(in.ID), newSecret(), now)
 	if err != nil {
 		if errors.Is(err, errNoMaster) {
 			return nil, sealFault("rotate", err)
@@ -640,16 +581,6 @@ func clampLimit(n int) int {
 // value the delivery table's sortable `created` column is compared against.
 func windowStart() string {
 	return time.Now().UTC().Add(-usageWindow).Format(time.RFC3339)
-}
-
-// openFault is how a store that would not open answers: 503 when the process holds no
-// data-plane master or no KMS to move an old value with (nothing is written or read anywhere
-// else because one was missing), 500 for anything else.
-func openFault(err error) error {
-	if errors.Is(err, errNoMaster) || errors.Is(err, escrow.ErrNoKMS) {
-		return zip.Errorf(http.StatusServiceUnavailable, "%v", err)
-	}
-	return zip.Errorf(http.StatusInternalServerError, "open store: %v", err)
 }
 
 // sealFault is how a secret that could not be kept or read answers: 503 when the process

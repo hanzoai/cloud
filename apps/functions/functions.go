@@ -45,25 +45,19 @@ const (
 // state is functions's own data; shared deps (logger, billing meter) live in the
 // embedded cloud.Base, reached as s.Log / s.Bill.
 type state struct {
-	stores *cloud.OrgStore[*Store] // per-org functions DBs, opened once each
-	exec   *execClient
+	store *Store // shared locus.Tenants store (leading org_id + forced RLS)
+	exec  *execClient
 }
 
 var mounted *cloud.Service[state]
 
-// storeFor is the ONE way this package reaches a store: it names the database
-// through orgns.OrgNamespace — the single path a validated org takes —
-// and asks the registry for that name. Nothing else here resolves a store, so
-// "which file does this request touch" has one answer from one input.
-//
-// org MUST already be validated: principal.Org for a request, or the caller's
-// own server-side resolution for an in-process client.
-func storeFor(s *cloud.Service[state], org string) (*Store, error) {
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, err
+// storeFor returns the shared tenant store; every Store method scopes its
+// statements to the validated org via scoped(ctx, org).
+func storeFor(s *cloud.Service[state], _ string) (*Store, error) {
+	if s == nil || s.State.store == nil {
+		return nil, errors.New("functions: store not initialized")
 	}
-	return s.State.stores.For(ns)
+	return s.State.store, nil
 }
 
 // ---- HTTP response shapes (console functions.ts contract) ----
@@ -182,9 +176,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("functions.Use:  empty DataDir")
 	}
 	b := cloud.NewBase(deps, "functions")
+	st, err := openStore(context.Background(), cloud.DataDir())
+	if err != nil {
+		return fmt.Errorf("functions.Use: %w", err)
+	}
 	s := &cloud.Service[state]{Base: b, State: state{
-		stores: cloud.NewOrgStore(b, "functions", openStore),
-		exec:   newExecClient(),
+		store: st,
+		exec:  newExecClient(),
 	}}
 	mounted = s
 	routes(app, s)
@@ -714,12 +712,12 @@ func nonNil(xs []string) []string {
 	return xs
 }
 
-// Shutdown closes every open per-org functions store. Idempotent.
+// Shutdown closes the functions store. Idempotent.
 func Shutdown() error {
 	if mounted == nil {
 		return nil
 	}
-	err := mounted.State.stores.CloseAll()
+	err := mounted.State.store.Close()
 	mounted = nil
 	return err
 }

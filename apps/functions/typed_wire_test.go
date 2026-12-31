@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/spec"
 )
 
@@ -111,44 +110,42 @@ var proseless = map[string]bool{}
 // TestEveryPublishedFieldIsDescribed closes the half of the surface the op-level
 // gate cannot see: the FIELDS of the published shapes.
 func TestEveryPublishedFieldIsDescribed(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		doc, err := spec.Of(mountApp(t), spec.Info{Title: "functions", Version: "v1"})
-		if err != nil {
-			t.Fatalf("spec: %v", err)
-		}
-		if doc.Components == nil || len(doc.Components.Schemas) == 0 {
-			t.Fatal("functions publishes no schemas at all — the gate would pass vacuously")
-		}
-		published, err := spec.Bare(doc)
-		if err != nil {
-			t.Fatalf("bare: %v", err)
-		}
+	doc, err := spec.Of(mountApp(t), spec.Info{Title: "functions", Version: "v1"})
+	if err != nil {
+		t.Fatalf("spec: %v", err)
+	}
+	if doc.Components == nil || len(doc.Components.Schemas) == 0 {
+		t.Fatal("functions publishes no schemas at all — the gate would pass vacuously")
+	}
+	published, err := spec.Bare(doc)
+	if err != nil {
+		t.Fatalf("bare: %v", err)
+	}
 
-		var bare, stale []string
-		seen := map[string]bool{}
-		for _, path := range published {
-			seen[path] = true
-			if !proseless[path] {
-				bare = append(bare, path)
-			}
+	var bare, stale []string
+	seen := map[string]bool{}
+	for _, path := range published {
+		seen[path] = true
+		if !proseless[path] {
+			bare = append(bare, path)
 		}
-		for path := range proseless {
-			if !seen[path] {
-				stale = append(stale, path)
-			}
+	}
+	for path := range proseless {
+		if !seen[path] {
+			stale = append(stale, path)
 		}
+	}
 
-		if len(bare) > 0 {
-			t.Errorf("%d published schema propert(ies) with no description: %s\n"+
-				"Write the field's OWN doc comment — a header above a group of fields is lifted onto "+
-				"the first of them alone — then run: make -C apps/functions describe",
-				len(bare), strings.Join(bare, ", "))
-		}
-		if len(stale) > 0 {
-			sort.Strings(stale)
-			t.Errorf("proseless names propert(ies) that are gone or now described: %s\n"+
-				"An exemption that outlives its cause is how a generator gap becomes permanent — "+
-				"delete the entr(ies).", strings.Join(stale, ", "))
-		}
-	})
+	if len(bare) > 0 {
+		t.Errorf("%d published schema propert(ies) with no description: %s\n"+
+			"Write the field's OWN doc comment — a header above a group of fields is lifted onto "+
+			"the first of them alone — then run: make -C apps/functions describe",
+			len(bare), strings.Join(bare, ", "))
+	}
+	if len(stale) > 0 {
+		sort.Strings(stale)
+		t.Errorf("proseless names propert(ies) that are gone or now described: %s\n"+
+			"An exemption that outlives its cause is how a generator gap becomes permanent — "+
+			"delete the entr(ies).", strings.Join(stale, ", "))
+	}
 }

@@ -10,22 +10,21 @@ import (
 	"zap-proto.io/zip"
 )
 
-// state is the subsystem's own data: the per-org registry stores (shared by the CRUD
-// handlers AND the dispatcher, so a just-created endpoint is instantly visible to
-// delivery) and the dispatcher. Shared deps (logger, brand) live in the embedded
-// cloud.Base, reached from a handler as s.Log.
+// state is the subsystem's own data: the shared locus.Tenants registry store
+// (shared by the CRUD handlers AND the dispatcher, so a just-created endpoint is
+// instantly visible to delivery) and the dispatcher. Shared deps (logger, brand)
+// live in the embedded cloud.Base, reached from a handler as s.Log.
 type state struct {
-	stores *cloud.OrgStore[*store]
-	disp   *dispatcher
+	store *store
+	disp  *dispatcher
 }
 
-// mounted is the process-wide handle Shutdown reaches the dispatcher + stores through
-// (the same package-global pattern apps/crm and apps/books use).
+// mounted is the process-wide handle Shutdown reaches the dispatcher + store through.
 var mounted *state
 
-// Mount opens the per-org registry stores, wires /v1/webhook, and starts the bus
-// dispatcher (fail-soft). It never returns an error for a bus problem — only for a
-// genuinely unusable Deps — so a messaging fault can never abort the binary's boot.
+// Mount opens the shared locus.Tenants registry store, wires /v1/webhook, and starts
+// the bus dispatcher (fail-soft). It never returns an error for a bus problem — only
+// for a genuinely unusable Deps — so a messaging fault can never abort the binary's boot.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if app == nil {
 		return errors.New("webhook: nil app")
@@ -34,13 +33,18 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("webhook.Use:  empty cloud.DataDir()")
 	}
 	b := cloud.NewBase(deps, "webhook")
-	stores := cloud.NewOrgStore[*store](b, "webhooks", openStore(cipherOf(deps.MasterKey), deps.KMS))
+	s, err := openStore(context.Background(), cloud.DataDir(), cipherOf(deps.MasterKey), deps.KMS)
+	if err != nil {
+		return fmt.Errorf("webhook.Use: %w", err)
+	}
 
-	st := &state{stores: stores, disp: newDispatcher(stores, b.Log)}
+	st := &state{store: s, disp: newDispatcher(s, b.Log)}
 	mounted = st
 
 	svc := &cloud.Service[*state]{Base: b, State: st}
 	if err := routes(app, svc); err != nil {
+		_ = s.Close()
+		mounted = nil
 		return err
 	}
 
@@ -52,8 +56,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// Shutdown stops the dispatcher (draining its workers) and closes every open per-org
-// store. Idempotent.
+// Shutdown stops the dispatcher (draining its workers) and closes the store.
+// Idempotent.
 func Shutdown(_ context.Context) error {
 	if mounted == nil {
 		return nil
@@ -61,10 +65,12 @@ func Shutdown(_ context.Context) error {
 	if mounted.disp != nil {
 		mounted.disp.stop()
 	}
-	if mounted.stores != nil {
-		return mounted.stores.CloseAll()
+	var err error
+	if mounted.store != nil {
+		err = mounted.store.Close()
 	}
-	return nil
+	mounted = nil
+	return err
 }
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into

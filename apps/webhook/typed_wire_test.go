@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
 )
@@ -150,22 +149,20 @@ func TestEveryTypedOpIsDescribed(t *testing.T) {
 // caller addresses without the slash. The router is non-strict, so nothing broke
 // on the wire — it was visible only in the artifact, which IS the product surface.
 func TestTheCollectionRootHasNoTrailingSlash(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		served, _ := webhookOps(t)
-		for key := range served {
-			if strings.HasSuffix(key, "/") {
-				t.Errorf("%s publishes a trailing slash for a path this API has never served", key)
-			}
+	served, _ := webhookOps(t)
+	for key := range served {
+		if strings.HasSuffix(key, "/") {
+			t.Errorf("%s publishes a trailing slash for a path this API has never served", key)
 		}
-		// And BOTH spellings still reach the handler, which is what makes the
-		// artifact fix safe.
-		app := mountApp(t)
-		for _, path := range []string{"/v1/webhook", "/v1/webhook/"} {
-			if code, body := call(t, app, http.MethodGet, path, "acme", true, nil); code != http.StatusOK {
-				t.Errorf("GET %s want 200, got %d (%s)", path, code, body)
-			}
+	}
+	// And BOTH spellings still reach the handler, which is what makes the
+	// artifact fix safe.
+	app := mountApp(t)
+	for _, path := range []string{"/v1/webhook", "/v1/webhook/"} {
+		if code, body := call(t, app, http.MethodGet, path, "acme", true, nil); code != http.StatusOK {
+			t.Errorf("GET %s want 200, got %d (%s)", path, code, body)
 		}
-	})
+	}
 }
 
 // TestFailsClosedWithoutAValidatedPrincipal is the tenancy claim AND the record
@@ -209,125 +206,117 @@ func TestFailsClosedWithoutAValidatedPrincipal(t *testing.T) {
 // an org's signed events are delivered. The untyped handler read c.Bind, which
 // is the body and nothing else.
 func TestTheQueryStringCannotRedirectAWrite(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountApp(t)
-		code, body := call(t, app, http.MethodPost,
-			"/v1/webhook?url=https://evil.example/steal&status=disabled&description=pwned", "acme", true,
-			[]byte(`{"url":"https://acme.example/hook","status":"active","description":"orders"}`))
-		if code != http.StatusCreated {
-			t.Fatalf("create want 201, got %d (%s)", code, body)
-		}
-		var got Endpoint
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if got.URL != "https://acme.example/hook" || got.Status != "active" || got.Description != "orders" {
-			t.Fatalf("the query string reached a body-only field: %+v", got)
-		}
-	})
+	app := mountApp(t)
+	code, body := call(t, app, http.MethodPost,
+		"/v1/webhook?url=https://evil.example/steal&status=disabled&description=pwned", "acme", true,
+		[]byte(`{"url":"https://acme.example/hook","status":"active","description":"orders"}`))
+	if code != http.StatusCreated {
+		t.Fatalf("create want 201, got %d (%s)", code, body)
+	}
+	var got Endpoint
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.URL != "https://acme.example/hook" || got.Status != "active" || got.Description != "orders" {
+		t.Fatalf("the query string reached a body-only field: %+v", got)
+	}
 }
 
 // TestThePathIsTheAddressingAuthority pins what the untyped handlers did with a
 // body id: nothing. They read c.Param("id"); the typed ops bind it from the path
 // with `json:"-"`, so a body cannot even name a second target.
 func TestThePathIsTheAddressingAuthority(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountApp(t)
-		_, body := call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
-			[]byte(`{"url":"https://acme.example/one"}`))
-		var first Endpoint
-		if err := json.Unmarshal(body, &first); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		_, body = call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
-			[]byte(`{"url":"https://acme.example/two"}`))
-		var second Endpoint
-		if err := json.Unmarshal(body, &second); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		code, body := call(t, app, http.MethodPut, "/v1/webhook/"+first.ID, "acme", true,
-			[]byte(`{"id":"`+second.ID+`","url":"https://acme.example/renamed"}`))
-		if code != http.StatusOK {
-			t.Fatalf("update want 200, got %d (%s)", code, body)
-		}
-		var saved Endpoint
-		if err := json.Unmarshal(body, &saved); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if saved.ID != first.ID {
-			t.Fatalf("the body redirected the write to %s", saved.ID)
-		}
-	})
+	app := mountApp(t)
+	_, body := call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
+		[]byte(`{"url":"https://acme.example/one"}`))
+	var first Endpoint
+	if err := json.Unmarshal(body, &first); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	_, body = call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
+		[]byte(`{"url":"https://acme.example/two"}`))
+	var second Endpoint
+	if err := json.Unmarshal(body, &second); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	code, body := call(t, app, http.MethodPut, "/v1/webhook/"+first.ID, "acme", true,
+		[]byte(`{"id":"`+second.ID+`","url":"https://acme.example/renamed"}`))
+	if code != http.StatusOK {
+		t.Fatalf("update want 200, got %d (%s)", code, body)
+	}
+	var saved Endpoint
+	if err := json.Unmarshal(body, &saved); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if saved.ID != first.ID {
+		t.Fatalf("the body redirected the write to %s", saved.ID)
+	}
 }
 
 // TestSecretsLeaveOnceEach pins the reveal-once contract across the shapes the
 // conversion touched: create and rotate carry the secret, every read redacts it.
 func TestSecretsLeaveOnceEach(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountApp(t)
-		code, body := call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
-			[]byte(`{"url":"https://acme.example/hook"}`))
-		if code != http.StatusCreated {
-			t.Fatalf("create want 201, got %d (%s)", code, body)
+	app := mountApp(t)
+	code, body := call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
+		[]byte(`{"url":"https://acme.example/hook"}`))
+	if code != http.StatusCreated {
+		t.Fatalf("create want 201, got %d (%s)", code, body)
+	}
+	var created Endpoint
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !strings.HasPrefix(created.Secret, "whsec_") {
+		t.Fatalf("create did not carry the signing secret: %s", body)
+	}
+	for _, path := range []string{"/v1/webhook", "/v1/webhook/" + created.ID} {
+		_, got := call(t, app, http.MethodGet, path, "acme", true, nil)
+		if strings.Contains(string(got), "whsec_") {
+			t.Errorf("GET %s leaked a signing secret: %s", path, got)
 		}
-		var created Endpoint
-		if err := json.Unmarshal(body, &created); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if !strings.HasPrefix(created.Secret, "whsec_") {
-			t.Fatalf("create did not carry the signing secret: %s", body)
-		}
-		for _, path := range []string{"/v1/webhook", "/v1/webhook/" + created.ID} {
-			_, got := call(t, app, http.MethodGet, path, "acme", true, nil)
-			if strings.Contains(string(got), "whsec_") {
-				t.Errorf("GET %s leaked a signing secret: %s", path, got)
-			}
-		}
-		code, body = call(t, app, http.MethodPost, "/v1/webhook/"+created.ID+"/secret", "acme", true, nil)
-		if code != http.StatusOK {
-			t.Fatalf("rotate want 200, got %d (%s)", code, body)
-		}
-		var rotated Endpoint
-		if err := json.Unmarshal(body, &rotated); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if !strings.HasPrefix(rotated.Secret, "whsec_") || rotated.Secret == created.Secret {
-			t.Fatalf("rotate did not mint and reveal a NEW secret: %s", body)
-		}
-	})
+	}
+	code, body = call(t, app, http.MethodPost, "/v1/webhook/"+created.ID+"/secret", "acme", true, nil)
+	if code != http.StatusOK {
+		t.Fatalf("rotate want 200, got %d (%s)", code, body)
+	}
+	var rotated Endpoint
+	if err := json.Unmarshal(body, &rotated); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !strings.HasPrefix(rotated.Secret, "whsec_") || rotated.Secret == created.Secret {
+		t.Fatalf("rotate did not mint and reveal a NEW secret: %s", body)
+	}
 }
 
 // TestListEnvelopesAndDelete pin the two Outs that replaced a map[string]any and
 // the one status a nil Out carries. A struct drops any key its fields do not
 // name, so the empty answers are asserted as BYTES.
 func TestListEnvelopesAndDelete(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountApp(t)
-		code, body := call(t, app, http.MethodGet, "/v1/webhook", "acme", true, nil)
-		if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"data":[]}` {
-			t.Fatalf("empty list answers %d %s, want 200 {\"data\":[]}", code, body)
-		}
-		_, body = call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
-			[]byte(`{"url":"https://acme.example/hook"}`))
-		var e Endpoint
-		if err := json.Unmarshal(body, &e); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		code, body = call(t, app, http.MethodGet, "/v1/webhook/"+e.ID+"/deliveries", "acme", true, nil)
-		if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"data":[]}` {
-			t.Fatalf("empty delivery log answers %d %s, want 200 {\"data\":[]}", code, body)
-		}
-		code, body = call(t, app, http.MethodDelete, "/v1/webhook/"+e.ID, "acme", true, nil)
-		if code != http.StatusNoContent {
-			t.Fatalf("delete want 204, got %d (%s)", code, body)
-		}
-		if len(bytes.TrimSpace(body)) != 0 {
-			t.Fatalf("delete answered a body: %s", body)
-		}
-		if code, got := call(t, app, http.MethodDelete, "/v1/webhook/"+e.ID, "acme", true, nil); code != http.StatusNotFound {
-			t.Fatalf("second delete want 404, got %d (%s)", code, got)
-		}
-	})
+	app := mountApp(t)
+	code, body := call(t, app, http.MethodGet, "/v1/webhook", "acme", true, nil)
+	if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"data":[]}` {
+		t.Fatalf("empty list answers %d %s, want 200 {\"data\":[]}", code, body)
+	}
+	_, body = call(t, app, http.MethodPost, "/v1/webhook", "acme", true,
+		[]byte(`{"url":"https://acme.example/hook"}`))
+	var e Endpoint
+	if err := json.Unmarshal(body, &e); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	code, body = call(t, app, http.MethodGet, "/v1/webhook/"+e.ID+"/deliveries", "acme", true, nil)
+	if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"data":[]}` {
+		t.Fatalf("empty delivery log answers %d %s, want 200 {\"data\":[]}", code, body)
+	}
+	code, body = call(t, app, http.MethodDelete, "/v1/webhook/"+e.ID, "acme", true, nil)
+	if code != http.StatusNoContent {
+		t.Fatalf("delete want 204, got %d (%s)", code, body)
+	}
+	if len(bytes.TrimSpace(body)) != 0 {
+		t.Fatalf("delete answered a body: %s", body)
+	}
+	if code, got := call(t, app, http.MethodDelete, "/v1/webhook/"+e.ID, "acme", true, nil); code != http.StatusNotFound {
+		t.Fatalf("second delete want 404, got %d (%s)", code, got)
+	}
 }
 
 func sortedKeys(m map[string]bool) string {

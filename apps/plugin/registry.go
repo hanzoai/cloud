@@ -3,7 +3,6 @@ package plugin
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,11 +20,13 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/egress"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/secret"
 	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/orm/tenant"
 	"zap-proto.io/zip"
 )
 
@@ -243,7 +244,74 @@ type CallPluginToolOut struct {
 	Result any `json:"result,omitempty"`
 }
 
-// ── Storage (per-org SQLite/Postgres via cloud.OrgStore + test mem fallback) ──
+// ── Storage (shared locus.Tenants schema + leading org_id + forced RLS, with test mem fallback) ──
+
+type pluginOrgKey struct{}
+
+func scopedPlugin(ctx context.Context, org string) context.Context {
+	return context.WithValue(ctx, pluginOrgKey{}, org)
+}
+
+func pluginTenantOf(ctx context.Context) (string, bool) {
+	org, ok := ctx.Value(pluginOrgKey{}).(string)
+	return org, ok && org != ""
+}
+
+var pluginTables = []tenant.Table{{
+	Name: "plugins",
+	Fields: []tenant.Field{
+		{Name: "id", Type: tenant.Text},
+		{Name: "name", Type: tenant.Text},
+		{Name: "kind", Type: tenant.Text},
+		{Name: "description", Type: tenant.Text, Default: ""},
+		{Name: "endpoint", Type: tenant.Text, Default: ""},
+		{Name: "auth_header", Type: tenant.Text, Default: ""},
+		{Name: "auth_ref", Type: tenant.Text, Default: ""},
+		{Name: "has_secret", Type: tenant.Bool, Default: false},
+		{Name: "tools_json", Type: tenant.Text, Default: "[]"},
+		{Name: "enabled", Type: tenant.Bool, Default: true},
+		{Name: "created_at", Type: tenant.Int},
+		{Name: "updated_at", Type: tenant.Int},
+	},
+	Key:   []string{"id"},
+	Index: [][]string{{"kind"}},
+}}
+
+type pluginRow struct {
+	ID          string `db:"id"`
+	Name        string `db:"name"`
+	Kind        string `db:"kind"`
+	Description string `db:"description"`
+	Endpoint    string `db:"endpoint"`
+	AuthHeader  string `db:"auth_header"`
+	AuthRef     string `db:"auth_ref"`
+	HasSecret   bool   `db:"has_secret"`
+	ToolsJSON   string `db:"tools_json"`
+	Enabled     bool   `db:"enabled"`
+	CreatedAt   int64  `db:"created_at"`
+	UpdatedAt   int64  `db:"updated_at"`
+}
+
+func (r pluginRow) toStored(org string) storedPlugin {
+	p := storedPlugin{
+		ID:          r.ID,
+		Org:         org,
+		Name:        r.Name,
+		Kind:        r.Kind,
+		Description: r.Description,
+		Endpoint:    r.Endpoint,
+		AuthHeader:  r.AuthHeader,
+		AuthRef:     r.AuthRef,
+		HasSecret:   r.HasSecret,
+		Enabled:     r.Enabled,
+		CreatedAt:   r.CreatedAt,
+		UpdatedAt:   r.UpdatedAt,
+	}
+	if strings.TrimSpace(r.ToolsJSON) != "" {
+		_ = json.Unmarshal([]byte(r.ToolsJSON), &p.Tools)
+	}
+	return p
+}
 
 type storedPlugin struct {
 	ID          string
@@ -284,43 +352,30 @@ func (p storedPlugin) view() PluginRecord {
 	}
 }
 
-type orgPluginDB struct{ db *sql.DB }
-
-const pluginDDL = `
-CREATE TABLE IF NOT EXISTS plugins (
-  org         TEXT NOT NULL,
-  id          TEXT NOT NULL,
-  name        TEXT NOT NULL,
-  kind        TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  endpoint    TEXT NOT NULL DEFAULT '',
-  auth_header TEXT NOT NULL DEFAULT '',
-  auth_ref    TEXT NOT NULL DEFAULT '',
-  has_secret  INTEGER NOT NULL DEFAULT 0,
-  tools_json  TEXT NOT NULL DEFAULT '[]',
-  enabled     INTEGER NOT NULL DEFAULT 1,
-  created_at  BIGINT NOT NULL,
-  updated_at  BIGINT NOT NULL,
-  PRIMARY KEY (org, id)
-);
-CREATE INDEX IF NOT EXISTS ix_plugins_org_kind ON plugins(org, kind);
-`
-
-func openOrgPluginDB(db *sql.DB) (*orgPluginDB, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	d := dialect.Of(db)
-	if err := d.Migrate(ctx, db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, pluginDDL)
-		return err
-	}); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("plugin: migrate: %w", err)
-	}
-	return &orgPluginDB{db: db}, nil
+type orgPluginDB struct {
+	db      *tenant.DB
+	closeFn func() error
 }
 
-func (s *orgPluginDB) Close() error { return s.db.Close() }
+func openPluginDB(ctx context.Context, dataDir string) (*orgPluginDB, error) {
+	db, closeFn, err := locus.Tenants(ctx, locus.Tenancy{
+		Name:    "plugins",
+		DataDir: dataDir,
+		Tables:  pluginTables,
+		Tenant:  pluginTenantOf,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("plugin: open store: %w", err)
+	}
+	return &orgPluginDB{db: db, closeFn: closeFn}, nil
+}
+
+func (s *orgPluginDB) Close() error {
+	if s == nil || s.closeFn == nil {
+		return nil
+	}
+	return s.closeFn()
+}
 
 func (s *orgPluginDB) upsert(ctx context.Context, p storedPlugin) error {
 	rawTools, err := json.Marshal(p.Tools)
@@ -330,102 +385,61 @@ func (s *orgPluginDB) upsert(ctx context.Context, p storedPlugin) error {
 	if err := dialect.Text(p.Org, p.ID, p.Name, p.Kind, p.Description, p.Endpoint, p.AuthHeader, p.AuthRef, string(rawTools)); err != nil {
 		return err
 	}
-	hasSec := 0
-	if p.HasSecret {
-		hasSec = 1
-	}
-	en := 0
-	if p.Enabled {
-		en = 1
-	}
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO plugins (org,id,name,kind,description,endpoint,auth_header,auth_ref,has_secret,tools_json,enabled,created_at,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-		ON CONFLICT(org,id) DO UPDATE SET
-		  name=excluded.name,
-		  kind=excluded.kind,
-		  description=excluded.description,
-		  endpoint=excluded.endpoint,
-		  auth_header=excluded.auth_header,
-		  auth_ref=excluded.auth_ref,
-		  has_secret=excluded.has_secret,
-		  tools_json=excluded.tools_json,
-		  enabled=excluded.enabled,
-		  updated_at=excluded.updated_at`,
-		p.Org, p.ID, p.Name, p.Kind, p.Description, p.Endpoint, p.AuthHeader, p.AuthRef,
-		hasSec, string(rawTools), en, p.CreatedAt, p.UpdatedAt)
-	return err
+	sctx := scopedPlugin(ctx, p.Org)
+	return s.db.Tx(sctx, func(tx *tenant.DB) error {
+		createdAt := p.CreatedAt
+		if prev, ok, err := tx.Select[pluginRow]("plugins").Where(tenant.Eq("id", p.ID)).First(sctx); err != nil {
+			return err
+		} else if ok && prev.CreatedAt != 0 {
+			createdAt = prev.CreatedAt
+		}
+		return tx.Upsert(sctx, "plugins", pluginRow{
+			ID:          p.ID,
+			Name:        p.Name,
+			Kind:        p.Kind,
+			Description: p.Description,
+			Endpoint:    p.Endpoint,
+			AuthHeader:  p.AuthHeader,
+			AuthRef:     p.AuthRef,
+			HasSecret:   p.HasSecret,
+			ToolsJSON:   string(rawTools),
+			Enabled:     p.Enabled,
+			CreatedAt:   createdAt,
+			UpdatedAt:   p.UpdatedAt,
+		}, "id")
+	})
 }
 
 func (s *orgPluginDB) get(ctx context.Context, org, id string) (storedPlugin, bool, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT org,id,name,kind,description,endpoint,auth_header,auth_ref,has_secret,tools_json,enabled,created_at,updated_at
-		FROM plugins WHERE org=$1 AND id=$2`, org, id)
-	p, err := scanPlugin(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return storedPlugin{}, false, nil
+	r, ok, err := s.db.Select[pluginRow]("plugins").Where(tenant.Eq("id", id)).First(scopedPlugin(ctx, org))
+	if err != nil || !ok {
+		return storedPlugin{}, ok, err
 	}
-	if err != nil {
-		return storedPlugin{}, false, err
-	}
-	return p, true, nil
+	return r.toStored(org), true, nil
 }
 
 func (s *orgPluginDB) list(ctx context.Context, org, kind string) ([]storedPlugin, error) {
-	var (
-		rows *sql.Rows
-		err  error
-	)
+	q := s.db.Select[pluginRow]("plugins")
 	if kind != "" {
-		rows, err = s.db.QueryContext(ctx, `
-			SELECT org,id,name,kind,description,endpoint,auth_header,auth_ref,has_secret,tools_json,enabled,created_at,updated_at
-			FROM plugins WHERE org=$1 AND kind=$2 ORDER BY id ASC`, org, kind)
-	} else {
-		rows, err = s.db.QueryContext(ctx, `
-			SELECT org,id,name,kind,description,endpoint,auth_header,auth_ref,has_secret,tools_json,enabled,created_at,updated_at
-			FROM plugins WHERE org=$1 ORDER BY id ASC`, org)
+		q = q.Where(tenant.Eq("kind", kind))
 	}
+	rows, err := q.OrderBy("id ASC").All(scopedPlugin(ctx, org))
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	var out []storedPlugin
-	for rows.Next() {
-		p, err := scanPlugin(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+	out := make([]storedPlugin, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toStored(org))
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *orgPluginDB) del(ctx context.Context, org, id string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM plugins WHERE org=$1 AND id=$2`, org, id)
+	n, err := s.db.Delete(scopedPlugin(ctx, org), "plugins", tenant.Eq("id", id))
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
 	return n > 0, nil
-}
-
-func scanPlugin(sc interface{ Scan(...any) error }) (storedPlugin, error) {
-	var (
-		p        storedPlugin
-		hasSec   int
-		enabled  int
-		toolsRaw string
-	)
-	if err := sc.Scan(&p.Org, &p.ID, &p.Name, &p.Kind, &p.Description, &p.Endpoint,
-		&p.AuthHeader, &p.AuthRef, &hasSec, &toolsRaw, &enabled, &p.CreatedAt, &p.UpdatedAt); err != nil {
-		return storedPlugin{}, err
-	}
-	p.HasSecret = hasSec != 0
-	p.Enabled = enabled != 0
-	if strings.TrimSpace(toolsRaw) != "" {
-		_ = json.Unmarshal([]byte(toolsRaw), &p.Tools)
-	}
-	return p, nil
 }
 
 // ── Registry (org-scoped store + KMS + singleflight MCP discovery + /v1/mcp) ─
@@ -434,9 +448,9 @@ func scanPlugin(sc interface{ Scan(...any) error }) (storedPlugin, error) {
 // mcp.DynamicProvider so registered kind="mcp" plugins project their tools into
 // the host's /v1/mcp endpoint with zero polling.
 type Registry struct {
-	stores *cloud.OrgStore[*orgPluginDB]
-	kms    secret.Store
-	http   *http.Client
+	store *orgPluginDB
+	kms   secret.Store
+	http  *http.Client
 
 	discoverGroup singleflight.Group
 
@@ -445,44 +459,32 @@ type Registry struct {
 	mem   map[string]map[string]storedPlugin
 }
 
-func newRegistry(deps cloud.Deps) *Registry {
+func newRegistry(deps cloud.Deps) (*Registry, error) {
 	r := &Registry{
 		kms:  deps.KMS,
 		http: egress.Client(mcpCallTimeout),
 		mem:  map[string]map[string]storedPlugin{},
 	}
 	if cloud.DataDir() != "" {
-		b := cloud.NewBase(deps, "plugins")
-		r.stores = cloud.NewOrgStore(b, "plugins", openOrgPluginDB)
+		st, err := openPluginDB(context.Background(), cloud.DataDir())
+		if err != nil {
+			return nil, err
+		}
+		r.store = st
 	}
-	return r
+	return r, nil
 }
 
 func (r *Registry) close() error {
-	if r == nil || r.stores == nil {
+	if r == nil || r.store == nil {
 		return nil
 	}
-	return r.stores.CloseAll()
-}
-
-func (r *Registry) dbFor(org string) (*orgPluginDB, error) {
-	if r.stores == nil {
-		return nil, nil
-	}
-	ns, err := principal.OrgNamespace(org, "")
-	if err != nil {
-		return nil, err
-	}
-	return r.stores.For(ns)
+	return r.store.Close()
 }
 
 func (r *Registry) upsert(ctx context.Context, p storedPlugin) error {
-	db, err := r.dbFor(p.Org)
-	if err != nil {
-		return err
-	}
-	if db != nil {
-		return db.upsert(ctx, p)
+	if r.store != nil {
+		return r.store.upsert(ctx, p)
 	}
 	r.memMu.Lock()
 	defer r.memMu.Unlock()
@@ -500,12 +502,8 @@ func (r *Registry) upsert(ctx context.Context, p storedPlugin) error {
 }
 
 func (r *Registry) get(ctx context.Context, org, id string) (storedPlugin, bool, error) {
-	db, err := r.dbFor(org)
-	if err != nil {
-		return storedPlugin{}, false, err
-	}
-	if db != nil {
-		return db.get(ctx, org, id)
+	if r.store != nil {
+		return r.store.get(ctx, org, id)
 	}
 	r.memMu.RLock()
 	defer r.memMu.RUnlock()
@@ -514,12 +512,8 @@ func (r *Registry) get(ctx context.Context, org, id string) (storedPlugin, bool,
 }
 
 func (r *Registry) list(ctx context.Context, org, kind string) ([]storedPlugin, error) {
-	db, err := r.dbFor(org)
-	if err != nil {
-		return nil, err
-	}
-	if db != nil {
-		return db.list(ctx, org, kind)
+	if r.store != nil {
+		return r.store.list(ctx, org, kind)
 	}
 	r.memMu.RLock()
 	defer r.memMu.RUnlock()
@@ -536,12 +530,8 @@ func (r *Registry) list(ctx context.Context, org, kind string) ([]storedPlugin, 
 }
 
 func (r *Registry) del(ctx context.Context, org, id string) (bool, error) {
-	db, err := r.dbFor(org)
-	if err != nil {
-		return false, err
-	}
-	if db != nil {
-		return db.del(ctx, org, id)
+	if r.store != nil {
+		return r.store.del(ctx, org, id)
 	}
 	r.memMu.Lock()
 	defer r.memMu.Unlock()
