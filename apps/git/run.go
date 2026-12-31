@@ -21,7 +21,7 @@ import (
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/plane"
-	"hanzo.ai/cloud/sdk/secret"
+	sdksecret "hanzo.ai/cloud/sdk/secret"
 	"zap-proto.io/zip"
 )
 
@@ -1761,10 +1761,10 @@ func stateJob(ctx context.Context, q execer, r Run, job, status string) error {
 var secretRefRE = regexp.MustCompile(`\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)\b`)
 
 func isAbsentSecret(err error) bool {
-	return errors.Is(err, secret.ErrNone) || errors.Is(err, secret.ErrUnconfigured) || errors.Is(err, cloud.ErrNoPeer)
+	return errors.Is(err, sdksecret.ErrNone) || errors.Is(err, sdksecret.ErrUnconfigured) || errors.Is(err, cloud.ErrNoPeer)
 }
 
-func readSecretBundle(ctx context.Context, kms secret.Store, ref string, dst map[string]string) error {
+func readSecretBundle(ctx context.Context, kms sdksecret.Store, ref string, dst map[string]string) error {
 	if ref == "" {
 		return nil
 	}
@@ -1796,18 +1796,18 @@ func readSecretBundle(ctx context.Context, kms secret.Store, ref string, dst map
 // KMS under /orgs/<org>/actions/secrets and /orgs/<org>/actions/repos/<repo>/secrets
 // (repo overrides org). Returns an empty map gracefully when KMS is nil or not
 // configured, or when no secrets exist for the org/repo.
-func loadWorkflowSecrets(ctx context.Context, kms secret.Store, org, repo string) (map[string]string, error) {
+func loadWorkflowSecrets(ctx context.Context, kms sdksecret.Store, org, repo string) (map[string]string, error) {
 	out := map[string]string{}
-	if kms == nil || secret.OrgPath(org) == "" {
+	if kms == nil || sdksecret.OrgPath(org) == "" {
 		return out, nil
 	}
 	kctx := plane.For(ctx, org)
-	if err := readSecretBundle(kctx, kms, secret.OrgPath(org, "actions", "secrets"), out); err != nil {
+	if err := readSecretBundle(kctx, kms, sdksecret.OrgPath(org, "actions", "secrets"), out); err != nil {
 		return nil, err
 	}
 	repo = strings.TrimSuffix(strings.TrimSpace(repo), ".git")
-	if repo != "" && secret.ValidSubpath(repo) {
-		if err := readSecretBundle(kctx, kms, secret.OrgPath(org, "actions", "repos", repo, "secrets"), out); err != nil {
+	if repo != "" && sdksecret.ValidSubpath(repo) {
+		if err := readSecretBundle(kctx, kms, sdksecret.OrgPath(org, "actions", "repos", repo, "secrets"), out); err != nil {
 			return nil, err
 		}
 	}
@@ -1836,9 +1836,9 @@ func referencedSecrets(doc []byte) []string {
 // loadWorkflowSecretsForDoc loads the org/repo Actions secret bundles from KMS
 // and resolves any individual `secrets.<NAME>` keys referenced by doc under
 // /orgs/<org>/actions/repos/<repo>/<NAME> (then /orgs/<org>/actions/<NAME>).
-func loadWorkflowSecretsForDoc(ctx context.Context, kms secret.Store, org, repo string, doc []byte) (map[string]string, error) {
+func loadWorkflowSecretsForDoc(ctx context.Context, kms sdksecret.Store, org, repo string, doc []byte) (map[string]string, error) {
 	out, err := loadWorkflowSecrets(ctx, kms, org, repo)
-	if err != nil || kms == nil || secret.OrgPath(org) == "" || len(doc) == 0 {
+	if err != nil || kms == nil || sdksecret.OrgPath(org) == "" || len(doc) == 0 {
 		return out, err
 	}
 	names := referencedSecrets(doc)
@@ -1847,10 +1847,10 @@ func loadWorkflowSecretsForDoc(ctx context.Context, kms secret.Store, org, repo 
 	}
 	kctx := plane.For(ctx, org)
 	repo = strings.TrimSuffix(strings.TrimSpace(repo), ".git")
-	repoOK := repo != "" && secret.ValidSubpath(repo)
+	repoOK := repo != "" && sdksecret.ValidSubpath(repo)
 	for _, name := range names {
 		if repoOK {
-			if val, rerr := kms.GetSecret(kctx, secret.OrgPath(org, "actions", "repos", repo, name)); rerr == nil {
+			if val, rerr := kms.GetSecret(kctx, sdksecret.OrgPath(org, "actions", "repos", repo, name)); rerr == nil {
 				out[name] = string(val)
 				continue
 			} else if !isAbsentSecret(rerr) {
@@ -1860,7 +1860,7 @@ func loadWorkflowSecretsForDoc(ctx context.Context, kms secret.Store, org, repo 
 		if _, exists := out[name]; exists {
 			continue
 		}
-		if val, oerr := kms.GetSecret(kctx, secret.OrgPath(org, "actions", name)); oerr == nil {
+		if val, oerr := kms.GetSecret(kctx, sdksecret.OrgPath(org, "actions", name)); oerr == nil {
 			out[name] = string(val)
 		} else if !isAbsentSecret(oerr) {
 			return nil, oerr
@@ -1914,7 +1914,7 @@ func artifactPrefix(org, runID string) (string, error) {
 	if !orgRE.MatchString(org) {
 		return "", fmt.Errorf("git artifacts: invalid org %q", org)
 	}
-	if runID == "" || len(runID) > 128 || strings.ContainsAny(runID, `/\`) || runID == "." || runID == ".." || !secret.ValidSubpath(runID) {
+	if runID == "" || len(runID) > 128 || strings.ContainsAny(runID, `/\`) || runID == "." || runID == ".." || !sdksecret.ValidSubpath(runID) {
 		return "", fmt.Errorf("git artifacts: invalid run id %q", runID)
 	}
 	return "artifacts/" + org + "/" + runID + "/", nil
@@ -1926,7 +1926,7 @@ func artifactKey(org, runID, name string) (key, clean string, err error) {
 		return "", "", err
 	}
 	clean = strings.Trim(strings.TrimSpace(name), "/")
-	if clean == "" || strings.Contains(clean, `\`) || !secret.ValidSubpath(clean) {
+	if clean == "" || strings.Contains(clean, `\`) || !sdksecret.ValidSubpath(clean) {
 		return "", "", fmt.Errorf("git artifacts: invalid artifact name %q", name)
 	}
 	return prefix + clean, clean, nil

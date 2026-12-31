@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/secret"
+	sdksecret "hanzo.ai/cloud/sdk/secret"
 	"zap-proto.io/zip"
 )
 
@@ -431,7 +431,7 @@ func (f *fakeKMS) GetSecret(ctx context.Context, ref string) ([]byte, error) {
 	}
 	v, ok := f.vals[ref]
 	if !ok {
-		return nil, secret.ErrNone
+		return nil, sdksecret.ErrNone
 	}
 	return v, nil
 }
@@ -463,7 +463,7 @@ func TestLoadWorkflowSecretsFromKMS(t *testing.T) {
 	}
 
 	// Unconfigured / absent KMS returns empty map gracefully.
-	for _, absentErr := range []error{secret.ErrNone, secret.ErrUnconfigured, cloud.ErrNoPeer} {
+	for _, absentErr := range []error{sdksecret.ErrNone, sdksecret.ErrUnconfigured, cloud.ErrNoPeer} {
 		got, err = loadWorkflowSecrets(ctx, &fakeKMS{err: absentErr}, "acme", "widgets")
 		if err != nil || len(got) != 0 {
 			t.Fatalf("absent kms (%v) = %v, %v; want empty map", absentErr, got, err)
