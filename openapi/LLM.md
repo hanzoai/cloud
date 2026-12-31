@@ -351,6 +351,17 @@ can now reach.
   That is `PUT https://api.hanzo.ai/v1/flag/defs/<key>` with the admin bearer and
   `X-Org-Id: hanzo`. Revoke with `hanzo --as hanzo flag defs rm <key>`.
 
+### The naming gate and the verb surface
+
+An operation is `<svc>.<verb>` under `/v1/<svc>`, both one lowercase word, typed.
+`gate.go` measures it; `gate.txt` lists what does not comply yet and only loses
+lines (`gateCeiling` in `gate_test.go`). A PR that renames or folds runs
+`make describe` and lowers the ceiling.
+
+`GET /v1/<svc>` lists `{verb, kind, does}`; `?verb=` adds `in` and `out`. `kind`
+is `spec.Kind`: event stream or 101 is stream, 202 is job. A capability that
+reads its own root has no index there.
+
 ### The fold: an address moves under the app that answers it
 
 `openapi/misfiled.txt` is the ratchet (HIP-0139 §3, §5.1) and a line closes one

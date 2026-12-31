@@ -1708,13 +1708,17 @@ components:
       type: object
     Op:
       properties:
+        does:
+          type: string
         href:
+          type: string
+        kind:
           type: string
         method:
           type: string
         operationId:
           type: string
-        summary:
+        verb:
           type: string
       type: object
     Order:
@@ -100961,7 +100965,7 @@ paths:
   /v1/{name}:
     get:
       description: |-
-        What the capability named in the path answers: every published operation, its operationId, its method and its address, and the sentence lifted from the handler that serves it — plus the way back to /v1.
+        What the capability named in the path answers: every published operation, its verb, kind (unary, stream or job), operationId, method and address, and the sentence lifted from the handler that serves it — plus the way back to /v1. With ?verb= it answers that one verb and its in and out JSON Schema.
 
         It answers where the capability serves nothing at its own root. Where it does, that operation is the answer and is described at its own address; a client following the root index reaches the capability either way.
 
@@ -100973,6 +100977,11 @@ paths:
         required: true
         schema:
           type: string
+      - in: query
+        name: verb
+        required: false
+        schema:
+          type: string
       responses:
         2XX:
           content:
@@ -100981,7 +100990,7 @@ paths:
                 $ref: '#/components/schemas/Index'
           description: Success
       security: []
-      summary: One capability's operations, with the address and method to call each
+      summary: One capability's verbs, or one verb's input and output
       tags:
       - openapi
       x-app: openapi

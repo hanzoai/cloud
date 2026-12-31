@@ -86,18 +86,9 @@ func misfiled(path, app string) (string, bool) {
 	switch {
 	case app == "":
 		return r, false // the compose stamps every operation; nothing to compare
-	case r == "/v1/"+app:
-		return r, false
-	case strings.HasPrefix(path, "/.well-known/"):
-		return r, false
-	case orgWellKnown(path):
-		// An organization's issuer is `<origin>/<org>`, and OIDC discovery (RFC 8414)
-		// puts its documents at the issuer: /{org}/.well-known/... is RFC 8615's
-		// well-known under that issuer, served by iam.
+	case r == "/v1/"+app || protocol(path, app):
 		return r, false
 	case r == "/v1/admin" && second(path) == app:
-		return r, false
-	case app == "ai" && Wire[strings.TrimPrefix(r, "/v1/")]:
 		return r, false
 	case (app == "social" || app == "post") && (r == "/v1/channel" || r == "/v1/post"):
 		// /v1/channel and /v1/post are the two domain nouns over social's single
@@ -141,16 +132,25 @@ func misfiled(path, app string) (string, bool) {
 	case app == "exec" && r == "/v1/test":
 		// /v1/test is the canonical language-agnostic test verb hosted alongside /v1/exec inside exec.
 		return r, false
-	case app == "openapi" && Host(path):
-		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known
-		// alias and command projection, the agent MCP server, and the index a client
-		// follows from the root. Each is an address every SDK generator, MCP
-		// client or bare-URL caller reaches before it knows anything else, so
-		// each is where the protocol puts it rather than under a capability's
-		// name. Asked of [Host] so the set is stated once.
-		return r, false
 	}
 	return r, true
+}
+
+// protocol reports an address a protocol fixes rather than the capability's
+// name (HIP-0139 §3.2).
+func protocol(path, app string) bool {
+	switch {
+	case strings.HasPrefix(path, "/.well-known/"):
+		return true
+	case orgWellKnown(path):
+		// An organization's issuer is `<origin>/<org>`, and OIDC discovery (RFC 8414)
+		// puts its documents under it, served by iam.
+		return true
+	case app == "ai":
+		return Wire[strings.TrimPrefix(root(path), "/v1/")]
+	}
+	// The host's own endpoints: the document, the MCP server and the index.
+	return app == "openapi" && Host(path)
 }
 
 // second is a path's second segment under /v1/, "" when there is none.
@@ -172,6 +172,11 @@ func second(path string) string {
 // entries; an absent file is an empty ratchet, since the first regeneration is
 // what writes it.
 func ReadMisfiled(path string) (Misfiled, error) {
+	return lines(path)
+}
+
+// lines reads a ratchet file: one entry per line, # comments, absent is empty.
+func lines(path string) ([]string, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -180,7 +185,7 @@ func ReadMisfiled(path string) (Misfiled, error) {
 		return nil, err
 	}
 	defer f.Close()
-	var out Misfiled
+	var out []string
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line, _, _ := strings.Cut(sc.Text(), "#")

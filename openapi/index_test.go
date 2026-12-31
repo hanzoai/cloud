@@ -168,7 +168,7 @@ func TestACapabilityIndexIsExactlyItsOwnOperations(t *testing.T) {
 	if want := "GET /v1/kms/secrets, PUT /v1/kms/secrets/{name}"; strings.Join(got, ", ") != want {
 		t.Errorf("kms lists %q, want %q", strings.Join(got, ", "), want)
 	}
-	if o := kms.Operations[0]; o.OperationID != "get_kms_secrets" || o.Summary != "List the secrets you can open" {
+	if o := kms.Operations[0]; o.OperationID != "get_kms_secrets" || o.Does != "List the secrets you can open" || o.Verb != "get_kms_secrets" || o.Kind != "" {
 		t.Errorf("the first operation is %+v — an index row carries the name to call it by and what it does", o)
 	}
 	if kms.Links["up"].Href != spec.RootPath || kms.Links["self"].Href != spec.RootPath+"/kms" {

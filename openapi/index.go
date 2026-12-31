@@ -94,13 +94,15 @@ type Root struct {
 	Links        map[string]Link `json:"_links"`
 }
 
-// Op is one operation as a caller runs it: the name to call it by, the method
-// and address to send, and the sentence that says what it does.
+// Op is one operation as a caller runs it: its verb, how it answers
+// ([spec.Kind]), what it does, and the method and address to send.
 type Op struct {
 	OperationID string `json:"operationId"`
+	Verb        string `json:"verb"`
+	Kind        string `json:"kind,omitempty"`
+	Does        string `json:"does,omitempty"`
 	Method      string `json:"method"`
 	Href        string `json:"href"`
-	Summary     string `json:"summary,omitempty"`
 }
 
 // Index is what GET /v1/<name> answers: one capability's whole published
@@ -158,12 +160,7 @@ func Discover(d *spec.Document) (*Root, map[string]*Index) {
 				continue
 			}
 			for _, name := range spec.Products(op.Tags) {
-				ops[name] = append(ops[name], Op{
-					OperationID: op.OperationID,
-					Method:      strings.ToUpper(method),
-					Href:        path,
-					Summary:     op.Summary,
-				})
+				ops[name] = append(ops[name], row(name, method, path, op))
 				stages[name] = op.Stage
 			}
 		}
@@ -243,12 +240,7 @@ func Discover(d *spec.Document) (*Root, map[string]*Index) {
 			if op == nil || !op.Public || op.App == Self {
 				continue
 			}
-			subOps[seg] = append(subOps[seg], Op{
-				OperationID: op.OperationID,
-				Method:      strings.ToUpper(method),
-				Href:        path,
-				Summary:     op.Summary,
-			})
+			subOps[seg] = append(subOps[seg], row(op.App, method, path, op))
 			subStage[seg] = op.Stage
 			if subOwners[seg] == nil {
 				subOwners[seg] = map[string]bool{}
@@ -342,12 +334,16 @@ func Read(subsets func() ([]Part, error)) *Reading {
 		}
 		// The root without its auth link, for a host this deployment does not
 		// answer as a resource, where the metadata it names is not served.
+		verbs, defs, err := details(d, per)
+		if err != nil {
+			return nil, err
+		}
 		delete(root.Links, "auth")
 		bare, err := json.Marshal(root)
 		if err != nil {
 			return nil, err
 		}
-		return &rendered{endpoints: out, bare: bare, known: addressesOf(d), pages: crawlable(d, per)}, nil
+		return &rendered{endpoints: out, verbs: verbs, defs: defs, bare: bare, known: addressesOf(d), pages: crawlable(d, per)}, nil
 	})}
 }
 
@@ -398,6 +394,9 @@ func answer(c *zip.Ctx, r *rendered) ([]byte, bool) {
 	}
 	if path == spec.RootPath {
 		return r.root(addressed(c)), true
+	}
+	if verb := c.Query("verb"); verb != "" && r.verbs[path] != nil {
+		return r.detail(path, verb)
 	}
 	body, mine := r.endpoints[path]
 	return body, mine
@@ -514,7 +513,9 @@ func leaf(path string) string {
 // the small residue of it. Per address that is a method list and two booleans.
 type rendered struct {
 	endpoints map[string][]byte
-	bare      []byte // the root without its auth link
+	verbs     map[string]map[string]Detail // index address -> verb
+	defs      map[string]json.RawMessage   // component schemas the details reference
+	bare      []byte                       // the root without its auth link
 	known     *addresses
 	pages     []string
 }
@@ -674,10 +675,11 @@ func init() {
 	spec.Identify(spec.RootPath, http.MethodGet, "get_capabilities")
 
 	spec.Describe(indexRoute, http.MethodGet,
-		"One capability's operations, with the address and method to call each",
+		"One capability's verbs, or one verb's input and output",
 		"What the capability named in the path answers: every published operation, its "+
-			"operationId, its method and its address, and the sentence lifted from the handler "+
-			"that serves it — plus the way back to "+spec.RootPath+".\n\n"+
+			"verb, kind (unary, stream or job), operationId, method and address, and the sentence "+
+			"lifted from the handler that serves it — plus the way back to "+spec.RootPath+". "+
+			"With ?verb= it answers that one verb and its in and out JSON Schema.\n\n"+
 			"It answers where the capability serves nothing at its own root. Where it does, that "+
 			"operation is the answer and is described at its own address; a client following the "+
 			"root index reaches the capability either way.\n\n"+
@@ -685,6 +687,9 @@ func init() {
 			"not a published capability is answered exactly as any other unrouted address, so this "+
 			"cannot be asked whether something exists that it would not have listed.")
 	spec.Register(indexRoute, http.MethodGet, nil, Index{})
+	spec.Params(indexRoute, http.MethodGet, []spec.Parameter{{
+		Name: "verb", In: "query", Schema: map[string]any{"type": "string"},
+	}})
 	spec.Open(indexRoute, http.MethodGet)
 	spec.Identify(indexRoute, http.MethodGet, "get_capability")
 }
