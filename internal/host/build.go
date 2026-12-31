@@ -25,6 +25,7 @@ import (
 	"hanzo.ai/cloud/internal/aimodel"
 	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
@@ -546,7 +547,11 @@ func aiM2MTokenURL(cfg *cloud.Config) string {
 		return "http://127.0.0.1:" + port + "/v1/iam/oauth/token"
 	}
 	if base := iam.BaseURL(cfg.IAMIssuer); base != "" {
-		return base + "/v1/iam/oauth/token"
+		tokenURL := base + "/v1/iam/oauth/token"
+		if !iam.External() && env.ZAPOnly() && !iam.IsLocalURL(tokenURL) {
+			return "zap+pq://127.0.0.1:" + cloud.ZAPPort(cfg) + "/v1/iam/oauth/token"
+		}
+		return tokenURL
 	}
 	return ""
 }

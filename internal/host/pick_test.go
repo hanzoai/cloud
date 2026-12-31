@@ -19,6 +19,7 @@ import (
 	"time"
 
 	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/infer"
 
 	openai "github.com/hanzoai/go-openai"
@@ -487,5 +488,39 @@ func TestEmbeddingsAndReranksCrossThePlaneCarryingTheirOrg(t *testing.T) {
 	}
 	if g.embedAuth != "" {
 		t.Errorf("an embedding reached the gateway carrying %q; it crosses the plane", g.embedAuth)
+	}
+}
+
+func TestAIM2MTokenURL_ZAPOnlySiblingAvoidsHairpin(t *testing.T) {
+	t.Setenv("CLOUD_AI_IAM_TOKEN_URL", "")
+	t.Setenv("IAM_URL", "")
+	t.Setenv("CLOUD_ZAP_ONLY", "true")
+	t.Setenv("HANZO_ZAP_ONLY", "")
+
+	// Out-of-process child (e.g. kms) does not host embedded IAM in-process, so
+	// iam.IsLocalURL("https://hanzo.ai/...") is false; under CLOUD_ZAP_ONLY=true
+	// it must mint over local Pure-PQ ZAP instead of hairpinning through Cloudflare.
+	iam.RegisterLocalHosts()
+	cfg := &cloud.Config{
+		Enable:        []string{"kms"},
+		IAMIssuer:     "https://hanzo.ai",
+		ZAPListenAddr: "0.0.0.0:9653",
+	}
+	if got, want := aiM2MTokenURL(cfg), "zap+pq://127.0.0.1:9653/v1/iam/oauth/token"; got != want {
+		t.Fatalf("sibling aiM2MTokenURL = %q, want %q", got, want)
+	}
+
+	// Main host registers its embedded issuer via iam.RegisterLocalHosts, so
+	// WrapLocalTransport dispatches https://hanzo.ai/v1/iam/oauth/token in-process.
+	iam.RegisterLocalHosts("https://hanzo.ai")
+	t.Cleanup(func() { iam.RegisterLocalHosts() })
+	if got, want := aiM2MTokenURL(cfg), "https://hanzo.ai/v1/iam/oauth/token"; got != want {
+		t.Fatalf("main host aiM2MTokenURL = %q, want %q", got, want)
+	}
+
+	// Explicit override always wins.
+	t.Setenv("CLOUD_AI_IAM_TOKEN_URL", "zap+pq://cloud.zt:9653/v1/iam/oauth/token")
+	if got, want := aiM2MTokenURL(cfg), "zap+pq://cloud.zt:9653/v1/iam/oauth/token"; got != want {
+		t.Fatalf("override aiM2MTokenURL = %q, want %q", got, want)
 	}
 }

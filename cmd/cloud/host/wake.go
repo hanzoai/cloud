@@ -12,6 +12,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	"zap-proto.io/zip"
@@ -84,6 +85,12 @@ func serveWakeWithRuntime(app *zip.App, mcp *client.MCP, embedded map[string]boo
 
 func serveWakeFor(app *zip.App, mcp *client.MCP, apps []manifest.App, embedded map[string]bool, rt *pluginRuntime) {
 	host := zip.New(zip.Config{AppName: "plane", Logger: app.Logger()})
+	if env.ZAPOnly() {
+		// Peer marks this internal wake/MCP plane app as a sibling so zip binds
+		// ONLY the unix ZAP socket (host.sock) and omits the plain-HTTP upgrade
+		// sibling (host.sock.http).
+		host = host.Peer()
+	}
 
 	// The surface's agent MCP server, at its OWN address (manifest.MCPPath) on this
 	// socket. One name for one MCP server across both transports: over HTTP it is the

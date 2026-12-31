@@ -35,39 +35,54 @@ package cloud
 //
 // # The address that does serve it
 //
-// The fleet ROUTER's own HTTP listener — the one CLOUD_LISTEN names and
-// api.hanzo.ai is merely the public face of. It owns the route table that sends
-// /v1/* to `ai`, and it owns starting a cold app, so reaching the model API
-// through it is not a special case: it is the same endpoint every external caller
-// uses, entered from inside.
+// The fleet ROUTER's own listener — the one CLOUD_LISTEN (or CLOUD_ZAP_LISTEN
+// under CLOUD_ZAP_ONLY=true) names and api.hanzo.ai is merely the public face
+// of. It owns the route table that sends /v1/* to `ai`, and it owns starting a
+// cold app, so reaching the model API through it is not a special case: it is
+// the same endpoint every external caller uses, entered from inside.
 //
 // On LOOPBACK, which is the whole point. The router runs in this pod, so
 // 127.0.0.1 never leaves the network namespace: no DNS, no Service hop, and
 // above all no trip out through Cloudflare and back to the pod's own public
 // address, which is what the configured base URL (https://api.hanzo.ai/v1) does
-// and what made a completion depend on the edge being willing to loop. The
-// credential is unchanged — same static key or same M2M identity, chosen the
+// and what made a completion depend on the edge being willing to loop. Under
+// CLOUD_ZAP_ONLY=true / HANZO_ZAP_ONLY=true the plaintext HTTP listener is
+// disabled, so loopback targets the Pure-PQ ZAP listener (zap+pq://127.0.0.1:<zapPort>/v1).
+// The credential is unchanged — same static key or same M2M identity, chosen the
 // same way by the pickers in build.go — because who may ask is a different
 // question from where the peer is.
-//
-// There is deliberately NO second mechanism here. A raw route reached
-// process-to-process is not something this fleet offers; ops are (plane.Call), and
-// inventing a parallel path for the one surface that is not an op is what broke
-// it. One endpoint, entered from inside.
 
 import (
 	"net"
 	"net/http"
 	"strings"
+
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // AIApp is the app name this decision is about. One spelling.
 const AIApp = "ai"
 
-// aiLoopbackPort is the port assumed when the listener address names none. It
-// matches config.go's own default for CLOUD_LISTEN, so the two cannot drift into
-// disagreeing about where this binary listens.
+// aiLoopbackPort is the HTTP port assumed when the listener address names none.
+// It matches config.go's own default for CLOUD_LISTEN, so the two cannot drift
+// into disagreeing about where this binary listens.
 const aiLoopbackPort = "8080"
+
+// aiLoopbackZAPPort is the Pure-PQ ZAP port assumed when ZAPListenAddr names
+// none. It matches config.go's default for CLOUD_ZAP_LISTEN.
+const aiLoopbackZAPPort = "9653"
+
+// ZAPPort returns the TCP port of cfg.ZAPListenAddr, defaulting to 9653.
+func ZAPPort(cfg *Config) string {
+	if cfg != nil {
+		if addr := strings.TrimSpace(cfg.ZAPListenAddr); addr != "" {
+			if _, p, err := net.SplitHostPort(addr); err == nil && p != "" {
+				return p
+			}
+		}
+	}
+	return aiLoopbackZAPPort
+}
 
 // AIRoute answers the two questions a caller has about reaching `ai`: over what
 // transport, and under what address. It is ONE decision, shared by the
@@ -79,11 +94,9 @@ const aiLoopbackPort = "8080"
 // process that IS `ai` keeps the configured one — routing inference back through
 // the picker there would be the process calling itself.
 //
-// The transport is nil in both branches: an ordinary HTTP address is reached with
-// the ordinary transport, and the pickers' "socket" log field reads false because
-// no socket is involved. Neither branch needs a custom RoundTripper — waking a
-// cold app is the router's job, and doing it again here would be a second
-// mechanism for something that already has one.
+// The transport is nil in both branches: an ordinary HTTP or Pure-PQ ZAP
+// address is reached via infer.HTTPM2MOn's default transport
+// (iam.WrapLocalTransport(cloudzt.WrapZAPTransport(nil))).
 func AIRoute(cfg *Config) (http.RoundTripper, string) {
 	if cfg.Enabled(AIApp) {
 		return nil, cfg.AIBaseURL
@@ -91,12 +104,15 @@ func AIRoute(cfg *Config) (http.RoundTripper, string) {
 	return nil, aiLoopbackURL(cfg)
 }
 
-// aiLoopbackURL is the router's HTTP listener as seen from inside its own pod.
+// aiLoopbackURL is the router's listener as seen from inside its own pod.
 //
-// Only the PORT is taken from the configured listener: the host half is whatever
-// the process binds (":8000", "0.0.0.0:8000"), and neither is an address a client
-// may dial. 127.0.0.1 is, and it is the one that cannot leave the pod.
+// When CLOUD_ZAP_ONLY=true / HANZO_ZAP_ONLY=true, the plaintext HTTP listener
+// is disabled and the host listens on Pure-PQ ZAP only, so siblings target
+// zap+pq://127.0.0.1:<zapPort>/v1 instead of dialing a closed HTTP port.
 func aiLoopbackURL(cfg *Config) string {
+	if env.ZAPOnly() {
+		return "zap+pq://127.0.0.1:" + ZAPPort(cfg) + "/v1"
+	}
 	port := aiLoopbackPort
 	if addr := strings.TrimSpace(cfg.ListenAddr); addr != "" {
 		if _, p, err := net.SplitHostPort(addr); err == nil && p != "" {

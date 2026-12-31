@@ -21,9 +21,10 @@ const (
 )
 
 // InternalZAPEndpoint promotes internal Hanzo Datastore addresses (both *.zt
-// Zero-Trust fabric names like datastore.zt / datastore-http.zt / zt://datastore
-// and in-cluster K8s services like datastore.hanzo.svc.cluster.local:9010, plus
-// explicit ZAP port :9996) to a Pure-PQ mTLS 1.3 ZAP URL (zap+pq://...:9996).
+// Zero-Trust fabric names like datastore-zap.zt / datastore.zt /
+// datastore-http.zt / zt://datastore and in-cluster K8s services like
+// datastore:9440 or datastore.hanzo.svc.cluster.local:9010, plus explicit ZAP
+// port :9996) to a Pure-PQ mTLS 1.3 ZAP URL (zap+pq://...:9996).
 //
 // Loopback / local dev addresses on non-ZAP ports (e.g. 127.0.0.1:9000,
 // http://127.0.0.1:8123) and external BYO ClickHouse hosts return ("", false)
@@ -80,11 +81,15 @@ func InternalZAPEndpoint(raw string) (string, bool) {
 // canonicalInternalDSHost reports whether (raw, host, port) targets an internal
 // Hanzo Datastore instance (or explicit ZAP port :9996) and returns the target
 // host to dial on :9996.
+//
+// Over Zero Trust, zt-registry maps `datastore.zt` to native TCP :9010 and
+// `datastore-zap.zt` to Pure-PQ ZAP :9996, so ZT datastore names promote to
+// `datastore-zap.zt`.
 func canonicalInternalDSHost(raw, host, port string) (string, bool) {
 	if svc, ok := cloudzt.ServiceName(raw); ok {
 		switch strings.ToLower(strings.TrimSpace(svc)) {
 		case "datastore", "datastore-http", "datastore-zap":
-			return "datastore.zt", true
+			return "datastore-zap.zt", true
 		}
 	}
 
@@ -94,8 +99,10 @@ func canonicalInternalDSHost(raw, host, port string) (string, bool) {
 	}
 	switch h {
 	case "datastore.zt", "datastore-http.zt", "datastore-zap.zt":
-		return "datastore.zt", true
-	case "datastore.hanzo.svc",
+		return "datastore-zap.zt", true
+	case "datastore",
+		"datastore-headless",
+		"datastore.hanzo.svc",
 		"datastore.hanzo.svc.cluster.local",
 		"datastore-headless.hanzo.svc",
 		"datastore-headless.hanzo.svc.cluster.local":
@@ -135,8 +142,9 @@ func normalizeExplicitZAPAddr(raw string) string {
 
 // ResolveAuditEndpoint resolves the effective address for the audit OLAP mirror.
 // CLOUD_AUDIT_DATASTORE_ZAP_ADDR takes precedence; otherwise internal Hanzo
-// Datastore addresses (e.g. datastore.hanzo.svc.cluster.local:9010,
-// datastore.zt:9010) are promoted to Pure-PQ ZAP (:9996) by default.
+// Datastore addresses (e.g. tcps://datastore:9440,
+// datastore.hanzo.svc.cluster.local:9010, datastore-zap.zt:9996) are promoted
+// to Pure-PQ ZAP (:9996) by default.
 func ResolveAuditEndpoint(raw string) (effective string, isZAP bool) {
 	if z := strings.TrimSpace(os.Getenv(envAuditZAPAddr)); z != "" {
 		eff := normalizeExplicitZAPAddr(z)

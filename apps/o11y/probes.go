@@ -217,7 +217,7 @@ func datastoreZAPDSN() string {
 		}
 	}
 	if cloudzt.RequirePQ() {
-		return "zap+pq://datastore.zt:9996"
+		return "zap+pq://datastore-zap.zt:9996"
 	}
 	return ""
 }

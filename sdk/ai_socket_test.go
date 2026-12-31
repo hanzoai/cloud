@@ -78,3 +78,34 @@ func TestTheHostIsNotASibling(t *testing.T) {
 		t.Errorf("host base = %q, want its configured address", base)
 	}
 }
+
+// Under CLOUD_ZAP_ONLY=true / HANZO_ZAP_ONLY=true the host disables plaintext
+// HTTP (:8000) and binds only Pure-PQ ZAP (:9653), so sibling processes must
+// target zap+pq://127.0.0.1:<zapPort>/v1 rather than dialing a closed HTTP port.
+func TestSiblingUsesPurePQZAPUnderZAPOnly(t *testing.T) {
+	for _, key := range []string{"CLOUD_ZAP_ONLY", "HANZO_ZAP_ONLY"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv("CLOUD_ZAP_ONLY", "")
+			t.Setenv("HANZO_ZAP_ONLY", "")
+			t.Setenv(key, "true")
+
+			via, base := AIRoute(&Config{Enable: []string{"kms"}, ListenAddr: "0.0.0.0:8000", ZAPListenAddr: "0.0.0.0:9653"})
+			if via != nil {
+				t.Errorf("via = %v, want nil (WrapZAPTransport handles zap+pq://)", via)
+			}
+			if want := "zap+pq://127.0.0.1:9653/v1"; base != want {
+				t.Errorf("sibling base = %q, want %q", base, want)
+			}
+
+			_, custom := AIRoute(&Config{Enable: []string{"kms"}, ZAPListenAddr: ":19653"})
+			if want := "zap+pq://127.0.0.1:19653/v1"; custom != want {
+				t.Errorf("sibling custom ZAP port base = %q, want %q", custom, want)
+			}
+
+			_, fallback := AIRoute(&Config{Enable: []string{"kms"}})
+			if want := "zap+pq://127.0.0.1:9653/v1"; fallback != want {
+				t.Errorf("sibling default ZAP port base = %q, want %q", fallback, want)
+			}
+		})
+	}
+}

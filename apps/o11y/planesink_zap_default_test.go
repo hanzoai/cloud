@@ -34,8 +34,8 @@ func TestDatastoreZAPDSNAutoPromotionAndRequirePQ(t *testing.T) {
 
 	t.Setenv("O11Y_DATASTORE_DSN", "")
 	t.Setenv(cloudzt.RequirePQEnv, "true")
-	if got := datastoreZAPDSN(); got != "zap+pq://datastore.zt:9996" {
-		t.Fatalf("datastoreZAPDSN() under RequirePQ = %q, want zap+pq://datastore.zt:9996", got)
+	if got := datastoreZAPDSN(); got != "zap+pq://datastore-zap.zt:9996" {
+		t.Fatalf("datastoreZAPDSN() under RequirePQ = %q, want zap+pq://datastore-zap.zt:9996", got)
 	}
 
 	if _, err := newDatastoreSink(context.Background(), "tcp://127.0.0.1:9000/event"); !errors.Is(err, cloudzt.ErrPQRequired) {

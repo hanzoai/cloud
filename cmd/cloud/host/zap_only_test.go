@@ -6,11 +6,18 @@
 package host
 
 import (
+	"errors"
+	"net"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/plane"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
 )
 
 func TestHostListenAddrs_ZAPOnlyKillSwitch(t *testing.T) {
@@ -93,4 +100,28 @@ func TestHostListenAddrs_ZAPOnlyKillSwitch(t *testing.T) {
 			t.Fatalf("got (%v, %q), want (%v, 127.0.0.1:8000)", addrs, waitAddr, want)
 		}
 	})
+}
+
+func TestServeWake_ZAPOnlyOmitsPlainHTTPSibling(t *testing.T) {
+	runDir := t.TempDir()
+	t.Setenv("ZIP_RUNTIME_DIR", runDir)
+	t.Setenv(env.CloudZAPOnlyEnv, "true")
+	t.Setenv(env.HanzoZAPOnlyEnv, "")
+
+	app := zip.New(zip.Config{AppName: "cloud", Logger: luxlog.New("test"), DisableStartupMessage: true})
+	t.Cleanup(func() { _ = app.Shutdown() })
+
+	serveWakeFor(app, nil, nil, nil, nil)
+
+	sock := zip.SocketPath(plane.HostApp)
+	c, err := net.DialTimeout("unix", sock, time.Second)
+	if err != nil {
+		t.Fatalf("expected ZAP host socket %s to listen: %v", sock, err)
+	}
+	_ = c.Close()
+
+	httpSibling := sock + ".http"
+	if _, err := os.Stat(httpSibling); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected plain-HTTP upgrade sibling %s to be absent under CLOUD_ZAP_ONLY=true, stat err = %v", httpSibling, err)
+	}
 }

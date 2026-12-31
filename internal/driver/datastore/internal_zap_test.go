@@ -16,16 +16,21 @@ func TestInternalZAPEndpointPromotion(t *testing.T) {
 		want string
 		ok   bool
 	}{
+		{"tcps://datastore:9440", "zap+pq://datastore:9996", true},
+		{"datastore:9440", "zap+pq://datastore:9996", true},
+		{"datastore-headless:9010", "zap+pq://datastore-headless:9996", true},
 		{"datastore.hanzo.svc.cluster.local:9010", "zap+pq://datastore.hanzo.svc.cluster.local:9996", true},
 		{"datastore.hanzo.svc:9000", "zap+pq://datastore.hanzo.svc:9996", true},
 		{"tcp://hanzo:secret@datastore.hanzo.svc.cluster.local:9010/event", "zap+pq://hanzo:secret@datastore.hanzo.svc.cluster.local:9996/event", true},
 		{"http://datastore.hanzo.svc.cluster.local:8123/hanzo", "zap+pq://datastore.hanzo.svc.cluster.local:9996/hanzo", true},
 		{"https://datastore.hanzo.svc.cluster.local:8443/hanzo?secure=true&username=o11y", "zap+pq://datastore.hanzo.svc.cluster.local:9996/hanzo?username=o11y", true},
-		{"datastore.zt", "zap+pq://datastore.zt:9996", true},
-		{"datastore.zt:9010", "zap+pq://datastore.zt:9996", true},
-		{"zt://datastore", "zap+pq://datastore.zt:9996", true},
-		{"tcp+zt://datastore/event", "zap+pq://datastore.zt:9996/event", true},
-		{"http://datastore-http.zt:8123", "zap+pq://datastore.zt:9996", true},
+		{"datastore.zt", "zap+pq://datastore-zap.zt:9996", true},
+		{"datastore.zt:9010", "zap+pq://datastore-zap.zt:9996", true},
+		{"datastore-zap.zt:9996", "zap+pq://datastore-zap.zt:9996", true},
+		{"zt://datastore", "zap+pq://datastore-zap.zt:9996", true},
+		{"zt://datastore-zap", "zap+pq://datastore-zap.zt:9996", true},
+		{"tcp+zt://datastore/event", "zap+pq://datastore-zap.zt:9996/event", true},
+		{"http://datastore-http.zt:8123", "zap+pq://datastore-zap.zt:9996", true},
 		{"datastore-0.datastore-headless.hanzo.svc.cluster.local:9010", "zap+pq://datastore-0.datastore-headless.hanzo.svc.cluster.local:9996", true},
 		{"127.0.0.1:9996", "zap+pq://127.0.0.1:9996", true},
 		{"zap+pq://127.0.0.1:19996/hanzo", "zap+pq://127.0.0.1:19996/hanzo", true},
@@ -46,6 +51,7 @@ func TestInternalZAPEndpointPromotion(t *testing.T) {
 }
 
 func TestMirrorNewPromotesInternalDatastoreToPurePQZAP(t *testing.T) {
+	t.Setenv(envHanzoPQTLSDIR, t.TempDir())
 	t.Setenv(envAuditZAPAddr, "")
 	t.Setenv("CLOUD_AUDIT_DATASTORE_DB", "hanzo")
 	t.Setenv("CLOUD_AUDIT_DATASTORE_TABLE", "audit_log")
@@ -54,9 +60,11 @@ func TestMirrorNewPromotesInternalDatastoreToPurePQZAP(t *testing.T) {
 		envAddr  string
 		wantAddr string
 	}{
+		{"tcps://datastore:9440", "datastore:9996"},
 		{"datastore.hanzo.svc.cluster.local:9010", "datastore.hanzo.svc.cluster.local:9996"},
-		{"datastore.zt:9010", "datastore.zt:9996"},
-		{"zt://datastore", "datastore.zt:9996"},
+		{"datastore.zt:9010", "datastore-zap.zt:9996"},
+		{"datastore-zap.zt:9996", "datastore-zap.zt:9996"},
+		{"zt://datastore", "datastore-zap.zt:9996"},
 	} {
 		t.Run(tc.envAddr, func(t *testing.T) {
 			t.Setenv("CLOUD_AUDIT_DATASTORE_ADDR", tc.envAddr)
@@ -80,15 +88,15 @@ func TestMirrorNewPromotesInternalDatastoreToPurePQZAP(t *testing.T) {
 
 	t.Run("CLOUD_AUDIT_DATASTORE_ZAP_ADDR override wins", func(t *testing.T) {
 		t.Setenv("CLOUD_AUDIT_DATASTORE_ADDR", "127.0.0.1:9000")
-		t.Setenv(envAuditZAPAddr, "datastore.zt:9996")
+		t.Setenv(envAuditZAPAddr, "datastore-zap.zt:9996")
 		raw, err := New(nil)
 		if err != nil {
-			t.Fatalf("New(override): %v", err)
+			t.Fatalf("New with override: %v", err)
 		}
 		m := raw.(*mirror)
 		defer func() { _ = m.Close() }()
-		if m.zap == nil || m.zap.addr != "datastore.zt:9996" {
-			t.Fatalf("override m.zap = %+v, want addr datastore.zt:9996", m.zap)
+		if m.zap == nil || m.zap.addr != "datastore-zap.zt:9996" {
+			t.Fatalf("override m.zap = %+v, want addr datastore-zap.zt:9996", m.zap)
 		}
 	})
 
