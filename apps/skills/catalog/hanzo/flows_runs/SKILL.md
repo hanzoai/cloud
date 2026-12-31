@@ -1,7 +1,7 @@
 ---
 name: flows_runs
 version: "8.0.0"
-description: "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET "
+description: "Read flows runs: Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events)., "
 ---
 
 # Hanzo · FLOWS · runs
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/flows/runs` — Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.
+- `GET https://api.hanzo.ai/v1/flows/runs` — Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.
 - `GET https://api.hanzo.ai/v1/flows/runs/events` — Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events).
 - `GET https://api.hanzo.ai/v1/flows/runs/{id}` — Inspects one durable run in the caller's org by id, including its closed lifecycle status, target device, claiming worker, failure cause, and completed JSON result (redacted for sealed eval.* runs).
 
@@ -36,8 +36,8 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Response
 
 - `/v1/flows/runs` → JSON object.
-- `/v1/flows/runs/events` → `workflow.flowRealtimeOut` object with fields: `org`, `realtime`.
-- `/v1/flows/runs/{id}` → `workflow.flowRunView` object with fields: `attempt`, `completed_at`, `created_at`, `failure_cause`, `id`, `priority`, `result`, `run_id`, `status`, `target`, `type`, `worker`.
+- `/v1/flows/runs/events` → `flow.flowRealtimeOut` object with fields: `org`, `realtime`.
+- `/v1/flows/runs/{id}` → `flow.flowRunView` object with fields: `attempt`, `completed_at`, `created_at`, `failure_cause`, `id`, `priority`, `result`, `run_id`, `status`, `target`, `type`, `worker`.
 
 ## Example
 

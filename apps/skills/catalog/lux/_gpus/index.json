@@ -21,7 +21,7 @@
     },
     {
       "description": "Read gpus runs: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=., Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed..",
-      "digest": "sha256:da93f01b7eee3705534ef2e014f727be40ca4a2e8f8d6b74ab3004cc9f4444d7",
+      "digest": "sha256:8909b168a4192f7aa23bcce39d5a33c213ea48b7d4cef26f01d9b91ed1db7705",
       "name": "gpus_runs",
       "service": "gpus",
       "type": "skill-md",

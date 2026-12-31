@@ -140,20 +140,20 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 			t.Fatalf("cross-tenant SSH authorize = (%d, %+v), want (403, Allowed=false)", st, authResp)
 		}
 
-		// GET /v1/version must respond unauthenticated with a non-empty JSON version.
-		verResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/version", nil), testCfg)
+		// GET /v1/git/version must respond unauthenticated with a non-empty JSON version.
+		verResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/git/version", nil), testCfg)
 		if err != nil {
-			t.Fatalf("GET /v1/version: %v", err)
+			t.Fatalf("GET /v1/git/version: %v", err)
 		}
 		defer func() { _ = verResp.Body.Close() }()
 		if verResp.StatusCode != http.StatusOK {
-			t.Fatalf("GET /v1/version status = %d, want 200", verResp.StatusCode)
+			t.Fatalf("GET /v1/git/version status = %d, want 200", verResp.StatusCode)
 		}
 		var verBody struct {
 			Version string `json:"version"`
 		}
 		if err := json.NewDecoder(verResp.Body).Decode(&verBody); err != nil || verBody.Version == "" {
-			t.Fatalf("GET /v1/version body invalid: %+v, err=%v", verBody, err)
+			t.Fatalf("GET /v1/git/version body invalid: %+v, err=%v", verBody, err)
 		}
 	})
 }

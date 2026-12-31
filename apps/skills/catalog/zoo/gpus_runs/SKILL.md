@@ -22,11 +22,11 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the run id, bound from the URL path. |
-| `experiment_id` | query | no | string | ExperimentID selects runs linked to one Hanzo Research experiment identifier. |
+| `experiment_id` | query | no | string | ExperimentID selects runs linked to one Zoo Research experiment identifier. |
 | `gpu` | query | no | string | GPU selects one GPU or device's lane: "<device_id>:<index>", "<device_id>", "gpu:<device_id>", or "shared" for the any-GPU lane. |
 | `lineage_id` | query | no | string | LineageID selects runs linked to one Zoo model lineage or specimen ancestry identifier. |
 | `status` | query | no | string | Status selects one lifecycle state: queued, running, stalled, completed, failed, or canceled. |
-| `study_id` | query | no | string | StudyID selects runs linked to one Hanzo Research study identifier. |
+| `study_id` | query | no | string | StudyID selects runs linked to one Zoo Research study identifier. |
 | `zoo_family` | query | no | string | ZooFamily selects runs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori"). |
 
 ## Response

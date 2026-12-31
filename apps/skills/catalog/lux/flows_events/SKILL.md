@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/flows/events` → `workflow.flowRealtimeOut` object with fields: `org`, `realtime`.
+- `/v1/flows/events` → `flow.flowRealtimeOut` object with fields: `org`, `realtime`.
 
 ## Example
 

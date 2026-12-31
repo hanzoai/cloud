@@ -449,7 +449,7 @@ func (o ops) deleteEndpoint(ctx context.Context, in *endpointRef) (*cloud.Unit, 
 	if !ok {
 		return nil, zip.ErrNotFound("endpoint not found")
 	}
-	ok, err := st.del(ctx, strings.TrimSpace(in.ID))
+	ok, err = st.del(ctx, strings.TrimSpace(in.ID))
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "delete: %v", err)
 	}

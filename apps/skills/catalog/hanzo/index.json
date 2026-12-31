@@ -171,6 +171,11 @@
       "url": "/.well-known/agent-skills/_content/index.json"
     },
     {
+      "name": "cron",
+      "skill_count": 3,
+      "url": "/.well-known/agent-skills/_cron/index.json"
+    },
+    {
       "name": "cyber",
       "skill_count": 11,
       "url": "/.well-known/agent-skills/_cyber/index.json"
@@ -292,7 +297,7 @@
     },
     {
       "name": "git",
-      "skill_count": 9,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_git/index.json"
     },
     {
@@ -686,7 +691,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 840,
+  "skill_count": 844,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -2669,6 +2674,30 @@
       ]
     },
     {
+      "description": "Read cron cron: Lists recurring schedules and one-shot cron jobs owned by the caller's org..",
+      "digest": "sha256:33aa0730701fe650561dcdeb82f881e50cebd0a2729618d08524c7a86c22f1e6",
+      "name": "cron_cron",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_cron/SKILL.md"
+    },
+    {
+      "description": "Read cron jobs: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:cce1b75e5868c3c0077245a0b8d65a228cbcfda08b6f50b352c45c3030c883b3",
+      "name": "cron_jobs",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_jobs/SKILL.md"
+    },
+    {
+      "description": "Read cron schedules: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:e1ae943033b9fbf3bca94026ce24d0074e4b378021eb2a1d4d9157aa6018aeb0",
+      "name": "cron_schedules",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_schedules/SKILL.md"
+    },
+    {
       "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
       "digest": "sha256:1bfcc45c7668bcc9d55a38c0d467d187e1ff0d27a05bd6400b4b1fc16eb679e6",
       "name": "cyber_approvals",
@@ -3284,7 +3313,7 @@
     },
     {
       "description": "Read flows events: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for durable flow and run events in the caller's validated org..",
-      "digest": "sha256:273eb8fe9c548db59f08d7507f7c4f3a0d4a217275ae80f582af26f03b1b1021",
+      "digest": "sha256:22f3b9d5b71aeabe65ff7162fff2f301191b0299cd5d8cc609e041047c588ed1",
       "name": "flows_events",
       "service": "flows",
       "type": "skill-md",
@@ -3292,7 +3321,7 @@
     },
     {
       "description": "Read flows flows: Lists the caller's flows, newest first, paged., Reads one of the caller's flows — the full record, graph included..",
-      "digest": "sha256:861b3b0dacd075603b343f6107fed587bb13eb37b0a1749cf90b3c73963ee815",
+      "digest": "sha256:dbc8956f1693f46dcf0bdbd873f218e32e461ca5b2d97c5e2c061fab5c6ddfe3",
       "name": "flows_flows",
       "service": "flows",
       "type": "skill-md",
@@ -3307,8 +3336,8 @@
       "url": "/.well-known/agent-skills/flows_namespaces/SKILL.md"
     },
     {
-      "description": "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET ",
-      "digest": "sha256:c8182218e90ebe5c3fd5ecb30d7cfe6681689c2d1aa1a66d3ade3abfe3847669",
+      "description": "Read flows runs: Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events)., ",
+      "digest": "sha256:3e53b6760247d6da943a3ef5eee3a159e8f0e82739c34e5daa630bbf6caf6458",
       "name": "flows_runs",
       "service": "flows",
       "type": "skill-md",
@@ -3316,7 +3345,7 @@
     },
     {
       "description": "Read flows status: Names the engine and reports whether the caller's org store and shared durable scheduler are open..",
-      "digest": "sha256:3cba96aa029b18a3c5ae3a83407eb31d85fded2403db82a9b400857119110405",
+      "digest": "sha256:d9bf043c34023b2cd9164522e388e520839167ef9ea02c4861de0fe6dae25a12",
       "name": "flows_status",
       "service": "flows",
       "type": "skill-md",
@@ -3523,6 +3552,14 @@
       "service": "git",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/git_usage/SKILL.md"
+    },
+    {
+      "description": "Read git version: Reports the active git service release tag for rollout and backup probes..",
+      "digest": "sha256:15eb6347d311301fc2385abb2e0e9e9fb993c004572e1c070054450ae1f5092f",
+      "name": "git_version",
+      "service": "git",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/git_version/SKILL.md"
     },
     {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",
@@ -4647,7 +4684,7 @@
     },
     {
       "description": "Read network publish: Lists the caller organization's published HIP-1473 mesh applications alongside live placement status (healthy, degraded, or insufficient_capacity) computed against current node heartbeats., Inspects one published HIP-1473 mesh application, returning its norm",
-      "digest": "sha256:8f7485f94f1efce755f15f7cade2297b76ff7f4189cfee04569fda7a3d987361",
+      "digest": "sha256:fcd834a463909c38e4354f2d492508ce59fb3ecca36c1926aea64f5ca15d0004",
       "name": "network_publish",
       "service": "network",
       "type": "skill-md",

@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/flows/status` → `workflow.flowStatus` object with fields: `durable`, `engine`, `realtime`, `scheduler`, `schema`.
+- `/v1/flows/status` → `flow.flowStatus` object with fields: `durable`, `engine`, `realtime`, `scheduler`, `schema`.
 
 ## Example
 

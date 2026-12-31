@@ -245,6 +245,22 @@ func TestV1HealthEndpointAndCoreRegistryNoCollisions(t *testing.T) {
 		t.Fatalf("GET /v1/health missing revision key (body=%s)", body)
 	}
 
+	verResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/version", nil))
+	if err != nil {
+		t.Fatalf("GET /v1/version: %v", err)
+	}
+	verBody, _ := io.ReadAll(verResp.Body)
+	_ = verResp.Body.Close()
+	if verResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/version = %d %s, want 200", verResp.StatusCode, verBody)
+	}
+	var verPayload struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(verBody, &verPayload); err != nil || verPayload.Version == "" {
+		t.Fatalf("GET /v1/version invalid body: %s (err=%v)", verBody, err)
+	}
+
 	// Verify core profile also passes VerifyRegistry with health(app) registered.
 	t.Setenv("CLOUD_BRAND", "hanzo")
 	t.Setenv("CLOUD_IAM_ISSUER", "https://hanzo.ai")

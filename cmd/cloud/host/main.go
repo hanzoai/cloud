@@ -1286,6 +1286,12 @@ func health(app *zip.App) {
 		return c.JSON(http.StatusOK, body)
 	})
 
+	// /v1/version serves the unauthenticated build/release tag for Factory
+	// and fleet probes without encroaching on plugin route prefixes.
+	app.Raw(http.MethodGet, "/v1/version", func(c *zip.Ctx) error {
+		return c.JSON(http.StatusOK, map[string]string{"version": env.Version()})
+	})
+
 	// /v1/events/health folds the embedded PubSub monitor (varz/jsz, formerly :8222)
 	// and Quasar HA readiness probe (formerly :8223 /healthz, /primary, /replica)
 	// directly onto cloud's unified Pure-PQ ZAP listener (:9653).

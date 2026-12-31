@@ -45,7 +45,7 @@
     },
     {
       "description": "Read network publish: Lists the caller organization's published HIP-1473 mesh applications alongside live placement status (healthy, degraded, or insufficient_capacity) computed against current node heartbeats., Inspects one published HIP-1473 mesh application, returning its norm",
-      "digest": "sha256:8f7485f94f1efce755f15f7cade2297b76ff7f4189cfee04569fda7a3d987361",
+      "digest": "sha256:fcd834a463909c38e4354f2d492508ce59fb3ecca36c1926aea64f5ca15d0004",
       "name": "network_publish",
       "service": "network",
       "type": "skill-md",

@@ -26,7 +26,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Response
 
 - `/v1/network/publish` → `network.MeshPublishList` object with fields: `applications`.
-- `/v1/network/publish/{app}` → `network.MeshPublishView` object with fields: `activeReplicas`, `app`, `createdAt`, `desiredReplicas`, `failoverHistory`, `healthyReplicas`, `independentDomains`, `manifest`, `manifestDigest`, `org`, `placements`, `revision`.
+- `/v1/network/publish/{app}` → `network.MeshPublishView` object with fields: `activeReplicas`, `app`, `createdAt`, `desiredReplicas`, `failoverHistory`, `fencingToken`, `healthyReplicas`, `independentDomains`, `manifest`, `manifestDigest`, `org`, `placements`.
 
 ## Example
 

@@ -3707,6 +3707,40 @@
         "x-tool": true
       }
     },
+    "/v1/git/version": {
+      "get": {
+        "operationId": "get_git_version",
+        "summary": "Reports the active git service release tag for rollout and backup probes.",
+        "description": "Reports the active git service release tag for rollout and backup probes.",
+        "tags": [
+          "git"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git.versionView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/git/webhook": {
       "post": {
         "operationId": "post_git_webhook",
@@ -6438,6 +6472,15 @@
             "description": "TotalBytes is the sum over Repos — the org's whole git footprint.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "git.versionView": {
+        "properties": {
+          "version": {
+            "description": "Version is the release tag or build label served at GET /v1/version.",
+            "type": "string"
           }
         },
         "type": "object"

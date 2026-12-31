@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.zoo.ngo",
+  "brand": "zoo",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://zoolabs.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.zoo.ngo/v1/mcp"
+  },
+  "skill_count": 3,
+  "skills": [
+    {
+      "description": "Read cron cron: Lists recurring schedules and one-shot cron jobs owned by the caller's org..",
+      "digest": "sha256:54b9f5cc7b2319c57d589c04f4a35c3a1326a6d4eaff11920462b085c88e57d8",
+      "name": "cron_cron",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_cron/SKILL.md"
+    },
+    {
+      "description": "Read cron jobs: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:c29c34fc6b8159c40053a48280f0e6759c895acfb985a904ce0a7e371b333ff5",
+      "name": "cron_jobs",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_jobs/SKILL.md"
+    },
+    {
+      "description": "Read cron schedules: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:c67ce19bb202614ebfb8465817f6af1e715cc71ddab3a792679e6ff297ce7f5b",
+      "name": "cron_schedules",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_schedules/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

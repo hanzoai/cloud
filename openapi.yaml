@@ -36931,6 +36931,12 @@ components:
           format: int64
           type: integer
       type: object
+    git.versionView:
+      properties:
+        version:
+          description: Version is the release tag or build label served at GET /v1/version.
+          type: string
+      type: object
     git.workflowList:
       properties:
         commit:
@@ -154127,6 +154133,30 @@ paths:
       x-app: git
       x-public: true
       x-tool: true
+  /v1/git/version:
+    get:
+      description: Reports the active git service release tag for rollout and backup
+        probes.
+      operationId: get_git_version
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/git.versionView'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Reports the active git service release tag for rollout and backup probes.
+      tags:
+      - git
+      x-app: git
+      x-public: true
+      x-tool: true
   /v1/git/webhook:
     post:
       description: |-
@@ -154356,6 +154386,390 @@ paths:
       summary: Returns detailed status for one physical GPU in the caller's org, including
         its linked /v1/devices metadata, latest telemetry, active job, active exclusive
         reservation, and queue depth.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs:
+    get:
+      description: |-
+        Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
+        Returns 503 if the queue cannot be read in full.
+      operationId: listGpuRuns
+      parameters:
+      - description: |-
+          GPU selects one GPU or device's lane: "<device_id>:<index>", "<device_id>",
+          "gpu:<device_id>", or "shared" for the any-GPU lane.
+        in: query
+        name: gpu
+        required: false
+        schema:
+          type: string
+      - description: 'Status selects one lifecycle state: queued, running, stalled,
+          completed, failed, or canceled.'
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: ZooFamily selects runs belonging to one canonical Zoo family
+          (e.g. "zen6", "zen7", "kai", "satori").
+        in: query
+        name: zoo_family
+        required: false
+        schema:
+          type: string
+      - description: StudyID selects runs linked to one Hanzo Research study identifier.
+        in: query
+        name: study_id
+        required: false
+        schema:
+          type: string
+      - description: ExperimentID selects runs linked to one Hanzo Research experiment
+          identifier.
+        in: query
+        name: experiment_id
+        required: false
+        schema:
+          type: string
+      - description: LineageID selects runs linked to one Zoo model lineage or specimen
+          ancestry identifier.
+        in: query
+        name: lineage_id
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                runs:
+                - id: job-1
+                  links:
+                    cancel: /v1/gpus/runs/job-1/cancel
+                    self: /v1/gpus/runs/job-1
+                  namespace: gpu
+                  run_id: job-1
+                  status: queued
+                  type: research.bench
+              schema:
+                $ref: '#/components/schemas/compute.gpuRunList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Submits a run onto the caller org's GPU queue, on one GPU or device
+        named by `gpu`, or on any GPU of the org when it is omitted. Idempotent on `id`.
+      operationId: createGpuRun
+      requestBody:
+        content:
+          application/json:
+            example:
+              input:
+                command: nvidia-smi
+                memory_gb: 8
+                required_backend: CUDA
+                when_idle_only: true
+              type: hanzod.run
+            schema:
+              $ref: '#/components/schemas/compute.gpuRunReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                id: job-1
+                links:
+                  cancel: /v1/gpus/runs/job-1/cancel
+                  self: /v1/gpus/runs/job-1
+                namespace: gpu
+                run_id: job-1
+                status: queued
+                type: hanzod.run
+              schema:
+                $ref: '#/components/schemas/compute.gpuRun'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Submits a run onto the caller org's GPU queue, on one GPU or device
+        named by `gpu`, or on any GPU of the org when it is omitted.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs/{id}:
+    get:
+      description: |-
+        Returns one run from the caller org's GPU queue by id, with its status,
+        claiming worker, failure_cause when failed, and result JSON once completed.
+      operationId: getGpuRun
+      parameters:
+      - description: ID is the run id, bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                id: job-1
+                links:
+                  self: /v1/gpus/runs/job-1
+                namespace: gpu
+                run_id: job-1
+                status: completed
+                type: research.bench
+                worker: dgx
+              schema:
+                $ref: '#/components/schemas/compute.gpuRun'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns one run from the caller org's GPU queue by id, with its status,
+        claiming worker, failure_cause when failed, and result JSON once completed.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs/{id}/cancel:
+    post:
+      description: |-
+        Cancels a queued or running run in the caller's org, through the
+        workflow app, which lets a caller cancel what they sent, what is on a machine they
+        own, and, for an org admin, anything on the org's queues. A run that is another
+        person's is 404, exactly like one in another tenant or one that never existed. An
+        already-finished run is 409.
+      operationId: cancelGpuRun
+      parameters:
+      - description: ID is the run id, from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              reason: superseded
+            schema:
+              $ref: '#/components/schemas/compute.gpuRunCancel'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                id: job-1
+                links:
+                  self: /v1/gpus/runs/job-1
+                run_id: job-1
+                status: canceled
+              schema:
+                $ref: '#/components/schemas/compute.gpuRunCanceled'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Cancels a queued or running run in the caller's org, through the workflow
+        app, which lets a caller cancel what they sent, what is on a machine they
+        own, and, for an org admin, anything on the org's queues.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs/{id}/claim:
+    post:
+      description: |-
+        Acquires an exclusive Quasar-backed lease with a strictly
+        monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim
+        receipt. Duplicate claims by contending workers fail closed with 409 Conflict;
+        expired leases may be re-claimed with a strictly higher fencing token.
+      operationId: claimGpuRun
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              lease_seconds: 120
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobClaimReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 1
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: claimed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Acquires an exclusive Quasar-backed lease with a strictly monotonic
+        fencing token for one GPU job and emits an ML-DSA-65 signed claim receipt.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs/{id}/complete:
+    post:
+      description: |-
+        Commits a terminal GPU job outcome ("succeeded" or "failed")
+        gated by the worker's current monotonic Quasar fencing token and emits an
+        idempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain
+        stale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.
+      operationId: completeGpuRun
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              duration_ms: 4200
+              fencing_token: 2
+              gpu_seconds: 4.2
+              result:
+                exitCode: 0
+              status: succeeded
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobCompleteReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 3
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: completed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Commits a terminal GPU job outcome ("succeeded" or "failed") gated
+        by the worker's current monotonic Quasar fencing token and emits an idempotent
+        FIPS 204 ML-DSA-65 signed execution completion receipt.
+      tags:
+      - compute
+      x-app: compute
+      x-public: true
+      x-tool: true
+  /v1/gpus/runs/{id}/renew:
+    post:
+      description: |-
+        Extends an active Quasar GPU job lease and strictly advances
+        its monotonic fencing token. Workers presenting a zero, stale, or superseded
+        fencing token or an expired lease are rejected fail-closed with 409 Conflict.
+      operationId: renewGpuRun
+      parameters:
+      - description: ID is the GPU job identifier bound from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              fencing_token: 1
+              lease_seconds: 120
+              worker_id: worker-1
+            schema:
+              $ref: '#/components/schemas/compute.gpuJobRenewReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                attempt: 1
+                fencing_token: 2
+                job_id: job-1
+                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
+                org: hanzo
+                run_id: job-1
+                state: claimed
+                worker_id: worker-1
+              schema:
+                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Extends an active Quasar GPU job lease and strictly advances its monotonic
+        fencing token.
       tags:
       - compute
       x-app: compute
@@ -222986,390 +223400,6 @@ paths:
       tags:
       - science
       x-app: science
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs:
-    get:
-      description: |-
-        Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
-        Returns 503 if the queue cannot be read in full.
-      operationId: listGpuRuns
-      parameters:
-      - description: |-
-          GPU selects one GPU or device's lane: "<device_id>:<index>", "<device_id>",
-          "gpu:<device_id>", or "shared" for the any-GPU lane.
-        in: query
-        name: gpu
-        required: false
-        schema:
-          type: string
-      - description: 'Status selects one lifecycle state: queued, running, stalled,
-          completed, failed, or canceled.'
-        in: query
-        name: status
-        required: false
-        schema:
-          type: string
-      - description: ZooFamily selects runs belonging to one canonical Zoo family
-          (e.g. "zen6", "zen7", "kai", "satori").
-        in: query
-        name: zoo_family
-        required: false
-        schema:
-          type: string
-      - description: StudyID selects runs linked to one Hanzo Research study identifier.
-        in: query
-        name: study_id
-        required: false
-        schema:
-          type: string
-      - description: ExperimentID selects runs linked to one Hanzo Research experiment
-          identifier.
-        in: query
-        name: experiment_id
-        required: false
-        schema:
-          type: string
-      - description: LineageID selects runs linked to one Zoo model lineage or specimen
-          ancestry identifier.
-        in: query
-        name: lineage_id
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                runs:
-                - id: job-1
-                  links:
-                    cancel: /v1/gpus/runs/job-1/cancel
-                    self: /v1/gpus/runs/job-1
-                  namespace: gpu
-                  run_id: job-1
-                  status: queued
-                  type: research.bench
-              schema:
-                $ref: '#/components/schemas/compute.gpuRunList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-    post:
-      description: |-
-        Submits a run onto the caller org's GPU queue, on one GPU or device
-        named by `gpu`, or on any GPU of the org when it is omitted. Idempotent on `id`.
-      operationId: createGpuRun
-      requestBody:
-        content:
-          application/json:
-            example:
-              input:
-                command: nvidia-smi
-                memory_gb: 8
-                required_backend: CUDA
-                when_idle_only: true
-              type: hanzod.run
-            schema:
-              $ref: '#/components/schemas/compute.gpuRunReq'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                id: job-1
-                links:
-                  cancel: /v1/gpus/runs/job-1/cancel
-                  self: /v1/gpus/runs/job-1
-                namespace: gpu
-                run_id: job-1
-                status: queued
-                type: hanzod.run
-              schema:
-                $ref: '#/components/schemas/compute.gpuRun'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Submits a run onto the caller org's GPU queue, on one GPU or device
-        named by `gpu`, or on any GPU of the org when it is omitted.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs/{id}:
-    get:
-      description: |-
-        Returns one run from the caller org's GPU queue by id, with its status,
-        claiming worker, failure_cause when failed, and result JSON once completed.
-      operationId: getGpuRun
-      parameters:
-      - description: ID is the run id, bound from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                attempt: 1
-                id: job-1
-                links:
-                  self: /v1/gpus/runs/job-1
-                namespace: gpu
-                run_id: job-1
-                status: completed
-                type: research.bench
-                worker: dgx
-              schema:
-                $ref: '#/components/schemas/compute.gpuRun'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns one run from the caller org's GPU queue by id, with its status,
-        claiming worker, failure_cause when failed, and result JSON once completed.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs/{id}/cancel:
-    post:
-      description: |-
-        Cancels a queued or running run in the caller's org, through the
-        workflow app, which lets a caller cancel what they sent, what is on a machine they
-        own, and, for an org admin, anything on the org's queues. A run that is another
-        person's is 404, exactly like one in another tenant or one that never existed. An
-        already-finished run is 409.
-      operationId: cancelGpuRun
-      parameters:
-      - description: ID is the run id, from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/compute.gpuRunCancel'
-            example:
-              reason: superseded
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                id: job-1
-                links:
-                  self: /v1/gpus/runs/job-1
-                run_id: job-1
-                status: canceled
-              schema:
-                $ref: '#/components/schemas/compute.gpuRunCanceled'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Cancels a queued or running run in the caller's org, through the workflow
-        app, which lets a caller cancel what they sent, what is on a machine they
-        own, and, for an org admin, anything on the org's queues.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs/{id}/claim:
-    post:
-      description: |-
-        Acquires an exclusive Quasar-backed lease with a strictly
-        monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim
-        receipt. Duplicate claims by contending workers fail closed with 409 Conflict;
-        expired leases may be re-claimed with a strictly higher fencing token.
-      operationId: claimGpuRun
-      parameters:
-      - description: ID is the GPU job identifier bound from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            example:
-              lease_seconds: 120
-              worker_id: worker-1
-            schema:
-              $ref: '#/components/schemas/compute.gpuJobClaimReq'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                attempt: 1
-                fencing_token: 1
-                job_id: job-1
-                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
-                org: hanzo
-                run_id: job-1
-                state: claimed
-                worker_id: worker-1
-              schema:
-                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Acquires an exclusive Quasar-backed lease with a strictly monotonic
-        fencing token for one GPU job and emits an ML-DSA-65 signed claim receipt.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs/{id}/renew:
-    post:
-      description: |-
-        Extends an active Quasar GPU job lease and strictly advances
-        its monotonic fencing token. Workers presenting a zero, stale, or superseded
-        fencing token or an expired lease are rejected fail-closed with 409 Conflict.
-      operationId: renewGpuRun
-      parameters:
-      - description: ID is the GPU job identifier bound from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            example:
-              fencing_token: 1
-              lease_seconds: 120
-              worker_id: worker-1
-            schema:
-              $ref: '#/components/schemas/compute.gpuJobRenewReq'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                attempt: 1
-                fencing_token: 2
-                job_id: job-1
-                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
-                org: hanzo
-                run_id: job-1
-                state: claimed
-                worker_id: worker-1
-              schema:
-                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Extends an active Quasar GPU job lease and strictly advances its monotonic
-        fencing token.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/gpus/runs/{id}/complete:
-    post:
-      description: |-
-        Commits a terminal GPU job outcome ("succeeded" or "failed")
-        gated by the worker's current monotonic Quasar fencing token and emits an
-        idempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain
-        stale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.
-      operationId: completeGpuRun
-      parameters:
-      - description: ID is the GPU job identifier bound from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            example:
-              duration_ms: 4200
-              fencing_token: 2
-              gpu_seconds: 4.2
-              result:
-                exitCode: 0
-              status: succeeded
-              worker_id: worker-1
-            schema:
-              $ref: '#/components/schemas/compute.gpuJobCompleteReq'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                attempt: 1
-                fencing_token: 3
-                job_id: job-1
-                lease_key: /hanzo/ha/compute/orgs/hanzo/jobs/job-1
-                org: hanzo
-                run_id: job-1
-                state: completed
-                worker_id: worker-1
-              schema:
-                $ref: '#/components/schemas/compute.gpuJobLeaseOut'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Commits a terminal GPU job outcome ("succeeded" or "failed") gated
-        by the worker's current monotonic Quasar fencing token and emits an idempotent
-        FIPS 204 ML-DSA-65 signed execution completion receipt.
-      tags:
-      - compute
-      x-app: compute
       x-public: true
       x-tool: true
 security:

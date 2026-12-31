@@ -1,6 +1,6 @@
 {
-  "paths": 2479,
-  "operations": 3390,
+  "paths": 2480,
+  "operations": 3391,
   "products": {
     "account": 11,
     "ad": 8,
@@ -43,7 +43,7 @@
     "form": 29,
     "framework": 16,
     "function": 11,
-    "git": 71,
+    "git": 72,
     "graph": 20,
     "guide": 24,
     "help": 5,

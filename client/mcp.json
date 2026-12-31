@@ -760,6 +760,47 @@
    "put_flag_optin_org"
   ]
  },
+ "flow": {
+  "ops": [
+   "cancelFlowRun",
+   "delete_cron_jobs_by_id",
+   "delete_cron_schedules_by_id",
+   "delete_flows_by_flow",
+   "getFlowEvents",
+   "getFlowRun",
+   "getFlowRunEvents",
+   "get_cron",
+   "get_cron_jobs",
+   "get_cron_jobs_by_id",
+   "get_cron_jobs_by_id_runs",
+   "get_cron_schedules",
+   "get_cron_schedules_by_id",
+   "get_cron_schedules_by_id_runs",
+   "get_flows",
+   "get_flows_by_flow",
+   "get_flows_runs",
+   "get_flows_status",
+   "patch_cron_jobs_by_id",
+   "patch_cron_schedules_by_id",
+   "patch_flows_by_flow",
+   "post_cron",
+   "post_cron_jobs",
+   "post_cron_jobs_by_id_pause",
+   "post_cron_jobs_by_id_resume",
+   "post_cron_jobs_by_id_trigger",
+   "post_cron_jobs_by_id_unpause",
+   "post_cron_schedules",
+   "post_cron_schedules_by_id_pause",
+   "post_cron_schedules_by_id_resume",
+   "post_cron_schedules_by_id_trigger",
+   "post_cron_schedules_by_id_unpause",
+   "post_flows",
+   "post_flows_by_flow_disable",
+   "post_flows_by_flow_enable",
+   "post_flows_by_flow_run",
+   "post_flows_runs"
+  ]
+ },
  "form": {
   "ops": [
    "create_form",
@@ -858,6 +899,7 @@
    "get_git_runs_by_id",
    "get_git_runs_by_id_logs",
    "get_git_usage",
+   "get_git_version",
    "get_git_workflows",
    "patch_git_repos_by_name",
    "patch_git_repos_by_name_issues_by_number",
@@ -2511,25 +2553,6 @@
    "list_search_engines",
    "search_web",
    "set_search_engines"
-  ]
- },
- "workflow": {
-  "ops": [
-   "cancelFlowRun",
-   "delete_flows_by_flow",
-   "getFlowEvents",
-   "getFlowRun",
-   "getFlowRunEvents",
-   "get_flows",
-   "get_flows_by_flow",
-   "get_flows_runs",
-   "get_flows_status",
-   "patch_flows_by_flow",
-   "post_flows",
-   "post_flows_by_flow_disable",
-   "post_flows_by_flow_enable",
-   "post_flows_by_flow_run",
-   "post_flows_runs"
   ]
  },
  "world": {

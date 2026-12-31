@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 10,
   "skills": [
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
@@ -80,6 +80,14 @@
       "service": "git",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/git_usage/SKILL.md"
+    },
+    {
+      "description": "Read git version: Reports the active git service release tag for rollout and backup probes..",
+      "digest": "sha256:15eb6347d311301fc2385abb2e0e9e9fb993c004572e1c070054450ae1f5092f",
+      "name": "git_version",
+      "service": "git",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/git_version/SKILL.md"
     },
     {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",

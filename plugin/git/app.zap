@@ -489,6 +489,10 @@ struct usageView {
     Repos      list<bytes> @16
 }
 
+struct versionView {
+    Version text @0
+}
+
 struct workflowList {
     Data   list<bytes> @0
     Commit text        @8
@@ -691,6 +695,8 @@ interface git {
     # tenant footprint in one call. Sizes are last-measured values (create, push,
     # mirror and gc each re-measure), not a live walk of the disk.
     get_git_usage() returns (rep: usageView)
+    # Reports the active git service release tag for rollout and backup probes.
+    get_git_version() returns (rep: versionView)
     # Reports the workflows a repository declares at a ref and which
     # declared pool would execute each job — the answer to "would a push here run,
     # and where".
@@ -851,7 +857,7 @@ interface git {
 }
 
 # ---------------------------------------------------------------------
-# 62 op(s) here. What follows is what this schema does not carry.
+# 63 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   workflowRun.EndedAt  time.Time  (empty message)

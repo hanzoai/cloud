@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/flows/status` → `workflow.flowStatus` object with fields: `durable`, `engine`, `realtime`, `scheduler`, `schema`.
+- `/v1/flows/status` → `flow.flowStatus` object with fields: `durable`, `engine`, `realtime`, `scheduler`, `schema`.
 
 ## Example
 

@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read flows events: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for durable flow and run events in the caller's validated org..",
-      "digest": "sha256:273eb8fe9c548db59f08d7507f7c4f3a0d4a217275ae80f582af26f03b1b1021",
+      "digest": "sha256:22f3b9d5b71aeabe65ff7162fff2f301191b0299cd5d8cc609e041047c588ed1",
       "name": "flows_events",
       "service": "flows",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read flows flows: Lists the caller's flows, newest first, paged., Reads one of the caller's flows — the full record, graph included..",
-      "digest": "sha256:861b3b0dacd075603b343f6107fed587bb13eb37b0a1749cf90b3c73963ee815",
+      "digest": "sha256:dbc8956f1693f46dcf0bdbd873f218e32e461ca5b2d97c5e2c061fab5c6ddfe3",
       "name": "flows_flows",
       "service": "flows",
       "type": "skill-md",
@@ -36,8 +36,8 @@
       "url": "/.well-known/agent-skills/flows_namespaces/SKILL.md"
     },
     {
-      "description": "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET ",
-      "digest": "sha256:c8182218e90ebe5c3fd5ecb30d7cfe6681689c2d1aa1a66d3ade3abfe3847669",
+      "description": "Read flows runs: Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events)., ",
+      "digest": "sha256:3e53b6760247d6da943a3ef5eee3a159e8f0e82739c34e5daa630bbf6caf6458",
       "name": "flows_runs",
       "service": "flows",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read flows status: Names the engine and reports whether the caller's org store and shared durable scheduler are open..",
-      "digest": "sha256:3cba96aa029b18a3c5ae3a83407eb31d85fded2403db82a9b400857119110405",
+      "digest": "sha256:d9bf043c34023b2cd9164522e388e520839167ef9ea02c4861de0fe6dae25a12",
       "name": "flows_status",
       "service": "flows",
       "type": "skill-md",

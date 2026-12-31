@@ -66,7 +66,7 @@ func TestTypedOpsProject(t *testing.T) {
 		verbs := map[string]bool{"get": true, "post": true, "put": true, "patch": true, "delete": true}
 		got := 0
 		for p, item := range doc.Paths {
-			if p != "/v1/git" && p != "/v1/version" && !strings.HasPrefix(p, "/v1/git/") && !strings.HasPrefix(p, RunnerRoute+"/") && !strings.HasPrefix(p, "/v1/admin/git/") {
+			if p != "/v1/git" && !strings.HasPrefix(p, "/v1/git/") && !strings.HasPrefix(p, RunnerRoute+"/") && !strings.HasPrefix(p, "/v1/admin/git/") {
 				t.Errorf("non-git operation in the document: %s", p)
 			}
 			for m := range item {

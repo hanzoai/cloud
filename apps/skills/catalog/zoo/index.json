@@ -171,6 +171,11 @@
       "url": "/.well-known/agent-skills/_content/index.json"
     },
     {
+      "name": "cron",
+      "skill_count": 3,
+      "url": "/.well-known/agent-skills/_cron/index.json"
+    },
+    {
       "name": "cyber",
       "skill_count": 11,
       "url": "/.well-known/agent-skills/_cyber/index.json"
@@ -292,7 +297,7 @@
     },
     {
       "name": "git",
-      "skill_count": 9,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_git/index.json"
     },
     {
@@ -686,7 +691,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 840,
+  "skill_count": 844,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -2669,6 +2674,30 @@
       ]
     },
     {
+      "description": "Read cron cron: Lists recurring schedules and one-shot cron jobs owned by the caller's org..",
+      "digest": "sha256:54b9f5cc7b2319c57d589c04f4a35c3a1326a6d4eaff11920462b085c88e57d8",
+      "name": "cron_cron",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_cron/SKILL.md"
+    },
+    {
+      "description": "Read cron jobs: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:c29c34fc6b8159c40053a48280f0e6759c895acfb985a904ce0a7e371b333ff5",
+      "name": "cron_jobs",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_jobs/SKILL.md"
+    },
+    {
+      "description": "Read cron schedules: Lists recurring schedules and one-shot cron jobs owned by the caller's org., Returns one recurring schedule or one-shot cron job by identifier., Lists recent durable workflow executions recorded for a cron job in hanzoai/tasks..",
+      "digest": "sha256:c67ce19bb202614ebfb8465817f6af1e715cc71ddab3a792679e6ff297ce7f5b",
+      "name": "cron_schedules",
+      "service": "cron",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cron_schedules/SKILL.md"
+    },
+    {
       "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
       "digest": "sha256:a74460e3500d4d430587e6a1acffad792856fb3dc0d8a71f383db84e445e4866",
       "name": "cyber_approvals",
@@ -3284,7 +3313,7 @@
     },
     {
       "description": "Read flows events: Returns the canonical ZAP realtime subscription descriptor (/v1/zap + /v1/ws) for durable flow and run events in the caller's validated org..",
-      "digest": "sha256:f06d0e79e38c85bfa74dd20e68978f0385f9bd6b4506a813464a14a3b444c959",
+      "digest": "sha256:1cb5e7da27299039e1f6083c80d1a5692e68e76b8f39c2f9cd45c5a76fb3b7de",
       "name": "flows_events",
       "service": "flows",
       "type": "skill-md",
@@ -3292,7 +3321,7 @@
     },
     {
       "description": "Read flows flows: Lists the caller's flows, newest first, paged., Reads one of the caller's flows — the full record, graph included..",
-      "digest": "sha256:dcfc73c678f518b15353c371544e6465610df67803446a57f7fb7aa9b89cf316",
+      "digest": "sha256:06051263b03a33aae0863b7a89e138b3df7cec0868cc12870bdf20a93810f30f",
       "name": "flows_flows",
       "service": "flows",
       "type": "skill-md",
@@ -3307,8 +3336,8 @@
       "url": "/.well-known/agent-skills/flows_namespaces/SKILL.md"
     },
     {
-      "description": "Read flows runs: Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET ",
-      "digest": "sha256:ad3dbc6ba3aea7d282dccb8386fbe571abc39d6dc76a0d757d1f5b2fc6715725",
+      "description": "Read flows runs: Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces., Returns the canonical ZAP realtime subscription descriptor for durable flow run events (canonical alias of GET /v1/flows/events)., ",
+      "digest": "sha256:3fbc08971662373bb47f92db5b509c375a50db4f71ec9b39ca931ff189da312f",
       "name": "flows_runs",
       "service": "flows",
       "type": "skill-md",
@@ -3316,7 +3345,7 @@
     },
     {
       "description": "Read flows status: Names the engine and reports whether the caller's org store and shared durable scheduler are open..",
-      "digest": "sha256:bc3a78962a4c83f680e5b723f1277114e790e58090e76d0398cdb9f6f347e62a",
+      "digest": "sha256:f2820405e46f1cfdeb3fdae9b2bb60d1cceaa7c40255db66b89d36ae0bfb0c4a",
       "name": "flows_status",
       "service": "flows",
       "type": "skill-md",
@@ -3525,6 +3554,14 @@
       "url": "/.well-known/agent-skills/git_usage/SKILL.md"
     },
     {
+      "description": "Read git version: Reports the active git service release tag for rollout and backup probes..",
+      "digest": "sha256:5dbbd7a9cd1d6c9aa973e406b39a3991ac51011a79df6f1c595303e33f56a9fd",
+      "name": "git_version",
+      "service": "git",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/git_version/SKILL.md"
+    },
+    {
       "description": "Read git workflows: Reports the workflows a repository declares at a ref and which declared pool would execute each job — the answer to \"would a push here run, and where\"..",
       "digest": "sha256:b59403ee69baaf42f6770c0041628a66582b5d02d1cd25fc6aa78c58526fd24e",
       "name": "git_workflows",
@@ -3542,7 +3579,7 @@
     },
     {
       "description": "Read gpus runs: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=., Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed..",
-      "digest": "sha256:486de33fe876064b4614f90dc4afa7b89586f2130cd8e143a34532fcb7cbf8c3",
+      "digest": "sha256:a15be490bf39aa9afc179c2683cafdd062937d814f1403a30127bd80886a26dc",
       "name": "gpus_runs",
       "service": "gpus",
       "type": "skill-md",
@@ -4647,7 +4684,7 @@
     },
     {
       "description": "Read network publish: Lists the caller organization's published HIP-1473 mesh applications alongside live placement status (healthy, degraded, or insufficient_capacity) computed against current node heartbeats., Inspects one published HIP-1473 mesh application, returning its norm",
-      "digest": "sha256:754e1b558adffbb3545d4e385bafa0228616fabe8a19c441ba877d144bba93f6",
+      "digest": "sha256:71fb5a552cf4445a2539f20a0466e39c00e03ec98391a8cc2b7dec0ac565c2ee",
       "name": "network_publish",
       "service": "network",
       "type": "skill-md",
