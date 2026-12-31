@@ -98,7 +98,7 @@ require (
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/o11y v1.5.115-0.20261230031907-215811710b7e
 	hanzo.ai/oci v0.1.2
-	hanzo.ai/orm v0.6.59-0.20261231064525-45d97fc0df07
+	hanzo.ai/orm v0.6.59-0.20261231143452-a3dd567c9696
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/pkg v0.1.3
 	hanzo.ai/pubsub v1.5.12
