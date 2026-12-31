@@ -271,7 +271,7 @@ func receiptPaid(ds *datastore.Datastore, s *subscription.Subscription, userID s
 		if userID != "" && s.UserId != "" && s.UserId != userID {
 			return false, nil
 		}
-		return commercebilling.OneTimeInvoicePaid(ds, s), nil
+		return commercebilling.OneTimeInvoicePaid(ds, s)
 	}
 	q := billinginvoice.Query(ds).
 		Filter("SubscriptionId=", s.Id()).
