@@ -188,6 +188,9 @@ func (b *embeddedBroker) Shutdown() {
 //  3. Single-node / laptop boots (no PUBSUB_URL) embed by default.
 //  4. Multi-pod deployments with PUBSUB_URL opt in via PUBSUB_CONFIG / CLOUD_PUBSUB_CONFIG.
 func shouldEmbed() bool {
+	if zapdbStreamsBackend() {
+		return false
+	}
 	if pubsubEnv("PUBSUB_EMBED", "") != "" {
 		return pubsubBool("PUBSUB_EMBED", false)
 	}

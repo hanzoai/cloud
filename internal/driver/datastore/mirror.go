@@ -453,3 +453,290 @@ func boolToUint8(b bool) uint8 {
 	}
 	return 0
 }
+
+// DefaultAuditZAPAddr is the canonical Pure-PQ ZAP endpoint for stateless
+// direct audit streaming (AUDIT_BACKEND=datastore) into hanzo.audit_log.
+const DefaultAuditZAPAddr = "zap+pq://datastore-zap.zt:9996"
+
+// directAuditOwner streams sealed audit records directly to hanzo.audit_log on
+// Hanzo Datastore over Pure-PQ ZAP (:9996) without opening any local SQLite
+// shard under /var/lib/cloud. Implements audit.Owner.
+type directAuditOwner struct {
+	m        *mirror
+	mu       sync.Mutex
+	nextSeq  uint64
+	prevHash string
+}
+
+// NewDirectOwner constructs a stateless audit.Owner streaming directly into
+// hanzo.audit_log over Pure-PQ ZAP (defaulting to zap+pq://datastore-zap.zt:9996
+// when CLOUD_AUDIT_DATASTORE_* and DATASTORE_ZAP_* are unset).
+func NewDirectOwner(log luxlog.Logger) (audit.Owner, error) {
+	rawAddr := strings.TrimSpace(auditEnv("ADDR"))
+	addr, useZAP := ResolveAuditEndpoint(rawAddr)
+	if addr == "" {
+		if explicit := ExplicitZAPAddr(); explicit != "" {
+			addr, useZAP = explicit, true
+		} else {
+			addr, useZAP = DefaultAuditZAPAddr, true
+		}
+	}
+	db := auditEnvOr("DB", "hanzo")
+	table := auditEnvOr("TABLE", "audit_log")
+
+	m := &mirror{
+		rawAddr:     rawAddr,
+		db:          db,
+		canFallback: false,
+		table:       db + "." + table,
+	}
+	if useZAP {
+		opts, parseErr := ParseZAPURL(addr)
+		if parseErr != nil {
+			return nil, fmt.Errorf("audit datastore backend: %w", parseErr)
+		}
+		if opts.Auth.Database == "" {
+			opts.Auth.Database = db
+		}
+		if opts.Auth.User == "" {
+			opts.Auth.User = auditEnv("USER")
+		}
+		if opts.Auth.Password == "" {
+			opts.Auth.Password = auditEnv("PASSWORD")
+		}
+		opts.DialTimeout = 5 * time.Second
+		zc, zerr := NewZAPClient(opts)
+		if zerr != nil {
+			return nil, fmt.Errorf("audit datastore backend: %w", zerr)
+		}
+		m.zap, m.conn = zc, zc.DriverConn()
+	} else {
+		opts, oerr := buildAuditMirrorOptions(addr, db)
+		if oerr != nil {
+			return nil, fmt.Errorf("audit datastore backend: %w", oerr)
+		}
+		conn, err := datastore.Open(opts)
+		if err != nil {
+			return nil, fmt.Errorf("audit datastore backend: open: %w", err)
+		}
+		m.conn = conn
+	}
+	if log != nil {
+		log.Info("stateless audit datastore backend configured", "addr", addr, "table", m.table, "zap", m.zap != nil)
+	}
+	return &directAuditOwner{m: m}, nil
+}
+
+func (o *directAuditOwner) Append(ctx context.Context, rec audit.Record) (audit.Record, error) {
+	if rec.Time.IsZero() {
+		rec.Time = time.Now().UTC()
+	} else {
+		rec.Time = rec.Time.UTC()
+	}
+	o.mu.Lock()
+	seq := o.nextSeq
+	prev := o.prevHash
+	sealed, err := audit.Seal(rec, seq, prev)
+	if err != nil {
+		o.mu.Unlock()
+		return audit.Record{}, fmt.Errorf("audit datastore seal: %w", err)
+	}
+	o.nextSeq = seq + 1
+	o.prevHash = sealed.Hash
+	o.mu.Unlock()
+
+	b := audit.Batch{
+		Token:   sealed.Hash,
+		Tries:   1,
+		First:   sealed.Time,
+		Records: []audit.Record{sealed},
+	}
+	if err := o.m.Store(ctx, b); err != nil {
+		return audit.Record{}, err
+	}
+	return sealed, nil
+}
+
+func (o *directAuditOwner) Query(ctx context.Context, f audit.Filter) ([]audit.Record, int, error) {
+	var (
+		clauses []string
+		args    []any
+	)
+	if f.Org != "" {
+		clauses = append(clauses, "actor_org = ?")
+		args = append(args, f.Org)
+	}
+	if f.Sub != "" {
+		clauses = append(clauses, "actor_sub = ?")
+		args = append(args, f.Sub)
+	}
+	if f.Action != "" {
+		clauses = append(clauses, "action = ?")
+		args = append(args, f.Action)
+	}
+	if f.Resource != "" {
+		clauses = append(clauses, "res_type = ?")
+		args = append(args, f.Resource)
+	}
+	if f.ResourceID != "" {
+		clauses = append(clauses, "res_id = ?")
+		args = append(args, f.ResourceID)
+	}
+	if f.Result != "" {
+		clauses = append(clauses, "result = ?")
+		args = append(args, f.Result)
+	}
+	if !f.Since.IsZero() {
+		clauses = append(clauses, "ts >= fromUnixTimestamp64Milli(toInt64(?))")
+		args = append(args, f.Since.UTC().UnixMilli())
+	}
+	if !f.Until.IsZero() {
+		clauses = append(clauses, "ts <= fromUnixTimestamp64Milli(toInt64(?))")
+		args = append(args, f.Until.UTC().UnixMilli())
+	}
+	where := ""
+	if len(clauses) > 0 {
+		where = " WHERE " + strings.Join(clauses, " AND ")
+	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	offset := max(f.Offset, 0)
+
+	countPairs, err := o.m.pairs(ctx, "SELECT toString(count()) AS a, '' AS b FROM "+o.m.table+where, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("audit datastore count: %w", err)
+	}
+	total := 0
+	if len(countPairs) > 0 {
+		total, _ = strconv.Atoi(strings.TrimSpace(countPairs[0][0]))
+	}
+
+	selectSQL := "SELECT seq, ts, actor_org, actor_sub, actor_email, action, res_type, res_id, " +
+		"auth_method, is_admin, result, status, reason, source_ip, user_agent, request_id, " +
+		"method, path, prev_hash, hash FROM " + o.m.table + where +
+		fmt.Sprintf(" ORDER BY ts DESC, seq DESC LIMIT %d OFFSET %d", limit, offset)
+
+	conn, zc := o.m.clients()
+	if zc != nil {
+		rawRows, qerr := zc.Query(ctx, selectSQL, args...)
+		if qerr != nil {
+			return nil, 0, fmt.Errorf("audit datastore query: %w", qerr)
+		}
+		out := make([]audit.Record, 0, len(rawRows))
+		for _, row := range rawRows {
+			out = append(out, auditRecordFromMap(row))
+		}
+		return out, total, nil
+	}
+
+	sqlRows, qerr := conn.Query(ctx, selectSQL, args...)
+	if qerr != nil {
+		return nil, 0, fmt.Errorf("audit datastore query: %w", qerr)
+	}
+	defer sqlRows.Close()
+	var out []audit.Record
+	for sqlRows.Next() {
+		var (
+			rec     audit.Record
+			isAdmin uint8
+			status  uint16
+		)
+		if err := sqlRows.Scan(
+			&rec.Seq, &rec.Time, &rec.Actor.Org, &rec.Actor.Sub, &rec.Actor.Email,
+			&rec.Action, &rec.Resource.Type, &rec.Resource.ID,
+			&rec.Auth.Method, &isAdmin, &rec.Outcome.Result, &status, &rec.Outcome.Reason,
+			&rec.SourceIP, &rec.UserAgent, &rec.RequestID, &rec.Method, &rec.Path,
+			&rec.PrevHash, &rec.Hash,
+		); err != nil {
+			return nil, 0, fmt.Errorf("audit datastore scan: %w", err)
+		}
+		rec.Auth.IsAdmin = isAdmin != 0
+		rec.Outcome.Status = int(status)
+		out = append(out, rec)
+	}
+	return out, total, sqlRows.Err()
+}
+
+func auditRecordFromMap(row map[string]any) audit.Record {
+	var rec audit.Record
+	rec.Seq = mapUint64(row["seq"])
+	rec.Time = mapTime(row["ts"])
+	rec.Actor.Org = mapString(row["actor_org"])
+	rec.Actor.Sub = mapString(row["actor_sub"])
+	rec.Actor.Email = mapString(row["actor_email"])
+	rec.Action = mapString(row["action"])
+	rec.Resource.Type = mapString(row["res_type"])
+	rec.Resource.ID = mapString(row["res_id"])
+	rec.Auth.Method = mapString(row["auth_method"])
+	rec.Auth.IsAdmin = mapUint64(row["is_admin"]) != 0
+	rec.Outcome.Result = mapString(row["result"])
+	rec.Outcome.Status = int(mapUint64(row["status"]))
+	rec.Outcome.Reason = mapString(row["reason"])
+	rec.SourceIP = mapString(row["source_ip"])
+	rec.UserAgent = mapString(row["user_agent"])
+	rec.RequestID = mapString(row["request_id"])
+	rec.Method = mapString(row["method"])
+	rec.Path = mapString(row["path"])
+	rec.PrevHash = mapString(row["prev_hash"])
+	rec.Hash = mapString(row["hash"])
+	return rec
+}
+
+func mapString(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return fmt.Sprint(v)
+}
+
+func mapUint64(v any) uint64 {
+	switch x := v.(type) {
+	case uint64:
+		return x
+	case uint32:
+		return uint64(x)
+	case uint16:
+		return uint64(x)
+	case uint8:
+		return uint64(x)
+	case int64:
+		if x > 0 {
+			return uint64(x)
+		}
+	case int:
+		if x > 0 {
+			return uint64(x)
+		}
+	case float64:
+		if x > 0 {
+			return uint64(x)
+		}
+	case string:
+		n, _ := strconv.ParseUint(strings.TrimSpace(x), 10, 64)
+		return n
+	}
+	return 0
+}
+
+func mapTime(v any) time.Time {
+	switch x := v.(type) {
+	case time.Time:
+		return x.UTC()
+	case string:
+		s := strings.TrimSpace(x)
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05.999", "2006-01-02 15:04:05"} {
+			if t, err := time.Parse(layout, s); err == nil {
+				return t.UTC()
+			}
+		}
+	}
+	return time.Time{}
+}

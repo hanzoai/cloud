@@ -198,3 +198,13 @@ func seal(r Record, seq uint64, prevHash string) (Record, error) {
 	r.Hash = hash
 	return r, nil
 }
+
+// Seal finalizes a record into position seq linked to prevHash (defaulting
+// empty prevHash to the canonical genesis anchor) so external stateless audit
+// owners produce the exact same hash-chain format as the local Recorder.
+func Seal(r Record, seq uint64, prevHash string) (Record, error) {
+	if prevHash == "" {
+		prevHash = genesisPrevHash
+	}
+	return seal(r, seq, prevHash)
+}

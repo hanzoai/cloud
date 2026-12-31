@@ -98,6 +98,15 @@ func holdsTrail(plugins []cloud.Plugin) bool {
 // NOT at {DataDir} itself. Chains at the data root are the abandoned pre-cek
 // location, open by nobody; a reading that lists {DataDir} sees frozen files and
 // concludes the trail died. Ask namespace where a chain is; never spell it here.
+// auditBackendDatastore reports whether direct stateless Datastore audit
+// streaming is enabled via AUDIT_BACKEND=datastore (or CLOUD_AUDIT_BACKEND=datastore).
+func auditBackendDatastore() bool {
+	return strings.EqualFold(env.First("AUDIT_BACKEND", "CLOUD_AUDIT_BACKEND"), "datastore")
+}
+
+// newDirectAuditOwner is a test seam wrapping datastore.NewDirectOwner.
+var newDirectAuditOwner = datastore.NewDirectOwner
+
 func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) (*audit.Recorder, error) {
 	if envTrue("CLOUD_AUDIT_DISABLED") {
 		if logger != nil {
@@ -111,6 +120,18 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 		}
 		rec := audit.Remote(adminpeer.App, auditPeer{})
 		rec.Acting(cloud.ActOf)
+		return rec, nil
+	}
+	if auditBackendDatastore() {
+		owner, err := newDirectAuditOwner(logger)
+		if err != nil {
+			return nil, fmt.Errorf("open stateless datastore audit backend: %w", err)
+		}
+		rec := audit.Remote("datastore", owner)
+		rec.Acting(cloud.ActOf)
+		if logger != nil {
+			logger.Info("audit trail streaming directly to Hanzo Datastore (zero local shard)", "proc", proc, "table", "hanzo.audit_log")
+		}
 		return rec, nil
 	}
 	auditDir := cfg.DataDir

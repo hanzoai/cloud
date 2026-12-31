@@ -27,13 +27,17 @@ test:
       KV_URL="https://git.hanzo.ai/hanzoai/kv-go"
       OCI_URL="https://git.hanzo.ai/hanzoai/oci"
       PKG_URL="https://git.hanzo.ai/hanzoai/pkg"
+      PUBSUB_URL="https://git.hanzo.ai/hanzoai/pubsub"
+      ORM_URL="https://git.hanzo.ai/hanzoai/orm"
       if [ -n "$FORGE_TOK" ]; then
         KV_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go"
         OCI_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/oci"
         PKG_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/pkg"
+        PUBSUB_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/pubsub"
+        ORM_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/orm"
       fi
       export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        GIT_CONFIG_COUNT=15 \
+        GIT_CONFIG_COUNT=23 \
         GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/.insteadOf \
         GIT_CONFIG_VALUE_0=https://github.com/luxfi/ \
         GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/zap-proto/.insteadOf \
@@ -64,9 +68,25 @@ test:
         GIT_CONFIG_VALUE_13=https://github.com/hanzoai/pkg.git \
         GIT_CONFIG_KEY_14="url.${PKG_URL}.insteadOf" \
         GIT_CONFIG_VALUE_14=https://github.com/hanzoai/pkg \
+        GIT_CONFIG_KEY_15="url.${PUBSUB_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_15=https://git.hanzo.ai/hanzoai/pubsub.git \
+        GIT_CONFIG_KEY_16="url.${PUBSUB_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_16=https://git.hanzo.ai/hanzoai/pubsub \
+        GIT_CONFIG_KEY_17="url.${PUBSUB_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_17=https://github.com/hanzoai/pubsub.git \
+        GIT_CONFIG_KEY_18="url.${PUBSUB_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_18=https://github.com/hanzoai/pubsub \
+        GIT_CONFIG_KEY_19="url.${ORM_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_19=https://git.hanzo.ai/hanzoai/orm.git \
+        GIT_CONFIG_KEY_20="url.${ORM_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_20=https://git.hanzo.ai/hanzoai/orm \
+        GIT_CONFIG_KEY_21="url.${ORM_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_21=https://github.com/hanzoai/orm.git \
+        GIT_CONFIG_KEY_22="url.${ORM_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_22=https://github.com/hanzoai/orm \
         GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="false" GOENV=off GOWORK=off \
         GOPROXY='https://proxy.golang.org|direct' GOSUMDB=sum.golang.org \
-        GOPRIVATE='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg' GONOPROXY='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg' \
+        GOPRIVATE='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg,hanzo.ai/pubsub,hanzo.ai/orm' GONOPROXY='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg,hanzo.ai/pubsub,hanzo.ai/orm' \
         GONOSUMDB='github.com/luxdao/*,github.com/luxfi/*,lux.network/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*,github.com/hanzokv/*' \
         CGO_ENABLED=0
       # Resolve the packages build and vet use, including test imports. Downloading

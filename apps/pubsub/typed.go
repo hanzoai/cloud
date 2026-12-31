@@ -224,6 +224,15 @@ func (o ops) publish(ctx context.Context, in *busPublish) (*busAck, error) {
 	if err != nil {
 		return nil, err
 	}
+	if zc := ZapStreamsClient(); zc != nil {
+		seq, aerr := zc.Append(ctx, org+"/"+in.Subject, []byte(in.Data))
+		if aerr != nil {
+			return nil, zip.ErrInternal("hanzo streams append failed")
+		}
+		rt := zap.Descriptor(org, zap.TopicPubsubEvents)
+		emitPubsubZap(org, in.Subject, in.Data, in.Subject, seq)
+		return &busAck{OK: true, Stream: in.Subject, Seq: seq, Realtime: &rt}, nil
+	}
 	js, nc, err := stream.Bus()
 	if err != nil {
 		return nil, err

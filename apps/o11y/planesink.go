@@ -78,6 +78,7 @@ import (
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/pubsub/zapstream"
 )
 
 // The plane tables this sink appends to, and the exact column lists it states.
@@ -228,6 +229,11 @@ type planeSink struct {
 	logs  *rowBuffer
 	spans *rowBuffer
 
+	// Durable Hanzo Streams (ZapDB 0x05) relay when O11Y_INGEST_BACKEND=zapdb-streams.
+	zapClient  *zapstream.Client
+	logsRelay  *zapStreamRelay
+	spansRelay *zapStreamRelay
+
 	// seen is which (org, fingerprint, bucket) identities have already been
 	// stated, so a resource is written ONCE per 30-minute bucket instead of once
 	// per batch. Without it this is one INSERT per batch into a seven-table
@@ -313,16 +319,58 @@ func mountPlaneIngest(deps cloud.Deps) error {
 	}
 	ps := &planeSink{sink: sink}
 
+	logsWrite := func(ctx context.Context, rows [][]any) error {
+		return ps.sink.Insert(ctx, planeLogTable, planeLogColumns, rows)
+	}
+	spansWrite := func(ctx context.Context, rows [][]any) error {
+		return ps.writeSpans(ctx, log, rows)
+	}
+
+	if zapdbIngestEnabled() {
+		ep := resolveO11yZapDBEndpoint()
+		zc, zerr := zapstream.Open(ep)
+		if zerr != nil {
+			log.Warn("o11y zapdb-streams unavailable; falling back to direct datastore flush", "endpoint", ep, "err", zerr)
+		} else {
+			ps.zapClient = zc
+			ps.logsRelay = newZapStreamRelay(zc, o11yStreamLogs, o11yConsumerLogs, func(ctx context.Context, payload []byte) error {
+				rows, derr := decodePlaneRows(payload)
+				if derr != nil {
+					return derr
+				}
+				return ps.sink.Insert(ctx, planeLogTable, planeLogColumns, rows)
+			}, log)
+			ps.spansRelay = newZapStreamRelay(zc, o11yStreamSpans, o11yConsumerSpans, func(ctx context.Context, payload []byte) error {
+				rows, derr := decodePlaneRows(payload)
+				if derr != nil {
+					return derr
+				}
+				return ps.writeSpans(ctx, log, rows)
+			}, log)
+			logsWrite = func(ctx context.Context, rows [][]any) error {
+				raw, eerr := encodePlaneRows(rows)
+				if eerr != nil {
+					return eerr
+				}
+				return ps.logsRelay.enqueue(ctx, raw)
+			}
+			spansWrite = func(ctx context.Context, rows [][]any) error {
+				raw, eerr := encodePlaneRows(rows)
+				if eerr != nil {
+					return eerr
+				}
+				return ps.spansRelay.enqueue(ctx, raw)
+			}
+			log.Info("o11y spans/logs ingest backed by Hanzo Streams zapdb 0x05", "endpoint", ep, "streams", o11yStreamSpans+","+o11yStreamLogs)
+		}
+	}
+
 	// One second bounds staleness and the crash window; the row caps bound
 	// memory. 10k log rows is ~10 MB against this pod's 11 Gi ceiling, and it is
 	// reached only by a burst — the steady state is one flush of whatever the
 	// fleet produced in the last second.
-	ps.logs = newRowBufferWithBreaker("event.log", func(ctx context.Context, rows [][]any) error {
-		return ps.sink.Insert(ctx, planeLogTable, planeLogColumns, rows)
-	}, time.Second, 10000, log, dsdriver.DefaultBreaker())
-	ps.spans = newRowBufferWithBreaker("event.span", func(ctx context.Context, rows [][]any) error {
-		return ps.writeSpans(ctx, log, rows)
-	}, time.Second, 10000, log, dsdriver.DefaultBreaker())
+	ps.logs = newRowBufferWithBreaker("event.log", logsWrite, time.Second, 10000, log, dsdriver.DefaultBreaker())
+	ps.spans = newRowBufferWithBreaker("event.span", spansWrite, time.Second, 10000, log, dsdriver.DefaultBreaker())
 
 	ps.listen(log)
 
@@ -380,6 +428,15 @@ func shutdownPlaneIngest(context.Context) error {
 	}
 	if ps.spans != nil {
 		ps.spans.Close()
+	}
+	if ps.logsRelay != nil {
+		ps.logsRelay.Close()
+	}
+	if ps.spansRelay != nil {
+		ps.spansRelay.Close()
+	}
+	if ps.zapClient != nil {
+		_ = ps.zapClient.Close()
 	}
 	if ps.sink == nil {
 		return nil

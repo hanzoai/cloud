@@ -25,6 +25,7 @@ import (
 	"hanzo.ai/o11y/pkg/datastoremetrics"
 	"hanzo.ai/o11y/pkg/telemetrystore"
 	"hanzo.ai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/pubsub/zapstream"
 	luxlog "lux.network/log"
 	"lux.network/zap"
 )
@@ -49,6 +50,8 @@ var (
 	metricsMu          sync.Mutex
 	metricsIngest      *zapmetricreceiver.Receiver
 	metricsBuffer      *metricBuffer
+	metricsZapClient   *zapstream.Client
+	metricsZapRelay    *zapStreamRelay
 	metricsWriter      atomic.Pointer[metricsTarget]
 	metricsFallback    *datastoreSink
 	metricsReconnectMu sync.Mutex
@@ -234,9 +237,13 @@ func stopNativeMetricsIngest() {
 	metricsMu.Lock()
 	rcv := metricsIngest
 	buf := metricsBuffer
+	zapRelay := metricsZapRelay
+	zapClient := metricsZapClient
 	fallback := metricsFallback
 	metricsIngest = nil
 	metricsBuffer = nil
+	metricsZapRelay = nil
+	metricsZapClient = nil
 	metricsFallback = nil
 	metricsWriter.Store(nil)
 	metricsErr = nil
@@ -259,8 +266,61 @@ func stopNativeMetricsIngest() {
 	if buf != nil {
 		buf.Close()
 	}
+	if zapRelay != nil {
+		zapRelay.Close()
+	}
+	if zapClient != nil {
+		_ = zapClient.Close()
+	}
 	if fallback != nil {
 		_ = fallback.Close()
+	}
+}
+
+// buildMetricsWriteLocked returns the flush callback for metricsBuffer. When
+// O11Y_INGEST_BACKEND=zapdb-streams is enabled and ZapDB is reachable, batches
+// append to Hanzo Streams (o11y.metrics) and drain asynchronously into Hanzo
+// Datastore via STREAM_WAIT + STREAM_ACK + STREAM_TRIM so zero rows drop across
+// Datastore restarts. Caller must hold metricsMu.
+func buildMetricsWriteLocked(log luxlog.Logger) func(context.Context, []*zapmetricreceiver.MetricBatch) error {
+	directWrite := func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
+		w := ensureMetricsWriter(ctx)
+		if w == nil {
+			return errors.New("native metrics ingest: datastore writer not ready")
+		}
+		return w.WriteMetricsMany(ctx, batches)
+	}
+	if !zapdbIngestEnabled() {
+		return directWrite
+	}
+	if metricsZapRelay == nil {
+		ep := resolveO11yZapDBEndpoint()
+		zc, err := zapstream.Open(ep)
+		if err != nil {
+			if log != nil {
+				log.Warn("o11y metrics zapdb-streams unavailable; falling back to direct datastore flush", "endpoint", ep, "err", err)
+			}
+			return directWrite
+		}
+		metricsZapClient = zc
+		metricsZapRelay = newZapStreamRelay(zc, o11yStreamMetrics, o11yConsumerMetrics, func(ctx context.Context, payload []byte) error {
+			batches, derr := decodeMetricBatches(payload)
+			if derr != nil {
+				return derr
+			}
+			return directWrite(ctx, batches)
+		}, log)
+		if log != nil {
+			log.Info("o11y metrics ingest backed by Hanzo Streams zapdb 0x05", "endpoint", ep, "stream", o11yStreamMetrics)
+		}
+	}
+	relay := metricsZapRelay
+	return func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
+		raw, err := encodeMetricBatches(batches)
+		if err != nil {
+			return err
+		}
+		return relay.enqueue(ctx, raw)
 	}
 }
 
@@ -298,13 +358,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 			return nil
 		}
 		if metricsBuffer == nil {
-			metricsBuffer = newMetricBufferWithBreaker(func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
-				w := ensureMetricsWriter(ctx)
-				if w == nil {
-					return errors.New("native metrics ingest: datastore writer not ready")
-				}
-				return w.WriteMetricsMany(ctx, batches)
-			}, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
+			metricsBuffer = newMetricBufferWithBreaker(buildMetricsWriteLocked(log), 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
 		}
 		registerMetricsZAPMux(metricsBuffer, log)
 		log.Info("native datastore metrics ingest multiplexed on primary ZAP (:9653)")
@@ -338,13 +392,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	// metricsbuffer.go for the arithmetic. 5s bounds staleness against a store
 	// whose finest rollup is five minutes wide; 2048 bounds memory if the
 	// datastore stops accepting writes.
-	buf := newMetricBufferWithBreaker(func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
-		w := ensureMetricsWriter(ctx)
-		if w == nil {
-			return errors.New("native metrics ingest: datastore writer not ready")
-		}
-		return w.WriteMetricsMany(ctx, batches)
-	}, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
+	buf := newMetricBufferWithBreaker(buildMetricsWriteLocked(log), 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
 
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
 		// Accept both batch formats while older senders are rolling out.

@@ -36,6 +36,21 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// rather than quietly publishing a surface no projection knows about.
 	log := luxlog.Default().New("subsystem", "pubsub")
 
+	// Stateless Hanzo Streams over hanzod ZapDB 0x05 (zero local disk, zero Raft).
+	if zapdbStreamsBackend() {
+		if _, err := openZapDBStreams(log); err != nil {
+			return fmt.Errorf("pubsub.Use: zapdb streams: %w", err)
+		}
+		if err := mq.Use(app, deps); err != nil {
+			_ = closeZapDBStreams()
+			return err
+		}
+		routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
+		registerZapHandlers(zap.Default())
+		log.Info("hanzo streams serving stateless over zapdb 0x05", "endpoint", resolveZapDBEndpoint(), "door", "/v1/pubsub")
+		return nil
+	}
+
 	// THE PLANE IS SOMEWHERE ELSE. PUBSUB_URL names a remote hanzoai/pubsub
 	// cluster unless PUBSUB_EMBED=true / PUBSUB_CONFIG explicitly runs
 	// the clustered broker natively inside each cloud pod.
@@ -168,6 +183,9 @@ func Shutdown(ctx context.Context) error {
 	// First the adapters: they are clients of everything below.
 	err := stopAdapters(ctx)
 	_ = mq.Shutdown(ctx)
+	if zerr := closeZapDBStreams(); zerr != nil && err == nil {
+		err = zerr
+	}
 	bus.Disconnect()
 	if srv != nil {
 		// Withdraw the in-process route BEFORE stopping the server, or a dial
