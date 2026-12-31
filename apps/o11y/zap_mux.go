@@ -254,7 +254,7 @@ func serveZAPPrometheusMetrics(ctx *fasthttp.RequestCtx) {
 	ctx.SetBodyString(sb.String())
 }
 
-func formatPromLabels(labels []luxmetric.Label) string {
+func formatPromLabels(labels []luxmetric.LabelPair) string {
 	if len(labels) == 0 {
 		return ""
 	}
