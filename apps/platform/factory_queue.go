@@ -27,7 +27,8 @@ import (
 
 const (
 	// pendingForgeMax caps how many deferred Factory jobs are held at once.
-	pendingForgeMax = 256
+	// Sized for multi-repo release waves (400+ runnable jobs across repos).
+	pendingForgeMax = 1024
 	// pendingForgeTTL bounds how long a deferred Factory job waits: the same
 	// three-hour deadline a running job holds (runnerDeadline).
 	pendingForgeTTL = time.Duration(runnerDeadline) * time.Second

@@ -68,7 +68,9 @@ const (
 	// on a node of its own.
 	runnerDeadline = int64(3 * 60 * 60)
 	// Allow a single job claim to finish under load before the VM exits.
-	runnerFetchTimeout = "30s"
+	// Production Factory post_runner_task RPCs can reach 25-30s during DB
+	// replication or compaction spikes; 90s prevents premature claim timeouts.
+	runnerFetchTimeout = "90s"
 	// runnerTTL keeps a finished Job for its log, then lets it go.
 	runnerTTL = int64(600)
 	// cleanupTimeout bounds the delete of a Job a launch made and could not
