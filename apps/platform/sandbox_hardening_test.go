@@ -174,16 +174,16 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 		{
 			name:         "factory provider uses canonical vm over visor",
 			provider:     "factory",
-			wantPrefix:   "factory-worker-",
+			wantPrefix:   "ci-worker-",
 			classes:      []string{"visor", vmRuntime},
 			wantRuntime:  vmRuntime,
 			labels:       []string{"linux-amd64"},
 			wantRunnerLb: "factory",
 		},
 		{
-			name:         "legacy forge provider maps to factory-worker- prefix and uses canonical vm",
+			name:         "legacy forge provider maps to ci-worker- prefix and uses canonical vm",
 			provider:     "forge",
-			wantPrefix:   "factory-worker-",
+			wantPrefix:   "ci-worker-",
 			classes:      []string{"visor", vmRuntime},
 			wantRuntime:  vmRuntime,
 			labels:       []string{"linux-arm64"},
@@ -738,8 +738,8 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 	})
 
 	t.Run("runner launch forward reply preserves sentinel errors", func(t *testing.T) {
-		name, err := unmarshalLaunchReply(marshalLaunchReply("factory-worker-dmz-1", nil))
-		if err != nil || name != "factory-worker-dmz-1" {
+		name, err := unmarshalLaunchReply(marshalLaunchReply("ci-worker-dmz-1", nil))
+		if err != nil || name != "ci-worker-dmz-1" {
 			t.Fatalf("ok reply: got (%q, %v)", name, err)
 		}
 		_, capErr := unmarshalLaunchReply(marshalLaunchReply("", fmt.Errorf("full: %w", cloud.ErrRunnerCapacity)))

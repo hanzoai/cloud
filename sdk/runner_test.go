@@ -28,12 +28,12 @@ func TestRunnerNameIsAnObjectName(t *testing.T) {
 		}
 	}
 	// Factory workers (including legacy "forge" provider events) always use the
-	// canonical factory-worker- pod prefix.
+	// canonical ci-worker- pod prefix.
 	for _, provider := range []string{"factory", "forge"} {
-		if got, want := RunnerName(provider, "cloud", 42, 0), "factory-worker-cloud-42"; got != want {
+		if got, want := RunnerName(provider, "cloud", 42, 0), "ci-worker-cloud-42"; got != want {
 			t.Errorf("RunnerName(%q, cloud, 42, 0) = %q, want %q", provider, got, want)
 		}
-		if got, want := RunnerName(provider, "cloud", 42, 2), "factory-worker-cloud-42-r2"; got != want {
+		if got, want := RunnerName(provider, "cloud", 42, 2), "ci-worker-cloud-42-r2"; got != want {
 			t.Errorf("RunnerName(%q, cloud, 42, 2) = %q, want %q", provider, got, want)
 		}
 	}

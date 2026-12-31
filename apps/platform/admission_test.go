@@ -293,11 +293,11 @@ func TestDeployRunnersHoldHalfTheQuota(t *testing.T) {
 // Job made under its name since is a fresh runner, mid-run.
 func TestReclaimDeletesOnlyTheJobItRead(t *testing.T) {
 	k := fakeK8sRaw(&unstructured.Unstructured{Object: map[string]any{"apiVersion": "batch/v1", "kind": "Job",
-		"metadata": map[string]any{"name": "factory-worker-x-1", "namespace": "hanzo", "uid": "u2"}}})
+		"metadata": map[string]any{"name": "ci-worker-x-1", "namespace": "hanzo", "uid": "u2"}}})
 	fake := k.dyn.(*dynamicfake.FakeDynamicClient)
 	fake.PrependReactor("get", "jobs", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, &unstructured.Unstructured{Object: map[string]any{"apiVersion": "batch/v1", "kind": "Job",
-			"metadata": map[string]any{"name": "factory-worker-x-1", "namespace": "hanzo", "uid": "u1"},
+			"metadata": map[string]any{"name": "ci-worker-x-1", "namespace": "hanzo", "uid": "u1"},
 			"status":   map[string]any{"succeeded": int64(1)}}}, nil
 	})
 	var asked *metav1.Preconditions
@@ -305,7 +305,7 @@ func TestReclaimDeletesOnlyTheJobItRead(t *testing.T) {
 		asked = a.(clienttesting.DeleteAction).GetDeleteOptions().Preconditions
 		return false, nil, nil
 	})
-	if _, err := k.reclaimSpentRunner(context.Background(), "hanzo", "factory-worker-x-1"); err != nil {
+	if _, err := k.reclaimSpentRunner(context.Background(), "hanzo", "ci-worker-x-1"); err != nil {
 		t.Fatal(err)
 	}
 	if asked == nil || asked.UID == nil || *asked.UID != "u1" {

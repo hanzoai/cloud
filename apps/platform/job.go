@@ -84,7 +84,7 @@ const (
 // It is NOT the Kubernetes alphabet, which is the mistake the old comment here
 // invited by calling it "the same alphabet a hostname allows": a hostname has no
 // underscore, and neither does an object name. Composing a name straight from
-// this alphabet produced `factory-worker-hanzoai_extension-3903`, which the API
+// this alphabet produced `ci-worker-hanzoai_extension-3903`, which the API
 // server refuses outright — so every repository with `_` in its name could never
 // launch a runner and 500'd its webhook. [cloud.RunnerName] maps the repository
 // onto the object alphabet — mapping rather than refusing, because the name is an

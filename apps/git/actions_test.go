@@ -72,7 +72,7 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch p {
 		case "/admin/actions/runners":
 			_ = enc.Encode(map[string]any{"total_count": 2, "runners": []any{
-				map[string]any{"id": 1, "name": "factory-worker-cloud-74301", "status": "online", "busy": true,
+				map[string]any{"id": 1, "name": "ci-worker-cloud-74301", "status": "online", "busy": true,
 					"labels": []any{map[string]any{"name": "linux-amd64"}}, "last_online": "2026-11-12T06:50:00Z"},
 				map[string]any{"id": 2, "name": "spark-1", "status": "offline",
 					"labels":      []any{map[string]any{"name": "spark"}, map[string]any{"name": "linux-arm64"}},
@@ -143,7 +143,7 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = enc.Encode(map[string]any{"total_count": 3, "jobs": []any{
 			map[string]any{"id": 74207, "run_id": 17654, "name": "gate", "status": "completed", "conclusion": "success"},
 			map[string]any{"id": 74238, "run_id": 17654, "name": "test-amd64", "status": "completed", "conclusion": "failure",
-				"labels": []string{"linux-amd64"}, "runner_name": "factory-worker-cloud-74238",
+				"labels": []string{"linux-amd64"}, "runner_name": "ci-worker-cloud-74238",
 				"steps": []any{map[string]any{"number": 1, "name": "go test", "status": "completed", "conclusion": "failure"}}},
 			map[string]any{"id": 74243, "run_id": 17654, "name": "release", "status": "completed", "conclusion": "skipped"},
 		}})
@@ -225,7 +225,7 @@ func TestRunsOfAForgeRefSayWhyItIsRed(t *testing.T) {
 		if r.ID != "17654" || r.Number != 1425 || r.Repo != "hanzo-inc/cloud" || r.Status != Failure || r.Actor != "z" || r.EndedAt.IsZero() || len(r.Jobs) != 3 {
 			t.Fatalf("run = %+v", r)
 		}
-		if j := r.Jobs[1]; j.Name != "test-amd64" || j.Status != Failure || j.Runner != "factory-worker-cloud-74238" || j.Steps[0].Status != Failure {
+		if j := r.Jobs[1]; j.Name != "test-amd64" || j.Status != Failure || j.Runner != "ci-worker-cloud-74238" || j.Steps[0].Status != Failure {
 			t.Fatalf("job = %+v", j)
 		}
 		if r.Jobs[2].Status != Skipped {
@@ -385,7 +385,7 @@ func TestRunnersShowADeadPool(t *testing.T) {
 		}
 
 		super := get("admin", map[string]string{"X-User-IsAdmin": "true"})
-		if len(super.Data) != 2 || super.Data[0].Name != "factory-worker-cloud-74301" || !super.Data[0].Forge || !super.Data[0].Busy || super.Data[0].LastOnline == 0 {
+		if len(super.Data) != 2 || super.Data[0].Name != "ci-worker-cloud-74301" || !super.Data[0].Forge || !super.Data[0].Busy || super.Data[0].LastOnline == 0 {
 			t.Fatalf("a SuperAdmin's runners = %+v", super.Data)
 		}
 		if len(super.Pools) != 2 {

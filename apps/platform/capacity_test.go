@@ -1021,7 +1021,7 @@ func TestOtherPodsCPUClampsRunnerRequestOnEvoSizedNode(t *testing.T) {
 	runnerPod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
 		"metadata": map[string]any{
-			"name": "factory-worker-1", "namespace": ns,
+			"name": "ci-worker-1", "namespace": ns,
 			"labels": map[string]any{"hanzo.ai/runner": "factory"},
 		},
 		"spec": map[string]any{

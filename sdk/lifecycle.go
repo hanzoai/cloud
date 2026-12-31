@@ -249,8 +249,8 @@ func RunnerName(provider, repo string, id int64, try int) string {
 		i = j
 	}
 	prefix := provider
-	if prefix == "forge" {
-		prefix = "factory"
+	if prefix == "factory" || prefix == "forge" {
+		prefix = "ci"
 	}
 	head, tail := prefix+"-worker-", "-"+strconv.FormatInt(id, 10)
 	if try > 0 {
