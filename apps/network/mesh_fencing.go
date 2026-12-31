@@ -450,7 +450,7 @@ func (a *MeshFencingAuthority) RenewPlacementSlot(
 	if meta, ok := decodeMeshLeasePayload(rec.Lease.Payload); ok && meta.Org != "" && meta.Org != normOrg {
 		return MeshFenceGrant{}, fmt.Errorf("%w: slot %s owned by org %q, not %q", ErrMeshOrgMismatch, key, meta.Org, normOrg)
 	}
-	if fencingToken < rec.Lease.Epoch || rec.Lease.Node != holder || !a.now().Before(rec.Lease.ExpiresAt) {
+	if fencingToken != rec.Lease.Epoch || rec.Lease.Node != holder || !a.now().Before(rec.Lease.ExpiresAt) {
 		return MeshFenceGrant{}, fmt.Errorf("%w: stale slot renewal by %s token=%d (active holder=%s epoch=%d)",
 			ErrMeshStaleFencingToken, holder, fencingToken, rec.Lease.Node, rec.Lease.Epoch)
 	}

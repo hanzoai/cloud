@@ -313,26 +313,49 @@ func (r MeshReceiptEnvelope) Validate() error {
 	default:
 		return fmt.Errorf("%w: unsupported service_kind %q", ErrInvalidMeshReceipt, r.ServiceKind)
 	}
-	if strings.TrimSpace(r.OrgID) == "" {
+	for _, f := range []struct {
+		name string
+		val  string
+	}{
+		{"network_id", r.NetworkID},
+		{"org_id", r.OrgID},
+		{"provider_id", r.ProviderID},
+		{"worker_id", r.WorkerID},
+		{"device_id", r.DeviceID},
+		{"job_id", r.JobID},
+		{"attempt_id", r.AttemptID},
+		{"lease_id", r.LeaseID},
+		{"lease_key", r.LeaseKey},
+		{"signer_key_id", r.SignerKeyID},
+		{"signature_alg", r.SignatureAlg},
+	} {
+		if f.val != strings.TrimSpace(f.val) {
+			return fmt.Errorf("%w: %s must not contain leading or trailing whitespace", ErrInvalidMeshReceipt, f.name)
+		}
+	}
+	if r.Verification.Placement != nil && r.Verification.Placement.App != strings.TrimSpace(r.Verification.Placement.App) {
+		return fmt.Errorf("%w: verification.placement.app must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if r.OrgID == "" {
 		return fmt.Errorf("%w: org_id is required", ErrInvalidMeshReceipt)
 	}
-	if strings.TrimSpace(r.ProviderID) == "" {
+	if r.ProviderID == "" {
 		return fmt.Errorf("%w: provider_id is required", ErrInvalidMeshReceipt)
 	}
-	if strings.TrimSpace(r.LeaseKey) == "" {
+	if r.LeaseKey == "" {
 		return fmt.Errorf("%w: lease_key is required", ErrInvalidMeshReceipt)
 	}
 	if r.FencingToken == 0 {
 		return fmt.Errorf("%w: fencing_token must be positive", ErrInvalidMeshReceipt)
 	}
-	if !isMeshHexSHA3(strings.ToLower(strings.TrimSpace(r.InputCommitment))) {
-		return fmt.Errorf("%w: input_commitment must be 64-hex SHA3-256", ErrInvalidMeshReceipt)
+	if !isMeshHexSHA3(r.InputCommitment) {
+		return fmt.Errorf("%w: input_commitment must be canonical 64-char lowercase hex SHA3-256", ErrInvalidMeshReceipt)
 	}
-	if !isMeshHexSHA3(strings.ToLower(strings.TrimSpace(r.OutputCommitment))) {
-		return fmt.Errorf("%w: output_commitment must be 64-hex SHA3-256", ErrInvalidMeshReceipt)
+	if !isMeshHexSHA3(r.OutputCommitment) {
+		return fmt.Errorf("%w: output_commitment must be canonical 64-char lowercase hex SHA3-256", ErrInvalidMeshReceipt)
 	}
-	if !isMeshHexSHA3(strings.ToLower(strings.TrimSpace(r.WorkloadCommitment))) {
-		return fmt.Errorf("%w: workload_commitment must be 64-hex SHA3-256", ErrInvalidMeshReceipt)
+	if !isMeshHexSHA3(r.WorkloadCommitment) {
+		return fmt.Errorf("%w: workload_commitment must be canonical 64-char lowercase hex SHA3-256", ErrInvalidMeshReceipt)
 	}
 	switch r.Finality {
 	case MeshReceiptFinalityPending, MeshReceiptFinalityRecorded, MeshReceiptFinalityVerified,
@@ -360,14 +383,30 @@ func (r *MeshReceiptEnvelope) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) er
 	if sk == nil || sk.PublicKey().Parameters() != mldsa.MLDSA65() {
 		return fmt.Errorf("%w: private key must be ML-DSA-65", ErrMeshReceiptSignatureInvalid)
 	}
+	r.ProtocolVersion = strings.TrimSpace(r.ProtocolVersion)
 	if r.ProtocolVersion == "" {
 		r.ProtocolVersion = MeshReceiptProtocolVersionV1
 	}
+	r.NetworkID = strings.TrimSpace(r.NetworkID)
 	if r.NetworkID == "" {
 		r.NetworkID = meshReceiptNetworkID
 	}
+	r.OrgID = strings.TrimSpace(r.OrgID)
+	r.ProviderID = strings.TrimSpace(r.ProviderID)
 	if r.ProviderID == "" {
 		r.ProviderID = meshReceiptProviderID
+	}
+	r.WorkerID = strings.TrimSpace(r.WorkerID)
+	r.DeviceID = strings.TrimSpace(r.DeviceID)
+	r.JobID = strings.TrimSpace(r.JobID)
+	r.AttemptID = strings.TrimSpace(r.AttemptID)
+	r.LeaseID = strings.TrimSpace(r.LeaseID)
+	r.LeaseKey = strings.TrimSpace(r.LeaseKey)
+	r.InputCommitment = strings.ToLower(strings.TrimSpace(r.InputCommitment))
+	r.OutputCommitment = strings.ToLower(strings.TrimSpace(r.OutputCommitment))
+	r.WorkloadCommitment = strings.ToLower(strings.TrimSpace(r.WorkloadCommitment))
+	if r.Verification.Placement != nil {
+		r.Verification.Placement.App = strings.TrimSpace(r.Verification.Placement.App)
 	}
 	if r.IssuedAt.IsZero() {
 		r.IssuedAt = time.Now().UTC()
@@ -590,19 +629,22 @@ func ReplayMeshReceipts(receipts []MeshReceiptEnvelope, expectedPub *mldsa.Publi
 		if r.FencingToken == 0 {
 			return nil, fmt.Errorf("replay[%d] %s: %w: zero fencing token", i, r.ReceiptID, ErrMeshStaleFencingToken)
 		}
-		if hi, exists := st.HighWaterFence[r.LeaseKey]; exists && r.FencingToken <= hi {
+		leaseKey := strings.TrimSpace(r.LeaseKey)
+		if hi, exists := st.HighWaterFence[leaseKey]; exists && r.FencingToken <= hi {
 			return nil, fmt.Errorf("replay[%d] %s: %w: lease=%s token=%d <= high_water=%d",
-				i, r.ReceiptID, ErrMeshStaleFencingToken, r.LeaseKey, r.FencingToken, hi)
+				i, r.ReceiptID, ErrMeshStaleFencingToken, leaseKey, r.FencingToken, hi)
 		}
-		st.HighWaterFence[r.LeaseKey] = r.FencingToken
+		st.HighWaterFence[leaseKey] = r.FencingToken
 
 		if pl := r.Verification.Placement; pl != nil && strings.TrimSpace(pl.App) != "" {
-			appKey := r.OrgID + "/" + pl.App
+			orgID := strings.TrimSpace(r.OrgID)
+			appName := strings.TrimSpace(pl.App)
+			appKey := orgID + "/" + appName
 			rp, ok := st.Placements[appKey]
 			if !ok {
 				rp = &ReplayedMeshPlacement{
-					OrgID:       r.OrgID,
-					App:         pl.App,
+					OrgID:       orgID,
+					App:         appName,
 					ActiveNodes: make(map[string]MeshPlacementEvidence),
 				}
 				st.Placements[appKey] = rp

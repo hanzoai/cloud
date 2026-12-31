@@ -290,13 +290,13 @@ func (s *meshStore) UpsertNodeGuarded(ctx context.Context, row meshNodeRow, guar
 		if strings.TrimSpace(existing.Org) != "" && existing.Org != row.Org {
 			return meshNodeRow{}, fmt.Errorf("%w: node %s belongs to org %q, not %q", ErrMeshOrgMismatch, row.NodeID, existing.Org, row.Org)
 		}
-		if row.FencingToken > 0 {
-			if row.FencingToken < existing.MinFencingToken {
-				return meshNodeRow{}, fmt.Errorf("%w: node %s heartbeat token %d < eviction fence %d", ErrMeshStaleFencingToken, row.NodeID, row.FencingToken, existing.MinFencingToken)
-			}
-			if row.FencingToken < existing.FencingToken {
-				return meshNodeRow{}, fmt.Errorf("%w: node %s heartbeat token %d < high-water %d", ErrMeshStaleFencingToken, row.NodeID, row.FencingToken, existing.FencingToken)
-			}
+		if existing.MinFencingToken > 0 && row.FencingToken < existing.MinFencingToken {
+			return meshNodeRow{}, fmt.Errorf("%w: node %s heartbeat token %d < eviction fence %d",
+				ErrMeshStaleFencingToken, row.NodeID, row.FencingToken, existing.MinFencingToken)
+		}
+		if row.FencingToken > 0 && row.FencingToken < existing.FencingToken {
+			return meshNodeRow{}, fmt.Errorf("%w: node %s heartbeat token %d < high-water %d",
+				ErrMeshStaleFencingToken, row.NodeID, row.FencingToken, existing.FencingToken)
 		}
 		if guard != nil {
 			if gerr := guard(&existing); gerr != nil {
@@ -763,6 +763,10 @@ func (s *meshStore) PublishAndPlaceFenced(ctx context.Context, org string, manif
 	if nextToken > baseFence {
 		appFence = nextToken - 1
 	}
+	if opts.FenceTop > 0 && appFence > opts.FenceTop {
+		return meshManifestRow{}, nil, nil, fmt.Errorf("%w: placement requires fence %d > allocated top %d for app %s",
+			ErrMeshPlacementConflict, appFence, opts.FenceTop, manifest.App)
+	}
 	if opts.FenceTop > appFence {
 		appFence = opts.FenceTop
 	}
@@ -932,6 +936,11 @@ func (s *meshStore) ReconcileFenced(ctx context.Context, org, app string, now ti
 			}
 			baseFence = opts.FenceBase
 		}
+		topNeeded := baseFence + uint64(len(newReceipts)) - 1
+		if opts.FenceTop > 0 && topNeeded > opts.FenceTop {
+			return meshManifestRow{}, placementPlan{}, nil, fmt.Errorf("%w: reconcile requires fence %d > allocated top %d for app %s",
+				ErrMeshPlacementConflict, topNeeded, opts.FenceTop, app)
+		}
 
 		replacementFence := make(map[string]uint64, len(newReceipts))
 		tsMilli := nowUTC.UnixMilli()
@@ -985,6 +994,10 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 				plan.active[i].FencingToken = appFence
 			}
 		}
+	}
+	if opts.FenceTop > 0 && appFence > opts.FenceTop {
+		return meshManifestRow{}, placementPlan{}, nil, fmt.Errorf("%w: reconcile fence %d > allocated top %d for app %s",
+			ErrMeshPlacementConflict, appFence, opts.FenceTop, app)
 	}
 	if opts.FenceTop > appFence {
 		appFence = opts.FenceTop

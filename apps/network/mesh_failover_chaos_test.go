@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -959,4 +960,333 @@ func TestMeshChaosColdRestartDeterministicReplayAndTamperRejection(t *testing.T)
 	if _, _, _, _, err := closedStore.AppFenceAndTarget(context.Background(), "ledger-core", "acme"); err == nil {
 		t.Fatal("expected error from closed meshStore")
 	}
+}
+
+// 5. Red-3 Adversarial Regression Tests:
+//   - Whitespace-mutated LeaseKey / OrgID / signed string fields and non-canonical
+//     hex commitments fail closed in Validate(), VerifyMLDSA65(), and ReplayMeshReceipts();
+//     SignMLDSA65 normalizes inputs before signing.
+//   - Evicted/fenced node heartbeating with omitted fencingToken (0) fails closed
+//     with 409 Conflict and stays evicted/fenced, while non-evicted nodes remain
+//     backwards-compatible when omitting fencingToken.
+//   - RenewPlacementSlot with fabricated future token (cur + 999) fails closed.
+//   - PublishAndPlaceFenced and ReconcileFenced exceeding opts.FenceTop fail closed
+//     with ErrMeshPlacementConflict and emit zero receipts.
+func TestMeshChaosRed3AdversarialRegressions(t *testing.T) {
+	t.Run("whitespace_and_hex_canonicalization_fail_closed", func(t *testing.T) {
+		signer, err := NewMeshReceiptSigner(nil, " red3-signer ")
+		if err != nil {
+			t.Fatalf("NewMeshReceiptSigner: %v", err)
+		}
+		pub := signer.PublicKey()
+
+		// SignMLDSA65 normalizes untrimmed strings and uppercase hex commitments before signing.
+		inHex := strings.ToUpper(MeshSHA3Commitment([]byte("input")))
+		outHex := strings.ToUpper(MeshSHA3Commitment([]byte("output")))
+		workHex := strings.ToUpper(MeshSHA3Commitment([]byte("workload")))
+		env := MeshReceiptEnvelope{
+			ProtocolVersion:    " " + MeshReceiptProtocolVersionV1 + " ",
+			ServiceKind:        MeshReceiptKindPlacement,
+			NetworkID:          " hanzo-mesh ",
+			OrgID:              " acme ",
+			ProviderID:         " hanzo-network-mesh ",
+			WorkerID:           " node-1 ",
+			DeviceID:           " dev-1 ",
+			JobID:              " job-1 ",
+			AttemptID:          " 1 ",
+			LeaseID:            " lease-1 ",
+			LeaseKey:           " /hanzo/network/mesh/acme/pay ",
+			FencingToken:       1,
+			InputCommitment:    " " + inHex + " ",
+			OutputCommitment:   " " + outHex + " ",
+			WorkloadCommitment: " " + workHex + " ",
+			Outcome:            MeshReceiptOutcomePlaced,
+			Verification: MeshReceiptVerification{
+				Placement: &MeshPlacementEvidence{
+					App:    " pay ",
+					NodeID: "node-1",
+				},
+			},
+			Finality: MeshReceiptFinalityRecorded,
+			IssuedAt: time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC),
+		}
+		if err := signer.Sign(&env); err != nil {
+			t.Fatalf("Sign normalized envelope: %v", err)
+		}
+		if env.OrgID != "acme" || env.LeaseKey != "/hanzo/network/mesh/acme/pay" ||
+			env.InputCommitment != strings.ToLower(inHex) ||
+			env.Verification.Placement.App != "pay" {
+			t.Fatalf("SignMLDSA65 did not normalize fields in place: %+v", env)
+		}
+		if err := env.Validate(); err != nil {
+			t.Fatalf("Validate canonical envelope: %v", err)
+		}
+		if err := env.VerifyMLDSA65(pub); err != nil {
+			t.Fatalf("VerifyMLDSA65 canonical envelope: %v", err)
+		}
+		if _, err := ReplayMeshReceipts([]MeshReceiptEnvelope{env}, pub, "acme"); err != nil {
+			t.Fatalf("ReplayMeshReceipts canonical envelope: %v", err)
+		}
+
+		// Post-signing whitespace & uppercase hex mutations must ALL fail closed
+		// in Validate(), VerifyMLDSA65(pub), AND ReplayMeshReceipts().
+		mutations := []struct {
+			name   string
+			mutate func(*MeshReceiptEnvelope)
+		}{
+			{"padded_lease_key", func(e *MeshReceiptEnvelope) { e.LeaseKey = " " + e.LeaseKey + " " }},
+			{"padded_org_id", func(e *MeshReceiptEnvelope) { e.OrgID = " " + e.OrgID + " " }},
+			{"padded_provider_id", func(e *MeshReceiptEnvelope) { e.ProviderID = " " + e.ProviderID }},
+			{"padded_network_id", func(e *MeshReceiptEnvelope) { e.NetworkID = e.NetworkID + "\t" }},
+			{"padded_worker_id", func(e *MeshReceiptEnvelope) { e.WorkerID = " " + e.WorkerID }},
+			{"padded_device_id", func(e *MeshReceiptEnvelope) { e.DeviceID = e.DeviceID + " " }},
+			{"padded_job_id", func(e *MeshReceiptEnvelope) { e.JobID = " " + e.JobID }},
+			{"padded_attempt_id", func(e *MeshReceiptEnvelope) { e.AttemptID = e.AttemptID + " " }},
+			{"padded_lease_id", func(e *MeshReceiptEnvelope) { e.LeaseID = " " + e.LeaseID }},
+			{"padded_signer_key_id", func(e *MeshReceiptEnvelope) { e.SignerKeyID = " " + e.SignerKeyID }},
+			{"padded_signature_alg", func(e *MeshReceiptEnvelope) { e.SignatureAlg = e.SignatureAlg + " " }},
+			{"uppercase_input_commitment", func(e *MeshReceiptEnvelope) { e.InputCommitment = strings.ToUpper(e.InputCommitment) }},
+			{"uppercase_output_commitment", func(e *MeshReceiptEnvelope) { e.OutputCommitment = strings.ToUpper(e.OutputCommitment) }},
+			{"uppercase_workload_commitment", func(e *MeshReceiptEnvelope) { e.WorkloadCommitment = strings.ToUpper(e.WorkloadCommitment) }},
+		}
+		for _, tc := range mutations {
+			t.Run(tc.name, func(t *testing.T) {
+				bad := env
+				if env.Verification.Placement != nil {
+					plCopy := *env.Verification.Placement
+					bad.Verification.Placement = &plCopy
+				}
+				tc.mutate(&bad)
+
+				if err := bad.Validate(); !errors.Is(err, ErrInvalidMeshReceipt) {
+					t.Fatalf("Validate(%s) = %v, want ErrInvalidMeshReceipt", tc.name, err)
+				}
+				if err := bad.VerifyMLDSA65(pub); !errors.Is(err, ErrInvalidMeshReceipt) {
+					t.Fatalf("VerifyMLDSA65(%s) = %v, want ErrInvalidMeshReceipt", tc.name, err)
+				}
+				if _, err := ReplayMeshReceipts([]MeshReceiptEnvelope{env, bad}, pub, "acme"); !errors.Is(err, ErrInvalidMeshReceipt) {
+					t.Fatalf("ReplayMeshReceipts(%s) = %v, want ErrInvalidMeshReceipt", tc.name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("evicted_node_omitted_fencing_token_zero_rejected_409", func(t *testing.T) {
+		clk := newMeshClock(time.Date(2026, 12, 31, 5, 10, 0, 0, time.UTC))
+		h := mountMeshChaosApp(t, t.TempDir(), clk, nil, nil)
+		adm := asOrgAdmin("acme")
+
+		registerNode(t, h.app, adm, "evict-n1", map[string]any{
+			"failureDomain": "us-west-1", "executionClasses": []string{ExecClassServer},
+			"storageGB": 200, "availableHoursPerDay": 24, "trustTier": TrustTierOrg, "status": NodeStatusOnline,
+		})
+		registerNode(t, h.app, adm, "evict-n2", map[string]any{
+			"failureDomain": "us-east-1", "executionClasses": []string{ExecClassServer},
+			"storageGB": 200, "availableHoursPerDay": 24, "trustTier": TrustTierOrg, "status": NodeStatusOnline,
+		})
+
+		code, raw := meshReq(t, h.app, http.MethodPut, "/v1/network/publish/evict-app", adm, validMeshPublishBody(1, nil))
+		if code != http.StatusOK {
+			t.Fatalf("publish = %d (%s)", code, raw)
+		}
+		var pub MeshPublishView
+		_ = json.Unmarshal(raw, &pub)
+		evictedID := pub.Placements[0].NodeID
+		evictedDom := pub.Placements[0].FailureDomain
+		survivorID, survivorDom := "evict-n2", "us-east-1"
+		if evictedID == "evict-n2" {
+			survivorID, survivorDom = "evict-n1", "us-west-1"
+		}
+
+		// Expire primary heartbeat while survivor refreshes (omitting fencingToken is allowed for non-evicted node).
+		clk.Advance(2 * time.Minute)
+		registerNode(t, h.app, adm, survivorID, map[string]any{
+			"failureDomain": survivorDom, "executionClasses": []string{ExecClassServer},
+			"storageGB": 200, "availableHoursPerDay": 24, "trustTier": TrustTierOrg, "status": NodeStatusOnline,
+		})
+
+		// Reconcile evicts primary and sets its MinFencingToken to T2 > 0.
+		code, raw = meshReq(t, h.app, http.MethodPost, "/v1/network/publish/evict-app/reconcile", adm, map[string]any{})
+		if code != http.StatusOK {
+			t.Fatalf("reconcile = %d (%s)", code, raw)
+		}
+		var rec MeshReconcileView
+		_ = json.Unmarshal(raw, &rec)
+		if len(rec.Receipts) != 1 || rec.Receipts[0].EvictedNode != evictedID {
+			t.Fatalf("expected %s to be evicted, got %+v", evictedID, rec.Receipts)
+		}
+
+		// Evicted node heartbeating with OMITTED fencingToken (0) MUST fail closed with 409 Conflict!
+		if code, body := meshReq(t, h.app, http.MethodPut, "/v1/network/mesh/nodes/"+evictedID, adm, map[string]any{
+			"failureDomain":        evictedDom,
+			"executionClasses":     []string{ExecClassServer},
+			"storageGB":            200,
+			"availableHoursPerDay": 24,
+			"trustTier":            TrustTierOrg,
+			"status":               NodeStatusOnline,
+		}); code != http.StatusConflict {
+			t.Fatalf("evicted node heartbeat with omitted fencingToken = %d (%s), want 409", code, body)
+		}
+
+		// Verify evicted node stayed evicted/fenced (still expired/unhealthy with MinFencingToken intact).
+		st := h.storeFor(t, "acme")
+		nodes, err := st.ListNodes(context.Background())
+		if err != nil {
+			t.Fatalf("ListNodes: %v", err)
+		}
+		var foundEvicted bool
+		for _, n := range nodes {
+			if n.NodeID == evictedID {
+				foundEvicted = true
+				if n.MinFencingToken == 0 || n.MinFencingToken != rec.Receipts[0].FencingToken {
+					t.Fatalf("evicted node MinFencingToken = %d, want %d", n.MinFencingToken, rec.Receipts[0].FencingToken)
+				}
+				eff, _ := effectiveNodeStatus(n, clk.Now(), defaultHeartbeatTTL)
+				if eff == NodeStatusOnline {
+					t.Fatalf("evicted node should not have become online after rejected heartbeat")
+				}
+			}
+		}
+		if !foundEvicted {
+			t.Fatalf("evicted node %s missing from store", evictedID)
+		}
+
+		// Non-evicted survivor (MinFencingToken == 0) omitting fencingToken remains backwards-compatible (200 OK).
+		v := registerNode(t, h.app, adm, survivorID, map[string]any{
+			"failureDomain": survivorDom, "executionClasses": []string{ExecClassServer},
+			"storageGB": 200, "availableHoursPerDay": 24, "trustTier": TrustTierOrg, "status": NodeStatusOnline,
+		})
+		if !v.Healthy || v.FencingToken != rec.Receipts[0].FencingToken {
+			t.Fatalf("non-evicted survivor heartbeat view unexpected: %+v", v)
+		}
+	})
+
+	t.Run("renew_placement_slot_rejects_future_token", func(t *testing.T) {
+		clk := newMeshClock(time.Date(2026, 12, 31, 5, 20, 0, 0, time.UTC))
+		auth := NewMeshFencingAuthority(nil, "slot-auth", clk.Now)
+		ctx := context.Background()
+
+		grant, err := auth.ClaimPlacementSlot(ctx, "acme", "slot-app", "slot-0", "node-1", false, 60*time.Second)
+		if err != nil {
+			t.Fatalf("ClaimPlacementSlot: %v", err)
+		}
+		cur := grant.Base
+
+		// Fabricated future token (cur + 999) and (cur + 1) must fail closed.
+		if _, err := auth.RenewPlacementSlot(ctx, "acme", "slot-app", "slot-0", "node-1", cur+999, 60*time.Second); !errors.Is(err, ErrMeshStaleFencingToken) {
+			t.Fatalf("RenewPlacementSlot(cur+999) err = %v, want ErrMeshStaleFencingToken", err)
+		}
+		if _, err := auth.RenewPlacementSlot(ctx, "acme", "slot-app", "slot-0", "node-1", cur+1, 60*time.Second); !errors.Is(err, ErrMeshStaleFencingToken) {
+			t.Fatalf("RenewPlacementSlot(cur+1) err = %v, want ErrMeshStaleFencingToken", err)
+		}
+		// Exact current token still succeeds.
+		renewed, err := auth.RenewPlacementSlot(ctx, "acme", "slot-app", "slot-0", "node-1", cur, 60*time.Second)
+		if err != nil || renewed.Base != cur || renewed.Top != cur {
+			t.Fatalf("RenewPlacementSlot(cur) failed: grant=%+v err=%v", renewed, err)
+		}
+	})
+
+	t.Run("fence_top_bound_enforced_in_publish_and_reconcile", func(t *testing.T) {
+		clk := newMeshClock(time.Date(2026, 12, 31, 5, 30, 0, 0, time.UTC))
+		h := mountMeshChaosApp(t, t.TempDir(), clk, nil, nil)
+		st := h.storeFor(t, "acme")
+		ctx := context.Background()
+		now := clk.Now()
+
+		for _, n := range []struct{ id, dom string }{
+			{"top-n1", "us-west-1"},
+			{"top-n2", "us-east-1"},
+			{"top-n3", "eu-west-1"},
+			{"top-n4", "ap-south-1"},
+		} {
+			if _, err := st.UpsertNode(ctx, meshNodeRow{
+				NodeID: n.id, Org: "acme", FailureDomain: n.dom,
+				ExecutionClasses: []string{ExecClassServer}, StorageGB: 200, AvailableHoursPerDay: 24,
+				TrustTier: TrustTierOrg, Status: NodeStatusOnline,
+				LastHeartbeatAt: now, CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				t.Fatalf("UpsertNode(%s): %v", n.id, err)
+			}
+		}
+
+		manifest, digest, err := normalizeManifest(MeshApplicationManifest{
+			App:     "top-bound-app",
+			Version: "1.0.0",
+			Policy: MeshPublishPolicy{
+				Mode: PublishModePrivateMesh,
+				Replication: MeshReplicationPolicy{
+					Min:            2,
+					FailureDomains: FailureDomainsIndependent,
+				},
+				Execution: MeshExecutionPolicy{
+					Classes:        []string{ExecClassServer},
+					Checkpointable: true,
+					Migratable:     true,
+				},
+				Data: MeshDataPolicy{
+					PublicArtifacts: PublicArtifactsPermitted,
+					PrivateRecords:  PrivateRecordsAuthorizedNodesOnly,
+					Credentials:     CredentialsNeverReplicate,
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("normalizeManifest: %v", err)
+		}
+
+		// Publish needs 2 tokens [1..2], but FenceTop is 1 -> must fail closed with ErrMeshPlacementConflict.
+		if _, _, _, err := st.PublishAndPlaceFenced(ctx, "acme", manifest, digest, now, defaultHeartbeatTTL, MeshPlaceOptions{
+			FenceBase: 1,
+			FenceTop:  1,
+		}); !errors.Is(err, ErrMeshPlacementConflict) {
+			t.Fatalf("PublishAndPlaceFenced exceeding FenceTop err = %v, want ErrMeshPlacementConflict", err)
+		}
+		// Ensure no partial envelopes were persisted on failed PublishAndPlaceFenced.
+		if envs, err := st.ListReceiptEnvelopes(ctx, "top-bound-app"); err != nil || len(envs) != 0 {
+			t.Fatalf("failed PublishAndPlaceFenced persisted %d envelopes (err=%v), want 0", len(envs), err)
+		}
+
+		// Now publish cleanly with sufficient [1..2].
+		mRow, active, _, err := st.PublishAndPlaceFenced(ctx, "acme", manifest, digest, now, defaultHeartbeatTTL, MeshPlaceOptions{
+			FenceBase: 1,
+			FenceTop:  2,
+		})
+		if err != nil || len(active) != 2 || mRow.FencingToken != 2 {
+			t.Fatalf("PublishAndPlaceFenced [1..2] failed: mRow=%+v active=%d err=%v", mRow, len(active), err)
+		}
+
+		// Mark BOTH active replicas offline so ReconcileFenced needs 2 failover tokens [3..4].
+		now2 := now.Add(10 * time.Second)
+		for _, p := range active {
+			if _, err := st.UpsertNode(ctx, meshNodeRow{
+				NodeID: p.NodeID, Org: "acme", FailureDomain: p.FailureDomain,
+				ExecutionClasses: []string{ExecClassServer}, StorageGB: 200, AvailableHoursPerDay: 24,
+				TrustTier: TrustTierOrg, Status: NodeStatusOffline,
+				LastHeartbeatAt: now2, UpdatedAt: now2,
+			}); err != nil {
+				t.Fatalf("mark %s offline: %v", p.NodeID, err)
+			}
+		}
+
+		// ReconcileFenced with FenceBase=3, FenceTop=3 (needs 4 > 3) -> must fail closed with ErrMeshPlacementConflict.
+		if _, _, _, err := st.ReconcileFenced(ctx, "acme", "top-bound-app", now2, defaultHeartbeatTTL, MeshReconcileOptions{
+			FenceBase: 3,
+			FenceTop:  3,
+		}); !errors.Is(err, ErrMeshPlacementConflict) {
+			t.Fatalf("ReconcileFenced exceeding FenceTop err = %v, want ErrMeshPlacementConflict", err)
+		}
+		// Ensure zero extra envelopes were persisted on failed ReconcileFenced.
+		if envs, err := st.ListReceiptEnvelopes(ctx, "top-bound-app"); err != nil || len(envs) != 2 {
+			t.Fatalf("failed ReconcileFenced persisted envelopes: got %d (err=%v), want 2", len(envs), err)
+		}
+
+		// ReconcileFenced with sufficient [3..4] succeeds cleanly.
+		mRow2, _, recs, err := st.ReconcileFenced(ctx, "acme", "top-bound-app", now2, defaultHeartbeatTTL, MeshReconcileOptions{
+			FenceBase: 3,
+			FenceTop:  4,
+		})
+		if err != nil || len(recs) != 2 || mRow2.FencingToken != 4 {
+			t.Fatalf("ReconcileFenced [3..4] failed: mRow=%+v recs=%d err=%v", mRow2, len(recs), err)
+		}
+	})
 }
