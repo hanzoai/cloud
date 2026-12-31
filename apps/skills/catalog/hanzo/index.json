@@ -72,7 +72,7 @@
     },
     {
       "name": "base",
-      "skill_count": 3,
+      "skill_count": 4,
       "url": "/.well-known/agent-skills/_base/index.json"
     },
     {
@@ -691,7 +691,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 844,
+  "skill_count": 845,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -1415,6 +1415,14 @@
       "service": "base",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/base_health/SKILL.md"
+    },
+    {
+      "description": "Read base link: Read one record by a link.",
+      "digest": "sha256:00336c02176896b30709967f3b23b5e10f86df839c268a0137904f3158bb3232",
+      "name": "base_link",
+      "service": "base",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/base_link/SKILL.md"
     },
     {
       "description": "Read benchmark catalog: Is the canonical benchmarks this arena reads — the id, title, axis, item count, upstream source and direction of each, with native marking the ones the standardized harness runs today..",
