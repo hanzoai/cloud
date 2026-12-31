@@ -14,10 +14,10 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 
-	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/client"
 	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -185,7 +185,7 @@ func (s commerceStorefront) Publish(ctx context.Context, org string, req Storefr
 }
 
 // ProductExists resolves a product handle (slug) against the org's catalog via
-// GET /v1/product/<handle> (the generic product REST get resolves by slug), pinned to
+// GET /v1/commerce/product/<handle> (the generic product REST get resolves by slug), pinned to
 // the caller org by X-Org-Id. 2xx ⇒ exists; 404 ⇒ resolved-but-absent (a real
 // dangling handle); an unreachable commerce or an auth rejection ⇒ errNotConfigured
 // (the gate skips); anything else ⇒ errUpstream.
@@ -193,7 +193,7 @@ func (s commerceStorefront) ProductExists(ctx context.Context, org, handle strin
 	if s.base == "" {
 		return false, errNotConfigured
 	}
-	status, _, err := s.do(ctx, http.MethodGet, "/v1/product/"+url.PathEscape(handle), org, nil)
+	status, _, err := s.do(ctx, http.MethodGet, "/v1/commerce/product/"+url.PathEscape(handle), org, nil)
 	if err != nil {
 		return false, err
 	}

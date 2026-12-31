@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client/commerce/transport"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -126,7 +126,7 @@ func TestCommerceStorefrontProductExists(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		gotPath, gotOrg, gotAuth = r.URL.Path, r.Header.Get("X-Org-Id"), r.Header.Get("Authorization")
 		switch r.URL.Path {
-		case "/v1/product/valentina":
+		case "/v1/commerce/product/valentina":
 			_, _ = io.WriteString(w, `{"slug":"valentina"}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -141,7 +141,7 @@ func TestCommerceStorefrontProductExists(t *testing.T) {
 		t.Fatalf("valentina must exist: ok=%v err=%v", ok, err)
 	}
 	// Tenant-pinned + admin-bearer, exactly like the publish edge.
-	if gotPath != "/v1/product/valentina" || gotOrg != "karma" || gotAuth != "" {
+	if gotPath != "/v1/commerce/product/valentina" || gotOrg != "karma" || gotAuth != "" {
 		t.Errorf("lookup not correctly pinned: path=%q org=%q auth=%q", gotPath, gotOrg, gotAuth)
 	}
 
