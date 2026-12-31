@@ -42,8 +42,30 @@ const (
 	PubSubZAPOnlyEnv = "PUBSUB_ZAP_ONLY"
 )
 
+// pubsubEnv returns the trimmed value of key (e.g. "PUBSUB_EMBED") or its
+// CLOUD_-prefixed deployment alias (e.g. "CLOUD_PUBSUB_EMBED"), preferring the
+// unprefixed key when both are set and falling back to def.
+func pubsubEnv(key, def string) string {
+	if v := env.First(key, "CLOUD_"+key); v != "" {
+		return v
+	}
+	return def
+}
+
+// pubsubBool parses key or its CLOUD_-prefixed alias as a boolean.
+func pubsubBool(key string, def bool) bool {
+	switch strings.ToLower(pubsubEnv(key, "")) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return def
+	}
+}
+
 func pubsubZAPOnly() bool {
-	return env.Bool(PubSubZAPOnlyEnv, false)
+	return pubsubBool(PubSubZAPOnlyEnv, false)
 }
 
 // embeddedBroker wraps a running in-process hanzoai/pubsub server (either via
@@ -107,16 +129,18 @@ func (b *embeddedBroker) Shutdown() {
 // hanzoai/pubsub broker.
 //
 // Precedence:
-//  1. Explicit PUBSUB_EMBED ("true"/"false") always wins — so
+//  1. Explicit PUBSUB_EMBED / CLOUD_PUBSUB_EMBED ("true"/"false") always wins — so
 //     PUBSUB_EMBED=false guarantees no local broker or JetStream store dir
-//     even if PUBSUB_CONFIG is present in the pod environment.
+//     even if PUBSUB_CONFIG is present in the pod environment, while
+//     CLOUD_PUBSUB_EMBED=true embeds the clustered broker even under
+//     CLOUD_STATELESS=true.
 //  2. CLOUD_STATELESS=true disables embedding by default (stateless pods ride
 //     the remote PubSub cluster and never touch /var/lib/cloud/pubsub).
 //  3. Single-node / laptop boots (no PUBSUB_URL) embed by default.
-//  4. Multi-pod deployments with PUBSUB_URL opt in via PUBSUB_CONFIG.
+//  4. Multi-pod deployments with PUBSUB_URL opt in via PUBSUB_CONFIG / CLOUD_PUBSUB_CONFIG.
 func shouldEmbed() bool {
-	if strings.TrimSpace(os.Getenv("PUBSUB_EMBED")) != "" {
-		return env.Bool("PUBSUB_EMBED", false)
+	if pubsubEnv("PUBSUB_EMBED", "") != "" {
+		return pubsubBool("PUBSUB_EMBED", false)
 	}
 	if env.Stateless() {
 		return false
@@ -124,7 +148,7 @@ func shouldEmbed() bool {
 	if !bus.Remote() {
 		return true
 	}
-	return strings.TrimSpace(env.Or("PUBSUB_CONFIG", "")) != ""
+	return pubsubEnv("PUBSUB_CONFIG", "") != ""
 }
 
 // needsClusterBroker reports whether advanced production features (config file,
@@ -134,22 +158,22 @@ func needsClusterBroker() bool {
 	if pubsubZAPOnly() {
 		return true
 	}
-	if strings.TrimSpace(env.Or("PUBSUB_CONFIG", "")) != "" {
+	if pubsubEnv("PUBSUB_CONFIG", "") != "" {
 		return true
 	}
-	if strings.TrimSpace(env.Or("PUBSUB_CLUSTER_PORT", "")) != "" {
+	if pubsubEnv("PUBSUB_CLUSTER_PORT", "") != "" {
 		return true
 	}
-	if strings.TrimSpace(env.Or("PUBSUB_ROUTES", "")) != "" {
+	if pubsubEnv("PUBSUB_ROUTES", "") != "" {
 		return true
 	}
-	if !env.ZAPOnly() && !env.DisabledValue(env.Or("PUBSUB_HTTP_PORT", "")) {
+	if !env.ZAPOnly() && !env.DisabledValue(pubsubEnv("PUBSUB_HTTP_PORT", "")) {
 		return true
 	}
-	if env.Bool("PUBSUB_PQ_TLS", false) {
+	if pubsubBool("PUBSUB_PQ_TLS", false) {
 		return true
 	}
-	if env.Bool("PUBSUB_HA_ENABLED", false) {
+	if pubsubBool("PUBSUB_HA_ENABLED", false) {
 		return true
 	}
 	return false
@@ -193,7 +217,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		NoSigs: true,
 	}
 
-	if cfgPath := strings.TrimSpace(env.Or("PUBSUB_CONFIG", "")); cfgPath != "" {
+	if cfgPath := pubsubEnv("PUBSUB_CONFIG", ""); cfgPath != "" {
 		if err := opts.ProcessConfigFile(cfgPath); err != nil {
 			return nil, fmt.Errorf("process config %s: %w", cfgPath, err)
 		}
@@ -203,20 +227,20 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 
 	// Explicit env overrides win over config file defaults so each pod can bind
 	// its own identity, store path, and ports cleanly.
-	if v := strings.TrimSpace(os.Getenv("PUBSUB_HOST")); v != "" {
+	if v := pubsubEnv("PUBSUB_HOST", ""); v != "" {
 		opts.Host = v
 	} else if opts.Host == "" {
 		opts.Host = cmp.Or(p.Host, "0.0.0.0")
 	}
-	if strings.TrimSpace(os.Getenv("PUBSUB_PORT")) != "" || opts.Port == 0 {
+	if pubsubEnv("PUBSUB_PORT", "") != "" || opts.Port == 0 {
 		opts.Port = p.Port
 	}
-	if v := strings.TrimSpace(os.Getenv("PUBSUB_SERVER_NAME")); v != "" {
+	if v := pubsubEnv("PUBSUB_SERVER_NAME", ""); v != "" {
 		opts.ServerName = v
 	} else if opts.ServerName == "" || strings.HasPrefix(opts.ServerName, "$") {
 		opts.ServerName = p.ServerName
 	}
-	if strings.TrimSpace(os.Getenv("PUBSUB_STORE_DIR")) != "" || opts.StoreDir == "" {
+	if pubsubEnv("PUBSUB_STORE_DIR", "") != "" || opts.StoreDir == "" {
 		opts.StoreDir = p.StoreDir
 	}
 	if err := os.MkdirAll(opts.StoreDir, 0o755); err != nil {
@@ -238,27 +262,27 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	opts.HTTPSPort = 0
 	opts.HTTPHost = ""
 	if !env.ZAPOnly() && !zapOnly {
-		if v := strings.TrimSpace(os.Getenv("PUBSUB_HTTP_PORT")); !env.DisabledValue(v) {
+		if v := pubsubEnv("PUBSUB_HTTP_PORT", ""); !env.DisabledValue(v) {
 			hp, err := strconv.Atoi(v)
 			if err != nil {
 				return nil, fmt.Errorf("bad PUBSUB_HTTP_PORT %q: %w", v, err)
 			}
 			if hp > 0 {
 				opts.HTTPPort = hp
-				opts.HTTPHost = env.Or("PUBSUB_HTTP_HOST", "0.0.0.0")
+				opts.HTTPHost = pubsubEnv("PUBSUB_HTTP_HOST", "0.0.0.0")
 			}
 		}
 	}
 
 	// 3-node JetStream cluster mesh (:6222).
-	if v := strings.TrimSpace(os.Getenv("PUBSUB_CLUSTER_PORT")); v != "" {
+	if v := pubsubEnv("PUBSUB_CLUSTER_PORT", ""); v != "" {
 		cp, err := strconv.Atoi(v)
 		if err != nil {
 			return nil, fmt.Errorf("bad PUBSUB_CLUSTER_PORT %q: %w", v, err)
 		}
 		opts.Cluster.Port = cp
 	}
-	if routesStr := strings.TrimSpace(os.Getenv("PUBSUB_ROUTES")); routesStr != "" {
+	if routesStr := pubsubEnv("PUBSUB_ROUTES", ""); routesStr != "" {
 		opts.Routes = server.RoutesFromStr(routesStr)
 	}
 
@@ -282,12 +306,12 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	clustered := !zapOnly && (opts.Cluster.Port != 0 || opts.Cluster.ListenStr != "" || len(opts.Routes) > 0)
 	if clustered {
 		if opts.Cluster.Host == "" {
-			opts.Cluster.Host = env.Or("PUBSUB_CLUSTER_HOST", "0.0.0.0")
+			opts.Cluster.Host = pubsubEnv("PUBSUB_CLUSTER_HOST", "0.0.0.0")
 		}
 		if opts.Cluster.Name == "" {
-			opts.Cluster.Name = env.Or("PUBSUB_CLUSTER_NAME", "hanzo-pubsub")
+			opts.Cluster.Name = pubsubEnv("PUBSUB_CLUSTER_NAME", "hanzo-pubsub")
 		}
-		if adv := strings.TrimSpace(os.Getenv("PUBSUB_CLUSTER_ADVERTISE")); adv != "" {
+		if adv := pubsubEnv("PUBSUB_CLUSTER_ADVERTISE", ""); adv != "" {
 			opts.Cluster.Advertise = adv
 		}
 		if opts.Cluster.ConnectRetries <= 0 {
@@ -296,7 +320,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	}
 
 	// Pure-PQ mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA-65) on client and cluster ports.
-	pqEnabled := env.Bool("PUBSUB_PQ_TLS", false)
+	pqEnabled := pubsubBool("PUBSUB_PQ_TLS", false)
 	if !zapOnly && (pqEnabled || opts.TLSConfig != nil) {
 		if err := configureBrokerPurePQTLS(opts, clustered); err != nil {
 			return nil, fmt.Errorf("configure Pure-PQ mTLS 1.3 (fail-closed): %w", err)
@@ -304,7 +328,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	}
 
 	// Standalone non-clustered Quasar HA enables R3->R1 stream compatibility.
-	haEnabled := env.Bool("PUBSUB_HA_ENABLED", false)
+	haEnabled := pubsubBool("PUBSUB_HA_ENABLED", false)
 	if haEnabled && !clustered {
 		opts.QuasarHA = true
 	}
@@ -408,7 +432,7 @@ func configureBrokerPurePQTLS(opts *server.Options, clustered bool) error {
 		}
 		// Route peers connect to pod IPs resolved from headless DNS; verify the
 		// shared mesh internal SAN on hanzo-pq-zap-tls.
-		clusterCfg.ServerName = env.Or("PUBSUB_TLS_SERVER_NAME", cloudzt.MeshInternalSNI)
+		clusterCfg.ServerName = pubsubEnv("PUBSUB_TLS_SERVER_NAME", cloudzt.MeshInternalSNI)
 		opts.Cluster.TLSConfig = quasarha.PurePQTLSConfig(clusterCfg)
 		opts.Cluster.TLSTimeout = 5
 	}
@@ -467,7 +491,7 @@ func enforcePurePQTLS(o *server.Options) error {
 
 func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bool, log luxlog.Logger) (*quasarha.Supervisor, func(), error) {
 	endpointsCSV := cmp.Or(
-		strings.TrimSpace(os.Getenv("PUBSUB_HA_ENDPOINTS")),
+		pubsubEnv("PUBSUB_HA_ENDPOINTS", ""),
 		strings.TrimSpace(os.Getenv("HA_ENDPOINTS")),
 	)
 	var endpoints []string
@@ -480,19 +504,19 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 		return nil, nil, fmt.Errorf("HA_ENDPOINTS or PUBSUB_HA_ENDPOINTS is required when Quasar HA is enabled")
 	}
 
-	token := cmp.Or(strings.TrimSpace(os.Getenv("PUBSUB_HA_TOKEN")), strings.TrimSpace(os.Getenv("HA_TOKEN")))
-	tokenFile := cmp.Or(strings.TrimSpace(os.Getenv("PUBSUB_HA_TOKEN_FILE")), strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")))
+	token := cmp.Or(pubsubEnv("PUBSUB_HA_TOKEN", ""), strings.TrimSpace(os.Getenv("HA_TOKEN")))
+	tokenFile := cmp.Or(pubsubEnv("PUBSUB_HA_TOKEN_FILE", ""), strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")))
 	leaseKey := cmp.Or(
-		strings.TrimSpace(os.Getenv("PUBSUB_HA_LEASE_KEY")),
+		pubsubEnv("PUBSUB_HA_LEASE_KEY", ""),
 		quasarha.DefaultLeaseKey,
 	)
 	nodeID := cmp.Or(
-		strings.TrimSpace(os.Getenv("PUBSUB_HA_NODE_ID")),
+		pubsubEnv("PUBSUB_HA_NODE_ID", ""),
 		strings.TrimSpace(os.Getenv("CLOUD_POD_NAME")),
 		strings.TrimSpace(os.Getenv("POD_NAME")),
 		opts.ServerName,
 	)
-	nodeAddr := strings.TrimSpace(os.Getenv("PUBSUB_HA_NODE_ADDR"))
+	nodeAddr := pubsubEnv("PUBSUB_HA_NODE_ADDR", "")
 	if nodeAddr == "" {
 		if ip := strings.TrimSpace(os.Getenv("POD_IP")); ip != "" && opts.Port > 0 {
 			nodeAddr = net.JoinHostPort(ip, strconv.Itoa(opts.Port))
@@ -557,8 +581,8 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	}
 
 	podName := cmp.Or(strings.TrimSpace(os.Getenv("POD_NAME")), strings.TrimSpace(os.Getenv("CLOUD_POD_NAME")))
-	podNS := cmp.Or(strings.TrimSpace(os.Getenv("PUBSUB_HA_POD_NAMESPACE")), strings.TrimSpace(os.Getenv("POD_NAMESPACE")))
-	labelKey := cmp.Or(strings.TrimSpace(os.Getenv("PUBSUB_HA_K8S_LABEL_KEY")), quasarha.DefaultK8sLabelKey)
+	podNS := cmp.Or(pubsubEnv("PUBSUB_HA_POD_NAMESPACE", ""), strings.TrimSpace(os.Getenv("POD_NAMESPACE")))
+	labelKey := cmp.Or(pubsubEnv("PUBSUB_HA_K8S_LABEL_KEY", ""), quasarha.DefaultK8sLabelKey)
 	var labeler *quasarha.PodRoleLabeler
 	if podName != "" && podNS != "" {
 		if l, lerr := quasarha.NewPodRoleLabeler(quasarha.PodRoleLabelerConfig{
@@ -613,7 +637,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	// Standalone :8223 probe listener defaults OFF unless PUBSUB_HA_PROBE_ADDR
 	// is explicitly set (and disabled under PUBSUB_ZAP_ONLY=true or plaintext
 	// CLOUD_ZAP_ONLY/HANZO_ZAP_ONLY=true).
-	if probeAddr := strings.TrimSpace(os.Getenv("PUBSUB_HA_PROBE_ADDR")); !env.DisabledValue(probeAddr) {
+	if probeAddr := pubsubEnv("PUBSUB_HA_PROBE_ADDR", ""); !env.DisabledValue(probeAddr) {
 		lowerProbe := strings.ToLower(probeAddr)
 		isPQProbe := strings.HasPrefix(lowerProbe, "zap+pq://") || strings.HasPrefix(lowerProbe, "zap+purepq://")
 		switch {
@@ -697,7 +721,7 @@ func (t *ztLoopbackHostTransport) RoundTrip(req *http.Request) (*http.Response, 
 
 // defaultServerName derives a unique NATS server name per pod or brand.
 func defaultServerName() string {
-	if v := strings.TrimSpace(os.Getenv("PUBSUB_SERVER_NAME")); v != "" {
+	if v := pubsubEnv("PUBSUB_SERVER_NAME", ""); v != "" {
 		return v
 	}
 	if pod := cmp.Or(strings.TrimSpace(os.Getenv("CLOUD_POD_NAME")), strings.TrimSpace(os.Getenv("POD_NAME"))); pod != "" {

@@ -24,7 +24,6 @@ import (
 	"strconv"
 
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/pubsub/server"
 )
 
@@ -32,7 +31,7 @@ const storeEnv = "PUBSUB_MAX_STORE"
 
 // declared reads the deployment's budget: zero when it states none.
 func declared() (int64, error) {
-	v := env.Or(storeEnv, "")
+	v := pubsubEnv(storeEnv, "")
 	if v == "" {
 		return 0, nil
 	}

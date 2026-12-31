@@ -16,7 +16,6 @@ import (
 	"hanzo.ai/cloud/internal/driver/pubsub"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
-	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/zap"
 )
@@ -51,15 +50,29 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return nil
 	}
 
-	dataDir := env.Or("PUBSUB_STORE_DIR",
+	dataDir := pubsubEnv("PUBSUB_STORE_DIR",
 		filepath.Join(cmp.Or(strings.TrimSpace(cloud.DataDir()), "/var/lib/cloud"), "pubsub"))
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return fmt.Errorf("pubsub.Use:  store dir %s: %w", dataDir, err)
 	}
 
-	port, err := bus.Port()
-	if err != nil {
-		return fmt.Errorf("pubsub.Use:  %w", err)
+	var port int
+	if v := pubsubEnv("PUBSUB_PORT", ""); v != "" {
+		p, perr := strconv.Atoi(v)
+		if perr != nil {
+			return fmt.Errorf("pubsub.Use:  bad PUBSUB_PORT %q: %w", v, perr)
+		}
+		if p == 0 {
+			port = -1
+		} else {
+			port = p
+		}
+	} else {
+		var perr error
+		port, perr = bus.Port()
+		if perr != nil {
+			return fmt.Errorf("pubsub.Use:  %w", perr)
+		}
 	}
 
 	// The bus's message-body ceiling. Zero means the embed default (8 MiB), which
@@ -68,7 +81,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// every one of them and the failure surfaces on the PRODUCER as
 	// "Message size too large" — unfixable from the consumer side.
 	var maxPayload int32
-	if v := env.Or("PUBSUB_MAX_PAYLOAD", ""); v != "" {
+	if v := pubsubEnv("PUBSUB_MAX_PAYLOAD", ""); v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n <= 0 {
 			return fmt.Errorf("pubsub.Use:  bad PUBSUB_MAX_PAYLOAD %q (want a positive byte count)", v)
@@ -82,7 +95,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("pubsub.Use:  %w", err)
 	}
 
-	host := env.Or("PUBSUB_HOST", "0.0.0.0")
+	host := pubsubEnv("PUBSUB_HOST", "0.0.0.0")
 
 	s, err := openBroker(brokerParams{
 		Host:       host,
