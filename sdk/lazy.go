@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	luxlog "lux.network/log"
@@ -65,10 +66,10 @@ func installLazySlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, lo
 	lazySlots[spec.Name] = slot
 	lazySlotsMu.Unlock()
 
-	// Lightweight /v1/<name>/health liveness route returning 200 ok without
+	// Lightweight liveness route (manifest.Health) returning 200 ok without
 	// waking when the subsystem does not own a custom fail-closed health probe
 	// and the host has not already registered the path.
-	healthPath := "/v1/" + spec.Name + "/health"
+	healthPath := manifest.Health(spec.Name)
 	if !spec.OwnsHealth && !app.Declares(http.MethodGet, healthPath) {
 		app.Raw(http.MethodGet, healthPath, slot.serveHealth)
 	}
@@ -176,7 +177,7 @@ func carry(c *zip.Ctx) error {
 
 func (s *lazySlot) serveHealth(c *zip.Ctx) error {
 	if live := s.live.Load(); live != nil {
-		if live.Declares(http.MethodGet, "/v1/"+s.spec.Name+"/health") {
+		if live.Declares(http.MethodGet, manifest.Health(s.spec.Name)) {
 			redispatch(live, c)
 			return nil
 		}

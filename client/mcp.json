@@ -1201,10 +1201,10 @@
  },
  "ml": {
   "ops": [
-   "delete_ml_models_by_name",
-   "get_ml_models",
-   "get_ml_models_by_name",
-   "post_ml_models"
+   "delete_ai_models_by_name",
+   "get_ai_models",
+   "get_ai_models_by_name",
+   "post_ai_models"
   ]
  },
  "network": {
@@ -1727,12 +1727,12 @@
  },
  "prompt": {
   "ops": [
-   "delete_prompt_by_name",
-   "get_prompt",
-   "get_prompt_by_name",
-   "get_prompt_catalog",
-   "get_prompt_metrics",
-   "post_prompt"
+   "delete_ai_prompts_by_name",
+   "get_ai_prompts",
+   "get_ai_prompts_by_name",
+   "get_ai_prompts_catalog",
+   "get_ai_prompts_metrics",
+   "post_ai_prompts"
   ]
  },
  "provider": {

@@ -83,7 +83,7 @@ func init() {
 			"promptDetail.version":        "Version is the current version number, starting at 1 and incremented by one on\nevery create against an existing name.",
 			"promptDetail.versionHistory": "Versions is the history METADATA, newest first, capped at the last 100 — no\nbodies, so a long history cannot inflate this response. It always includes the\ncurrent version as its first entry.",
 			"promptReq.labels":            "Labels is free-form taxonomy, each up to 64 characters, capped at 32 entries.",
-			"promptReq.name":              "Name is the org-unique handle AND the URL segment the prompt is addressed by:\n1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. \"metrics\", \"new\" and\n\"catalog\" are reserved. A name that already exists appends a new version.",
+			"promptReq.name":              "Name is the org-unique handle AND the URL segment the prompt is addressed by:\n1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. \"metrics\", \"new\",\n\"catalog\" and \"health\" are reserved. A name that already exists appends a new version.",
 			"promptReq.prompt":            "Prompt is the template body, capped at 64 KiB. It holds template text only —\nnever a secret.",
 			"promptReq.tags":              "Tags is free-form taxonomy under the same bounds as Labels.",
 			"promptReq.type":              "Type labels the template's kind; defaults to \"text\".",

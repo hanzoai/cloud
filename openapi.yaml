@@ -70079,8 +70079,8 @@ components:
         name:
           description: |-
             Name is the org-unique handle AND the URL segment the prompt is addressed by:
-            1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. "metrics", "new" and
-            "catalog" are reserved. A name that already exists appends a new version.
+            1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. "metrics", "new",
+            "catalog" and "health" are reserved. A name that already exists appends a new version.
           type: string
         prompt:
           description: |-

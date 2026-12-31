@@ -24,7 +24,7 @@ import (
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // reserved names would collide with static sub-routes under /v1/ai/prompts.
-var reserved = map[string]bool{"metrics": true, "new": true, "catalog": true}
+var reserved = map[string]bool{"metrics": true, "new": true, "catalog": true, "health": true}
 
 const (
 	// maxContent caps a single prompt version's body (Red MED-1). Templates are
@@ -256,8 +256,8 @@ type catalogList struct {
 // SDK bind whichever shape it read last. apps/git already publishes one.
 type promptReq struct {
 	// Name is the org-unique handle AND the URL segment the prompt is addressed by:
-	// 1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. "metrics", "new" and
-	// "catalog" are reserved. A name that already exists appends a new version.
+	// 1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. "metrics", "new",
+	// "catalog" and "health" are reserved. A name that already exists appends a new version.
 	Name string `json:"name"`
 	// Type labels the template's kind; defaults to "text".
 	Type string `json:"type"`

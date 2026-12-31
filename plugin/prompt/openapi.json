@@ -489,7 +489,7 @@
             "type": "array"
           },
           "name": {
-            "description": "Name is the org-unique handle AND the URL segment the prompt is addressed by:\n1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. \"metrics\", \"new\" and\n\"catalog\" are reserved. A name that already exists appends a new version.",
+            "description": "Name is the org-unique handle AND the URL segment the prompt is addressed by:\n1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]*$. \"metrics\", \"new\",\n\"catalog\" and \"health\" are reserved. A name that already exists appends a new version.",
             "type": "string"
           },
           "prompt": {

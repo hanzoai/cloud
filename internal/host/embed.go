@@ -200,6 +200,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	routesApp.Use(markdown.Negotiation(cfg.MarkdownDefaultPrefixes))
 	routesApp.Use(cloud.TracingMiddleware())
 	routesApp.Use(manifest.ProviderWebhookMiddleware())
+	routesApp.Use(zip.H(manifest.Retire))
 
 	boundary := cloud.BoundaryOf(cfg)
 	policy := EdgePolicy(cfg)
@@ -249,7 +250,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 			continue
 		}
 		pname := p.Name
-		routesApp.Raw(http.MethodGet, "/v1/"+pname+"/health", func(c *zip.Ctx) error {
+		routesApp.Raw(http.MethodGet, manifest.Health(pname), func(c *zip.Ctx) error {
 			return c.JSON(200, map[string]string{"service": pname, "status": "ok"})
 		})
 	}

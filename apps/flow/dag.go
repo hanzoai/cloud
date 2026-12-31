@@ -1736,7 +1736,6 @@ var allowedPlatformPrefixes = []string{
 	"/v1/videos",
 	"/v1/3d",
 	"/v1/studio",
-	"/v1/prompt",
 	"/v1/crm",
 	"/v1/links",
 	"/v1/auto",
@@ -1756,13 +1755,13 @@ var allowedPlatformPrefixes = []string{
 // call: model serving and the shared engine.
 var deniedPlatformPrefixes = []string{"/v1/ai/engine", "/v1/ai/models", "/v1/ai/serving"}
 
-// deniedPlatformPath reports whether p, decoded and cleaned as a router may read
-// it, is under a denied prefix.
+// deniedPlatformPath reports whether p, decoded, cleaned and normalized as the
+// router reads it, is under a denied prefix.
 func deniedPlatformPath(p string) bool {
 	if decoded, err := url.PathUnescape(p); err == nil {
 		p = decoded
 	}
-	p = strings.ToLower(path.Clean(p))
+	p = manifest.Normalize(strings.ToLower(path.Clean(p)))
 	for _, prefix := range deniedPlatformPrefixes {
 		if p == prefix || strings.HasPrefix(p, prefix+"/") {
 			return true
@@ -2185,7 +2184,6 @@ func notifyFailure(raw []byte) error {
 func isComfy(kind string, cfg map[string]any) bool {
 	return kind == "comfy" ||
 		strings.EqualFold(strVal(cfg, "mode"), "comfy") ||
-		strVal(cfg, "endpoint") == "/v1/prompt" ||
 		cfg["prompt_graph"] != nil ||
 		cfg["workflow"] != nil
 }
@@ -2208,7 +2206,7 @@ func (e *dagExec) runMedia(kind string, cfg map[string]any) (map[string]any, err
 	var endpoint string
 	var reqBody map[string]any
 	if isComfy(kind, cfg) {
-		endpoint = "/v1/prompt"
+		endpoint = "/v1/studio/runs"
 		graph := cfg["prompt_graph"]
 		if graph == nil {
 			graph = cfg["workflow"]
@@ -2216,13 +2214,9 @@ func (e *dagExec) runMedia(kind string, cfg map[string]any) (map[string]any, err
 		if graph == nil {
 			graph = cfg["prompt"]
 		}
-		reqBody = map[string]any{
-			"prompt":    graph,
-			"client_id": e.sessionID,
-		}
-		if extra, ok := cfg["extra_data"]; ok && extra != nil {
-			reqBody["extra_data"] = extra
-		}
+		reqBody = map[string]any{"graph": map[string]any{"steps": []any{
+			map[string]any{"id": "render", "op": "studio.render", "with": map[string]any{"graph": graph}},
+		}}}
 	} else {
 		safe, err := mediaEndpoint(kind, cfg)
 		if err != nil {
@@ -2538,7 +2532,7 @@ func extractOutputText(v any) string {
 	case string:
 		return t
 	case map[string]any:
-		for _, k := range []string{"text", "content", "summary", "url", "prompt_id", "body"} {
+		for _, k := range []string{"text", "content", "summary", "url", "body"} {
 			if s, ok := t[k].(string); ok && strings.TrimSpace(s) != "" {
 				return s
 			}

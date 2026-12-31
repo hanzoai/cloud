@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/backoff"
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/readiness"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -218,9 +219,9 @@ func installDegradedSlotWithPending(app *zip.App, spec Plugin, deps Deps, prefix
 	// Record the initial boot failure against the canonical breaker.
 	slot.breaker.RecordFailure()
 
-	// Dedicated /v1/<name>/health endpoint reporting degraded state until live
+	// Dedicated liveness endpoint reporting degraded state until live
 	// (skip if the host already registered a generic liveness route at this path).
-	healthPath := "/v1/" + spec.Name + "/health"
+	healthPath := manifest.Health(spec.Name)
 	if !app.Declares(http.MethodGet, healthPath) {
 		app.Raw(http.MethodGet, healthPath, slot.serveHealth)
 	}
@@ -276,7 +277,7 @@ func (s *degradedSlot) breakerState() BreakerState {
 
 func (s *degradedSlot) serveHealth(c *zip.Ctx) error {
 	if live := s.live.Load(); live != nil {
-		if live.Declares(http.MethodGet, "/v1/"+s.spec.Name+"/health") {
+		if live.Declares(http.MethodGet, manifest.Health(s.spec.Name)) {
 			redispatch(live, c)
 			return nil
 		}

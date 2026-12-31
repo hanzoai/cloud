@@ -242,6 +242,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// What is in flight, counted ahead of every mount, so the drain below waits
 	// for running handlers and not for the streams clients hold open.
 	app.Use(zip.H(inflight.Count))
+
 	// A retired address answers 410 in a child too.
 	app.Use(zip.H(manifest.Retire))
 
@@ -397,7 +398,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 			continue
 		}
 		name := p.Name
-		app.Raw(http.MethodGet, "/v1/"+name+"/health", func(c *zip.Ctx) error {
+		app.Raw(http.MethodGet, manifest.Health(name), func(c *zip.Ctx) error {
 			if reason, degraded := readiness.Degradations()[name]; degraded {
 				return c.JSON(200, map[string]string{"service": name, "status": "degraded", "reason": reason})
 			}

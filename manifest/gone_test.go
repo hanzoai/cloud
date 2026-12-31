@@ -24,3 +24,11 @@ func TestGone(t *testing.T) {
 		t.Error("a live address is gone")
 	}
 }
+
+func TestHealth(t *testing.T) {
+	for _, name := range []string{"engine", "ml", "prompt", "base"} {
+		if got := OwnerOf(Health(name)); got != name {
+			t.Errorf("OwnerOf(%s) = %q, want %q", Health(name), got, name)
+		}
+	}
+}

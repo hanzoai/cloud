@@ -469,7 +469,7 @@ func TestUnifiedDAGSSRFRefused(t *testing.T) {
 }
 
 // TestUnifiedDAGPlatformActionsAndMediaAndMCP proves platform actions (/v1/notify,
-// /v1/decisions), Studio/Comfy media (/v1/images/generations, /v1/prompt), MCP
+// /v1/decisions), Studio/Comfy media (/v1/images/generations, /v1/studio/runs), MCP
 // tools (/mcp), and wait metadata execute cleanly while blocking disallowed
 // privileged paths (/v1/admin, /v1/kms).
 func TestUnifiedDAGPlatformActionsAndMediaAndMCP(t *testing.T) {
@@ -489,8 +489,19 @@ func TestUnifiedDAGPlatformActionsAndMediaAndMCP(t *testing.T) {
 			_, _ = w.Write([]byte(`{"decision":"approve","confidence":0.94}`))
 		case "/v1/images/generations":
 			_, _ = w.Write([]byte(`{"data":[{"url":"https://cdn.hanzo.ai/img1.png"}]}`))
-		case "/v1/prompt":
-			_, _ = w.Write([]byte(`{"prompt_id":"comfy-job-9"}`))
+		case "/v1/studio/runs":
+			var run struct {
+				Graph struct {
+					Steps []struct {
+						Op string `json:"op"`
+					} `json:"steps"`
+				} `json:"graph"`
+			}
+			if json.NewDecoder(r.Body).Decode(&run) != nil || len(run.Graph.Steps) != 1 || run.Graph.Steps[0].Op != "studio.render" {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"run-9","status":"queued"}`))
 		case "/v1/mcp":
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"1","result":{"text":"crm_contact_42"}}`))
 		default:
@@ -510,7 +521,7 @@ func TestUnifiedDAGPlatformActionsAndMediaAndMCP(t *testing.T) {
 			map[string]any{"id": "n_notify", "type": "action", "data": map[string]any{"endpoint": "/v1/notify/send", "body": map[string]any{"to": "ops@acme.io"}}},
 			map[string]any{"id": "n_img", "type": "media", "data": map[string]any{"model": "iro", "prompt": "solar house"}},
 			map[string]any{"id": "n_comfy", "type": "comfy", "data": map[string]any{"prompt_graph": map[string]any{"1": map[string]any{"class_type": "KSampler"}}}},
-			map[string]any{"id": "n_out", "type": "output", "data": map[string]any{"template": "done:{{n_comfy.prompt_id}}"}},
+			map[string]any{"id": "n_out", "type": "output", "data": map[string]any{"template": "done:{{n_comfy.id}}"}},
 		},
 		"edges": []any{
 			map[string]any{"source": "n_wait", "target": "n_mcp"},
@@ -531,12 +542,12 @@ func TestUnifiedDAGPlatformActionsAndMediaAndMCP(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &res); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if res.Status != "completed" || res.Summary != "done:comfy-job-9" {
+	if res.Status != "completed" || res.Summary != "done:run-9" {
 		t.Fatalf("unexpected result: status=%s summary=%q", res.Status, res.Summary)
 	}
 
 	mu.Lock()
-	for _, wantPath := range []string{"/v1/mcp", "/v1/decisions", "/v1/notify/send", "/v1/images/generations", "/v1/prompt"} {
+	for _, wantPath := range []string{"/v1/mcp", "/v1/decisions", "/v1/notify/send", "/v1/images/generations", "/v1/studio/runs"} {
 		if gotOrg := seenPaths[wantPath]; gotOrg != "acme" {
 			t.Errorf("platform path %s saw X-Org-Id=%q, want acme", wantPath, gotOrg)
 		}
@@ -1048,6 +1059,7 @@ func TestRunAgent_ExplicitPinnedModelDoesNotFallback(t *testing.T) {
 func TestPlatformPathRefusesModelPlanes(t *testing.T) {
 	for _, p := range []string{
 		"/v1/ai/models", "/v1/ai/models/m1/predict", "/v1/ai/engine/replicas", "/v1/ai/serving/health",
+		"/v1/ai/engines/replicas", "/v1/ai/engines/status",
 		"/v1/ai/models#x", "/v1/ai/models?x=1", "/v1/ai//models", "/v1/ai/./models", "/v1/ai/%6Dodels",
 	} {
 		if _, err := validatePlatformPath(p); err == nil {

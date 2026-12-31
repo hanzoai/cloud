@@ -249,7 +249,7 @@ func served(t *testing.T, path string) []string {
 // correct.
 func TestHealthOwnershipMatchesWhatIsRegistered(t *testing.T) {
 	for _, s := range specs(t) {
-		generic := "/v1/" + s.name + "/health"
+		generic := manifest.Health(s.name)
 		var mine []string
 		for _, p := range s.paths {
 			if strings.HasSuffix(p, "/health") && manifest.OwnerOf(p) == s.name {
