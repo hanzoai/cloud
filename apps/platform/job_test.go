@@ -644,7 +644,7 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 	s := jobService(t)
 	name, err := launch(s, context.Background(), cloud.JobEvent{
 		Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 43,
-		Labels: []string{"ubuntu-latest"}, URL: "https://git.hanzo.ai", Token: "reg-token",
+		Labels: []string{"self-hosted"}, URL: "https://git.hanzo.ai", Token: "reg-token",
 	})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
@@ -664,7 +664,7 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 		t.Fatalf("pinned to %q, want dgx", got)
 	}
 	if ann, _, _ := unstructured.NestedStringMap(tmpl, "metadata", "annotations"); ann[archAnnotation] != "arm64" ||
-		ann[workloadAnnotation] != "factory/hanzoai/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
+		ann[workloadAnnotation] != "factory/hanzoai/self-hosted" || ann[orgAnnotation] != "hanzo" {
 		t.Fatalf("annotations %v: the sampler records the runner under its workload, org and node's arch", ann)
 	}
 	if _, ok := spec["topologySpreadConstraints"]; ok {
@@ -679,6 +679,45 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 	}
 	if !slices.Equal(tolerates, []string{"hanzo.ai/no-ci"}) {
 		t.Fatalf("tolerations %v: a job that asks no accelerator tolerates the no-ci taint and nothing else", tolerates)
+	}
+}
+
+// Standard Ubuntu jobs (`ubuntu-24.04`, `ubuntu-latest`) advertise
+// `linux-amd64:host` via forgeRunnerLabels and MUST schedule onto amd64 nodes
+// (never leaking onto arm64 `dgx`), while an explicit `linux-arm64` label
+// keeps the job pinned to arm64.
+func TestLaunchPinsUbuntuJobsToAMD64UnlessArm64Requested(t *testing.T) {
+	for i, tc := range []struct {
+		labels   []string
+		wantArch string
+		wantNode string
+	}{
+		{[]string{"ubuntu-24.04"}, "amd64", "evo"},
+		{[]string{"ubuntu-latest"}, "amd64", "evo"},
+		{[]string{"ubuntu-24.04", "linux-arm64"}, "arm64", "dgx"},
+		{[]string{"linux-arm64", "ubuntu-latest"}, "arm64", "dgx"},
+	} {
+		s := jobService(t)
+		name, err := launch(s, context.Background(), cloud.JobEvent{
+			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: int64(44 + i),
+			Labels: tc.labels, URL: "https://git.hanzo.ai", Token: "reg-token",
+		})
+		if err != nil {
+			t.Fatalf("%v: launch: %v", tc.labels, err)
+		}
+		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("%v: job not created: %v", tc.labels, err)
+		}
+		tmpl, _, _ := unstructured.NestedMap(job.Object, "spec", "template")
+		spec := tmpl["spec"].(map[string]any)
+		sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector")
+		if sel["kubernetes.io/arch"] != tc.wantArch {
+			t.Fatalf("%v: nodeSelector[kubernetes.io/arch] = %q, want %q (sel=%v)", tc.labels, sel["kubernetes.io/arch"], tc.wantArch, sel)
+		}
+		if got := pinned(spec); got != tc.wantNode {
+			t.Fatalf("%v: pinned to %q, want %q", tc.labels, got, tc.wantNode)
+		}
 	}
 }
 
@@ -1438,8 +1477,17 @@ func TestRunnerNode(t *testing.T) {
 		{labels: []string{"linux-amd64"}, arch: "amd64"},
 		{labels: []string{"linux-arm64"}, arch: "arm64"},
 		{labels: []string{"hanzo-build-linux-amd64"}, arch: "amd64"},
-		{labels: []string{"ubuntu-latest"}, arch: ""},
+		{labels: []string{"ubuntu-24.04"}, arch: "amd64"},
+		{labels: []string{"ubuntu-latest"}, arch: "amd64"},
+		{labels: []string{"Ubuntu-24.04"}, arch: "amd64"},
+		{labels: []string{"UBUNTU-LATEST"}, arch: "amd64"},
+		{labels: []string{"ubuntu-24.04", "linux-amd64"}, arch: "amd64"},
+		{labels: []string{"ubuntu-24.04", "linux-arm64"}, arch: "arm64"},
+		{labels: []string{"linux-arm64", "ubuntu-latest"}, arch: "arm64"},
+		{labels: []string{"ubuntu-latest", "ARM64"}, arch: "arm64"},
+		{labels: []string{"ubuntu-24.04", "self-hosted"}, arch: "amd64"},
 		{labels: []string{"depot-ubuntu-24.04"}, arch: ""},
+		{labels: []string{"self-hosted"}, arch: ""},
 		{labels: []string{}, arch: ""},
 		{labels: []string{"self-hosted", "linux-arm64"}, arch: "arm64"},
 		{labels: []string{"macos-arm64"}, refuse: true},
@@ -1711,6 +1759,11 @@ func TestForgeRunnerLabels(t *testing.T) {
 			name: "arm64 label stays scoped",
 			in:   []string{"linux-arm64"},
 			want: []string{"linux-arm64:host"},
+		},
+		{
+			name: "mixed ubuntu-24.04 and linux-arm64 never advertises linux-amd64",
+			in:   []string{"ubuntu-24.04", "linux-arm64"},
+			want: []string{"ubuntu-24.04:host", "linux-arm64:host"},
 		},
 		{
 			name: "deploy label stays scoped",

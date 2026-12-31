@@ -97,10 +97,11 @@ func safeSegment(s string) bool { return safeLabel.MatchString(s) && s != "." &&
 
 // forgeRunnerLabels maps the labels a Factory workflow job requested to the
 // `<label>:host` entries the ephemeral Kata runner advertises. Standard Ubuntu
-// 24.04 / Linux amd64 jobs (`linux-amd64`, `ubuntu-24.04`, `ubuntu-latest`)
-// advertise all three standard Ubuntu 24.04 labels out of the box so workflows
-// targeting `runs-on: ubuntu-24.04` or `ubuntu-latest` match ephemeral Kata
-// runners cleanly without retired static runners or env-var configuration.
+// 24.04 / Linux amd64 jobs (`linux-amd64`, `ubuntu-24.04`, `ubuntu-latest`,
+// without an explicit `arm64`/`aarch64` label) advertise all three standard
+// Ubuntu 24.04 labels out of the box so workflows targeting
+// `runs-on: ubuntu-24.04` or `ubuntu-latest` match ephemeral Kata runners
+// cleanly without retired static runners or env-var configuration.
 // Specialized labels (build, deploy, arm64, gpu) stay scoped to what was asked.
 func forgeRunnerLabels(requested []string) []string {
 	var out []string
@@ -114,14 +115,21 @@ func forgeRunnerLabels(requested []string) []string {
 		}
 	}
 	standardUbuntu := false
+	explicitArm64 := false
 	for _, l := range requested {
 		add(l)
-		switch strings.ToLower(strings.TrimSpace(l)) {
+		norm := strings.ToLower(strings.TrimSpace(l))
+		switch norm {
 		case "linux-amd64", "ubuntu-24.04", "ubuntu-latest":
 			standardUbuntu = true
 		}
+		for part := range strings.SplitSeq(norm, "-") {
+			if part == "arm64" || part == "aarch64" {
+				explicitArm64 = true
+			}
+		}
 	}
-	if standardUbuntu {
+	if standardUbuntu && !explicitArm64 {
 		add("linux-amd64")
 		add("ubuntu-24.04")
 		add("ubuntu-latest")
@@ -129,12 +137,16 @@ func forgeRunnerLabels(requested []string) []string {
 	return out
 }
 
-// runnerNode is the architecture a job's labels name, linux-amd64 or
-// linux-arm64. A job that names none runs on either node. macOS and Windows
+// runnerNode is the architecture a job's labels name, amd64 or arm64.
+// Standard Ubuntu labels (`ubuntu-24.04`, `ubuntu-latest`) default to amd64 —
+// matching forgeRunnerLabels, which advertises `linux-amd64:host` alongside
+// them — unless an explicit architecture label (e.g. `linux-arm64`, `arm64`)
+// is present. A job that names none runs on either node. macOS and Windows
 // have no node here and are refused ([cloud.Podless]). Labels are read in any
 // case, as GitHub matches them: its own runners answer to X64 and ARM64.
 func runnerNode(labels []string) (string, error) {
 	arch := ""
+	defaultAMD64 := false
 	for _, l := range labels {
 		if isSizingLabel(l) {
 			continue
@@ -142,7 +154,11 @@ func runnerNode(labels []string) (string, error) {
 		if cloud.Podless(l) {
 			return "", fmt.Errorf("runner: label %q names a platform with no node in this cluster", l)
 		}
-		for part := range strings.SplitSeq(strings.ToLower(l), "-") {
+		norm := strings.ToLower(strings.TrimSpace(l))
+		if norm == "ubuntu-24.04" || norm == "ubuntu-latest" {
+			defaultAMD64 = true
+		}
+		for part := range strings.SplitSeq(norm, "-") {
 			switch part {
 			case "arm64", "aarch64":
 				arch = "arm64"
@@ -150,6 +166,9 @@ func runnerNode(labels []string) (string, error) {
 				arch = "amd64"
 			}
 		}
+	}
+	if arch == "" && defaultAMD64 {
+		arch = "amd64"
 	}
 	return arch, nil
 }
