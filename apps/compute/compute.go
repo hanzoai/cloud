@@ -144,7 +144,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		zip.WithOperationID("listFleetWorkers"), zip.WithTags("fleet"))
 	// Atomic multi-node exclusive fleet machine reservations. Exposed flat at
 	// /v1/compute/reservations and at /v1/compute/fleet/reservations (aliased at
-	// /v1/fleet/reservations). Enforced by /v1/flow/jobs, POST /v1/gpus/run, and worker claims.
+	// /v1/fleet/reservations). Enforced by /v1/flow/jobs, POST /v1/gpus/runs, and worker claims.
 	g.Get("/reservations", o.listFleetReservations,
 		zip.WithOperationID("listComputeReservations"), zip.WithTags("compute"))
 	g.Post("/reservations", o.createFleetReservation,

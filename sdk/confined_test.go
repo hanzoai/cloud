@@ -647,8 +647,8 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodPost, "/v1/workflow/namespaces/gpu/activities"},
 		{http.MethodGet, "/v1/compute/fleet"},
 		{http.MethodGet, "/v1/compute/fleet/workers"},
-		{http.MethodPost, "/v1/gpus/run"},
-		{http.MethodGet, "/v1/gpus/queue/:id"},
+		{http.MethodPost, "/v1/gpus/runs"},
+		{http.MethodGet, "/v1/gpus/runs/:id"},
 		{http.MethodPost, "/v1/workflow/namespaces/gpu/activities"},
 		{http.MethodDelete, "/v1/compute/machines/:id"},
 		{http.MethodPost, "/v1/compute/clusters"},
@@ -661,7 +661,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodGet, "/v1/research/standard"},
 		{http.MethodPost, "/v1/research/runs"},
 		{http.MethodPost, "/v1/research/experiments"},
-		{http.MethodPost, "/v1/gpus/run"},
+		{http.MethodPost, "/v1/gpus/runs"},
 		{http.MethodGet, "/v1/compute/fleet"},
 	} {
 		seen.reached = false
@@ -685,8 +685,8 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodPost, "/v1/research/claims"},
 		{http.MethodGet, "/v1/compute/fleet"},
 		{http.MethodGet, "/v1/compute/fleet/workers"},
-		{http.MethodPost, "/v1/gpus/run"},
-		{http.MethodGet, "/v1/gpus/queue/job-1"},
+		{http.MethodPost, "/v1/gpus/runs"},
+		{http.MethodGet, "/v1/gpus/runs/job-1"},
 	} {
 		seen.reached = false
 		if got := through(t, app, a[0], a[1], sciTok, func(r *http.Request) { r.Header.Set("X-Org-Id", "other") }); got != 200 || !seen.reached || seen.org != "acme" {
@@ -695,7 +695,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 	}
 
 	// Retrieval remains forbidden on science-scoped endpoints just as on model calls.
-	for _, path := range []string{"/v1/decisions", "/v1/research/experiments", "/v1/gpus/run"} {
+	for _, path := range []string{"/v1/decisions", "/v1/research/experiments", "/v1/gpus/runs"} {
 		seen.reached = false
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"retrieval":true}`))
 		req.Header.Set("Authorization", "Bearer "+sciTok)

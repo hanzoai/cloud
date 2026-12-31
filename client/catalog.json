@@ -1913,19 +1913,19 @@
    "doc": "Binds a cloud Agent to one of the caller org's machines: the\nmachine is recorded as running that Agent's @hanzo/bot runtime. The owning org is\nthe validated tenant, never a client field."
   },
   {
-   "id": "cancelGpuQueueJob",
-   "doc": "Cancels a queued or running job on the caller org's GPU queue."
+   "id": "cancelGpuRun",
+   "doc": "Cancels a queued or running run in the caller's org, through the\nworkflow app, which lets a caller cancel what they sent, what is on a machine they\nown, and, for an org admin, anything on the org's queues. A run that is another\nperson's is 404, exactly like one in another tenant or one that never existed. An\nalready-finished run is 409."
   },
   {
    "id": "claimCommunityWork",
    "doc": "Admits an outbound-only Plane-1 community hanzod worker bee\nto execute an explicitly public, secret-free job in {oss-ci, open-research,\nfree-sandbox}. Rejects private/corp jobs, secret-bearing jobs, and workers\nlacking ephemeral hanzo-vm isolation fail-closed with 403 Forbidden, caps the\nlease to \u003c=15m, and returns a strictly stripped read-only scoped lease plus a\nFIPS 204 ML-DSA-65 claim receipt."
   },
   {
-   "id": "claimGpuQueueJob",
+   "id": "claimGpuRun",
    "doc": "Acquires an exclusive Quasar-backed lease with a strictly\nmonotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim\nreceipt. Duplicate claims by contending workers fail closed with 409 Conflict;\nexpired leases may be re-claimed with a strictly higher fencing token."
   },
   {
-   "id": "completeGpuQueueJob",
+   "id": "completeGpuRun",
    "doc": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\")\ngated by the worker's current monotonic Quasar fencing token and emits an\nidempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain\nstale workers with lower fencing tokens are rejected fail-closed with 409 Conflict."
   },
   {
@@ -1935,6 +1935,10 @@
   {
    "id": "createFleetReservation",
    "doc": "Atomically acquires a timeboxed reservation across 1 to 16\nfleet machines in the caller's org, each named by its device id. The caller must own\neach machine, or be an admin of the org for a machine of the org's fleet; a machine\nof another person is refused 403 and an id the org does not hold 400.\n\nTargets are sorted canonically before lock acquisition inside a\nsingle serialized transaction, so contending multi-node requests (the same ids in\neither order) never deadlock: one receives 201 Created and the other receives\n409 Conflict carrying blocking_reservation_ids, conflicting_targets,\nearliest_available_at, and retry_after_seconds. Expired leases auto-evict on access."
+  },
+  {
+   "id": "createGpuRun",
+   "doc": "Submits a run onto the caller org's GPU queue, on one GPU or device\nnamed by `gpu`, or on any GPU of the org when it is omitted. Idempotent on `id`."
   },
   {
    "id": "createKubernetesCluster",
@@ -1955,10 +1959,6 @@
   {
    "id": "deleteFleetReservation",
    "doc": "Immediately releases an active fleet machine reservation.\n\nOnly the authenticated holder who acquired the reservation or a platform SuperAdmin\nmay release it; other callers receive 403 Forbidden. Releasing an already-released\nor expired reservation is idempotent."
-  },
-  {
-   "id": "deleteGpuQueueJob",
-   "doc": "Cancels a queued or running job on the caller org's GPU queue."
   },
   {
    "id": "deleteKubernetesCluster",
@@ -1993,8 +1993,8 @@
    "doc": "Removes a BYO cluster from the caller org's fleet. It only ever\ntouches BYO clusters — a managed cluster's nodes are removed through the node-pool\nroutes — and answers 404 when the name is not in this org's fleet."
   },
   {
-   "id": "getGpuQueueJob",
-   "doc": "Returns one job from the caller org's GPU queue by id.",
+   "id": "getGpuRun",
+   "doc": "Returns one run from the caller org's GPU queue by id, with its status,\nclaiming worker, failure_cause when failed, and result JSON once completed.",
    "read": true
   },
   {
@@ -2143,8 +2143,8 @@
    "read": true
   },
   {
-   "id": "listGpuQueue",
-   "doc": "Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,\nand ?status=. Returns 503 if the queue cannot be read in full.",
+   "id": "listGpuRuns",
+   "doc": "Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.\nReturns 503 if the queue cannot be read in full.",
    "read": true
   },
   {
@@ -2254,16 +2254,8 @@
    "doc": "Extends an active fleet machine reservation in Quasar and\nstrictly advances its monotonic fencing token. A caller presenting a zero, stale,\nor superseded fencing token is rejected fail-closed with 409 Conflict; expired\nreservations are rejected 409 Conflict; non-holders receive 403 Forbidden; quorum\nloss fails closed with 503 Service Unavailable."
   },
   {
-   "id": "renewGpuQueueJob",
+   "id": "renewGpuRun",
    "doc": "Extends an active Quasar GPU job lease and strictly advances\nits monotonic fencing token. Workers presenting a zero, stale, or superseded\nfencing token or an expired lease are rejected fail-closed with 409 Conflict."
-  },
-  {
-   "id": "runGpu",
-   "doc": "Submits a workload onto the caller org's canonical \"gpu\" namespace,\ntargeting either a specific GPU/device or the shared org \"gpu\" lane. Uses the\nworkflow plane's IAM-vouched HMAC seal and org-member admission."
-  },
-  {
-   "id": "runGpuById",
-   "doc": "Submits a workload pinned to one GPU (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or\ndevice (\"\u003cdevice_id\u003e\") onto the caller org's canonical \"gpu\" namespace."
   },
   {
    "id": "scaleNodePool",

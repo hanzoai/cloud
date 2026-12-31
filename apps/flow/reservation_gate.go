@@ -5,7 +5,7 @@ package flow
 // (POST /v1/workflow/namespaces/gpu/activities/claim).
 //
 // Asks compute over the internal ZAP plane (client/compute.ComputeReservationCheck),
-// which runs the single shared checkJobAdmission predicate used by POST /v1/gpus/run.
+// which runs the single shared checkJobAdmission predicate used by POST /v1/gpus/runs.
 // A reserved machine takes only the jobs its reservation's holder sent, whether the
 // worker names the lease or not, so work queued by anyone else never starts in an
 // exclusive window.

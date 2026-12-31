@@ -210,7 +210,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	})
 
 	// 1. Worker A claims job-split-1 -> token 1, attempt 1, signed ML-DSA-65 claim receipt.
-	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/claim",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-a",
 			"lease_seconds":   60,
@@ -231,7 +231,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 2. Idempotent retry by Worker A with same idempotency_key returns identical token + ReceiptID.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/claim",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-a",
 			"lease_seconds":   60,
@@ -248,7 +248,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 3. Duplicate claim by Worker B while Worker A's lease is active -> 409 Conflict (job_already_claimed).
-	code, hdr, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
+	code, hdr, raw := doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/claim",
 		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-b",
 			"lease_seconds": 60,
@@ -258,7 +258,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 4. Worker A renews with token 1 -> advances strictly to token 2.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/renew",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": claimA.FencingToken,
@@ -274,7 +274,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// Stale token 1 is now rejected fail-closed (409 Conflict) on renew & complete!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/renew",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": claimA.FencingToken,
@@ -288,7 +288,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	advance(65 * time.Second)
 
 	// Worker A cannot complete an expired lease even before B re-claims!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/complete",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
@@ -300,7 +300,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// Worker B re-claims after expiry -> token 3, attempt 2, new signed claim receipt.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/claim",
 		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-b",
 			"lease_seconds": 120,
@@ -318,7 +318,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 6. Split-brain Worker A wakes up and attempts renew & complete with stale token 2 -> REJECTED 409 fail-closed!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/renew",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
@@ -326,7 +326,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	if code != http.StatusConflict {
 		t.Fatalf("split-brain worker A renew = %d (%s), want 409", code, raw)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/complete",
 		"hanzo", "worker-a", "w1@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "worker-a",
 			"fencing_token": renewA.FencingToken,
@@ -338,7 +338,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 7. Worker B commits completion with current token 3 -> succeeds, advances epoch to 4, emits ML-DSA-65 receipt!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/complete",
 		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-b",
 			"fencing_token":   claimB.FencingToken,
@@ -364,7 +364,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 8. Idempotent completion retry by Worker B returns exact same ReceiptID!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/complete",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/complete",
 		"hanzo", "worker-b", "w2@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "worker-b",
 			"fencing_token":   claimB.FencingToken,
@@ -384,7 +384,7 @@ func TestGPUJobSplitBrainFencingExpiryReclaimAndSignedReceipts(t *testing.T) {
 	}
 
 	// 9. Re-claiming a completed job is rejected 409 (job_terminal).
-	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-split-1/claim",
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-split-1/claim",
 		"hanzo", "worker-c", "w3@hanzo.ai", false, nil, map[string]any{"worker_id": "worker-c"})
 	if code != http.StatusConflict {
 		t.Fatalf("claim on completed job = %d, want 409", code)
@@ -601,31 +601,31 @@ func TestGPUJobCancelFencesActiveWorkerAndEmitsSignedReceipt(t *testing.T) {
 	})
 
 	// Claim job -> token 1, renew -> token 2.
-	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/claim",
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/claim",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim = %d (%s)", code, raw)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/renew",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 1})
 	if code != http.StatusOK {
 		t.Fatalf("renew = %d (%s)", code, raw)
 	}
 
 	// Cancel presenting stale token 1 (< current 2) -> rejected 409!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/cancel",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"reason": "stale-cancel", "fencing_token": 1})
 	if code != http.StatusConflict {
 		t.Fatalf("stale cancel = %d (%s), want 409", code, raw)
 	}
 
 	// Cancel presenting current token 2 -> 200 OK, advances epoch to 3, emits signed cancellation receipt.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/cancel",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"reason": "operator-stop", "fencing_token": 2})
 	if code != http.StatusOK {
 		t.Fatalf("cancel = %d (%s), want 200", code, raw)
 	}
-	var canceled jobCanceled
+	var canceled gpuRunCanceled
 	_ = json.Unmarshal(raw, &canceled)
 	if canceled.FencingToken != 3 || canceled.Receipt == nil {
 		t.Fatalf("unexpected cancel response: %+v", canceled)
@@ -635,12 +635,12 @@ func TestGPUJobCancelFencesActiveWorkerAndEmitsSignedReceipt(t *testing.T) {
 	}
 
 	// Active worker's next renew AND complete with token 2 are BOTH rejected 409 fail-closed!
-	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/renew",
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/renew",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2})
 	if code != http.StatusConflict {
 		t.Fatalf("post-cancel worker renew = %d, want 409", code)
 	}
-	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-cancel-1/complete",
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-cancel-1/complete",
 		"hanzo", "worker-1", "", false, nil, map[string]any{"worker_id": "worker-1", "fencing_token": 2, "status": "succeeded"})
 	if code != http.StatusConflict {
 		t.Fatalf("post-cancel worker complete = %d, want 409", code)
@@ -782,9 +782,9 @@ func TestRedTeamCrossOrgJobLeaseHijackCancelDoSAndDeviceProbe(t *testing.T) {
 	var acmeRes FleetReservation
 	_ = json.Unmarshal(raw, &acmeRes)
 
-	// 2. Cross-org device probe via claimGPUQueueJob: Globex tries to claim with Acme's device_id.
+	// 2. Cross-org device probe via claimGPURun: Globex tries to claim with Acme's device_id.
 	// MUST be refused 400 by deviceOf BEFORE touching Quasar and MUST NOT leak Acme's reservation ID!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-victim-1/claim",
 		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{
 			"device_id": dgxID,
 		})
@@ -795,16 +795,16 @@ func TestRedTeamCrossOrgJobLeaseHijackCancelDoSAndDeviceProbe(t *testing.T) {
 		t.Fatalf("cross-org device probe leaked reservation metadata: %s", raw)
 	}
 
-	// 3. Cross-org job hijack via claimGPUQueueJob without device_id: Globex tries to claim Acme's job.
+	// 3. Cross-org job hijack via claimGPURun without device_id: Globex tries to claim Acme's job.
 	// MUST be refused 404 (job does not belong to globex) BEFORE touching Quasar!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-victim-1/claim",
 		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{})
 	if code != http.StatusNotFound {
 		t.Fatalf("cross-org job hijack claim = %d (%s), want 404", code, raw)
 	}
 
 	// 4. Acme legitimately claims its job with its reservation -> succeeds at epoch 1 under /orgs/acme/jobs/...
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-victim-1/claim",
 		"acme", "u-alice", "alice@acme.io", false, nil, map[string]any{
 			"device_id":      dgxID,
 			"reservation_id": acmeRes.ID,
@@ -820,7 +820,7 @@ func TestRedTeamCrossOrgJobLeaseHijackCancelDoSAndDeviceProbe(t *testing.T) {
 	}
 
 	// 5. Cross-org cancellation DoS: Globex tries to cancel Acme's job -> 404, Acme's lease is untouched!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-victim-1/cancel",
 		"globex", "u-mallory", "mallory@globex.io", false, nil, map[string]any{
 			"fencing_token": acmeClaim.FencingToken,
 		})
@@ -829,7 +829,7 @@ func TestRedTeamCrossOrgJobLeaseHijackCancelDoSAndDeviceProbe(t *testing.T) {
 	}
 
 	// Acme's worker can STILL renew its unaffected job lease!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-victim-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-victim-1/renew",
 		"acme", "u-alice", "alice@acme.io", false, nil, map[string]any{
 			"fencing_token": acmeClaim.FencingToken,
 		})
@@ -888,7 +888,7 @@ func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
 	})
 
 	// 1. Worker A claims job-spoof-1 as u-worker-a -> token 1.
-	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+	code, _, raw := doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/claim",
 		"hanzo", "u-worker-a", "a@hanzo.ai", false, nil, map[string]any{"lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("worker A claim = %d (%s), want 200", code, raw)
@@ -900,7 +900,7 @@ func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
 	}
 
 	// 2. Same-org attacker u-mallory tries duplicate claim -> 409 MUST NOT leak fencing_token or active_worker!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/claim",
 		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{})
 	if code != http.StatusConflict {
 		t.Fatalf("duplicate claim = %d (%s), want 409", code, raw)
@@ -913,14 +913,14 @@ func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
 	}
 
 	// 3. Same-org attacker u-mallory tries spoofing worker_id="u-worker-a" on claim, renew, AND complete -> ALL 403!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/claim",
 		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
 			"worker_id": "u-worker-a",
 		})
 	if code != http.StatusForbidden {
 		t.Fatalf("spoofed worker_id claim = %d (%s), want 403", code, raw)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/renew",
 		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "u-worker-a",
 			"fencing_token": claimA.FencingToken,
@@ -928,7 +928,7 @@ func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
 	if code != http.StatusForbidden {
 		t.Fatalf("spoofed worker_id renew = %d (%s), want 403", code, raw)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/complete",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/complete",
 		"hanzo", "u-mallory", "m@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "u-worker-a",
 			"fencing_token": claimA.FencingToken,
@@ -940,7 +940,7 @@ func TestRedTeamSameOrgWorkerSpoofAndFencingTokenLeak(t *testing.T) {
 	}
 
 	// 4. Stale token 409 MUST NOT leak the current fencing token epoch ("current=")!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-spoof-1/renew",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-spoof-1/renew",
 		"hanzo", "u-worker-a", "a@hanzo.ai", false, nil, map[string]any{
 			"fencing_token": 99,
 		})
@@ -986,7 +986,7 @@ func TestRedTeamFailClosedNilStoresAndOmittedFencingToken(t *testing.T) {
 	}
 	o := ops{s}
 	mountGPURoutes(nilResApp, o)
-	code, _, raw := doAs(t, nilResApp, http.MethodPost, "/v1/gpus/run",
+	code, _, raw := doAs(t, nilResApp, http.MethodPost, "/v1/gpus/runs",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"type":  "echo",
 			"input": map[string]any{"when_idle_only": true},
@@ -1043,7 +1043,7 @@ func TestRedTeamFailClosedNilStoresAndOmittedFencingToken(t *testing.T) {
 	}
 
 	// Claim job-fence-1 -> normal cancel omitting fencing_token MUST fail 400!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-1/claim",
 		"hanzo", "u-w1", "", false, nil, map[string]any{"lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim job-fence-1 = %d (%s)", code, raw)
@@ -1051,31 +1051,31 @@ func TestRedTeamFailClosedNilStoresAndOmittedFencingToken(t *testing.T) {
 	var cl1 gpuJobLeaseOut
 	_ = json.Unmarshal(raw, &cl1)
 
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-1/cancel",
 		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "no-token-bypass"})
 	if code != http.StatusBadRequest {
 		t.Fatalf("normal cancel omitting fencing_token = %d (%s), want 400", code, raw)
 	}
 	// Guessed higher token 999 MUST ALSO fail 409!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-1/cancel",
 		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "guess-high", "fencing_token": 999})
 	if code != http.StatusConflict {
 		t.Fatalf("normal cancel with guessed high token = %d (%s), want 409", code, raw)
 	}
 	// Exact token succeeds!
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-1/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-1/cancel",
 		"hanzo", "u-w1", "", false, nil, map[string]any{"reason": "exact", "fencing_token": cl1.FencingToken})
 	if code != http.StatusOK {
 		t.Fatalf("normal cancel with exact token = %d (%s), want 200", code, raw)
 	}
 
 	// SuperAdmin may force-cancel job-fence-2 without a fencing_token.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-2/claim",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-2/claim",
 		"hanzo", "u-w1", "", false, nil, map[string]any{"lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim job-fence-2 = %d (%s)", code, raw)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/queue/job-fence-2/cancel",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs/job-fence-2/cancel",
 		"hanzo", "u-super", "", true, nil, map[string]any{"reason": "superadmin-stop"})
 	if code != http.StatusOK {
 		t.Fatalf("superadmin cancel without token = %d (%s), want 200", code, raw)

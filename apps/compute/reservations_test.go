@@ -435,7 +435,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 
 	// 0. A job at a machine that calls itself dgx but is another device is not held by a
 	// lease on the fleet's dgx: the lease is on the device.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": twinID, "type": "research.bench", "input": map[string]any{"command": "echo 0"}})
 	if code != http.StatusOK {
@@ -444,7 +444,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	enqueued.Store(0)
 
 	// 1. Bob's unheld job targeting dgx is refused 409 and never enqueued.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "type": "research.bench", "input": map[string]any{"command": "echo 1"}})
 	if code != http.StatusConflict {
@@ -455,7 +455,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 2. Shared-lane when_idle_only job (via input JSON) is also deferred 409.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"type": "research.bench", "input": map[string]any{"command": "echo 2", "when_idle_only": true}})
 	if code != http.StatusConflict {
@@ -463,7 +463,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 3. Bob passing Alice's reservation_id is still refused 409 (wrong holder).
-	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "reservation_id": lease.ID, "command": "echo 3"})
 	if code != http.StatusConflict {
@@ -471,7 +471,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 4. Job targeting unreserved machine spark is admitted immediately.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": sparkID, "command": "echo 4"})
 	if code != http.StatusOK {
@@ -479,7 +479,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 5. Alice's job passing her matching reservation_id is admitted immediately.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-alice", "alice@acme.io", false, nil,
 		map[string]any{"gpu": dgxID, "reservation_id": lease.ID, "command": "echo 5"})
 	if code != http.StatusOK {
@@ -495,7 +495,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("release = %d, want 200", code)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/runs",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "command": "echo 6"})
 	if code != http.StatusOK {

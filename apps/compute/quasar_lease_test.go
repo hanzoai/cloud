@@ -462,7 +462,7 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 	}
 
 	// Submit job with stale/wrong fencing token -> 409 Conflict.
-	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/run", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
+	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/runs", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
 		"gpu":            dgxID,
 		"type":           "echo",
 		"reservation_id": res.ID,
@@ -473,7 +473,7 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 	}
 
 	// Submit job with matching reservation & fencing token -> 200 and input carries fencing_token + lease_key.
-	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/run", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
+	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/runs", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
 		"gpu":            dgxID,
 		"type":           "echo",
 		"reservation_id": res.ID,
@@ -500,7 +500,7 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("release reservation = %d: %s", code, body)
 	}
-	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/run", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
+	code, _, body = doAs(t, app, http.MethodPost, "/v1/gpus/runs", "hanzo", "u-alice", "alice@hanzo.ai", false, adminOf("hanzo"), map[string]any{
 		"gpu":            dgxID,
 		"type":           "echo",
 		"reservation_id": res.ID,

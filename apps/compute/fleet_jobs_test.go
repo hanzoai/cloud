@@ -68,7 +68,7 @@ func TestRenderLabel(t *testing.T) {
 }
 
 func TestFilterGPUJobs(t *testing.T) {
-	jobs := []gpuJob{
+	jobs := []gpuRun{
 		{ID: "a", GPU: "spark", Status: "queued"},
 		{ID: "b", Worker: "spark", Status: "running"}, // shared lane, spark claimed it
 		{ID: "c", GPU: "evo", Status: "queued"},
@@ -96,7 +96,7 @@ func TestFilterGPUJobs(t *testing.T) {
 }
 
 func TestGPUJobCounts(t *testing.T) {
-	c := gpuJobCounts([]gpuJob{
+	c := gpuJobCounts([]gpuRun{
 		{GPU: "spark", Status: "queued"},
 		{GPU: "spark", Status: "queued"},
 		{Worker: "spark", Status: "running"}, // shared job spark is running
@@ -137,19 +137,19 @@ func TestSampleIngestBuild(t *testing.T) {
 
 func TestFleetJobsRequiresTenant(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/queue", "", nil); code != http.StatusUnauthorized {
-		t.Fatalf("no-org /v1/gpus/run want 401, got %d", code)
+	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/runs", "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("no-org /v1/gpus/runs want 401, got %d", code)
 	}
-	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/run", "", map[string]any{"gpu": dgxID}); code != http.StatusUnauthorized {
-		t.Fatalf("no-org POST /v1/gpus/run want 401, got %d", code)
+	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/runs", "", map[string]any{"gpu": dgxID}); code != http.StatusUnauthorized {
+		t.Fatalf("no-org POST /v1/gpus/runs want 401, got %d", code)
 	}
-	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/queue/j1", "", nil); code != http.StatusUnauthorized {
-		t.Fatalf("no-org GET /v1/gpus/run/j1 want 401, got %d", code)
+	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/runs/j1", "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("no-org GET /v1/gpus/runs/j1 want 401, got %d", code)
 	}
 	if code, _ := do(t, app, http.MethodPost, "/v1/compute/fleet/samples", "", map[string]any{"unit": "spark"}); code != http.StatusUnauthorized {
 		t.Fatalf("no-org POST /v1/fleet/samples want 401, got %d", code)
 	}
-	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/queue/j1/cancel", "", nil); code != http.StatusUnauthorized {
+	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/runs/j1/cancel", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no-org cancel want 401, got %d", code)
 	}
 }
@@ -158,7 +158,7 @@ func TestFleetJobsUnavailableAndIngest(t *testing.T) {
 	workflowSocket(t)
 	app := mountApp(t, &fakeVisor{})
 
-	code, body := do(t, app, http.MethodGet, "/v1/gpus/queue", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/gpus/runs", "acme", nil)
 	if code != http.StatusServiceUnavailable || !strings.Contains(string(body), "queue unavailable") {
 		t.Errorf("list with no workflow peer: %d %s", code, body)
 	}
@@ -172,19 +172,19 @@ func TestFleetJobsUnavailableAndIngest(t *testing.T) {
 		t.Fatalf("unit-less sample want 400, got %d", code)
 	}
 	// Cancel, Submit + Get with no workflow peer wired are clean 503s.
-	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/queue/j1/cancel", "acme", nil); code != http.StatusServiceUnavailable {
+	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/runs/j1/cancel", "acme", nil); code != http.StatusServiceUnavailable {
 		t.Fatalf("cancel with unwired engine want 503, got %d", code)
 	}
 	for _, gpu := range []string{"gpu:", "---", "!!!", "gpu:shared", "dgx,evo", "gpu:gpu:dgx", "dgx/2", "dgx", "gpu:dgx", "dev_short"} {
-		if code, _ := do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{"gpu": gpu}); code != http.StatusBadRequest {
+		if code, _ := do(t, app, http.MethodPost, "/v1/gpus/runs", "acme", map[string]any{"gpu": gpu}); code != http.StatusBadRequest {
 			t.Errorf("gpu=%q want 400, got %d", gpu, code)
 		}
 	}
 	machines(t, dgx)
-	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{"gpu": dgxID, "input": map[string]any{"name": "probe", "command": "nvidia-smi"}}); code != http.StatusServiceUnavailable {
+	if code, _ := do(t, app, http.MethodPost, "/v1/gpus/runs", "acme", map[string]any{"gpu": dgxID, "input": map[string]any{"name": "probe", "command": "nvidia-smi"}}); code != http.StatusServiceUnavailable {
 		t.Fatalf("submit with unwired workflow peer want 503, got %d", code)
 	}
-	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/queue/j1", "acme", nil); code != http.StatusServiceUnavailable {
+	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/runs/j1", "acme", nil); code != http.StatusServiceUnavailable {
 		t.Fatalf("get with unwired workflow peer want 503, got %d", code)
 	}
 }
@@ -246,16 +246,16 @@ func TestSubmitAndGetFleetJobRoundTrip(t *testing.T) {
 	machines(t, dgx, evo)
 
 	// Submit omitting type: defaults to research.bench and routes gpu=<DGX's id, any case> -> "gpu:<id>".
-	code, body := do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{
+	code, body := do(t, app, http.MethodPost, "/v1/gpus/runs", "acme", map[string]any{
 		"id":              "bench-2026-11-22",
 		"gpu":             strings.ToUpper(dgxID),
 		"timeout_seconds": 600,
 		"input":           map[string]any{"name": "gb10-probe-2026-11-22", "command": []string{"nvidia-smi"}},
 	})
 	if code != http.StatusOK {
-		t.Fatalf("runGPU want 200, got %d: %s", code, body)
+		t.Fatalf("createGPURun want 200, got %d: %s", code, body)
 	}
-	var sub jobSubmitted
+	var sub gpuRun
 	if err := json.Unmarshal(body, &sub); err != nil {
 		t.Fatalf("decode submit: %v", err)
 	}
@@ -267,29 +267,29 @@ func TestSubmitAndGetFleetJobRoundTrip(t *testing.T) {
 	}
 
 	// A repeated ID must describe the existing job even if the request changes.
-	code, body = do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{
+	code, body = do(t, app, http.MethodPost, "/v1/gpus/runs", "acme", map[string]any{
 		"id": sub.ID, "gpu": evoID, "type": "echo",
 	})
-	var replay jobSubmitted
+	var replay gpuRun
 	if code != http.StatusOK || json.Unmarshal(body, &replay) != nil || replay.ID != sub.ID || replay.Type != sub.Type || replay.GPU != sub.GPU {
 		t.Fatalf("replay want %+v, got %d: %s", sub, code, body)
 	}
 
-	// Poll result via GET /v1/gpus/run/:id.
-	code, body = do(t, app, http.MethodGet, "/v1/gpus/queue/bench-2026-11-22", "acme", nil)
+	// Poll result via GET /v1/gpus/runs/:id.
+	code, body = do(t, app, http.MethodGet, "/v1/gpus/runs/bench-2026-11-22", "acme", nil)
 	if code != http.StatusOK {
-		t.Fatalf("getGPUQueueJob want 200, got %d: %s", code, body)
+		t.Fatalf("getGPURun want 200, got %d: %s", code, body)
 	}
-	var got gpuJob
+	var got gpuRun
 	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("decode getGPUQueueJob: %v", err)
+		t.Fatalf("decode getGPURun: %v", err)
 	}
 	if got.Status != "completed" || got.GPU != dgxID || got.Worker != "dgx" || len(got.Result) == 0 {
-		t.Fatalf("getGPUQueueJob = %+v", got)
+		t.Fatalf("getGPURun = %+v", got)
 	}
 
 	// Missing job returns 404.
-	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/queue/missing", "acme", nil); code != http.StatusNotFound {
+	if code, _ := do(t, app, http.MethodGet, "/v1/gpus/runs/missing", "acme", nil); code != http.StatusNotFound {
 		t.Fatalf("missing job want 404, got %d", code)
 	}
 }
@@ -393,14 +393,14 @@ func TestFleetWorkersExposeBusyAndHeartbeatDetails(t *testing.T) {
 // recency-first — the truncation regression that hid live work.
 func TestOrderAndBoundJobsPast100(t *testing.T) {
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	var all []gpuJob
+	var all []gpuRun
 	for i := range 60 { // 60 live: queued/running/stalled
 		st := []string{"queued", "running", "stalled"}[i%3]
-		all = append(all, gpuJob{ID: fmt.Sprintf("live-%d", i), Status: st,
+		all = append(all, gpuRun{ID: fmt.Sprintf("live-%d", i), Status: st,
 			StartTime: base.Add(time.Duration(i) * time.Minute).Format(time.RFC3339)})
 	}
 	for i := range 120 { // 120 terminal, all MORE recent than the live set
-		all = append(all, gpuJob{ID: fmt.Sprintf("term-%d", i), Status: "completed",
+		all = append(all, gpuRun{ID: fmt.Sprintf("term-%d", i), Status: "completed",
 			CloseTime: base.Add(time.Duration(1000+i) * time.Minute).Format(time.RFC3339)})
 	}
 	got := orderAndBoundJobs(all)
@@ -434,7 +434,7 @@ func TestOrderAndBoundJobsPast100(t *testing.T) {
 // hasn't reclaimed it yet), not "running" forever.
 func TestToGPUJobStall(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	mk := func(status, lease string) gpuJob {
+	mk := func(status, lease string) gpuRun {
 		return toGPUJob(tasks.StandaloneActivity{
 			Execution:   tasks.ExecutionRef{WorkflowId: "j", RunId: "j"},
 			Status:      status,
@@ -457,7 +457,7 @@ func TestToGPUJobStall(t *testing.T) {
 
 // F3: the ?gpu= filter is case-insensitive (node ids are lower-case).
 func TestFilterGPUJobsCaseInsensitive(t *testing.T) {
-	jobs := []gpuJob{{ID: "a", GPU: "spark", Status: "queued"}}
+	jobs := []gpuRun{{ID: "a", GPU: "spark", Status: "queued"}}
 	if got := gpuJobIDs(filterGPUJobs(jobs, "Spark", "")); !sliceEqStr(got, []string{"a"}) {
 		t.Fatalf("?gpu=Spark => %v, want [a]", got)
 	}
@@ -468,7 +468,7 @@ func TestFilterGPUJobsCaseInsensitive(t *testing.T) {
 
 // ---- helpers ----
 
-func containsJob(js []gpuJob, id string) bool {
+func containsJob(js []gpuRun, id string) bool {
 	for _, j := range js {
 		if j.ID == id {
 			return true
@@ -477,7 +477,7 @@ func containsJob(js []gpuJob, id string) bool {
 	return false
 }
 
-func gpuJobIDs(js []gpuJob) []string {
+func gpuJobIDs(js []gpuRun) []string {
 	out := make([]string, len(js))
 	for i, j := range js {
 		out[i] = j.ID
@@ -503,7 +503,7 @@ func TestEvalJobsAreTheEvalServicesOwn(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
 	machines(t, dgx, evo)
 	for _, typ := range []string{"eval.run", "EVAL.RUN", " eval.run", "eval.anything"} {
-		code, body := do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{"gpu": dgxID, "type": typ})
+		code, body := do(t, app, http.MethodPost, "/v1/gpus/runs", "acme", map[string]any{"gpu": dgxID, "type": typ})
 		if code != http.StatusUnprocessableEntity {
 			t.Errorf("a caller submitting %q: %d %s, want 422", typ, code, body)
 		}

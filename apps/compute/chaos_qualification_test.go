@@ -317,7 +317,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 		t.Fatalf("unexpected baseline reservation: %+v", baseRes)
 	}
 
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-1/claim",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-1/claim",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"device_id":            dgxID,
 			"reservation_id":       baseRes.ID,
@@ -365,7 +365,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 		}
 
 		// 2. Claim on job-quorum-2 -> 503.
-		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-2/claim",
+		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-2/claim",
 			"hanzo", "u-bob", "bob@hanzo.ai", false, nil, map[string]any{
 				"lease_seconds": 120,
 			}); code != http.StatusServiceUnavailable {
@@ -380,7 +380,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 			}); code != http.StatusServiceUnavailable {
 			t.Fatalf("[%s] renew reservation = %d (%s), want 503", phase, code, body)
 		}
-		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-1/renew",
+		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-1/renew",
 			"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 				"fencing_token": baseJob.FencingToken,
 				"lease_seconds": 300,
@@ -397,7 +397,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 		}
 
 		// 5. Job completion -> 503.
-		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-1/complete",
+		if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-1/complete",
 			"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 				"fencing_token": baseJob.FencingToken,
 				"status":        "succeeded",
@@ -458,7 +458,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 	faultStore.ClearAll()
 	p2.SetAvailable(false)
 	p3.SetAvailable(false)
-	if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-2/claim",
+	if code, _, body := doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-2/claim",
 		"hanzo", "u-bob", "", false, nil, map[string]any{"lease_seconds": 60}); code != http.StatusServiceUnavailable {
 		t.Fatalf("[quorum-store-partition] claim = %d (%s), want 503", code, body)
 	}
@@ -494,7 +494,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 	}
 
 	// Renew & complete job-quorum-1 advances fencing token monotonically (1 -> 2 -> 3).
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-1/renew",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-1/renew",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"fencing_token": baseJob.FencingToken, "lease_seconds": 300,
 		})
@@ -507,7 +507,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 		t.Fatalf("post-recovery job renew token %d <= %d", renewedJob.FencingToken, baseJob.FencingToken)
 	}
 
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-1/complete",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-1/complete",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"fencing_token": renewedJob.FencingToken,
 			"status":        "succeeded",
@@ -526,7 +526,7 @@ func TestChaosQuorumLossFailsClosed(t *testing.T) {
 	}
 
 	// Fresh acquisition on job-quorum-2 and evoID now succeeds cleanly!
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-quorum-2/claim",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-quorum-2/claim",
 		"hanzo", "u-bob", "bob@hanzo.ai", false, nil, map[string]any{"lease_seconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("post-recovery fresh claim job-quorum-2 = %d (%s), want 200", code, raw)
@@ -587,7 +587,7 @@ func TestChaosPartitionStaleWorkerFenced(t *testing.T) {
 	_ = json.Unmarshal(raw, &resA)
 	t1Res := resA.FencingToken
 
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-partition-1/claim",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-partition-1/claim",
 		"hanzo", "u-worker-a", "wa@hanzo.ai", false, nil, map[string]any{
 			"worker_id":            "u-worker-a",
 			"device_id":            dgxID,
@@ -625,7 +625,7 @@ func TestChaosPartitionStaleWorkerFenced(t *testing.T) {
 		t.Fatalf("worker B reservation token %d did not exceed T1=%d", t2Res, t1Res)
 	}
 
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-partition-1/claim",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-partition-1/claim",
 		"hanzo", "u-worker-b", "wb@hanzo.ai", false, nil, map[string]any{
 			"worker_id":            "u-worker-b",
 			"device_id":            dgxID,
@@ -664,7 +664,7 @@ func TestChaosPartitionStaleWorkerFenced(t *testing.T) {
 	}
 
 	// (b) Job heartbeat/progress lease renew with T1 -> REJECTED 409 fail-closed!
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-partition-1/renew",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-partition-1/renew",
 		"hanzo", "u-worker-a", "wa@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "u-worker-a",
 			"fencing_token": t1Job,
@@ -678,7 +678,7 @@ func TestChaosPartitionStaleWorkerFenced(t *testing.T) {
 	}
 
 	// (c) Job completion / receipt submission with T1 -> REJECTED 409 fail-closed!
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-partition-1/complete",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-partition-1/complete",
 		"hanzo", "u-worker-a", "wa@hanzo.ai", false, nil, map[string]any{
 			"worker_id":     "u-worker-a",
 			"fencing_token": t1Job,
@@ -721,7 +721,7 @@ func TestChaosPartitionStaleWorkerFenced(t *testing.T) {
 	}
 
 	// 5. Worker B completes job-partition-1 with T2 -> succeeds with verified hanzo.receipt/v1 ML-DSA-65 receipt!
-	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-partition-1/complete",
+	code, _, raw = doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-partition-1/complete",
 		"hanzo", "u-worker-b", "wb@hanzo.ai", false, nil, map[string]any{
 			"worker_id":       "u-worker-b",
 			"fencing_token":   t2Job,
@@ -826,7 +826,7 @@ func TestChaosConcurrentClaimContentionStorm(t *testing.T) {
 				defer wg.Done()
 				worker := fmt.Sprintf("u-storm-w%02d", idx)
 				<-start
-				code, hdr, raw := doAs(t, h.app, http.MethodPost, "/v1/gpus/queue/job-storm-1/claim",
+				code, hdr, raw := doAs(t, h.app, http.MethodPost, "/v1/gpus/runs/job-storm-1/claim",
 					"hanzo", worker, worker+"@hanzo.ai", false, nil, map[string]any{
 						"worker_id":     worker,
 						"lease_seconds": 60,
@@ -1243,7 +1243,7 @@ func TestChaosCrashRestartDeterministicReplay(t *testing.T) {
 	_ = json.Unmarshal(raw, &res2)
 
 	clk.Advance(10 * time.Second)
-	code, _, raw = doAs(t, proc1.app, http.MethodPost, "/v1/gpus/queue/job-replay-1/claim",
+	code, _, raw = doAs(t, proc1.app, http.MethodPost, "/v1/gpus/runs/job-replay-1/claim",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"device_id":            dgxID,
 			"reservation_id":       res2.ID,
@@ -1257,7 +1257,7 @@ func TestChaosCrashRestartDeterministicReplay(t *testing.T) {
 	_ = json.Unmarshal(raw, &jobClaim)
 
 	clk.Advance(10 * time.Second)
-	code, _, raw = doAs(t, proc1.app, http.MethodPost, "/v1/gpus/queue/job-replay-1/complete",
+	code, _, raw = doAs(t, proc1.app, http.MethodPost, "/v1/gpus/runs/job-replay-1/complete",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"fencing_token": jobClaim.FencingToken,
 			"status":        "succeeded",

@@ -1472,8 +1472,8 @@ func (o ops) listComputeReceipts(ctx context.Context, in *computeReceiptFilter) 
 }
 
 // fleetJobLeaseHints extracts optional reservation_id, when_idle_only, and
-// fencing_token hints from top-level jobSubmit fields with fallback to the job's JSON input object.
-func fleetJobLeaseHints(in *jobSubmit, rawInput []byte) (reservationID string, whenIdleOnly bool, fencingToken uint64) {
+// fencing_token hints from top-level gpuRunReq fields with fallback to the job's JSON input object.
+func fleetJobLeaseHints(in *gpuRunReq, rawInput []byte) (reservationID string, whenIdleOnly bool, fencingToken uint64) {
 	reservationID = strings.TrimSpace(in.ReservationID)
 	whenIdleOnly = in.WhenIdleOnly
 	fencingToken = in.FencingToken
@@ -1515,7 +1515,7 @@ func exposeReservationCheck(stores *cloud.OrgStore[*reservationStore]) {
 
 // planeReservationCheck answers whether a fleet machine (or shared lane under
 // when_idle_only) is currently held by an active exclusive reservation in the
-// caller's org. It uses the same checkJobAdmission predicate as POST /v1/gpus/run so
+// caller's org. It uses the same checkJobAdmission predicate as POST /v1/gpus/runs so
 // job submission and worker claim never disagree.
 func planeReservationCheck(ctx context.Context, in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
 	org := cloud.Who(ctx).Org

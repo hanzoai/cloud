@@ -447,11 +447,11 @@ func TestGPUQueuePages(t *testing.T) {
 		return &client.Activities{Rows: raw}, err
 	})
 	app := mountApp(t, &fakeVisor{})
-	code, body := do(t, app, http.MethodGet, "/v1/gpus/queue", "acme", nil)
-	var got jobList
-	if code != http.StatusOK || json.Unmarshal(body, &got) != nil || len(got.Jobs) != 1 ||
-		got.Jobs[0].ID != "one" || got.Jobs[0].Namespace != gpuNamespace {
-		t.Errorf("lost a visible job: %d %s", code, body)
+	code, body := do(t, app, http.MethodGet, "/v1/gpus/runs", "acme", nil)
+	var got gpuRunList
+	if code != http.StatusOK || json.Unmarshal(body, &got) != nil || len(got.Runs) != 1 ||
+		got.Runs[0].ID != "one" || got.Runs[0].Namespace != gpuNamespace {
+		t.Errorf("lost a visible run: %d %s", code, body)
 	}
 }
 
@@ -489,9 +489,9 @@ func TestGPUQueueIncomplete(t *testing.T) {
 				return page, nil
 			})
 			app := mountApp(t, &fakeVisor{})
-			code, body := do(t, app, http.MethodGet, "/v1/gpus/queue", "acme", nil)
+			code, body := do(t, app, http.MethodGet, "/v1/gpus/runs", "acme", nil)
 			if code != http.StatusServiceUnavailable || !strings.Contains(string(body), "queue unavailable") ||
-				bytes.Contains(body, []byte("private backend detail")) || bytes.Contains(body, []byte(`"jobs"`)) {
+				bytes.Contains(body, []byte("private backend detail")) || bytes.Contains(body, []byte(`"runs"`)) {
 				t.Errorf("must reject incomplete results: %d %s", code, body)
 			}
 		})
@@ -553,12 +553,12 @@ func TestGPUInventoryWithoutQueue(t *testing.T) {
 	}
 }
 
-// TestGPURunQueueAndCancel verifies:
-// - POST /v1/gpus/run submits onto the "gpu" namespace across workload types
-// - POST /v1/gpus/{id}/run pins the job to "gpu:<device_id>" with gpu_index in input
-// - GET /v1/gpus/queue and /v1/gpus/queue/{id} read them back
-// - POST and DELETE cancel, and only within the caller's org
-func TestGPURunQueueAndCancel(t *testing.T) {
+// TestGPURunsSubmitListCancel verifies:
+// - POST /v1/gpus/runs submits onto the "gpu" namespace across workload types
+// - a `gpu` in the body pins the run to "gpu:<device_id>" with gpu_index in input
+// - GET /v1/gpus/runs and /v1/gpus/runs/{id} read them back with their links
+// - POST /v1/gpus/runs/{id}/cancel cancels, and only within the caller's org
+func TestGPURunsSubmitListCancel(t *testing.T) {
 	wf := startMockWorkflowPeer(t)
 	stubOrgDevices(t, map[string][]client.HostDevice{
 		"acme": {
@@ -567,20 +567,21 @@ func TestGPURunQueueAndCancel(t *testing.T) {
 	})
 	app := mountApp(t, &fakeVisor{})
 
-	// 1. Submit shared-lane jobs across workload types.
+	// 1. Submit shared-lane runs across workload types.
 	for _, typ := range []string{"research.bench", "engine.serve", "studio.render", "fn.run", "hanzod.run"} {
 		id := "run-" + strings.ReplaceAll(typ, ".", "-")
-		code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", map[string]any{
+		code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", map[string]any{
 			"id":    id,
 			"type":  typ,
 			"input": map[string]any{"name": id, "command": "echo " + id},
 		})
 		if code != http.StatusOK {
-			t.Fatalf("POST /v1/gpus/run (%s) = %d: %s", typ, code, body)
+			t.Fatalf("POST /v1/gpus/runs (%s) = %d: %s", typ, code, body)
 		}
-		var sub jobSubmitted
+		var sub gpuRun
 		_ = json.Unmarshal(body, &sub)
-		if sub.ID != id || sub.Type != typ || sub.Status != "queued" || sub.GPU != "" {
+		want := gpuRunLinks{Self: "/v1/gpus/runs/" + id, Cancel: "/v1/gpus/runs/" + id + "/cancel"}
+		if sub.ID != id || sub.Type != typ || sub.Status != "queued" || sub.GPU != "" || sub.Links != want {
 			t.Fatalf("submit (%s) = %+v", typ, sub)
 		}
 	}
@@ -593,14 +594,20 @@ func TestGPURunQueueAndCancel(t *testing.T) {
 		}
 	}
 
-	// 2. Submit a job pinned to one GPU.
-	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/"+multiGPUDevID+":3/run", "acme", "u-bob", map[string]any{
-		"job_id": "pinned-gpu3",
-		"type":   "engine.serve",
-		"input":  map[string]any{"model": "zen-4"},
+	// 2. Submit a run pinned to one GPU.
+	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", map[string]any{
+		"id":    "pinned-gpu3",
+		"gpu":   multiGPUDevID + ":3",
+		"type":  "engine.serve",
+		"input": map[string]any{"model": "zen-4"},
 	})
 	if code != http.StatusOK {
-		t.Fatalf("POST /v1/gpus/{id}/run = %d: %s", code, body)
+		t.Fatalf("POST /v1/gpus/runs pinned = %d: %s", code, body)
+	}
+	var pinned gpuRun
+	_ = json.Unmarshal(body, &pinned)
+	if pinned.Links.GPU != "/v1/gpus/"+multiGPUDevID+":3" {
+		t.Fatalf("pinned links = %+v", pinned.Links)
 	}
 	last := wf.enqueues[len(wf.enqueues)-1]
 	if last.Namespace != gpuNamespace || last.Queue != "gpu:"+multiGPUDevID || last.Type != "engine.serve" {
@@ -612,37 +619,37 @@ func TestGPURunQueueAndCancel(t *testing.T) {
 		t.Fatalf("pinned input = %v, want gpu_index=3 and model=zen-4", pinnedIn)
 	}
 
-	// 3. List, and filter by device.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-bob", nil)
-	var all jobList
-	if code != http.StatusOK || json.Unmarshal(body, &all) != nil || len(all.Jobs) != 6 {
-		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
+	// 3. List, and filter by GPU.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs", "acme", "u-bob", nil)
+	var all gpuRunList
+	if code != http.StatusOK || json.Unmarshal(body, &all) != nil || len(all.Runs) != 6 {
+		t.Fatalf("GET /v1/gpus/runs = %d: %s", code, body)
 	}
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue?device_id="+multiGPUDevID, "acme", "u-bob", nil)
-	var filtered jobList
-	if code != http.StatusOK || json.Unmarshal(body, &filtered) != nil || len(filtered.Jobs) != 1 || filtered.Jobs[0].ID != "pinned-gpu3" {
-		t.Fatalf("device_id filter = %d: %s", code, body)
-	}
-
-	// 4. Cancel by either method.
-	for _, c := range [][2]string{{http.MethodPost, "/v1/gpus/queue/pinned-gpu3/cancel"}, {http.MethodDelete, "/v1/gpus/queue/run-fn-run"}} {
-		if code, body = doGPUAs(t, app, c[0], c[1], "acme", "u-bob", nil); code != http.StatusOK {
-			t.Fatalf("%s %s = %d: %s", c[0], c[1], code, body)
-		}
-	}
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue?status=canceled", "acme", "u-bob", nil)
-	var canceled jobList
-	if code != http.StatusOK || json.Unmarshal(body, &canceled) != nil || len(canceled.Jobs) != 2 {
-		t.Fatalf("canceled jobs = %d: %s", code, body)
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs?gpu="+multiGPUDevID, "acme", "u-bob", nil)
+	var filtered gpuRunList
+	if code != http.StatusOK || json.Unmarshal(body, &filtered) != nil || len(filtered.Runs) != 1 || filtered.Runs[0].ID != "pinned-gpu3" {
+		t.Fatalf("gpu filter = %d: %s", code, body)
 	}
 
-	// 5. A cross-org caller sees an empty queue and cannot cancel acme's jobs.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "other", "u-eve", nil)
-	var other jobList
-	if code != http.StatusOK || json.Unmarshal(body, &other) != nil || other.Jobs == nil || len(other.Jobs) != 0 {
+	// 4. Cancel, and the finished run offers no cancel link.
+	code, body = doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs/pinned-gpu3/cancel", "acme", "u-bob", nil)
+	var canceled gpuRunCanceled
+	if code != http.StatusOK || json.Unmarshal(body, &canceled) != nil || canceled.ID != "pinned-gpu3" || canceled.Status != "canceled" || canceled.Links.Cancel != "" {
+		t.Fatalf("cancel = %d: %s", code, body)
+	}
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs/pinned-gpu3", "acme", "u-bob", nil)
+	var got gpuRun
+	if code != http.StatusOK || json.Unmarshal(body, &got) != nil || got.Status != "canceled" || got.Links.Cancel != "" {
+		t.Fatalf("read after cancel = %d: %s", code, body)
+	}
+
+	// 5. A cross-org caller sees an empty queue and cannot cancel acme's runs.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs", "other", "u-eve", nil)
+	var other gpuRunList
+	if code != http.StatusOK || json.Unmarshal(body, &other) != nil || other.Runs == nil || len(other.Runs) != 0 {
 		t.Fatalf("cross-org queue want empty, got %d: %s", code, body)
 	}
-	if code, _ := doGPUAs(t, app, http.MethodDelete, "/v1/gpus/queue/run-research-bench", "other", "u-eve", nil); code != http.StatusNotFound {
+	if code, _ := doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs/run-research-bench/cancel", "other", "u-eve", nil); code != http.StatusNotFound {
 		t.Fatalf("cross-org cancel want 404, got %d", code)
 	}
 }
@@ -657,12 +664,10 @@ func TestGPUsRequireTenantFailClosed(t *testing.T) {
 	}{
 		{http.MethodGet, "/v1/gpus", nil},
 		{http.MethodGet, "/v1/gpus/" + multiGPUDevID + ":0", nil},
-		{http.MethodGet, "/v1/gpus/queue", nil},
-		{http.MethodGet, "/v1/gpus/queue/job-1", nil},
-		{http.MethodPost, "/v1/gpus/run", map[string]any{"type": "research.bench"}},
-		{http.MethodPost, "/v1/gpus/" + multiGPUDevID + ":0/run", map[string]any{"type": "research.bench"}},
-		{http.MethodDelete, "/v1/gpus/queue/job-1", nil},
-		{http.MethodPost, "/v1/gpus/queue/job-1/cancel", nil},
+		{http.MethodGet, "/v1/gpus/runs", nil},
+		{http.MethodGet, "/v1/gpus/runs/job-1", nil},
+		{http.MethodPost, "/v1/gpus/runs", map[string]any{"type": "research.bench"}},
+		{http.MethodPost, "/v1/gpus/runs/job-1/cancel", nil},
 	} {
 		if code, body := doGPUAs(t, app, tc.method, tc.path, "", "", tc.body); code != http.StatusUnauthorized {
 			t.Errorf("unauthenticated %s %s want 401, got %d: %s", tc.method, tc.path, code, body)
@@ -688,7 +693,7 @@ func doGPURawAs(t *testing.T, app *zip.App, method, path, org, user string, rawJ
 }
 
 // TestCLIToCloudToHanzodCrossBoundaryContract feeds the EXACT verbatim JSON emitted
-// by hanzoai/cli's `build_run_body` through POST /v1/gpus/run and POST /v1/gpus/:id/run
+// by hanzoai/cli's `build_run_body` through POST /v1/gpus/runs
 // and asserts that the enqueued activity on namespace "gpu" carries the exact field names
 // and JSON types decoded by hanzoai/node's `daemon/src/tasks_worker/claim.rs`:
 //   - input.command: string (Value::as_str)
@@ -720,7 +725,7 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 
 	// 1. Minimal verbatim CLI output (`hanzo gpu run -- nvidia-smi`)
 	minimalCLI := `{"type":"hanzod.run","input":{"command":"nvidia-smi"}}`
-	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", minimalCLI); code != http.StatusOK {
+	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", minimalCLI); code != http.StatusOK {
 		t.Fatalf("minimal CLI payload = %d: %s", code, body)
 	}
 	enq := wf.enqueues[len(wf.enqueues)-1]
@@ -737,7 +742,7 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 
 	// 2. Full verbatim CLI output with --gpu, --backend cuda, --memory-gb 80, --when-idle
 	fullCLI := `{"type":"hanzod.run","gpu":"` + multiGPUDevID + `:2","when_idle_only":true,"input":{"command":"python3 train.py --fp16 --note 'hello world'","required_backend":"CUDA","memory_gb":80,"when_idle_only":true}}`
-	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", fullCLI); code != http.StatusOK {
+	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", fullCLI); code != http.StatusOK {
 		t.Fatalf("full CLI payload = %d: %s", code, body)
 	}
 	enq = wf.enqueues[len(wf.enqueues)-1]
@@ -761,9 +766,9 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 		t.Fatalf("full input.gpu_index = %#v, want integer 2", in2["gpu_index"])
 	}
 
-	// 3. Targeted route POST /v1/gpus/<device_id>:1/run with verbatim CLI output (--backend rocm --memory-gb 24.5 -> 25)
+	// 3. A targeted run with verbatim CLI output (--backend rocm --memory-gb 24.5 -> 25)
 	targetedCLI := `{"type":"hanzod.run","gpu":"` + multiGPUDevID + `:1","input":{"command":"rocminfo","required_backend":"ROCM","memory_gb":25}}`
-	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/"+multiGPUDevID+":1/run", "acme", "u-bob", targetedCLI); code != http.StatusOK {
+	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", targetedCLI); code != http.StatusOK {
 		t.Fatalf("targeted CLI payload = %d: %s", code, body)
 	}
 	enq = wf.enqueues[len(wf.enqueues)-1]
@@ -783,7 +788,7 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 
 	// 4. Top-level convenience fields fold cleanly into input (zero silent drops).
 	flatCaller := `{"type":"hanzod.run","command":["python3","eval.py","--tag","a b"],"backend":"metal","memory_gb":24.5,"when_idle":true,"input":{"benchmark":"gsm8k","split":"test"}}`
-	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", flatCaller); code != http.StatusOK {
+	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", flatCaller); code != http.StatusOK {
 		t.Fatalf("flat convenience payload = %d: %s", code, body)
 	}
 	enq = wf.enqueues[len(wf.enqueues)-1]
@@ -806,7 +811,7 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 
 	// 5. input.script satisfies command requirement (matches hanzod claim.rs:1506).
 	withScript := `{"type":"research.bench","input":{"script":"nvidia-smi && echo ok"}}`
-	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", withScript); code != http.StatusOK {
+	if code, body := doGPURawAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-bob", withScript); code != http.StatusOK {
 		t.Fatalf("script payload = %d: %s", code, body)
 	}
 
@@ -817,12 +822,12 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 		path string
 		body string
 	}{
-		{"hanzod.run empty body", "/v1/gpus/run", `{"type":"hanzod.run"}`},
-		{"hanzod.run blank command", "/v1/gpus/run", `{"type":"hanzod.run","input":{"command":"   "}}`},
-		{"hanzod.run empty argv", "/v1/gpus/run", `{"type":"hanzod.run","command":[]}`},
-		{"research.bench missing command", "/v1/gpus/run", `{"type":"research.bench","input":{"name":"noop"}}`},
-		{"default type missing command", "/v1/gpus/run", `{}`},
-		{"targeted hanzod.run missing command", "/v1/gpus/" + multiGPUDevID + ":0/run", `{"type":"hanzod.run","input":{"memory_gb":8}}`},
+		{"hanzod.run empty body", "/v1/gpus/runs", `{"type":"hanzod.run"}`},
+		{"hanzod.run blank command", "/v1/gpus/runs", `{"type":"hanzod.run","input":{"command":"   "}}`},
+		{"hanzod.run empty argv", "/v1/gpus/runs", `{"type":"hanzod.run","command":[]}`},
+		{"research.bench missing command", "/v1/gpus/runs", `{"type":"research.bench","input":{"name":"noop"}}`},
+		{"default type missing command", "/v1/gpus/runs", `{}`},
+		{"targeted hanzod.run missing command", "/v1/gpus/runs", `{"type":"hanzod.run","gpu":"` + multiGPUDevID + `:0","input":{"memory_gb":8}}`},
 	} {
 		code, body := doGPURawAs(t, app, http.MethodPost, tc.path, "acme", "u-bob", tc.body)
 		if code != http.StatusUnprocessableEntity {
@@ -835,8 +840,8 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 }
 
 // TestGPUJobsZooFamilyLineageAndFilters verifies first-class Zoo family and
-// Science/Research lineage propagation through POST /v1/gpus/run, POST /v1/gpus/:id/run,
-// GET /v1/gpus/queue, and GET /v1/gpus/queue/:id, along with deterministic
+// Science/Research lineage propagation through POST /v1/gpus/runs,
+// GET /v1/gpus/runs, and GET /v1/gpus/runs/:id, along with deterministic
 // zoo_family inference and query filtering.
 func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 	wf := startMockWorkflowPeer(t)
@@ -847,8 +852,8 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 	})
 	app := mountApp(t, &fakeVisor{})
 
-	// 1. POST /v1/gpus/run with explicit Zoo family + Science/Research lineage fields.
-	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-alice", map[string]any{
+	// 1. POST /v1/gpus/runs with explicit Zoo family + Science/Research lineage fields.
+	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-alice", map[string]any{
 		"id":             "zen7-bf16-train-r1",
 		"type":           "hanzod.run",
 		"command":        "hanzo-train kl-pgd --steps 1000",
@@ -861,7 +866,7 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		"science_run_id": "srun-zen7-0001",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("POST /v1/gpus/run = %d: %s", code, body)
+		t.Fatalf("POST /v1/gpus/runs = %d: %s", code, body)
 	}
 	// Verify fields folded cleanly into activity input JSON (normalized lowercase for zoo_family/species).
 	var enqIn map[string]any
@@ -882,9 +887,10 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		}
 	}
 
-	// 2. POST /v1/gpus/:id/run with explicit Zoo family + Science/Research lineage fields.
-	code, body = doGPUAs(t, app, http.MethodPost, "/v1/gpus/"+multiGPUDevID+":1/run", "acme", "u-alice", map[string]any{
-		"job_id":         "kai-1-cal-gpu1",
+	// 2. POST /v1/gpus/runs (pinned) with explicit Zoo family + Science/Research lineage fields.
+	code, body = doGPUAs(t, app, http.MethodPost, "/v1/gpus/runs", "acme", "u-alice", map[string]any{
+		"gpu":            multiGPUDevID + ":1",
+		"id":             "kai-1-cal-gpu1",
 		"type":           "research.bench",
 		"command":        "hanzo-gate --model kai-1",
 		"zoo_family":     "KAI",
@@ -896,7 +902,7 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		"science_run_id": "srun-kai-0002",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("POST /v1/gpus/:id/run = %d: %s", code, body)
+		t.Fatalf("POST /v1/gpus/runs (pinned) = %d: %s", code, body)
 	}
 
 	// 3. Seed historical/in-flight jobs WITHOUT explicit zoo_family to prove automatic inference.
@@ -920,12 +926,12 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		})
 	}
 
-	// 4. Read back via GET /v1/gpus/queue/:id and verify all metadata fields.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/zen7-bf16-train-r1", "acme", "u-alice", nil)
+	// 4. Read back via GET /v1/gpus/runs/:id and verify all metadata fields.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs/zen7-bf16-train-r1", "acme", "u-alice", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue/:id = %d: %s", code, body)
+		t.Fatalf("GET /v1/gpus/runs/:id = %d: %s", code, body)
 	}
-	var gotZen7 gpuJob
+	var gotZen7 gpuRun
 	if err := json.Unmarshal(body, &gotZen7); err != nil {
 		t.Fatalf("decode zen7 job: %v", err)
 	}
@@ -936,11 +942,11 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		t.Fatalf("zen7 job metadata mismatch: %+v", gotZen7)
 	}
 
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/kai-1-cal-gpu1", "acme", "u-alice", nil)
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs/kai-1-cal-gpu1", "acme", "u-alice", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue/kai-1-cal-gpu1 = %d: %s", code, body)
+		t.Fatalf("GET /v1/gpus/runs/kai-1-cal-gpu1 = %d: %s", code, body)
 	}
-	var gotKai gpuJob
+	var gotKai gpuRun
 	_ = json.Unmarshal(body, &gotKai)
 	if gotKai.ZooFamily != "kai" || gotKai.Species != "kai" || gotKai.StudyID != "study-kai-ece" ||
 		gotKai.ExperimentID != "exp-kai-02" || gotKai.HypothesisID != "hyp-kai-ece-01" ||
@@ -948,15 +954,15 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		t.Fatalf("kai job metadata mismatch: %+v", gotKai)
 	}
 
-	// 5. Verify inferred zoo_family on GET /v1/gpus/queue and clean omission for probe-evo-01.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-alice", nil)
+	// 5. Verify inferred zoo_family on GET /v1/gpus/runs and clean omission for probe-evo-01.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs", "acme", "u-alice", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
+		t.Fatalf("GET /v1/gpus/runs = %d: %s", code, body)
 	}
-	var allQ jobList
+	var allQ gpuRunList
 	_ = json.Unmarshal(body, &allQ)
-	byID := map[string]gpuJob{}
-	for _, j := range allQ.Jobs {
+	byID := map[string]gpuRun{}
+	for _, j := range allQ.Runs {
 		byID[j.ID] = j
 	}
 	for id, wantFam := range map[string]string{
@@ -983,18 +989,18 @@ func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
 		{"?experiment_id=exp-zen3-lts", []string{"zen3-clean"}},
 		{"?zoo_family=zen7&study_id=study-kai-ece", nil},
 	} {
-		code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue"+tc.query, "acme", "u-alice", nil)
+		code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs"+tc.query, "acme", "u-alice", nil)
 		if code != http.StatusOK {
-			t.Fatalf("GET /v1/gpus/queue%s = %d: %s", tc.query, code, body)
+			t.Fatalf("GET /v1/gpus/runs%s = %d: %s", tc.query, code, body)
 		}
-		var ql jobList
+		var ql gpuRunList
 		_ = json.Unmarshal(body, &ql)
-		gotIDs := gpuJobIDs(ql.Jobs)
+		gotIDs := gpuJobIDs(ql.Runs)
 		slices.Sort(gotIDs)
 		wantSorted := slices.Clone(tc.wantIDs)
 		slices.Sort(wantSorted)
 		if !slices.Equal(gotIDs, wantSorted) {
-			t.Errorf("GET /v1/gpus/queue%s = %v, want %v", tc.query, gotIDs, wantSorted)
+			t.Errorf("GET /v1/gpus/runs%s = %v, want %v", tc.query, gotIDs, wantSorted)
 		}
 	}
 }
@@ -1050,7 +1056,7 @@ func TestInferZooFamilyCanonicalCases(t *testing.T) {
 }
 
 // TestGPUJobHeartbeatProgressExtraction verifies that worker heartbeat details
-// surface cleanly on gpuJob.Progress for both GET /v1/gpus/queue and GET /v1/gpus/queue/:id,
+// surface cleanly on gpuRun.Progress for both GET /v1/gpus/runs and GET /v1/gpus/runs/:id,
 // while non-progress heartbeats omit Progress cleanly.
 func TestGPUJobHeartbeatProgressExtraction(t *testing.T) {
 	wf := startMockWorkflowPeer(t)
@@ -1114,12 +1120,12 @@ func TestGPUJobHeartbeatProgressExtraction(t *testing.T) {
 
 	app := mountApp(t, &fakeVisor{})
 
-	// 1. Single-job read GET /v1/gpus/queue/zen7-qat-live.
-	code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/zen7-qat-live", "acme", "u-alice", nil)
+	// 1. Single-job read GET /v1/gpus/runs/zen7-qat-live.
+	code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs/zen7-qat-live", "acme", "u-alice", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue/zen7-qat-live = %d: %s", code, body)
+		t.Fatalf("GET /v1/gpus/runs/zen7-qat-live = %d: %s", code, body)
 	}
-	var j1 gpuJob
+	var j1 gpuRun
 	if err := json.Unmarshal(body, &j1); err != nil {
 		t.Fatalf("decode j1: %v", err)
 	}
@@ -1129,15 +1135,15 @@ func TestGPUJobHeartbeatProgressExtraction(t *testing.T) {
 		t.Fatalf("unexpected j1 progress: %+v (raw=%s)", j1.Progress, body)
 	}
 
-	// 2. Queue list GET /v1/gpus/queue populates progress on all live jobs with progress and omits on busy-only.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-alice", nil)
+	// 2. Queue list GET /v1/gpus/runs populates progress on all live jobs with progress and omits on busy-only.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/runs", "acme", "u-alice", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
+		t.Fatalf("GET /v1/gpus/runs = %d: %s", code, body)
 	}
-	var ql jobList
+	var ql gpuRunList
 	_ = json.Unmarshal(body, &ql)
-	byID := map[string]gpuJob{}
-	for _, j := range ql.Jobs {
+	byID := map[string]gpuRun{}
+	for _, j := range ql.Runs {
 		byID[j.ID] = j
 	}
 	jDerived := byID["zen6-eval-derived"]

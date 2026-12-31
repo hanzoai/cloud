@@ -43,31 +43,27 @@ var fleetJobRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 var deviceRE = regexp.MustCompile(`^(?:dev|src)_[0-9a-f]{32}$`)
 
 // mountGPURoutes wires the top-level /v1/gpus resource group onto app.
-// Static routes register before /:id so "queue" and "run" are never captured as ids.
+// The static "runs" routes register before /:id so "runs" is never captured as an id.
 func mountGPURoutes(app cloud.Router, o ops) {
 	gpus := app.Group("/v1/gpus")
 	gpus.Get("", o.listOrgGPUs,
 		zip.WithOperationID("listOrgGpus"), zip.WithTags("gpus"))
-	gpus.Get("/queue", o.listGPUQueue,
-		zip.WithOperationID("listGpuQueue"), zip.WithTags("gpus"))
-	gpus.Get("/queue/:id", o.getGPUQueueJob,
-		zip.WithOperationID("getGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Post("/queue/:id/claim", o.claimGPUQueueJob,
-		zip.WithOperationID("claimGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Post("/queue/:id/renew", o.renewGPUQueueJob,
-		zip.WithOperationID("renewGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Post("/queue/:id/complete", o.completeGPUQueueJob,
-		zip.WithOperationID("completeGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Delete("/queue/:id", o.cancelGPUQueueJob,
-		zip.WithOperationID("deleteGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Post("/queue/:id/cancel", o.cancelGPUQueueJob,
-		zip.WithOperationID("cancelGpuQueueJob"), zip.WithTags("gpus"))
-	gpus.Post("/run", o.runGPU,
-		zip.WithOperationID("runGpu"), zip.WithTags("gpus"))
+	gpus.Get("/runs", o.listGPURuns,
+		zip.WithOperationID("listGpuRuns"), zip.WithTags("gpus"))
+	gpus.Post("/runs", o.createGPURun,
+		zip.WithOperationID("createGpuRun"), zip.WithTags("gpus"))
+	gpus.Get("/runs/:id", o.getGPURun,
+		zip.WithOperationID("getGpuRun"), zip.WithTags("gpus"))
+	gpus.Post("/runs/:id/cancel", o.cancelGPURun,
+		zip.WithOperationID("cancelGpuRun"), zip.WithTags("gpus"))
+	gpus.Post("/runs/:id/claim", o.claimGPURun,
+		zip.WithOperationID("claimGpuRun"), zip.WithTags("gpus"))
+	gpus.Post("/runs/:id/renew", o.renewGPURun,
+		zip.WithOperationID("renewGpuRun"), zip.WithTags("gpus"))
+	gpus.Post("/runs/:id/complete", o.completeGPURun,
+		zip.WithOperationID("completeGpuRun"), zip.WithTags("gpus"))
 	gpus.Get("/:id", o.getOrgGPU,
 		zip.WithOperationID("getOrgGpu"), zip.WithTags("gpus"))
-	gpus.Post("/:id/run", o.runGPUByID,
-		zip.WithOperationID("runGpuById"), zip.WithTags("gpus"))
 }
 
 // ---- first-class GPU shapes (/v1/gpus) ----
@@ -153,7 +149,7 @@ type gpuDetail struct {
 	// Device links back to the host /v1/devices record when hosted on a linked device.
 	Device *gpuDeviceLink `json:"device,omitempty"`
 	// ActiveJob is the full queue record of the job currently executing on this GPU, when any.
-	ActiveJob *gpuJob `json:"active_job,omitempty"`
+	ActiveJob *gpuRun `json:"active_job,omitempty"`
 	// ActiveReservation is the exclusive reservation currently holding this device, when any.
 	ActiveReservation *FleetReservation `json:"active_reservation,omitempty"`
 	// QueueDepth is the number of queued jobs targeting this GPU or its host device.
@@ -326,7 +322,7 @@ type gpuFreshness struct {
 
 type gpuComposeMeta struct {
 	devices   map[string]client.HostDevice
-	jobsByID  map[string]gpuJob
+	jobsByID  map[string]gpuRun
 	freshness map[string]gpuFreshness
 	degraded  []sourceFailure
 }
@@ -348,7 +344,7 @@ func parseRFC3339Unix(raw string) int64 {
 func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU, gpuComposeMeta) {
 	meta := gpuComposeMeta{
 		devices:   map[string]client.HostDevice{},
-		jobsByID:  map[string]gpuJob{},
+		jobsByID:  map[string]gpuRun{},
 		freshness: map[string]gpuFreshness{},
 	}
 	devs, err := orgDevices(ctx, org)
@@ -733,7 +729,7 @@ func cloudPerCardMemoryGB(slug string, perNode int) int {
 	return totalGB / perNode
 }
 
-func overlayQueueOnGPUs(gpus []GPU, jobs []gpuJob) {
+func overlayQueueOnGPUs(gpus []GPU, jobs []gpuRun) {
 	if len(gpus) == 0 || len(jobs) == 0 {
 		return
 	}

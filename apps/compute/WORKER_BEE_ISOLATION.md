@@ -16,7 +16,7 @@ Hanzo Cloud enforces a strict, fail-closed **2-Plane Trust Split** so external c
 1. **Zero Spillover (`ClassifyJobPlane` / `CheckDispatchToWorker` / `CanDispatchToWorker`):**
    - Any job with `visibility != "public"`, `repo_visibility != "public"`, `has_secrets == true`, private/corp org or repository (`hanzo-inc`, `lux-private`, `zoo-private`, private `hanzo/*`, `lux/*`, `zoo/*`, `hanzoai/{plans,pricing,licensing,newsletter,git}`, `luxfi/{aml,private}`), `confidentiality != "public"`, or `workload_class` outside `{oss-ci, open-research, free-sandbox}` is pinned to `corp-private`.
    - Even when Plane 0 is completely saturated (0 available corp-private workers), `corp-private` jobs **NEVER** spill to `community-oss`.
-   - Community workers attempting to claim `/v1/gpus/queue/:id/claim` are rejected fail-closed with `403 Forbidden`.
+   - Community workers attempting to claim `/v1/gpus/runs/:id/claim` are rejected fail-closed with `403 Forbidden`.
 2. **Mandatory `hanzo-vm` MicroVM Sandbox:**
    - Every `community-oss` worker MUST advertise `sandbox: "hanzo-vm"` (and `ephemeral: true` in `apps/ci`), `host_mounts: false`, `zt_access: false`, and outbound-only transport (`https` / `pq-zap`). Any unisolated worker (`""`, `docker`, `runc`, `host`, host mounts, or `.zt`) is rejected fail-closed (`403 Forbidden`).
 3. **Scoped `<= 15m` Secret-Stripped Leases (`BuildScopedCommunityLease` / `ValidateScopedCommunityLease`):**

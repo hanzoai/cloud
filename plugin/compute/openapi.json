@@ -3351,11 +3351,11 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/queue": {
+    "/v1/gpus/runs": {
       "get": {
-        "operationId": "listGpuQueue",
-        "summary": "Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=.",
-        "description": "Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,\nand ?status=. Returns 503 if the queue cannot be read in full.",
+        "operationId": "listGpuRuns",
+        "summary": "Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.",
+        "description": "Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.\nReturns 503 if the queue cannot be read in full.",
         "tags": [
           "gpus"
         ],
@@ -3365,15 +3365,6 @@
             "in": "query",
             "required": false,
             "description": "GPU selects one GPU or device's lane: \"\u003cdevice_id\u003e:\u003cindex\u003e\", \"\u003cdevice_id\u003e\",\n\"gpu:\u003cdevice_id\u003e\", or \"shared\" for the any-GPU lane.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "device_id",
-            "in": "query",
-            "required": false,
-            "description": "DeviceID selects jobs targeted at or claimed by one device id (\"dev_...\").",
             "schema": {
               "type": "string"
             }
@@ -3391,7 +3382,7 @@
             "name": "zoo_family",
             "in": "query",
             "required": false,
-            "description": "ZooFamily selects jobs belonging to one canonical Zoo family (e.g. \"zen6\", \"zen7\", \"kai\", \"satori\").",
+            "description": "ZooFamily selects runs belonging to one canonical Zoo family (e.g. \"zen6\", \"zen7\", \"kai\", \"satori\").",
             "schema": {
               "type": "string"
             }
@@ -3400,7 +3391,7 @@
             "name": "study_id",
             "in": "query",
             "required": false,
-            "description": "StudyID selects jobs linked to one Hanzo Research study identifier.",
+            "description": "StudyID selects runs linked to one Hanzo Research study identifier.",
             "schema": {
               "type": "string"
             }
@@ -3409,7 +3400,7 @@
             "name": "experiment_id",
             "in": "query",
             "required": false,
-            "description": "ExperimentID selects jobs linked to one Hanzo Research experiment identifier.",
+            "description": "ExperimentID selects runs linked to one Hanzo Research experiment identifier.",
             "schema": {
               "type": "string"
             }
@@ -3418,7 +3409,7 @@
             "name": "lineage_id",
             "in": "query",
             "required": false,
-            "description": "LineageID selects jobs linked to one Zoo model lineage or specimen ancestry identifier.",
+            "description": "LineageID selects runs linked to one Zoo model lineage or specimen ancestry identifier.",
             "schema": {
               "type": "string"
             }
@@ -3429,96 +3420,22 @@
             "content": {
               "application/json": {
                 "example": {
-                  "jobs": [
+                  "runs": [
                     {
-                      "gpu": "dev_0123456789abcdef0123456789abcdef",
                       "id": "job-1",
+                      "links": {
+                        "cancel": "/v1/gpus/runs/job-1/cancel",
+                        "self": "/v1/gpus/runs/job-1"
+                      },
                       "namespace": "gpu",
-                      "runId": "job-1",
+                      "run_id": "job-1",
                       "status": "queued",
                       "type": "research.bench"
                     }
                   ]
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/compute.jobList"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/gpus/queue/{id}": {
-      "delete": {
-        "operationId": "deleteGpuQueueJob",
-        "summary": "Cancels a queued or running job on the caller org's GPU queue.",
-        "description": "Cancels a queued or running job on the caller org's GPU queue.",
-        "tags": [
-          "gpus"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the job (activity) id, from the URL path.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "run",
-            "in": "query",
-            "required": false,
-            "description": "Run is the run id; empty defaults to the job id, which is what the dispatcher\nsets (runId == activityId == prompt_id), so the common case sends no body.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "reason",
-            "in": "query",
-            "required": false,
-            "description": "Reason is recorded on the cancellation; empty records \"canceled from console\".",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fencing_token",
-            "in": "query",
-            "required": false,
-            "description": "FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.",
-            "schema": {
-              "format": "uint64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "example": {
-                  "canceled": "job-1",
-                  "run": "job-1"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/compute.jobCanceled"
+                  "$ref": "#/components/schemas/compute.gpuRunList"
                 }
               }
             },
@@ -3538,10 +3455,74 @@
         "x-public": true,
         "x-tool": true
       },
+      "post": {
+        "operationId": "createGpuRun",
+        "summary": "Submits a run onto the caller org's GPU queue, on one GPU or device named by `gpu`, or on any GPU of the org when it is omitted.",
+        "description": "Submits a run onto the caller org's GPU queue, on one GPU or device\nnamed by `gpu`, or on any GPU of the org when it is omitted. Idempotent on `id`.",
+        "tags": [
+          "gpus"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "input": {
+                  "command": "nvidia-smi",
+                  "memory_gb": 8,
+                  "required_backend": "CUDA",
+                  "when_idle_only": true
+                },
+                "type": "hanzod.run"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/compute.gpuRunReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "job-1",
+                  "links": {
+                    "cancel": "/v1/gpus/runs/job-1/cancel",
+                    "self": "/v1/gpus/runs/job-1"
+                  },
+                  "namespace": "gpu",
+                  "run_id": "job-1",
+                  "status": "queued",
+                  "type": "hanzod.run"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/compute.gpuRun"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/gpus/runs/{id}": {
       "get": {
-        "operationId": "getGpuQueueJob",
-        "summary": "Returns one job from the caller org's GPU queue by id.",
-        "description": "Returns one job from the caller org's GPU queue by id.",
+        "operationId": "getGpuRun",
+        "summary": "Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed.",
+        "description": "Returns one run from the caller org's GPU queue by id, with its status,\nclaiming worker, failure_cause when failed, and result JSON once completed.",
         "tags": [
           "gpus"
         ],
@@ -3550,7 +3531,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the job (activity) id on the gpu namespace, bound from the URL path.",
+            "description": "ID is the run id, bound from the URL path.",
             "schema": {
               "type": "string"
             }
@@ -3562,16 +3543,18 @@
               "application/json": {
                 "example": {
                   "attempt": 1,
-                  "gpu": "dev_0123456789abcdef0123456789abcdef",
                   "id": "job-1",
+                  "links": {
+                    "self": "/v1/gpus/runs/job-1"
+                  },
                   "namespace": "gpu",
-                  "runId": "job-1",
+                  "run_id": "job-1",
                   "status": "completed",
                   "type": "research.bench",
                   "worker": "dgx"
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/compute.gpuJob"
+                  "$ref": "#/components/schemas/compute.gpuRun"
                 }
               }
             },
@@ -3592,11 +3575,11 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/queue/{id}/cancel": {
+    "/v1/gpus/runs/{id}/cancel": {
       "post": {
-        "operationId": "cancelGpuQueueJob",
-        "summary": "Cancels a queued or running job on the caller org's GPU queue.",
-        "description": "Cancels a queued or running job on the caller org's GPU queue.",
+        "operationId": "cancelGpuRun",
+        "summary": "Cancels a queued or running run in the caller's org, through the workflow app, which lets a caller cancel what they sent, what is on a machine they own, and, for an org admin, anything on the org's queues.",
+        "description": "Cancels a queued or running run in the caller's org, through the\nworkflow app, which lets a caller cancel what they sent, what is on a machine they\nown, and, for an org admin, anything on the org's queues. A run that is another\nperson's is 404, exactly like one in another tenant or one that never existed. An\nalready-finished run is 409.",
         "tags": [
           "gpus"
         ],
@@ -3605,7 +3588,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the job (activity) id, from the URL path.",
+            "description": "ID is the run id, from the URL path.",
             "schema": {
               "type": "string"
             }
@@ -3615,7 +3598,10 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/compute.jobCancel"
+                "$ref": "#/components/schemas/compute.gpuRunCancel"
+              },
+              "example": {
+                "reason": "superseded"
               }
             }
           },
@@ -3626,11 +3612,15 @@
             "content": {
               "application/json": {
                 "example": {
-                  "canceled": "job-1",
-                  "run": "job-1"
+                  "id": "job-1",
+                  "links": {
+                    "self": "/v1/gpus/runs/job-1"
+                  },
+                  "run_id": "job-1",
+                  "status": "canceled"
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/compute.jobCanceled"
+                  "$ref": "#/components/schemas/compute.gpuRunCanceled"
                 }
               }
             },
@@ -3651,9 +3641,9 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/queue/{id}/claim": {
+    "/v1/gpus/runs/{id}/claim": {
       "post": {
-        "operationId": "claimGpuQueueJob",
+        "operationId": "claimGpuRun",
         "summary": "Acquires an exclusive Quasar-backed lease with a strictly monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim receipt.",
         "description": "Acquires an exclusive Quasar-backed lease with a strictly\nmonotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim\nreceipt. Duplicate claims by contending workers fail closed with 409 Conflict;\nexpired leases may be re-claimed with a strictly higher fencing token.",
         "tags": [
@@ -3720,9 +3710,9 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/queue/{id}/complete": {
+    "/v1/gpus/runs/{id}/complete": {
       "post": {
-        "operationId": "completeGpuQueueJob",
+        "operationId": "completeGpuRun",
         "summary": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\") gated by the worker's current monotonic Quasar fencing token and emits an idempotent FIPS 204 ML-DSA-65 signed execution completion receipt.",
         "description": "Commits a terminal GPU job outcome (\"succeeded\" or \"failed\")\ngated by the worker's current monotonic Quasar fencing token and emits an\nidempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain\nstale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.",
         "tags": [
@@ -3795,9 +3785,9 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/queue/{id}/renew": {
+    "/v1/gpus/runs/{id}/renew": {
       "post": {
-        "operationId": "renewGpuQueueJob",
+        "operationId": "renewGpuRun",
         "summary": "Extends an active Quasar GPU job lease and strictly advances its monotonic fencing token.",
         "description": "Extends an active Quasar GPU job lease and strictly advances\nits monotonic fencing token. Workers presenting a zero, stale, or superseded\nfencing token or an expired lease are rejected fail-closed with 409 Conflict.",
         "tags": [
@@ -3865,65 +3855,6 @@
         "x-tool": true
       }
     },
-    "/v1/gpus/run": {
-      "post": {
-        "operationId": "runGpu",
-        "summary": "Submits a workload onto the caller org's canonical \"gpu\" namespace, targeting either a specific GPU/device or the shared org \"gpu\" lane.",
-        "description": "Submits a workload onto the caller org's canonical \"gpu\" namespace,\ntargeting either a specific GPU/device or the shared org \"gpu\" lane. Uses the\nworkflow plane's IAM-vouched HMAC seal and org-member admission.",
-        "tags": [
-          "gpus"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "input": {
-                  "command": "nvidia-smi",
-                  "memory_gb": 8,
-                  "required_backend": "CUDA",
-                  "when_idle_only": true
-                },
-                "type": "hanzod.run"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/compute.gpuRunReq"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "example": {
-                  "id": "job-1",
-                  "runId": "job-1",
-                  "status": "queued",
-                  "type": "hanzod.run"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/compute.jobSubmitted"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/gpus/{id}": {
       "get": {
         "operationId": "getOrgGpu",
@@ -3960,74 +3891,6 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/compute.gpuDetail"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/gpus/{id}/run": {
-      "post": {
-        "operationId": "runGpuById",
-        "summary": "Submits a workload pinned to one GPU (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or device (\"\u003cdevice_id\u003e\") onto the caller org's canonical \"gpu\" namespace.",
-        "description": "Submits a workload pinned to one GPU (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or\ndevice (\"\u003cdevice_id\u003e\") onto the caller org's canonical \"gpu\" namespace.",
-        "tags": [
-          "gpus"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the target GPU identifier (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or device identifier\n(\"\u003cdevice_id\u003e\"), bound from the URL path.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "input": {
-                  "model": "zen-4"
-                },
-                "type": "engine.serve"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/compute.gpuRunByIDReq"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "example": {
-                  "gpu": "dev_0123456789abcdef0123456789abcdef",
-                  "id": "job-1",
-                  "runId": "job-1",
-                  "status": "queued",
-                  "type": "engine.serve"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/compute.jobSubmitted"
                 }
               }
             },
@@ -7811,7 +7674,7 @@
       "compute.gpuDetail": {
         "properties": {
           "active_job": {
-            "$ref": "#/components/schemas/compute.gpuJob",
+            "$ref": "#/components/schemas/compute.gpuRun",
             "description": "ActiveJob is the full queue record of the job currently executing on this GPU, when any."
           },
           "active_job_id": {
@@ -7912,108 +7775,6 @@
           },
           "state": {
             "description": "State is the host device's liveness state (\"online\" or \"offline\").",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "compute.gpuJob": {
-        "properties": {
-          "attempt": {
-            "description": "Attempt is which try this is, counting from 1.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "closeTime": {
-            "description": "CloseTime is when the job reached a terminal state, RFC 3339.",
-            "type": "string"
-          },
-          "experiment_id": {
-            "description": "ExperimentID is the Hanzo Research experiment identifier associated with this job.",
-            "type": "string"
-          },
-          "failureCause": {
-            "description": "FailureCause is the engine's reason the job failed. Empty unless it did.",
-            "type": "string"
-          },
-          "gpu": {
-            "description": "GPU is the device id of the machine this job is aimed AT — the lane \"gpu:\u003cid\u003e\"\nit was submitted on. Empty means the shared any-GPU lane.",
-            "type": "string"
-          },
-          "gpu_index": {
-            "description": "GPUIndex is the zero-based physical GPU index targeted on a multi-GPU device, when pinned.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "hypothesis_id": {
-            "description": "HypothesisID is the preregistered Science hypothesis identifier associated with this job.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is the job's id, and the id the cancel route takes.",
-            "type": "string"
-          },
-          "label": {
-            "description": "Label is the cheap human name for the job (e.g. benchmark name or SaveImage prefix).",
-            "type": "string"
-          },
-          "lastHeartbeat": {
-            "description": "LastHeartbeat is the claiming worker's most recent beat on this job, RFC 3339.",
-            "type": "string"
-          },
-          "leaseExpiry": {
-            "description": "LeaseExpiry is when the worker's claim lapses, RFC 3339.",
-            "type": "string"
-          },
-          "lineage_id": {
-            "description": "LineageID is the Zoo model lineage or specimen ancestry identifier associated with this job.",
-            "type": "string"
-          },
-          "namespace": {
-            "description": "Namespace is the durable engine namespace holding this job (\"gpu\").",
-            "type": "string"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/compute.gpuProgress",
-            "description": "Progress carries the latest live worker progress extracted from activity heartbeat details."
-          },
-          "result": {
-            "description": "Result is the claiming worker's terminal JSON output once completed,\npopulated on single-job reads and omitted on the queue summary list."
-          },
-          "runId": {
-            "description": "RunID identifies this execution of the job.",
-            "type": "string"
-          },
-          "science_run_id": {
-            "description": "ScienceRunID is the Science Ledger run identifier associated with this job.",
-            "type": "string"
-          },
-          "species": {
-            "description": "Species is the canonical Zoo top-level AI species associated with this job.",
-            "type": "string"
-          },
-          "startTime": {
-            "description": "StartTime is when a worker began executing the job, RFC 3339.",
-            "type": "string"
-          },
-          "status": {
-            "description": "Status is the job's lifecycle state: queued, running, completed, failed or\ncanceled — plus \"stalled\" when a STARTED job's lease has elapsed.",
-            "type": "string"
-          },
-          "study_id": {
-            "description": "StudyID is the Hanzo Research study identifier associated with this job.",
-            "type": "string"
-          },
-          "type": {
-            "description": "Type is the work being done (\"research.bench\", \"engine.serve\", \"studio.render\",\n\"fn.run\", \"hanzod.run\") — what the claiming worker has to be able to execute.",
-            "type": "string"
-          },
-          "worker": {
-            "description": "Worker is the node that actually CLAIMED the job. Empty while still waiting.",
-            "type": "string"
-          },
-          "zoo_family": {
-            "description": "ZooFamily is the canonical Zoo model family identifier (explicitly supplied or\ndeterministically inferred from species, model, label, or job id).",
             "type": "string"
           }
         },
@@ -8255,89 +8016,198 @@
         },
         "type": "object"
       },
-      "compute.gpuRunByIDReq": {
+      "compute.gpuRun": {
         "properties": {
-          "attempts": {
-            "description": "Attempts is the maximum number of claim attempts before permanent failure (default 1, max 10).",
+          "attempt": {
+            "description": "Attempt is which try this is, counting from 1.",
             "format": "int64",
             "type": "integer"
           },
-          "backend": {
-            "description": "Backend is an optional top-level compute backend (\"cuda\", \"metal\", \"rocm\", \"cpu\")\nfolded into input.required_backend (uppercased) when not already set.",
+          "completed_at": {
+            "description": "CloseTime is when the job reached a terminal state, RFC 3339.",
             "type": "string"
           },
-          "command": {
-            "description": "Command is an optional top-level shell command string or argv array folded into\ninput.command when input.command is not already set."
+          "created_at": {
+            "description": "StartTime is when a worker began executing the job, RFC 3339.",
+            "type": "string"
           },
           "experiment_id": {
-            "description": "ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.",
+            "description": "ExperimentID is the Hanzo Research experiment identifier associated with this job.",
+            "type": "string"
+          },
+          "failure_cause": {
+            "description": "FailureCause is the engine's reason the job failed. Empty unless it did.",
             "type": "string"
           },
           "fencing_token": {
-            "description": "FencingToken optionally pins the expected monotonic Quasar fencing token for the\ntargeted device reservation; stale or expired tokens are rejected fail-closed.",
+            "description": "FencingToken is the Quasar fencing epoch bound to the run at submission, when\nan active device lease authorizes it.",
             "format": "uint64",
             "type": "integer"
           },
-          "hypothesis_id": {
-            "description": "HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.",
+          "gpu": {
+            "description": "GPU is the device id of the machine this job is aimed AT — the lane \"gpu:\u003cid\u003e\"\nit was submitted on. Empty means the shared any-GPU lane.",
             "type": "string"
           },
-          "id": {
-            "description": "ID is the target GPU identifier (\"\u003cdevice_id\u003e:\u003cindex\u003e\") or device identifier\n(\"\u003cdevice_id\u003e\"), bound from the URL path.",
-            "type": "string"
-          },
-          "input": {
-            "description": "Input is the handler-specific JSON payload handed verbatim to the claiming worker\n(at most 1 MiB; defaults to {} when empty)."
-          },
-          "job_id": {
-            "description": "JobID is an optional caller-chosen job id for idempotent submission. Generated when omitted.",
-            "type": "string"
-          },
-          "lineage_id": {
-            "description": "LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.",
-            "type": "string"
-          },
-          "memory_gb": {
-            "description": "MemoryGB is an optional top-level required GPU memory in GiB folded into\ninput.memory_gb as a whole-GiB ceiling integer when not already set.",
-            "format": "double",
-            "type": "number"
-          },
-          "reservation_id": {
-            "description": "ReservationID authorizes this job to run on a device held under an active exclusive\nreservation owned by the caller.",
-            "type": "string"
-          },
-          "science_run_id": {
-            "description": "ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.",
-            "type": "string"
-          },
-          "species": {
-            "description": "Species identifies the canonical Zoo top-level AI species (e.g. \"zen\", \"kai\", \"satori\"),\nnormalized lowercase/trimmed and folded into input.species when not already set.",
-            "type": "string"
-          },
-          "study_id": {
-            "description": "StudyID links this job to a Hanzo Research study record and folds into input.study_id.",
-            "type": "string"
-          },
-          "timeout_seconds": {
-            "description": "TimeoutSeconds bounds one execution attempt in seconds (default 3600, max 14400).",
+          "gpu_index": {
+            "description": "GPUIndex is the zero-based physical GPU index targeted on a multi-GPU device, when pinned.",
             "format": "int64",
             "type": "integer"
           },
-          "type": {
-            "description": "Type is the worker handler to invoke: \"research.bench\", \"engine.serve\",\n\"studio.render\", \"fn.run\", \"hanzod.run\", \"research.tick\", or \"echo\".\nDefaults to \"research.bench\" when omitted.",
+          "hypothesis_id": {
+            "description": "HypothesisID is the preregistered Science hypothesis identifier associated with this job.",
             "type": "string"
           },
-          "when_idle": {
-            "description": "WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded\ninto input.when_idle_only=true.",
-            "type": "boolean"
+          "id": {
+            "description": "ID is the run id, unique within the caller's org.",
+            "type": "string"
           },
-          "when_idle_only": {
-            "description": "WhenIdleOnly refuses submission with 409 Conflict when the target device currently\nhas an active exclusive reservation, and sets input.when_idle_only=true for the claiming worker.",
-            "type": "boolean"
+          "label": {
+            "description": "Label is the cheap human name for the job (e.g. benchmark name or SaveImage prefix).",
+            "type": "string"
+          },
+          "last_heartbeat": {
+            "description": "LastHeartbeat is the claiming worker's most recent beat on this job, RFC 3339.",
+            "type": "string"
+          },
+          "lease_expiry": {
+            "description": "LeaseExpiry is when the worker's claim lapses, RFC 3339.",
+            "type": "string"
+          },
+          "lineage_id": {
+            "description": "LineageID is the Zoo model lineage or specimen ancestry identifier associated with this job.",
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/compute.gpuRunLinks",
+            "description": "Links addresses the run, its cancel route and its target GPU."
+          },
+          "namespace": {
+            "description": "Namespace is the durable engine namespace holding this job (\"gpu\").",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/compute.gpuProgress",
+            "description": "Progress carries the latest live worker progress extracted from activity heartbeat details."
+          },
+          "result": {
+            "description": "Result is the claiming worker's terminal JSON output once completed,\npopulated on single-job reads and omitted on the queue summary list."
+          },
+          "run_id": {
+            "description": "RunID identifies this execution of the job.",
+            "type": "string"
+          },
+          "science_run_id": {
+            "description": "ScienceRunID is the Science Ledger run identifier associated with this job.",
+            "type": "string"
+          },
+          "species": {
+            "description": "Species is the canonical Zoo top-level AI species associated with this job.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the job's lifecycle state: queued, running, completed, failed or\ncanceled — plus \"stalled\" when a STARTED job's lease has elapsed.",
+            "type": "string"
+          },
+          "study_id": {
+            "description": "StudyID is the Hanzo Research study identifier associated with this job.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the work being done (\"research.bench\", \"engine.serve\", \"studio.render\",\n\"fn.run\", \"hanzod.run\") — what the claiming worker has to be able to execute.",
+            "type": "string"
+          },
+          "worker": {
+            "description": "Worker is the node that actually CLAIMED the job. Empty while still waiting.",
+            "type": "string"
           },
           "zoo_family": {
-            "description": "ZooFamily identifies the canonical Zoo model family (e.g. \"zen6\", \"zen7\", \"kai\", \"satori\"),\nnormalized lowercase/trimmed and folded into input.zoo_family when not already set.",
+            "description": "ZooFamily is the canonical Zoo model family identifier (explicitly supplied or\ndeterministically inferred from species, model, label, or job id).",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuRunCancel": {
+        "properties": {
+          "fencing_token": {
+            "description": "FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the run id, from the URL path.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is recorded on the cancellation; empty records \"canceled from console\".",
+            "type": "string"
+          },
+          "run": {
+            "description": "Run is the execution id; empty defaults to the run id, which is what the\ndispatcher sets, so the common case sends no body.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuRunCanceled": {
+        "properties": {
+          "fencing_token": {
+            "description": "FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID is the canceled run id.",
+            "type": "string"
+          },
+          "lease_key": {
+            "description": "LeaseKey is the canonical Quasar job lease key that was fenced.",
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/compute.gpuRunLinks",
+            "description": "Links addresses the run."
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
+            "description": "Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt."
+          },
+          "run_id": {
+            "description": "RunID is the execution id that was canceled.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is always \"canceled\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuRunLinks": {
+        "properties": {
+          "cancel": {
+            "description": "Cancel stops the run; present while it is not finished.",
+            "type": "string"
+          },
+          "gpu": {
+            "description": "GPU reads the GPU the run is aimed at; present when it targets one.",
+            "type": "string"
+          },
+          "self": {
+            "description": "Self reads the run.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compute.gpuRunList": {
+        "properties": {
+          "runs": {
+            "description": "Runs is the queue, most-recent-first. Every LIVE run is present; terminal\nhistory is capped, so a busy org's running work is never crowded out.",
+            "items": {
+              "$ref": "#/components/schemas/compute.gpuRun"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -8356,10 +8226,6 @@
           "command": {
             "description": "Command is an optional top-level shell command string or argv array folded into\ninput.command when input.command is not already set."
           },
-          "device_id": {
-            "description": "DeviceID optionally targets a specific linked device (\"dev_...\") when GPU is omitted.",
-            "type": "string"
-          },
           "experiment_id": {
             "description": "ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.",
             "type": "string"
@@ -8370,7 +8236,7 @@
             "type": "integer"
           },
           "gpu": {
-            "description": "GPU targets a specific GPU (\"dev_...:0\") or linked device (\"dev_...\").\nOmit or pass \"shared\" to submit onto the org's shared \"gpu\" lane.",
+            "description": "GPU targets a specific GPU (\"dev_...:0\") or linked device (\"dev_...\").\nOmit or pass \"shared\" to run on any GPU of the org (the shared \"gpu\" lane).",
             "type": "string"
           },
           "hypothesis_id": {
@@ -8378,7 +8244,7 @@
             "type": "string"
           },
           "id": {
-            "description": "ID is an optional caller-chosen job id for idempotent submission; re-submitting\nan existing id returns the existing job unchanged. Generated when omitted.",
+            "description": "ID is an optional caller-chosen run id for idempotent submission; re-submitting\nan existing id returns the existing run unchanged. Generated when omitted.",
             "type": "string"
           },
           "input": {
@@ -8616,96 +8482,6 @@
           },
           "payload": {
             "description": "Payload is the node's raw JSON answer when valid JSON was returned."
-          }
-        },
-        "type": "object"
-      },
-      "compute.jobCancel": {
-        "properties": {
-          "fencing_token": {
-            "description": "FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "id": {
-            "description": "ID is the job (activity) id, from the URL path.",
-            "type": "string"
-          },
-          "reason": {
-            "description": "Reason is recorded on the cancellation; empty records \"canceled from console\".",
-            "type": "string"
-          },
-          "run": {
-            "description": "Run is the run id; empty defaults to the job id, which is what the dispatcher\nsets (runId == activityId == prompt_id), so the common case sends no body.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "compute.jobCanceled": {
-        "properties": {
-          "canceled": {
-            "description": "Canceled is the job id that was canceled.",
-            "type": "string"
-          },
-          "fencing_token": {
-            "description": "FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "lease_key": {
-            "description": "LeaseKey is the canonical Quasar job lease key that was fenced.",
-            "type": "string"
-          },
-          "receipt": {
-            "$ref": "#/components/schemas/compute.ComputeReceiptEnvelope",
-            "description": "Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt."
-          },
-          "run": {
-            "description": "Run is the run id the cancel was applied to.",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "compute.jobList": {
-        "properties": {
-          "jobs": {
-            "description": "Jobs is the queue, most-recent-first. Every LIVE job is present; terminal\nhistory is capped, so a busy org's running work is never crowded out.",
-            "items": {
-              "$ref": "#/components/schemas/compute.gpuJob"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "compute.jobSubmitted": {
-        "properties": {
-          "fencing_token": {
-            "description": "FencingToken is the authoritative Quasar fencing epoch bound to this job when an\nactive device lease authorizes it.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "gpu": {
-            "description": "GPU is the targeted device id when pinned to \"gpu:\u003cid\u003e\", or omitted for the shared lane.",
-            "type": "string"
-          },
-          "id": {
-            "description": "ID is the job's activity id on the gpu namespace, used to poll or cancel it.",
-            "type": "string"
-          },
-          "runId": {
-            "description": "RunID identifies this execution of the job in the durable engine.",
-            "type": "string"
-          },
-          "status": {
-            "description": "Status is the job's current normalized lifecycle state (\"queued\" on fresh submission).",
-            "type": "string"
-          },
-          "type": {
-            "description": "Type is the worker handler the job dispatches to (e.g. \"research.bench\").",
-            "type": "string"
           }
         },
         "type": "object"

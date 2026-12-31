@@ -71,11 +71,11 @@ CI runner.
 
 ```sh
 TOKEN=$(hanzo auth token)
-curl -s https://api.hanzo.ai/v1/gpus/run \
+curl -s https://api.hanzo.ai/v1/gpus/runs \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{
   "id": "train-001",
   "type": "fn.run",
-  "timeout_seconds": 3600,
+  "timeoutSeconds": 3600,
   "input": {
     "name": "smoke",
     "script": "import torch; print(torch.cuda.is_available())",
@@ -84,7 +84,7 @@ curl -s https://api.hanzo.ai/v1/gpus/run \
   }
 }'
 # poll the result:
-curl -s -H "Authorization: Bearer $TOKEN" https://api.hanzo.ai/v1/gpus/queue/train-001
+curl -s -H "Authorization: Bearer $TOKEN" https://api.hanzo.ai/v1/gpus/runs/train-001
 ```
 
 The result carries `output` (last 128 KiB of combined stdout/stderr), `exitCode`,

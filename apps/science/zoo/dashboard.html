@@ -180,12 +180,12 @@
     try {
       const [gpus, queue, fleet, compute, candStatus] = await Promise.all([
         fetchJSON('/v1/gpus').catch(() => null),
-        fetchJSON('/v1/gpus/queue').catch(() => null),
+        fetchJSON('/v1/gpus/runs').catch(() => null),
         fetchJSON('/v1/zoo/fleet').catch(() => null),
         fetchJSON('/v1/compute/fleet').catch(() => null),
         fetchJSON('/v1/research/candidates/status').catch(() => null)
       ]);
-      const jobs = (queue && Array.isArray(queue.jobs)) ? queue.jobs : [];
+      const jobs = (queue && Array.isArray(queue.runs)) ? queue.runs : [];
       state.gpuQueue = jobs;
       state.fleetData = fleet || null;
       state.candStatus = candStatus || null;
@@ -765,7 +765,7 @@
     const fl = state.fleetData || {summary:{}, agents:[], alerts:[], leases:[]}, units = state.computeFleet || [], jobs = state.gpuQueue || [], q = state.query.trim().toLowerCase();
     const activeJobs = jobs.filter(j => j.status === 'running').length, queuedJobs = jobs.filter(j => j.status === 'queued' || j.status === 'pending').length;
     const banners = [...(fl.alerts || [])];
-    if (state.gpuQueue && activeJobs === 0) banners.push({kind:'0_active_gpu_jobs', severity:'warning', message:`0 active GPU jobs (${queuedJobs} queued in /v1/gpus/queue)`});
+    if (state.gpuQueue && activeJobs === 0) banners.push({kind:'0_active_gpu_jobs', severity:'warning', message:`0 active GPU jobs (${queuedJobs} queued in /v1/gpus/runs)`});
     const unitByKey = new Map();
     units.forEach(u => { [u.unit, u.host, u.label].filter(Boolean).forEach(k => unitByKey.set(String(k).toLowerCase(), u)); });
     const jobById = new Map(jobs.map(j => [String(j.id||'').toLowerCase(), j]));

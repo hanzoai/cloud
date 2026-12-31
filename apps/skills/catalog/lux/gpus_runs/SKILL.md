@@ -1,10 +1,10 @@
 ---
-name: gpus_queue
+name: gpus_runs
 version: "8.0.0"
-description: "Read gpus queue: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id.."
+description: "Read gpus runs: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=., Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed.."
 ---
 
-# Lux · GPUS · queue
+# Lux · GPUS · runs
 
 Read-only Lux capability derived from the `gpus` OpenAPI product. Base URL `https://api.lux.network`.
 
@@ -14,31 +14,30 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/gpus/queue` — Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=.
-- `GET https://api.lux.network/v1/gpus/queue/{id}` — Returns one job from the caller org's GPU queue by id.
+- `GET https://api.lux.network/v1/gpus/runs` — Returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
+- `GET https://api.lux.network/v1/gpus/runs/{id}` — Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed.
 
 ## Parameters
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | yes | string | ID is the job (activity) id on the gpu namespace, bound from the URL path. |
-| `device_id` | query | no | string | DeviceID selects jobs targeted at or claimed by one device id ("dev_..."). |
-| `experiment_id` | query | no | string | ExperimentID selects jobs linked to one Lux Research experiment identifier. |
+| `id` | path | yes | string | ID is the run id, bound from the URL path. |
+| `experiment_id` | query | no | string | ExperimentID selects runs linked to one Hanzo Research experiment identifier. |
 | `gpu` | query | no | string | GPU selects one GPU or device's lane: "<device_id>:<index>", "<device_id>", "gpu:<device_id>", or "shared" for the any-GPU lane. |
-| `lineage_id` | query | no | string | LineageID selects jobs linked to one Zoo model lineage or specimen ancestry identifier. |
+| `lineage_id` | query | no | string | LineageID selects runs linked to one Zoo model lineage or specimen ancestry identifier. |
 | `status` | query | no | string | Status selects one lifecycle state: queued, running, stalled, completed, failed, or canceled. |
-| `study_id` | query | no | string | StudyID selects jobs linked to one Lux Research study identifier. |
-| `zoo_family` | query | no | string | ZooFamily selects jobs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori"). |
+| `study_id` | query | no | string | StudyID selects runs linked to one Hanzo Research study identifier. |
+| `zoo_family` | query | no | string | ZooFamily selects runs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori"). |
 
 ## Response
 
-- `/v1/gpus/queue` → `compute.jobList` object with fields: `jobs`.
-- `/v1/gpus/queue/{id}` → `compute.gpuJob` object with fields: `attempt`, `closeTime`, `experiment_id`, `failureCause`, `gpu`, `gpu_index`, `hypothesis_id`, `id`, `label`, `lastHeartbeat`, `leaseExpiry`, `lineage_id`.
+- `/v1/gpus/runs` → `compute.gpuRunList` object with fields: `runs`.
+- `/v1/gpus/runs/{id}` → `compute.gpuRun` object with fields: `attempt`, `completed_at`, `created_at`, `experiment_id`, `failure_cause`, `fencing_token`, `gpu`, `gpu_index`, `hypothesis_id`, `id`, `label`, `last_heartbeat`.
 
 ## Example
 
 ```bash
-curl -sS "https://api.lux.network/v1/gpus/queue" \
+curl -sS "https://api.lux.network/v1/gpus/runs" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

@@ -461,24 +461,23 @@ struct gpuQuery {
     All            bool @33
 }
 
-struct gpuQueueFilter {
+struct gpuRunFilter {
     GPU          text @0
-    DeviceID     text @8
-    Status       text @16
-    ZooFamily    text @24
-    StudyID      text @32
-    ExperimentID text @40
-    LineageID    text @48
+    Status       text @8
+    ZooFamily    text @16
+    StudyID      text @24
+    ExperimentID text @32
+    LineageID    text @40
 }
 
 struct gpuRef {
     ID text @0
 }
 
-struct gpuRunByIDReq {
+struct gpuRunReq {
     ID             text      @0
-    JobID          text      @8
-    Type           text      @16
+    Type           text      @8
+    GPU            text      @16
     Input          bytes     @24
     Command        bytes     @32
     Backend        text      @40
@@ -498,30 +497,6 @@ struct gpuRunByIDReq {
     ScienceRunID   text      @144
 }
 
-struct gpuRunReq {
-    ID             text      @0
-    Type           text      @8
-    GPU            text      @16
-    DeviceID       text      @24
-    Input          bytes     @32
-    Command        bytes     @40
-    Backend        text      @48
-    MemoryGB       list<f64> @56
-    TimeoutSeconds i64       @64
-    Attempts       i64       @72
-    ReservationID  text      @80
-    FencingToken   u64       @88
-    WhenIdleOnly   bool      @96
-    WhenIdle       bool      @97
-    ZooFamily      text      @104
-    Species        text      @112
-    StudyID        text      @120
-    ExperimentID   text      @128
-    HypothesisID   text      @136
-    LineageID      text      @144
-    ScienceRunID   text      @152
-}
-
 struct ingestReq {
     Samples list<bytes> @0
 }
@@ -539,24 +514,15 @@ struct invokeView {
     Message text  @24
 }
 
-struct jobCancel {
+struct gpuRunCancel {
     ID           text @0
     Run          text @8
     Reason       text @16
     FencingToken u64  @24
 }
 
-struct jobRef {
+struct gpuRunRef {
     ID text @0
-}
-
-struct jobSubmitted {
-    ID           text @0
-    RunID        text @8
-    Type         text @16
-    Status       text @24
-    GPU          text @32
-    FencingToken u64  @40
 }
 
 struct k8sClusterRef {
@@ -1274,13 +1240,6 @@ interface compute {
     # context, never in the response path), so a slow or absent warehouse cannot stall a
     # heartbeat.
     recordFleetSample(req: sampleIngest) returns (rep: sampleAccepted)
-    # Submits a workload onto the caller org's canonical "gpu" namespace,
-    # targeting either a specific GPU/device or the shared org "gpu" lane. Uses the
-    # workflow plane's IAM-vouched HMAC seal and org-member admission.
-    runGpu(req: gpuRunReq) returns (rep: jobSubmitted)
-    # Submits a workload pinned to one GPU ("<device_id>:<index>") or
-    # device ("<device_id>") onto the caller org's canonical "gpu" namespace.
-    runGpuById(req: gpuRunByIDReq) returns (rep: jobSubmitted)
     # Resizes a node pool to an absolute node count and returns the pool as
     # Visor reports it after the change.
     scaleNodePool(req: poolScale) returns (rep: nodePoolView)
@@ -1295,35 +1254,35 @@ interface compute {
 }
 
 # ---------------------------------------------------------------------
-# 69 op(s) here. What follows is what this schema does not carry.
+# 67 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   clusterDetailView.clusterView  compute.clusterView  (promoted, not carried)
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
 # blocked (24) — the op is absent; the field has no wire form:
-#   cancelGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
+#   cancelGpuRun  gpuRunCanceled  compute.gpuRunCanceled  (reaches one)
 #   claimCommunityWork  communityClaimOut.Lease  compute.ScopedCommunityLease  (reaches one)
 #   claimCommunityWork  communityClaimOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   claimCommunityWork  communityClaimReq.Env  map[string]string  (map)
-#   claimGpuQueueJob  gpuJobLeaseOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
-#   completeGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
+#   claimGpuRun  gpuJobLeaseOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+#   completeGpuRun  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
 #   createComputeReservation  FleetReservation.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   createFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
+#   createGpuRun  gpuRun  compute.gpuRun  (reaches one)
 #   deleteComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   deleteFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
-#   deleteGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
-#   getGpuQueueJob  gpuJob  compute.gpuJob  (reaches one)
-#   getOrgGpu  gpuDetail.ActiveJob  compute.gpuJob  (reaches one)
+#   getGpuRun  gpuRun  compute.gpuRun  (reaches one)
+#   getOrgGpu  gpuDetail.ActiveJob  compute.gpuRun  (reaches one)
 #   getOrgGpu  gpuDetail.ActiveReservation  compute.FleetReservation  (reaches one)
 #   listComputeReceipts  computeReceiptList.Receipts  []compute.ComputeReceiptEnvelope  (no wire form)
 #   listComputeReservations  reservationList.Reservations  []compute.FleetReservation  (no wire form)
 #   listFleetReservations  reservationList  compute.reservationList  (reaches one)
 #   listGpuAlerts  gpuAlertList.Alerts  []interface {}  (no wire form)
-#   listGpuQueue  jobList  compute.jobList  (reaches one)
+#   listGpuRuns  gpuRunList  compute.gpuRunList  (reaches one)
 #   renewComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   renewFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
-#   renewGpuQueueJob  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
+#   renewGpuRun  gpuJobLeaseOut  compute.gpuJobLeaseOut  (reaches one)
 #   submitCommunityReceipt  communityReceiptOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
 #   verifyCommunityQuorum  communityQuorumVerifyReq.Submissions  []compute.QuorumSubmission  (no wire form)
 #

@@ -3541,12 +3541,12 @@
       "url": "/.well-known/agent-skills/gpus_gpus/SKILL.md"
     },
     {
-      "description": "Read gpus queue: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id..",
-      "digest": "sha256:872bee94620fa11f866bff460b33e3058bb2c6c90df1c6932f225a193347e728",
-      "name": "gpus_queue",
+      "description": "Read gpus runs: Returns the caller org's GPU queue, filterable by ?gpu= and ?status=., Returns one run from the caller org's GPU queue by id, with its status, claiming worker, failure_cause when failed, and result JSON once completed..",
+      "digest": "sha256:c439a6a7e0e7482be4187d1ca86309fa6b20c3962fd3111eb327df4c0de30323",
+      "name": "gpus_runs",
       "service": "gpus",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/gpus_queue/SKILL.md"
+      "url": "/.well-known/agent-skills/gpus_runs/SKILL.md"
     },
     {
       "description": "Read graph graph: Lists the assertions recorded, every version, oldest first..",

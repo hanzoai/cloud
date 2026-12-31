@@ -322,16 +322,16 @@ func TestScopedCommunityLeaseTTLAndSecretStripping(t *testing.T) {
 		ArtifactsURL: "https://uploads.hanzo.ai/presigned/artifacts/oss-ci-100?sig=ok",
 		LogsURL:      "https://uploads.hanzo.ai/presigned/logs/oss-ci-100?sig=ok",
 		Env: map[string]string{
-			"CI":                      "true",
-			"GO_VERSION":              "1.26",
-			"HANZO_KMS_TOKEN":         "kms-secret",
-			"AWS_SECRET_ACCESS_KEY":   "aws-secret",
-			"KUBECONFIG":              "/etc/rancher/k3s/k3s.yaml",
-			"IAM_CLIENT_SECRET":       "iam-secret",
-			"DATABASE_URL":            "postgres://prod",
-			"INTERNAL_ENDPOINT":       "https://visor.hanzo.zt/v1",
-			"PRIVATE_SIGNING_KEY":     "-----BEGIN PRIVATE KEY-----",
-			"SAFE_PUBLIC_FLAG":        "1",
+			"CI":                    "true",
+			"GO_VERSION":            "1.26",
+			"HANZO_KMS_TOKEN":       "kms-secret",
+			"AWS_SECRET_ACCESS_KEY": "aws-secret",
+			"KUBECONFIG":            "/etc/rancher/k3s/k3s.yaml",
+			"IAM_CLIENT_SECRET":     "iam-secret",
+			"DATABASE_URL":          "postgres://prod",
+			"INTERNAL_ENDPOINT":     "https://visor.hanzo.zt/v1",
+			"PRIVATE_SIGNING_KEY":   "-----BEGIN PRIVATE KEY-----",
+			"SAFE_PUBLIC_FLAG":      "1",
 		},
 	}, now)
 	if err != nil {
@@ -771,7 +771,7 @@ func TestWorkerBeeHTTPFlowAndGPUBoundaryEnforcement(t *testing.T) {
 		t.Fatalf("quorum/verify unexpected decision: %+v", verified)
 	}
 
-	// 6. Community worker attempting to claim a corp-private GPU queue job via /v1/gpus/queue/:id/claim is rejected 403.
+	// 6. Community worker attempting to claim a corp-private GPU queue job via /v1/gpus/runs/:id/claim is rejected 403.
 	seedFencingWorkflowPeer(t, map[string][]tasks.StandaloneActivity{
 		"hanzo": {{
 			Execution: tasks.ExecutionRef{WorkflowId: "gpu-priv-1", RunId: "gpu-priv-1"},
@@ -780,11 +780,11 @@ func TestWorkerBeeHTTPFlowAndGPUBoundaryEnforcement(t *testing.T) {
 			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
 		}},
 	})
-	code, _ = doWorkerBeeJSON(t, app, http.MethodPost, "/v1/gpus/queue/gpu-priv-1/claim", "hanzo", "bee-1", map[string]any{
+	code, _ = doWorkerBeeJSON(t, app, http.MethodPost, "/v1/gpus/runs/gpu-priv-1/claim", "hanzo", "bee-1", map[string]any{
 		"worker_id": "bee-1", "trust_plane": "community-oss", "sandbox": "hanzo-vm",
 	})
 	if code != http.StatusForbidden {
-		t.Fatalf("community worker claiming /v1/gpus/queue job status = %d, want 403", code)
+		t.Fatalf("community worker claiming /v1/gpus/runs job status = %d, want 403", code)
 	}
 }
 
@@ -794,10 +794,10 @@ func TestWorkerBeeConcurrentQuorumRace(t *testing.T) {
 
 	const workers = 8
 	var (
-		wg         sync.WaitGroup
-		mu         sync.Mutex
-		promoted   int
-		errs       []string
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		promoted int
+		errs     []string
 	)
 	start := make(chan struct{})
 	for i := range workers {

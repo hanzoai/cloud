@@ -38,7 +38,7 @@ func TestConfinedAllowedScopes(t *testing.T) {
 		{"plain models read", inferenceScope, http.MethodGet, "/v1/models", true},
 		{"plain models write blocked", inferenceScope, http.MethodPost, "/v1/models", false},
 		{"plain research blocked", inferenceScope, http.MethodGet, "/v1/research/experiments", false},
-		{"plain gpus blocked", inferenceScope, http.MethodPost, "/v1/gpus/run", false},
+		{"plain gpus blocked", inferenceScope, http.MethodPost, "/v1/gpus/runs", false},
 
 		{"research experiments get", inferenceScope + " research", http.MethodGet, "/v1/research/experiments", true},
 		{"research runs post", inferenceScope + " research", http.MethodPost, "/v1/research/runs", true},
@@ -46,16 +46,16 @@ func TestConfinedAllowedScopes(t *testing.T) {
 		{"research grants blocked", inferenceScope + " research", http.MethodGet, "/v1/research/grants", false},
 		{"research grants subpath blocked", inferenceScope + " research", http.MethodPost, "/v1/research/grants/1", false},
 		{"research action authorize blocked", inferenceScope + " research", http.MethodPost, "/v1/research/actions/act-1/authorize", false},
-		{"research cannot hit gpus", inferenceScope + " research", http.MethodPost, "/v1/gpus/run", false},
+		{"research cannot hit gpus", inferenceScope + " research", http.MethodPost, "/v1/gpus/runs", false},
 
-		{"gpu run submit", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/gpus/run", true},
-		{"gpu run cancel", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/gpus/queue/j1/cancel", true},
-		{"gpu run read", inferenceScope + " workflow:gpu", http.MethodGet, "/v1/gpus/queue/j1", true},
+		{"gpu run submit", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/gpus/runs", true},
+		{"gpu run cancel", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/gpus/runs/j1/cancel", true},
+		{"gpu run read", inferenceScope + " workflow:gpu", http.MethodGet, "/v1/gpus/runs/j1", true},
 		{"gpu workflow namespace blocked", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/workflow/namespaces/gpu/activities", false},
 		{"gpu workflow other ns blocked", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/workflow/namespaces/default/jobs", false},
 		{"gpu fleet list get", inferenceScope + " workflow:gpu", http.MethodGet, "/v1/compute/fleet", true},
 		{"gpu fleet post blocked", inferenceScope + " workflow:gpu", http.MethodPost, "/v1/compute/fleet", false},
-		{"gpu delete blocked", inferenceScope + " workflow:gpu", http.MethodDelete, "/v1/gpus/queue/j1", false},
+		{"gpu delete blocked", inferenceScope + " workflow:gpu", http.MethodDelete, "/v1/gpus/runs/j1", false},
 		{"gpu cannot hit kms", inferenceScope + " workflow:gpu", http.MethodGet, "/v1/kms/secrets", false},
 	}
 	for _, tc := range cases {

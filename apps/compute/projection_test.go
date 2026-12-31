@@ -175,7 +175,7 @@ func TestMCPPublishesTheSurface(t *testing.T) {
 	tools := body(t, projectionApp(t), "POST", "/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	for _, name := range []string{"listMachines", "getMachine", "deleteMachine",
-		"listFleet", "cancelGpuQueueJob", "createKubernetesCluster"} {
+		"listFleet", "cancelGpuRun", "createKubernetesCluster"} {
 		if !strings.Contains(tools, `"`+name+`"`) {
 			t.Errorf("MCP tools/list is missing %s", name)
 		}

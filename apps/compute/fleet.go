@@ -535,8 +535,7 @@ func byoGPUSummary(gpus []byoGPU) string {
 	return strings.Join(names, ", ")
 }
 
-// ---- GPU queue job shapes ----
-
+// allFleetActivitiesForOrg reads every presence record of the org; nil with no engine.
 func allFleetActivitiesForOrg(ctx context.Context, org string) []fleetActivityRow {
 	var out []fleetActivityRow
 	cursor := ""
@@ -557,123 +556,6 @@ func allFleetActivitiesForOrg(ctx context.Context, org string) []fleetActivityRo
 		cursor = page.Next
 	}
 	return out
-}
-
-// jobList is the org's GPU queue.
-type jobList struct {
-	// Jobs is the queue, most-recent-first. Every LIVE job is present; terminal
-	// history is capped, so a busy org's running work is never crowded out.
-	Jobs []gpuJob `json:"jobs"`
-}
-
-// jobSubmit enqueues one job onto the caller org's "gpu" queue.
-type jobSubmit struct {
-	// ID is an optional caller-chosen job id for idempotent submission; re-submitting
-	// an existing id returns the existing job unchanged. Generated when omitted.
-	ID string `json:"id,omitempty"`
-	// Type is the worker handler to invoke: "research.bench", "engine.serve",
-	// "studio.render", "fn.run", "hanzod.run", or "echo". Defaults to "research.bench"
-	// when omitted. Types that begin "eval." are the eval service's own and are refused here.
-	Type string `json:"type,omitempty"`
-	// GPU targets one linked machine by its device id (routing to "gpu:<id>"): the id the
-	// device registry issued it, never what it is called. Omit or pass "shared" to
-	// broadcast on the shared "gpu" lane.
-	GPU string `json:"gpu,omitempty"`
-	// Input is the handler-specific JSON payload handed verbatim to the claiming worker
-	// (at most 1 MiB; defaults to {} when empty).
-	Input json.RawMessage `json:"input,omitempty"`
-	// Command is an optional top-level shell command string or argv array folded into
-	// input.command when input.command is not already set.
-	Command json.RawMessage `json:"command,omitempty"`
-	// Backend is an optional top-level compute backend ("cuda", "metal", "rocm", "cpu")
-	// folded into input.required_backend (uppercased) when not already set.
-	Backend string `json:"backend,omitempty"`
-	// MemoryGB is an optional top-level required GPU memory in GiB folded into
-	// input.memory_gb as a whole-GiB ceiling integer when not already set.
-	MemoryGB *float64 `json:"memory_gb,omitempty"`
-	// TimeoutSeconds bounds one execution attempt in seconds (default 3600, max 14400).
-	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
-	// Attempts is the maximum number of claim attempts before permanent failure (default 1, max 10).
-	Attempts int `json:"attempts,omitempty"`
-	// ReservationID authorizes this job to run on a machine held under an active exclusive
-	// fleet reservation owned by the caller.
-	ReservationID string `json:"reservation_id,omitempty"`
-	// FencingToken optionally pins the expected monotonic Quasar fencing token for the
-	// targeted device reservation; stale or expired tokens are rejected fail-closed.
-	FencingToken uint64 `json:"fencing_token,omitempty"`
-	// WhenIdleOnly refuses or defers submission with 409 Conflict when the target machine
-	// (or any machine on the shared lane) currently has an active exclusive reservation,
-	// and sets input.when_idle_only=true for the claiming worker.
-	WhenIdleOnly bool `json:"when_idle_only,omitempty"`
-	// WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
-	// into input.when_idle_only=true.
-	WhenIdle bool `json:"when_idle,omitempty"`
-	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
-	// normalized lowercase/trimmed and folded into input.zoo_family when not already set.
-	ZooFamily string `json:"zoo_family,omitempty"`
-	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
-	// normalized lowercase/trimmed and folded into input.species when not already set.
-	Species string `json:"species,omitempty"`
-	// StudyID links this job to a Hanzo Research study record and folds into input.study_id.
-	StudyID string `json:"study_id,omitempty"`
-	// ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.
-	ExperimentID string `json:"experiment_id,omitempty"`
-	// HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.
-	HypothesisID string `json:"hypothesis_id,omitempty"`
-	// LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.
-	LineageID string `json:"lineage_id,omitempty"`
-	// ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.
-	ScienceRunID string `json:"science_run_id,omitempty"`
-}
-
-// jobSubmitted is the acknowledgement returned when a GPU job is enqueued.
-type jobSubmitted struct {
-	// ID is the job's activity id on the gpu namespace, used to poll or cancel it.
-	ID string `json:"id"`
-	// RunID identifies this execution of the job in the durable engine.
-	RunID string `json:"runId"`
-	// Type is the worker handler the job dispatches to (e.g. "research.bench").
-	Type string `json:"type"`
-	// Status is the job's current normalized lifecycle state ("queued" on fresh submission).
-	Status string `json:"status"`
-	// GPU is the targeted device id when pinned to "gpu:<id>", or omitted for the shared lane.
-	GPU string `json:"gpu,omitempty"`
-	// FencingToken is the authoritative Quasar fencing epoch bound to this job when an
-	// active device lease authorizes it.
-	FencingToken uint64 `json:"fencing_token,omitempty"`
-}
-
-// jobRef addresses one job on the caller org's GPU queue by path `:id`.
-type jobRef struct {
-	// ID is the job (activity) id on the gpu namespace, bound from the URL path.
-	ID string `json:"id"`
-}
-
-// jobCancel identifies the job to cancel and why.
-type jobCancel struct {
-	// ID is the job (activity) id, from the URL path.
-	ID string `json:"id"`
-	// Run is the run id; empty defaults to the job id, which is what the dispatcher
-	// sets (runId == activityId == prompt_id), so the common case sends no body.
-	Run string `json:"run"`
-	// Reason is recorded on the cancellation; empty records "canceled from console".
-	Reason string `json:"reason"`
-	// FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.
-	FencingToken uint64 `json:"fencing_token,omitempty"`
-}
-
-// jobCanceled names the job a cancel stopped.
-type jobCanceled struct {
-	// Canceled is the job id that was canceled.
-	Canceled string `json:"canceled"`
-	// Run is the run id the cancel was applied to.
-	Run string `json:"run"`
-	// FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.
-	FencingToken uint64 `json:"fencing_token,omitempty"`
-	// LeaseKey is the canonical Quasar job lease key that was fenced.
-	LeaseKey string `json:"lease_key,omitempty"`
-	// Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt.
-	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
 }
 
 // asCaller is the context a call to the workflow app is made in: the request's own

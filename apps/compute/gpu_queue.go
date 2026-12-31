@@ -1,5 +1,5 @@
-// gpu_queue.go — the GPU queue implementation (namespace "gpu"), serving
-// /v1/gpus/queue*, /v1/gpus/run and /v1/gpus/:id/run.
+// gpu_queue.go — the GPU queue implementation (namespace "gpu"), serving its one
+// resource, the run, at /v1/gpus/runs.
 
 package compute
 
@@ -35,39 +35,35 @@ const (
 	maxJobAttempts        = 10
 )
 
-// gpuQueueFilter narrows GET /v1/gpus/queue within the caller's validated tenant org.
-type gpuQueueFilter struct {
+// gpuRunFilter narrows GET /v1/gpus/runs within the caller's validated tenant org.
+type gpuRunFilter struct {
 	// GPU selects one GPU or device's lane: "<device_id>:<index>", "<device_id>",
 	// "gpu:<device_id>", or "shared" for the any-GPU lane.
 	GPU string `json:"gpu"`
-	// DeviceID selects jobs targeted at or claimed by one device id ("dev_...").
-	DeviceID string `json:"device_id"`
 	// Status selects one lifecycle state: queued, running, stalled, completed, failed, or canceled.
 	Status string `json:"status"`
-	// ZooFamily selects jobs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori").
+	// ZooFamily selects runs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori").
 	ZooFamily string `json:"zoo_family"`
-	// StudyID selects jobs linked to one Hanzo Research study identifier.
+	// StudyID selects runs linked to one Hanzo Research study identifier.
 	StudyID string `json:"study_id"`
-	// ExperimentID selects jobs linked to one Hanzo Research experiment identifier.
+	// ExperimentID selects runs linked to one Hanzo Research experiment identifier.
 	ExperimentID string `json:"experiment_id"`
-	// LineageID selects jobs linked to one Zoo model lineage or specimen ancestry identifier.
+	// LineageID selects runs linked to one Zoo model lineage or specimen ancestry identifier.
 	LineageID string `json:"lineage_id"`
 }
 
-// gpuRunReq submits a workload onto the caller org's canonical "gpu" namespace via POST /v1/gpus/run.
+// gpuRunReq submits a workload onto the caller org's GPU queue via POST /v1/gpus/runs.
 type gpuRunReq struct {
-	// ID is an optional caller-chosen job id for idempotent submission; re-submitting
-	// an existing id returns the existing job unchanged. Generated when omitted.
+	// ID is an optional caller-chosen run id for idempotent submission; re-submitting
+	// an existing id returns the existing run unchanged. Generated when omitted.
 	ID string `json:"id,omitempty"`
 	// Type is the worker handler to invoke: "research.bench", "engine.serve",
 	// "studio.render", "fn.run", "hanzod.run", "research.tick", or "echo".
 	// Defaults to "research.bench" when omitted. "eval.*" types are refused (422).
 	Type string `json:"type,omitempty"`
 	// GPU targets a specific GPU ("dev_...:0") or linked device ("dev_...").
-	// Omit or pass "shared" to submit onto the org's shared "gpu" lane.
+	// Omit or pass "shared" to run on any GPU of the org (the shared "gpu" lane).
 	GPU string `json:"gpu,omitempty"`
-	// DeviceID optionally targets a specific linked device ("dev_...") when GPU is omitted.
-	DeviceID string `json:"device_id,omitempty"`
 	// Input is the handler-specific JSON payload handed verbatim to the claiming worker
 	// (at most 1 MiB; defaults to {} when empty).
 	Input json.RawMessage `json:"input,omitempty"`
@@ -115,61 +111,73 @@ type gpuRunReq struct {
 	ScienceRunID string `json:"science_run_id,omitempty"`
 }
 
-// gpuRunByIDReq submits a workload pinned to one GPU or device via POST /v1/gpus/:id/run.
-type gpuRunByIDReq struct {
-	// ID is the target GPU identifier ("<device_id>:<index>") or device identifier
-	// ("<device_id>"), bound from the URL path.
+// gpuRunList is the org's GPU queue.
+type gpuRunList struct {
+	// Runs is the queue, most-recent-first. Every LIVE run is present; terminal
+	// history is capped, so a busy org's running work is never crowded out.
+	Runs []gpuRun `json:"runs"`
+}
+
+// gpuRunRef addresses one run on the caller org's GPU queue by path `:id`.
+type gpuRunRef struct {
+	// ID is the run id, bound from the URL path.
 	ID string `json:"id"`
-	// JobID is an optional caller-chosen job id for idempotent submission. Generated when omitted.
-	JobID string `json:"job_id,omitempty"`
-	// Type is the worker handler to invoke: "research.bench", "engine.serve",
-	// "studio.render", "fn.run", "hanzod.run", "research.tick", or "echo".
-	// Defaults to "research.bench" when omitted.
-	Type string `json:"type,omitempty"`
-	// Input is the handler-specific JSON payload handed verbatim to the claiming worker
-	// (at most 1 MiB; defaults to {} when empty).
-	Input json.RawMessage `json:"input,omitempty"`
-	// Command is an optional top-level shell command string or argv array folded into
-	// input.command when input.command is not already set.
-	Command json.RawMessage `json:"command,omitempty"`
-	// Backend is an optional top-level compute backend ("cuda", "metal", "rocm", "cpu")
-	// folded into input.required_backend (uppercased) when not already set.
-	Backend string `json:"backend,omitempty"`
-	// MemoryGB is an optional top-level required GPU memory in GiB folded into
-	// input.memory_gb as a whole-GiB ceiling integer when not already set.
-	MemoryGB *float64 `json:"memory_gb,omitempty"`
-	// TimeoutSeconds bounds one execution attempt in seconds (default 3600, max 14400).
-	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
-	// Attempts is the maximum number of claim attempts before permanent failure (default 1, max 10).
-	Attempts int `json:"attempts,omitempty"`
-	// ReservationID authorizes this job to run on a device held under an active exclusive
-	// reservation owned by the caller.
-	ReservationID string `json:"reservation_id,omitempty"`
-	// FencingToken optionally pins the expected monotonic Quasar fencing token for the
-	// targeted device reservation; stale or expired tokens are rejected fail-closed.
+}
+
+// gpuRunCancel identifies the run to cancel and why.
+type gpuRunCancel struct {
+	// ID is the run id, from the URL path.
+	ID string `json:"id"`
+	// Run is the execution id; empty defaults to the run id, which is what the
+	// dispatcher sets, so the common case sends no body.
+	Run string `json:"run"`
+	// Reason is recorded on the cancellation; empty records "canceled from console".
+	Reason string `json:"reason"`
+	// FencingToken optionally pins the minimum expected Quasar job lease epoch; a stale lower token is rejected fail-closed with 409 Conflict.
 	FencingToken uint64 `json:"fencing_token,omitempty"`
-	// WhenIdleOnly refuses submission with 409 Conflict when the target device currently
-	// has an active exclusive reservation, and sets input.when_idle_only=true for the claiming worker.
-	WhenIdleOnly bool `json:"when_idle_only,omitempty"`
-	// WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
-	// into input.when_idle_only=true.
-	WhenIdle bool `json:"when_idle,omitempty"`
-	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
-	// normalized lowercase/trimmed and folded into input.zoo_family when not already set.
-	ZooFamily string `json:"zoo_family,omitempty"`
-	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
-	// normalized lowercase/trimmed and folded into input.species when not already set.
-	Species string `json:"species,omitempty"`
-	// StudyID links this job to a Hanzo Research study record and folds into input.study_id.
-	StudyID string `json:"study_id,omitempty"`
-	// ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.
-	ExperimentID string `json:"experiment_id,omitempty"`
-	// HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.
-	HypothesisID string `json:"hypothesis_id,omitempty"`
-	// LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.
-	LineageID string `json:"lineage_id,omitempty"`
-	// ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.
-	ScienceRunID string `json:"science_run_id,omitempty"`
+}
+
+// gpuRunCanceled confirms cancellation of a GPU run.
+type gpuRunCanceled struct {
+	// ID is the canceled run id.
+	ID string `json:"id"`
+	// RunID is the execution id that was canceled.
+	RunID string `json:"run_id"`
+	// Status is always "canceled".
+	Status string `json:"status"`
+	// FencingToken is the authoritative post-cancel Quasar fencing epoch that fences out any active worker.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
+	// LeaseKey is the canonical Quasar job lease key that was fenced.
+	LeaseKey string `json:"lease_key,omitempty"`
+	// Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt.
+	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
+	// Links addresses the run.
+	Links gpuRunLinks `json:"links"`
+}
+
+// gpuRunLinks are the absolute paths that address one run and what can be done with it.
+type gpuRunLinks struct {
+	// Self reads the run.
+	Self string `json:"self"`
+	// Cancel stops the run; present while it is not finished.
+	Cancel string `json:"cancel,omitempty"`
+	// GPU reads the GPU the run is aimed at; present when it targets one.
+	GPU string `json:"gpu,omitempty"`
+}
+
+// linkGPURun returns the links of a run from its id, status and target.
+func linkGPURun(id, status, device string, index *int) gpuRunLinks {
+	l := gpuRunLinks{Self: "/v1/gpus/runs/" + id}
+	if !isTerminalJob(status) {
+		l.Cancel = l.Self + "/cancel"
+	}
+	if device != "" {
+		l.GPU = "/v1/gpus/" + device
+		if index != nil {
+			l.GPU += ":" + strconv.Itoa(*index)
+		}
+	}
+	return l
 }
 
 // gpuProgress summarizes live worker progress reported via activity heartbeat details.
@@ -200,14 +208,14 @@ type gpuActivityRow struct {
 
 // ---- the GPU queue ----
 
-// gpuJob is one row of the org's GPU queue, normalized for the console + CLI.
+// gpuRun is one run on the org's GPU queue, normalized for the console + CLI.
 // The full ComfyUI graph (activity Input) is intentionally OMITTED — the list is
 // a queue view, not a render spec; `label` carries the cheap SaveImage prefix.
-type gpuJob struct {
-	// ID is the job's id, and the id the cancel route takes.
+type gpuRun struct {
+	// ID is the run id, unique within the caller's org.
 	ID string `json:"id"`
 	// RunID identifies this execution of the job.
-	RunID string `json:"runId,omitempty"`
+	RunID string `json:"run_id,omitempty"`
 	// Namespace is the durable engine namespace holding this job ("gpu").
 	Namespace string `json:"namespace,omitempty"`
 	// Type is the work being done ("research.bench", "engine.serve", "studio.render",
@@ -228,15 +236,15 @@ type gpuJob struct {
 	// Attempt is which try this is, counting from 1.
 	Attempt int `json:"attempt,omitempty"`
 	// StartTime is when a worker began executing the job, RFC 3339.
-	StartTime string `json:"startTime,omitempty"`
+	StartTime string `json:"created_at,omitempty"`
 	// CloseTime is when the job reached a terminal state, RFC 3339.
-	CloseTime string `json:"closeTime,omitempty"`
+	CloseTime string `json:"completed_at,omitempty"`
 	// LastHeartbeat is the claiming worker's most recent beat on this job, RFC 3339.
-	LastHeartbeat string `json:"lastHeartbeat,omitempty"`
+	LastHeartbeat string `json:"last_heartbeat,omitempty"`
 	// LeaseExpiry is when the worker's claim lapses, RFC 3339.
-	LeaseExpiry string `json:"leaseExpiry,omitempty"`
+	LeaseExpiry string `json:"lease_expiry,omitempty"`
 	// FailureCause is the engine's reason the job failed. Empty unless it did.
-	FailureCause string `json:"failureCause,omitempty"`
+	FailureCause string `json:"failure_cause,omitempty"`
 	// Result is the claiming worker's terminal JSON output once completed,
 	// populated on single-job reads and omitted on the queue summary list.
 	Result json.RawMessage `json:"result,omitempty"`
@@ -257,6 +265,11 @@ type gpuJob struct {
 	ScienceRunID string `json:"science_run_id,omitempty"`
 	// Progress carries the latest live worker progress extracted from activity heartbeat details.
 	Progress *gpuProgress `json:"progress,omitempty"`
+	// FencingToken is the Quasar fencing epoch bound to the run at submission, when
+	// an active device lease authorizes it.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
+	// Links addresses the run, its cancel route and its target GPU.
+	Links gpuRunLinks `json:"links"`
 }
 
 // gpuTarget parses the GPU device id a job targets from its taskQueue:
@@ -709,15 +722,15 @@ func leaseElapsed(leaseExpiry string, now time.Time) bool {
 	return err == nil && now.After(exp)
 }
 
-func toGPUJob(a tasks.StandaloneActivity, now time.Time) gpuJob {
+func toGPUJob(a tasks.StandaloneActivity, now time.Time) gpuRun {
 	return toGPUJobRow(gpuActivityRow{StandaloneActivity: a}, now)
 }
 
-func toGPUJobRow(row gpuActivityRow, now time.Time) gpuJob {
+func toGPUJobRow(row gpuActivityRow, now time.Time) gpuRun {
 	a := row.StandaloneActivity
 	label := renderLabel(a.Input)
 	species := strings.ToLower(inputStringField(a.Input, "species"))
-	j := gpuJob{
+	j := gpuRun{
 		ID:            a.Execution.WorkflowId,
 		RunID:         a.Execution.RunId,
 		Type:          a.Type.Name,
@@ -744,10 +757,11 @@ func toGPUJobRow(row gpuActivityRow, now time.Time) gpuJob {
 	if j.Status == "running" && leaseElapsed(a.LeaseExpiry, now) {
 		j.Status = "stalled"
 	}
+	j.Links = linkGPURun(j.ID, j.Status, j.GPU, j.GPUIndex)
 	return j
 }
 
-func jobRecency(j gpuJob) string {
+func jobRecency(j gpuRun) string {
 	return max(j.CloseTime, max(j.LastHeartbeat, j.StartTime))
 }
 
@@ -761,14 +775,14 @@ func isTerminalJob(status string) bool {
 
 // gpuJobs reads the org's ENTIRE GPU queue, ordered most-recent-first with every
 // live job kept and terminal history bounded.
-func (o ops) gpuJobs(ctx context.Context, org string) ([]gpuJob, error) {
+func (o ops) gpuJobs(ctx context.Context, org string) ([]gpuRun, error) {
 	now := time.Now().UTC()
 	rows, err := allActivitiesForOrg(ctx, org, gpuNamespace)
 	if err != nil {
 		o.Log.Warn(queueUnavailable, "org", org, "namespace", gpuNamespace, "err", terse(err))
 		return nil, err
 	}
-	all := make([]gpuJob, 0, len(rows))
+	all := make([]gpuRun, 0, len(rows))
 	for _, a := range rows {
 		j := toGPUJobRow(a, now)
 		j.Namespace = gpuNamespace
@@ -777,9 +791,9 @@ func (o ops) gpuJobs(ctx context.Context, org string) ([]gpuJob, error) {
 	return orderAndBoundJobs(all), nil
 }
 
-func orderAndBoundJobs(all []gpuJob) []gpuJob {
+func orderAndBoundJobs(all []gpuRun) []gpuRun {
 	sort.SliceStable(all, func(i, j int) bool { return jobRecency(all[i]) > jobRecency(all[j]) })
-	out := make([]gpuJob, 0, len(all))
+	out := make([]gpuRun, 0, len(all))
 	terminal := 0
 	for _, j := range all {
 		if isTerminalJob(j.Status) {
@@ -794,7 +808,7 @@ func orderAndBoundJobs(all []gpuJob) []gpuJob {
 }
 
 // filterGPUJobs narrows jobs to one GPU/device lane and/or a lifecycle status.
-func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
+func filterGPUJobs(jobs []gpuRun, gpu, status string) []gpuRun {
 	gpu = strings.ToLower(strings.TrimSpace(gpu))
 	if node, ok := strings.CutPrefix(gpu, gpuQueuePrefix); ok && node != "" {
 		gpu = node
@@ -808,7 +822,7 @@ func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
 	}
 	status = strings.ToLower(strings.TrimSpace(status))
 	sharedOnly := gpu == "shared" || gpu == gpuNamespace
-	out := make([]gpuJob, 0, len(jobs))
+	out := make([]gpuRun, 0, len(jobs))
 	for _, j := range jobs {
 		switch {
 		case sharedOnly:
@@ -831,7 +845,7 @@ func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
 	return out
 }
 
-func filterGPUJobsMetadata(jobs []gpuJob, in *gpuQueueFilter) []gpuJob {
+func filterGPUJobsMetadata(jobs []gpuRun, in *gpuRunFilter) []gpuRun {
 	if in == nil {
 		return jobs
 	}
@@ -842,7 +856,7 @@ func filterGPUJobsMetadata(jobs []gpuJob, in *gpuQueueFilter) []gpuJob {
 	if wantFamily == "" && wantStudy == "" && wantExp == "" && wantLineage == "" {
 		return jobs
 	}
-	out := make([]gpuJob, 0, len(jobs))
+	out := make([]gpuRun, 0, len(jobs))
 	for _, j := range jobs {
 		if wantFamily != "" && !strings.EqualFold(j.ZooFamily, wantFamily) {
 			continue
@@ -863,7 +877,7 @@ func filterGPUJobsMetadata(jobs []gpuJob, in *gpuQueueFilter) []gpuJob {
 
 type jobCount struct{ queued, running int }
 
-func gpuJobCounts(jobs []gpuJob) map[string]jobCount {
+func gpuJobCounts(jobs []gpuRun) map[string]jobCount {
 	out := map[string]jobCount{}
 	for _, j := range jobs {
 		switch j.Status {
@@ -899,16 +913,13 @@ func jobTarget(raw string) (string, error) {
 	return id, nil
 }
 
-// parseGPUTarget parses a /v1/gpus run target: empty/"shared"/"gpu"
+// parseGPUTarget parses a run target: empty/"shared"/"gpu"
 // selects the shared org lane; "<device_id>" targets that device; "<device_id>:<index>"
 // targets a specific physical GPU ordinal on that device.
-func parseGPUTarget(raw string, allowShared bool) (deviceID string, gpuIdx *int, err error) {
+func parseGPUTarget(raw string) (deviceID string, gpuIdx *int, err error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	switch s {
 	case "", "shared", "any", gpuNamespace:
-		if !allowShared {
-			return "", nil, zip.ErrBadRequest("invalid gpu id: pass <device_id>:<index> or <device_id>")
-		}
 		return "", nil, nil
 	}
 	s = strings.TrimPrefix(s, gpuQueuePrefix)
@@ -996,7 +1007,7 @@ func isRawNullOrEmpty(raw json.RawMessage) bool {
 //   - normalizes command to a string, required_backend to uppercase, memory_gb to a positive
 //     whole-GiB ceiling integer (hanzod decodes via Value::as_u64), and when_idle_only to bool;
 //   - fails closed (422) when hanzod.run or research.bench carries neither command nor script.
-func prepareGPUJobInput(jobType string, in *jobSubmit, gpuIdx *int) (json.RawMessage, bool, error) {
+func prepareGPUJobInput(jobType string, in *gpuRunReq, gpuIdx *int) (json.RawMessage, bool, error) {
 	rawInput := bytes.TrimSpace(in.Input)
 	if len(rawInput) == 0 {
 		rawInput = []byte("{}")
@@ -1179,38 +1190,34 @@ func isNotFoundErr(err error) bool {
 	return false
 }
 
-// ---- /v1/gpus queue + run handlers (and single shared implementation) ----
+// ---- /v1/gpus/runs handlers ----
 
-// listGPUQueue returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,
-// and ?status=. Returns 503 if the queue cannot be read in full.
+// listGPURuns returns the caller org's GPU queue, filterable by ?gpu= and ?status=.
+// Returns 503 if the queue cannot be read in full.
 //
-// Response: {"jobs":[{"id":"job-1","runId":"job-1","namespace":"gpu","type":"research.bench","status":"queued","gpu":"dev_0123456789abcdef0123456789abcdef"}]}
-func (o ops) listGPUQueue(ctx context.Context, in *gpuQueueFilter) (*jobList, error) {
+// Response: {"runs":[{"id":"job-1","run_id":"job-1","namespace":"gpu","type":"research.bench","status":"queued","links":{"self":"/v1/gpus/runs/job-1","cancel":"/v1/gpus/runs/job-1/cancel"}}]}
+func (o ops) listGPURuns(ctx context.Context, in *gpuRunFilter) (*gpuRunList, error) {
 	_, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
 	gpuSel, statusSel := "", ""
 	if in != nil {
-		gpuSel = cmp.Or(strings.TrimSpace(in.GPU), strings.TrimSpace(in.DeviceID))
-		statusSel = in.Status
+		gpuSel, statusSel = strings.TrimSpace(in.GPU), in.Status
 	}
-	jobs, err := o.gpuJobs(ctx, org)
+	runs, err := o.gpuJobs(ctx, org)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, queueUnavailable)
 	}
-	jobs = filterGPUJobs(jobs, gpuSel, statusSel)
-	if in != nil && strings.TrimSpace(in.GPU) != "" && strings.TrimSpace(in.DeviceID) != "" {
-		jobs = filterGPUJobs(jobs, in.DeviceID, "")
-	}
-	jobs = filterGPUJobsMetadata(jobs, in)
-	return &jobList{Jobs: jobs}, nil
+	runs = filterGPUJobsMetadata(filterGPUJobs(runs, gpuSel, statusSel), in)
+	return &gpuRunList{Runs: runs}, nil
 }
 
-// getGPUQueueJob returns one job from the caller org's GPU queue by id.
+// getGPURun returns one run from the caller org's GPU queue by id, with its status,
+// claiming worker, failure_cause when failed, and result JSON once completed.
 //
-// Response: {"id":"job-1","runId":"job-1","namespace":"gpu","type":"research.bench","status":"completed","gpu":"dev_0123456789abcdef0123456789abcdef","worker":"dgx","attempt":1}
-func (o ops) getGPUQueueJob(ctx context.Context, in *jobRef) (*gpuJob, error) {
+// Response: {"id":"job-1","run_id":"job-1","namespace":"gpu","type":"research.bench","status":"completed","worker":"dgx","attempt":1,"links":{"self":"/v1/gpus/runs/job-1"}}
+func (o ops) getGPURun(ctx context.Context, in *gpuRunRef) (*gpuRun, error) {
 	_, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
@@ -1218,80 +1225,28 @@ func (o ops) getGPUQueueJob(ctx context.Context, in *jobRef) (*gpuJob, error) {
 	return o.getJob(ctx, org, in.ID)
 }
 
-// runGPU submits a workload onto the caller org's canonical "gpu" namespace,
-// targeting either a specific GPU/device or the shared org "gpu" lane. Uses the
-// workflow plane's IAM-vouched HMAC seal and org-member admission.
+// createGPURun submits a run onto the caller org's GPU queue, on one GPU or device
+// named by `gpu`, or on any GPU of the org when it is omitted. Idempotent on `id`.
 //
 // Example: {"type":"hanzod.run","input":{"command":"nvidia-smi","required_backend":"CUDA","memory_gb":8,"when_idle_only":true}}
-// Response: {"id":"job-1","runId":"job-1","type":"hanzod.run","status":"queued"}
-func (o ops) runGPU(ctx context.Context, in *gpuRunReq) (*jobSubmitted, error) {
+// Response: {"id":"job-1","run_id":"job-1","namespace":"gpu","type":"hanzod.run","status":"queued","links":{"self":"/v1/gpus/runs/job-1","cancel":"/v1/gpus/runs/job-1/cancel"}}
+func (o ops) createGPURun(ctx context.Context, in *gpuRunReq) (*gpuRun, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	target := cmp.Or(strings.TrimSpace(in.GPU), strings.TrimSpace(in.DeviceID))
-	return o.enqueueGPUJob(ctx, c, org, &jobSubmit{
-		ID:             in.ID,
-		Type:           in.Type,
-		GPU:            target,
-		Input:          in.Input,
-		Command:        in.Command,
-		Backend:        in.Backend,
-		MemoryGB:       in.MemoryGB,
-		TimeoutSeconds: in.TimeoutSeconds,
-		Attempts:       in.Attempts,
-		ReservationID:  in.ReservationID,
-		FencingToken:   in.FencingToken,
-		WhenIdleOnly:   in.WhenIdleOnly,
-		WhenIdle:       in.WhenIdle,
-		ZooFamily:      in.ZooFamily,
-		Species:        in.Species,
-		StudyID:        in.StudyID,
-		ExperimentID:   in.ExperimentID,
-		HypothesisID:   in.HypothesisID,
-		LineageID:      in.LineageID,
-		ScienceRunID:   in.ScienceRunID,
-	}, true)
+	return o.enqueueGPUJob(ctx, c, org, in)
 }
 
-// runGPUByID submits a workload pinned to one GPU ("<device_id>:<index>") or
-// device ("<device_id>") onto the caller org's canonical "gpu" namespace.
+// cancelGPURun cancels a queued or running run in the caller's org, through the
+// workflow app, which lets a caller cancel what they sent, what is on a machine they
+// own, and, for an org admin, anything on the org's queues. A run that is another
+// person's is 404, exactly like one in another tenant or one that never existed. An
+// already-finished run is 409.
 //
-// Example: {"type":"engine.serve","input":{"model":"zen-4"}}
-// Response: {"id":"job-1","runId":"job-1","type":"engine.serve","status":"queued","gpu":"dev_0123456789abcdef0123456789abcdef"}
-func (o ops) runGPUByID(ctx context.Context, in *gpuRunByIDReq) (*jobSubmitted, error) {
-	c, org, err := scope(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.enqueueGPUJob(ctx, c, org, &jobSubmit{
-		ID:             in.JobID,
-		Type:           in.Type,
-		GPU:            in.ID,
-		Input:          in.Input,
-		Command:        in.Command,
-		Backend:        in.Backend,
-		MemoryGB:       in.MemoryGB,
-		TimeoutSeconds: in.TimeoutSeconds,
-		Attempts:       in.Attempts,
-		ReservationID:  in.ReservationID,
-		FencingToken:   in.FencingToken,
-		WhenIdleOnly:   in.WhenIdleOnly,
-		WhenIdle:       in.WhenIdle,
-		ZooFamily:      in.ZooFamily,
-		Species:        in.Species,
-		StudyID:        in.StudyID,
-		ExperimentID:   in.ExperimentID,
-		HypothesisID:   in.HypothesisID,
-		LineageID:      in.LineageID,
-		ScienceRunID:   in.ScienceRunID,
-	}, false)
-}
-
-// cancelGPUQueueJob cancels a queued or running job on the caller org's GPU queue.
-//
-// Response: {"canceled":"job-1","run":"job-1"}
-func (o ops) cancelGPUQueueJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
+// Example: {"reason":"superseded"}
+// Response: {"id":"job-1","run_id":"job-1","status":"canceled","links":{"self":"/v1/gpus/runs/job-1"}}
+func (o ops) cancelGPURun(ctx context.Context, in *gpuRunCancel) (*gpuRunCanceled, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
@@ -1492,14 +1447,14 @@ func mapJobLeaseError(c *zip.Ctx, now time.Time, err error) error {
 	}
 }
 
-// claimGPUQueueJob acquires an exclusive Quasar-backed lease with a strictly
+// claimGPURun acquires an exclusive Quasar-backed lease with a strictly
 // monotonic fencing token for one GPU job and emits an ML-DSA-65 signed claim
 // receipt. Duplicate claims by contending workers fail closed with 409 Conflict;
 // expired leases may be re-claimed with a strictly higher fencing token.
 //
 // Example: {"worker_id":"worker-1","lease_seconds":120}
 // Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":1,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
-func (o ops) claimGPUQueueJob(ctx context.Context, in *gpuJobClaimReq) (*gpuJobLeaseOut, error) {
+func (o ops) claimGPURun(ctx context.Context, in *gpuJobClaimReq) (*gpuJobLeaseOut, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
@@ -1598,13 +1553,13 @@ func (o ops) claimGPUQueueJob(ctx context.Context, in *gpuJobClaimReq) (*gpuJobL
 	return toGPUJobLeaseOut(jl, rcpt), nil
 }
 
-// renewGPUQueueJob extends an active Quasar GPU job lease and strictly advances
+// renewGPURun extends an active Quasar GPU job lease and strictly advances
 // its monotonic fencing token. Workers presenting a zero, stale, or superseded
 // fencing token or an expired lease are rejected fail-closed with 409 Conflict.
 //
 // Example: {"worker_id":"worker-1","fencing_token":1,"lease_seconds":120}
 // Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"claimed","fencing_token":2,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
-func (o ops) renewGPUQueueJob(ctx context.Context, in *gpuJobRenewReq) (*gpuJobLeaseOut, error) {
+func (o ops) renewGPURun(ctx context.Context, in *gpuJobRenewReq) (*gpuJobLeaseOut, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
@@ -1645,14 +1600,14 @@ func (o ops) renewGPUQueueJob(ctx context.Context, in *gpuJobRenewReq) (*gpuJobL
 	return toGPUJobLeaseOut(jl, nil), nil
 }
 
-// completeGPUQueueJob commits a terminal GPU job outcome ("succeeded" or "failed")
+// completeGPURun commits a terminal GPU job outcome ("succeeded" or "failed")
 // gated by the worker's current monotonic Quasar fencing token and emits an
 // idempotent FIPS 204 ML-DSA-65 signed execution completion receipt. Split-brain
 // stale workers with lower fencing tokens are rejected fail-closed with 409 Conflict.
 //
 // Example: {"worker_id":"worker-1","fencing_token":2,"status":"succeeded","result":{"exitCode":0},"duration_ms":4200,"gpu_seconds":4.2}
 // Response: {"job_id":"job-1","run_id":"job-1","org":"hanzo","worker_id":"worker-1","attempt":1,"state":"completed","fencing_token":3,"lease_key":"/hanzo/ha/compute/orgs/hanzo/jobs/job-1"}
-func (o ops) completeGPUQueueJob(ctx context.Context, in *gpuJobCompleteReq) (*gpuJobLeaseOut, error) {
+func (o ops) completeGPURun(ctx context.Context, in *gpuJobCompleteReq) (*gpuJobLeaseOut, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
 		return nil, err
@@ -1730,7 +1685,7 @@ func (o ops) completeGPUQueueJob(ctx context.Context, in *gpuJobCompleteReq) (*g
 	return toGPUJobLeaseOut(jl, rcpt), nil
 }
 
-func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobSubmit, allowShared bool) (*jobSubmitted, error) {
+func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *gpuRunReq) (*gpuRun, error) {
 	id := strings.TrimSpace(in.ID)
 	if id == "" {
 		id = mintFleetJobID()
@@ -1741,7 +1696,7 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 	if isEvalJob(jobType) {
 		return nil, zip.Errorf(http.StatusUnprocessableEntity, "%s jobs are made by the eval service for a run of POST /v1/eval/runs; a caller does not submit them", jobType)
 	}
-	target, gpuIdx, err := parseGPUTarget(in.GPU, allowShared)
+	target, gpuIdx, err := parseGPUTarget(in.GPU)
 	if err != nil {
 		return nil, err
 	}
@@ -1852,13 +1807,16 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 			}
 		}
 	}
-	return &jobSubmitted{
+	return &gpuRun{
 		ID:           id,
 		RunID:        runID,
+		Namespace:    gpuNamespace,
 		Type:         jobType,
 		Status:       status,
 		GPU:          target,
+		GPUIndex:     gpuIdx,
 		FencingToken: admittedToken,
+		Links:        linkGPURun(id, status, target, gpuIdx),
 	}, nil
 }
 
@@ -1882,7 +1840,7 @@ func attachJobFencingMetadata(rawInput json.RawMessage, deviceID string, token u
 	return rawInput
 }
 
-func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
+func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuRun, error) {
 	id := strings.TrimSpace(rawID)
 	if id == "" {
 		return nil, zip.ErrBadRequest("job id required")
@@ -1917,7 +1875,7 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 	return &j, nil
 }
 
-func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawReason string, presentedToken uint64) (*jobCanceled, error) {
+func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawReason string, presentedToken uint64) (*gpuRunCanceled, error) {
 	id := strings.TrimSpace(rawID)
 	if id == "" {
 		return nil, zip.ErrBadRequest("job id required")
@@ -1992,7 +1950,7 @@ func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawR
 		}
 	}
 
-	out := &jobCanceled{Canceled: id, Run: run}
+	out := &gpuRunCanceled{ID: id, RunID: run, Status: "canceled", Links: linkGPURun(id, "canceled", "", nil)}
 	if o.State.leases != nil {
 		canceledJL, _, cerr := o.State.leases.CancelJobLease(ctx, JobCancelRequest{
 			Org:            org,
