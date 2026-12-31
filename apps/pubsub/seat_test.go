@@ -35,7 +35,7 @@ func startPeerAt(t *testing.T, name string, cluster int, routed []int, dir, adve
 	p := &peer{name: name, client: freeTCPPort(t), cluster: cluster, watch: freeTCPPort(t)}
 	var routes []string
 	for _, port := range routed {
-		routes = append(routes, fmt.Sprintf("nats-route://127.0.0.1:%d", port))
+		routes = append(routes, fmt.Sprintf("pubsub-route://127.0.0.1:%d", port))
 	}
 	// The login every client uses is in an account of its own, as deployed.
 	conf := filepath.Join(t.TempDir(), "server.conf")
@@ -51,7 +51,8 @@ accounts {
 	cmd.Env = append(os.Environ(),
 		brokerProcess+"=1",
 		"PUBSUB_CONFIG="+conf,
-		"PUBSUB_URL=nats://app:app@127.0.0.1:"+strconv.Itoa(p.client),
+		"PUBSUB_PQ_TLS=false",
+		"PUBSUB_URL=pubsub://app:app@127.0.0.1:"+strconv.Itoa(p.client),
 		"PUBSUB_HOST=127.0.0.1",
 		"PUBSUB_PORT="+strconv.Itoa(p.client),
 		"PUBSUB_HTTP_PORT="+strconv.Itoa(p.watch),

@@ -25,11 +25,7 @@ import (
 func TestServesJetStreamRoundTrip(t *testing.T) {
 	url := mountForTest(t)
 
-	nc, err := natsio.Connect(url)
-	if err != nil {
-		t.Fatalf("connect %s: %v", url, err)
-	}
-	defer nc.Close()
+	nc := connectTestBus(t, url)
 
 	js, err := nc.JetStream()
 	if err != nil {

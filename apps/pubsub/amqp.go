@@ -15,8 +15,12 @@ func amqpAdapter(version string) (adapter, error) {
 	if err != nil {
 		return adapter{}, fmt.Errorf("pubsub.amqp: %w", err)
 	}
+	rawURL := bus.URL()
+	if err := bus.ValidateURL(rawURL); err != nil {
+		return adapter{}, fmt.Errorf("pubsub.amqp: %w", err)
+	}
 	cfg := protocol.Config{
-		PubSubURL:   bus.URL(),
+		PubSubURL:   bus.NormalizeDialURL(rawURL),
 		PubSubCreds: env.Or("CLOUD_AMQP_PUBSUB_CREDS", ""),
 		Product:     "hanzo-cloud",
 		Version:     version,

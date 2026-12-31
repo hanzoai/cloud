@@ -10,7 +10,7 @@ import (
 
 func init() {
 	zip.Describe("hanzo.ai/cloud/apps/pubsub POST /v1/pubsub/publish", zip.Doc{
-		Description: "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core NATS: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
+		Description: "Puts one message on the org's bus. When a stream captures the subject\nthe write is DURABLE — the receipt names the stream and sequence only after\nJetStream has it on storage, and a repeated Nats-Msg-Id header within the\ndedup window answers duplicate instead of storing twice. When nothing\ncaptures it, the message goes out core PubSub: delivered to current\nsubscribers, receipt {ok}, nothing retained.",
 		Fields: map[string]string{
 			"Realtime.endpoint":    "Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport endpoint (\"/v1/zap\").",
 			"Realtime.protocol":    "Protocol is always \"zap\".",
@@ -21,14 +21,14 @@ func init() {
 			"busAck.realtime":      "Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),\nbinary WebSocket fallback (/v1/ws), and canonical tenant subject for live subscriptions.",
 			"busAck.seq":           "Seq is the message's sequence in that stream.",
 			"busAck.stream":        "Stream is the stream that stored the message — absent when no stream\ncaptures the subject and the message went out core (fire-and-forget).",
-			"busPublish.data":      "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the NATS port.",
+			"busPublish.data":      "Data is the payload, carried verbatim as UTF-8 text (typically JSON).\nBinary payloads belong on the PubSub port.",
 			"busPublish.headers":   "Headers are optional message headers, one value per name. A Nats-Msg-Id\nheader is JetStream's deduplication key: a repeat within the stream's\ndedup window is acknowledged as duplicate rather than stored twice.",
 			"busPublish.subject":   "Subject is the subject to publish to, in the org's own namespace — e.g.\norders.created. No wildcards.",
 		},
 		Example: json.RawMessage(`{"subject":"orders.created","data":"{\"id\":\"o_1\"}","headers":{"Nats-Msg-Id":"o_1"}}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/pubsub POST /v1/pubsub/request", zip.Doc{
-		Description: "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the NATS port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
+		Description: "Sends one request on the org's bus and waits for one reply — the\nsynchronous half of pub/sub, for callers speaking to a responder subscribed\non the PubSub port. 404 when nobody is listening on the subject; 408 when a\nresponder exists but no reply arrived within the timeout.",
 		Fields: map[string]string{
 			"busMessage.data":      "Data is the payload as UTF-8 text.",
 			"busMessage.headers":   "Headers are the message's headers, when it carries any.",

@@ -107,4 +107,27 @@ func TestPreparePubSubURL(t *testing.T) {
 			t.Fatalf("ServerName = %q, want custom.internal", tlsCfg.ServerName)
 		}
 	})
+
+	t.Run("pubsub_and_zap_pq_schemes_normalized_to_tls", func(t *testing.T) {
+		cases := []struct {
+			in      string
+			wantURL string
+			wantZT  bool
+		}{
+			{"pubsub+pq://user:pass@pubsub.zt:4222", "tls://user:pass@pubsub.zt:4222", true},
+			{"pubsub+tls://pubsub.hanzo.svc:4222", "tls://pubsub.hanzo.svc:4222", false},
+			{"zap+pq://user:pass@cloud.zt:9653", "tls://user:pass@cloud.zt:9653", true},
+			{"zap+native+pq://cloud.zt:9653", "tls://cloud.zt:9653", true},
+			{"pubsub+pq+zt://user:pass@pubsub", "tls://user:pass@pubsub.zt:4222", true},
+		}
+		for _, tc := range cases {
+			got, dialer := PreparePubSubURL(tc.in, nil)
+			if got != tc.wantURL {
+				t.Errorf("PreparePubSubURL(%q) url = %q, want %q", tc.in, got, tc.wantURL)
+			}
+			if (dialer != nil) != tc.wantZT {
+				t.Errorf("PreparePubSubURL(%q) ztDialer=%v, want %v", tc.in, dialer != nil, tc.wantZT)
+			}
+		}
+	})
 }

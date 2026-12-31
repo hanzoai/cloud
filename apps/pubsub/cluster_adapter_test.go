@@ -71,7 +71,7 @@ func TestClusterStartedOutOfStepServesKafka(t *testing.T) {
 	var cluster [3]int
 	for i := range cluster {
 		cluster[i] = freeTCPPort(t)
-		routes = append(routes, fmt.Sprintf("nats-route://127.0.0.1:%d", cluster[i]))
+		routes = append(routes, fmt.Sprintf("pubsub-route://127.0.0.1:%d", cluster[i]))
 	}
 	var kafka [3]int
 	for i := range kafka {

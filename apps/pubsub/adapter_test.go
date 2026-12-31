@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	natsio "github.com/nats-io/nats.go"
 	psembed "hanzo.ai/pubsub/embed"
 	luxlog "lux.network/log"
 
@@ -34,7 +33,7 @@ func TestAnAdapterThatCannotConnectLeavesTheBusServing(t *testing.T) {
 	t.Setenv("PUBSUB_PORT", strconv.Itoa(freeTCPPort(t)))
 	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
 	// The adapter dials an address nothing answers; the embedded bus is up.
-	t.Setenv("PUBSUB_URL", "nats://user:hidden@127.0.0.1:1")
+	t.Setenv("PUBSUB_URL", "pubsub://user:hidden@127.0.0.1:1")
 	t.Setenv("PUBSUB_EMBED", "true")
 	t.Setenv("CLOUD_KAFKA_PORT", strconv.Itoa(port))
 
@@ -48,11 +47,7 @@ func TestAnAdapterThatCannotConnectLeavesTheBusServing(t *testing.T) {
 	if strings.Contains(reason, "hidden") {
 		t.Fatal("the degraded reason carries the bus password")
 	}
-	nc, err := natsio.Connect(srv.ClientURL())
-	if err != nil {
-		t.Fatalf("the bus stopped serving: %v", err)
-	}
-	nc.Close()
+	_ = connectTestBus(t, srv.ClientURL())
 }
 
 func TestAnAdapterRecoversWhenTheBusCanServe(t *testing.T) {

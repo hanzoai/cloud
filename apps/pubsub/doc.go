@@ -3,17 +3,17 @@
 //
 // It is the platform message bus: publish/subscribe messaging and durable
 // JetStream streams, served to tenants at /v1/pubsub over the embedded Hanzo
-// PubSub (NATS + JetStream) node this same package runs.
+// PubSub (Pure-PQ TLS + JetStream + native ZAP) node this same package runs.
 //
-// The node binds the NATS client port (default :4222) and serves JetStream
+// The node binds the PubSub client port (default :4222) and serves JetStream
 // over the cloud data dir — the ONE durable log every other app publishes
 // facts onto and consumes them from. The Kafka-wire adaptor (apps/kafka) and
-// any in-cluster NATS/Kafka client talk to it. It is a single embedded node
+// any in-cluster PubSub/Kafka client talk to it. It is a single embedded node
 // running JetStream over the local file store — there is NO ZooKeeper, raft,
 // or etcd in the path (Lux consensus only; the optional Quasar PQ control
 // plane is a follow-up, see github.com/hanzoai/pubsub/embed).
 //
-// ONE bus, MANY endpoints. The NATS port is the cluster's listener: in-process
+// ONE bus, MANY endpoints. The PubSub port is the cluster's listener: in-process
 // apps and in-cluster clients, unscoped. /v1/pubsub is this app's tenant
 // endpoint: publish and request/reply (typed.go), each org confined to its own
 // namespace by the validated principal, never by anything a caller asserts.
@@ -24,7 +24,7 @@
 // Service TCP-probes :4222 directly.
 //
 // It ALWAYS serves. The staged cutover it was gated behind is over — the
-// standalone nats StatefulSet and the pubsub App are retired, so this is the ONE
+// standalone pubsub StatefulSet is retired, so this is the ONE
 // in-cluster messaging plane and a cloud that did not serve it would simply have
 // no messaging. WHERE it listens stays configurable (PUBSUB_PORT,
 // PUBSUB_HOST); a port collision is answered by moving the port, never by

@@ -13,7 +13,7 @@ package pubsub
 // Published events use the subject and stream names owned by MQ. Request/reply
 // has a separate subject space so a stream acknowledgement cannot answer an RPC.
 //
-// The NATS client port (:4222) is the CLUSTER'S plane — in-process apps and
+// The PubSub client port (:4222) is the CLUSTER'S plane — in-process apps and
 // in-cluster clients, unscoped, exactly as before. This endpoint is a TENANT'S
 // plane, and only the tenant endpoints do tenancy.
 //
@@ -25,7 +25,7 @@ package pubsub
 //   - GET /v1/pubsub/subscribe (SSE): a stream is not a typed op — zip's typed
 //     path writes ONE JSON Out and has no vocabulary for text/event-stream
 //     (same measured fact that keeps POST /v1/ask untyped, apps/ask/ask.go).
-//     Consumption is served by the NATS port, which speaks native
+//     Consumption is served by the PubSub port, which speaks native
 //     subscriptions, and by apps/mq's pull ops over the same streams.
 //   - /v1/pubsub/objects/* (4 ops): cloud's object endpoint is /v1/storage. A
 //     second object store riding stream chunks would be two endpoints to one noun.
@@ -36,7 +36,7 @@ package pubsub
 //
 // Payloads are TEXT. `data` is a JSON string carried verbatim as UTF-8 bytes —
 // the JSON endpoint is a text endpoint, and its own round trip is exact. Binary
-// payloads belong on the NATS port; bytes published there that are not UTF-8
+// payloads belong on the PubSub port; bytes published there that are not UTF-8
 // read back lossily here.
 
 import (
@@ -132,7 +132,7 @@ type busPublish struct {
 	// orders.created. No wildcards.
 	Subject string `json:"subject"`
 	// Data is the payload, carried verbatim as UTF-8 text (typically JSON).
-	// Binary payloads belong on the NATS port.
+	// Binary payloads belong on the PubSub port.
 	Data string `json:"data"`
 	// Headers are optional message headers, one value per name. A Nats-Msg-Id
 	// header is JetStream's deduplication key: a repeat within the stream's
@@ -210,7 +210,7 @@ type busMessage struct {
 // the write is DURABLE — the receipt names the stream and sequence only after
 // JetStream has it on storage, and a repeated Nats-Msg-Id header within the
 // dedup window answers duplicate instead of storing twice. When nothing
-// captures it, the message goes out core NATS: delivered to current
+// captures it, the message goes out core PubSub: delivered to current
 // subscribers, receipt {ok}, nothing retained.
 //
 // Example: {"subject": "orders.created", "data": "{\"id\":\"o_1\"}",
@@ -290,7 +290,7 @@ func header(h map[string]string) nats.Header {
 
 // Request sends one request on the org's bus and waits for one reply — the
 // synchronous half of pub/sub, for callers speaking to a responder subscribed
-// on the NATS port. 404 when nobody is listening on the subject; 408 when a
+// on the PubSub port. 404 when nobody is listening on the subject; 408 when a
 // responder exists but no reply arrived within the timeout.
 //
 // Example: {"subject": "billing.quote", "data": "{\"sku\":\"gpu_1\"}",

@@ -4,12 +4,32 @@ import (
 	"context"
 	"testing"
 
+	natsio "github.com/nats-io/nats.go"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
 func testDeps() cloud.Deps { return cloud.Deps{} }
+
+// connectTestBus dials rawURL attaching Pure-PQ TLS 1.3 via bus.TLSConfig when
+// the broker requires TLS (e.g. when Pure-PQ certs are present).
+func connectTestBus(t *testing.T, rawURL string) *natsio.Conn {
+	t.Helper()
+	var opts []natsio.Option
+	if tlsCfg, err := bus.TLSConfig(rawURL); err != nil {
+		t.Fatalf("bus.TLSConfig(%s): %v", rawURL, err)
+	} else if tlsCfg != nil {
+		opts = append(opts, natsio.Secure(tlsCfg))
+	}
+	nc, err := natsio.Connect(bus.NormalizeDialURL(rawURL), opts...)
+	if err != nil {
+		t.Fatalf("connect %s: %v", rawURL, err)
+	}
+	t.Cleanup(nc.Close)
+	return nc
+}
 
 // compose gives the test app what every real composer gives its program: the
 // fused host installs cloud.Bridge at its root and a plugin program's

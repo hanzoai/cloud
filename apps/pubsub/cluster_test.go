@@ -27,6 +27,7 @@ import (
 
 	driverpubsub "hanzo.ai/cloud/internal/driver/pubsub"
 	"hanzo.ai/cloud/sdk/bus"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/pubsub/quasarha"
 )
 
@@ -232,9 +233,9 @@ func TestEmbeddedBrokerThreeNodeJetStreamClusterPurePQ(t *testing.T) {
 	clientPorts := [3]int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
 	clusterPorts := [3]int{freeTCPPort(t), freeTCPPort(t), freeTCPPort(t)}
 	routes := strings.Join([]string{
-		fmt.Sprintf("nats-route://127.0.0.1:%d", clusterPorts[0]),
-		fmt.Sprintf("nats-route://127.0.0.1:%d", clusterPorts[1]),
-		fmt.Sprintf("nats-route://127.0.0.1:%d", clusterPorts[2]),
+		fmt.Sprintf("pubsub-route://127.0.0.1:%d", clusterPorts[0]),
+		fmt.Sprintf("pubsub+pq://127.0.0.1:%d", clusterPorts[1]),
+		fmt.Sprintf("pubsub-route://127.0.0.1:%d", clusterPorts[2]),
 	}, ",")
 
 	t.Setenv("HANZO_PQ_TLS_DIR", tlsDir)
@@ -499,4 +500,71 @@ func TestZTLoopbackHostTransportRewritesZTHostHeader(t *testing.T) {
 	if seenURLHost != "hanzod-ha.zt:3690" {
 		t.Fatalf("expected URL.Host preserved as hanzod-ha.zt:3690, got %q", seenURLHost)
 	}
+}
+
+func TestParsePubSubRoutes(t *testing.T) {
+	raw := strings.Join([]string{
+		"pubsub-route://ruser:rpass@cloud-0.pubsub.hanzo.svc:6222",
+		"pubsub+pq://cloud-1.pubsub.hanzo.svc:6222",
+		"pubsub+tls://cloud-2.pubsub.hanzo.svc:6222",
+		"zap+pq://cloud-3.zt:6222",
+	}, ",")
+	routes := parsePubSubRoutes(raw)
+	if len(routes) != 4 {
+		t.Fatalf("len(routes) = %d, want 4", len(routes))
+	}
+	wantHosts := []string{
+		"cloud-0.pubsub.hanzo.svc:6222",
+		"cloud-1.pubsub.hanzo.svc:6222",
+		"cloud-2.pubsub.hanzo.svc:6222",
+		"cloud-3.zt:6222",
+	}
+	for i, r := range routes {
+		if r == nil {
+			t.Fatalf("route[%d] is nil", i)
+		}
+		if r.Host != wantHosts[i] {
+			t.Errorf("route[%d].Host = %q, want %q", i, r.Host, wantHosts[i])
+		}
+		if r.Scheme != "nats-route" {
+			t.Errorf("route[%d].Scheme = %q, want internal nats-route", i, r.Scheme)
+		}
+	}
+	if routes[0].User == nil || routes[0].User.Username() != "ruser" {
+		t.Fatalf("route[0] userinfo lost: %v", routes[0].User)
+	}
+}
+
+func TestPubSubPQTLSEnabledDefaultsTrueWhenCertsPresent(t *testing.T) {
+	t.Setenv("PUBSUB_PQ_TLS", "")
+	t.Setenv("CLOUD_PUBSUB_PQ_TLS", "")
+	t.Setenv("HANZO_ZAP_REQUIRE_PQ", "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", "")
+
+	t.Run("certs_present_defaults_true", func(t *testing.T) {
+		tlsDir := generatePurePQTLSBundle(t)
+		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(tlsDir))
+		if !pubsubPQTLSEnabled() {
+			t.Fatal("pubsubPQTLSEnabled() = false, want true when Pure-PQ certs are present")
+		}
+	})
+
+	t.Run("certs_absent_defaults_false", func(t *testing.T) {
+		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(t.TempDir()))
+		if pubsubPQTLSEnabled() {
+			t.Fatal("pubsubPQTLSEnabled() = true, want false when Pure-PQ certs are absent")
+		}
+	})
+
+	t.Run("explicit_false_overrides_present_certs", func(t *testing.T) {
+		tlsDir := generatePurePQTLSBundle(t)
+		t.Cleanup(cloudzt.SetDefaultPQTLSPathForTest(tlsDir))
+		t.Setenv("PUBSUB_PQ_TLS", "false")
+		if pubsubPQTLSEnabled() {
+			t.Fatal("pubsubPQTLSEnabled() = true, want false when PUBSUB_PQ_TLS=false")
+		}
+	})
 }

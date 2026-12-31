@@ -30,7 +30,7 @@ func TestAddressableBranchesDoNotShareACodomain(t *testing.T) {
 	}
 }
 
-// TestPhysIsATokenWhateverTheOrg holds the subject to the shape a NATS subject
+// TestPhysIsATokenWhateverTheOrg holds the subject to the shape a PubSub subject
 // may have: no dot, no star, no space — the property C1 was raised about.
 func TestPhysIsATokenWhateverTheOrg(t *testing.T) {
 	for _, org := range []string{

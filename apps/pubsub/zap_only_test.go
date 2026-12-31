@@ -194,7 +194,7 @@ func TestPubSubBroker_PubSubZAPOnlySkipsAllNATSPortsAndServesZAPOpcodes(t *testi
 	t.Setenv("PUBSUB_HOST", "127.0.0.1")
 	t.Setenv("PUBSUB_PORT", strconv.Itoa(clientPort))
 	t.Setenv("PUBSUB_CLUSTER_PORT", strconv.Itoa(clusterPort))
-	t.Setenv("PUBSUB_ROUTES", fmt.Sprintf("nats-route://127.0.0.1:%d", clusterPort))
+	t.Setenv("PUBSUB_ROUTES", fmt.Sprintf("pubsub-route://127.0.0.1:%d", clusterPort))
 	t.Setenv("PUBSUB_HTTP_PORT", strconv.Itoa(httpMonPort))
 	t.Setenv("PUBSUB_HA_PROBE_ADDR", fmt.Sprintf("127.0.0.1:%d", haProbePort))
 	t.Setenv("PUBSUB_STORE_DIR", storeDir)
@@ -283,5 +283,48 @@ func TestPubSubBroker_PubSubZAPOnlySkipsAllNATSPortsAndServesZAPOpcodes(t *testi
 	got := string(repBody[7+sn : 7+sn+dn])
 	if got != "pong:hi" {
 		t.Fatalf("MethodPubSubRequest reply = %q, want pong:hi", got)
+	}
+}
+
+func TestPubSubBroker_PQTLSEnabledUnconditionallyDisablesHTTPMonitor(t *testing.T) {
+	tlsDir := generatePurePQTLSBundle(t)
+	clientPort := freeTCPPort(t)
+	httpMonPort := freeTCPPort(t)
+
+	t.Setenv(env.CloudZAPOnlyEnv, "")
+	t.Setenv(env.HanzoZAPOnlyEnv, "")
+	t.Setenv(PubSubZAPOnlyEnv, "")
+	t.Setenv("HANZO_PQ_TLS_DIR", tlsDir)
+	// Leave PUBSUB_PQ_TLS unset so it defaults to true from the Pure-PQ cert bundle.
+	t.Setenv("PUBSUB_PQ_TLS", "")
+	t.Setenv("CLOUD_PUBSUB_PQ_TLS", "")
+	t.Setenv("PUBSUB_HTTP_PORT", strconv.Itoa(httpMonPort))
+	t.Setenv("PUBSUB_HTTP_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", strconv.Itoa(clientPort))
+	t.Setenv("PUBSUB_STORE_DIR", t.TempDir())
+
+	b, err := openClusterBroker(brokerParams{
+		Host:       "127.0.0.1",
+		Port:       clientPort,
+		ServerName: "cloud-pubsub-pqtls-no-http",
+		StoreDir:   t.TempDir(),
+	}, luxlog.New("test"))
+	if err != nil {
+		t.Fatalf("openClusterBroker: %v", err)
+	}
+	defer b.Shutdown()
+
+	// Pure-PQ mTLS 1.3 client port MUST be listening.
+	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", clientPort), 2*time.Second)
+	if err != nil {
+		t.Fatalf("expected Pure-PQ TLS client port %d to listen: %v", clientPort, err)
+	}
+	_ = c.Close()
+
+	// Plaintext JSON HTTP monitor (:8222) MUST NOT bind when Pure-PQ TLS is active.
+	if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", httpMonPort), 300*time.Millisecond); err == nil {
+		_ = c.Close()
+		t.Fatalf("plaintext HTTP monitor port %d was bound despite Pure-PQ TLS active", httpMonPort)
 	}
 }

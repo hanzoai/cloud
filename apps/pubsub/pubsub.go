@@ -21,13 +21,13 @@ import (
 )
 
 // Mount order is the row position in manifest/apps.go: this infrastructure data
-// plane binds NATS + JetStream (:4222) and optionally the folded Kafka (:9092)
+// plane binds PubSub + JetStream (:4222) and optionally the folded Kafka (:9092)
 // and AMQP (:5672) wire protocol adapters.
 
 // srv holds the running embedded broker so shutdown can stop it. Set once by Mount.
 var srv *embeddedBroker
 
-// Mount starts the embedded PubSub server, binding NATS + JetStream in-process,
+// Mount starts the embedded PubSub server, binding PubSub + JetStream in-process,
 // and registers the tenant endpoint (/v1/pubsub, typed.go) over it.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	// A typed op is a route PLUS a registry entry, and the registry lives on
@@ -76,7 +76,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 
 	// The bus's message-body ceiling. Zero means the embed default (8 MiB), which
-	// is deliberately well above NATS's own 1 MiB: the Kafka-wire adaptor rides
+	// is deliberately well above the default 1 MiB: the Kafka-wire adaptor rides
 	// this server, and its clients size themselves in MiB, so a 1 MiB bus caps
 	// every one of them and the failure surfaces on the PRODUCER as
 	// "Message size too large" — unfixable from the consumer side.
@@ -122,7 +122,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	// Say so, so a co-resident client dials this server in memory rather than over
 	// TCP. bus cannot ask — asking would mean importing this package, which is the
-	// import that put a NATS server in 27 binaries.
+	// import that put a PubSub server in 27 binaries.
 	pubsub.Serving(s.NATS())
 	readiness.RegisterPubSubHealth(s.healthSnapshot)
 	readiness.RegisterVitalProbe("pubsub", readiness.DefaultVitalProbeTTL, s.readinessProbe)

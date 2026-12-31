@@ -110,11 +110,7 @@ func TestRequestReplyAnswersOverTheBus(t *testing.T) {
 	app := mountWire(t)
 	const org = "org_rpc"
 
-	nc, err := natsio.Connect(srv.ClientURL())
-	if err != nil {
-		t.Fatalf("connect responder: %v", err)
-	}
-	defer nc.Close()
+	nc := connectTestBus(t, srv.ClientURL())
 	// The responder lives on the cluster listener, where subjects are physical —
 	// the org root the tenant endpoint maps onto is exactly what it subscribes.
 	echo, err := nc.Subscribe("pub."+org+".echo", func(m *natsio.Msg) { _ = m.Respond(m.Data) })
@@ -234,11 +230,7 @@ func TestPublishTakesBothPaths(t *testing.T) {
 func TestPubsubTenancyIsNeverACallerField(t *testing.T) {
 	app := mountWire(t)
 
-	nc, err := natsio.Connect(srv.ClientURL())
-	if err != nil {
-		t.Fatalf("connect responder: %v", err)
-	}
-	defer nc.Close()
+	nc := connectTestBus(t, srv.ClientURL())
 	echo, err := nc.Subscribe("pub.acme.echo", func(m *natsio.Msg) { _ = m.Respond([]byte("acme")) })
 	if err != nil {
 		t.Fatalf("subscribe: %v", err)

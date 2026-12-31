@@ -180,7 +180,7 @@ func StreamName(org, id string) (string, bool) {
 func SubjectRoot(org string) string { return "mq." + tok(org) + "." }
 
 // absSubject maps a caller's relative subject ("orders.*") onto the org's
-// space. It refuses shapes NATS refuses (empty tokens, spaces) plus absolute
+// space. It refuses shapes PubSub refuses (empty tokens, spaces) plus absolute
 // escapes — a caller cannot name another org's space because the prefix is
 // always added, never trusted.
 func absSubject(org, rel string) (string, error) {
@@ -193,7 +193,7 @@ func absSubject(org, rel string) (string, error) {
 
 // relSubject presents an absolute subject caller-relative again — the inverse of
 // absSubject, and named against it rather than against a wire, because what it
-// takes is the same NATS subject absSubject produced.
+// takes is the same PubSub subject absSubject produced.
 func relSubject(org, abs string) string {
 	if rel, ok := strings.CutPrefix(abs, SubjectRoot(org)); ok {
 		return rel

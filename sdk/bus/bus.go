@@ -41,11 +41,15 @@ func URL() string {
 		// PUBSUB_URL, and one that was told nothing dials the default.
 		port = defaultPort
 	}
-	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	scheme := "pubsub://"
+	if pqDefaultEnabled() {
+		scheme = "pubsub+pq://"
+	}
+	return scheme + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 }
 
 // Display is URL with the client's password hidden: what a log line, an error or a
-// health answer may say. URL itself can carry the credential (nats://user:password@host),
+// health answer may say. URL itself can carry the credential (pubsub+pq://user:password@host),
 // which is how a client of the shared cluster is given one without a second knob.
 func Display() string {
 	u, err := neturl.Parse(URL())
@@ -113,7 +117,7 @@ const TenantPrefix = "t-"
 // the caller asserted for itself. Fails closed off the HTTP path with the same
 // 403 every data plane answers.
 //
-// The org id must also be usable as a NATS subject token and name fragment; one
+// The org id must also be usable as a PubSub subject token and name fragment; one
 // that is not (outside [A-Za-z0-9_-], or over 64 bytes) is refused rather than
 // mangled — a mangling could collide two orgs onto one namespace.
 func Org(ctx context.Context) (string, error) {
@@ -169,7 +173,7 @@ func Phys(org, name string) string { return TenantPrefix + addressable(org) + "-
 // org's storage with, and the hash of its bytes for an id the slugger refuses.
 //
 // An org id may carry a dot or a star. Both fold injectively through the
-// slugger, so principal admits both, and a NATS subject reads a dot as a token
+// slugger, so principal admits both, and a PubSub subject reads a dot as a token
 // separator and a bare star as a one-token wildcard — so org "a.*.b" formatted
 // verbatim is a subject that receives every org's frames.
 //

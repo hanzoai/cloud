@@ -68,9 +68,10 @@ func kafkaAdapter() (adapter, error) {
 	return adapter{name: "kafka", port: port, connect: connect}, nil
 }
 
-// prepareKafkaPubSubDial builds the canonical NATS dial URL and options using
-// bus.TLSConfig and cloudzt.PreparePubSubURL so *.zt and zt://pubsub addresses
-// dial the hanzozt fabric directly with zero CoreDNS lookup.
+// prepareKafkaPubSubDial builds the canonical PubSub dial URL and options using
+// bus.TLSConfig and cloudzt.PreparePubSubURL so pubsub+pq://, zap+pq://, *.zt,
+// and zt://pubsub addresses negotiate Pure-PQ TLS 1.3 and dial the hanzozt
+// fabric directly with zero CoreDNS lookup.
 func prepareKafkaPubSubDial(rawURL, credFile string) (string, []nats.Option, error) {
 	opts := []nats.Option{nats.Name("cloud-kafka")}
 	if credFile != "" {

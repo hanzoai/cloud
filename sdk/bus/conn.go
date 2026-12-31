@@ -2,7 +2,7 @@ package bus
 
 // conn.go — what an app does with the bus: say something on a subject, and hear what
 // is said on one. The cluster that carries it is a driver the host registers
-// (internal/driver/pubsub, hanzoai/pubsub over NATS), exactly as sdk/coord takes its
+// (internal/driver/pubsub, hanzoai/pubsub), exactly as sdk/coord takes its
 // shared backends; this package links no client library.
 //
 // With no driver linked a process that was not pointed at a cluster talks to itself,
@@ -107,6 +107,11 @@ func registered() *Driver {
 // one honest answer to "the bus is not reachable": the endpoint is up, the plane
 // behind it is not.
 func Open() (Conn, error) {
+	if Remote() {
+		if err := ValidateURL(URL()); err != nil {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "bus unreachable: %v", err)
+		}
+	}
 	if d := registered(); d != nil && d.Connect != nil {
 		c, err := d.Connect()
 		if err != nil {

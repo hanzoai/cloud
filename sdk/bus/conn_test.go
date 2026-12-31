@@ -74,7 +74,7 @@ func TestAnAnnouncedPulseIsHeardInProcess(t *testing.T) {
 // A process told where the cluster is and given no way to reach it must not publish
 // into nothing and look healthy.
 func TestAClusterNamedWithNoDriverRefusesLoudly(t *testing.T) {
-	t.Setenv(urlEnv, "nats://127.0.0.1:1")
+	t.Setenv(urlEnv, "pubsub://127.0.0.1:1")
 	if err := Publish("x", nil); err == nil || !strings.Contains(err.Error(), ErrNoDriver.Error()) {
 		t.Fatalf("Publish = %v, want a refusal naming the missing driver", err)
 	}

@@ -51,6 +51,9 @@ func Connect(ctx context.Context, cfg *Config) (*Client, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("pubsub: nil config")
 	}
+	if err := bus.ValidateURL(cfg.URL); err != nil {
+		return nil, err
+	}
 	dial := connector.Load()
 	if dial == nil || *dial == nil {
 		return nil, bus.ErrNoDriver

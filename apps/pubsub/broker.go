@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,7 +35,7 @@ const (
 	defaultPQTLSPath                 = "/etc/hanzo/pq-zap-tls"
 	defaultHanzodRPCTimeout          = 3 * time.Second
 
-	// PubSubZAPOnlyEnv skips binding standalone NATS/PubSub TCP side-ports
+	// PubSubZAPOnlyEnv skips binding standalone PubSub TCP side-ports
 	// (:4222 client, :6222 cluster routes, :8222 monitor, :8223 HA probe) once
 	// all clients speak Pure-PQ ZAP (zap+pq://cloud.zt:9653). The embedded
 	// JetStream broker stays reachable in-process via InProcessConn() and over
@@ -66,6 +67,54 @@ func pubsubBool(key string, def bool) bool {
 
 func pubsubZAPOnly() bool {
 	return pubsubBool(PubSubZAPOnlyEnv, false)
+}
+
+// pubsubPQTLSEnabled reports whether the embedded broker must enforce Pure-PQ
+// mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA-65). Explicit PUBSUB_PQ_TLS /
+// CLOUD_PUBSUB_PQ_TLS wins; when unset, Pure-PQ TLS defaults to true whenever
+// HANZO_ZAP_REQUIRE_PQ=true or a complete Pure-PQ cert bundle is present.
+func pubsubPQTLSEnabled() bool {
+	if pubsubEnv("PUBSUB_PQ_TLS", "") != "" {
+		return pubsubBool("PUBSUB_PQ_TLS", false)
+	}
+	if env.Bool("HANZO_ZAP_REQUIRE_PQ", false) {
+		return true
+	}
+	return bus.HasPQTLSFiles()
+}
+
+// parsePubSubRoutes parses comma-separated PUBSUB_ROUTES entries, accepting
+// pubsub-route://, pubsub+pq://, pubsub+tls://, zap+pq://, zap+native+pq://,
+// tls://, pubsub://, and legacy nats-route:// so manifests never need to write
+// nats-route://. Each route is normalized internally for the cluster broker.
+func parsePubSubRoutes(routesStr string) []*neturl.URL {
+	var normalized []string
+	for _, raw := range strings.Split(routesStr, ",") {
+		r := strings.TrimSpace(raw)
+		if r == "" {
+			continue
+		}
+		if u, err := neturl.Parse(r); err == nil {
+			r = normalizeRouteURL(u).String()
+		}
+		normalized = append(normalized, r)
+	}
+	if len(normalized) == 0 {
+		return nil
+	}
+	return server.RoutesFromStr(strings.Join(normalized, ","))
+}
+
+func normalizeRouteURL(u *neturl.URL) *neturl.URL {
+	if u == nil {
+		return nil
+	}
+	cp := *u
+	switch strings.ToLower(cp.Scheme) {
+	case "pubsub-route", "pubsub+pq", "pubsub+tls", "zap+pq", "zap+native+pq", "zap+purepq", "tls", "pubsub":
+		cp.Scheme = "nats-route"
+	}
+	return &cp
 }
 
 // embeddedBroker wraps a running in-process hanzoai/pubsub server (either via
@@ -167,10 +216,10 @@ func needsClusterBroker() bool {
 	if pubsubEnv("PUBSUB_ROUTES", "") != "" {
 		return true
 	}
-	if !env.ZAPOnly() && !env.DisabledValue(pubsubEnv("PUBSUB_HTTP_PORT", "")) {
+	if pubsubPQTLSEnabled() {
 		return true
 	}
-	if pubsubBool("PUBSUB_PQ_TLS", false) {
+	if !env.ZAPOnly() && !env.DisabledValue(pubsubEnv("PUBSUB_HTTP_PORT", "")) {
 		return true
 	}
 	if pubsubBool("PUBSUB_HA_ENABLED", false) {
@@ -253,15 +302,17 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	}
 
 	zapOnly := pubsubZAPOnly()
+	pqEnabled := pubsubPQTLSEnabled()
 
 	// Folded into cloud's unified :9653 ZAP /readyz + /v1/events/health handler.
 	// Standalone HTTP monitor (:8222) defaults OFF (port 0) even if configured in
-	// server.conf, unless explicitly enabled via PUBSUB_HTTP_PORT and neither
-	// CLOUD_ZAP_ONLY/HANZO_ZAP_ONLY nor PUBSUB_ZAP_ONLY is active.
+	// server.conf, and is unconditionally disabled whenever CLOUD_ZAP_ONLY /
+	// HANZO_ZAP_ONLY, PUBSUB_ZAP_ONLY, or Pure-PQ TLS (PUBSUB_PQ_TLS) is active
+	// (zero plaintext JSON HTTP monitoring).
 	opts.HTTPPort = 0
 	opts.HTTPSPort = 0
 	opts.HTTPHost = ""
-	if !env.ZAPOnly() && !zapOnly {
+	if !env.ZAPOnly() && !zapOnly && !pqEnabled {
 		if v := pubsubEnv("PUBSUB_HTTP_PORT", ""); !env.DisabledValue(v) {
 			hp, err := strconv.Atoi(v)
 			if err != nil {
@@ -282,12 +333,15 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		}
 		opts.Cluster.Port = cp
 	}
+	for i, r := range opts.Routes {
+		opts.Routes[i] = normalizeRouteURL(r)
+	}
 	if routesStr := pubsubEnv("PUBSUB_ROUTES", ""); routesStr != "" {
-		opts.Routes = server.RoutesFromStr(routesStr)
+		opts.Routes = parsePubSubRoutes(routesStr)
 	}
 
 	if zapOnly {
-		// Single-port Pure-PQ ZAP mode: skip binding standalone NATS client (:4222)
+		// Single-port Pure-PQ ZAP mode: skip binding standalone PubSub client (:4222)
 		// and cluster route (:6222) listeners; in-process apps use InProcessConn()
 		// and external callers speak zap+pq://cloud.zt:9653.
 		opts.DontListen = true
@@ -320,7 +374,6 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	}
 
 	// Pure-PQ mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA-65) on client and cluster ports.
-	pqEnabled := pubsubBool("PUBSUB_PQ_TLS", false)
 	if !zapOnly && (pqEnabled || opts.TLSConfig != nil) {
 		if err := configureBrokerPurePQTLS(opts, clustered); err != nil {
 			return nil, fmt.Errorf("configure Pure-PQ mTLS 1.3 (fail-closed): %w", err)
@@ -395,6 +448,16 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 }
 
 func resolveBrokerTLSFiles() quasarha.TLSFiles {
+	if resolved, err := cloudzt.ResolvePQTLSFiles(cloudzt.PQTLSFiles{}); err == nil &&
+		resolved.CertFile != "" && resolved.KeyFile != "" && resolved.CAFile != "" {
+		return quasarha.TLSFiles{
+			CertFile:          resolved.CertFile,
+			KeyFile:           resolved.KeyFile,
+			CAFile:            resolved.CAFile,
+			RequireClientCert: true,
+			StrictPurePQ:      true,
+		}
+	}
 	dir := strings.TrimSpace(os.Getenv("HANZO_PQ_TLS_DIR"))
 	if dir == "" {
 		dir = defaultPQTLSPath
@@ -719,7 +782,7 @@ func (t *ztLoopbackHostTransport) RoundTrip(req *http.Request) (*http.Response, 
 	return t.base.RoundTrip(req)
 }
 
-// defaultServerName derives a unique NATS server name per pod or brand.
+// defaultServerName derives a unique PubSub server name per pod or brand.
 func defaultServerName() string {
 	if v := pubsubEnv("PUBSUB_SERVER_NAME", ""); v != "" {
 		return v
