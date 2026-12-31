@@ -25,9 +25,13 @@ test:
       set -euo pipefail
       FORGE_TOK="${HANZO_API_TOKEN:-${GIT_AUTH_TOKEN:-${PACKAGE_TOKEN:-${GITHUB_TOKEN:-}}}}"
       KV_URL="https://git.hanzo.ai/hanzoai/kv-go"
-      if [ -n "$FORGE_TOK" ]; then KV_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go"; fi
+      OCI_URL="https://git.hanzo.ai/hanzoai/oci"
+      if [ -n "$FORGE_TOK" ]; then
+        KV_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go"
+        OCI_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/oci"
+      fi
       export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        GIT_CONFIG_COUNT=7 \
+        GIT_CONFIG_COUNT=11 \
         GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/.insteadOf \
         GIT_CONFIG_VALUE_0=https://github.com/luxfi/ \
         GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/zap-proto/.insteadOf \
@@ -42,9 +46,17 @@ test:
         GIT_CONFIG_VALUE_5=https://github.com/hanzokv/go.git \
         GIT_CONFIG_KEY_6="url.${KV_URL}.insteadOf" \
         GIT_CONFIG_VALUE_6=https://github.com/hanzokv/go \
+        GIT_CONFIG_KEY_7="url.${OCI_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_7=https://git.hanzo.ai/hanzoai/oci.git \
+        GIT_CONFIG_KEY_8="url.${OCI_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_8=https://git.hanzo.ai/hanzoai/oci \
+        GIT_CONFIG_KEY_9="url.${OCI_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_9=https://github.com/hanzoai/oci.git \
+        GIT_CONFIG_KEY_10="url.${OCI_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_10=https://github.com/hanzoai/oci \
         GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="false" GOENV=off GOWORK=off \
         GOPROXY='https://proxy.golang.org|direct' GOSUMDB=sum.golang.org \
-        GOPRIVATE='github.com/hanzokv/*' GONOPROXY='github.com/hanzokv/*' \
+        GOPRIVATE='github.com/hanzokv/*,hanzo.ai/oci' GONOPROXY='github.com/hanzokv/*,hanzo.ai/oci' \
         GONOSUMDB='github.com/luxdao/*,github.com/luxfi/*,lux.network/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*,github.com/hanzokv/*' \
         CGO_ENABLED=0
       # Resolve the packages build and vet use, including test imports. Downloading

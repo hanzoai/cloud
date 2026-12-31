@@ -101,41 +101,12 @@ type token struct {
 	expires time.Time
 }
 
-// OCIFactory optionally builds the OCIServer mounted by Use when
-// OCI_V2_ENABLED=true. Nil defaults to NewS3OCIStoreFromEnv + NewOCIServer.
-var OCIFactory func(deps cloud.Deps) (*OCIServer, error)
-
-func ociV2Enabled() bool {
-	v := strings.TrimSpace(env.Or("OCI_V2_ENABLED", ""))
-	return strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-}
-
-// MountOCI mounts an OCI Distribution v2 OCIServer at /v2 and /v2/* on app
-// without altering the 100%-typed /v1/registry/* control plane.
-func MountOCI(app cloud.Router, srv *OCIServer) {
-	if app == nil || srv == nil {
-		return
-	}
-	h := zip.AdaptNetHTTP(srv)
-	g := app.Group("/v2")
-	g.Raw(zip.MethodAll, "", h)
-	g.Raw(zip.MethodAll, "/*", h)
-}
-
-// UseOCI constructs an OCIServer from cfg and mounts it at /v2/*.
-func UseOCI(app cloud.Router, cfg OCIConfig) (*OCIServer, error) {
-	srv, err := NewOCIServer(cfg)
-	if err != nil {
-		return nil, err
-	}
-	MountOCI(app, srv)
-	return srv, nil
-}
-
-// Mount wires /v1/registry/* onto app. When OCI_V2_ENABLED=true, it also mounts
-// the embedded S3-backed OCI Distribution v2 server at /v2/*. With
-// OCI_V2_ENABLED unset (default), only the six typed /v1/registry/* ops are
-// registered so typed_wire_test.go and OpenAPI projections remain unchanged.
+// Use wires /v1/registry/* onto app. When OCI_V2_ENABLED=true, it also mounts
+// the embedded hanzo.ai/oci Distribution v1.1 plugin at /v2/*. When
+// PKG_ENABLED=true and PkgFactory is wired, it also mounts the embedded
+// package registry plugin. With both unset (default), only the six typed
+// /v1/registry/* ops are registered so typed_wire_test.go and OpenAPI
+// projections remain unchanged.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if err := cloud.Use(app, deps, "registry",
 		func(cloud.Base) (state, error) {
@@ -144,27 +115,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		routes); err != nil {
 		return err
 	}
-	if !ociV2Enabled() {
-		return nil
-	}
-	var (
-		srv *OCIServer
-		err error
-	)
-	if OCIFactory != nil {
-		srv, err = OCIFactory(deps)
-	} else {
-		var store *S3OCIStore
-		store, err = NewS3OCIStoreFromEnv()
-		if err == nil {
-			srv, err = NewOCIServer(OCIConfig{Store: store})
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("registry.Use: oci v2: %w", err)
-	}
-	MountOCI(app, srv)
-	return nil
+	return mountEmbeddedPlugins(app, deps)
 }
 
 // ops binds the service to every op on this plane; each op is a method value,
