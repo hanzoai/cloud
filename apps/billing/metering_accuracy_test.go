@@ -24,9 +24,11 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 	commercebilling "hanzo.ai/commerce/api/billing"
 	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/engine"
 	commerceds "hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/test/ae"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -128,11 +130,18 @@ func seedSubscription(t *testing.T, org *organization.Organization, subject, slu
 	sub.PlanId = slug
 	sub.Plan.Slug = slug
 	sub.Plan.Name = slug
+	sub.Plan.Price = 2000 // a sold plan has a price; a zero invoice pays for nothing
+	sub.Plan.Currency = currency.USD
 	sub.Status = subscription.Active
 	sub.ProviderType = "stripe"
 	sub.PeriodStart = time.Now().Add(-time.Hour)
 	sub.PeriodEnd = time.Now().Add(30 * 24 * time.Hour)
 	sub.MustCreate()
+	// Commerce confers a paid tier only on a period that is paid, so settle it the
+	// way a card sale does.
+	if _, err := engine.CreatePaidFirstInvoice(db, sub, "card", "seed-"+subject); err != nil {
+		t.Fatalf("settle %s first invoice: %v", subject, err)
+	}
 }
 
 type meteringHarness struct {
