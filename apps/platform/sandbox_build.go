@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,7 +29,9 @@ import (
 // Jobs in hanzo-build. This eliminates moby/buildkit:*-rootless pods and
 // unconfined AppArmor for untrusted customer code, unblocking tenant-build-hold.
 //
-// Wire contract matches hanzoai/node daemon/src/sandbox_vm.rs + policy.rs:
+// Protocol contract matches hanzoai/node daemon/src/sandbox_vm.rs + policy.rs
+// multiplexed over Pure-PQ binary ZAP :9182 (MsgTypeOpRequest 0x82 -> MsgTypeOpResponse 0x83,
+// ML-KEM-1024 + FIPS 204 ML-DSA-65, NextProtos: nil, zero internal HTTP):
 //   - POST   /v1/sandbox/create      (CreateSandboxReq, deny_unknown_fields)
 //   - POST   /v1/sandbox/{id}/exec   (ExecSandboxReq, deny_unknown_fields)
 //   - GET    /v1/sandbox/{id}
@@ -38,9 +41,11 @@ import (
 const (
 	sandboxBuildPrefix = "sb-"
 
-	// Default zero-config hanzod endpoints (ZT dark-network in cluster, loopback locally).
-	defaultClusterHanzodURL     = "http://hanzod.zt:3690"
-	defaultLocalHanzodURL       = "http://127.0.0.1:3690"
+	// Default zero-config Pure-PQ ZAP endpoints for hanzod :9182
+	// (ZT dark-network in cluster, loopback locally; zero internal HTTP).
+	defaultClusterHanzodURL     = "zap+pq://hanzod.zt:9182"
+	defaultLocalHanzodURL       = "zap+pq://127.0.0.1:9182"
+	defaultHanzodZAPPort        = "9182"
 	defaultSandboxTokenFile     = "/etc/hanzo/sandbox/token"
 	defaultSandboxTokenAudience = "hanzo-cloud"
 	defaultSandboxTokenTimeout  = 10 * time.Second
@@ -68,18 +73,18 @@ const (
 // of an opaque 502 Bad Gateway.
 var errSandboxUnavailable = errors.New("hanzod build sandbox unavailable")
 
-type sandboxHTTPError struct {
+type sandboxRPCError struct {
 	Method string
 	Path   string
 	Status int
 	Msg    string
 }
 
-func (e *sandboxHTTPError) Error() string {
-	return fmt.Sprintf("hanzod %s %s: HTTP %d: %s", e.Method, e.Path, e.Status, e.Msg)
+func (e *sandboxRPCError) Error() string {
+	return fmt.Sprintf("hanzod zap %s %s: status %d: %s", e.Method, e.Path, e.Status, e.Msg)
 }
 
-func (e *sandboxHTTPError) Unwrap() error {
+func (e *sandboxRPCError) Unwrap() error {
 	if e.Status == http.StatusServiceUnavailable || e.Status == http.StatusBadGateway || e.Status == http.StatusGatewayTimeout {
 		return errSandboxUnavailable
 	}
@@ -156,6 +161,7 @@ type sandboxBuildRecord struct {
 	sandboxID   string
 	buildID     string
 	org         string
+	endpoint    string
 	startedAt   time.Time
 	completedAt time.Time
 	done        bool
@@ -180,33 +186,36 @@ type sandboxBuilder struct {
 }
 
 // newSandboxBuilder constructs the default zero-config hanzod /v1/sandbox builder.
-// Endpoint auto-discovers hanzod over ZT in cluster or loopback locally; auth
-// reads the mounted service bearer token without requiring extra env vars.
-func sandboxHTTPClient() *http.Client {
-	return cloudzt.HTTPClient(time.Duration(sandboxMaxExecTimeoutSecs+30) * time.Second)
+// Endpoint auto-discovers hanzod over Pure-PQ ZAP (:9182, ML-KEM-1024 + ML-DSA-65);
+// auth reads the mounted service bearer token without requiring extra env vars.
+func sandboxZAPClient() *http.Client {
+	return &http.Client{
+		Timeout:   time.Duration(sandboxMaxExecTimeoutSecs+30) * time.Second,
+		Transport: cloudzt.PurePQZAPRoundTripper(),
+	}
 }
 
 func newSandboxBuilder() *sandboxBuilder {
 	return &sandboxBuilder{
 		endpoint: discoverHanzodEndpoint(),
-		client:   sandboxHTTPClient(),
+		client:   sandboxZAPClient(),
 		tokenFn:  defaultSandboxToken,
 		byJob:    make(map[string]*sandboxBuildRecord),
 		byBuild:  make(map[string]*sandboxBuildRecord),
 	}
 }
 
-// newSandboxBuilderWith constructs a sandboxBuilder with an explicit endpoint,
-// HTTP client, and bearer token provider (used by tests and custom wiring).
+// newSandboxBuilderWith constructs a sandboxBuilder with an explicit Pure-PQ ZAP
+// endpoint (or comma-separated list), client, and bearer token provider.
 func newSandboxBuilderWith(endpoint string, client *http.Client, tokenFn func(context.Context) (string, error)) *sandboxBuilder {
 	if client == nil {
-		client = sandboxHTTPClient()
+		client = sandboxZAPClient()
 	}
 	if tokenFn == nil {
 		tokenFn = defaultSandboxToken
 	}
 	return &sandboxBuilder{
-		endpoint: strings.TrimRight(strings.TrimSpace(endpoint), "/"),
+		endpoint: trimSandboxEndpointList(endpoint),
 		client:   client,
 		tokenFn:  tokenFn,
 		byJob:    make(map[string]*sandboxBuildRecord),
@@ -214,9 +223,23 @@ func newSandboxBuilderWith(endpoint string, client *http.Client, tokenFn func(co
 	}
 }
 
+func trimSandboxEndpointList(raw string) string {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimRight(strings.TrimSpace(p), "/"); t != "" {
+			out = append(out, t)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
 func discoverHanzodEndpoint() string {
-	if u := strings.TrimSpace(os.Getenv("HANZOD_URL")); u != "" {
-		return strings.TrimRight(u, "/")
+	if u := trimSandboxEndpointList(os.Getenv("HANZOD_ZAP_ENDPOINTS")); u != "" {
+		return u
+	}
+	if u := trimSandboxEndpointList(os.Getenv("HANZOD_URL")); u != "" {
+		return u
 	}
 	if strings.TrimSpace(os.Getenv("KUBERNETES_SERVICE_HOST")) != "" {
 		return defaultClusterHanzodURL
@@ -224,28 +247,65 @@ func discoverHanzodEndpoint() string {
 	return defaultLocalHanzodURL
 }
 
-func validateSandboxEndpoint(raw string) error {
-	trimmed := strings.TrimSpace(raw)
+func normalizeSandboxEndpoint(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
 	if trimmed == "" {
-		return errors.New("hanzod endpoint is required")
+		return "", errors.New("hanzod endpoint is required")
+	}
+	if !strings.Contains(trimmed, "://") {
+		trimmed = "zap+pq://" + trimmed
 	}
 	u, err := url.Parse(trimmed)
 	if err != nil {
-		return fmt.Errorf("invalid hanzod endpoint %q: %w", raw, err)
+		return "", fmt.Errorf("invalid hanzod endpoint %q: %w", raw, err)
 	}
 	scheme := strings.ToLower(u.Scheme)
 	switch scheme {
-	case "http", "https", "zt":
+	case "zap+pq", "zap+purepq", "zap+native+pq", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt":
+	case "http", "https", "zt", "zap", "zap-http", "zap+http", "zaphttp":
+		return "", fmt.Errorf("hanzod endpoint %q rejected (internal HTTP and plaintext ZAP are forbidden; use zap+pq://<host>:9182): %w", raw, cloudzt.ErrPQRequired)
 	default:
-		return fmt.Errorf("hanzod endpoint %q: unsupported scheme %q", raw, u.Scheme)
+		return "", fmt.Errorf("hanzod endpoint %q: unsupported scheme %q (use zap+pq://): %w", raw, u.Scheme, cloudzt.ErrPQRequired)
 	}
-	if strings.TrimSpace(u.Host) == "" {
-		return fmt.Errorf("hanzod endpoint %q: host is required", raw)
+	if u.User != nil {
+		return "", fmt.Errorf("hanzod endpoint %q: userinfo is not allowed", raw)
 	}
-	if cloudzt.RequirePQ() && scheme == "http" && !cloudzt.IsHost(u.Hostname()) {
-		return fmt.Errorf("hanzod endpoint %q rejected: %w", raw, cloudzt.ErrPQRequired)
+	host := strings.TrimSpace(u.Hostname())
+	if host == "" {
+		return "", fmt.Errorf("hanzod endpoint %q: host is required", raw)
 	}
-	return nil
+	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("hanzod endpoint %q: path, query, and fragment are not allowed", raw)
+	}
+	port := strings.TrimSpace(u.Port())
+	if port == "" {
+		port = defaultHanzodZAPPort
+	}
+	return scheme + "://" + net.JoinHostPort(host, port), nil
+}
+
+func parseSandboxEndpoints(raw string) ([]string, error) {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		norm, err := normalizeSandboxEndpoint(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, norm)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("hanzod endpoint is required")
+	}
+	return out, nil
+}
+
+func validateSandboxEndpoint(raw string) error {
+	_, err := parseSandboxEndpoints(raw)
+	return err
 }
 
 var sandboxTokenCache struct {
@@ -511,12 +571,17 @@ func anySliceToStrings(in []any) []string {
 	return out
 }
 
-// Launch creates an ephemeral L1 KVM sandbox on hanzod synchronously (failing
-// fast on auth/admission/capacity errors), then executes the build argv in the
-// background and guarantees DELETE /v1/sandbox/{id} on exit.
+// Launch creates an ephemeral L1 KVM sandbox on hanzod synchronously over
+// Pure-PQ ZAP (:9182, failing fast on auth/admission/capacity errors), then
+// executes the build argv in the background on the same pinned node and
+// guarantees DELETE /v1/sandbox/{id} on exit.
 func (sb *sandboxBuilder) Launch(ctx context.Context, req sandboxBuildRequest) (string, error) {
-	if sb == nil || sb.endpoint == "" {
+	if sb == nil || strings.TrimSpace(sb.endpoint) == "" {
 		return "", errors.New("hanzod sandbox endpoint not configured")
+	}
+	endpoints, err := parseSandboxEndpoints(sb.endpoint)
+	if err != nil {
+		return "", err
 	}
 	createReq, timeoutSecs, err := buildSandboxCreatePayload(req)
 	if err != nil {
@@ -529,14 +594,28 @@ func (sb *sandboxBuilder) Launch(ctx context.Context, req sandboxBuildRequest) (
 
 	createCtx, cancel := context.WithTimeout(ctx, sandboxCreateTimeout)
 	defer cancel()
-	if _, err := sb.doJSON(createCtx, http.MethodPost, "/v1/sandbox/create", token, createReq); err != nil {
-		return "", fmt.Errorf("create L1 KVM build sandbox %s: %w", createReq.ID, err)
+	var chosenEP string
+	var lastErr error
+	for i, ep := range endpoints {
+		if _, err := sb.doZAP(createCtx, ep, http.MethodPost, "/v1/sandbox/create", token, createReq); err != nil {
+			lastErr = err
+			if errors.Is(err, errSandboxUnavailable) && i+1 < len(endpoints) {
+				continue
+			}
+			return "", fmt.Errorf("create L1 KVM build sandbox %s: %w", createReq.ID, err)
+		}
+		chosenEP = ep
+		break
+	}
+	if chosenEP == "" {
+		return "", fmt.Errorf("create L1 KVM build sandbox %s: %w", createReq.ID, lastErr)
 	}
 
 	rec := &sandboxBuildRecord{
 		sandboxID: createReq.ID,
 		buildID:   req.BuildID,
 		org:       req.Org,
+		endpoint:  chosenEP,
 		startedAt: time.Now(),
 		finished:  make(chan struct{}),
 	}
@@ -556,7 +635,7 @@ func (sb *sandboxBuilder) Launch(ctx context.Context, req sandboxBuildRequest) (
 
 func (sb *sandboxBuilder) runBuild(rec *sandboxBuildRecord, execReq sandboxExecRequest) {
 	defer close(rec.finished)
-	defer sb.cleanupSandbox(rec.sandboxID)
+	defer sb.cleanupSandbox(rec.endpoint, rec.sandboxID)
 
 	runTimeout := time.Duration(execReq.TimeoutSecs+30) * time.Second
 	execCtx, cancel := context.WithTimeout(context.Background(), runTimeout)
@@ -567,7 +646,7 @@ func (sb *sandboxBuilder) runBuild(rec *sandboxBuildRecord, execReq sandboxExecR
 		sb.finish(rec, false, "sandbox auth: "+err.Error(), "")
 		return
 	}
-	raw, err := sb.doJSON(execCtx, http.MethodPost, "/v1/sandbox/"+rec.sandboxID+"/exec", token, execReq)
+	raw, err := sb.doZAP(execCtx, rec.endpoint, http.MethodPost, "/v1/sandbox/"+rec.sandboxID+"/exec", token, execReq)
 	if err != nil {
 		sb.finish(rec, false, err.Error(), "")
 		return
@@ -609,14 +688,14 @@ func (sb *sandboxBuilder) runBuild(rec *sandboxBuildRecord, execReq sandboxExecR
 	sb.finish(rec, true, "", logs)
 }
 
-func (sb *sandboxBuilder) cleanupSandbox(sandboxID string) {
+func (sb *sandboxBuilder) cleanupSandbox(endpoint, sandboxID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), sandboxDeleteTimeout)
 	defer cancel()
 	token, err := sb.tokenFn(ctx)
 	if err != nil {
 		return
 	}
-	_, _ = sb.doJSON(ctx, http.MethodDelete, "/v1/sandbox/"+sandboxID, token, nil)
+	_, _ = sb.doZAP(ctx, endpoint, http.MethodDelete, "/v1/sandbox/"+sandboxID, token, nil)
 }
 
 func (sb *sandboxBuilder) finish(rec *sandboxBuildRecord, succeeded bool, reason, logs string) {
@@ -695,8 +774,9 @@ func combineSandboxLogs(stdout, stderr string) string {
 	return out
 }
 
-func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string, body any) ([]byte, error) {
-	if err := validateSandboxEndpoint(sb.endpoint); err != nil {
+func (sb *sandboxBuilder) doZAP(ctx context.Context, endpoint, method, path, token string, body any) ([]byte, error) {
+	norm, err := normalizeSandboxEndpoint(endpoint)
+	if err != nil {
 		return nil, err
 	}
 	var bodyReader io.Reader
@@ -707,20 +787,12 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 		}
 		bodyReader = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, sb.endpoint+path, bodyReader)
+	// http.Request is used strictly as the typed request carrier for
+	// cloudzt.PurePQZAPTransport (zero HTTP bytes emitted; binary ZAP 0x82/0x83
+	// over Strict Pure-PQ mTLS 1.3 ML-KEM-1024 + ML-DSA-65).
+	req, err := http.NewRequestWithContext(ctx, method, norm+path, bodyReader)
 	if err != nil {
 		return nil, err
-	}
-	// hanzod's loopback HTTP view (daemon/src/http.rs) rejects any non-loopback
-	// Host header with HTTP 421. When dialing hanzod.zt over the ZT dark network,
-	// preserve the ZT URL for routing while presenting the loopback Host header
-	// expected by the host hanzod listener behind the ZT terminator.
-	if strings.EqualFold(req.URL.Hostname(), "hanzod.zt") {
-		port := req.URL.Port()
-		if port == "" {
-			port = "3690"
-		}
-		req.Host = "127.0.0.1:" + port
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -750,13 +822,14 @@ func (sb *sandboxBuilder) doJSON(ctx context.Context, method, path, token string
 		if msg == "" {
 			msg = http.StatusText(resp.StatusCode)
 		}
-		return nil, &sandboxHTTPError{Method: method, Path: path, Status: resp.StatusCode, Msg: msg}
+		return nil, &sandboxRPCError{Method: method, Path: path, Status: resp.StatusCode, Msg: msg}
 	}
 	return raw, nil
 }
 
 // Result reports completion status for a sandbox build. If not tracked in local
-// memory (e.g. replica failover), it probes GET /v1/sandbox/{id} on hanzod.
+// memory (e.g. replica failover), it probes GET /v1/sandbox/{id} on hanzod over
+// Pure-PQ ZAP (:9182).
 func (sb *sandboxBuilder) Result(ctx context.Context, jobName string) (done, succeeded bool, err error) {
 	sb.mu.RLock()
 	rec := sb.byJob[jobName]
@@ -767,13 +840,30 @@ func (sb *sandboxBuilder) Result(ctx context.Context, jobName string) (done, suc
 	}
 	sb.mu.RUnlock()
 
+	endpoints, err := parseSandboxEndpoints(sb.endpoint)
+	if err != nil {
+		return false, false, err
+	}
 	token, tErr := sb.tokenFn(ctx)
 	if tErr != nil {
 		return false, false, tErr
 	}
-	raw, gErr := sb.doJSON(ctx, http.MethodGet, "/v1/sandbox/"+jobName, token, nil)
-	if gErr != nil {
-		return false, false, gErr
+	var raw []byte
+	var lastErr error
+	for i, ep := range endpoints {
+		raw, lastErr = sb.doZAP(ctx, ep, http.MethodGet, "/v1/sandbox/"+jobName, token, nil)
+		if lastErr == nil {
+			break
+		}
+		var rpcErr *sandboxRPCError
+		notFound := errors.As(lastErr, &rpcErr) && rpcErr.Status == http.StatusNotFound
+		if (notFound || errors.Is(lastErr, errSandboxUnavailable)) && i+1 < len(endpoints) {
+			continue
+		}
+		return false, false, lastErr
+	}
+	if lastErr != nil {
+		return false, false, lastErr
 	}
 	var st sandboxGetResponse
 	if err := json.Unmarshal(raw, &st); err != nil {

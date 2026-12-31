@@ -40,7 +40,7 @@ non-root (`uid/gid 1000` for `runner`, `uid/gid 65532` for customer `push` / `oc
 (`handler: hanzo-vm`, scheduling on `hanzo.ai/kvm=true`), with bounded `/workspace` (`80Gi`, or
 `8Gi` on free tier) and customer `/export` (`20Gi`, or `4Gi` on free tier) `emptyDir` volumes and
 bounded default guest compiler concurrency (`GOFLAGS=-p=2`, `CARGO_BUILD_JOBS=2`). Customer builds
-dispatch to ephemeral `hanzod /v1/sandbox` L1 KVM microVMs over Pure-PQ TLS (`https://hanzod.zt:3690`),
+dispatch to ephemeral `hanzod /v1/sandbox` L1 KVM microVMs over Pure-PQ binary ZAP (`zap+pq://hanzod.zt:9182`, `ML-KEM-1024 + ML-DSA-65`, `0x82`/`0x83`),
 and on the Kubernetes Job fallback (`customerJob`) keep strict two-stage separation so the untrusted
 solve (`initContainers[0]`) holds zero push credentials, zero AWS keys, and zero fabric secrets.
 

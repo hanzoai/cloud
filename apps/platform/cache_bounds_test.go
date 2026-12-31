@@ -7,7 +7,7 @@ import (
 )
 
 func TestSandboxBuilderPruneBoundsCompletedOnly(t *testing.T) {
-	sb := newSandboxBuilderWith("http://127.0.0.1:0", nil, nil)
+	sb := newSandboxBuilderWith("zap+pq://127.0.0.1:9182", nil, nil)
 	now := time.Now()
 
 	active := &sandboxBuildRecord{sandboxID: "sb-active", buildID: "b-active", startedAt: now.Add(-2 * time.Hour), finished: make(chan struct{})}

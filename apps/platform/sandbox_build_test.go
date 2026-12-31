@@ -1,9 +1,17 @@
 package platform
 
 import (
+	"bufio"
 	"context"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +28,7 @@ import (
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/fabric"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	zaplib "lux.network/zap"
 )
 
 func TestSandboxIDForBuild(t *testing.T) {
@@ -120,20 +129,54 @@ func TestBuildSandboxCreatePayload_ValidationErrors(t *testing.T) {
 }
 
 func TestDiscoverHanzodEndpointAndToken(t *testing.T) {
+	t.Setenv("HANZOD_ZAP_ENDPOINTS", "")
 	t.Setenv("HANZOD_URL", "")
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	if got := discoverHanzodEndpoint(); got != defaultLocalHanzodURL {
 		t.Fatalf("local endpoint = %q, want %q", got, defaultLocalHanzodURL)
+	}
+	if defaultLocalHanzodURL != "zap+pq://127.0.0.1:9182" {
+		t.Fatalf("defaultLocalHanzodURL = %q, want zap+pq://127.0.0.1:9182", defaultLocalHanzodURL)
 	}
 
 	t.Setenv("KUBERNETES_SERVICE_HOST", "10.43.0.1")
 	if got := discoverHanzodEndpoint(); got != defaultClusterHanzodURL {
 		t.Fatalf("cluster endpoint = %q, want %q", got, defaultClusterHanzodURL)
 	}
+	if defaultClusterHanzodURL != "zap+pq://hanzod.zt:9182" {
+		t.Fatalf("defaultClusterHanzodURL = %q, want zap+pq://hanzod.zt:9182", defaultClusterHanzodURL)
+	}
 
-	t.Setenv("HANZOD_URL", "http://custom-hanzod.zt:3690/")
-	if got := discoverHanzodEndpoint(); got != "http://custom-hanzod.zt:3690" {
-		t.Fatalf("explicit endpoint = %q, want trimmed custom URL", got)
+	t.Setenv("HANZOD_URL", "zap+pq://custom-hanzod.zt:9182/")
+	if got := discoverHanzodEndpoint(); got != "zap+pq://custom-hanzod.zt:9182" {
+		t.Fatalf("explicit endpoint = %q, want trimmed custom Pure-PQ ZAP URL", got)
+	}
+
+	t.Setenv("HANZOD_ZAP_ENDPOINTS", " dgx.zt:9182 , evo.zt:9182 , van.zt:9182 ")
+	if got := discoverHanzodEndpoint(); got != "dgx.zt:9182,evo.zt:9182,van.zt:9182" {
+		t.Fatalf("multi-node endpoints = %q, want normalized CSV", got)
+	}
+	eps, err := parseSandboxEndpoints(discoverHanzodEndpoint())
+	if err != nil {
+		t.Fatalf("parseSandboxEndpoints multi-node: %v", err)
+	}
+	wantEps := []string{"zap+pq://dgx.zt:9182", "zap+pq://evo.zt:9182", "zap+pq://van.zt:9182"}
+	if len(eps) != len(wantEps) || eps[0] != wantEps[0] || eps[1] != wantEps[1] || eps[2] != wantEps[2] {
+		t.Fatalf("parsed endpoints = %v, want %v", eps, wantEps)
+	}
+
+	// Internal HTTP, HTTPS, plain ZAP, and ZAP-HTTP schemes must be rejected fail-closed.
+	for _, forbidden := range []string{
+		"http://hanzod.zt:3690",
+		"https://hanzod.zt:3690",
+		"http://127.0.0.1:3690",
+		"zap://hanzod.zt:9182",
+		"zap-http://hanzod.zt:9182",
+		"zt://hanzod",
+	} {
+		if err := validateSandboxEndpoint(forbidden); !errors.Is(err, cloudzt.ErrPQRequired) {
+			t.Fatalf("validateSandboxEndpoint(%q) = %v, want cloudzt.ErrPQRequired", forbidden, err)
+		}
 	}
 
 	tokFile := filepath.Join(t.TempDir(), "sandbox.token")
@@ -155,9 +198,101 @@ func TestDiscoverHanzodEndpointAndToken(t *testing.T) {
 	}
 }
 
+func generateSandboxTestPQPKI(t *testing.T) (srvTLS, cliTLS *tls.Config) {
+	t.Helper()
+	now := time.Now()
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "hanzo-sandbox-test-ca"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.PublicKey(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+
+	makePair := func(cn string, serial int64, ext []x509.ExtKeyUsage, dnsNames []string) tls.Certificate {
+		k, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			DNSNames:     dnsNames,
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  ext,
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, k.PublicKey(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kDER, err := x509.MarshalPKCS8PrivateKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pair, err := tls.X509KeyPair(
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kDER}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pair.Leaf, err = x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pair
+	}
+
+	dnsNames := []string{
+		"localhost",
+		"hanzod.zt",
+		"dgx.zt",
+		"evo.zt",
+		"van.zt",
+		"custom-hanzod.zt",
+		cloudzt.MeshInternalSNI,
+	}
+	srvPair := makePair("hanzod.zt", 2, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, dnsNames)
+	cliPair := makePair("hanzo-cloud", 3, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, dnsNames)
+
+	srvTLS = cloudzt.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{srvPair},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	cliTLS = cloudzt.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{cliPair},
+		RootCAs:      caPool,
+		ServerName:   "hanzod.zt",
+	})
+	return srvTLS, cliTLS
+}
+
 type fakeHanzodServer struct {
 	mu           sync.Mutex
-	server       *httptest.Server
+	ln           net.Listener
+	srvTLS       *tls.Config
+	cliTLS       *tls.Config
+	zapTransport *cloudzt.PurePQZAPTransport
 	expectedTok  string
 	createStatus int
 	execStatus   int
@@ -170,97 +305,186 @@ type fakeHanzodServer struct {
 	deletedIDs   []string
 	authHeaders  []string
 	getState     string
+	sawMLKEM1024 atomic.Bool
 }
 
-func newFakeHanzod(t *testing.T, expectedTok string) *fakeHanzodServer {
+func (f *fakeHanzodServer) URL() string {
+	return "zap+pq://" + f.ln.Addr().String()
+}
+
+func (f *fakeHanzodServer) Client() *http.Client {
+	return &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: f.zapTransport,
+	}
+}
+
+func (f *fakeHanzodServer) serveConn(rawConn net.Conn) {
+	defer rawConn.Close()
+	tc, ok := rawConn.(*tls.Conn)
+	if !ok {
+		tc = tls.Server(rawConn, f.srvTLS)
+	}
+	if err := tc.Handshake(); err != nil {
+		return
+	}
+	cs := tc.ConnectionState()
+	if err := cloudzt.VerifyPurePQTLSState(cs); err != nil {
+		return
+	}
+	if cs.CurveID == tls.MLKEM1024 {
+		f.sawMLKEM1024.Store(true)
+	}
+
+	br := bufio.NewReader(tc)
+	var rbuf, wbuf []byte
+	for {
+		var err error
+		rbuf, err = cloudzt.ReadZapFrameInto(br, rbuf, cloudzt.DefaultMaxZAPFrameSize)
+		if err != nil {
+			return
+		}
+		msg, err := zaplib.Parse(rbuf)
+		if err != nil {
+			return
+		}
+		opReq, err := cloudzt.ReadOpRequest(msg)
+		if err != nil {
+			return
+		}
+		opResp := f.handleOp(opReq)
+		rawResp := cloudzt.BuildOpResponseBytes(opResp)
+		wbuf, err = cloudzt.WriteZapFrame(tc, wbuf, rawResp)
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (f *fakeHanzodServer) handleOp(opReq cloudzt.OpRequest) cloudzt.OpResponse {
+	method, path, _ := strings.Cut(strings.TrimSpace(opReq.OpID), " ")
+	var auth string
+	for _, kv := range opReq.Headers {
+		if strings.EqualFold(kv.Key, "Authorization") {
+			auth = kv.Value
+			break
+		}
+	}
+
+	f.mu.Lock()
+	f.authHeaders = append(f.authHeaders, auth)
+	wantAuth := "Bearer " + f.expectedTok
+	f.mu.Unlock()
+
+	jsonResp := func(status int, payload []byte) cloudzt.OpResponse {
+		return cloudzt.OpResponse{
+			Status:  uint32(status),
+			Headers: []cloudzt.HeaderPair{{Key: "Content-Type", Value: "application/json"}},
+			Payload: payload,
+		}
+	}
+
+	if auth != wantAuth {
+		return jsonResp(http.StatusUnauthorized, []byte(`{"error":"unauthorized"}`))
+	}
+
+	switch {
+	case method == http.MethodPost && path == "/v1/sandbox/create":
+		var body map[string]any
+		if err := json.Unmarshal(opReq.Payload, &body); err != nil {
+			return jsonResp(http.StatusBadRequest, []byte(`{"error":"invalid JSON"}`))
+		}
+		f.mu.Lock()
+		f.createBody = body
+		st := f.createStatus
+		if id, _ := body["id"].(string); id != "" && st >= 200 && st < 300 {
+			f.createdIDs = append(f.createdIDs, id)
+		}
+		f.mu.Unlock()
+		if st < 200 || st >= 300 {
+			return jsonResp(st, []byte(`{"error":"host memory admission denied"}`))
+		}
+		return jsonResp(st, []byte(`{"ok":true,"sandbox":{"id":"`+body["id"].(string)+`","state":"running","runtime":"hanzo-vm","zt":true}}`))
+
+	case method == http.MethodPost && strings.HasPrefix(path, "/v1/sandbox/") && strings.HasSuffix(path, "/exec"):
+		var body map[string]any
+		_ = json.Unmarshal(opReq.Payload, &body)
+		f.mu.Lock()
+		f.execBody = body
+		st, code, out, errOut := f.execStatus, f.execExitCode, f.execStdout, f.execStderr
+		f.mu.Unlock()
+		if st < 200 || st >= 300 {
+			return jsonResp(st, []byte(`{"error":"sandbox exec timed out"}`))
+		}
+		b, _ := json.Marshal(map[string]any{
+			"ok":        true,
+			"id":        strings.TrimSuffix(strings.TrimPrefix(path, "/v1/sandbox/"), "/exec"),
+			"transport": "zap",
+			"exec_ms":   42.5,
+			"result": map[string]any{
+				"exit_code": code,
+				"stdout":    out,
+				"stderr":    errOut,
+			},
+		})
+		return jsonResp(st, b)
+
+	case method == http.MethodDelete && strings.HasPrefix(path, "/v1/sandbox/"):
+		id := strings.TrimPrefix(path, "/v1/sandbox/")
+		f.mu.Lock()
+		f.deletedIDs = append(f.deletedIDs, id)
+		f.mu.Unlock()
+		return jsonResp(http.StatusOK, []byte(`{"ok":true,"id":"`+id+`","deleted":true}`))
+
+	case method == http.MethodGet && strings.HasPrefix(path, "/v1/sandbox/"):
+		id := strings.TrimPrefix(path, "/v1/sandbox/")
+		f.mu.Lock()
+		st := f.getState
+		f.mu.Unlock()
+		return jsonResp(http.StatusOK, []byte(`{"ok":true,"sandbox":{"id":"`+id+`","state":"`+st+`"}}`))
+
+	default:
+		return jsonResp(http.StatusNotFound, []byte(`{"error":"not found"}`))
+	}
+}
+
+func newFakeHanzodWithPKI(t *testing.T, expectedTok string, srvTLS, cliTLS *tls.Config) *fakeHanzodServer {
 	t.Helper()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", srvTLS)
+	if err != nil {
+		t.Fatalf("listen Pure-PQ ZAP test server: %v", err)
+	}
 	f := &fakeHanzodServer{
+		ln:           ln,
+		srvTLS:       srvTLS,
+		cliTLS:       cliTLS,
+		zapTransport: cloudzt.NewPurePQZAPTransportWithOptions(cloudzt.PurePQZAPOptions{TLSConfig: cliTLS}),
 		expectedTok:  expectedTok,
-		createStatus: http.StatusOK,
+		createStatus: http.StatusCreated,
 		execStatus:   http.StatusOK,
 		execExitCode: 0,
 		getState:     "running",
 	}
-	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		auth := r.Header.Get("Authorization")
-		f.authHeaders = append(f.authHeaders, auth)
-		wantAuth := "Bearer " + f.expectedTok
-		f.mu.Unlock()
-
-		if auth != wantAuth {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
-			return
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go f.serveConn(c)
 		}
-
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/sandbox/create":
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			f.mu.Lock()
-			f.createBody = body
-			st := f.createStatus
-			if id, _ := body["id"].(string); id != "" && st == http.StatusOK {
-				f.createdIDs = append(f.createdIDs, id)
-			}
-			f.mu.Unlock()
-			w.WriteHeader(st)
-			if st != http.StatusOK {
-				_, _ = w.Write([]byte(`{"error":"host memory admission denied"}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"ok":true,"sandbox":{"id":"` + body["id"].(string) + `","state":"running","runtime":"hanzo-vm","zt":true}}`))
-
-		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/sandbox/") && strings.HasSuffix(r.URL.Path, "/exec"):
-			var body map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			f.mu.Lock()
-			f.execBody = body
-			st, code, out, errOut := f.execStatus, f.execExitCode, f.execStdout, f.execStderr
-			f.mu.Unlock()
-			w.WriteHeader(st)
-			if st != http.StatusOK {
-				_, _ = w.Write([]byte(`{"error":"sandbox exec timed out"}`))
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"ok":        true,
-				"id":        strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/sandbox/"), "/exec"),
-				"transport": "zap",
-				"exec_ms":   42.5,
-				"result": map[string]any{
-					"exit_code": code,
-					"stdout":    out,
-					"stderr":    errOut,
-				},
-			})
-
-		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/v1/sandbox/"):
-			id := strings.TrimPrefix(r.URL.Path, "/v1/sandbox/")
-			f.mu.Lock()
-			f.deletedIDs = append(f.deletedIDs, id)
-			f.mu.Unlock()
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"ok":true,"id":"` + id + `","deleted":true}`))
-
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/sandbox/"):
-			id := strings.TrimPrefix(r.URL.Path, "/v1/sandbox/")
-			f.mu.Lock()
-			st := f.getState
-			f.mu.Unlock()
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"ok":true,"sandbox":{"id":"` + id + `","state":"` + st + `"}}`))
-
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(f.server.Close)
+	}()
+	t.Cleanup(func() {
+		f.zapTransport.Close()
+		_ = ln.Close()
+	})
 	return f
+}
+
+func newFakeHanzod(t *testing.T, expectedTok string) *fakeHanzodServer {
+	t.Helper()
+	srvTLS, cliTLS := generateSandboxTestPQPKI(t)
+	return newFakeHanzodWithPKI(t, expectedTok, srvTLS, cliTLS)
 }
 
 func waitSandboxDone(t *testing.T, sb *sandboxBuilder, jobName string) {
@@ -285,7 +509,7 @@ func TestSandboxBuilder_SuccessLifecycleAndCleanup(t *testing.T) {
 	fake.execStdout = "building image...\n#12 exporting manifest " + wantDigest + " done\n"
 	fake.execStderr = "done\n"
 
-	sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+	sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 		return "cloud-machine-token", nil
 	})
 	jobName, err := sb.Launch(context.Background(), sandboxBuildRequest{
@@ -332,6 +556,9 @@ func TestSandboxBuilder_SuccessLifecycleAndCleanup(t *testing.T) {
 	if len(fake.authHeaders) < 3 {
 		t.Fatalf("expected auth forwarded on create+exec+delete, got %d calls", len(fake.authHeaders))
 	}
+	if !fake.sawMLKEM1024.Load() {
+		t.Fatal("sandbox ZAP connection did not negotiate Pure-PQ ML-KEM-1024")
+	}
 }
 
 func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
@@ -339,7 +566,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 		fake := newFakeHanzod(t, "tok")
 		fake.execExitCode = 1
 		fake.execStderr = "error: failed to solve: Dockerfile syntax error\n"
-		sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+		sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 			return "tok", nil
 		})
 		jobName, err := sb.Launch(context.Background(), sandboxBuildRequest{
@@ -369,7 +596,7 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 	t.Run("create admission failure returns error synchronously", func(t *testing.T) {
 		fake := newFakeHanzod(t, "tok")
 		fake.createStatus = http.StatusServiceUnavailable
-		sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+		sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 			return "tok", nil
 		})
 		_, err := sb.Launch(context.Background(), sandboxBuildRequest{
@@ -377,14 +604,14 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 			Org:     "acme",
 			Argv:    []string{runnerBinPath, "oci-push"},
 		})
-		if err == nil || !strings.Contains(err.Error(), "HTTP 503") {
-			t.Fatalf("expected HTTP 503 admission error, got %v", err)
+		if err == nil || !strings.Contains(err.Error(), "status 503") {
+			t.Fatalf("expected status 503 admission error, got %v", err)
 		}
 	})
 
-	t.Run("auth failure rejects before HTTP call", func(t *testing.T) {
+	t.Run("auth failure rejects before ZAP call", func(t *testing.T) {
 		fake := newFakeHanzod(t, "tok")
-		sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+		sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 			return "", errors.New("no token")
 		})
 		if _, err := sb.Launch(context.Background(), sandboxBuildRequest{
@@ -398,15 +625,15 @@ func TestSandboxBuilder_FailurePathsAndGuaranteedDelete(t *testing.T) {
 
 	t.Run("unauthorized token rejected with 401", func(t *testing.T) {
 		fake := newFakeHanzod(t, "right-token")
-		sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+		sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 			return "wrong-token", nil
 		})
 		if _, err := sb.Launch(context.Background(), sandboxBuildRequest{
 			BuildID: "bld_401",
 			Org:     "acme",
 			Argv:    []string{runnerBinPath, "oci-push"},
-		}); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
-			t.Fatalf("expected HTTP 401, got %v", err)
+		}); err == nil || !strings.Contains(err.Error(), "status 401") {
+			t.Fatalf("expected status 401, got %v", err)
 		}
 	})
 }
@@ -417,7 +644,7 @@ func TestK8sClient_RoutesCustomerBuildsToL1KVMSandbox(t *testing.T) {
 	fake.execStdout = "#14 exporting manifest " + wantDigest + " done\n"
 
 	k := fakeK8s()
-	k.sandbox = newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+	k.sandbox = newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 		return "m2m-tok", nil
 	})
 
@@ -599,7 +826,7 @@ func (l *singleSandboxPipeListener) Close() error {
 }
 
 func (l *singleSandboxPipeListener) Addr() net.Addr {
-	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 3690}
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9182}
 }
 
 type fakeHanzodZTX struct {
@@ -623,25 +850,34 @@ func (f *fakeHanzodZTX) Dial(serviceName string) (edge.Conn, error) {
 	return ztSandboxEdgeConn{nc: c1}, nil
 }
 
-func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
+func TestSandboxBuilderRoutesZTAndEnforcesPurePQZAP(t *testing.T) {
+	srvTLS, cliTLS := generateSandboxTestPQPKI(t)
 	ln := &singleSandboxPipeListener{
 		ch:     make(chan net.Conn, 4),
 		closed: make(chan struct{}),
 	}
-	var gotHost atomic.Value
-	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotHost.Store(r.Host)
-		if r.Header.Get("Authorization") != "Bearer m2m-zt-token" {
-			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-			return
+	fake := &fakeHanzodServer{
+		ln:           ln,
+		srvTLS:       srvTLS,
+		cliTLS:       cliTLS,
+		zapTransport: cloudzt.NewPurePQZAPTransportWithOptions(cloudzt.PurePQZAPOptions{TLSConfig: cliTLS}),
+		expectedTok:  "m2m-zt-token",
+		createStatus: http.StatusCreated,
+		execStatus:   http.StatusOK,
+		getState:     "running",
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go fake.serveConn(c)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"sandbox":{"state":"running"}}`))
-	})}
-	go func() { _ = srv.Serve(ln) }()
+	}()
 	t.Cleanup(func() {
+		fake.zapTransport.Close()
 		_ = ln.Close()
-		_ = srv.Close()
 	})
 
 	ztx := &fakeHanzodZTX{ln: ln}
@@ -649,27 +885,34 @@ func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 	t.Cleanup(fabric.Reset)
 
 	def := newSandboxBuilder()
-	if def.client == nil || def.client.Transport == nil {
-		t.Fatal("newSandboxBuilder() must install cloudzt HTTPTransport")
+	if def.client == nil {
+		t.Fatal("newSandboxBuilder() must install Pure-PQ ZAP client")
+	}
+	if _, ok := def.client.Transport.(*cloudzt.PurePQZAPTransport); !ok {
+		t.Fatalf("newSandboxBuilder() transport = %T, want *cloudzt.PurePQZAPTransport", def.client.Transport)
 	}
 
-	t.Setenv(cloudzt.RequirePQEnv, "true")
-
-	// Plaintext non-ZT endpoint must fail closed under RequirePQ.
-	nonZT := newSandboxBuilderWith("http://127.0.0.1:3690", nil, func(context.Context) (string, error) {
-		return "m2m-zt-token", nil
-	})
-	if _, _, err := nonZT.Result(context.Background(), "sb-plain"); !errors.Is(err, cloudzt.ErrPQRequired) {
-		t.Fatalf("non-ZT plaintext hanzod under RequirePQ err = %v, want cloudzt.ErrPQRequired", err)
+	// Internal HTTP endpoints must fail closed unconditionally (even without HANZO_ZAP_REQUIRE_PQ).
+	for _, badEP := range []string{"http://hanzod.zt:3690", "http://127.0.0.1:3690", "https://hanzod.zt:3690"} {
+		bad := newSandboxBuilderWith(badEP, fake.Client(), func(context.Context) (string, error) {
+			return "m2m-zt-token", nil
+		})
+		if _, _, err := bad.Result(context.Background(), "sb-plain"); !errors.Is(err, cloudzt.ErrPQRequired) {
+			t.Fatalf("internal HTTP endpoint %q err = %v, want cloudzt.ErrPQRequired", badEP, err)
+		}
 	}
 
-	// ZT endpoint routes over sdk/zt fabric transport even under RequirePQ.
-	ztBuilder := newSandboxBuilderWith(defaultClusterHanzodURL, nil, func(context.Context) (string, error) {
+	// Default ZT Pure-PQ ZAP endpoint (zap+pq://hanzod.zt:9182) dials ZT service "hanzod"
+	// and completes Pure-PQ mTLS 1.3 (ML-KEM-1024 + ML-DSA-65) binary ZAP 0x82/0x83.
+	ztBuilder := newSandboxBuilderWith(defaultClusterHanzodURL, fake.Client(), func(context.Context) (string, error) {
 		return "m2m-zt-token", nil
 	})
 	done, ok, err := ztBuilder.Result(context.Background(), "sb-remote")
 	if err != nil || done || ok {
-		t.Fatalf("ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+		t.Fatalf("ZT Pure-PQ ZAP Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
+	}
+	if !fake.sawMLKEM1024.Load() {
+		t.Fatal("ZT Pure-PQ ZAP connection did not negotiate ML-KEM-1024")
 	}
 	ztx.mu.Lock()
 	dialed := append([]string(nil), ztx.dialNames...)
@@ -677,26 +920,55 @@ func TestSandboxBuilderRoutesZTAndFailsClosedUnderRequirePQ(t *testing.T) {
 	if len(dialed) != 1 || dialed[0] != "hanzod" {
 		t.Fatalf("hanzod ZT dial services = %v, want [hanzod]", dialed)
 	}
-	if host, _ := gotHost.Load().(string); host != "127.0.0.1:3690" {
-		t.Fatalf("ZT request Host = %q, want loopback 127.0.0.1:3690 for hanzod HTTP loopback guard", host)
+}
+
+func TestSandboxBuilder_MultiEndpointFailoverAndNodePinning(t *testing.T) {
+	srvTLS, cliTLS := generateSandboxTestPQPKI(t)
+	node1 := newFakeHanzodWithPKI(t, "tok", srvTLS, cliTLS)
+	node1.createStatus = http.StatusServiceUnavailable
+
+	node2 := newFakeHanzodWithPKI(t, "tok", srvTLS, cliTLS)
+	node2.execExitCode = 0
+	node2.execStdout = "built on node2\n"
+
+	sharedClient := &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: cloudzt.NewPurePQZAPTransportWithOptions(cloudzt.PurePQZAPOptions{TLSConfig: cliTLS}),
+	}
+	t.Cleanup(func() {
+		sharedClient.Transport.(*cloudzt.PurePQZAPTransport).Close()
+	})
+
+	sb := newSandboxBuilderWith(node1.URL()+","+node2.URL(), sharedClient, func(context.Context) (string, error) {
+		return "tok", nil
+	})
+	jobName, err := sb.Launch(context.Background(), sandboxBuildRequest{
+		BuildID: "bld_failover01",
+		Org:     "acme",
+		Argv:    []string{runnerBinPath, "oci-push"},
+	})
+	if err != nil {
+		t.Fatalf("Launch with failover failed: %v", err)
+	}
+	waitSandboxDone(t, sb, jobName)
+	done, ok, err := sb.Result(context.Background(), jobName)
+	if err != nil || !done || !ok {
+		t.Fatalf("Result = (%v, %v, %v), want (true, true, nil)", done, ok, err)
 	}
 
-	// Non-hanzod.zt hosts must preserve their own Host header untouched.
-	customZT := newSandboxBuilderWith("http://custom-hanzod.zt:3690", nil, func(context.Context) (string, error) {
-		return "m2m-zt-token", nil
-	})
-	if done, ok, err := customZT.Result(context.Background(), "sb-custom"); err != nil || done || ok {
-		t.Fatalf("custom ZT Result = (%v, %v, %v), want (false, false, nil)", done, ok, err)
-	}
-	if host, _ := gotHost.Load().(string); host != "custom-hanzod.zt:3690" {
-		t.Fatalf("custom ZT Host = %q, want custom-hanzod.zt:3690 (unchanged)", host)
+	node2.mu.Lock()
+	created2 := append([]string(nil), node2.createdIDs...)
+	deleted2 := append([]string(nil), node2.deletedIDs...)
+	node2.mu.Unlock()
+	if len(created2) != 1 || created2[0] != jobName || len(deleted2) != 1 || deleted2[0] != jobName {
+		t.Fatalf("node2 pinned lifecycle mismatch: created=%v deleted=%v want [%s]", created2, deleted2, jobName)
 	}
 }
 
 func TestSandboxBuilder_UnavailableMapsTo503(t *testing.T) {
 	fake := newFakeHanzod(t, "tok")
 	fake.createStatus = http.StatusServiceUnavailable
-	sb := newSandboxBuilderWith(fake.server.URL, fake.server.Client(), func(context.Context) (string, error) {
+	sb := newSandboxBuilderWith(fake.URL(), fake.Client(), func(context.Context) (string, error) {
 		return "tok", nil
 	})
 	_, err := sb.Launch(context.Background(), sandboxBuildRequest{
@@ -711,8 +983,8 @@ func TestSandboxBuilder_UnavailableMapsTo503(t *testing.T) {
 		t.Fatalf("deployErrStatus(503) = %d, want 503", got)
 	}
 
-	// Transport/dial failure also maps cleanly to 503 Service Unavailable.
-	dead := newSandboxBuilderWith("http://127.0.0.1:1", &http.Client{Timeout: 200 * time.Millisecond}, func(context.Context) (string, error) {
+	// Transport/dial failure over Pure-PQ ZAP also maps cleanly to 503 Service Unavailable.
+	dead := newSandboxBuilderWith("zap+pq://127.0.0.1:1", fake.Client(), func(context.Context) (string, error) {
 		return "tok", nil
 	})
 	_, err = dead.Launch(context.Background(), sandboxBuildRequest{
