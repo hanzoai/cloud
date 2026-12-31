@@ -13,7 +13,7 @@ import (
 	"hanzo.ai/cloud/harness/sqltest"
 )
 
-func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
+func TestIAMOrgSmartHTTPSSHAndVersion(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 		svc := mounted.Load()
@@ -22,30 +22,30 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 		}
 		ctx := context.Background()
 
-		store, err := storeFor(svc, "hanzo")
-		if err != nil {
-			t.Fatalf("storeFor(hanzo): %v", err)
-		}
-		objs, err := objectsFor(svc, "hanzo")
-		if err != nil {
-			t.Fatalf("objectsFor(hanzo): %v", err)
-		}
 		now := time.Now().Unix()
 		for _, tc := range []struct {
-			owner, name string
-			public      bool
+			org, name string
+			public    bool
 		}{
 			{"hanzo-inc", "universe", false},
 			{"hanzoai", "ui", true},
 		} {
-			id := tc.owner + "/" + tc.name
+			store, err := storeFor(svc, tc.org)
+			if err != nil {
+				t.Fatalf("storeFor(%s): %v", tc.org, err)
+			}
+			objs, err := objectsFor(svc, tc.org)
+			if err != nil {
+				t.Fatalf("objectsFor(%s): %v", tc.org, err)
+			}
+			id := tc.org + "/" + tc.name
 			if err := objs.Create(ctx, id, "main"); err != nil {
 				t.Fatalf("objs.Create(%s): %v", id, err)
 			}
 			if err := store.UpsertFactoryRepo(ctx, Repo{
 				ID:            id,
-				Org:           "hanzo",
-				Project:       tc.owner,
+				Org:           tc.org,
+				Project:       "",
 				Name:          tc.name,
 				DefaultBranch: "main",
 				Public:        tc.public,
@@ -57,16 +57,23 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 		}
 
 		// Objects-only entry without a repos row tests transitional authed access
-		// while still refusing anonymous reads.
-		if err := objs.Create(ctx, "zenlm/models", "main"); err != nil {
+		// within the caller's IAM org while refusing anonymous reads.
+		zenObjs, err := objectsFor(svc, "zenlm")
+		if err != nil {
+			t.Fatalf("objectsFor(zenlm): %v", err)
+		}
+		if err := zenObjs.Create(ctx, "zenlm/models", "main"); err != nil {
 			t.Fatalf("objs.Create(zenlm/models): %v", err)
 		}
 
-		reqInfo := func(path, orgHeader string) int {
+		reqInfo := func(path, orgHeader, orgsHeader string) int {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			if orgHeader != "" {
 				req.Header.Set("X-Org-Id", orgHeader)
 				req.Header.Set("X-User-Id", "usr_alice")
+			}
+			if orgsHeader != "" {
+				req.Header.Set("X-User-Orgs", orgsHeader)
 			}
 			resp, err := app.Test(req, testCfg)
 			if err != nil {
@@ -76,33 +83,37 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 			return resp.StatusCode
 		}
 
-		if got := reqInfo("/v1/git/hanzoai/ui.git/info/refs?service=git-upload-pack", ""); got != http.StatusOK {
-			t.Fatalf("anonymous public factory upload-pack = %d, want 200", got)
+		if got := reqInfo("/v1/git/hanzoai/ui.git/info/refs?service=git-upload-pack", "", ""); got != http.StatusOK {
+			t.Fatalf("anonymous public upload-pack = %d, want 200", got)
 		}
-		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", ""); got != http.StatusNotFound {
-			t.Fatalf("anonymous private factory upload-pack = %d, want 404", got)
+		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "", ""); got != http.StatusNotFound {
+			t.Fatalf("anonymous private upload-pack = %d, want 404", got)
 		}
-		if got := reqInfo("/v1/git/hanzoai/ui.git/info/refs?service=git-receive-pack", ""); got != http.StatusUnauthorized {
+		if got := reqInfo("/v1/git/hanzoai/ui.git/info/refs?service=git-receive-pack", "", ""); got != http.StatusUnauthorized {
 			t.Fatalf("anonymous push advertisement = %d, want 401", got)
 		}
-		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "hanzo"); got != http.StatusOK {
-			t.Fatalf("authed hanzo factory upload-pack = %d, want 200", got)
+		// Multi-org IAM membership grants access; primary org alone without IAM membership is refused.
+		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "hanzo", ""); got != http.StatusForbidden {
+			t.Fatalf("unlisted IAM org upload-pack = %d, want 403", got)
 		}
-		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-receive-pack", "hanzo"); got != http.StatusOK {
-			t.Fatalf("authed hanzo factory receive-pack = %d, want 200", got)
+		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "hanzo", "hanzo,hanzo-inc,zenlm"); got != http.StatusOK {
+			t.Fatalf("IAM member upload-pack = %d, want 200", got)
 		}
-		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "other"); got != http.StatusForbidden {
-			t.Fatalf("cross-tenant factory upload-pack = %d, want 403", got)
+		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-receive-pack", "hanzo", "hanzo,hanzo-inc"); got != http.StatusOK {
+			t.Fatalf("IAM member receive-pack = %d, want 200", got)
 		}
-		if got := reqInfo("/v1/git/zenlm/models.git/info/refs?service=git-upload-pack", ""); got != http.StatusNotFound {
-			t.Fatalf("anonymous objects-only factory fallback = %d, want 404", got)
+		if got := reqInfo("/v1/git/hanzo-inc/universe.git/info/refs?service=git-upload-pack", "other", "other"); got != http.StatusForbidden {
+			t.Fatalf("cross-tenant upload-pack = %d, want 403", got)
 		}
-		if got := reqInfo("/v1/git/zenlm/models.git/info/refs?service=git-upload-pack", "hanzo"); got != http.StatusOK {
-			t.Fatalf("authed objects-only factory fallback = %d, want 200", got)
+		if got := reqInfo("/v1/git/zenlm/models.git/info/refs?service=git-upload-pack", "", ""); got != http.StatusNotFound {
+			t.Fatalf("anonymous objects-only fallback = %d, want 404", got)
+		}
+		if got := reqInfo("/v1/git/zenlm/models.git/info/refs?service=git-upload-pack", "hanzo", "hanzo,zenlm"); got != http.StatusOK {
+			t.Fatalf("IAM member objects-only fallback = %d, want 200", got)
 		}
 
-		// SSH authorize across Factory namespace owned by caller's IAM org.
-		callSSH := func(orgHeader, targetOrg, targetRepo string) (int, SSHAuthorizeResponse) {
+		// SSH authorize strictly against Hanzo IAM org membership + SSH cert orgs.
+		callSSH := func(orgHeader, userOrgs, certOrgs, targetOrg, targetRepo string) (int, SSHAuthorizeResponse) {
 			payload, err := EncodeSSHAuthorizeRequest(SSHAuthorizeRequest{
 				OpCode: VMOpReceivePack,
 				Actor:  "usr_alice",
@@ -117,7 +128,12 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 			req.Header.Set("Content-Type", "application/octet-stream")
 			req.Header.Set("X-Org-Id", orgHeader)
 			req.Header.Set("X-User-Id", "usr_alice")
-			req.Header.Set("X-Git-Orgs", orgHeader)
+			if userOrgs != "" {
+				req.Header.Set("X-User-Orgs", userOrgs)
+			}
+			if certOrgs != "" {
+				req.Header.Set("X-Git-Orgs", certOrgs)
+			}
 			resp, err := app.Test(req, testCfg)
 			if err != nil {
 				t.Fatalf("POST /v1/ssh/authorize: %v", err)
@@ -131,11 +147,11 @@ func TestFactoryNamespaceSmartHTTPSSHAndVersion(t *testing.T) {
 			return resp.StatusCode, decoded
 		}
 
-		st, authResp := callSSH("hanzo", "hanzo-inc", "universe.git")
-		if st != http.StatusOK || !authResp.Allowed || authResp.RepoKey != "hanzo/hanzo-inc/universe" || authResp.DefaultBranch != "main" {
-			t.Fatalf("SSH authorize hanzo-inc/universe = (%d, %+v), want (200, Allowed=true, hanzo/hanzo-inc/universe)", st, authResp)
+		st, authResp := callSSH("hanzo", "hanzo,hanzo-inc", "hanzo,hanzo-inc", "hanzo-inc", "universe.git")
+		if st != http.StatusOK || !authResp.Allowed || authResp.RepoKey != "hanzo-inc/universe" || authResp.DefaultBranch != "main" {
+			t.Fatalf("SSH authorize hanzo-inc/universe = (%d, %+v), want (200, Allowed=true, hanzo-inc/universe)", st, authResp)
 		}
-		st, authResp = callSSH("other", "hanzo-inc", "universe.git")
+		st, authResp = callSSH("other", "other", "other", "hanzo-inc", "universe.git")
 		if st != http.StatusForbidden || authResp.Allowed {
 			t.Fatalf("cross-tenant SSH authorize = (%d, %+v), want (403, Allowed=false)", st, authResp)
 		}

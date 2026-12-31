@@ -58,3 +58,24 @@ func TestServesConsole(t *testing.T) {
 		}
 	}
 }
+
+func TestRewriteGitSmartHTTPPath(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"/hanzoai/cloud.git/info/refs", "/v1/git/hanzoai/cloud.git/info/refs", true},
+		{"/hanzoai/cloud.git/git-upload-pack", "/v1/git/hanzoai/cloud.git/git-upload-pack", true},
+		{"/hanzoai/cloud/git-receive-pack", "/v1/git/hanzoai/cloud/git-receive-pack", true},
+		{"/v1/git/hanzoai/cloud.git/info/refs", "", false},
+		{"/v2/hanzoai/cloud/manifests/latest", "", false},
+		{"/hanzoai/cloud/tree/main", "", false},
+		{"/", "", false},
+	} {
+		got, ok := rewriteGitSmartHTTPPath(tc.in)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("rewriteGitSmartHTTPPath(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}

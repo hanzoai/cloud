@@ -266,14 +266,18 @@ func sshAuthorize(s *cloud.Service[state], c *zip.Ctx) error {
 			Reason:  "caller principal does not match authorized tenant org",
 		})
 	}
-	if certOrgs := strings.TrimSpace(c.Header("X-Git-Orgs")); certOrgs != "" && !csvContainsOrg(certOrgs, callerOrg) {
+	targetOrg := strings.ToLower(strings.TrimSpace(req.Org))
+	if targetOrg == "" {
+		targetOrg = callerOrg
+	}
+	if certOrgs := strings.TrimSpace(c.Header("X-Git-Orgs")); certOrgs != "" && !csvContainsOrg(certOrgs, targetOrg) {
 		return writeSSHAuthorizeBinary(c, http.StatusForbidden, SSHAuthorizeResponse{
 			Allowed: false,
 			Reason:  "tenant org not listed in IAM SSH certificate claims",
 		})
 	}
 
-	target, err := resolveRepoTarget(s, c.Context(), true, callerOrg, req.Org, req.Project, req.Repo)
+	target, err := resolveRepoTarget(s, c, c.Context(), true, callerOrg, req.Org, req.Project, req.Repo)
 	if err != nil {
 		status := http.StatusForbidden
 		reason := "caller principal does not match authorized tenant org"

@@ -559,7 +559,7 @@ func resolvePackRepo(s *cloud.Service[state], c *zip.Ctx, allowPublic bool) (pac
 	if err != nil {
 		return packCaller{}, err
 	}
-	target, err := resolveRepoTarget(s, c.Context(), authed, callerOrg, pathOrg, project, name)
+	target, err := resolveRepoTarget(s, c, c.Context(), authed, callerOrg, pathOrg, project, name)
 	if err != nil {
 		return packCaller{}, err
 	}
@@ -584,20 +584,27 @@ func fireBranchBuilds(s *cloud.Service[state], ctx context.Context, org, project
 // fireTagPushes emits LifecyclePushLanded for every newly created tag
 // (refs/tags/*) so outbound mirrors replicate new tags additively without
 // triggering branch-only deploy builds or ever overwriting existing tags.
-func fireTagPushes(_ *cloud.Service[state], ctx context.Context, org, project, name, pusher string, before, after map[string]string) {
+func fireTagPushes(s *cloud.Service[state], ctx context.Context, org, project, name, pusher string, before, after map[string]string) {
 	org, project, name = strings.Clone(org), strings.Clone(project), strings.Clone(name)
 	pusher = strings.Clone(pusher)
 	for tag, newHash := range after {
 		if newHash == "" || before[tag] != "" {
 			continue // unchanged or existing tag: tags are strictly additive
 		}
+		tagClone := strings.Clone(tag)
+		hashClone := strings.Clone(newHash)
+		if s != nil {
+			fullRef := "refs/tags/" + tagClone
+			noteRef(s, ctx, org, project, name, fullRef, hashClone, pusher, "push")
+			noteRef(s, ctx, org, project, name, fullRef, hashClone, pusher, "create")
+		}
 		cloud.EmitLifecycle(ctx, cloud.LifecycleEvent{
 			Kind:    cloud.LifecyclePushLanded,
 			Org:     org,
 			Project: project,
 			Repo:    name,
-			Tag:     strings.Clone(tag),
-			After:   strings.Clone(newHash),
+			Tag:     tagClone,
+			After:   hashClone,
 			Pusher:  pusher,
 			Payer:   cloud.PayerOf(ctx).Wallet,
 		})

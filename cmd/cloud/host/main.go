@@ -468,6 +468,7 @@ func run(addr, zapAddr string) (runErr error) {
 	// for a preview host is rewritten onto the sandbox app's route, here, ahead of
 	// the mounts for the reason the spelling above is.
 	app.Use(preview.Middleware())
+	app.Use(gitHostRewriteMiddleware())
 
 	// THE REQUEST'S REFERENCE, before any child is mounted: the host validates the
 	// credential once, with the identity boundary's own key cache, issues a reference
@@ -1670,4 +1671,68 @@ func servesConsole(host string) bool {
 	}
 	label, _, ok := strings.Cut(host, ".")
 	return ok && (label == "console" || label == "cloud" || label == "platform" || label == "platform2" || label == "console2")
+}
+
+// gitHostRewriteMiddleware rewrites root-host git smart-HTTP transport paths
+// (`/<owner>/<repo>[.git]/{info/refs,git-upload-pack,git-receive-pack}`) on
+// configured CLOUD_GIT_HOSTS onto `/v1/git/<owner>/<repo>/<tail>` ahead of
+// plugin prefix dispatch.
+func gitHostRewriteMiddleware() zip.Handler {
+	hosts := parseGitHosts(os.Getenv("CLOUD_GIT_HOSTS"))
+	return func(c *zip.Ctx) error {
+		host := stripHostPort(c.Fiber().Hostname())
+		if !strings.Contains(host, ".") {
+			fwd := c.Header("X-Forwarded-Host")
+			if i := strings.IndexByte(fwd, ','); i >= 0 {
+				fwd = fwd[:i]
+			}
+			host = stripHostPort(fwd)
+		}
+		if len(hosts) > 0 && hosts[host] {
+			if rewritten, ok := rewriteGitSmartHTTPPath(c.Path()); ok {
+				c.Fiber().Path(rewritten)
+			}
+		}
+		return c.Next()
+	}
+}
+
+func parseGitHosts(raw string) map[string]bool {
+	if strings.TrimSpace(raw) == "" {
+		raw = "factory.hanzo.ai,git.hanzo.ai,git.hanzo.network"
+	}
+	out := make(map[string]bool)
+	for _, h := range strings.Split(raw, ",") {
+		h = stripHostPort(h)
+		if h != "" {
+			out[h] = true
+		}
+	}
+	return out
+}
+
+func stripHostPort(host string) string {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if i := strings.IndexByte(h, ':'); i >= 0 && !strings.HasPrefix(h, "[") {
+		h = h[:i]
+	}
+	return h
+}
+
+func rewriteGitSmartHTTPPath(p string) (string, bool) {
+	if !strings.HasPrefix(p, "/") {
+		return "", false
+	}
+	trimmed := strings.TrimPrefix(p, "/")
+	parts := strings.Split(trimmed, "/")
+	if len(parts) < 3 || parts[0] == "" || parts[1] == "" || parts[0] == "v1" || parts[0] == "v2" || parts[0] == "api" {
+		return "", false
+	}
+	tail := strings.Join(parts[2:], "/")
+	switch tail {
+	case "info/refs", "git-upload-pack", "git-receive-pack":
+		return "/v1/git/" + parts[0] + "/" + parts[1] + "/" + tail, true
+	default:
+		return "", false
+	}
 }

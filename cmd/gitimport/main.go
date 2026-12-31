@@ -15,7 +15,6 @@ import (
 	"hanzo.ai/cloud/apps/git"
 	"hanzo.ai/cloud/apps/git/factoryimport"
 	"hanzo.ai/cloud/apps/git/objects"
-	"hanzo.ai/cloud/factory"
 	_ "hanzo.ai/cloud/internal/driver/postgres"
 	_ "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/egress"
@@ -27,7 +26,7 @@ import (
 
 func main() {
 	var (
-		host    = flag.String("forge", "https://git.hanzo.ai", "Hanzo Factory base URL")
+		host    = flag.String("forge", "https://factory.hanzo.ai", "Hanzo Factory base URL")
 		list    = flag.Bool("list", false, "list every repository the credential can see and register it")
 		repos   = flag.String("repos", "", "owner/name,owner/name: register these (instead of -list)")
 		workers = flag.Int("workers", 4, "repositories copied at once")
@@ -129,14 +128,8 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 			stores[org] = s
 			return s, nil
 		},
-		// The org whose store holds a namespace is the closed estate table's (hanzoai,
-		// hanzo-inc, zenlm, luxfi, ...); a namespace it does not name is its own org.
-		Org: func(owner string) string {
-			if o, err := factory.AccountOrg(owner); err == nil {
-				return o
-			}
-			return factoryimport.DefaultOrg(owner)
-		},
+		// Every repository owner is its own Hanzo IAM org; zero hardcoded org tables.
+		Org: factoryimport.DefaultOrg,
 		OnSync: func(ctx context.Context, sr factoryimport.SyncedRepo) error {
 			st, err := openMeta(sr.Org)
 			if err != nil {
@@ -146,7 +139,7 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 			return st.UpsertFactoryRepo(ctx, git.Repo{
 				ID:            sr.StoreID,
 				Org:           sr.Org,
-				Project:       strings.ToLower(strings.TrimSpace(sr.Owner)),
+				Project:       "",
 				Name:          strings.ToLower(strings.TrimSpace(sr.Repo)),
 				Description:   sr.Description,
 				DefaultBranch: sr.DefaultBranch,
