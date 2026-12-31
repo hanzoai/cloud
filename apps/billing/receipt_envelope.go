@@ -30,9 +30,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	credit "hanzo.ai/cloud/money"
@@ -294,7 +297,43 @@ type canonicalUnsignedReceipt struct {
 	IssuedAt           string              `json:"issued_at"`
 }
 
-func (r ReceiptEnvelopeV1) canonicalBodyBytes() ([]byte, error) {
+var (
+	receiptSignDomainBytes = []byte(receiptSignDomain)
+	receiptIDDomainBytes   = []byte(receiptIDDomain)
+)
+
+func trimSpaceFast(s string) string {
+	n := len(s)
+	if n == 0 {
+		return s
+	}
+	c0, cn := s[0], s[n-1]
+	if c0 > ' ' && c0 < 0x80 && cn > ' ' && cn < 0x80 {
+		return s
+	}
+	return strings.TrimSpace(s)
+}
+
+func normalizeHexSHA3(s string) string {
+	if isHexSHA3(s) {
+		return s
+	}
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
+func computeReceiptIDFromBody(body []byte) string {
+	h := sha3.New256()
+	_, _ = h.Write(receiptIDDomainBytes)
+	_, _ = h.Write(body)
+	var sum [32]byte
+	h.Sum(sum[:0])
+	var buf [5 + 32]byte
+	copy(buf[:5], "rcpt-")
+	hex.Encode(buf[5:], sum[:16])
+	return string(buf[:])
+}
+
+func (r *ReceiptEnvelopeV1) canonicalBodyBytes() ([]byte, error) {
 	ver := r.ProtocolVersion
 	if ver == "" {
 		ver = ReceiptProtocolVersionV1
@@ -306,26 +345,26 @@ func (r ReceiptEnvelopeV1) canonicalBodyBytes() ([]byte, error) {
 	u := canonicalUnsignedReceipt{
 		ProtocolVersion:    ver,
 		ServiceKind:        r.ServiceKind,
-		NetworkID:          strings.TrimSpace(r.NetworkID),
-		OrgID:              strings.TrimSpace(r.OrgID),
-		ProviderID:         strings.TrimSpace(r.ProviderID),
-		WorkerID:           strings.TrimSpace(r.WorkerID),
-		DeviceID:           strings.TrimSpace(r.DeviceID),
-		JobID:              strings.TrimSpace(r.JobID),
-		AttemptID:          strings.TrimSpace(r.AttemptID),
-		LeaseID:            strings.TrimSpace(r.LeaseID),
-		LeaseKey:           strings.TrimSpace(r.LeaseKey),
+		NetworkID:          trimSpaceFast(r.NetworkID),
+		OrgID:              trimSpaceFast(r.OrgID),
+		ProviderID:         trimSpaceFast(r.ProviderID),
+		WorkerID:           trimSpaceFast(r.WorkerID),
+		DeviceID:           trimSpaceFast(r.DeviceID),
+		JobID:              trimSpaceFast(r.JobID),
+		AttemptID:          trimSpaceFast(r.AttemptID),
+		LeaseID:            trimSpaceFast(r.LeaseID),
+		LeaseKey:           trimSpaceFast(r.LeaseKey),
 		FencingToken:       r.FencingToken,
-		InputCommitment:    strings.ToLower(strings.TrimSpace(r.InputCommitment)),
-		OutputCommitment:   strings.ToLower(strings.TrimSpace(r.OutputCommitment)),
-		WorkloadCommitment: strings.ToLower(strings.TrimSpace(r.WorkloadCommitment)),
+		InputCommitment:    normalizeHexSHA3(r.InputCommitment),
+		OutputCommitment:   normalizeHexSHA3(r.OutputCommitment),
+		WorkloadCommitment: normalizeHexSHA3(r.WorkloadCommitment),
 		Consumption:        r.Consumption,
 		Outcome:            r.Outcome,
 		Pricing:            r.Pricing,
 		Verification:       r.Verification,
-		SignerKeyID:        strings.TrimSpace(r.SignerKeyID),
+		SignerKeyID:        trimSpaceFast(r.SignerKeyID),
 		SignerPublicKey:    r.SignerPublicKey,
-		SignatureAlg:       strings.TrimSpace(r.SignatureAlg),
+		SignatureAlg:       trimSpaceFast(r.SignatureAlg),
 		Finality:           r.Finality,
 		IssuedAt:           issued,
 	}
@@ -339,10 +378,7 @@ func (r ReceiptEnvelopeV1) ComputeReceiptID() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := sha3.New256()
-	_, _ = h.Write([]byte(receiptIDDomain))
-	_, _ = h.Write(body)
-	return "rcpt-" + hex.EncodeToString(h.Sum(nil))[:32], nil
+	return computeReceiptIDFromBody(body), nil
 }
 
 // CanonicalSignBytes returns the exact domain-separated bytes signed by ML-DSA-65.
@@ -357,55 +393,73 @@ func (r ReceiptEnvelopeV1) CanonicalSignBytes() ([]byte, error) {
 	return out, nil
 }
 
-// Validate checks structural, taxonomy, SHA3-256 commitment, and decimal pricing
-// invariants on the receipt envelope.
-func (r ReceiptEnvelopeV1) Validate() error {
+func (r *ReceiptEnvelopeV1) validateFieldsAndParseAmount() (credit.Amount, bool, error) {
 	if r.ProtocolVersion != ReceiptProtocolVersionV1 {
-		return fmt.Errorf("%w: unsupported protocol_version %q (want %q)", ErrInvalidReceipt, r.ProtocolVersion, ReceiptProtocolVersionV1)
+		return credit.Amount{}, false, fmt.Errorf("%w: unsupported protocol_version %q (want %q)", ErrInvalidReceipt, r.ProtocolVersion, ReceiptProtocolVersionV1)
 	}
 	if !ValidServiceKind(r.ServiceKind) {
-		return fmt.Errorf("%w: unsupported service_kind %q", ErrInvalidReceipt, r.ServiceKind)
+		return credit.Amount{}, false, fmt.Errorf("%w: unsupported service_kind %q", ErrInvalidReceipt, r.ServiceKind)
 	}
-	if strings.TrimSpace(r.OrgID) == "" {
-		return fmt.Errorf("%w: org_id is required", ErrInvalidReceipt)
+	if trimSpaceFast(r.OrgID) == "" {
+		return credit.Amount{}, false, fmt.Errorf("%w: org_id is required", ErrInvalidReceipt)
 	}
-	if strings.TrimSpace(r.ProviderID) == "" {
-		return fmt.Errorf("%w: provider_id is required", ErrInvalidReceipt)
+	if trimSpaceFast(r.ProviderID) == "" {
+		return credit.Amount{}, false, fmt.Errorf("%w: provider_id is required", ErrInvalidReceipt)
 	}
-	if !isHexSHA3(strings.ToLower(strings.TrimSpace(r.InputCommitment))) {
-		return fmt.Errorf("%w: input_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
+	if !isHexSHA3(normalizeHexSHA3(r.InputCommitment)) {
+		return credit.Amount{}, false, fmt.Errorf("%w: input_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
 	}
-	if !isHexSHA3(strings.ToLower(strings.TrimSpace(r.OutputCommitment))) {
-		return fmt.Errorf("%w: output_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
+	if !isHexSHA3(normalizeHexSHA3(r.OutputCommitment)) {
+		return credit.Amount{}, false, fmt.Errorf("%w: output_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
 	}
-	if !isHexSHA3(strings.ToLower(strings.TrimSpace(r.WorkloadCommitment))) {
-		return fmt.Errorf("%w: workload_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
+	if !isHexSHA3(normalizeHexSHA3(r.WorkloadCommitment)) {
+		return credit.Amount{}, false, fmt.Errorf("%w: workload_commitment must be 64-hex SHA3-256", ErrInvalidReceipt)
 	}
+	var parsedAmt credit.Amount
+	hasAmt := false
 	if r.Pricing.AmountDecimal != "" {
 		amt, err := credit.ParseUSD(r.Pricing.AmountDecimal)
 		if err != nil {
-			return fmt.Errorf("%w: pricing.amount_decimal: %v", ErrInvalidReceipt, err)
+			return credit.Amount{}, false, fmt.Errorf("%w: pricing.amount_decimal: %v", ErrInvalidReceipt, err)
 		}
 		if amt.Sign() < 0 {
-			return fmt.Errorf("%w: pricing.amount_decimal must be non-negative", ErrInvalidReceipt)
+			return credit.Amount{}, false, fmt.Errorf("%w: pricing.amount_decimal must be non-negative", ErrInvalidReceipt)
 		}
+		parsedAmt = amt
+		hasAmt = true
 	}
 	switch r.Finality {
 	case "", FinalityPending, FinalityRecorded, FinalityVerified, FinalitySettled, FinalityDisputed, FinalityReverted:
 	default:
-		return fmt.Errorf("%w: unsupported finality %q", ErrInvalidReceipt, r.Finality)
+		return credit.Amount{}, false, fmt.Errorf("%w: unsupported finality %q", ErrInvalidReceipt, r.Finality)
 	}
-	expectedID, err := r.ComputeReceiptID()
+	return parsedAmt, hasAmt, nil
+}
+
+func (r *ReceiptEnvelopeV1) validateWithBody() (body []byte, expectedID string, amt credit.Amount, hasAmt bool, err error) {
+	amt, hasAmt, err = r.validateFieldsAndParseAmount()
 	if err != nil {
-		return fmt.Errorf("%w: compute receipt id: %v", ErrInvalidReceipt, err)
+		return nil, "", credit.Amount{}, false, err
 	}
-	if strings.TrimSpace(r.ReceiptID) == "" {
-		return fmt.Errorf("%w: receipt_id is required", ErrInvalidReceipt)
+	body, err = r.canonicalBodyBytes()
+	if err != nil {
+		return nil, "", credit.Amount{}, false, fmt.Errorf("%w: compute receipt id: %v", ErrInvalidReceipt, err)
+	}
+	expectedID = computeReceiptIDFromBody(body)
+	if trimSpaceFast(r.ReceiptID) == "" {
+		return nil, "", credit.Amount{}, false, fmt.Errorf("%w: receipt_id is required", ErrInvalidReceipt)
 	}
 	if r.ReceiptID != expectedID {
-		return fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidReceipt, r.ReceiptID, expectedID)
+		return nil, "", credit.Amount{}, false, fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidReceipt, r.ReceiptID, expectedID)
 	}
-	return nil
+	return body, expectedID, amt, hasAmt, nil
+}
+
+// Validate checks structural, taxonomy, SHA3-256 commitment, and decimal pricing
+// invariants on the receipt envelope.
+func (r ReceiptEnvelopeV1) Validate() error {
+	_, _, _, _, err := r.validateWithBody()
+	return err
 }
 
 // GenerateReceiptSignerKey mints a fresh FIPS 204 ML-DSA-65 private key for
@@ -472,19 +526,18 @@ func (r *ReceiptEnvelopeV1) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) erro
 	r.SignerKeyID = strings.TrimSpace(keyID)
 	r.SignerPublicKey = sk.PublicKey().Bytes()
 
-	id, err := r.ComputeReceiptID()
+	if _, _, err := r.validateFieldsAndParseAmount(); err != nil {
+		return err
+	}
+	body, err := r.canonicalBodyBytes()
 	if err != nil {
 		return err
 	}
-	r.ReceiptID = id
+	r.ReceiptID = computeReceiptIDFromBody(body)
 
-	if err := r.Validate(); err != nil {
-		return err
-	}
-	msg, err := r.CanonicalSignBytes()
-	if err != nil {
-		return err
-	}
+	msg := make([]byte, 0, len(receiptSignDomain)+len(body))
+	msg = append(msg, receiptSignDomain...)
+	msg = append(msg, body...)
 	sig, err := sk.Sign(nil, msg, nil)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrReceiptSignatureInvalid, err)
@@ -493,37 +546,56 @@ func (r *ReceiptEnvelopeV1) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) erro
 	return nil
 }
 
+func (r *ReceiptEnvelopeV1) verifyMLDSA65WithBody(expectedPub *mldsa.PublicKey, expectedPubBytes []byte, signBuf *[]byte) ([]byte, credit.Amount, bool, error) {
+	body, _, amt, hasAmt, err := r.validateWithBody()
+	if err != nil {
+		return nil, credit.Amount{}, false, err
+	}
+	if r.SignatureAlg != ReceiptSignatureAlgMLDSA65 {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: unsupported signature_alg %q", ErrReceiptSignatureInvalid, r.SignatureAlg)
+	}
+	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
+	}
+	if expectedPub == nil {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrReceiptSignatureInvalid)
+	}
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrReceiptSignatureInvalid)
+	}
+	if expectedPubBytes == nil {
+		expectedPubBytes = expectedPub.Bytes()
+	}
+	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPubBytes) {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: signer_public_key does not match trusted key", ErrReceiptSignatureInvalid)
+	}
+
+	var msg []byte
+	if signBuf != nil {
+		need := len(receiptSignDomain) + len(body)
+		if cap(*signBuf) < need {
+			*signBuf = make([]byte, 0, need)
+		}
+		msg = append((*signBuf)[:0], receiptSignDomain...)
+		msg = append(msg, body...)
+		*signBuf = msg
+	} else {
+		msg = make([]byte, 0, len(receiptSignDomain)+len(body))
+		msg = append(msg, receiptSignDomain...)
+		msg = append(msg, body...)
+	}
+	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
+		return nil, credit.Amount{}, false, fmt.Errorf("%w: %v", ErrReceiptSignatureInvalid, err)
+	}
+	return body, amt, hasAmt, nil
+}
+
 // VerifyMLDSA65 validates the receipt envelope and cryptographically verifies its
 // FIPS 204 ML-DSA-65 signature completely offline against an explicitly trusted
 // expectedPub key. Passing nil fails closed.
 func (r ReceiptEnvelopeV1) VerifyMLDSA65(expectedPub *mldsa.PublicKey) error {
-	if err := r.Validate(); err != nil {
-		return err
-	}
-	if r.SignatureAlg != ReceiptSignatureAlgMLDSA65 {
-		return fmt.Errorf("%w: unsupported signature_alg %q", ErrReceiptSignatureInvalid, r.SignatureAlg)
-	}
-	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
-		return fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
-	}
-	if expectedPub == nil {
-		return fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrReceiptSignatureInvalid)
-	}
-	if expectedPub.Parameters() != mldsa.MLDSA65() {
-		return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrReceiptSignatureInvalid)
-	}
-	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPub.Bytes()) {
-		return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrReceiptSignatureInvalid)
-	}
-
-	msg, err := r.CanonicalSignBytes()
-	if err != nil {
-		return err
-	}
-	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
-		return fmt.Errorf("%w: %v", ErrReceiptSignatureInvalid, err)
-	}
-	return nil
+	_, _, _, err := r.verifyMLDSA65WithBody(expectedPub, nil, nil)
+	return err
 }
 
 // VerifySelfSignedForTest verifies a receipt against its own embedded
@@ -574,7 +646,7 @@ type ReceiptIngestResult struct {
 }
 
 type storedReceipt struct {
-	bodyDigest         string
+	bodyDigest         [32]byte
 	settlementFinality ReceiptFinality
 	env                ReceiptEnvelopeV1
 }
@@ -648,20 +720,24 @@ func (l *ReceiptLog) IngestWithWriter(ctx context.Context, env ReceiptEnvelopeV1
 		env.IssuedAt = env.IssuedAt.UTC()
 	}
 
+	var (
+		body []byte
+		err  error
+	)
 	if opts.RequireSignature || len(env.Signature) > 0 {
-		if err := env.VerifyMLDSA65(opts.TrustedPublicKey); err != nil {
+		body, _, _, err = env.verifyMLDSA65WithBody(opts.TrustedPublicKey, nil, nil)
+		if err != nil {
 			return ReceiptIngestResult{}, err
 		}
-	} else if err := env.Validate(); err != nil {
-		return ReceiptIngestResult{}, err
+	} else {
+		body, _, _, _, err = env.validateWithBody()
+		if err != nil {
+			return ReceiptIngestResult{}, err
+		}
 	}
 
-	body, err := env.canonicalBodyBytes()
-	if err != nil {
-		return ReceiptIngestResult{}, err
-	}
-	bodyDigest := SHA3Commitment(body)
-	normOrg := strings.TrimSpace(env.OrgID)
+	bodyDigest := sha3.Sum256(body)
+	normOrg := trimSpaceFast(env.OrgID)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -751,10 +827,60 @@ func (l *ReceiptLog) Receipts() []ReceiptEnvelopeV1 {
 
 // HighWaterFence returns the highest committed fencing token observed for (org, leaseKey).
 func (l *ReceiptLog) HighWaterFence(org, leaseKey string) uint64 {
-	key := strings.TrimSpace(org) + "\x00" + strings.TrimSpace(leaseKey)
+	key := trimSpaceFast(org) + "\x00" + trimSpaceFast(leaseKey)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.maxFence[key]
+}
+
+// accumulateUsageTotalsSince aggregates exact-once debited usage totals and
+// receipt counts for the target orgs (mapped to dense slice indices) since
+// sinceUnix in a single pass over l.ordered without cloning or re-marshaling
+// already-committed receipts.
+func (l *ReceiptLog) accumulateUsageTotalsSince(
+	idxByOrg map[string]int,
+	sinceUnix int64,
+	amts []credit.Amount,
+	cnts []int,
+) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.ordered) == 0 {
+		return nil
+	}
+	var seen map[string]struct{}
+	if len(l.ordered) > 1 {
+		seen = make(map[string]struct{}, len(l.ordered))
+	}
+	for i := range l.ordered {
+		r := &l.ordered[i]
+		org := trimSpaceFast(r.OrgID)
+		idx, ok := idxByOrg[org]
+		if !ok {
+			continue
+		}
+		if sinceUnix > 0 && !r.IssuedAt.IsZero() && r.IssuedAt.Unix() < sinceUnix {
+			continue
+		}
+		if seen != nil && r.ReceiptID != "" {
+			if _, dup := seen[r.ReceiptID]; dup {
+				continue
+			}
+			seen[r.ReceiptID] = struct{}{}
+		}
+		if r.Pricing.AmountDecimal == "" {
+			continue
+		}
+		amt, err := credit.ParseUSD(r.Pricing.AmountDecimal)
+		if err != nil {
+			return fmt.Errorf("receipt %s amount: %w", r.ReceiptID, err)
+		}
+		if amt.Sign() > 0 {
+			amts[idx] = amts[idx].Add(amt)
+			cnts[idx]++
+		}
+	}
+	return nil
 }
 
 func cloneReceipt(r ReceiptEnvelopeV1) ReceiptEnvelopeV1 {
@@ -810,6 +936,14 @@ type ReplayState struct {
 	StateHash         string                          `json:"state_hash"`
 }
 
+type preparedReplayItem struct {
+	id         string
+	bodyDigest [32]byte
+	amt        credit.Amount
+	hasAmt     bool
+	err        error
+}
+
 // ReplayVerifiedReceipts verifies every receipt's FIPS 204 ML-DSA-65 signature
 // against expectedPub (failing closed if expectedPub == nil) before replaying
 // the exact deterministic billing and placement state.
@@ -817,12 +951,66 @@ func ReplayVerifiedReceipts(receipts []ReceiptEnvelopeV1, expectedPub *mldsa.Pub
 	if expectedPub == nil {
 		return nil, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrReceiptSignatureInvalid)
 	}
-	for i, r := range receipts {
-		if err := r.VerifyMLDSA65(expectedPub); err != nil {
-			return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return nil, fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrReceiptSignatureInvalid)
+	}
+	pubBytes := expectedPub.Bytes()
+	n := len(receipts)
+	prepared := make([]preparedReplayItem, n)
+
+	verifyOne := func(i int, signBuf *[]byte) {
+		r := receipts[i]
+		body, amt, hasAmt, err := r.verifyMLDSA65WithBody(expectedPub, pubBytes, signBuf)
+		if err != nil {
+			prepared[i].err = fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+			return
+		}
+		prepared[i] = preparedReplayItem{
+			id:         r.ReceiptID,
+			bodyDigest: sha3.Sum256(body),
+			amt:        amt,
+			hasAmt:     hasAmt,
 		}
 	}
-	return ReplayReceipts(receipts)
+
+	if n < 4 {
+		var signBuf []byte
+		for i := range n {
+			verifyOne(i, &signBuf)
+			if prepared[i].err != nil {
+				return nil, prepared[i].err
+			}
+		}
+	} else {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > n {
+			workers = n
+		}
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				var signBuf []byte
+				for {
+					i := int(next.Add(1) - 1)
+					if i >= n {
+						return
+					}
+					verifyOne(i, &signBuf)
+				}
+			}()
+		}
+		wg.Wait()
+		for i := range n {
+			if prepared[i].err != nil {
+				return nil, prepared[i].err
+			}
+		}
+	}
+
+	return replayFromPrepared(receipts, prepared)
 }
 
 // ReplayVerifiedReceiptsWithKeys verifies every receipt's FIPS 204 ML-DSA-65
@@ -839,31 +1027,89 @@ func ReplayVerifiedReceiptsWithKeys(
 	if len(trustedKeys) == 0 {
 		return nil, fmt.Errorf("%w: trusted keyring is required (fail-closed)", ErrReceiptSignatureInvalid)
 	}
-	wantOrg := strings.TrimSpace(expectedOrg)
-	for i, r := range receipts {
-		if wantOrg != "" && strings.TrimSpace(r.OrgID) != wantOrg {
-			return nil, fmt.Errorf("replay[%d] %s: %w: got org %q, want %q", i, r.ReceiptID, ErrReceiptOrgMismatch, r.OrgID, wantOrg)
-		}
-		kid := strings.TrimSpace(r.SignerKeyID)
-		pub := trustedKeys[kid]
-		if pub == nil {
-			return nil, fmt.Errorf("replay[%d] %s: %w: untrusted signer_key_id %q", i, r.ReceiptID, ErrReceiptSignatureInvalid, kid)
-		}
-		if err := r.VerifyMLDSA65(pub); err != nil {
-			return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+	wantOrg := trimSpaceFast(expectedOrg)
+	pubBytesByKey := make(map[string][]byte, len(trustedKeys))
+	for k, pub := range trustedKeys {
+		if pub != nil && pub.Parameters() == mldsa.MLDSA65() {
+			pubBytesByKey[k] = pub.Bytes()
 		}
 	}
-	return ReplayReceipts(receipts)
+
+	n := len(receipts)
+	prepared := make([]preparedReplayItem, n)
+	verifyOne := func(i int, signBuf *[]byte) {
+		r := receipts[i]
+		if wantOrg != "" && trimSpaceFast(r.OrgID) != wantOrg {
+			prepared[i].err = fmt.Errorf("replay[%d] %s: %w: got org %q, want %q", i, r.ReceiptID, ErrReceiptOrgMismatch, r.OrgID, wantOrg)
+			return
+		}
+		kid := trimSpaceFast(r.SignerKeyID)
+		pub := trustedKeys[kid]
+		if pub == nil {
+			prepared[i].err = fmt.Errorf("replay[%d] %s: %w: untrusted signer_key_id %q", i, r.ReceiptID, ErrReceiptSignatureInvalid, kid)
+			return
+		}
+		body, amt, hasAmt, err := r.verifyMLDSA65WithBody(pub, pubBytesByKey[kid], signBuf)
+		if err != nil {
+			prepared[i].err = fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+			return
+		}
+		prepared[i] = preparedReplayItem{
+			id:         r.ReceiptID,
+			bodyDigest: sha3.Sum256(body),
+			amt:        amt,
+			hasAmt:     hasAmt,
+		}
+	}
+
+	if n < 4 {
+		var signBuf []byte
+		for i := range n {
+			verifyOne(i, &signBuf)
+			if prepared[i].err != nil {
+				return nil, prepared[i].err
+			}
+		}
+	} else {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > n {
+			workers = n
+		}
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				var signBuf []byte
+				for {
+					i := int(next.Add(1) - 1)
+					if i >= n {
+						return
+					}
+					verifyOne(i, &signBuf)
+				}
+			}()
+		}
+		wg.Wait()
+		for i := range n {
+			if prepared[i].err != nil {
+				return nil, prepared[i].err
+			}
+		}
+	}
+
+	return replayFromPrepared(receipts, prepared)
 }
 
-func receiptPlacementSeq(r ReceiptEnvelopeV1) int64 {
+func receiptPlacementSeq(r *ReceiptEnvelopeV1) int64 {
 	if r.Verification.Placement != nil {
 		return r.Verification.Placement.Seq
 	}
 	return 0
 }
 
-func compareReceiptsCanonical(a, b ReceiptEnvelopeV1) int {
+func compareReceiptsCanonicalPtr(a, b *ReceiptEnvelopeV1) int {
 	if a.FencingToken != b.FencingToken {
 		if a.FencingToken < b.FencingToken {
 			return -1
@@ -888,14 +1134,85 @@ func compareReceiptsCanonical(a, b ReceiptEnvelopeV1) int {
 // transitions, so out-of-order delivery and retries yield the exact identical
 // state and StateHash.
 func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
-	st := &ReplayState{
-		TotalReceipts:  len(receipts),
-		Accounts:       make(map[string]*ReplayAccountLedger),
-		Placements:     make(map[string]*ReplayedPlacement),
-		HighWaterFence: make(map[string]uint64),
+	n := len(receipts)
+	prepared := make([]preparedReplayItem, n)
+	for i := range n {
+		r := receipts[i]
+		if r.ProtocolVersion == "" {
+			r.ProtocolVersion = ReceiptProtocolVersionV1
+		}
+		amt, hasAmt, err := r.validateFieldsAndParseAmount()
+		if err != nil {
+			// Preserve exact error shape: compute id check precedes non-id validate error when ReceiptID mismatches.
+			if r.ReceiptID != "" {
+				if body, berr := r.canonicalBodyBytes(); berr == nil {
+					id := computeReceiptIDFromBody(body)
+					if r.ReceiptID != id {
+						return nil, fmt.Errorf("%w: replay receipt_id mismatch %q vs %q", ErrInvalidReceipt, r.ReceiptID, id)
+					}
+					return nil, fmt.Errorf("replay %s: %w", id, err)
+				}
+			}
+			return nil, fmt.Errorf("replay: %w", err)
+		}
+		body, err := r.canonicalBodyBytes()
+		if err != nil {
+			return nil, fmt.Errorf("replay: compute id: %w", err)
+		}
+		id := computeReceiptIDFromBody(body)
+		if r.ReceiptID == "" {
+			return nil, fmt.Errorf("replay %s: %w: receipt_id is required", id, ErrInvalidReceipt)
+		}
+		if r.ReceiptID != id {
+			return nil, fmt.Errorf("%w: replay receipt_id mismatch %q vs %q", ErrInvalidReceipt, r.ReceiptID, id)
+		}
+		prepared[i] = preparedReplayItem{
+			id:         id,
+			bodyDigest: sha3.Sum256(body),
+			amt:        amt,
+			hasAmt:     hasAmt,
+		}
 	}
-	seen := make(map[string]string, len(receipts))
-	unique := make([]ReceiptEnvelopeV1, 0, len(receipts))
+	return replayFromPrepared(receipts, prepared)
+}
+
+func replayFromPrepared(receipts []ReceiptEnvelopeV1, prepared []preparedReplayItem) (*ReplayState, error) {
+	n := len(receipts)
+	st := &ReplayState{
+		TotalReceipts:  n,
+		Accounts:       make(map[string]*ReplayAccountLedger, 4),
+		Placements:     make(map[string]*ReplayedPlacement, 4),
+		HighWaterFence: make(map[string]uint64, 8),
+	}
+	seen := make(map[string][32]byte, n)
+
+	type uniqueEntry struct {
+		idx    int
+		amt    credit.Amount
+		hasAmt bool
+	}
+	unique := make([]uniqueEntry, 0, n)
+
+	// Pass 1: detect ReceiptID conflicts and deduplicate idempotently without cloning.
+	for i := range n {
+		p := &prepared[i]
+		if prevDigest, dup := seen[p.id]; dup {
+			if prevDigest != p.bodyDigest {
+				return nil, fmt.Errorf("%w: replay conflict on %s", ErrReceiptConflict, p.id)
+			}
+			st.DuplicatesSkipped++
+			continue
+		}
+		seen[p.id] = p.bodyDigest
+		st.UniqueReceipts++
+		unique = append(unique, uniqueEntry{idx: i, amt: p.amt, hasAmt: p.hasAmt})
+	}
+
+	// Canonically order unique receipts so out-of-order delivery across restarts
+	// or partitioned log shards reconstructs the exact same causal state.
+	slices.SortFunc(unique, func(a, b uniqueEntry) int {
+		return compareReceiptsCanonicalPtr(&receipts[a.idx], &receipts[b.idx])
+	})
 
 	getAcct := func(org, acct string) *ReplayAccountLedger {
 		key := org + ":" + acct
@@ -904,89 +1221,48 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 			row = &ReplayAccountLedger{
 				OrgID:        org,
 				Account:      acct,
-				ByService:    make(map[ReceiptServiceKind]credit.Amount),
-				ByServiceUSD: make(map[ReceiptServiceKind]string),
+				ByService:    make(map[ReceiptServiceKind]credit.Amount, 4),
+				ByServiceUSD: make(map[ReceiptServiceKind]string, 4),
 			}
 			st.Accounts[key] = row
 		}
 		return row
 	}
 
-	// Pass 1: validate, detect ReceiptID conflicts, and deduplicate idempotently.
-	for _, r := range receipts {
-		if r.ProtocolVersion == "" {
-			r.ProtocolVersion = ReceiptProtocolVersionV1
-		}
-		id, err := r.ComputeReceiptID()
-		if err != nil {
-			return nil, fmt.Errorf("replay: compute id: %w", err)
-		}
-		if r.ReceiptID != "" && r.ReceiptID != id {
-			return nil, fmt.Errorf("%w: replay receipt_id mismatch %q vs %q", ErrInvalidReceipt, r.ReceiptID, id)
-		}
-		if err := r.Validate(); err != nil {
-			return nil, fmt.Errorf("replay %s: %w", id, err)
-		}
-		body, err := r.canonicalBodyBytes()
-		if err != nil {
-			return nil, err
-		}
-		bodyDigest := SHA3Commitment(body)
-		if prevDigest, dup := seen[id]; dup {
-			if prevDigest != bodyDigest {
-				return nil, fmt.Errorf("%w: replay conflict on %s", ErrReceiptConflict, id)
-			}
-			st.DuplicatesSkipped++
-			continue
-		}
-		seen[id] = bodyDigest
-		st.UniqueReceipts++
-		unique = append(unique, cloneReceipt(r))
-	}
-
-	// Canonically order unique receipts so out-of-order delivery across restarts
-	// or partitioned log shards reconstructs the exact same causal state.
-	slices.SortFunc(unique, compareReceiptsCanonical)
-
 	// Pass 2: apply economic ledger, high-water fencing, and placement transitions.
-	for _, r := range unique {
-		if strings.TrimSpace(r.LeaseKey) != "" && r.FencingToken > st.HighWaterFence[r.LeaseKey] {
+	for _, ue := range unique {
+		r := &receipts[ue.idx]
+		if trimSpaceFast(r.LeaseKey) != "" && r.FencingToken > st.HighWaterFence[r.LeaseKey] {
 			st.HighWaterFence[r.LeaseKey] = r.FencingToken
 		}
 
 		// 1. Rebuild exact economic ledger state (debited payer, credited payee).
-		if r.Pricing.AmountDecimal != "" {
-			amt, err := credit.ParseUSD(r.Pricing.AmountDecimal)
-			if err != nil {
-				return nil, fmt.Errorf("replay %s amount: %w", r.ReceiptID, err)
+		if ue.hasAmt && ue.amt.Sign() > 0 {
+			payer := trimSpaceFast(r.Pricing.PayerAccount)
+			if payer == "" {
+				payer = r.OrgID
 			}
-			if amt.Sign() > 0 {
-				payer := strings.TrimSpace(r.Pricing.PayerAccount)
-				if payer == "" {
-					payer = r.OrgID
-				}
-				pa := getAcct(r.OrgID, payer)
-				pa.TotalDebited = pa.TotalDebited.Add(amt)
-				pa.ByService[r.ServiceKind] = pa.ByService[r.ServiceKind].Add(amt)
-				pa.ReceiptCount++
+			pa := getAcct(r.OrgID, payer)
+			pa.TotalDebited = pa.TotalDebited.Add(ue.amt)
+			pa.ByService[r.ServiceKind] = pa.ByService[r.ServiceKind].Add(ue.amt)
+			pa.ReceiptCount++
 
-				if payee := strings.TrimSpace(r.Pricing.PayeeAccount); payee != "" {
-					pe := getAcct(r.OrgID, payee)
-					pe.TotalCredited = pe.TotalCredited.Add(amt)
-					pe.ReceiptCount++
-				}
+			if payee := trimSpaceFast(r.Pricing.PayeeAccount); payee != "" {
+				pe := getAcct(r.OrgID, payee)
+				pe.TotalCredited = pe.TotalCredited.Add(ue.amt)
+				pe.ReceiptCount++
 			}
 		}
 
 		// 2. Rebuild exact placement / failover state.
-		if pl := r.Verification.Placement; pl != nil && strings.TrimSpace(pl.App) != "" {
+		if pl := r.Verification.Placement; pl != nil && trimSpaceFast(pl.App) != "" {
 			appKey := r.OrgID + "/" + pl.App
 			rp, ok := st.Placements[appKey]
 			if !ok {
 				rp = &ReplayedPlacement{
 					OrgID:       r.OrgID,
 					App:         pl.App,
-					ActiveNodes: make(map[string]PlacementEvidence),
+					ActiveNodes: make(map[string]PlacementEvidence, 4),
 				}
 				st.Placements[appKey] = rp
 			}
@@ -1001,9 +1277,9 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 			}
 			switch r.ServiceKind {
 			case ServicePlacement, ServiceDeployment:
-				node := strings.TrimSpace(pl.NodeID)
+				node := trimSpaceFast(pl.NodeID)
 				if node == "" {
-					node = strings.TrimSpace(pl.ReplacementNode)
+					node = trimSpaceFast(pl.ReplacementNode)
 				}
 				if node != "" {
 					ev := *pl
@@ -1011,17 +1287,17 @@ func ReplayReceipts(receipts []ReceiptEnvelopeV1) (*ReplayState, error) {
 					rp.ActiveNodes[node] = ev
 				}
 			case ServiceFailover, ServiceMigration:
-				if evicted := strings.TrimSpace(pl.EvictedNode); evicted != "" {
+				if evicted := trimSpaceFast(pl.EvictedNode); evicted != "" {
 					delete(rp.ActiveNodes, evicted)
 					rp.Evictions++
 				}
-				if repl := strings.TrimSpace(pl.ReplacementNode); repl != "" {
+				if repl := trimSpaceFast(pl.ReplacementNode); repl != "" {
 					ev := *pl
 					ev.NodeID = repl
 					rp.ActiveNodes[repl] = ev
 				}
 			case ServiceCancellation:
-				if node := strings.TrimSpace(pl.NodeID); node != "" {
+				if node := trimSpaceFast(pl.NodeID); node != "" {
 					delete(rp.ActiveNodes, node)
 				}
 			}
@@ -1049,26 +1325,35 @@ func computeReplayStateHash(st *ReplayState) string {
 
 	h := sha3.New256()
 	_, _ = h.Write([]byte("hanzo.receipt.replay.v1\x00"))
+	var sepZero = [1]byte{0}
+	var sepNL = [1]byte{'\n'}
 	for _, k := range acctKeys {
 		a := st.Accounts[k]
 		b, _ := json.Marshal(a)
 		_, _ = h.Write([]byte("A:"))
 		_, _ = h.Write([]byte(k))
-		_, _ = h.Write([]byte{0})
+		_, _ = h.Write(sepZero[:])
 		_, _ = h.Write(b)
-		_, _ = h.Write([]byte{'\n'})
+		_, _ = h.Write(sepNL[:])
 	}
 	for _, k := range placeKeys {
 		p := st.Placements[k]
 		b, _ := json.Marshal(p)
 		_, _ = h.Write([]byte("P:"))
 		_, _ = h.Write([]byte(k))
-		_, _ = h.Write([]byte{0})
+		_, _ = h.Write(sepZero[:])
 		_, _ = h.Write(b)
-		_, _ = h.Write([]byte{'\n'})
+		_, _ = h.Write(sepNL[:])
 	}
+	var numBuf [32]byte
 	for _, k := range fenceKeys {
-		_, _ = fmt.Fprintf(h, "F:%s=%d\n", k, st.HighWaterFence[k])
+		_, _ = h.Write([]byte("F:"))
+		_, _ = h.Write([]byte(k))
+		_, _ = h.Write([]byte("="))
+		_, _ = h.Write(strconv.AppendUint(numBuf[:0], st.HighWaterFence[k], 10))
+		_, _ = h.Write(sepNL[:])
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return hex.EncodeToString(sum[:])
 }

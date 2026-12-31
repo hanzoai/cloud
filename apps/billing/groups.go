@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -38,8 +37,6 @@ const (
 	maxBillingGroupPayerAccountLen = 128
 	maxBillingGroupPaymentRefLen   = 128
 )
-
-var billingGroupSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
 
 // BillingGroupOrgSpec configures one child organization or sub-group attached
 // under a billing group node.
@@ -255,6 +252,7 @@ CREATE TABLE IF NOT EXISTS billing_groups (
 	updated_at          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_billing_groups_parent ON billing_groups(parent_org);
+CREATE INDEX IF NOT EXISTS idx_billing_groups_parent_slug ON billing_groups(parent_org, group_slug);
 `
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -343,7 +341,24 @@ func isReservedBillingSlug(slug string) bool {
 }
 
 func validBillingGroupSlug(s string) bool {
-	return billingGroupSlugRe.MatchString(s)
+	n := len(s)
+	if n < 3 || n > 40 {
+		return false
+	}
+	c0, cn := s[0], s[n-1]
+	if !((c0 >= 'a' && c0 <= 'z') || (c0 >= '0' && c0 <= '9')) {
+		return false
+	}
+	if !((cn >= 'a' && cn <= 'z') || (cn >= '0' && cn <= '9')) {
+		return false
+	}
+	for i := 1; i < n-1; i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeBillingKind(raw, def string) (string, error) {
@@ -719,25 +734,33 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 		return nil, zip.ErrNotFound("billing group " + groupSlug + " not found")
 	}
 
-	allowed, err := canReadBillingGroupTx(ctx, tx, groupSlug, actor)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "authorize billing group summary: %v", err)
+	// Load ancestor chain once when needed for authorization and/or payer inheritance.
+	// When the caller is SuperAdmin and rootNode already configures payer fields,
+	// zero ancestor queries are needed.
+	needAncestors := !actor.isSuper ||
+		(rootNode.PayerAccountID == "" && rootNode.PaymentMethodRef == "" && rootNode.SharedCreditCents <= 0)
+	var chain []BillingGroupNode
+	if needAncestors {
+		chain, err = loadBillingAncestorChainTx(ctx, tx, rootNode)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "walk billing ancestors: %v", err)
+		}
+	} else {
+		chain = []BillingGroupNode{rootNode}
 	}
-	if !allowed {
+
+	if !canReadBillingChain(chain, actor) {
 		return nil, zip.ErrForbidden("not authorized to view billing summary for group " + groupSlug)
 	}
 
 	// Collect subtree rooted at groupSlug (self + all descendants) with cycle guard & depth bound.
-	subtree, childrenByParent, err := collectBillingSubtreeTx(ctx, tx, rootNode)
+	subtree, err := collectBillingSubtreeFlatTx(ctx, tx, rootNode)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "walk billing subtree: %v", err)
 	}
 
-	// Resolve effective payer and shared credit pool by walking UP parent_org.
-	effPayerOrg, effPayerAcct, effPayMethod, effSharedCredit, err := resolveEffectivePayerTx(ctx, tx, groupSlug)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "resolve effective payer: %v", err)
-	}
+	// Resolve effective payer and shared credit pool from the cached ancestor chain.
+	effPayerOrg, effPayerAcct, effPayMethod, effSharedCredit := resolveEffectivePayerFromChain(chain)
 	_ = tx.Rollback()
 
 	// Read real metered usage for the current UTC billing month for each
@@ -748,42 +771,62 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	startUnix := startOfMonth.Unix()
 
-	selfAmt := make(map[string]credit.Amount, len(subtree))
-	selfCount := make(map[string]int, len(subtree))
-	for _, n := range subtree {
-		if n.node.Kind == BillingKindGroup {
-			selfAmt[n.node.Group] = credit.Zero()
-			selfCount[n.node.Group] = 0
-			continue
+	selfAmt := make([]credit.Amount, len(subtree))
+	selfCount := make([]int, len(subtree))
+
+	fin := finance.Current()
+	var finLister interface {
+		ListUsage(context.Context, string, bool, int) ([]finance.UsageRow, error)
+	}
+	if fin != nil {
+		finLister, _ = fin.(interface {
+			ListUsage(context.Context, string, bool, int) ([]finance.UsageRow, error)
+		})
+	}
+	if finLister != nil {
+		for i := range subtree {
+			if subtree[i].node.Kind == BillingKindGroup {
+				continue
+			}
+			amt, cnt, uerr := readFinanceOrgUsageTotals(ctx, finLister, subtree[i].node.Group, startUnix)
+			if uerr != nil {
+				return nil, zip.Errorf(http.StatusBadGateway, "read usage for org %s: %v", subtree[i].node.Group, uerr)
+			}
+			selfAmt[i] = amt
+			selfCount[i] = cnt
 		}
-		amt, cnt, uerr := o.readOrgUsageTotals(ctx, n.node.Group, startUnix)
-		if uerr != nil {
-			return nil, zip.Errorf(http.StatusBadGateway, "read usage for org %s: %v", n.node.Group, uerr)
+	} else if o.s.State.receipts != nil {
+		idxByOrg := make(map[string]int, len(subtree))
+		for i := range subtree {
+			if subtree[i].node.Kind != BillingKindGroup {
+				idxByOrg[subtree[i].node.Group] = i
+			}
 		}
-		selfAmt[n.node.Group] = amt
-		selfCount[n.node.Group] = cnt
+		if len(idxByOrg) > 0 {
+			if uerr := o.s.State.receipts.accumulateUsageTotalsSince(idxByOrg, startUnix, selfAmt, selfCount); uerr != nil {
+				return nil, zip.Errorf(http.StatusBadGateway, "read receipt usage for group %s: %v", groupSlug, uerr)
+			}
+		}
 	}
 
 	// Bottom-up subtree aggregation (post-order from deepest nodes to root) so
 	// every intermediate department/org node gets its exact subtree total and
 	// evaluates its own monthlyCapCents accurately without double-counting.
-	subAmt := make(map[string]credit.Amount, len(subtree))
-	subCount := make(map[string]int, len(subtree))
+	// Because subtree is in BFS order, every child i > 0 has parentIdx < i.
+	subAmt := make([]credit.Amount, len(subtree))
+	subCount := make([]int, len(subtree))
 	for i := len(subtree) - 1; i >= 0; i-- {
-		slug := subtree[i].node.Group
-		tot := selfAmt[slug]
-		cnt := selfCount[slug]
-		for _, childSlug := range childrenByParent[slug] {
-			tot = tot.Add(subAmt[childSlug])
-			cnt += subCount[childSlug]
+		subAmt[i] = subAmt[i].Add(selfAmt[i])
+		subCount[i] += selfCount[i]
+		if p := subtree[i].parentIdx; p >= 0 {
+			subAmt[p] = subAmt[p].Add(subAmt[i])
+			subCount[p] += subCount[i]
 		}
-		subAmt[slug] = tot
-		subCount[slug] = cnt
 	}
 
-	totalAmt := subAmt[groupSlug]
+	totalAmt := subAmt[0]
 	totalCents := totalAmt.Cents()
-	totalCount := subCount[groupSlug]
+	totalCount := subCount[0]
 
 	// Inherit all payer fields atomically from the nearest configured self/ancestor.
 	payerAcct := effPayerAcct
@@ -805,9 +848,10 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 
 	anyCapExceeded := false
 	items := make([]BillingGroupNodeSummary, 0, len(subtree))
-	for _, entry := range subtree {
-		n := entry.node
-		rolledAmt := subAmt[n.Group]
+	for i := range subtree {
+		entry := &subtree[i]
+		n := &entry.node
+		rolledAmt := subAmt[i]
 		rolledCents := rolledAmt.Cents()
 		capExceeded := n.MonthlyCapCents > 0 && rolledAmt.Cmp(credit.FromCents(n.MonthlyCapCents)) > 0
 		if capExceeded {
@@ -818,13 +862,13 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 			Kind:             n.Kind,
 			ParentOrg:        n.ParentOrg,
 			Depth:            entry.depth,
-			SelfSpendCents:   selfAmt[n.Group].Cents(),
+			SelfSpendCents:   selfAmt[i].Cents(),
 			SpendCents:       rolledCents,
 			SpendUSD:         rolledAmt.String(),
 			MonthlyCapCents:  n.MonthlyCapCents,
 			CapExceeded:      capExceeded,
-			SelfReceiptCount: selfCount[n.Group],
-			ReceiptCount:     subCount[n.Group],
+			SelfReceiptCount: selfCount[i],
+			ReceiptCount:     subCount[i],
 		})
 	}
 
@@ -850,6 +894,35 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	}, nil
 }
 
+func readFinanceOrgUsageTotals(
+	ctx context.Context,
+	lister interface {
+		ListUsage(context.Context, string, bool, int) ([]finance.UsageRow, error)
+	},
+	org string,
+	sinceUnix int64,
+) (credit.Amount, int, error) {
+	rows, err := lister.ListUsage(ctx, org, false, maxBillingGroupUsageRows)
+	if err != nil {
+		return credit.Amount{}, 0, err
+	}
+	var total credit.Amount
+	count := 0
+	for i := range rows {
+		r := &rows[i]
+		if sinceUnix > 0 && r.CreatedAt < sinceUnix {
+			continue
+		}
+		if !r.Amount.IsZero() {
+			total = total.Add(r.Amount)
+		} else if r.Cents != 0 {
+			total = total.Add(credit.FromCents(r.Cents))
+		}
+		count++
+	}
+	return total, count, nil
+}
+
 // readOrgUsageTotals reads exact-once metered usage totals for one org within
 // the current UTC billing month (>= sinceUnix) from the persistent co-resident
 // finance ledger (bounded to maxBillingGroupUsageRows), falling back to the
@@ -859,53 +932,16 @@ func (o ops) readOrgUsageTotals(ctx context.Context, org string, sinceUnix int64
 		if lister, ok := fin.(interface {
 			ListUsage(context.Context, string, bool, int) ([]finance.UsageRow, error)
 		}); ok {
-			rows, err := lister.ListUsage(ctx, org, false, maxBillingGroupUsageRows)
-			if err != nil {
-				return credit.Amount{}, 0, err
-			}
-			var total credit.Amount
-			count := 0
-			for _, r := range rows {
-				if sinceUnix > 0 && r.CreatedAt < sinceUnix {
-					continue
-				}
-				if !r.Amount.IsZero() {
-					total = total.Add(r.Amount)
-				} else if r.Cents != 0 {
-					total = total.Add(credit.FromCents(r.Cents))
-				}
-				count++
-			}
-			return total, count, nil
+			return readFinanceOrgUsageTotals(ctx, lister, org, sinceUnix)
 		}
 	}
 	if o.s.State.receipts != nil {
-		var orgReceipts []ReceiptEnvelopeV1
-		for _, r := range o.s.State.receipts.Receipts() {
-			if strings.TrimSpace(r.OrgID) != org {
-				continue
-			}
-			if sinceUnix > 0 && !r.IssuedAt.IsZero() && r.IssuedAt.Unix() < sinceUnix {
-				continue
-			}
-			orgReceipts = append(orgReceipts, r)
-		}
-		if len(orgReceipts) == 0 {
-			return credit.Amount{}, 0, nil
-		}
-		st, err := ReplayReceipts(orgReceipts)
-		if err != nil {
+		amts := make([]credit.Amount, 1)
+		cnts := make([]int, 1)
+		if err := o.s.State.receipts.accumulateUsageTotalsSince(map[string]int{org: 0}, sinceUnix, amts, cnts); err != nil {
 			return credit.Amount{}, 0, err
 		}
-		var total credit.Amount
-		count := 0
-		for _, acct := range st.Accounts {
-			if acct.OrgID == org && !acct.TotalDebited.IsZero() {
-				total = total.Add(acct.TotalDebited)
-				count += acct.ReceiptCount
-			}
-		}
-		return total, count, nil
+		return amts[0], cnts[0], nil
 	}
 	return credit.Amount{}, 0, nil
 }
@@ -913,8 +949,9 @@ func (o ops) readOrgUsageTotals(ctx context.Context, org string, sinceUnix int64
 // ---- SQLite tree helpers ---------------------------------------------------
 
 type billingSubtreeEntry struct {
-	node  BillingGroupNode
-	depth int
+	node      BillingGroupNode
+	depth     int
+	parentIdx int
 }
 
 func scanBillingNode(sc interface{ Scan(...any) error }) (BillingGroupNode, error) {
@@ -972,45 +1009,115 @@ FROM billing_groups WHERE parent_org = ? ORDER BY group_slug`, slug)
 	return &n, nil
 }
 
+func loadBillingAncestorChainTx(ctx context.Context, tx *sql.Tx, start BillingGroupNode) ([]BillingGroupNode, error) {
+	if start.ParentOrg == "" {
+		return []BillingGroupNode{start}, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+WITH RECURSIVE anc(group_slug, kind, parent_org, display_name, payer_account_id,
+                   payment_method_ref, shared_credit_cents, monthly_cap_cents,
+                   owner_subject, updated_at, step, path) AS (
+	SELECT group_slug, kind, parent_org, display_name, payer_account_id,
+	       payment_method_ref, shared_credit_cents, monthly_cap_cents,
+	       owner_subject, updated_at, 1, ',' || group_slug || ','
+	FROM billing_groups
+	WHERE group_slug = ?
+	UNION ALL
+	SELECT g.group_slug, g.kind, g.parent_org, g.display_name, g.payer_account_id,
+	       g.payment_method_ref, g.shared_credit_cents, g.monthly_cap_cents,
+	       g.owner_subject, g.updated_at, a.step + 1, a.path || g.group_slug || ','
+	FROM billing_groups g
+	JOIN anc a ON g.group_slug = a.parent_org
+	WHERE a.parent_org != '' AND a.step < ? AND a.path NOT LIKE '%,' || g.group_slug || ',%'
+)
+SELECT group_slug, kind, parent_org, display_name, payer_account_id,
+       payment_method_ref, shared_credit_cents, monthly_cap_cents,
+       owner_subject, updated_at
+FROM anc
+ORDER BY step`, start.ParentOrg, MaxBillingGroupDepth+2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	chain := make([]BillingGroupNode, 1, 4)
+	chain[0] = start
+	visited := make(map[string]struct{}, 4)
+	visited[start.Group] = struct{}{}
+	for rows.Next() {
+		n, err := scanBillingNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		if _, seen := visited[n.Group]; seen {
+			break
+		}
+		visited[n.Group] = struct{}{}
+		chain = append(chain, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return chain, nil
+}
+
+func canReadBillingChain(chain []BillingGroupNode, actor billingActor) bool {
+	if actor.isSuper {
+		return true
+	}
+	if len(chain) == 0 {
+		return false
+	}
+	ownOrgAdmin := actor.isOrgAdmin && actor.org != "" && !strings.EqualFold(actor.org, account.SignupOrg)
+	for i := range chain {
+		n := &chain[i]
+		if n.OwnerSubject != "" && n.OwnerSubject == actor.sub {
+			return true
+		}
+		if i == 0 && n.Kind != BillingKindGroup && ownOrgAdmin && actor.org == n.Group {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveEffectivePayerFromChain(chain []BillingGroupNode) (payerOrg, payerAcct, payMethod string, sharedCredit int64) {
+	for i := range chain {
+		n := &chain[i]
+		if n.PayerAccountID != "" || n.PaymentMethodRef != "" || n.SharedCreditCents > 0 {
+			return n.Group, n.PayerAccountID, n.PaymentMethodRef, n.SharedCreditCents
+		}
+	}
+	return "", "", "", 0
+}
+
 func canReadBillingGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor billingActor) (bool, error) {
 	if actor.isSuper {
 		return true, nil
 	}
-	ownOrgAdmin := actor.isOrgAdmin && actor.org != "" && !strings.EqualFold(actor.org, account.SignupOrg)
-	visited := map[string]bool{}
-	cur := slug
-	for cur != "" && len(visited) <= MaxBillingGroupDepth+2 {
-		if visited[cur] {
-			break
-		}
-		visited[cur] = true
-		n, exists, err := loadBillingNodeTx(ctx, tx, cur)
-		if err != nil || !exists {
-			return false, err
-		}
-		if n.OwnerSubject != "" && n.OwnerSubject == actor.sub {
-			return true, nil
-		}
-		if cur == slug && n.Kind != BillingKindGroup && ownOrgAdmin && actor.org == slug {
-			return true, nil
-		}
-		cur = n.ParentOrg
+	start, exists, err := loadBillingNodeTx(ctx, tx, slug)
+	if err != nil || !exists {
+		return false, err
 	}
-	return false, nil
+	chain, err := loadBillingAncestorChainTx(ctx, tx, start)
+	if err != nil {
+		return false, err
+	}
+	return canReadBillingChain(chain, actor), nil
 }
 
 func billingAncestorDepthTx(ctx context.Context, tx *sql.Tx, startSlug, targetSlug string) (int, bool, error) {
-	visited := map[string]bool{}
+	visited := make(map[string]struct{}, 4)
 	cur := startSlug
 	depth := 0
 	for cur != "" {
 		if targetSlug != "" && cur == targetSlug {
 			return depth, true, nil
 		}
-		if visited[cur] {
+		if _, seen := visited[cur]; seen {
 			return depth, true, nil
 		}
-		visited[cur] = true
+		visited[cur] = struct{}{}
 		var parent string
 		err := tx.QueryRowContext(ctx, `SELECT parent_org FROM billing_groups WHERE group_slug = ?`, cur).Scan(&parent)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1036,80 +1143,117 @@ func billingMaxSubtreeHeightTx(ctx context.Context, tx *sql.Tx, rootSlug string)
 	if err != nil || !exists {
 		return 0, err
 	}
-	subtree, _, err := collectBillingSubtreeTx(ctx, tx, node)
+	subtree, err := collectBillingSubtreeFlatTx(ctx, tx, node)
 	if err != nil {
 		return 0, err
 	}
 	maxD := 0
-	for _, e := range subtree {
-		if e.depth > maxD {
-			maxD = e.depth
+	for i := range subtree {
+		if subtree[i].depth > maxD {
+			maxD = subtree[i].depth
 		}
 	}
 	return maxD, nil
 }
 
-func collectBillingSubtreeTx(ctx context.Context, tx *sql.Tx, root BillingGroupNode) ([]billingSubtreeEntry, map[string][]string, error) {
-	visited := map[string]bool{root.Group: true}
-	queue := []billingSubtreeEntry{{node: root, depth: 0}}
-	out := []billingSubtreeEntry{}
-	childrenByParent := map[string][]string{}
+func collectBillingSubtreeFlatTx(ctx context.Context, tx *sql.Tx, root BillingGroupNode) ([]billingSubtreeEntry, error) {
+	rows, err := tx.QueryContext(ctx, `
+WITH RECURSIVE sub(group_slug, kind, parent_org, display_name, payer_account_id,
+                   payment_method_ref, shared_credit_cents, monthly_cap_cents,
+                   owner_subject, updated_at, depth, path) AS (
+	SELECT group_slug, kind, parent_org, display_name, payer_account_id,
+	       payment_method_ref, shared_credit_cents, monthly_cap_cents,
+	       owner_subject, updated_at, 1, ',' || parent_org || ',' || group_slug || ','
+	FROM billing_groups
+	WHERE parent_org = ?
+	UNION ALL
+	SELECT g.group_slug, g.kind, g.parent_org, g.display_name, g.payer_account_id,
+	       g.payment_method_ref, g.shared_credit_cents, g.monthly_cap_cents,
+	       g.owner_subject, g.updated_at, s.depth + 1, s.path || g.group_slug || ','
+	FROM billing_groups g
+	JOIN sub s ON g.parent_org = s.group_slug
+	WHERE s.depth < ? AND s.path NOT LIKE '%,' || g.group_slug || ',%'
+)
+SELECT group_slug, kind, parent_org, display_name, payer_account_id,
+       payment_method_ref, shared_credit_cents, monthly_cap_cents,
+       owner_subject, updated_at
+FROM sub
+ORDER BY parent_org, group_slug`, root.Group, MaxBillingGroupDepth)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		out = append(out, cur)
+	var byParent map[string][]BillingGroupNode
+	total := 1
+	for rows.Next() {
+		n, err := scanBillingNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		if byParent == nil {
+			byParent = make(map[string][]BillingGroupNode, 8)
+		}
+		byParent[n.ParentOrg] = append(byParent[n.ParentOrg], n)
+		total++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	out := make([]billingSubtreeEntry, 0, total)
+	out = append(out, billingSubtreeEntry{node: root, depth: 0, parentIdx: -1})
+	if len(byParent) == 0 {
+		return out, nil
+	}
+
+	visited := make(map[string]struct{}, total)
+	visited[root.Group] = struct{}{}
+	for head := 0; head < len(out); head++ {
+		cur := out[head]
 		if cur.depth >= MaxBillingGroupDepth {
 			continue
 		}
-		rows, err := tx.QueryContext(ctx, `
-SELECT group_slug, kind, parent_org, display_name,
-       payer_account_id, payment_method_ref, shared_credit_cents,
-       monthly_cap_cents, owner_subject, updated_at
-FROM billing_groups WHERE parent_org = ? ORDER BY group_slug`, cur.node.Group)
-		if err != nil {
-			return nil, nil, err
-		}
-		var batch []BillingGroupNode
-		for rows.Next() {
-			n, err := scanBillingNode(rows)
-			if err != nil {
-				_ = rows.Close()
-				return nil, nil, err
-			}
-			if visited[n.Group] {
+		for _, ch := range byParent[cur.node.Group] {
+			if _, seen := visited[ch.Group]; seen {
 				continue
 			}
-			visited[n.Group] = true
-			batch = append(batch, n)
+			visited[ch.Group] = struct{}{}
+			out = append(out, billingSubtreeEntry{
+				node:      ch,
+				depth:     cur.depth + 1,
+				parentIdx: head,
+			})
 		}
-		if err := rows.Close(); err != nil {
-			return nil, nil, err
-		}
-		for _, ch := range batch {
-			childrenByParent[cur.node.Group] = append(childrenByParent[cur.node.Group], ch.Group)
-			queue = append(queue, billingSubtreeEntry{node: ch, depth: cur.depth + 1})
-		}
+	}
+	return out, nil
+}
+
+func collectBillingSubtreeTx(ctx context.Context, tx *sql.Tx, root BillingGroupNode) ([]billingSubtreeEntry, map[string][]string, error) {
+	out, err := collectBillingSubtreeFlatTx(ctx, tx, root)
+	if err != nil {
+		return nil, nil, err
+	}
+	childrenByParent := make(map[string][]string, len(out))
+	for i := 1; i < len(out); i++ {
+		p := out[out[i].parentIdx].node.Group
+		childrenByParent[p] = append(childrenByParent[p], out[i].node.Group)
 	}
 	return out, childrenByParent, nil
 }
 
 func resolveEffectivePayerTx(ctx context.Context, tx *sql.Tx, startSlug string) (payerOrg, payerAcct, payMethod string, sharedCredit int64, err error) {
-	visited := map[string]bool{}
-	cur := startSlug
-	for cur != "" && len(visited) <= MaxBillingGroupDepth+2 {
-		if visited[cur] {
-			break
-		}
-		visited[cur] = true
-		n, exists, err := loadBillingNodeTx(ctx, tx, cur)
-		if err != nil || !exists {
-			return "", "", "", 0, err
-		}
-		if n.PayerAccountID != "" || n.PaymentMethodRef != "" || n.SharedCreditCents > 0 {
-			return n.Group, n.PayerAccountID, n.PaymentMethodRef, n.SharedCreditCents, nil
-		}
-		cur = n.ParentOrg
+	start, exists, err := loadBillingNodeTx(ctx, tx, startSlug)
+	if err != nil || !exists {
+		return "", "", "", 0, err
 	}
-	return "", "", "", 0, nil
+	if start.PayerAccountID != "" || start.PaymentMethodRef != "" || start.SharedCreditCents > 0 {
+		return start.Group, start.PayerAccountID, start.PaymentMethodRef, start.SharedCreditCents, nil
+	}
+	chain, err := loadBillingAncestorChainTx(ctx, tx, start)
+	if err != nil {
+		return "", "", "", 0, err
+	}
+	payerOrg, payerAcct, payMethod, sharedCredit = resolveEffectivePayerFromChain(chain)
+	return payerOrg, payerAcct, payMethod, sharedCredit, nil
 }

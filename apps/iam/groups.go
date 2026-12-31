@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -61,8 +60,6 @@ const (
 	maxGroupPaymentMethodRefLen = 128
 	maxGroupSSOPolicyJSONLen    = 16384
 )
-
-var groupSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
 
 // OrgGroup is one node in the unified 1:1 Org/Group hierarchy.
 type OrgGroup struct {
@@ -327,6 +324,7 @@ CREATE TABLE IF NOT EXISTS org_groups (
 	updated_at          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_groups_parent ON org_groups(parent_org);
+CREATE INDEX IF NOT EXISTS idx_org_groups_parent_slug ON org_groups(parent_org, slug);
 
 CREATE TABLE IF NOT EXISTS org_group_memberships (
 	org_slug          TEXT PRIMARY KEY,
@@ -474,7 +472,24 @@ func isLiveIAMOrg(ctx context.Context, slug string) (bool, error) {
 }
 
 func validGroupSlug(s string) bool {
-	return groupSlugRe.MatchString(s)
+	n := len(s)
+	if n < 3 || n > 40 {
+		return false
+	}
+	c0, cn := s[0], s[n-1]
+	if !((c0 >= 'a' && c0 <= 'z') || (c0 >= '0' && c0 <= '9')) {
+		return false
+	}
+	if !((cn >= 'a' && cn <= 'z') || (cn >= '0' && cn <= '9')) {
+		return false
+	}
+	for i := 1; i < n-1; i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeNodeKind(kind string) (string, error) {
@@ -801,7 +816,7 @@ func (s *groupService) getGroup(ctx context.Context, in *GroupRef) (*GroupDetail
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	_, exists, err := loadGroupNodeTx(ctx, tx, slug)
+	rootNode, exists, err := loadGroupNodeTx(ctx, tx, slug)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup group: %v", err)
 	}
@@ -809,7 +824,12 @@ func (s *groupService) getGroup(ctx context.Context, in *GroupRef) (*GroupDetail
 		return nil, zip.ErrNotFound("group " + slug + " not found")
 	}
 
-	allowed, err := canReadGroupTx(ctx, tx, slug, actor)
+	chain, err := loadGroupAncestorChainTx(ctx, tx, rootNode)
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "walk group ancestors: %v", err)
+	}
+
+	allowed, err := canReadGroupWithChainTx(ctx, tx, chain, actor)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "authorize group read: %v", err)
 	}
@@ -817,7 +837,7 @@ func (s *groupService) getGroup(ctx context.Context, in *GroupRef) (*GroupDetail
 		return nil, zip.ErrForbidden("not authorized to view group " + slug)
 	}
 
-	detail, err := buildGroupDetailTx(ctx, tx, slug)
+	detail, err := buildGroupDetailWithChainTx(ctx, tx, chain)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "load group detail: %v", err)
 	}
@@ -1332,50 +1352,127 @@ func canAdministerParentTx(ctx context.Context, tx *sql.Tx, parent OrgGroup, act
 	return false, nil
 }
 
+func loadGroupAncestorChainTx(ctx context.Context, tx *sql.Tx, start OrgGroup) ([]OrgGroup, error) {
+	if start.ParentOrg == "" {
+		return []OrgGroup{start}, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+WITH RECURSIVE anc(slug, kind, allows_repos, parent_org, display_name,
+                   billing_account_id, payment_method_ref, shared_credit_cents,
+                   monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at, step, path) AS (
+	SELECT slug, kind, allows_repos, parent_org, display_name,
+	       billing_account_id, payment_method_ref, shared_credit_cents,
+	       monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at, 1, ',' || slug || ','
+	FROM org_groups
+	WHERE slug = ?
+	UNION ALL
+	SELECT g.slug, g.kind, g.allows_repos, g.parent_org, g.display_name,
+	       g.billing_account_id, g.payment_method_ref, g.shared_credit_cents,
+	       g.monthly_cap_cents, g.sso_policy_json, g.created_by, g.created_at, g.updated_at, a.step + 1, a.path || g.slug || ','
+	FROM org_groups g
+	JOIN anc a ON g.slug = a.parent_org
+	WHERE a.parent_org != '' AND a.step < ? AND a.path NOT LIKE '%,' || g.slug || ',%'
+)
+SELECT slug, kind, allows_repos, parent_org, display_name,
+       billing_account_id, payment_method_ref, shared_credit_cents,
+       monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at
+FROM anc
+ORDER BY step`, start.ParentOrg, MaxGroupDepth+2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	chain := make([]OrgGroup, 1, 4)
+	chain[0] = start
+	visited := make(map[string]struct{}, 4)
+	visited[start.Slug] = struct{}{}
+	for rows.Next() {
+		g, err := scanOrgGroup(rows)
+		if err != nil {
+			return nil, err
+		}
+		if _, seen := visited[g.Slug]; seen {
+			break
+		}
+		visited[g.Slug] = struct{}{}
+		chain = append(chain, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return chain, nil
+}
+
+func canReadGroupWithChainTx(ctx context.Context, tx *sql.Tx, chain []OrgGroup, actor iamActor) (bool, error) {
+	if actor.isSuper {
+		return true, nil
+	}
+	if len(chain) == 0 {
+		return false, nil
+	}
+	// Check verified non-signup org-admin authority on a non-group org node first (zero SQL).
+	if chain[0].Kind != GroupKindGroup && canAdministerOrgSlug(actor, chain[0].Slug) {
+		return true, nil
+	}
+	// Single indexed query across all slugs in the ancestor chain (subject + group_slug PK).
+	if len(chain) == 1 {
+		return hasGroupRoleTx(ctx, tx, chain[0].Slug, actor.subject)
+	}
+	var sb strings.Builder
+	sb.Grow(64 + len(chain)*3)
+	sb.WriteString(`SELECT 1 FROM org_group_admins WHERE subject = ? AND group_slug IN (`)
+	args := make([]any, 0, len(chain)+1)
+	args = append(args, actor.subject)
+	for i := range chain {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteByte('?')
+		args = append(args, chain[i].Slug)
+	}
+	sb.WriteString(`) LIMIT 1`)
+	var one int
+	err := tx.QueryRowContext(ctx, sb.String(), args...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func canReadGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor iamActor) (bool, error) {
 	if actor.isSuper {
 		return true, nil
 	}
-	// Check self and every ancestor for an explicit org_group_admins role, or
-	// verified non-signup org-admin authority on a non-group org node.
-	visited := map[string]bool{}
-	cur := slug
-	for cur != "" && len(visited) <= MaxGroupDepth+2 {
-		if visited[cur] {
-			break
-		}
-		visited[cur] = true
-		ok, err := hasGroupRoleTx(ctx, tx, cur, actor.subject)
-		if err != nil || ok {
-			return ok, err
-		}
-		node, exists, err := loadGroupNodeTx(ctx, tx, cur)
-		if err != nil || !exists {
-			return false, err
-		}
-		if cur == slug && node.Kind != GroupKindGroup && canAdministerOrgSlug(actor, slug) {
-			return true, nil
-		}
-		cur = node.ParentOrg
+	node, exists, err := loadGroupNodeTx(ctx, tx, slug)
+	if err != nil || !exists {
+		return false, err
 	}
-	return false, nil
+	chain, err := loadGroupAncestorChainTx(ctx, tx, node)
+	if err != nil {
+		return false, err
+	}
+	return canReadGroupWithChainTx(ctx, tx, chain, actor)
 }
 
 // ancestorDepthTx walks parent_org upwards from startSlug, returning the depth
 // of startSlug from its root (root=0) and whether targetSlug appeared along the
 // ancestor chain (cycle detection).
 func ancestorDepthTx(ctx context.Context, tx *sql.Tx, startSlug, targetSlug string) (int, bool, error) {
-	visited := map[string]bool{}
+	visited := make(map[string]struct{}, 4)
 	cur := startSlug
 	depth := 0
 	for cur != "" {
 		if targetSlug != "" && cur == targetSlug {
 			return depth, true, nil
 		}
-		if visited[cur] {
+		if _, seen := visited[cur]; seen {
 			return depth, true, nil
 		}
-		visited[cur] = true
+		visited[cur] = struct{}{}
 		var parent string
 		err := tx.QueryRowContext(ctx, `SELECT parent_org FROM org_groups WHERE slug = ?`, cur).Scan(&parent)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1404,105 +1501,118 @@ func maxSubtreeHeightTx(ctx context.Context, tx *sql.Tx, rootSlug string) (int, 
 		return 0, err
 	}
 	maxD := 0
-	for _, d := range descendants {
-		if d.Depth > maxD {
-			maxD = d.Depth
+	for i := range descendants {
+		if descendants[i].Depth > maxD {
+			maxD = descendants[i].Depth
 		}
 	}
 	return maxD, nil
 }
 
 func listDescendantsTx(ctx context.Context, tx *sql.Tx, rootSlug string) ([]GroupDescendant, error) {
-	type queueItem struct {
-		slug  string
-		depth int
+	rows, err := tx.QueryContext(ctx, `
+WITH RECURSIVE sub(slug, parent_org, kind, allows_repos, monthly_cap_cents, depth, path) AS (
+	SELECT slug, parent_org, kind, allows_repos, monthly_cap_cents, 1,
+	       ',' || parent_org || ',' || slug || ','
+	FROM org_groups
+	WHERE parent_org = ?
+	UNION ALL
+	SELECT g.slug, g.parent_org, g.kind, g.allows_repos, g.monthly_cap_cents, s.depth + 1,
+	       s.path || g.slug || ','
+	FROM org_groups g
+	JOIN sub s ON g.parent_org = s.slug
+	WHERE s.depth < ? AND s.path NOT LIKE '%,' || g.slug || ',%'
+)
+SELECT slug, parent_org, kind, allows_repos, monthly_cap_cents
+FROM sub
+ORDER BY parent_org, slug`, rootSlug, MaxGroupDepth+2)
+	if err != nil {
+		return nil, err
 	}
-	visited := map[string]bool{rootSlug: true}
-	queue := []queueItem{{slug: rootSlug, depth: 0}}
-	out := []GroupDescendant{}
+	defer rows.Close()
 
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		if cur.depth >= MaxGroupDepth+2 {
+	var byParent map[string][]GroupDescendant
+	total := 0
+	for rows.Next() {
+		var d GroupDescendant
+		var allows int
+		if err := rows.Scan(&d.Slug, &d.ParentOrg, &d.Kind, &allows, &d.MonthlyCapCents); err != nil {
+			return nil, err
+		}
+		d.AllowsRepos = allows != 0 && d.Kind != GroupKindGroup
+		if byParent == nil {
+			byParent = make(map[string][]GroupDescendant, 8)
+		}
+		byParent[d.ParentOrg] = append(byParent[d.ParentOrg], d)
+		total++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if total == 0 {
+		return []GroupDescendant{}, nil
+	}
+
+	// Emit in exact deterministic BFS order with cycle guard and depth bound.
+	visited := make(map[string]struct{}, total+1)
+	visited[rootSlug] = struct{}{}
+	out := make([]GroupDescendant, 0, total)
+	for _, ch := range byParent[rootSlug] {
+		if _, seen := visited[ch.Slug]; seen {
 			continue
 		}
-		rows, err := tx.QueryContext(ctx, `
-SELECT slug, kind, allows_repos, monthly_cap_cents
-FROM org_groups WHERE parent_org = ? ORDER BY slug`, cur.slug)
-		if err != nil {
-			return nil, err
+		visited[ch.Slug] = struct{}{}
+		ch.Depth = 1
+		out = append(out, ch)
+	}
+	for head := 0; head < len(out); head++ {
+		cur := out[head]
+		if cur.Depth >= MaxGroupDepth+2 {
+			continue
 		}
-		var batch []GroupDescendant
-		for rows.Next() {
-			var slug, kind string
-			var allows int
-			var capCents int64
-			if err := rows.Scan(&slug, &kind, &allows, &capCents); err != nil {
-				_ = rows.Close()
-				return nil, err
-			}
-			if visited[slug] {
+		for _, ch := range byParent[cur.Slug] {
+			if _, seen := visited[ch.Slug]; seen {
 				continue
 			}
-			visited[slug] = true
-			batch = append(batch, GroupDescendant{
-				Slug:            slug,
-				ParentOrg:       cur.slug,
-				Depth:           cur.depth + 1,
-				Kind:            kind,
-				AllowsRepos:     allows != 0 && kind != GroupKindGroup,
-				MonthlyCapCents: capCents,
-			})
-		}
-		if err := rows.Close(); err != nil {
-			return nil, err
-		}
-		for _, item := range batch {
-			out = append(out, item)
-			queue = append(queue, queueItem{slug: item.Slug, depth: item.Depth})
+			visited[ch.Slug] = struct{}{}
+			ch.Depth = cur.Depth + 1
+			out = append(out, ch)
 		}
 	}
 	return out, nil
 }
 
-func resolveEffectiveBillingTx(ctx context.Context, tx *sql.Tx, startSlug string) (orgSlug, billingAcctID string, err error) {
-	visited := map[string]bool{}
-	cur := startSlug
-	for cur != "" && len(visited) <= MaxGroupDepth+2 {
-		if visited[cur] {
-			break
+func resolveEffectiveBillingFromChain(chain []OrgGroup) (orgSlug, billingAcctID string) {
+	for i := range chain {
+		n := &chain[i]
+		if n.BillingAccountID != "" || n.PaymentMethodRef != "" || n.SharedCreditCents > 0 {
+			return n.Slug, n.BillingAccountID
 		}
-		visited[cur] = true
-		node, exists, err := loadGroupNodeTx(ctx, tx, cur)
-		if err != nil || !exists {
-			return "", "", err
-		}
-		if node.BillingAccountID != "" || node.PaymentMethodRef != "" || node.SharedCreditCents > 0 {
-			return node.Slug, node.BillingAccountID, nil
-		}
-		cur = node.ParentOrg
 	}
-	return "", "", nil
+	return "", ""
 }
 
-func buildGroupDetailTx(ctx context.Context, tx *sql.Tx, slug string) (*GroupDetail, error) {
-	node, exists, err := loadGroupNodeTx(ctx, tx, slug)
+func resolveEffectiveBillingTx(ctx context.Context, tx *sql.Tx, startSlug string) (orgSlug, billingAcctID string, err error) {
+	node, exists, err := loadGroupNodeTx(ctx, tx, startSlug)
+	if err != nil || !exists {
+		return "", "", err
+	}
+	if node.BillingAccountID != "" || node.PaymentMethodRef != "" || node.SharedCreditCents > 0 {
+		return node.Slug, node.BillingAccountID, nil
+	}
+	chain, err := loadGroupAncestorChainTx(ctx, tx, node)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
-	if !exists {
-		return nil, sql.ErrNoRows
-	}
+	orgSlug, billingAcctID = resolveEffectiveBillingFromChain(chain)
+	return orgSlug, billingAcctID, nil
+}
 
-	depth, _, err := ancestorDepthTx(ctx, tx, slug, "")
-	if err != nil {
-		return nil, err
-	}
-	effOrg, effAcct, err := resolveEffectiveBillingTx(ctx, tx, slug)
-	if err != nil {
-		return nil, err
-	}
+func buildGroupDetailWithChainTx(ctx context.Context, tx *sql.Tx, chain []OrgGroup) (*GroupDetail, error) {
+	node := chain[0]
+	slug := node.Slug
+	depth := len(chain) - 1
+	effOrg, effAcct := resolveEffectiveBillingFromChain(chain)
 
 	// Direct children joined with org_group_memberships metadata.
 	childRows, err := tx.QueryContext(ctx, `
@@ -1532,9 +1642,14 @@ ORDER BY g.slug`, slug)
 		return nil, err
 	}
 
-	descendants, err := listDescendantsTx(ctx, tx, slug)
-	if err != nil {
-		return nil, err
+	var descendants []GroupDescendant
+	if len(children) == 0 {
+		descendants = []GroupDescendant{}
+	} else {
+		descendants, err = listDescendantsTx(ctx, tx, slug)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	adminRows, err := tx.QueryContext(ctx, `SELECT subject, role FROM org_group_admins WHERE group_slug = ? ORDER BY subject`, slug)
@@ -1563,4 +1678,19 @@ ORDER BY g.slug`, slug)
 		Descendants:               descendants,
 		Admins:                    admins,
 	}, nil
+}
+
+func buildGroupDetailTx(ctx context.Context, tx *sql.Tx, slug string) (*GroupDetail, error) {
+	node, exists, err := loadGroupNodeTx(ctx, tx, slug)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, sql.ErrNoRows
+	}
+	chain, err := loadGroupAncestorChainTx(ctx, tx, node)
+	if err != nil {
+		return nil, err
+	}
+	return buildGroupDetailWithChainTx(ctx, tx, chain)
 }

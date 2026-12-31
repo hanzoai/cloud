@@ -32,8 +32,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/ha/lease"
@@ -238,7 +242,55 @@ type canonicalUnsignedMeshReceipt struct {
 	IssuedAt           string                  `json:"issued_at"`
 }
 
-func (r MeshReceiptEnvelope) canonicalBodyBytes() ([]byte, error) {
+var (
+	meshReceiptSignDomainBytes = []byte(meshReceiptSignDomain)
+	meshReceiptIDDomainBytes   = []byte(meshReceiptIDDomain)
+)
+
+func meshTrimSpaceFast(s string) string {
+	n := len(s)
+	if n == 0 {
+		return s
+	}
+	c0, cn := s[0], s[n-1]
+	if c0 > ' ' && c0 < 0x80 && cn > ' ' && cn < 0x80 {
+		return s
+	}
+	return strings.TrimSpace(s)
+}
+
+func meshHasOuterWhitespace(s string) bool {
+	n := len(s)
+	if n == 0 {
+		return false
+	}
+	c0, cn := s[0], s[n-1]
+	if c0 > ' ' && c0 < 0x80 && cn > ' ' && cn < 0x80 {
+		return false
+	}
+	return s != strings.TrimSpace(s)
+}
+
+func normalizeMeshHexSHA3(s string) string {
+	if isMeshHexSHA3(s) {
+		return s
+	}
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
+func computeMeshReceiptIDFromBody(body []byte) string {
+	h := sha3.New256()
+	_, _ = h.Write(meshReceiptIDDomainBytes)
+	_, _ = h.Write(body)
+	var sum [32]byte
+	h.Sum(sum[:0])
+	var buf [5 + 32]byte
+	copy(buf[:5], "rcpt-")
+	hex.Encode(buf[5:], sum[:16])
+	return string(buf[:])
+}
+
+func (r *MeshReceiptEnvelope) canonicalBodyBytes() ([]byte, error) {
 	ver := r.ProtocolVersion
 	if ver == "" {
 		ver = MeshReceiptProtocolVersionV1
@@ -250,26 +302,26 @@ func (r MeshReceiptEnvelope) canonicalBodyBytes() ([]byte, error) {
 	u := canonicalUnsignedMeshReceipt{
 		ProtocolVersion:    ver,
 		ServiceKind:        r.ServiceKind,
-		NetworkID:          strings.TrimSpace(r.NetworkID),
-		OrgID:              strings.TrimSpace(r.OrgID),
-		ProviderID:         strings.TrimSpace(r.ProviderID),
-		WorkerID:           strings.TrimSpace(r.WorkerID),
-		DeviceID:           strings.TrimSpace(r.DeviceID),
-		JobID:              strings.TrimSpace(r.JobID),
-		AttemptID:          strings.TrimSpace(r.AttemptID),
-		LeaseID:            strings.TrimSpace(r.LeaseID),
-		LeaseKey:           strings.TrimSpace(r.LeaseKey),
+		NetworkID:          meshTrimSpaceFast(r.NetworkID),
+		OrgID:              meshTrimSpaceFast(r.OrgID),
+		ProviderID:         meshTrimSpaceFast(r.ProviderID),
+		WorkerID:           meshTrimSpaceFast(r.WorkerID),
+		DeviceID:           meshTrimSpaceFast(r.DeviceID),
+		JobID:              meshTrimSpaceFast(r.JobID),
+		AttemptID:          meshTrimSpaceFast(r.AttemptID),
+		LeaseID:            meshTrimSpaceFast(r.LeaseID),
+		LeaseKey:           meshTrimSpaceFast(r.LeaseKey),
 		FencingToken:       r.FencingToken,
-		InputCommitment:    strings.ToLower(strings.TrimSpace(r.InputCommitment)),
-		OutputCommitment:   strings.ToLower(strings.TrimSpace(r.OutputCommitment)),
-		WorkloadCommitment: strings.ToLower(strings.TrimSpace(r.WorkloadCommitment)),
+		InputCommitment:    normalizeMeshHexSHA3(r.InputCommitment),
+		OutputCommitment:   normalizeMeshHexSHA3(r.OutputCommitment),
+		WorkloadCommitment: normalizeMeshHexSHA3(r.WorkloadCommitment),
 		Consumption:        r.Consumption,
 		Outcome:            r.Outcome,
 		Pricing:            r.Pricing,
 		Verification:       r.Verification,
-		SignerKeyID:        strings.TrimSpace(r.SignerKeyID),
+		SignerKeyID:        meshTrimSpaceFast(r.SignerKeyID),
 		SignerPublicKey:    r.SignerPublicKey,
-		SignatureAlg:       strings.TrimSpace(r.SignatureAlg),
+		SignatureAlg:       meshTrimSpaceFast(r.SignatureAlg),
 		Finality:           r.Finality,
 		IssuedAt:           issued,
 	}
@@ -283,10 +335,7 @@ func (r MeshReceiptEnvelope) ComputeReceiptID() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := sha3.New256()
-	_, _ = h.Write([]byte(meshReceiptIDDomain))
-	_, _ = h.Write(body)
-	return "rcpt-" + hex.EncodeToString(h.Sum(nil))[:32], nil
+	return computeMeshReceiptIDFromBody(body), nil
 }
 
 // CanonicalSignBytes returns the exact domain-separated bytes signed by ML-DSA-65.
@@ -301,9 +350,7 @@ func (r MeshReceiptEnvelope) CanonicalSignBytes() ([]byte, error) {
 	return out, nil
 }
 
-// Validate checks structural, commitment, fencing, finality, and deterministic
-// ReceiptID invariants on the receipt envelope.
-func (r MeshReceiptEnvelope) Validate() error {
+func (r *MeshReceiptEnvelope) validateFields() error {
 	if r.ProtocolVersion != MeshReceiptProtocolVersionV1 {
 		return fmt.Errorf("%w: unsupported protocol_version %q (want %q)", ErrInvalidMeshReceipt, r.ProtocolVersion, MeshReceiptProtocolVersionV1)
 	}
@@ -313,27 +360,40 @@ func (r MeshReceiptEnvelope) Validate() error {
 	default:
 		return fmt.Errorf("%w: unsupported service_kind %q", ErrInvalidMeshReceipt, r.ServiceKind)
 	}
-	for _, f := range []struct {
-		name string
-		val  string
-	}{
-		{"network_id", r.NetworkID},
-		{"org_id", r.OrgID},
-		{"provider_id", r.ProviderID},
-		{"worker_id", r.WorkerID},
-		{"device_id", r.DeviceID},
-		{"job_id", r.JobID},
-		{"attempt_id", r.AttemptID},
-		{"lease_id", r.LeaseID},
-		{"lease_key", r.LeaseKey},
-		{"signer_key_id", r.SignerKeyID},
-		{"signature_alg", r.SignatureAlg},
-	} {
-		if f.val != strings.TrimSpace(f.val) {
-			return fmt.Errorf("%w: %s must not contain leading or trailing whitespace", ErrInvalidMeshReceipt, f.name)
-		}
+	if meshHasOuterWhitespace(r.NetworkID) {
+		return fmt.Errorf("%w: network_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
 	}
-	if r.Verification.Placement != nil && r.Verification.Placement.App != strings.TrimSpace(r.Verification.Placement.App) {
+	if meshHasOuterWhitespace(r.OrgID) {
+		return fmt.Errorf("%w: org_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.ProviderID) {
+		return fmt.Errorf("%w: provider_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.WorkerID) {
+		return fmt.Errorf("%w: worker_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.DeviceID) {
+		return fmt.Errorf("%w: device_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.JobID) {
+		return fmt.Errorf("%w: job_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.AttemptID) {
+		return fmt.Errorf("%w: attempt_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.LeaseID) {
+		return fmt.Errorf("%w: lease_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.LeaseKey) {
+		return fmt.Errorf("%w: lease_key must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.SignerKeyID) {
+		return fmt.Errorf("%w: signer_key_id must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if meshHasOuterWhitespace(r.SignatureAlg) {
+		return fmt.Errorf("%w: signature_alg must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
+	}
+	if r.Verification.Placement != nil && meshHasOuterWhitespace(r.Verification.Placement.App) {
 		return fmt.Errorf("%w: verification.placement.app must not contain leading or trailing whitespace", ErrInvalidMeshReceipt)
 	}
 	if r.OrgID == "" {
@@ -363,17 +423,32 @@ func (r MeshReceiptEnvelope) Validate() error {
 	default:
 		return fmt.Errorf("%w: unsupported or missing finality %q", ErrInvalidMeshReceipt, r.Finality)
 	}
-	expectedID, err := r.ComputeReceiptID()
-	if err != nil {
-		return fmt.Errorf("%w: compute receipt id: %v", ErrInvalidMeshReceipt, err)
+	return nil
+}
+
+func (r *MeshReceiptEnvelope) validateWithBody() ([]byte, string, error) {
+	if err := r.validateFields(); err != nil {
+		return nil, "", err
 	}
-	if strings.TrimSpace(r.ReceiptID) == "" {
-		return fmt.Errorf("%w: receipt_id is required", ErrInvalidMeshReceipt)
+	body, err := r.canonicalBodyBytes()
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: compute receipt id: %v", ErrInvalidMeshReceipt, err)
+	}
+	expectedID := computeMeshReceiptIDFromBody(body)
+	if meshTrimSpaceFast(r.ReceiptID) == "" {
+		return nil, "", fmt.Errorf("%w: receipt_id is required", ErrInvalidMeshReceipt)
 	}
 	if r.ReceiptID != expectedID {
-		return fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidMeshReceipt, r.ReceiptID, expectedID)
+		return nil, "", fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidMeshReceipt, r.ReceiptID, expectedID)
 	}
-	return nil
+	return body, expectedID, nil
+}
+
+// Validate checks structural, commitment, fencing, finality, and deterministic
+// ReceiptID invariants on the receipt envelope.
+func (r MeshReceiptEnvelope) Validate() error {
+	_, _, err := r.validateWithBody()
+	return err
 }
 
 // SignMLDSA65 normalizes metadata, binds the signer's ML-DSA-65 public key,
@@ -423,19 +498,18 @@ func (r *MeshReceiptEnvelope) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) er
 	r.SignerKeyID = strings.TrimSpace(keyID)
 	r.SignerPublicKey = sk.PublicKey().Bytes()
 
-	id, err := r.ComputeReceiptID()
+	if err := r.validateFields(); err != nil {
+		return err
+	}
+	body, err := r.canonicalBodyBytes()
 	if err != nil {
 		return err
 	}
-	r.ReceiptID = id
+	r.ReceiptID = computeMeshReceiptIDFromBody(body)
 
-	if err := r.Validate(); err != nil {
-		return err
-	}
-	msg, err := r.CanonicalSignBytes()
-	if err != nil {
-		return err
-	}
+	msg := make([]byte, 0, len(meshReceiptSignDomain)+len(body))
+	msg = append(msg, meshReceiptSignDomain...)
+	msg = append(msg, body...)
 	sig, err := sk.Sign(nil, msg, nil)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrMeshReceiptSignatureInvalid, err)
@@ -444,37 +518,56 @@ func (r *MeshReceiptEnvelope) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) er
 	return nil
 }
 
+func (r *MeshReceiptEnvelope) verifyMLDSA65WithBody(expectedPub *mldsa.PublicKey, expectedPubBytes []byte, signBuf *[]byte) ([]byte, error) {
+	body, _, err := r.validateWithBody()
+	if err != nil {
+		return nil, err
+	}
+	if r.SignatureAlg != MeshReceiptSignatureAlgMLDSA65 {
+		return nil, fmt.Errorf("%w: unsupported signature_alg %q", ErrMeshReceiptSignatureInvalid, r.SignatureAlg)
+	}
+	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
+		return nil, fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrMeshReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
+	}
+	if expectedPub == nil {
+		return nil, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrMeshReceiptSignatureInvalid)
+	}
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return nil, fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrMeshReceiptSignatureInvalid)
+	}
+	if expectedPubBytes == nil {
+		expectedPubBytes = expectedPub.Bytes()
+	}
+	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPubBytes) {
+		return nil, fmt.Errorf("%w: signer_public_key does not match trusted key", ErrMeshReceiptSignatureInvalid)
+	}
+	var msg []byte
+	if signBuf != nil {
+		need := len(meshReceiptSignDomain) + len(body)
+		if cap(*signBuf) < need {
+			*signBuf = make([]byte, 0, need)
+		}
+		msg = append((*signBuf)[:0], meshReceiptSignDomain...)
+		msg = append(msg, body...)
+		*signBuf = msg
+	} else {
+		msg = make([]byte, 0, len(meshReceiptSignDomain)+len(body))
+		msg = append(msg, meshReceiptSignDomain...)
+		msg = append(msg, body...)
+	}
+	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMeshReceiptSignatureInvalid, err)
+	}
+	return body, nil
+}
+
 // VerifyMLDSA65 validates the receipt envelope and cryptographically verifies its
 // FIPS 204 ML-DSA-65 signature completely offline against an explicitly anchored
 // expectedPub key. Passing nil or a mismatched key fails closed. Any tampering
 // with Finality, FencingToken, OrgID, Placement evidence, or signature fails closed.
 func (r MeshReceiptEnvelope) VerifyMLDSA65(expectedPub *mldsa.PublicKey) error {
-	if err := r.Validate(); err != nil {
-		return err
-	}
-	if r.SignatureAlg != MeshReceiptSignatureAlgMLDSA65 {
-		return fmt.Errorf("%w: unsupported signature_alg %q", ErrMeshReceiptSignatureInvalid, r.SignatureAlg)
-	}
-	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
-		return fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrMeshReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
-	}
-	if expectedPub == nil {
-		return fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrMeshReceiptSignatureInvalid)
-	}
-	if expectedPub.Parameters() != mldsa.MLDSA65() {
-		return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrMeshReceiptSignatureInvalid)
-	}
-	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPub.Bytes()) {
-		return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrMeshReceiptSignatureInvalid)
-	}
-	msg, err := r.CanonicalSignBytes()
-	if err != nil {
-		return err
-	}
-	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
-		return fmt.Errorf("%w: %v", ErrMeshReceiptSignatureInvalid, err)
-	}
-	return nil
+	_, err := r.verifyMLDSA65WithBody(expectedPub, nil, nil)
+	return err
 }
 
 // MeshReceiptSigner holds a FIPS 204 ML-DSA-65 keypair used to sign and
@@ -594,28 +687,80 @@ func ReplayMeshReceipts(receipts []MeshReceiptEnvelope, expectedPub *mldsa.Publi
 	if expectedPub == nil {
 		return nil, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrMeshReceiptSignatureInvalid)
 	}
-	wantOrg := strings.TrimSpace(expectedOrg)
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return nil, fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrMeshReceiptSignatureInvalid)
+	}
+	wantOrg := meshTrimSpaceFast(expectedOrg)
+	pubBytes := expectedPub.Bytes()
+	n := len(receipts)
+
+	type verifiedItem struct {
+		bodyDigest [32]byte
+		err        error
+	}
+	verified := make([]verifiedItem, n)
+
+	verifyOne := func(i int, signBuf *[]byte) {
+		r := &receipts[i]
+		body, err := r.verifyMLDSA65WithBody(expectedPub, pubBytes, signBuf)
+		if err != nil {
+			verified[i].err = fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+			return
+		}
+		if wantOrg != "" && r.OrgID != wantOrg {
+			verified[i].err = fmt.Errorf("replay[%d] %s: %w: got org %q, want %q", i, r.ReceiptID, ErrMeshOrgMismatch, r.OrgID, wantOrg)
+			return
+		}
+		verified[i].bodyDigest = sha3.Sum256(body)
+	}
+
+	if n < 4 {
+		var signBuf []byte
+		for i := range n {
+			verifyOne(i, &signBuf)
+			if verified[i].err != nil {
+				return nil, verified[i].err
+			}
+		}
+	} else {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > n {
+			workers = n
+		}
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				var signBuf []byte
+				for {
+					i := int(next.Add(1) - 1)
+					if i >= n {
+						return
+					}
+					verifyOne(i, &signBuf)
+				}
+			}()
+		}
+		wg.Wait()
+		for i := range n {
+			if verified[i].err != nil {
+				return nil, verified[i].err
+			}
+		}
+	}
 
 	st := &MeshReplayState{
-		TotalReceipts:  len(receipts),
-		Placements:     make(map[string]*ReplayedMeshPlacement),
-		HighWaterFence: make(map[string]uint64),
+		TotalReceipts:  n,
+		Placements:     make(map[string]*ReplayedMeshPlacement, 8),
+		HighWaterFence: make(map[string]uint64, 8),
 	}
-	seen := make(map[string]string, len(receipts))
+	seen := make(map[string][32]byte, n)
 
-	for i, r := range receipts {
-		if err := r.VerifyMLDSA65(expectedPub); err != nil {
-			return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
-		}
-		if wantOrg != "" && strings.TrimSpace(r.OrgID) != wantOrg {
-			return nil, fmt.Errorf("replay[%d] %s: %w: got org %q, want %q", i, r.ReceiptID, ErrMeshOrgMismatch, r.OrgID, wantOrg)
-		}
-
-		body, err := r.canonicalBodyBytes()
-		if err != nil {
-			return nil, err
-		}
-		bodyDigest := MeshSHA3Commitment(body)
+	for i := range n {
+		r := &receipts[i]
+		bodyDigest := verified[i].bodyDigest
 		if prevDigest, dup := seen[r.ReceiptID]; dup {
 			if prevDigest != bodyDigest {
 				return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, ErrMeshReceiptConflict)
@@ -629,23 +774,24 @@ func ReplayMeshReceipts(receipts []MeshReceiptEnvelope, expectedPub *mldsa.Publi
 		if r.FencingToken == 0 {
 			return nil, fmt.Errorf("replay[%d] %s: %w: zero fencing token", i, r.ReceiptID, ErrMeshStaleFencingToken)
 		}
-		leaseKey := strings.TrimSpace(r.LeaseKey)
+		// Validate already rejected leading/trailing whitespace on OrgID, LeaseKey, and Placement.App.
+		leaseKey := r.LeaseKey
 		if hi, exists := st.HighWaterFence[leaseKey]; exists && r.FencingToken <= hi {
 			return nil, fmt.Errorf("replay[%d] %s: %w: lease=%s token=%d <= high_water=%d",
 				i, r.ReceiptID, ErrMeshStaleFencingToken, leaseKey, r.FencingToken, hi)
 		}
 		st.HighWaterFence[leaseKey] = r.FencingToken
 
-		if pl := r.Verification.Placement; pl != nil && strings.TrimSpace(pl.App) != "" {
-			orgID := strings.TrimSpace(r.OrgID)
-			appName := strings.TrimSpace(pl.App)
+		if pl := r.Verification.Placement; pl != nil && pl.App != "" {
+			orgID := r.OrgID
+			appName := pl.App
 			appKey := orgID + "/" + appName
 			rp, ok := st.Placements[appKey]
 			if !ok {
 				rp = &ReplayedMeshPlacement{
 					OrgID:       orgID,
 					App:         appName,
-					ActiveNodes: make(map[string]MeshPlacementEvidence),
+					ActiveNodes: make(map[string]MeshPlacementEvidence, 4),
 				}
 				st.Placements[appKey] = rp
 			}
@@ -663,9 +809,9 @@ func ReplayMeshReceipts(receipts []MeshReceiptEnvelope, expectedPub *mldsa.Publi
 			}
 			switch r.ServiceKind {
 			case MeshReceiptKindPlacement, MeshReceiptKindDeployment:
-				node := strings.TrimSpace(pl.NodeID)
+				node := meshTrimSpaceFast(pl.NodeID)
 				if node == "" {
-					node = strings.TrimSpace(pl.ReplacementNode)
+					node = meshTrimSpaceFast(pl.ReplacementNode)
 				}
 				if node != "" {
 					ev := *pl
@@ -673,17 +819,17 @@ func ReplayMeshReceipts(receipts []MeshReceiptEnvelope, expectedPub *mldsa.Publi
 					rp.ActiveNodes[node] = ev
 				}
 			case MeshReceiptKindFailover, MeshReceiptKindMigration:
-				if evicted := strings.TrimSpace(pl.EvictedNode); evicted != "" {
+				if evicted := meshTrimSpaceFast(pl.EvictedNode); evicted != "" {
 					delete(rp.ActiveNodes, evicted)
 					rp.Evictions++
 				}
-				if repl := strings.TrimSpace(pl.ReplacementNode); repl != "" {
+				if repl := meshTrimSpaceFast(pl.ReplacementNode); repl != "" {
 					ev := *pl
 					ev.NodeID = repl
 					rp.ActiveNodes[repl] = ev
 				}
 			case MeshReceiptKindCancellation:
-				if node := strings.TrimSpace(pl.NodeID); node != "" {
+				if node := meshTrimSpaceFast(pl.NodeID); node != "" {
 					delete(rp.ActiveNodes, node)
 				}
 			}
@@ -700,17 +846,26 @@ func computeMeshReplayStateHash(st *MeshReplayState) string {
 
 	h := sha3.New256()
 	_, _ = h.Write([]byte("hanzo.network.mesh.receipt.replay.v1\x00"))
+	var sepZero = [1]byte{0}
+	var sepNL = [1]byte{'\n'}
 	for _, k := range placeKeys {
 		p := st.Placements[k]
 		b, _ := json.Marshal(p)
 		_, _ = h.Write([]byte("P:"))
 		_, _ = h.Write([]byte(k))
-		_, _ = h.Write([]byte{0})
+		_, _ = h.Write(sepZero[:])
 		_, _ = h.Write(b)
-		_, _ = h.Write([]byte{'\n'})
+		_, _ = h.Write(sepNL[:])
 	}
+	var numBuf [32]byte
 	for _, k := range fenceKeys {
-		_, _ = fmt.Fprintf(h, "F:%s=%d\n", k, st.HighWaterFence[k])
+		_, _ = h.Write([]byte("F:"))
+		_, _ = h.Write([]byte(k))
+		_, _ = h.Write([]byte("="))
+		_, _ = h.Write(strconv.AppendUint(numBuf[:0], st.HighWaterFence[k], 10))
+		_, _ = h.Write(sepNL[:])
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return hex.EncodeToString(sum[:])
 }
