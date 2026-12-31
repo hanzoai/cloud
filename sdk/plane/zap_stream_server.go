@@ -131,10 +131,11 @@ type nativePQZAPServer struct {
 	fallbackTLS *tls.Config
 	resolveErr  error
 
-	mu     sync.Mutex
-	ln     net.Listener
-	conns  map[net.Conn]struct{}
-	closed bool
+	mu      sync.Mutex
+	ln      net.Listener
+	conns   map[net.Conn]struct{}
+	muxSrvs map[*zaptransport.Server]struct{}
+	closed  bool
 }
 
 func (s *nativePQZAPServer) ListenAndServe() error {
@@ -161,6 +162,11 @@ func (s *nativePQZAPServer) ListenAndServe() error {
 }
 
 func (s *nativePQZAPServer) serve(ln net.Listener, tlsCfg *tls.Config) error {
+	if tlsCfg != nil && len(tlsCfg.NextProtos) == 0 {
+		c := tlsCfg.Clone()
+		c.NextProtos = []string{ZapStreamALPN}
+		tlsCfg = c
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -169,6 +175,7 @@ func (s *nativePQZAPServer) serve(ln net.Listener, tlsCfg *tls.Config) error {
 	}
 	s.ln = ln
 	s.conns = make(map[net.Conn]struct{})
+	s.muxSrvs = make(map[*zaptransport.Server]struct{})
 	s.mu.Unlock()
 
 	for {
@@ -215,6 +222,10 @@ func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 	}
 	if err := zaptransport.VerifyPurePQTLSState(&st); err != nil {
 		_ = tc.Close()
+		return
+	}
+	if st.NegotiatedProtocol == ZapStreamALPN {
+		s.handleTransitionStreamConn(tc)
 		return
 	}
 
@@ -515,6 +526,11 @@ func (s *nativePQZAPServer) Close() error {
 		conns = append(conns, c)
 	}
 	s.conns = nil
+	muxSrvs := make([]*zaptransport.Server, 0, len(s.muxSrvs))
+	for ms := range s.muxSrvs {
+		muxSrvs = append(muxSrvs, ms)
+	}
+	s.muxSrvs = nil
 	s.mu.Unlock()
 
 	var firstErr error
@@ -525,6 +541,9 @@ func (s *nativePQZAPServer) Close() error {
 	}
 	for _, c := range conns {
 		_ = c.Close()
+	}
+	for _, ms := range muxSrvs {
+		_ = ms.Close()
 	}
 	return firstErr
 }
@@ -814,7 +833,7 @@ func loadPurePQServerTLSConfig(addr, certVal, keyVal, caVal string) (*tls.Config
 		ClientAuth:             tls.RequireAndVerifyClientCert,
 		MinVersion:             tls.VersionTLS13,
 		SessionTicketsDisabled: true,
-		NextProtos:             nil,
+		NextProtos:             []string{ZapStreamALPN},
 	})
 	return wrapPlaneServerTLS(cfg), nil
 }
