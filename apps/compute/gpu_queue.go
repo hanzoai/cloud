@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	tasks "hanzo.ai/tasks/pkg/tasks"
@@ -671,7 +671,7 @@ func allActivitiesForOrg(ctx context.Context, org, ns string) ([]gpuActivityRow,
 	seen := map[string]bool{}
 	cursor := ""
 	for range maxActivityPages {
-		page, err := workflow.WorkflowActivities(asCaller(ctx, org),
+		page, err := flow.WorkflowActivities(asCaller(ctx, org),
 			&client.ActivitiesIn{Namespace: ns, Cursor: cursor, Size: activityPageSize})
 		if err != nil {
 			return nil, err
@@ -1829,7 +1829,7 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 	if admittedToken > 0 && target != "" {
 		rawInput = attachJobFencingMetadata(rawInput, target, admittedToken)
 	}
-	act, err := workflow.WorkflowEnqueue(asCaller(ctx, org), &client.EnqueueIn{
+	act, err := flow.WorkflowEnqueue(asCaller(ctx, org), &client.EnqueueIn{
 		Namespace: gpuNamespace,
 		ID:        id,
 		Type:      jobType,
@@ -1904,13 +1904,13 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 		return nil, zip.ErrBadRequest("job id required")
 	}
 	ns := gpuNamespace
-	act, err := workflow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
+	act, err := flow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
 		Namespace: ns,
 		ID:        id,
 	})
 	if isNotFoundErr(err) {
 		ns = legacyGPUNamespace
-		act, err = workflow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
+		act, err = flow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
 			Namespace: ns,
 			ID:        id,
 		})
@@ -1998,11 +1998,11 @@ func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawR
 		}
 	}
 
-	_, err := workflow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
+	_, err := flow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
 		Namespace: gpuNamespace, ID: id, Run: run, Reason: reason,
 	})
 	if isNotFoundErr(err) {
-		_, err = workflow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
+		_, err = flow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
 			Namespace: legacyGPUNamespace, ID: id, Run: run, Reason: reason,
 		})
 	}

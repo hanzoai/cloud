@@ -222,7 +222,7 @@ func TestPerAppIncrementalIdleCostAudit(t *testing.T) {
 		{name: "flag", maxDeltaG: 2},
 		{name: "task", maxDeltaG: 2},
 		{name: "auto", maxDeltaG: 4},
-		{name: "workflow", maxDeltaG: 4},
+		{name: "flow", maxDeltaG: 4},
 		{name: "project", maxDeltaG: 6},
 		{name: "prompt", maxDeltaG: 2},
 		{name: "usage", maxDeltaG: 2},

@@ -413,7 +413,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 		})
 		return &client.Activity{Row: raw}, nil
 	}, zip.WithOperationID(client.WorkflowEnqueue))
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = peer.Listen(sock) }()
 	t.Cleanup(func() { _ = peer.Shutdown() })
 	for range 300 {

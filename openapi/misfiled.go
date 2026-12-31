@@ -103,8 +103,8 @@ func misfiled(path, app string) (string, bool) {
 		// /v1/channel and /v1/post are the two domain nouns over social's single
 		// store, scheduler, and publisher (HIP-0139 §7.2).
 		return r, false
-	case app == "workflow" && r == "/v1/flows":
-		// /v1/flows is the folded Hanzo Flow plural resource plane inside workflow.
+	case app == "flow" && (r == "/v1/flows" || r == "/v1/cron" || r == "/v1/workflow" || (r == "/v1/admin" && second(path) == "workflow")):
+		// /v1/flows, /v1/cron, /v1/workflow, and /v1/admin/workflow/* live in the unified flow app (hanzoai/tasks).
 		return r, false
 	case app == "pubsub" && r == "/v1/mq":
 		// /v1/mq is the folded JetStream HTTP admin surface inside pubsub (kept

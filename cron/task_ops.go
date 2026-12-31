@@ -34,7 +34,7 @@ type gitStandbyParams struct {
 
 func (p *gitStandbyParams) withDefaults() {
 	if p.FactoryURL == "" {
-		p.FactoryURL = env.Or("GIT_STANDBY_FACTORY_URL", "http://git:3030")
+		p.FactoryURL = env.Or("GIT_STANDBY_FACTORY_URL", "http://cloud-http.zt:8000")
 	}
 	if p.GitBucket == "" {
 		p.GitBucket = "git"
@@ -65,11 +65,12 @@ type gitStandbyCheckpoint struct {
 }
 
 // runGitStandbySync replaces the 5-minute ad-hoc git-standby-sync K8s Job pod
-// loop (which spawned 288 pods/day). With ds/git object storage natively on
-// 3-node sts/s3 (s3://git via s3-ha:9005, 0s RPO) and metadata on 3-node
-// sts/sql (sql-ha:5435), this in-process task verifies ds/git writer + standby
-// HA health, verifies s3://git reachability, probes Hanzo Factory /v1/version,
-// writes a SHA-256 verified HA checkpoint to s3://hanzo-git-backups/standby/,
+// loop (which spawned 288 pods/day). With the standalone git DaemonSet retired,
+// all /v1/git flows run through cloud's embedded git plugin backed by sts/s3
+// (s3://git via s3-ha:9005) and sts/sql (sql-ha:5435), with optional on-demand
+// hanzo-ci ssh-worker microVMs. This in-process task verifies /v1/git & Factory
+// health, verifies s3://git reachability, records optional active ssh-worker
+// pods, writes a SHA-256 verified checkpoint to s3://hanzo-git-backups/standby/,
 // and sweeps any stale terminal cron.hanzo.ai/name K8s Jobs.
 func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error) {
 	var cfg gitStandbyParams
@@ -80,39 +81,38 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 	}
 	cfg.withDefaults()
 
-	cs := activityKube().kubeClient()
-	if cs == nil {
-		return "", fmt.Errorf("git-standby-sync: kubernetes client not available")
-	}
-
-	pods, err := cs.CoreV1().Pods(kubeNamespace()).List(ctx, metav1.ListOptions{
-		LabelSelector: "app=git",
-	})
-	if err != nil {
-		return "", fmt.Errorf("list ds/git pods: %w", err)
-	}
-	var writerNode string
+	writerNode := "cloud-embedded-git"
 	var standbyNodes []string
-	for _, p := range pods.Items {
-		if p.Status.Phase != corev1.PodRunning {
-			continue
-		}
-		if podIsReady(&p) {
-			if writerNode == "" {
-				writerNode = p.Spec.NodeName
+	if cs := activityKube().kubeClient(); cs != nil {
+		if pods, err := cs.CoreV1().Pods(kubeNamespace()).List(ctx, metav1.ListOptions{
+			LabelSelector: "app=cloud",
+		}); err == nil {
+			for _, p := range pods.Items {
+				if p.Status.Phase != corev1.PodRunning {
+					continue
+				}
+				if podIsReady(&p) && writerNode == "cloud-embedded-git" {
+					writerNode = p.Spec.NodeName
+				} else if podIsReady(&p) {
+					standbyNodes = append(standbyNodes, p.Spec.NodeName)
+				}
 			}
-		} else {
-			standbyNodes = append(standbyNodes, p.Spec.NodeName)
+		}
+		if workerPods, err := cs.CoreV1().Pods("hanzo-ci").List(ctx, metav1.ListOptions{
+			LabelSelector: "app=ssh-worker",
+		}); err == nil {
+			for _, p := range workerPods.Items {
+				if p.Status.Phase == corev1.PodRunning && podIsReady(&p) {
+					standbyNodes = append(standbyNodes, "ssh-worker:"+p.Spec.NodeName)
+				}
+			}
 		}
 	}
 	sort.Strings(standbyNodes)
-	if writerNode == "" {
-		return "", fmt.Errorf("git-standby-sync: no Ready ds/git writer pod found (%d running pods)", len(pods.Items))
-	}
 
 	factoryVer, err := probeFactoryVersion(ctx, cfg.FactoryURL)
 	if err != nil {
-		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.FactoryURL, err)
+		return "", fmt.Errorf("probe Hanzo Git/Factory %s: %w", cfg.FactoryURL, err)
 	}
 
 	store, err := openBackupStore()

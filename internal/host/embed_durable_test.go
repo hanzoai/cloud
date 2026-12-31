@@ -13,8 +13,8 @@ import (
 )
 
 func TestEmbeddedDurableAppSelection(t *testing.T) {
-	if got, ok := embeddedDurableApp(map[string]bool{"ai": true, "workflow": true, "git": true}); !ok || got != "workflow" {
-		t.Fatalf("embeddedDurableApp with workflow = (%q, %v), want (%q, true)", got, ok, "workflow")
+	if got, ok := embeddedDurableApp(map[string]bool{"ai": true, "flow": true, "git": true}); !ok || got != "flow" {
+		t.Fatalf("embeddedDurableApp with flow = (%q, %v), want (%q, true)", got, ok, "flow")
 	}
 	if got, ok := embeddedDurableApp(map[string]bool{"sandbox": true, "commerce": true}); !ok || got != "sandbox" {
 		t.Fatalf("embeddedDurableApp without workflow = (%q, %v), want (%q, true)", got, ok, "sandbox")
@@ -32,16 +32,16 @@ func TestMountEmbeddedStartsAndStopsDurableEngineForWorkflow(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	t.Setenv("CLOUD_MASTER_KEY", key)
 
-	workflowPlugin := cloud.Plugin{
-		Name: "workflow",
+	flowPlugin := cloud.Plugin{
+		Name: "flow",
 		Use: func(_ cloud.Router, _ cloud.Deps) error {
 			return nil
 		},
 	}
 
-	h, err := MountEmbedded([]cloud.Plugin{workflowPlugin}, EmbeddedOptions{})
+	h, err := MountEmbedded([]cloud.Plugin{flowPlugin}, EmbeddedOptions{})
 	if err != nil {
-		t.Fatalf("MountEmbedded(workflow): %v", err)
+		t.Fatalf("MountEmbedded(flow): %v", err)
 	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -52,7 +52,7 @@ func TestMountEmbeddedStartsAndStopsDurableEngineForWorkflow(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for cloud.EmbeddedTasks() == nil {
 		if time.Now().After(deadline) {
-			t.Fatal("cloud.EmbeddedTasks() remained nil after MountEmbedded(workflow)")
+			t.Fatal("cloud.EmbeddedTasks() remained nil after MountEmbedded(flow)")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

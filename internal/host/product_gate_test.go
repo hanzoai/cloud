@@ -123,7 +123,7 @@ var unextracted = []string{
 	// triage turns this platform's own error stream into issues, runs and merges
 	// through the event, provider and agents planes. It has no standalone daemon to be.
 	"triage",
-	"treasury", "validator", "wallet", "webhook", "websearch", "workflow",
+	"treasury", "validator", "wallet", "webhook", "websearch", "flow",
 	// web3 is the chain-access surface. It REPLACES the api/ half of
 	// hanzoai/bootnode rather than extracting from it — that half was Python
 	// serving four routes, and this is the richer router bootnode's own api-go/

@@ -83,7 +83,7 @@ var foreignEndpoints = map[string]string{
 	// duplicate them. Same class as apps/tools' EXTERNAL MCP server registry: a real
 	// capability with a different owner, reached through this fleet rather than
 	// projected from it.
-	"apps/workflow/workflow.go": "hanzoai/tasks' own engine tool surface (srv.MCPHandler), not a projection of cloud's typed ops",
+	"apps/flow/workflow.go": "hanzoai/tasks' own engine tool surface (srv.MCPHandler), not a projection of cloud's typed ops",
 
 	// hanzoai/world's OWN MCP surface (serverInfo "hanzo-world"; the world-brief and
 	// market-radar tools live in that module's internal/world/mcp), reached at
@@ -111,7 +111,7 @@ var foreignEndpoints = map[string]string{
 // either the one endpoint being moved (a deliberate edit here) or a rival being
 // born.
 //
-// It reads SOURCE, which is what lets it see what the document cannot: apps/workflow'
+// It reads SOURCE, which is what lets it see what the document cannot: apps/flow's
 // MCP server is a raw net/http mux handler and appears in no subset at all.
 func TestNoSecondMCPEndpointInSource(t *testing.T) {
 	// A ROUTE path, which is what an MCP server needs and what this gate hunts: it

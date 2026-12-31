@@ -149,7 +149,7 @@ var kvGlobalSpaces = []string{
 	"wallet",
 	"webhook",
 	"websearch",
-	"workflow",
+	"flow",
 	"world",
 	"x402",
 }

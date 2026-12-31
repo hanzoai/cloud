@@ -470,13 +470,12 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 }
 
 // embeddedDurableApps lists embedded subsystems that depend on the shared
-// in-process tasks engine, in resolution priority order. "workflow" MUST win
-// over "cloud" because manifest.SQLStores maps "tasks-workflow" (not "tasks-cloud")
-// to the shared PostgreSQL tasks schema.
+// in-process tasks engine, in resolution priority order. "flow" MUST win
+// over "cloud" because manifest.SQLStores maps "tasks-flow" (and legacy "tasks-workflow")
+// to the shared PostgreSQL tasks schema (never "tasks-cloud").
 var embeddedDurableApps = []string{
-	"workflow",
-	"auto",
 	"flow",
+	"auto",
 	"ai",
 	"marketing",
 	"git",

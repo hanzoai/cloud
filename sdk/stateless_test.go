@@ -36,7 +36,7 @@ func TestInstallDurableIngestStatelessSkipsReadOnlyDataDir(t *testing.T) {
 	t.Setenv("CLOUD_DATA_DIR", roDir)
 	t.Setenv("CLOUD_SQL_DSN", "")
 
-	InstallDurableIngest(context.Background(), Deps{}, "workflow")
+	InstallDurableIngest(context.Background(), Deps{}, "flow")
 
 	if _, err := os.Stat(filepath.Join(roDir, "tasks")); !os.IsNotExist(err) {
 		t.Fatalf("InstallDurableIngest touched read-only data dir in stateless mode: statErr=%v", err)
@@ -53,7 +53,7 @@ func TestDurableSocketAddrFallsBackToLoopbackWhenReadOnly(t *testing.T) {
 	t.Setenv("CLOUD_STATELESS", "true")
 	t.Setenv("ZIP_RUNTIME_DIR", filepath.Join(roDir, "run"))
 
-	addr := durableSocketAddr("workflow")
+	addr := durableSocketAddr("flow")
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatalf("expected TCP loopback fallback when ZIP_RUNTIME_DIR is read-only, got %q (%v)", addr, err)

@@ -120,14 +120,45 @@ func hasBitmap(bareDir string) bool {
 // skips this round (the next push retries) rather than queue behind them. Fully
 // best-effort — housekeeping never fails or blocks the push it follows, so the
 // caller tracks it in the service's shutdown wait group.
+// maintainWith runs runMaintenance locally or delegates to remote git-worker when
+// a vmPackExecutor is configured.
+func maintainWith(ctx context.Context, exec packExecutor, org, project, repo, bareDir string) error {
+	if _, remote := exec.(*vmPackExecutor); remote {
+		res, err := exec.Repack(ctx, PackRequest{
+			Org:     org,
+			Project: project,
+			Repo:    repo,
+			BareDir: bareDir,
+		})
+		if err != nil {
+			return err
+		}
+		if res.ExitCode != 0 {
+			return fmt.Errorf("repack exit %d: %s", res.ExitCode, strings.TrimSpace(res.Stderr))
+		}
+		return nil
+	}
+	return runMaintenance(ctx, bareDir)
+}
+
 func autoMaintain(log luxlog.Logger, bareDir string) {
+	autoMaintainExec(log, nil, "", "", "", bareDir)
+}
+
+func autoMaintainExec(log luxlog.Logger, exec packExecutor, org, project, repo, bareDir string) {
+	ctx := context.Background()
+	if _, remote := exec.(*vmPackExecutor); remote {
+		if err := maintainWith(ctx, exec, org, project, repo, bareDir); err != nil && log != nil {
+			log.Warn("git worker repack failed", "org", org, "repo", repo, "err", err)
+		}
+		return
+	}
 	unlock := lockMaintenance(bareDir)
 	defer unlock()
 	if !tryAcquirePackSlot() {
 		return
 	}
 	defer releasePackSlot()
-	ctx := context.Background()
 	// A clone of a pack with no bitmap walks every object. Measured on a
 	// 5,000-file repository: 0.45s without a bitmap, 0.12s with one, and the
 	// repack that writes it took 0.35s. Do it once, in the background. Later
@@ -150,11 +181,11 @@ func autoMaintain(log luxlog.Logger, bareDir string) {
 
 // maintain repacks the org-validated bare repo. errNotFound when the repo is
 // absent so the handler can 404.
-func (s *storage) maintain(ctx context.Context, org, project, name string) error {
+func (s *storage) maintain(ctx context.Context, exec packExecutor, org, project, name string) error {
 	if !s.exists(org, project, name) {
 		return errNotFound
 	}
-	return runMaintenance(ctx, s.absRepoPath(org, project, name))
+	return maintainWith(ctx, exec, org, project, name, s.absRepoPath(org, project, name))
 }
 
 // gcOut reports a completed repack.
@@ -205,7 +236,7 @@ func (o ops) gc(ctx context.Context, in *repoRef) (*gcOut, error) {
 		return nil, internalErr(err)
 	}
 	if objs == nil {
-		if err := o.s.State.storage.maintain(ctx, t.org, t.project, name); err != nil {
+		if err := o.s.State.storage.maintain(ctx, o.s.State.packExec, t.org, t.project, name); err != nil {
 			if errors.Is(err, errNotFound) {
 				return nil, zip.ErrNotFound("repo not found")
 			}

@@ -401,7 +401,7 @@ var freeOfVendor = map[string]string{
 	// platform namespace, re-read at fire time. There is no path for a caller to
 	// hand in a manifest, and the Job count tracks the cron cadence rather than
 	// request volume. Nothing here scales with a tenant.
-	"workflow:InClusterConfig()": "apps/cron mounts no routes; its Jobs come from operator ConfigMaps in one platform namespace",
+	"flow:InClusterConfig()": "cron mounts /v1/cron on the shared engine and reads operator ConfigMaps in one platform namespace; buys nothing for tenants",
 
 	// REACHABLE, AND STILL CORRECTLY FREE — platform sudo, so there is no tenant
 	// to bill. deploy's every cluster WRITE (dashSync, engineReconcile) is wrapped

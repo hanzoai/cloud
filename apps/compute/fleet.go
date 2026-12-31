@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/samples"
 	"hanzo.ai/cloud/sdk"
 	tasks "hanzo.ai/tasks/pkg/tasks"
@@ -541,7 +541,7 @@ func allFleetActivitiesForOrg(ctx context.Context, org string) []fleetActivityRo
 	var out []fleetActivityRow
 	cursor := ""
 	for range maxActivityPages {
-		page, err := workflow.WorkflowActivities(asCaller(ctx, org),
+		page, err := flow.WorkflowActivities(asCaller(ctx, org),
 			&client.ActivitiesIn{Namespace: fleetNamespace, Cursor: cursor, Size: activityPageSize})
 		if err != nil || page == nil {
 			return out

@@ -152,7 +152,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 	embeddedSet, embeddedPlugins := activeEmbedded(manifest.Apps)
 	composed := []string{
 		"skills", "commerce", "dns",
-		"iam", "workflow", "task", "project", "billing",
+		"iam", "flow", "task", "project", "billing",
 		"event", "auto", "base", "flag", "settings", "allowance",
 		"prompt", "webhook", "usage", "destination", "compute",
 		"notify", "entitlement", "registry", "security", "reward", "triage",

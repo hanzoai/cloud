@@ -50,7 +50,7 @@ func TestMetricExporterRefusesMissingIdentity(t *testing.T) {
 	for _, key := range []string{zappqtls.EnvZAPTLSCA, zappqtls.EnvZAPTLSCert, zappqtls.EnvZAPTLSKey} {
 		t.Setenv(key, "")
 	}
-	if exp, err := metricExporter("127.0.0.1:4319", "workflow", "unknown"); err == nil {
+	if exp, err := metricExporter("127.0.0.1:4319", "flow", "unknown"); err == nil {
 		_ = exp.Shutdown(t.Context())
 		t.Fatal("created TCP exporter without a client identity")
 	}
@@ -97,7 +97,7 @@ func TestPushMetricsReachesTheReceiver(t *testing.T) {
 
 	measure(t, "test_push_last_action_timestamp_seconds", 1790776417, attribute.String("entry", "cron-sql-backup"))
 
-	exp, err := metricExporter("127.0.0.1:"+strconv.Itoa(port), "workflow", "cloud-0")
+	exp, err := metricExporter("127.0.0.1:"+strconv.Itoa(port), "flow", "cloud-0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestEveryPodPushesUnderItsOwnName(t *testing.T) {
 	pod := coordtest.Memory(t)
 	for _, id := range pods {
 		coord.SetDefault(pod(id))
-		PushMetrics(ctx, luxlog.New("test"), "workflow")
+		PushMetrics(ctx, luxlog.New("test"), "flow")
 	}
 
 	deadline := time.Now().Add(15 * time.Second)

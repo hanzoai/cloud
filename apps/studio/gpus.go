@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/sdk"
 	tasks "hanzo.ai/tasks/pkg/tasks"
 )
@@ -47,7 +47,7 @@ func planeFleet(ctx context.Context, org string) ([]tasks.StandaloneActivity, er
 	var all []tasks.StandaloneActivity
 	cursor := ""
 	for range 20 {
-		page, err := workflow.WorkflowActivities(cloud.For(ctx, org), &client.ActivitiesIn{Namespace: fleetNS, Cursor: cursor})
+		page, err := flow.WorkflowActivities(cloud.For(ctx, org), &client.ActivitiesIn{Namespace: fleetNS, Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}

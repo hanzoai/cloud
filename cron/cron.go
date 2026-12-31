@@ -169,7 +169,7 @@ func start(ctx context.Context, log luxlog.Logger) {
 	// does, so no later boot step that fails or blocks can leave the schedules
 	// running with no record of them leaving the process.
 	publishScheduleMetrics(view)
-	host.PushMetrics(ctx, log, "workflow")
+	host.PushMetrics(ctx, log, "flow")
 
 	if err := reconcile(ctx, view, k, log); err != nil {
 		log.Warn("cron: boot reconcile", "err", err)
@@ -206,72 +206,81 @@ func newCronWorker(cli tasksclient.Client) tasksworker.Worker {
 	w.RegisterWorkflow(JobWorkflow)
 	w.RegisterWorkflow(TaskWorkflow)
 	w.RegisterWorkflow(ReconcileWorkflow)
+	w.RegisterWorkflow(CronHTTPWorkflow)
+	w.RegisterWorkflow(CronOnceWorkflow)
 	w.RegisterActivity(PokeActivity)
 	w.RegisterActivity(RunJobActivity)
 	w.RegisterActivity(RunTaskActivity)
 	w.RegisterActivity(ReconcileActivity)
+	w.RegisterActivity(CronHTTPActivity)
 	return w
 }
 
 // runLeaderWorker starts the cloud-cron tasks worker ONLY while this process
-// holds loop leadership (or when l == nil in single-process tests) and stops it
-// immediately on leadership loss or shutdown.
+// holds loop leadership (or when l == nil in standalone/multi-replica mode where
+// platform activities self-fence via held) and stops it immediately on
+// leadership loss or shutdown. Uses event-driven l.Do + l.OnAcquire rather than
+// a 1-second polling ticker.
 func runLeaderWorker(ctx context.Context, cli tasksclient.Client, l *coord.Leader, log luxlog.Logger) {
-	var active tasksworker.Worker
-	stopActive := func(reason string) {
-		if active == nil {
+	runOnce := func(runCtx context.Context) {
+		w := newCronWorker(cli)
+		if err := w.Start(); err != nil {
+			if log != nil {
+				log.Error("cron: leader worker start", "err", err)
+			}
 			return
 		}
-		w := active
-		active = nil
+		cronMu.Lock()
+		if runCtx.Err() != nil {
+			cronMu.Unlock()
+			w.Stop()
+			return
+		}
+		cronWorker = w
+		cronMu.Unlock()
+		if log != nil {
+			log.Info("cron: acquired leadership — worker started", "queue", taskQueue)
+		}
+		<-runCtx.Done()
 		cronMu.Lock()
 		if cronWorker == w {
 			cronWorker = nil
 		}
 		cronMu.Unlock()
 		w.Stop()
-		if log != nil && reason != "" {
-			log.Info("cron: worker stopped", "reason", reason)
-		}
-	}
-	defer stopActive("")
-
-	syncOnce := func() {
-		held := l == nil || l.Hold(ctx) == nil
-		if held && active == nil {
-			w := newCronWorker(cli)
-			if err := w.Start(); err != nil {
-				if log != nil {
-					log.Error("cron: leader worker start", "err", err)
-				}
-				return
-			}
-			cronMu.Lock()
-			if ctx.Err() != nil {
-				cronMu.Unlock()
-				w.Stop()
-				return
-			}
-			cronWorker = w
-			cronMu.Unlock()
-			active = w
-			if log != nil {
-				log.Info("cron: acquired leadership — worker started", "queue", taskQueue)
-			}
-		} else if !held && active != nil {
-			stopActive("leadership lost")
+		if log != nil && ctx.Err() == nil {
+			log.Info("cron: worker stopped", "reason", "leadership lost")
 		}
 	}
 
-	syncOnce()
-	t := time.NewTicker(workerSyncInterval)
-	defer t.Stop()
+	if l == nil {
+		runOnce(ctx)
+		return
+	}
+
+	acq := make(chan struct{}, 1)
+	stopSub := l.OnAcquire(acq)
+	defer stopSub()
 	for {
+		if ctx.Err() != nil {
+			return
+		}
+		err := l.Do(ctx, runOnce)
+		if err == nil || ctx.Err() != nil {
+			continue
+		}
+		wait := workerSyncInterval
+		if wait <= 0 {
+			wait = time.Second
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-t.C:
-			syncOnce()
+		case <-acq:
+			timer.Stop()
+		case <-timer.C:
 		}
 	}
 }

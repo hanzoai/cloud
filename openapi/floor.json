@@ -1,6 +1,6 @@
 {
-  "paths": 2469,
-  "operations": 3374,
+  "paths": 2484,
+  "operations": 3396,
   "products": {
     "account": 11,
     "ad": 8,
@@ -39,6 +39,7 @@
     "exec": 5,
     "explorer": 2,
     "flag": 12,
+    "flow": 53,
     "form": 29,
     "framework": 16,
     "function": 11,
@@ -104,7 +105,6 @@
     "wallet": 8,
     "webhook": 8,
     "websearch": 11,
-    "workflow": 31,
     "world": 6,
     "x402": 4
   }

@@ -132,7 +132,7 @@ plugin/validator link-nats link-pg link-tls
 plugin/wallet link-nats link-pg link-tls
 plugin/webhook link-nats link-pg link-smtp link-tls
 plugin/websearch link-nats link-pg link-tls
-plugin/workflow link-nats link-pg link-tls
+plugin/flow link-nats link-pg link-tls
 plugin/world link-nats link-pg link-tls
 plugin/x402 link-nats link-pg link-tls
 sdk dial

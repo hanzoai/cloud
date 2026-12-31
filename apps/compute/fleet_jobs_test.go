@@ -234,7 +234,7 @@ func TestSubmitAndGetFleetJobRoundTrip(t *testing.T) {
 		return &client.Activity{Row: row}, nil
 	}, zip.WithOperationID(client.WorkflowActivity))
 
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = peer.Listen(sock) }()
 	t.Cleanup(func() { _ = peer.Shutdown() })
 	for range 300 {
@@ -357,7 +357,7 @@ func TestFleetWorkersExposeBusyAndHeartbeatDetails(t *testing.T) {
 		return &client.Activities{Rows: rows}, nil
 	}, zip.WithOperationID(client.WorkflowActivities))
 
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = peer.Listen(sock) }()
 	t.Cleanup(func() { _ = peer.Shutdown() })
 	for range 300 {

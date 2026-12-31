@@ -266,6 +266,7 @@ func serveMockVMWorkerConn(t *testing.T, c net.Conn, onReq func(VMWorkerRequest,
 		t.Errorf("mock worker ReadOpRequest: %v", err)
 		return
 	}
+	streamID := strings.Clone(opReq.StreamID)
 	workerReq, err := DecodeVMWorkerRequest(opReq.Payload)
 	if err != nil {
 		t.Errorf("mock worker DecodeVMWorkerRequest: %v", err)
@@ -301,7 +302,7 @@ func serveMockVMWorkerConn(t *testing.T, c net.Conn, onReq func(VMWorkerRequest,
 	if len(stderrData) > 0 {
 		seq++
 		f := zt.BuildStreamFrameBytes(zt.StreamFrame{
-			StreamID: opReq.StreamID,
+			StreamID: streamID,
 			Seq:      seq,
 			Flags:    zt.StreamFlagData | VMStreamFlagStderr,
 			Data:     stderrData,
@@ -311,7 +312,7 @@ func serveMockVMWorkerConn(t *testing.T, c net.Conn, onReq func(VMWorkerRequest,
 	if len(stdoutData) > 0 {
 		seq++
 		f := zt.BuildStreamFrameBytes(zt.StreamFrame{
-			StreamID: opReq.StreamID,
+			StreamID: streamID,
 			Seq:      seq,
 			Flags:    zt.StreamFlagData | zt.StreamFlagEnd,
 			Data:     stdoutData,

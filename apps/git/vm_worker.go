@@ -897,13 +897,16 @@ func (e *vmPackExecutor) dialWorker(ctx context.Context) (net.Conn, error) {
 	// Local Firecracker/hanzo-vm vsock: vsock://<cid>:<port>
 	if strings.HasPrefix(lower, "vsock://") {
 		target := strings.TrimPrefix(raw, "vsock://")
-		if _, _, err := parseVsockTarget(target); err != nil {
+		cid, port, err := parseVsockTarget(target)
+		if err != nil {
 			return nil, err
 		}
-		if e.cfg.DialContext == nil {
-			return nil, fmt.Errorf("git worker: vsock dial %q requires configured DialContext or host UDS proxy", raw)
+		var conn net.Conn
+		if e.cfg.DialContext != nil {
+			conn, err = e.cfg.DialContext(dctx, "vsock", target)
+		} else {
+			conn, err = dialVsock(dctx, cid, port)
 		}
-		conn, err := e.cfg.DialContext(dctx, "vsock", target)
 		if err != nil {
 			return nil, fmt.Errorf("git worker: dial vsock %q: %w", target, err)
 		}

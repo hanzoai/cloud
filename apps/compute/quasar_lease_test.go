@@ -433,7 +433,7 @@ func TestQuasarLeaseHTTPReservationAndJobFencing(t *testing.T) {
 		})
 		return &client.Activity{Row: row}, nil
 	}, zip.WithOperationID(client.WorkflowEnqueue))
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = wf.Listen(sock) }()
 	t.Cleanup(func() { _ = wf.Shutdown() })
 	for range 300 {

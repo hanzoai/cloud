@@ -33194,6 +33194,648 @@ components:
             beta in the Hanzo app.
           type: object
       type: object
+    flow.CronCreateReq:
+      properties:
+        cron:
+          description: Cron is a 5-field cron expression (for recurring schedules).
+          type: string
+        handler:
+          description: Handler is the HTTP/HTTPS (or *.zt) callback URL invoked when
+            the schedule fires.
+          type: string
+        headers:
+          additionalProperties:
+            type: string
+          description: Headers are optional HTTP request headers forwarded on invocation.
+          type: object
+        id:
+          description: ID is an optional caller-chosen identifier. Generated when
+            omitted.
+          type: string
+        interval:
+          description: Interval is a Go duration (e.g. "5m") for interval schedules.
+          type: string
+        method:
+          description: Method is the HTTP method to send (default POST).
+          type: string
+        name:
+          description: Name is a human-friendly alias for ID when ID is omitted.
+          type: string
+        paused:
+          description: Paused creates a recurring schedule in paused state when true.
+          type: boolean
+        payload:
+          description: Payload is an optional JSON body sent to Handler.
+        retry_policy:
+          $ref: '#/components/schemas/flow.CronRetryPolicy'
+          description: RetryPolicy configures hanzoai/tasks retry backoff.
+        run_at:
+          description: RunAt schedules a one-shot durable timer workflow at an RFC
+            3339 timestamp or Unix seconds/ms.
+          type: string
+        schedule:
+          description: Schedule is an alias for Cron.
+          type: string
+        timeout:
+          description: Timeout bounds one invocation (Go duration, default 30s, max
+            15m).
+          type: string
+        timezone:
+          description: Timezone is an IANA timezone name (default UTC) compiled into
+            CRON_TZ=<tz>.
+          type: string
+        tz:
+          description: TZ is an alias for Timezone.
+          type: string
+        url:
+          description: URL is an alias for Handler.
+          type: string
+      type: object
+    flow.CronDeleted:
+      properties:
+        deleted:
+          type: boolean
+        id:
+          type: string
+      type: object
+    flow.CronJob:
+      properties:
+        action_count:
+          format: int64
+          type: integer
+        created_at:
+          type: string
+        cron:
+          type: string
+        handler:
+          type: string
+        id:
+          type: string
+        interval:
+          type: string
+        kind:
+          description: recurring | once
+          type: string
+        last_run_at:
+          type: string
+        method:
+          type: string
+        name:
+          type: string
+        next_run_at:
+          type: string
+        paused:
+          type: boolean
+        retry_policy:
+          $ref: '#/components/schemas/flow.CronRetryPolicy'
+        run_at:
+          type: string
+        run_id:
+          type: string
+        status:
+          type: string
+        task_queue:
+          type: string
+        timezone:
+          type: string
+        workflow_id:
+          type: string
+        workflow_type:
+          type: string
+      type: object
+    flow.CronJobList:
+      properties:
+        engine:
+          type: string
+        jobs:
+          items:
+            $ref: '#/components/schemas/flow.CronJob'
+          type: array
+        task_queue:
+          type: string
+        total:
+          format: int64
+          type: integer
+      type: object
+    flow.CronPatchReq:
+      properties:
+        cron:
+          description: Cron replaces the 5-field cron expression when set.
+          type: string
+        handler:
+          description: Handler replaces the HTTP/HTTPS callback URL when set.
+          type: string
+        headers:
+          additionalProperties:
+            type: string
+          description: Headers replaces custom headers when set.
+          type: object
+        id:
+          description: ID is the job identifier from the path.
+          type: string
+        interval:
+          description: Interval replaces the duration interval when set.
+          type: string
+        method:
+          description: Method replaces the HTTP method when set.
+          type: string
+        paused:
+          description: Paused updates paused state when non-nil.
+          type: boolean
+        payload:
+          description: Payload replaces the JSON payload when set.
+        retry_policy:
+          $ref: '#/components/schemas/flow.CronRetryPolicy'
+          description: RetryPolicy replaces the hanzoai/tasks retry policy when set.
+        schedule:
+          description: Schedule is an alias for Cron.
+          type: string
+        timeout:
+          description: Timeout replaces the timeout duration when set.
+          type: string
+        timezone:
+          description: Timezone replaces the IANA timezone when set.
+          type: string
+        tz:
+          description: TZ is an alias for Timezone.
+          type: string
+        url:
+          description: URL is an alias for Handler.
+          type: string
+      type: object
+    flow.CronPauseReq:
+      properties:
+        id:
+          description: ID is the job identifier from the path.
+          type: string
+        note:
+          description: Note records why the schedule was paused.
+          type: string
+      type: object
+    flow.CronRetryPolicy:
+      properties:
+        backoff_coefficient:
+          format: double
+          type: number
+        initial_interval:
+          type: string
+        max_attempts:
+          format: int64
+          type: integer
+        maximum_interval:
+          type: string
+      type: object
+    flow.CronRun:
+      properties:
+        close_time:
+          type: string
+        result: {}
+        run_id:
+          type: string
+        start_time:
+          type: string
+        status:
+          type: string
+        task_queue:
+          type: string
+        type:
+          type: string
+        workflow_id:
+          type: string
+      type: object
+    flow.CronRunList:
+      properties:
+        id:
+          type: string
+        runs:
+          items:
+            $ref: '#/components/schemas/flow.CronRun'
+          type: array
+      type: object
+    flow.CronTriggered:
+      properties:
+        id:
+          type: string
+        run_id:
+          type: string
+        status:
+          type: string
+        workflow_id:
+          type: string
+      type: object
+    flow.Realtime:
+      properties:
+        endpoint:
+          description: Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport
+            endpoint ("/v1/zap").
+          type: string
+        protocol:
+          description: Protocol is always "zap".
+          type: string
+        subject:
+          description: Subject is the canonical tenant-scoped sdk/bus and ZAP subject
+            ("t-<org>-<topic>").
+          type: string
+        ws_endpoint:
+          description: WSEndpoint is the binary ZAP WebSocket fallback endpoint ("/v1/ws").
+          type: string
+      type: object
+    flow.flowCreate:
+      properties:
+        data:
+          description: |-
+            Data is the flow graph, a hanzo.flow/v1 document. Omit it to create
+            an empty flow.
+        description:
+          description: Description says what the flow does.
+          type: string
+        enabled:
+          description: |-
+            Enabled activates the flow on create and arms its durable schedule when
+            a cron/schedule trigger is present.
+          type: boolean
+        name:
+          description: Name is the flow's display name.
+          type: string
+        schedule:
+          description: |-
+            Schedule is an optional top-level 5-field cron expression (with optional
+            CRON_TZ=<IANA> prefix).
+          type: string
+      type: object
+    flow.flowDeleted:
+      properties:
+        deleted:
+          description: 'Deleted is true: the flow, its durable schedule, and its run
+            records are gone.'
+          type: boolean
+        id:
+          description: ID is the flow that was deleted.
+          type: string
+      type: object
+    flow.flowObject:
+      properties:
+        id:
+          description: ID is the record identifier within Type.
+          type: string
+        type:
+          description: Type is the record collection name (e.g. "opportunities").
+          type: string
+      type: object
+    flow.flowRealtimeOut:
+      properties:
+        org:
+          description: Org is the validated tenant organization.
+          type: string
+        realtime:
+          $ref: '#/components/schemas/flow.Realtime'
+          description: |-
+            Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+            binary WebSocket fallback (/v1/ws), and canonical tenant subject.
+      type: object
+    flow.flowRun:
+      properties:
+        action:
+          description: Action names the exact authorized action when consuming a server
+            approval.
+          type: string
+        approval:
+          description: Approval is an alias for ApprovalID.
+          type: string
+        approval_id:
+          description: ApprovalID is the server-issued approval id to atomically consume
+            before execution.
+          type: string
+        flow:
+          description: Flow is the id of a saved flow (wf_...) to execute synchronously.
+            Omit for an inline async device run.
+          type: string
+        flow_idempotency_key:
+          description: FlowIdempotencyKey optionally carries the flow-step idempotency
+            key for reconciliation.
+          type: string
+        id:
+          description: ID is an optional caller-chosen run id for idempotent async
+            submission; re-submitting an existing id returns that run unchanged. Auto-minted
+            as run_<hex> when omitted.
+          type: string
+        idempotency_key:
+          description: IdempotencyKey optionally carries the stage-level idempotency
+            key for reconciliation.
+          type: string
+        input:
+          description: 'Input is the run''s input: a string for saved flow DAG runs,
+            or any JSON object/value for async device runs.'
+        max_attempts:
+          description: MaxAttempts is the maximum number of async claim attempts before
+            permanent failure (default 1, max 10).
+          format: int64
+          type: integer
+        object:
+          $ref: '#/components/schemas/flow.flowObject'
+          description: Object identifies the target record bound to the server approval.
+        opportunity_id:
+          description: OpportunityID optionally links this run to a CRM opportunity
+            for durable reconciliation.
+          type: string
+        org_id:
+          description: OrgID optionally echoes the caller's org; tenant comes strictly
+            from the validated principal and a mismatch is refused with 403.
+          type: string
+        person_id:
+          description: PersonID optionally links this run to a CRM person.
+          type: string
+        priority:
+          description: Priority optionally selects an async priority lane from 1 (highest)
+            to 4 (lowest); omit or pass 0 for the default lane.
+          format: int64
+          type: integer
+        reservation_id:
+          description: ReservationID authorizes an async run to execute on a device
+            held under an active exclusive compute reservation owned by the caller.
+          type: string
+        session:
+          description: Session groups saved flow runs into one conversation; one is
+            minted when absent and returned in the response.
+          type: string
+        stage:
+          description: Stage names the durable flow stage; at most one active or completed
+            run is permitted per (org, flow, stage).
+          type: string
+        target:
+          description: Target optionally pins an async run to one linked device by
+            its registry-issued device id (dev_... from GET /v1/devices). Omit or
+            pass "any" to run on any eligible org device.
+          type: string
+        timeout_seconds:
+          description: TimeoutSeconds bounds one async execution attempt in seconds
+            (default 3600, max 14400).
+          format: int64
+          type: integer
+        tweaks:
+          description: Tweaks override node fields for this saved flow run only, verbatim.
+        type:
+          description: Type is the handler to run for an inline async execution (e.g.
+            "hanzod.run", "research.bench", "research.tick", "studio.render", "fn.run",
+            "echo"). Sealed "eval.*" types are refused.
+          type: string
+        when_idle_only:
+          description: WhenIdleOnly refuses async submission with 409 Conflict when
+            the target device (or any device on the shared lane) holds an active exclusive
+            reservation.
+          type: boolean
+        workflow:
+          description: Workflow is an alias for Flow.
+          type: string
+      type: object
+    flow.flowRunCancelIn:
+      properties:
+        id:
+          description: ID is the run identifier, bound from the URL path.
+          type: string
+        reason:
+          description: Reason optionally records why the run was canceled.
+          type: string
+        run:
+          description: Run optionally names a specific execution run id; defaults
+            to ID when omitted.
+          type: string
+      type: object
+    flow.flowRunCanceled:
+      properties:
+        id:
+          description: ID is the canceled run identifier.
+          type: string
+        run_id:
+          description: RunID is the execution run identifier that was canceled.
+          type: string
+        status:
+          description: Status is always "canceled".
+          type: string
+      type: object
+    flow.flowRunView:
+      properties:
+        attempt:
+          description: Attempt is the 1-based execution attempt count.
+          format: int64
+          type: integer
+        completed_at:
+          description: CompletedAt is the RFC3339 UTC timestamp when the run reached
+            a terminal state.
+          type: string
+        created_at:
+          description: CreatedAt is the RFC3339 UTC timestamp when the run was enqueued.
+          type: string
+        failure_cause:
+          description: FailureCause holds the error message when Status is failed.
+          type: string
+        id:
+          description: ID is the unique run identifier within the caller's org.
+          type: string
+        priority:
+          description: Priority is the explicit priority tier (1..4) when scheduled
+            on a priority lane, or omitted for the default lane.
+          format: int64
+          type: integer
+        result:
+          description: Result holds the handler's JSON output once completed (omitted
+            for sealed eval.* runs).
+        run_id:
+          description: RunID identifies this durable execution in the shared engine.
+          type: string
+        status:
+          description: 'Status is the closed lifecycle state: queued, running, stalled,
+            completed, failed, or canceled.'
+          type: string
+        target:
+          description: Target is the pinned linked device id (dev_...) when targeted,
+            or omitted when eligible for any org device.
+          type: string
+        type:
+          description: Type is the worker handler executed for this run.
+          type: string
+        worker:
+          description: Worker is the identity of the worker that claimed or executed
+            the run, once claimed.
+          type: string
+      type: object
+    flow.flowStatus:
+      properties:
+        durable:
+          description: Durable is true when the org's flow and run store is open.
+          type: boolean
+        engine:
+          description: Engine is the executor every run goes through.
+          type: string
+        realtime:
+          $ref: '#/components/schemas/flow.Realtime'
+          description: |-
+            Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
+            binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
+        scheduler:
+          description: Scheduler is true when the shared embedded hanzoai/tasks scheduler
+            is attached.
+          type: boolean
+        schema:
+          description: Schema is the graph document the engine runs.
+          type: string
+      type: object
+    flow.flowTriggerRun:
+      properties:
+        action:
+          description: Action names the exact authorized action when consuming a server
+            approval.
+          type: string
+        approval:
+          description: Approval is an alias for ApprovalID.
+          type: string
+        approval_id:
+          description: ApprovalID is the server-issued approval id to atomically consume
+            before execution.
+          type: string
+        flow:
+          description: Flow is the flow's id, taken from the path.
+          type: string
+        flow_idempotency_key:
+          description: FlowIdempotencyKey optionally carries the flow-step idempotency
+            key for reconciliation.
+          type: string
+        idempotency_key:
+          description: IdempotencyKey optionally carries the stage-level idempotency
+            key for reconciliation.
+          type: string
+        input:
+          description: Input is the run's input value, handed to the graph's trigger
+            node.
+          type: string
+        object:
+          $ref: '#/components/schemas/flow.flowObject'
+          description: Object identifies the target record bound to the server approval.
+        opportunity_id:
+          description: OpportunityID optionally links this run to a CRM opportunity
+            for durable reconciliation.
+          type: string
+        org_id:
+          description: |-
+            OrgID optionally echoes the caller's org; tenant comes strictly from the
+            validated principal and a mismatch is refused with 403.
+          type: string
+        person_id:
+          description: PersonID optionally links this run to a CRM person.
+          type: string
+        session:
+          description: |-
+            Session groups runs into one conversation; one is minted when absent and
+            returned in the response.
+          type: string
+        stage:
+          description: |-
+            Stage names the durable flow stage; at most one active or completed
+            run is permitted per (org, flow, stage).
+          type: string
+        tweaks:
+          description: Tweaks override node fields for this run only, verbatim.
+      type: object
+    flow.flowUpdate:
+      properties:
+        data:
+          description: |-
+            Data replaces the flow graph when present; it must be a
+            hanzo.flow/v1 document.
+        description:
+          description: Description replaces the description when present.
+          type: string
+        enabled:
+          description: |-
+            Enabled activates or deactivates the flow and arms/disarms its durable
+            schedule when present.
+          type: boolean
+        flow:
+          description: Flow is the flow's id, taken from the path.
+          type: string
+        locked:
+          description: Locked freezes or unfreezes the flow against edits when present.
+          type: boolean
+        name:
+          description: Name renames the flow when present.
+          type: string
+        schedule:
+          description: Schedule sets or clears the top-level cron schedule when present.
+          type: string
+      type: object
+    flow.flowWorkflow:
+      properties:
+        blocked:
+          description: Blocked is why the server stopped the schedule.
+          type: string
+        created_at:
+          description: CreatedAt is when the flow was created.
+          format: int64
+          type: integer
+        data:
+          description: |-
+            Data is the flow graph: a hanzo.flow/v1 document of nodes and edges,
+            plus the approval policy it declares (requires_approval, gated_stages,
+            stage_actions, action) and any trigger node schedule.
+        description:
+          description: Description says what the flow does.
+          type: string
+        enabled:
+          description: |-
+            Enabled reports whether this flow is active; when enabled with a cron
+            schedule trigger, a durable hanzoai/tasks schedule is armed for it.
+          type: boolean
+        id:
+          description: ID is the flow's id, minted here on create.
+          type: string
+        locked:
+          description: Locked freezes the flow against edits.
+          type: boolean
+        name:
+          description: Name is the flow's display name.
+          type: string
+        run_as:
+          description: |-
+            RunAs is who the flow's schedule runs as: the signed-in person who last
+            changed what runs or when. The server stamps it; it is not an input. Empty
+            means nobody, and a schedule whose steps call this deployment then stops.
+          type: string
+        schedule:
+          description: |-
+            Schedule is an optional top-level cron expression (with optional CRON_TZ=<IANA>
+            prefix) for recurring durable execution.
+          type: string
+        updated_at:
+          description: |-
+            UpdatedAt is when the flow last changed; an approval is bound to the
+            version it was granted on, so a change invalidates it.
+          format: int64
+          type: integer
+      type: object
+    flow.flowWorkflowPage:
+      properties:
+        items:
+          description: Items are the flows on this page.
+          items:
+            $ref: '#/components/schemas/flow.flowWorkflow'
+          type: array
+        page:
+          description: Page is the page returned.
+          format: int64
+          type: integer
+        pages:
+          description: Pages is how many pages the org's flows fill.
+          format: int64
+          type: integer
+        size:
+          description: Size is the page size applied.
+          format: int64
+          type: integer
+        total:
+          description: Total is how many flows the org holds.
+          format: int64
+          type: integer
+      type: object
     form.Answer:
       properties:
         boolean:
@@ -99437,419 +100079,6 @@ components:
             $ref: '#/components/schemas/websearch.webResult'
           type: array
       type: object
-    workflow.Realtime:
-      properties:
-        endpoint:
-          description: Endpoint is the primary binary ZAP HTTP/2 and QUIC WebTransport
-            endpoint ("/v1/zap").
-          type: string
-        protocol:
-          description: Protocol is always "zap".
-          type: string
-        subject:
-          description: Subject is the canonical tenant-scoped sdk/bus and ZAP subject
-            ("t-<org>-<topic>").
-          type: string
-        ws_endpoint:
-          description: WSEndpoint is the binary ZAP WebSocket fallback endpoint ("/v1/ws").
-          type: string
-      type: object
-    workflow.flowCreate:
-      properties:
-        data:
-          description: |-
-            Data is the flow graph, a hanzo.flow/v1 document. Omit it to create
-            an empty flow.
-        description:
-          description: Description says what the flow does.
-          type: string
-        enabled:
-          description: |-
-            Enabled activates the flow on create and arms its durable schedule when
-            a cron/schedule trigger is present.
-          type: boolean
-        name:
-          description: Name is the flow's display name.
-          type: string
-        schedule:
-          description: |-
-            Schedule is an optional top-level 5-field cron expression (with optional
-            CRON_TZ=<IANA> prefix).
-          type: string
-      type: object
-    workflow.flowDeleted:
-      properties:
-        deleted:
-          description: 'Deleted is true: the flow, its durable schedule, and its run
-            records are gone.'
-          type: boolean
-        id:
-          description: ID is the flow that was deleted.
-          type: string
-      type: object
-    workflow.flowObject:
-      properties:
-        id:
-          description: ID is the record identifier within Type.
-          type: string
-        type:
-          description: Type is the record collection name (e.g. "opportunities").
-          type: string
-      type: object
-    workflow.flowRealtimeOut:
-      properties:
-        org:
-          description: Org is the validated tenant organization.
-          type: string
-        realtime:
-          $ref: '#/components/schemas/workflow.Realtime'
-          description: |-
-            Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
-            binary WebSocket fallback (/v1/ws), and canonical tenant subject.
-      type: object
-    workflow.flowRun:
-      properties:
-        action:
-          description: Action names the exact authorized action when consuming a server
-            approval.
-          type: string
-        approval:
-          description: Approval is an alias for ApprovalID.
-          type: string
-        approval_id:
-          description: ApprovalID is the server-issued approval id to atomically consume
-            before execution.
-          type: string
-        flow:
-          description: Flow is the id of a saved flow (wf_...) to execute synchronously.
-            Omit for an inline async device run.
-          type: string
-        flow_idempotency_key:
-          description: FlowIdempotencyKey optionally carries the flow-step idempotency
-            key for reconciliation.
-          type: string
-        id:
-          description: ID is an optional caller-chosen run id for idempotent async
-            submission; re-submitting an existing id returns that run unchanged. Auto-minted
-            as run_<hex> when omitted.
-          type: string
-        idempotency_key:
-          description: IdempotencyKey optionally carries the stage-level idempotency
-            key for reconciliation.
-          type: string
-        input:
-          description: 'Input is the run''s input: a string for saved flow DAG runs,
-            or any JSON object/value for async device runs.'
-        max_attempts:
-          description: MaxAttempts is the maximum number of async claim attempts before
-            permanent failure (default 1, max 10).
-          format: int64
-          type: integer
-        object:
-          $ref: '#/components/schemas/workflow.flowObject'
-          description: Object identifies the target record bound to the server approval.
-        opportunity_id:
-          description: OpportunityID optionally links this run to a CRM opportunity
-            for durable reconciliation.
-          type: string
-        org_id:
-          description: OrgID optionally echoes the caller's org; tenant comes strictly
-            from the validated principal and a mismatch is refused with 403.
-          type: string
-        person_id:
-          description: PersonID optionally links this run to a CRM person.
-          type: string
-        priority:
-          description: Priority optionally selects an async priority lane from 1 (highest)
-            to 4 (lowest); omit or pass 0 for the default lane.
-          format: int64
-          type: integer
-        reservation_id:
-          description: ReservationID authorizes an async run to execute on a device
-            held under an active exclusive compute reservation owned by the caller.
-          type: string
-        session:
-          description: Session groups saved flow runs into one conversation; one is
-            minted when absent and returned in the response.
-          type: string
-        stage:
-          description: Stage names the durable flow stage; at most one active or completed
-            run is permitted per (org, flow, stage).
-          type: string
-        target:
-          description: Target optionally pins an async run to one linked device by
-            its registry-issued device id (dev_... from GET /v1/devices). Omit or
-            pass "any" to run on any eligible org device.
-          type: string
-        timeout_seconds:
-          description: TimeoutSeconds bounds one async execution attempt in seconds
-            (default 3600, max 14400).
-          format: int64
-          type: integer
-        tweaks:
-          description: Tweaks override node fields for this saved flow run only, verbatim.
-        type:
-          description: Type is the handler to run for an inline async execution (e.g.
-            "hanzod.run", "research.bench", "research.tick", "studio.render", "fn.run",
-            "echo"). Sealed "eval.*" types are refused.
-          type: string
-        when_idle_only:
-          description: WhenIdleOnly refuses async submission with 409 Conflict when
-            the target device (or any device on the shared lane) holds an active exclusive
-            reservation.
-          type: boolean
-        workflow:
-          description: Workflow is an alias for Flow.
-          type: string
-      type: object
-    workflow.flowRunCancelIn:
-      properties:
-        id:
-          description: ID is the run identifier, bound from the URL path.
-          type: string
-        reason:
-          description: Reason optionally records why the run was canceled.
-          type: string
-        run:
-          description: Run optionally names a specific execution run id; defaults
-            to ID when omitted.
-          type: string
-      type: object
-    workflow.flowRunCanceled:
-      properties:
-        id:
-          description: ID is the canceled run identifier.
-          type: string
-        run_id:
-          description: RunID is the execution run identifier that was canceled.
-          type: string
-        status:
-          description: Status is always "canceled".
-          type: string
-      type: object
-    workflow.flowRunView:
-      properties:
-        attempt:
-          description: Attempt is the 1-based execution attempt count.
-          format: int64
-          type: integer
-        completed_at:
-          description: CompletedAt is the RFC3339 UTC timestamp when the run reached
-            a terminal state.
-          type: string
-        created_at:
-          description: CreatedAt is the RFC3339 UTC timestamp when the run was enqueued.
-          type: string
-        failure_cause:
-          description: FailureCause holds the error message when Status is failed.
-          type: string
-        id:
-          description: ID is the unique run identifier within the caller's org.
-          type: string
-        priority:
-          description: Priority is the explicit priority tier (1..4) when scheduled
-            on a priority lane, or omitted for the default lane.
-          format: int64
-          type: integer
-        result:
-          description: Result holds the handler's JSON output once completed (omitted
-            for sealed eval.* runs).
-        run_id:
-          description: RunID identifies this durable execution in the shared engine.
-          type: string
-        status:
-          description: 'Status is the closed lifecycle state: queued, running, stalled,
-            completed, failed, or canceled.'
-          type: string
-        target:
-          description: Target is the pinned linked device id (dev_...) when targeted,
-            or omitted when eligible for any org device.
-          type: string
-        type:
-          description: Type is the worker handler executed for this run.
-          type: string
-        worker:
-          description: Worker is the identity of the worker that claimed or executed
-            the run, once claimed.
-          type: string
-      type: object
-    workflow.flowStatus:
-      properties:
-        durable:
-          description: Durable is true when the org's flow and run store is open.
-          type: boolean
-        engine:
-          description: Engine is the executor every run goes through.
-          type: string
-        realtime:
-          $ref: '#/components/schemas/workflow.Realtime'
-          description: |-
-            Realtime advertises the unified binary ZAP primary endpoint (/v1/zap),
-            binary WebSocket fallback (/v1/ws), and canonical tenant subject for live updates.
-        scheduler:
-          description: Scheduler is true when the shared embedded hanzoai/tasks scheduler
-            is attached.
-          type: boolean
-        schema:
-          description: Schema is the graph document the engine runs.
-          type: string
-      type: object
-    workflow.flowTriggerRun:
-      properties:
-        action:
-          description: Action names the exact authorized action when consuming a server
-            approval.
-          type: string
-        approval:
-          description: Approval is an alias for ApprovalID.
-          type: string
-        approval_id:
-          description: ApprovalID is the server-issued approval id to atomically consume
-            before execution.
-          type: string
-        flow:
-          description: Flow is the flow's id, taken from the path.
-          type: string
-        flow_idempotency_key:
-          description: FlowIdempotencyKey optionally carries the flow-step idempotency
-            key for reconciliation.
-          type: string
-        idempotency_key:
-          description: IdempotencyKey optionally carries the stage-level idempotency
-            key for reconciliation.
-          type: string
-        input:
-          description: Input is the run's input value, handed to the graph's trigger
-            node.
-          type: string
-        object:
-          $ref: '#/components/schemas/workflow.flowObject'
-          description: Object identifies the target record bound to the server approval.
-        opportunity_id:
-          description: OpportunityID optionally links this run to a CRM opportunity
-            for durable reconciliation.
-          type: string
-        org_id:
-          description: |-
-            OrgID optionally echoes the caller's org; tenant comes strictly from the
-            validated principal and a mismatch is refused with 403.
-          type: string
-        person_id:
-          description: PersonID optionally links this run to a CRM person.
-          type: string
-        session:
-          description: |-
-            Session groups runs into one conversation; one is minted when absent and
-            returned in the response.
-          type: string
-        stage:
-          description: |-
-            Stage names the durable flow stage; at most one active or completed
-            run is permitted per (org, flow, stage).
-          type: string
-        tweaks:
-          description: Tweaks override node fields for this run only, verbatim.
-      type: object
-    workflow.flowUpdate:
-      properties:
-        data:
-          description: |-
-            Data replaces the flow graph when present; it must be a
-            hanzo.flow/v1 document.
-        description:
-          description: Description replaces the description when present.
-          type: string
-        enabled:
-          description: |-
-            Enabled activates or deactivates the flow and arms/disarms its durable
-            schedule when present.
-          type: boolean
-        flow:
-          description: Flow is the flow's id, taken from the path.
-          type: string
-        locked:
-          description: Locked freezes or unfreezes the flow against edits when present.
-          type: boolean
-        name:
-          description: Name renames the flow when present.
-          type: string
-        schedule:
-          description: Schedule sets or clears the top-level cron schedule when present.
-          type: string
-      type: object
-    workflow.flowWorkflow:
-      properties:
-        blocked:
-          description: Blocked is why the server stopped the schedule.
-          type: string
-        created_at:
-          description: CreatedAt is when the flow was created.
-          format: int64
-          type: integer
-        data:
-          description: |-
-            Data is the flow graph: a hanzo.flow/v1 document of nodes and edges,
-            plus the approval policy it declares (requires_approval, gated_stages,
-            stage_actions, action) and any trigger node schedule.
-        description:
-          description: Description says what the flow does.
-          type: string
-        enabled:
-          description: |-
-            Enabled reports whether this flow is active; when enabled with a cron
-            schedule trigger, a durable hanzoai/tasks schedule is armed for it.
-          type: boolean
-        id:
-          description: ID is the flow's id, minted here on create.
-          type: string
-        locked:
-          description: Locked freezes the flow against edits.
-          type: boolean
-        name:
-          description: Name is the flow's display name.
-          type: string
-        run_as:
-          description: |-
-            RunAs is who the flow's schedule runs as: the signed-in person who last
-            changed what runs or when. The server stamps it; it is not an input. Empty
-            means nobody, and a schedule whose steps call this deployment then stops.
-          type: string
-        schedule:
-          description: |-
-            Schedule is an optional top-level cron expression (with optional CRON_TZ=<IANA>
-            prefix) for recurring durable execution.
-          type: string
-        updated_at:
-          description: |-
-            UpdatedAt is when the flow last changed; an approval is bound to the
-            version it was granted on, so a change invalidates it.
-          format: int64
-          type: integer
-      type: object
-    workflow.flowWorkflowPage:
-      properties:
-        items:
-          description: Items are the flows on this page.
-          items:
-            $ref: '#/components/schemas/workflow.flowWorkflow'
-          type: array
-        page:
-          description: Page is the page returned.
-          format: int64
-          type: integer
-        pages:
-          description: Pages is how many pages the org's flows fill.
-          format: int64
-          type: integer
-        size:
-          description: Size is the page size applied.
-          format: int64
-          type: integer
-        total:
-          description: Total is how many flows the org holds.
-          format: int64
-          type: integer
-      type: object
     world.Filters:
       properties:
         keywords:
@@ -139251,6 +139480,707 @@ paths:
       x-app: crawl
       x-public: true
       x-tool: true
+  /v1/cron:
+    get:
+      description: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      operationId: get_cron
+      parameters:
+      - description: 'Status optionally filters returned jobs: active, paused, scheduled,
+          running, completed, failed, canceled.'
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJobList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    post:
+      description: Creates a recurring cron/interval schedule or a delayed one-shot
+        job in hanzoai/tasks.
+      operationId: post_cron
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronCreateReq'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a recurring cron/interval schedule or a delayed one-shot job
+        in hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs:
+    get:
+      description: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      operationId: get_cron_jobs
+      parameters:
+      - description: 'Status optionally filters returned jobs: active, paused, scheduled,
+          running, completed, failed, canceled.'
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJobList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    post:
+      description: Creates a recurring cron/interval schedule or a delayed one-shot
+        job in hanzoai/tasks.
+      operationId: post_cron_jobs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronCreateReq'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a recurring cron/interval schedule or a delayed one-shot job
+        in hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}:
+    delete:
+      description: Deletes a recurring schedule or cancels a pending one-shot cron
+        job.
+      operationId: delete_cron_jobs_by_id
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronDeleted'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Deletes a recurring schedule or cancels a pending one-shot cron job.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    get:
+      description: Returns one recurring schedule or one-shot cron job by identifier.
+      operationId: get_cron_jobs_by_id
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns one recurring schedule or one-shot cron job by identifier.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    patch:
+      description: Updates a recurring schedule's cadence, timezone, callback target,
+        payload, or pause state.
+      operationId: patch_cron_jobs_by_id
+      parameters:
+      - description: ID is the job identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronPatchReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Updates a recurring schedule's cadence, timezone, callback target,
+        payload, or pause state.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}/pause:
+    post:
+      description: Pauses a recurring cron schedule without deleting its configuration.
+      operationId: post_cron_jobs_by_id_pause
+      parameters:
+      - description: ID is the job identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronPauseReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Pauses a recurring cron schedule without deleting its configuration.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}/resume:
+    post:
+      description: Resumes a paused recurring cron schedule.
+      operationId: post_cron_jobs_by_id_resume
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Resumes a paused recurring cron schedule.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}/runs:
+    get:
+      description: Lists recent durable workflow executions recorded for a cron job
+        in hanzoai/tasks.
+      operationId: get_cron_jobs_by_id_runs
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronRunList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists recent durable workflow executions recorded for a cron job in
+        hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}/trigger:
+    post:
+      description: Triggers an immediate execution of a recurring cron schedule on
+        hanzoai/tasks.
+      operationId: post_cron_jobs_by_id_trigger
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronTriggered'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Triggers an immediate execution of a recurring cron schedule on hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/jobs/{id}/unpause:
+    post:
+      description: Resumes a paused recurring cron schedule.
+      operationId: post_cron_jobs_by_id_unpause
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Resumes a paused recurring cron schedule.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules:
+    get:
+      description: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      operationId: get_cron_schedules
+      parameters:
+      - description: 'Status optionally filters returned jobs: active, paused, scheduled,
+          running, completed, failed, canceled.'
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJobList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists recurring schedules and one-shot cron jobs owned by the caller's
+        org.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    post:
+      description: Creates a recurring cron/interval schedule or a delayed one-shot
+        job in hanzoai/tasks.
+      operationId: post_cron_schedules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronCreateReq'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a recurring cron/interval schedule or a delayed one-shot job
+        in hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}:
+    delete:
+      description: Deletes a recurring schedule or cancels a pending one-shot cron
+        job.
+      operationId: delete_cron_schedules_by_id
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronDeleted'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Deletes a recurring schedule or cancels a pending one-shot cron job.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    get:
+      description: Returns one recurring schedule or one-shot cron job by identifier.
+      operationId: get_cron_schedules_by_id
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns one recurring schedule or one-shot cron job by identifier.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+    patch:
+      description: Updates a recurring schedule's cadence, timezone, callback target,
+        payload, or pause state.
+      operationId: patch_cron_schedules_by_id
+      parameters:
+      - description: ID is the job identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronPatchReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Updates a recurring schedule's cadence, timezone, callback target,
+        payload, or pause state.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}/pause:
+    post:
+      description: Pauses a recurring cron schedule without deleting its configuration.
+      operationId: post_cron_schedules_by_id_pause
+      parameters:
+      - description: ID is the job identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/flow.CronPauseReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Pauses a recurring cron schedule without deleting its configuration.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}/resume:
+    post:
+      description: Resumes a paused recurring cron schedule.
+      operationId: post_cron_schedules_by_id_resume
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Resumes a paused recurring cron schedule.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}/runs:
+    get:
+      description: Lists recent durable workflow executions recorded for a cron job
+        in hanzoai/tasks.
+      operationId: get_cron_schedules_by_id_runs
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronRunList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists recent durable workflow executions recorded for a cron job in
+        hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}/trigger:
+    post:
+      description: Triggers an immediate execution of a recurring cron schedule on
+        hanzoai/tasks.
+      operationId: post_cron_schedules_by_id_trigger
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronTriggered'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Triggers an immediate execution of a recurring cron schedule on hanzoai/tasks.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
+  /v1/cron/schedules/{id}/unpause:
+    post:
+      description: Resumes a paused recurring cron schedule.
+      operationId: post_cron_schedules_by_id_unpause
+      parameters:
+      - description: ID is the job or schedule identifier from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/flow.CronJob'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Resumes a paused recurring cron schedule.
+      tags:
+      - flow
+      x-app: flow
+      x-public: true
+      x-tool: true
   /v1/cyber/approvals:
     get:
       description: Returns risk-scored action approvals for the caller's org.
@@ -147493,7 +148423,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflowPage'
+                $ref: '#/components/schemas/flow.flowWorkflowPage'
           description: ok
         default:
           content:
@@ -147503,8 +148433,8 @@ paths:
           description: refused
       summary: Lists the caller's flows, newest first, paged.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
     post:
@@ -147522,14 +148452,14 @@ paths:
               description: route tickets
               name: support-triage
             schema:
-              $ref: '#/components/schemas/workflow.flowCreate'
+              $ref: '#/components/schemas/flow.flowCreate'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflow'
+                $ref: '#/components/schemas/flow.flowWorkflow'
           description: ok
         default:
           content:
@@ -147539,8 +148469,8 @@ paths:
           description: refused
       summary: Creates a flow in the caller's org.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/{flow}:
@@ -147562,7 +148492,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowDeleted'
+                $ref: '#/components/schemas/flow.flowDeleted'
           description: ok
         default:
           content:
@@ -147573,8 +148503,8 @@ paths:
       summary: Deletes one of the caller's flows, disarms any durable schedule, and
         removes its run records.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
     get:
@@ -147595,7 +148525,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflow'
+                $ref: '#/components/schemas/flow.flowWorkflow'
           description: ok
         default:
           content:
@@ -147605,8 +148535,8 @@ paths:
           description: refused
       summary: Reads one of the caller's flows — the full record, graph included.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
     patch:
@@ -147630,14 +148560,14 @@ paths:
             example:
               description: route tickets to the right queue
             schema:
-              $ref: '#/components/schemas/workflow.flowUpdate'
+              $ref: '#/components/schemas/flow.flowUpdate'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflow'
+                $ref: '#/components/schemas/flow.flowWorkflow'
           description: ok
         default:
           content:
@@ -147648,8 +148578,8 @@ paths:
       summary: 'Patches one of the caller''s flows: name, description, graph, locked,
         enabled, or schedule — only the stated fields move.'
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/disable:
@@ -147670,7 +148600,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflow'
+                $ref: '#/components/schemas/flow.flowWorkflow'
           description: ok
         default:
           content:
@@ -147681,8 +148611,8 @@ paths:
       summary: Disables one of the caller's flows and disarms any durable hanzoai/tasks
         schedule registered for it.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/enable:
@@ -147704,7 +148634,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowWorkflow'
+                $ref: '#/components/schemas/flow.flowWorkflow'
           description: ok
         default:
           content:
@@ -147716,8 +148646,8 @@ paths:
         schedule inside the caller's org shard whenever the flow carries a cron or
         schedule trigger.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/run:
@@ -147740,7 +148670,7 @@ paths:
             example:
               input: summarize today's tickets
             schema:
-              $ref: '#/components/schemas/workflow.flowTriggerRun'
+              $ref: '#/components/schemas/flow.flowTriggerRun'
         required: true
       responses:
         "200":
@@ -147757,8 +148687,8 @@ paths:
       summary: Executes the flow addressed by the URL path synchronously and returns
         its trace.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/events:
@@ -147773,7 +148703,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowRealtimeOut'
+                $ref: '#/components/schemas/flow.flowRealtimeOut'
           description: ok
         default:
           content:
@@ -147784,14 +148714,14 @@ paths:
       summary: Returns the canonical ZAP realtime subscription descriptor (/v1/zap
         + /v1/ws) for durable flow and run events in the caller's validated org.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/runs:
     get:
       description: |-
-        Lists recorded executions on /v1/flow/runs (and /v1/flows/runs):
+        Lists recorded executions on /v1/flows/runs:
           - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.
           - Omit `flow` to list all durable async runs in the caller's org (optionally narrowed
             by closed `status`, `target` device id or `"any"`, `type`, and `limit`).
@@ -147872,17 +148802,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Lists recorded executions on /v1/flow/runs (and /v1/flows/runs): -
-        Pass `?flow=wf_...` to read one saved flow''s durable ledger rows and recent
-        traces.'
+      summary: 'Lists recorded executions on /v1/flows/runs: - Pass `?flow=wf_...`
+        to read one saved flow''s durable ledger rows and recent traces.'
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
     post:
       description: |-
-        Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface:
+        Executes work on the unified /v1/flows/runs surface:
           - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph
             synchronously in Go and returns its trace.
           - When `flow` is omitted and `type` (or async target/options) is present,
@@ -147900,7 +148829,7 @@ paths:
               target: dev_0123456789abcdef0123456789abcdef
               type: hanzod.run
             schema:
-              $ref: '#/components/schemas/workflow.flowRun'
+              $ref: '#/components/schemas/flow.flowRun'
         required: true
       responses:
         "200":
@@ -147914,12 +148843,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface:
-        - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph synchronously
-        in Go and returns its trace.'
+      summary: 'Executes work on the unified /v1/flows/runs surface: - When `flow`
+        (wf_...) is present, runs that saved hanzo.flow/v1 graph synchronously in
+        Go and returns its trace.'
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/runs/{id}:
@@ -147941,7 +148870,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowRunView'
+                $ref: '#/components/schemas/flow.flowRunView'
           description: ok
         default:
           content:
@@ -147953,8 +148882,8 @@ paths:
         lifecycle status, target device, claiming worker, failure cause, and completed
         JSON result (redacted for sealed eval.* runs).
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/runs/{id}/cancel:
@@ -147974,14 +148903,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/workflow.flowRunCancelIn'
+              $ref: '#/components/schemas/flow.flowRunCancelIn'
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowRunCanceled'
+                $ref: '#/components/schemas/flow.flowRunCanceled'
           description: ok
         default:
           content:
@@ -147991,8 +148920,8 @@ paths:
           description: refused
       summary: Cancels a queued or running execution in the caller's org by id.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/runs/events:
@@ -148006,7 +148935,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowRealtimeOut'
+                $ref: '#/components/schemas/flow.flowRealtimeOut'
           description: ok
         default:
           content:
@@ -148017,8 +148946,8 @@ paths:
       summary: Returns the canonical ZAP realtime subscription descriptor for durable
         flow run events (canonical alias of GET /v1/flows/events).
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/flows/status:
@@ -148032,7 +148961,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/workflow.flowStatus'
+                $ref: '#/components/schemas/flow.flowStatus'
           description: ok
         default:
           content:
@@ -148043,8 +148972,8 @@ paths:
       summary: Names the engine and reports whether the caller's org store and shared
         durable scheduler are open.
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
       x-tool: true
   /v1/foley/generations:
@@ -219568,8 +220497,8 @@ paths:
       operationId: delete_workflow
       summary: Redirect to the workflow API root
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
     get:
       description: |-
@@ -219579,8 +220508,8 @@ paths:
       operationId: get_workflow
       summary: Redirect to the workflow API root
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
     patch:
       description: |-
@@ -219590,8 +220519,8 @@ paths:
       operationId: patch_workflow
       summary: Redirect to the workflow API root
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
     post:
       description: |-
@@ -219601,8 +220530,8 @@ paths:
       operationId: post_workflow
       summary: Redirect to the workflow API root
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
     put:
       description: |-
@@ -219612,8 +220541,8 @@ paths:
       operationId: put_workflow
       summary: Redirect to the workflow API root
       tags:
-      - workflow
-      x-app: workflow
+      - flow
+      x-app: flow
       x-public: true
   /v1/world:
     get:
@@ -223009,6 +223938,10 @@ tags:
 - description: 'Package flags is feature flags: ship it dark, then turn it on for
     who you pick.'
   name: flag
+- description: 'Package flow is Hanzo Flow: unified durable workflows, visual DAG
+    graphs, async device runs, and platform cron on the ONE embedded hanzoai/tasks
+    engine.'
+  name: flow
 - description: 'Package form mounts forms (github.com/hanzoai/form) at /v1/form, the
     way apps/iam mounts hanzoai/iam: the module owns every route and every rule of
     a form, and this package hands it what only cloud knows.'
@@ -223209,9 +224142,6 @@ tags:
 - description: Package websearch is a web search and a page fetch your agents can
     call.
   name: websearch
-- description: 'Package workflow is Hanzo Workflow: durable workflows that survive
-    a crash, with every run visible and replayable.'
-  name: workflow
 - description: Package world is a live news feed filtered to what your project cares
     about.
   name: world

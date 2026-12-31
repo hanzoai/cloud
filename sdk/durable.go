@@ -104,9 +104,8 @@ func resetEmbeddedTasksReady() {
 func EmbeddedTasks() *tasksengine.Embedded { return embeddedTasks.Load() }
 
 // tasksEventsHandler holds the guarded SSE event-stream handler registered by
-// apps/workflow so sibling planes (such as apps/flow on /v1/flows/events and
-// /v1/flows/runs/events) can serve the exact same org-scoped, guard-filtered
-// durable event stream without importing apps/workflow directly.
+// apps/flow so /v1/flows/events and /v1/flows/runs/events share the exact same
+// org-scoped, guard-filtered durable event stream without importing apps/flow directly.
 var tasksEventsHandler atomic.Pointer[http.Handler]
 
 // SetTasksEventsHandler registers (or clears, when h is nil) the guarded SSE
@@ -120,7 +119,7 @@ func SetTasksEventsHandler(h http.Handler) {
 }
 
 // TasksEventsHandler returns the guarded SSE event-stream handler registered by
-// apps/workflow, or nil when not yet mounted.
+// apps/flow, or nil when not yet mounted.
 func TasksEventsHandler() http.Handler {
 	p := tasksEventsHandler.Load()
 	if p == nil {
@@ -130,9 +129,9 @@ func TasksEventsHandler() http.Handler {
 }
 
 // tasksNamespacesHandler holds the guarded durable-engine namespaces handler
-// registered by apps/workflow so sibling planes (such as apps/flow on
-// /v1/flows/namespaces/*, aliased from /v1/flow/namespaces/*) delegate directly
-// to the ONE shared guarded durable engine without importing apps/workflow.
+// registered by apps/flow so /v1/flows/namespaces/* (aliased from
+// /v1/flow/namespaces/*) delegates directly to the ONE shared guarded durable
+// engine without importing apps/flow.
 var tasksNamespacesHandler atomic.Pointer[http.Handler]
 
 // SetTasksNamespacesHandler registers (or clears, when h is nil) the guarded
@@ -146,7 +145,7 @@ func SetTasksNamespacesHandler(h http.Handler) {
 }
 
 // TasksNamespacesHandler returns the guarded durable-engine namespaces handler
-// registered by apps/workflow, or nil when not yet mounted.
+// registered by apps/flow, or nil when not yet mounted.
 func TasksNamespacesHandler() http.Handler {
 	p := tasksNamespacesHandler.Load()
 	if p == nil {
@@ -268,7 +267,7 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	// it — and the one that should is the app that serves the Tasks product. Every
 	// process trying meant seven of eight logging "address already in use" for a
 	// listener they had no business exposing.
-	if app != "tasks" && app != "workflow" && app != "cloud" {
+	if app != "tasks" && app != "flow" && app != "cloud" {
 		return
 	}
 	if deps.Discovery == "" {

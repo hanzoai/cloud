@@ -182,10 +182,10 @@ var allowedTokenPrimitives = map[string]string{
 		"secret, constant-time checked. It verifies THEIR signature and mints nothing.",
 	"apps/provider/gateways.go": "Amazon Bedrock request signing — AWS Signature Version 4 under the org's own " +
 		"key. It speaks Amazon's auth wire and mints nothing a Hanzo surface accepts.",
-	"apps/workflow/seal.go": "seals a NON-IDENTITY value: who queued a job, over (org, sub, type, queue, essence) " +
+	"apps/flow/seal.go": "seals a NON-IDENTITY value: who queued a job, over (org, sub, type, queue, essence) " +
 		"under a key derived from the data-plane master, so a job written straight into the queue names no " +
 		"sender. The worker still acts under its own standing.",
-	"apps/workflow/flow/identity.go": "reads the subject and expiry of the token IAM just minted for a run, " +
+	"apps/flow/identity.go": "reads the subject and expiry of the token IAM just minted for a run, " +
 		"unverified because IAM's own answer carried it; mints nothing.",
 	"apps/webhook/dispatch.go": "outbound delivery signatures — signs what WE deliver " +
 		"(Stripe-style t=,v1= over timestamp+body) so subscribers can verify us.",

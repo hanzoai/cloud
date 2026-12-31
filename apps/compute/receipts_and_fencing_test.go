@@ -73,7 +73,7 @@ func seedFencingWorkflowPeer(t *testing.T, orgJobs map[string][]tasks.Standalone
 		return nil, zip.ErrNotFound("cancel: no such activity")
 	}, zip.WithOperationID(client.WorkflowCancel))
 
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = wf.Listen(sock) }()
 	t.Cleanup(func() { _ = wf.Shutdown() })
 	for range 300 {

@@ -19,7 +19,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/apps/auto"
-	"hanzo.ai/cloud/apps/workflow/flow"
+	"hanzo.ai/cloud/apps/flow"
 	"hanzo.ai/cloud/apps/task"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"

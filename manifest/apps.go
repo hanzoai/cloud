@@ -594,9 +594,10 @@ var Apps = []App{
 	// same-origin — the edge serves the bundle at that host's root and hands
 	// /v1/workflow here, so one origin survives the split.
 	//
-	// Turn (Embedded in-process): runs platform cron schedules, /v1/admin/workflow/backup
-	// durable tasks, and the folded Hanzo Flow DAG/run surface (/v1/flows).
-	{Name: "workflow", Prefixes: []string{"/v1/workflow", "/v1/admin/workflow/backup", "/v1/flows"}, Turn: true, Embedded: true},
+	// Turn (Embedded in-process): runs platform cron schedules, /v1/cron,
+	// /v1/admin/workflow/backup durable tasks, /v1/workflow engine routes, and the
+	// Hanzo Flow DAG/run surface (/v1/flows, aliased at /v1/flow).
+	{Name: "flow", Prefixes: []string{"/v1/flows", "/v1/cron", "/v1/workflow", "/v1/admin/workflow/backup"}, Turn: true, Embedded: true},
 	// The address was already the word: the product is Hanzo Auto, the app has
 	// always served one group at /v1/auto, and HIP-1063's front matter reads
 	// capability: auto. Only the package name was out of step, so HIP-0139 §7.3

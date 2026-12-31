@@ -396,8 +396,8 @@ apps/websearch apps/account
 apps/websearch apps/crawl
 apps/websearch harness/planetest
 apps/websearch internal/host
-apps/workflow cron
-apps/workflow harness/sqltest
+apps/flow cron
+apps/flow harness/sqltest
 apps/world harness/sqltest
 apps/x402 apps/kms
 apps/x402 apps/wallet

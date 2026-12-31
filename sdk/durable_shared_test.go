@@ -224,7 +224,7 @@ func TestDurableDatabasePolicy(t *testing.T) {
 			_ = db.Close()
 			t.Fatal("an engine opened beside a move of its files that was under way")
 		}
-		for _, app := range []string{"ai", "auto", "code", "compute", "function", "git", "knowledge", "marketing", "studio", "workflow"} {
+		for _, app := range []string{"ai", "auto", "code", "compute", "flow", "function", "git", "knowledge", "marketing", "studio"} {
 			if got := manifest.SQLStores["tasks-"+app]; got != app {
 				t.Errorf("tasks-%s is declared for %q: the app that embeds the engine must own its schema's connections", app, got)
 			}

@@ -33,7 +33,7 @@ import (
 	"hanzo.ai/cloud/apps/usage"
 	"hanzo.ai/cloud/apps/webhook"
 	"hanzo.ai/cloud/apps/websearch"
-	"hanzo.ai/cloud/apps/workflow"
+	"hanzo.ai/cloud/apps/flow"
 	"hanzo.ai/cloud/cmd/cloud/core"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
@@ -71,10 +71,10 @@ var plugins = []cloud.Plugin{
 		Prefixes: manifest.GrantFor("skills"),
 	},
 	{
-		Name:     "workflow",
+		Name:     "flow",
 		Price:    cloud.Free,
-		Use:      workflow.Use,
-		Shutdown: workflow.Shutdown,
+		Use:      flow.Use,
+		Shutdown: flow.Shutdown,
 	},
 	{
 		Name:  "billing",

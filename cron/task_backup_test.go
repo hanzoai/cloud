@@ -345,7 +345,7 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 
 	cs := fake.NewClientset(
 		&corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: "git-writer", Namespace: "hanzo", Labels: map[string]string{"app": "git"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "cloud-0", Namespace: "hanzo", Labels: map[string]string{"app": "cloud"}},
 			Spec:       corev1.PodSpec{NodeName: "node-a"},
 			Status: corev1.PodStatus{
 				Phase:      corev1.PodRunning,
@@ -353,9 +353,12 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 			},
 		},
 		&corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: "git-standby", Namespace: "hanzo", Labels: map[string]string{"app": "git"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "ssh-worker-abc", Namespace: "hanzo-ci", Labels: map[string]string{"app": "ssh-worker"}},
 			Spec:       corev1.PodSpec{NodeName: "node-b"},
-			Status:     corev1.PodStatus{Phase: corev1.PodRunning},
+			Status: corev1.PodStatus{
+				Phase:      corev1.PodRunning,
+				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+			},
 		},
 	)
 	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)

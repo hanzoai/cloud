@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/sdk"
 	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
@@ -62,7 +62,7 @@ type fleetView interface {
 // would carry no sender, and no machine's owner could tell whose script it was. A
 // test replaces it.
 var enqueue = func(ctx context.Context, org string, in *client.EnqueueIn) error {
-	_, err := workflow.WorkflowEnqueue(asCaller(ctx, org), in)
+	_, err := flow.WorkflowEnqueue(asCaller(ctx, org), in)
 	return err
 }
 

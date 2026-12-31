@@ -167,7 +167,7 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 		return nil, zip.ErrNotFound("cancel: no such activity")
 	}, zip.WithOperationID(client.WorkflowCancel))
 
-	sock := zip.SocketPath("workflow")
+	sock := zip.SocketPath("flow")
 	go func() { _ = peer.Listen(sock) }()
 	t.Cleanup(func() { _ = peer.Shutdown() })
 	for range 300 {

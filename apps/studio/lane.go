@@ -32,7 +32,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/orm/tenant"
@@ -173,7 +173,7 @@ func (gpuLane) enqueue(ctx context.Context, org string, j job) error {
 	if err != nil {
 		return err
 	}
-	_, err = workflow.WorkflowEnqueue(cloud.For(ctx, org), &client.EnqueueIn{
+	_, err = flow.WorkflowEnqueue(cloud.For(ctx, org), &client.EnqueueIn{
 		Namespace: gpuNS, ID: j.ID, Type: gpuType, Queue: j.Queue, Input: in,
 		Attempts: 1, Heartbeat: gpuLease.String(), Start: gpuStart.String(), Close: gpuClose.String(),
 	})
@@ -184,9 +184,9 @@ func (gpuLane) enqueue(ctx context.Context, org string, j job) error {
 }
 
 func (gpuLane) describe(ctx context.Context, org, id string) (task, error) {
-	a, err := workflow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: gpuNS, ID: id})
+	a, err := flow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: gpuNS, ID: id})
 	if status(err) == http.StatusNotFound {
-		a, err = workflow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: legacyGPUNS, ID: id})
+		a, err = flow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: legacyGPUNS, ID: id})
 	}
 	if status(err) == http.StatusNotFound {
 		return task{}, errNoJob
@@ -203,9 +203,9 @@ func (gpuLane) describe(ctx context.Context, org, id string) (task, error) {
 }
 
 func (gpuLane) cancel(ctx context.Context, org, id, reason string) error {
-	_, err := workflow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: gpuNS, ID: id, Reason: reason})
+	_, err := flow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: gpuNS, ID: id, Reason: reason})
 	if status(err) == http.StatusNotFound {
-		_, err = workflow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: legacyGPUNS, ID: id, Reason: reason})
+		_, err = flow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: legacyGPUNS, ID: id, Reason: reason})
 	}
 	switch status(err) {
 	case http.StatusNotFound, http.StatusConflict:

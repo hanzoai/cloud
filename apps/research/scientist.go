@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/client/flow"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/orm"
 	ormdb "hanzo.ai/orm/db"
@@ -1172,7 +1172,7 @@ func listWorkflowNamespace(ctx context.Context, org, ns string) []wfActivityRow 
 	cursor := ""
 	seen := map[string]bool{}
 	for range liveFleetMaxPages {
-		page, err := workflow.WorkflowActivities(cloud.For(ctx, org),
+		page, err := flow.WorkflowActivities(cloud.For(ctx, org),
 			&client.ActivitiesIn{Namespace: ns, Cursor: cursor, Size: liveFleetPageSize})
 		if err != nil || page == nil {
 			return out

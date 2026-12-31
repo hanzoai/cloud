@@ -65,6 +65,7 @@ type state struct {
 	end      context.CancelFunc
 	arriving *sync.WaitGroup
 	sshSrv   *SSHServer
+	packExec packExecutor
 }
 
 // storeFor resolves the caller's org-scoped repo-metadata store, opening the
@@ -233,6 +234,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("git.Use:  open storage: %w", err)
 	}
 	b := cloud.NewBase(deps, "git")
+	packExec, err := newPackExecutorFromEnv(b.Log)
+	if err != nil {
+		return fmt.Errorf("git.Use: init pack executor: %w", err)
+	}
 	life, end := context.WithCancel(context.Background())
 	s := &cloud.Service[state]{Base: b, State: state{
 		stores:   cloud.NewOrgStore(b, "git", openStore),
@@ -249,6 +254,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		metrics:  &metricsHolder{},
 		end:      end,
 		arriving: &sync.WaitGroup{},
+		packExec: packExec,
 	}}
 	mounted.Store(s)
 
@@ -394,17 +400,19 @@ func startEmbeddedSSH(s *cloud.Service[state]) error {
 		return err
 	}
 
-	var exec packExecutor
-	if workerAddr := strings.TrimSpace(env.Or("GIT_WORKER_ZAP_ADDR", "")); workerAddr != "" {
-		vmExec, err := NewVMPackExecutor(VMPackExecutorConfig{
-			Addr:       workerAddr,
-			S3Endpoint: strings.TrimSpace(env.Or("GIT_WORKER_S3_ENDPOINT", "")),
-			Logger:     s.Log,
-		})
-		if err != nil {
-			return fmt.Errorf("init git-worker executor: %w", err)
+	var exec packExecutor = s.State.packExec
+	if exec == nil {
+		if workerAddr := strings.TrimSpace(env.Or("GIT_WORKER_ZAP_ADDR", "")); workerAddr != "" {
+			vmExec, err := NewVMPackExecutor(VMPackExecutorConfig{
+				Addr:       workerAddr,
+				S3Endpoint: strings.TrimSpace(env.Or("GIT_WORKER_S3_ENDPOINT", "")),
+				Logger:     s.Log,
+			})
+			if err != nil {
+				return fmt.Errorf("init git-worker executor: %w", err)
+			}
+			exec = vmExec
 		}
-		exec = vmExec
 	}
 
 	row, ok := manifest.Named("git")

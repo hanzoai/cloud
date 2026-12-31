@@ -127,7 +127,7 @@ var capabilityEdition = map[string]Edition{
 	"wallet":       EditionOSS,
 	"webhook":      EditionOSS,
 	"websearch":    EditionOSS,
-	"workflow":     EditionOSS,
+	"flow":         EditionOSS,
 	"world":        EditionOSS,
 	"x402":         EditionOSS,
 }

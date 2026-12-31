@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/sdk/principal"
@@ -218,6 +219,37 @@ func uploadPack(s *cloud.Service[state], c *zip.Ctx) error {
 	if err != nil {
 		return unpacked(err)
 	}
+	if _, remote := s.State.packExec.(*vmPackExecutor); remote {
+		proto := gitProtocol(c)
+		life := s.State.life
+		if life == nil {
+			life = context.Background()
+		}
+		opCtx, cancelOp := context.WithTimeout(life, 30*time.Minute)
+		pr, pw := io.Pipe()
+		go func() {
+			_, werr := s.State.packExec.UploadPack(opCtx, PackRequest{
+				Org:          who.org,
+				Project:      who.project,
+				Repo:         who.repo,
+				BareDir:      bareDir,
+				Protocol:     proto,
+				StatelessRPC: true,
+				Stdin:        body,
+				Stdout:       pw,
+			})
+			_ = pw.CloseWithError(werr)
+		}()
+		c.SetHeader("Content-Type", "application/x-"+svcUploadPack+"-result")
+		setGitNoCache(c)
+		return c.SendStream(&holdReadCloser{
+			ReadCloser: pr,
+			release: func() {
+				cancelOp()
+				done()
+			},
+		})
+	}
 	stream, err := startPackRPC(c.Context(), s.Log, bareDir, svcUploadPack, gitProtocol(c), body)
 	if err != nil {
 		done()
@@ -229,6 +261,20 @@ func uploadPack(s *cloud.Service[state], c *zip.Ctx) error {
 	c.SetHeader("Content-Type", "application/x-"+svcUploadPack+"-result")
 	setGitNoCache(c)
 	return c.SendStream(stream)
+}
+
+type holdReadCloser struct {
+	io.ReadCloser
+	release func()
+}
+
+func (h *holdReadCloser) Close() error {
+	err := h.ReadCloser.Close()
+	if fn := h.release; fn != nil {
+		h.release = nil
+		fn()
+	}
+	return err
 }
 
 // unpacked is a pack request whose repository could not be opened, as the client
@@ -350,26 +396,60 @@ func receivePack(s *cloud.Service[state], c *zip.Ctx) error {
 	before := branchTips(c.Context(), bareDir)
 	beforeTags := tagTips(c.Context(), bareDir)
 
-	cmd, err := gitCmd(c.Context(), gitProtocolEnv(gitProtocol(c)),
-		append(packConfigArgs(svcReceivePack), packSubcommand(svcReceivePack), "--stateless-rpc", bareDir)...)
-	if err != nil {
-		return zip.Errorf(http.StatusInternalServerError, "%v", err)
-	}
 	var report bytes.Buffer
 	stderr := &cappedBuffer{cap: stderrCap}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = body, &report, stderr
-	runErr := withPackSlot(c.Context(), cmd.Run)
+	exec := s.State.packExec
+	if exec == nil {
+		exec = newLocalPackExecutor(s.Log)
+	}
+	res, runErr := exec.ReceivePack(c.Context(), PackRequest{
+		Org:          org,
+		Project:      project,
+		Repo:         name,
+		BareDir:      bareDir,
+		Protocol:     gitProtocol(c),
+		StatelessRPC: true,
+		Stdin:        body,
+		Stdout:       &report,
+		Stderr:       stderr,
+	})
+	if res.Stderr != "" && stderr.String() == "" {
+		_, _ = stderr.Write([]byte(res.Stderr))
+	}
 
 	// The pack has landed on disk; meter + fire builds on a cancel-immune context
 	// (the branch diff is ground truth, so it runs even on a non-zero exit). The
 	// pusher is the gateway-validated user id (X-User-Id) — best-effort attribution.
 	bg := context.WithoutCancel(c.Context())
 	recordUsage(s, bg, org, project, name)
-	fireBranchBuilds(s, bg, org, project, name, c.User(), before, branchTips(bg, bareDir))
-	fireTagPushes(s, bg, org, project, name, c.User(), beforeTags, tagTips(bg, bareDir))
+	afterBranches := branchTips(bg, bareDir)
+	afterTags := tagTips(bg, bareDir)
+	for _, u := range res.UpdatedRefs {
+		if b, ok := strings.CutPrefix(u.Ref, "refs/heads/"); ok && b != "" {
+			if afterBranches == nil {
+				afterBranches = map[string]string{}
+			}
+			if strings.Trim(u.NewSHA, "0") == "" {
+				delete(afterBranches, b)
+			} else {
+				afterBranches[b] = u.NewSHA
+			}
+		} else if tg, ok := strings.CutPrefix(u.Ref, "refs/tags/"); ok && tg != "" {
+			if afterTags == nil {
+				afterTags = map[string]string{}
+			}
+			if strings.Trim(u.NewSHA, "0") == "" {
+				delete(afterTags, tg)
+			} else {
+				afterTags[tg] = u.NewSHA
+			}
+		}
+	}
+	fireBranchBuilds(s, bg, org, project, name, c.User(), before, afterBranches)
+	fireTagPushes(s, bg, org, project, name, c.User(), beforeTags, afterTags)
 	// Keep clones fast: opportunistic housekeeping (a no-op until git's own
 	// thresholds trigger a repack). Detached + slot-yielding, never blocks push.
-	s.State.arriving.Go(func() { autoMaintain(s.Log, bareDir) })
+	s.State.arriving.Go(func() { autoMaintainExec(s.Log, exec, org, project, name, bareDir) })
 
 	if runErr != nil {
 		s.Log.Warn("git receive-pack failed", "org", org, "repo", name, "err", runErr, "stderr", strings.TrimSpace(stderr.String()))
