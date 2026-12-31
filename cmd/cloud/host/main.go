@@ -355,6 +355,23 @@ func run(addr, zapAddr string) (runErr error) {
 		}
 	}
 
+	triggerDrain := func() {
+		beginDrain(time.Now(), func() {
+			readiness.SetDraining()
+			// Out of the live set first, so peers stop electing this pod for orgs
+			// and loops at their next read; the loops its children run stay
+			// fenced by their leases until their passes end.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			co.Leave(ctx)
+			cancel()
+		})
+	}
+	if stopDrainControl, err := serveDrainControl(hostCtx, drainSocketPath(), triggerDrain); err != nil {
+		app.Logger().Warn("drain control socket unavailable; preStop will rely on SIGTERM", "err", err)
+	} else {
+		defer stopDrainControl()
+	}
+
 	// halt stops the host and every child, once, and every caller waits for it.
 	// Deferred after the lease so it runs before the lease is released, and on
 	// every return: a boot that fails below has already started the Eager
@@ -364,25 +381,14 @@ func run(addr, zapAddr string) (runErr error) {
 	// every child outlived it holding its ports.
 	halt := haltOnce(app.Logger(), func(reason string, _ error) {
 		stopHost()
-		// Flip readiness BEFORE tearing anything down, so /readyz tells the
-		// truth for whatever window remains. The host cannot call
-		// readiness.SetDraining(): that flag belongs to the root package, which
-		// this binary deliberately does not link (it is zip + manifest + the
-		// webui leaf and nothing else), and it is a different PROCESS's state
-		// anyway. Same contract, owned by the process K8s actually signals.
-		draining.Store(true)
-		// Out of the live set first, so peers stop electing this pod for orgs
-		// and loops at their next read; the loops its children run stay
-		// fenced by their leases until their passes end.
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		co.Leave(ctx)
-		cancel()
-		// Keep accepting while the edge finds out. It learns this host left by
-		// polling /readyz (hanzo-ingress: every 2s, 1s timeout) or by endpoint
-		// removal reaching kube-proxy, and until then it still sends requests;
-		// closing the listener inside that gap refuses connections sent in good
-		// faith. A host that was never serving has nobody to wait for.
-		if wait := lingers(reason); wait > 0 {
+		// Flip readiness BEFORE tearing anything down, so /readyz and native
+		// readiness verdicts tell the truth immediately.
+		triggerDrain()
+		// Keep accepting while the edge and kubelet readiness probes
+		// (5s x failureThreshold 3 = 15s) observe 503 and remove this pod from
+		// endpoints. If preStop already started draining via cloud-ready --drain,
+		// sleep only the remaining portion of CLOUD_DRAIN_DELAY.
+		if wait := remainingDrain(reason, time.Now()); wait > 0 {
 			app.Logger().Info("draining: NotReady, still serving", "grace", wait)
 			time.Sleep(wait)
 		}
@@ -970,25 +976,6 @@ func waitBound(ctx context.Context, addr string) error {
 	}
 }
 
-// drainGrace is how long a host that was asked to stop stays up and NotReady before its
-// listener closes: three polls of the slowest edge (hanzo-ingress asks /readyz every 2s
-// with a 1s timeout), and past the few seconds an endpoint removal takes to reach a
-// kube-proxy. It sits inside the pod's termination grace, ahead of shutdownGrace and the
-// 20s a child is given.
-const drainGrace = 6 * time.Second
-
-// lingers is how long halt keeps the listener open after readiness flips: drainGrace for a
-// host that was told to stop by a signal while it served, nothing for any other reason. A
-// host that never served (a boot that failed) or whose listener is gone has nobody to wait
-// for, and one that lost its deployment to another coordinator must not answer requests
-// beside the host that replaced it: a second writer for the seconds it lingers.
-func lingers(reason string) time.Duration {
-	if strings.HasPrefix(reason, "signal:") {
-		return drainGrace
-	}
-	return 0
-}
-
 // shutdownGrace bounds how long shutdown waits for the requests in flight. The
 // listeners close at once, the drain ends when the last handler returns, and a
 // stream a client holds open is cut rather than waited on: under Recreate every
@@ -1277,7 +1264,7 @@ func health(app *zip.App) {
 	app.Raw(http.MethodGet, "/v1/health", func(c *zip.Ctx) error {
 		d := readiness.Degradations()
 		if c.Header("Accept") == readiness.VerdictMedia {
-			return sendVerdict(c, len(d) == 0)
+			return sendVerdict(c, !draining.Load() && len(d) == 0)
 		}
 		body := map[string]any{"revision": env.Revision(), "status": "ok"}
 		if len(d) > 0 {

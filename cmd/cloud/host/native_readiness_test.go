@@ -61,6 +61,10 @@ func TestNativeReadinessNegotiation(t *testing.T) {
 	draining.Store(true)
 	t.Cleanup(func() { draining.Store(false); readiness.UnregisterVitalProbe("iam") })
 	check(false)
+	checkPath("/v1/health", false)
+	if code, _, _ := do(t, app, "/v1/health"); code != 200 {
+		t.Fatalf("public liveness /v1/health while draining = %d, want 200", code)
+	}
 	draining.Store(false)
 	readiness.RegisterVitalProbe("iam", time.Second, func(context.Context) error { return errors.New("dependency offline") })
 	check(false)
