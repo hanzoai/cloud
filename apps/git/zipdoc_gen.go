@@ -1343,7 +1343,7 @@ func init() {
 		Example: json.RawMessage(`{"repo":"widgets","ref":"main"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/runs/:id/cancel", zip.Doc{
-		Description: "Stops a run of Hanzo Factory repository that has not finished.\n\nHanzo Factory's own ACL decides: it is the caller's write access to the\nrepository, acting as the caller, that stops it. A run that already finished\nis 409.",
+		Description: "Stops a run that has not finished, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run that already finished is 409.",
 		Fields: map[string]string{
 			"runJob.endedAt":        "EndedAt is when it finished, RFC 3339; absent until it has.",
 			"runJob.id":             "ID addresses the job, as `runs logs --job` takes it.",
@@ -1380,7 +1380,7 @@ func init() {
 		Example: json.RawMessage(`{"id":"25603","repo":"hanzoai/cli"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/runs/:id/rerun", zip.Doc{
-		Description: "Starts a finished run of Hanzo Factory repository again.\n\nThe same ACL as cancel: the caller's write access to the repository. A run\nstill going is 409.",
+		Description: "Starts a finished run again, natively in apps/git for a bare\nrepository name (or native run id) or on Hanzo Factory for owner/name.\nA run still going is 409.",
 		Fields: map[string]string{
 			"runJob.endedAt":        "EndedAt is when it finished, RFC 3339; absent until it has.",
 			"runJob.id":             "ID addresses the job, as `runs logs --job` takes it.",
