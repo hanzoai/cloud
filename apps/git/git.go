@@ -308,8 +308,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// when a coding run targets a repository pushed directly to Hanzo Git (home_rpc.go).
 	exposeHome()
 
-	// Optionally start the embedded Git-only SSH server on the git manifest row's
-	// Wire listener (:2222 / zip socket + ".wire") when explicitly configured.
+	// Embedded in-process SSH (:2222) is disabled by default (GIT_SSH_MODE=worker):
+	// Git SSH terminates in isolated on-demand hanzo-vm ssh-worker microVMs that
+	// authorize over Pure-PQ ZAP (POST /v1/git/ssh/authorize) and dispatch ephemeral
+	// git-worker microVMs. Only explicit GIT_SSH_MODE=embedded binds :2222 in-process.
 	if sshEnabled() {
 		if err := startEmbeddedSSH(s); err != nil {
 			s.State.end()
@@ -318,17 +320,24 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		}
 	}
 
-	b.Log.Info("git mounted", "brand", cloud.Brand(), "storage", "osfs", "root", gitRoot, "zap", "/zap")
+	b.Log.Info("git mounted", "brand", cloud.Brand(), "storage", "osfs", "root", gitRoot, "zap", "/zap", "ssh_mode", gitSSHMode())
 	return nil
 }
 
-func sshEnabled() bool {
-	if strings.TrimSpace(env.Or("GIT_SSH_HOST_KEY", "")) != "" ||
-		strings.TrimSpace(env.Or("GIT_SSH_CA_KEY", "")) != "" {
-		return true
+// gitSSHMode returns the configured Git SSH execution mode:
+//   - "worker" (default): SSH terminates in isolated on-demand hanzo-vm ssh-worker
+//     microVMs over Pure-PQ ZAP; cloud never binds :2222 in-process.
+//   - "embedded": explicit opt-in for local dev to bind the in-process SSH server.
+func gitSSHMode() string {
+	mode := strings.ToLower(strings.TrimSpace(env.Or("GIT_SSH_MODE", "worker")))
+	if mode == "" {
+		return "worker"
 	}
-	v := strings.TrimSpace(env.Or("GIT_SSH_ENABLED", ""))
-	return strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+	return mode
+}
+
+func sshEnabled() bool {
+	return gitSSHMode() == "embedded"
 }
 
 func readKeyMaterial(raw string) ([]byte, error) {
@@ -593,6 +602,10 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/runs/:id/logs", o.readRunLogs)
 	g.Post("/runs/:id/cancel", o.cancelRun)
 	g.Post("/runs/:id/rerun", o.rerunRun)
+
+	// Ephemeral ssh-worker authorization over Pure-PQ ZAP (:9653 -> POST /v1/git/ssh/authorize).
+	// Registered ahead of /:org/:repo/* so an org named "ssh" can never shadow it.
+	g.Raw(http.MethodPost, "/ssh/authorize", cloud.Handle(s, sshAuthorize))
 
 	// Smart-HTTP git protocol. These live under /v1/git/:org/:repo/* so
 	// `git clone https://<host>/v1/git/<org>/<repo>.git` works natively. They

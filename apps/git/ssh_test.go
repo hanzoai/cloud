@@ -719,15 +719,26 @@ func (m *inMemoryQuasarTransport) Call(_ context.Context, _ string, op uint16, p
 }
 
 func TestGitUseWiresEmbeddedSSH(t *testing.T) {
-	// Default (unset): sshEnabled() is false and git.Use does NOT bind SSH.
-	t.Setenv("GIT_SSH_ENABLED", "")
+	// Default (unset GIT_SSH_MODE): worker mode is default and cloud NEVER binds
+	// embedded SSH (:2222) in-process, even if GIT_SSH_ENABLED or keys are set.
+	t.Setenv("GIT_SSH_MODE", "")
+	t.Setenv("GIT_SSH_ENABLED", "true")
 	t.Setenv("GIT_SSH_HOST_KEY", "")
 	t.Setenv("GIT_SSH_CA_KEY", "")
+	if gitSSHMode() != "worker" {
+		t.Fatalf("gitSSHMode() = %q with empty env, want worker", gitSSHMode())
+	}
 	if sshEnabled() {
-		t.Fatal("sshEnabled() = true with empty env, want false")
+		t.Fatal("sshEnabled() = true in default worker mode, want false")
 	}
 
-	// Enabled via GIT_SSH_ENABLED=true over a test unix zip socket (row.Listen -> sock + ".wire").
+	// Explicit GIT_SSH_MODE=worker also keeps embedded SSH disabled.
+	t.Setenv("GIT_SSH_MODE", "worker")
+	if sshEnabled() {
+		t.Fatal("sshEnabled() = true with GIT_SSH_MODE=worker, want false")
+	}
+
+	// Explicit opt-in GIT_SSH_MODE=embedded binds the unix wire socket (sock + ".wire").
 	sockDir, err := os.MkdirTemp("/tmp", "gitssh")
 	if err != nil {
 		t.Fatal(err)
@@ -736,15 +747,15 @@ func TestGitUseWiresEmbeddedSSH(t *testing.T) {
 	sock := filepath.Join(sockDir, "git.sock")
 
 	t.Setenv("ZIP_ADDR", sock)
-	t.Setenv("GIT_SSH_ENABLED", "true")
+	t.Setenv("GIT_SSH_MODE", "embedded")
 	if !sshEnabled() {
-		t.Fatal("sshEnabled() = false with GIT_SSH_ENABLED=true")
+		t.Fatal("sshEnabled() = false with GIT_SSH_MODE=embedded")
 	}
 
 	_ = mountApp(t)
 	s := mounted.Load()
 	if s == nil || s.State.sshSrv == nil {
-		t.Fatalf("expected embedded SSHServer mounted when GIT_SSH_ENABLED=true")
+		t.Fatalf("expected embedded SSHServer mounted when GIT_SSH_MODE=embedded")
 	}
 	wirePath := sock + ".wire"
 	if got := s.State.sshSrv.Addr(); got != wirePath {

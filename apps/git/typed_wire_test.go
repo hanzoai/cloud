@@ -74,6 +74,12 @@ var untypedByDesign = map[string]string{
 		"pack stream in, a STREAMED packfile out.",
 	"POST /v1/git/{org}/{project}/{repo}/git-receive-pack": "project-scoped: an x-git-receive-pack-request " +
 		"pack stream in, pkt-line report-status out.",
+
+	// 3. Ephemeral ssh-worker binary Pure-PQ ZAP authorization endpoint (ssh_authorize.go).
+	// Neither direction is JSON: request and response are compact binary structs shared
+	// byte-for-byte with hanzoai/vm crates/ssh-worker over Pure-PQ ZAP (:9653).
+	"POST /v1/git/ssh/authorize": "binary Pure-PQ ZAP authorize RPC for on-demand hanzo-vm ssh-worker " +
+		"microVMs; both request and response are application/octet-stream binary payloads, not JSON.",
 }
 
 // gitOps reads BOTH projections of the live router at their one shared address
@@ -168,13 +174,13 @@ func TestEveryTypedOpIsDescribed(t *testing.T) {
 // it, and the only publisher of a `noContent` schema. Every SDK generated from
 // that document expected a status the service never sends.
 var voidOps = map[string]bool{
-	"DELETE /v1/git/repos/{name}":                                true,
-	"DELETE /v1/git/repos/{name}/refs":                           true,
-	"DELETE /v1/git/repos/{name}/pulls/{number}/comments/{id}":   true,
-	"DELETE /v1/git/repos/{name}/issues/{number}/comments/{id}":  true,
-	"DELETE /v1/git/repos/{name}/subscriptions/{id}":             true,
-	"DELETE /v1/git/repos/{name}/targets/{id}":                   true,
-	"DELETE /v1/git/keys/{id}":                                   true,
+	"DELETE /v1/git/repos/{name}":                               true,
+	"DELETE /v1/git/repos/{name}/refs":                          true,
+	"DELETE /v1/git/repos/{name}/pulls/{number}/comments/{id}":  true,
+	"DELETE /v1/git/repos/{name}/issues/{number}/comments/{id}": true,
+	"DELETE /v1/git/repos/{name}/subscriptions/{id}":            true,
+	"DELETE /v1/git/repos/{name}/targets/{id}":                  true,
+	"DELETE /v1/git/keys/{id}":                                  true,
 }
 
 // TestVoidOpsPublishTheStatusTheySend holds every typed op's DOCUMENTED success
@@ -250,6 +256,7 @@ var declaredBodies = map[string]string{
 	"POST /v1/git/{org}/{repo}/git-receive-pack":           "application/octet-stream",
 	"POST /v1/git/{org}/{project}/{repo}/git-upload-pack":  "application/octet-stream",
 	"POST /v1/git/{org}/{project}/{repo}/git-receive-pack": "application/octet-stream",
+	"POST /v1/git/ssh/authorize":                           "application/octet-stream",
 }
 
 // TestRefusedRoutesDeclareTheBodyTheyRead holds the description of the 7 refusals
