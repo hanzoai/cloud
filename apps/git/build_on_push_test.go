@@ -256,7 +256,7 @@ func TestEnqueueBody(t *testing.T) {
 
 func TestGithubOwnerFor(t *testing.T) {
 	cases := map[string]string{
-		"hanzo": "hanzoai", "HANZO": "hanzoai", " lux ": "luxfi", "zoo": "zooai",
+		"hanzo": "hanzoai", "HANZO": "hanzoai", " lux ": "luxdao", "zoo": "zooai",
 		"acme": "acme", // an unmapped org is its own owner — forward-safe default
 	}
 	for in, want := range cases {

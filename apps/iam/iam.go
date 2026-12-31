@@ -244,6 +244,7 @@ func iamGateMiddleware(dyn *swappableDB) zip.Handler {
 func Shutdown() error {
 	stopRecovery()
 	readiness.UnregisterVitalProbe("iam")
+	closeAllGroupStores()
 	embeddedMu.Lock()
 	db := liveDB.load()
 	liveDB.store(nil)
@@ -436,6 +437,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	host.Use(web3Middleware())
 	exposeStats(host)
 	mountSetup(host, dir)
+	mountGroups(host, dir)
 	if live := dynDB.load(); live != nil {
 		host.Use(iamserver.NewApp(live))
 	} else {

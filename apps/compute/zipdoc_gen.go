@@ -1030,7 +1030,7 @@ func init() {
 		Response: json.RawMessage(`{"id":"job-1","run_id":"job-1","namespace":"gpu","type":"research.bench","status":"completed","worker":"dgx","attempt":1,"links":{"self":"/v1/gpus/runs/job-1"}}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /compute/reservation-check", zip.Doc{
-		Description: "Answers whether a fleet machine (or shared lane under\nwhen_idle_only) is currently held by an active exclusive reservation in the\ncaller's org. It uses the same checkJobAdmission predicate as submitFleetJob so\njob submission and worker claim never disagree.",
+		Description: "Answers whether a fleet machine (or shared lane under\nwhen_idle_only) is currently held by an active exclusive reservation in the\ncaller's org. It uses the same checkJobAdmission predicate as POST /v1/gpus/runs so\njob submission and worker claim never disagree.",
 		Fields: map[string]string{
 			"FleetReservationCheckIn.caller_user":               "CallerUser is the authenticated caller's user id for holder verification.",
 			"FleetReservationCheckIn.is_super":                  "IsSuper reports whether the caller holds platform SuperAdmin privileges.",

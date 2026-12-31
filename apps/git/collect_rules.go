@@ -30,6 +30,7 @@ var estateGitHubOrgs = []string{
 	"hanzoskill",
 	"hanzokms",
 	"hanzozt",
+	"luxdao",
 	"luxfi",
 	"luxdefi",
 	"zooai",
@@ -52,6 +53,7 @@ var estateOrgSet = map[string]bool{
 	"hanzoskill":      true,
 	"hanzokms":        true,
 	"hanzozt":         true,
+	"luxdao":          true,
 	"luxfi":           true,
 	"luxdefi":         true,
 	"zooai":           true,
@@ -72,6 +74,7 @@ var estateNpmScopes = map[string]bool{
 	"@hanzoskill":  true,
 	"@hanzokms":    true,
 	"@hanzozt":     true,
+	"@luxdao":      true,
 	"@luxfi":       true,
 	"@luxdefi":     true,
 	"@zooai":       true,
@@ -87,6 +90,7 @@ var estateNpmSearchScopes = []string{
 	"hanzo",
 	"hanzogui",
 	"hanzoai",
+	"luxdao",
 	"luxfi",
 	"luxdefi",
 	"zooai",
@@ -99,6 +103,7 @@ var estateNpmSearchScopes = []string{
 // estateCratesSearchPrefixes are the prefixes queried against crates.io search.
 var estateCratesSearchPrefixes = []string{
 	"hanzo",
+	"luxdao",
 	"luxfi",
 	"lux-",
 	"zen-",
@@ -127,6 +132,7 @@ var estatePyPISeeds = []string{
 	"hanzo-chat",
 	"zenlm",
 	"zen-sdk",
+	"luxdao",
 	"luxfi",
 	"lux-sdk",
 	"zooai",
@@ -137,6 +143,7 @@ var estatePyPISeeds = []string{
 // '_' and '.' to '-') that belong to the Hanzo estate.
 var estatePackagePrefixes = []string{
 	"hanzo",
+	"luxdao",
 	"luxfi",
 	"luxdefi",
 	"lux-",
@@ -351,10 +358,14 @@ func estateOrgForPackage(eco, name, upstream string) string {
 		return "hanzozt"
 	case strings.HasPrefix(norm, "hanzo"):
 		return "hanzoai"
+	case strings.HasPrefix(norm, "luxdao"):
+		return "luxdao"
 	case strings.HasPrefix(norm, "luxdefi"):
 		return "luxdefi"
-	case strings.HasPrefix(norm, "luxfi"), strings.HasPrefix(norm, "lux-"):
+	case strings.HasPrefix(norm, "luxfi"):
 		return "luxfi"
+	case strings.HasPrefix(norm, "lux-"):
+		return "luxdao"
 	case strings.HasPrefix(norm, "zoolabs"):
 		return "zoolabs"
 	case strings.HasPrefix(norm, "zooai"):

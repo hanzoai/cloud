@@ -36,6 +36,7 @@ func TestManifestPackages(t *testing.T) {
 		{"setup.cfg", []client.GitHubFile{file("setup.cfg", "[metadata]\nname = hanzo-legacy\nversion = 1\n[options]\nname = no\n")}, []packageRef{{Ecosystem: "pypi", Name: "hanzo-legacy"}}},
 		{"setup.cfg third-party rejected", []client.GitHubFile{file("setup.cfg", "[metadata]\nname = flask\nversion = 1\n")}, nil},
 		{"cargo", []client.GitHubFile{file("Cargo.toml", "[package]\nname = \"hanzo-ml\"\nversion = \"0.1.0\"\n")}, []packageRef{{Ecosystem: "crates", Name: "hanzo-ml"}}},
+		{"cargo custom with luxdao repo", []client.GitHubFile{file("Cargo.toml", "[package]\nname = \"ovm\"\nrepository = \"https://github.com/luxdao/ovm\"\n")}, []packageRef{{Ecosystem: "crates", Name: "ovm"}}},
 		{"cargo custom with luxfi repo", []client.GitHubFile{file("Cargo.toml", "[package]\nname = \"ovm\"\nrepository = \"https://github.com/luxfi/ovm\"\n")}, []packageRef{{Ecosystem: "crates", Name: "ovm"}}},
 		{"cargo third-party rejected", []client.GitHubFile{file("Cargo.toml", "[package]\nname = \"serde\"\n")}, nil},
 		{"cargo unpublished", []client.GitHubFile{file("Cargo.toml", "[package]\nname = \"hanzo-tool\"\npublish = false # internal\n")}, nil},
@@ -60,6 +61,7 @@ func TestIsOwnedPackage(t *testing.T) {
 		{"npm", "@hanzo/ui", ""},
 		{"npm", "@hanzogui/core", ""},
 		{"npm", "@hanzoai/sdk", ""},
+		{"npm", "@luxdao/sdk", ""},
 		{"npm", "@luxfi/sdk", ""},
 		{"npm", "@luxdefi/core", ""},
 		{"npm", "@zooai/sdk", ""},
@@ -69,6 +71,7 @@ func TestIsOwnedPackage(t *testing.T) {
 		{"npm", "@bootnode/cli", ""},
 		{"npm", "hanzo-mcp", ""},
 		{"pypi", "hanzoai", ""},
+		{"crates", "luxdao", ""},
 		{"crates", "luxfi", ""},
 		{"crates", "lux-node", ""},
 		{"npm", "zen-sdk", ""},
@@ -78,10 +81,12 @@ func TestIsOwnedPackage(t *testing.T) {
 		{"crates", "pars-cli", ""},
 		{"npm", "bootnode", ""},
 		{"dockerhub", "hanzoai/cloud", ""},
+		{"dockerhub", "luxdao/node", ""},
 		{"dockerhub", "luxfi/node", ""},
 		{"npm", "custom-pkg", "git+https://github.com/hanzoai/custom-pkg.git"},
 		{"npm", "monorepo-sub", "https://github.com/hanzo-js/mono/tree/main/packages/sub"},
 		{"pypi", "custom-py", "https://github.com/zenlm/custom-py"},
+		{"crates", "custom-rs", "https://github.com/luxdao/custom-rs"},
 		{"crates", "custom-rs", "https://github.com/luxfi/custom-rs"},
 		{"npm", "shorthand-pkg", "github:zooai/shorthand-pkg"},
 	}
@@ -127,9 +132,10 @@ func TestEstateReposNamesEachGitHubRepositoryOnce(t *testing.T) {
 		{Repo: "hanzo-community/ui", GitHub: "https://github.com/HanzoAI/ui"},
 		{Repo: "Factory-only/x"},
 		{Repo: "gitlab/y", GitHub: "https://gitlab.com/gitlab/y"},
+		{Repo: "luxdao/node", GitHub: "https://github.com/luxdao/node.git"},
 		{Repo: "luxfi/node", GitHub: "https://github.com/luxfi/node.git"},
 	}}
-	want := []string{"hanzoai/ui", "luxfi/node"}
+	want := []string{"hanzoai/ui", "luxdao/node", "luxfi/node"}
 	if got := estateRepos(doc); !reflect.DeepEqual(got, want) {
 		t.Fatalf("estateRepos = %v, want %v", got, want)
 	}

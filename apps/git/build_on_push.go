@@ -322,7 +322,7 @@ func enqueueBody(img pipelineImage, ghRepo, branch, sha string) *client.BuildIn 
 // GitHub owner maps to itself — the forward-safe default.
 var brandGitHubOwner = map[string]string{
 	"hanzo": "hanzoai",
-	"lux":   "luxfi",
+	"lux":   "luxdao",
 	"zoo":   "zooai",
 }
 

@@ -22,6 +22,7 @@ type state struct {
 	trail             *audit.Recorder
 	receipts          *ReceiptLog
 	trustedReceiptPub *mldsa.PublicKey
+	groups            *billingGroupStore
 }
 
 // Mount registers the customer-facing /v1/billing/* read surface on app.
@@ -41,7 +42,7 @@ func build(b cloud.Base, trail *audit.Recorder) (state, error) {
 		return state{}, err
 	}
 	b.Log.Info("billing surface mounted", "prefix", "/v1/billing")
-	return state{trail: trail, receipts: NewReceiptLog(nil), trustedReceiptPub: trustedPub}, nil
+	return state{trail: trail, receipts: NewReceiptLog(nil), trustedReceiptPub: trustedPub, groups: newBillingGroupStore(b.DataDir)}, nil
 }
 
 // routes registers the customer-facing /v1/billing/* read surface.
@@ -117,6 +118,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	mountRoute(app, o)
 	mountAgent(app, o)
 	mountOrders(app, o)
+	mountGroups(app, o)
 }
 
 // The PROSE for the raw routes above. Each survivor is a raw *zip.Ctx handler
