@@ -6,18 +6,29 @@
 package pubsub
 
 import (
+	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/sdk/env"
+	natsio "github.com/nats-io/nats.go"
 	luxlog "lux.network/log"
+	"zap-proto.io/go/rpc"
+
+	"hanzo.ai/cloud/apps/pubsub/mq"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 func TestPubSubBroker_ZAPOnlyDisablesHTTPMonitorAndHAProbe(t *testing.T) {
@@ -113,5 +124,164 @@ func TestPubSubBroker_ZAPOnlyDisablesHTTPMonitorAndHAProbe(t *testing.T) {
 				t.Fatalf("legacy PubSub HA HTTP probe port %d was bound despite %s=true", haProbePort, envKey)
 			}
 		})
+	}
+}
+
+func TestPubSubBroker_DefaultsDisableHTTPMonitorAndExposeFoldedHealth(t *testing.T) {
+	clientPort := freeTCPPort(t)
+	confHTTPPort := freeTCPPort(t)
+	storeDir := t.TempDir()
+
+	confPath := filepath.Join(t.TempDir(), "server.conf")
+	conf := fmt.Sprintf("server_name: test-default-off\nlisten: 127.0.0.1:%d\nhttp_port: %d\njetstream { store_dir: %q }\n", clientPort, confHTTPPort, storeDir)
+	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
+		t.Fatalf("write server.conf: %v", err)
+	}
+
+	t.Setenv(env.CloudZAPOnlyEnv, "")
+	t.Setenv(env.HanzoZAPOnlyEnv, "")
+	t.Setenv(PubSubZAPOnlyEnv, "")
+	t.Setenv("PUBSUB_CONFIG", confPath)
+	t.Setenv("PUBSUB_HTTP_PORT", "")
+	t.Setenv("PUBSUB_HA_PROBE_ADDR", "")
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", strconv.Itoa(clientPort))
+	t.Setenv("PUBSUB_STORE_DIR", storeDir)
+
+	b, err := openClusterBroker(brokerParams{
+		Host:       "127.0.0.1",
+		Port:       clientPort,
+		ServerName: "test-default-off",
+		StoreDir:   storeDir,
+	}, luxlog.New("test"))
+	if err != nil {
+		t.Fatalf("openClusterBroker: %v", err)
+	}
+	defer b.Shutdown()
+
+	// Standalone :8222 monitor MUST default off even when server.conf sets http_port.
+	if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", confHTTPPort), 300*time.Millisecond); err == nil {
+		_ = c.Close()
+		t.Fatalf("standalone HTTP monitor port %d was bound by default despite unset PUBSUB_HTTP_PORT", confHTTPPort)
+	}
+
+	snap := b.healthSnapshot(context.Background())
+	if !snap.Ready || snap.Status != "ok" || snap.Mode != "embedded" {
+		t.Fatalf("unexpected folded health snapshot: %+v", snap)
+	}
+	if snap.Varz == nil || snap.Varz.ServerName != "test-default-off" {
+		t.Fatalf("expected folded Varz with server_name=test-default-off, got %+v", snap.Varz)
+	}
+	if snap.Jsz == nil {
+		t.Fatalf("expected folded Jsz telemetry, got nil")
+	}
+	if err := b.readinessProbe(context.Background()); err != nil {
+		t.Fatalf("readinessProbe returned error for healthy broker: %v", err)
+	}
+}
+
+func TestPubSubBroker_PubSubZAPOnlySkipsAllNATSPortsAndServesZAPOpcodes(t *testing.T) {
+	clientPort := freeTCPPort(t)
+	clusterPort := freeTCPPort(t)
+	httpMonPort := freeTCPPort(t)
+	haProbePort := freeTCPPort(t)
+	storeDir := t.TempDir()
+
+	srv = nil
+	t.Setenv("PUBSUB_URL", "")
+	t.Setenv(PubSubZAPOnlyEnv, "true")
+	t.Setenv("PUBSUB_EMBED", "true")
+	t.Setenv("PUBSUB_HOST", "127.0.0.1")
+	t.Setenv("PUBSUB_PORT", strconv.Itoa(clientPort))
+	t.Setenv("PUBSUB_CLUSTER_PORT", strconv.Itoa(clusterPort))
+	t.Setenv("PUBSUB_ROUTES", fmt.Sprintf("nats-route://127.0.0.1:%d", clusterPort))
+	t.Setenv("PUBSUB_HTTP_PORT", strconv.Itoa(httpMonPort))
+	t.Setenv("PUBSUB_HA_PROBE_ADDR", fmt.Sprintf("127.0.0.1:%d", haProbePort))
+	t.Setenv("PUBSUB_STORE_DIR", storeDir)
+
+	if err := Use(testApp(), testDeps()); err != nil {
+		t.Fatalf("Use under PUBSUB_ZAP_ONLY=true: %v", err)
+	}
+	t.Cleanup(func() { _ = Shutdown(context.Background()) })
+
+	// None of :4222, :6222, :8222, :8223 may be bound under PUBSUB_ZAP_ONLY=true.
+	for name, port := range map[string]int{
+		"client":   clientPort,
+		"cluster":  clusterPort,
+		"monitor":  httpMonPort,
+		"ha-probe": haProbePort,
+	} {
+		if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 250*time.Millisecond); err == nil {
+			_ = c.Close()
+			t.Fatalf("port %s (%d) was bound despite PUBSUB_ZAP_ONLY=true", name, port)
+		}
+	}
+
+	// In-process NATS connectivity stays live despite DontListen=true.
+	nc, err := natsio.Connect("", natsio.InProcessServer(srv.NATS()))
+	if err != nil {
+		t.Fatalf("in-process connect under PUBSUB_ZAP_ONLY=true: %v", err)
+	}
+	defer nc.Close()
+
+	// Folded health provider reports zap-only mode and live varz/jsz.
+	snap, ok := readiness.CheckPubSubHealth(context.Background())
+	if !ok || !snap.Ready || snap.Mode != "zap-only" || snap.Varz == nil || snap.Jsz == nil {
+		t.Fatalf("unexpected CheckPubSubHealth snapshot under PUBSUB_ZAP_ONLY=true: ok=%v snap=%+v", ok, snap)
+	}
+
+	// Native binary ZAP opcodes (0x0400..0x0402) dispatch cleanly on :9653 mux.
+	mux := zap.New()
+	registerZapHandlers(mux)
+	sess := &zap.Session{
+		ID:  1,
+		Org: "acme",
+		Who: cloud.VerifiedIdentity{Super: true},
+	}
+
+	// MethodPubSubHealth (0x0402)
+	body, status, err := mux.Invoke(context.Background(), sess, rpc.Call{Method: MethodPubSubHealth})
+	if err != nil || status != http.StatusOK || len(body) != 25 || body[0] != zap.WireVersion || body[1] != 1 {
+		t.Fatalf("MethodPubSubHealth = (status=%d, len=%d, err=%v), want 200 ready", status, len(body), err)
+	}
+
+	// MethodPubSubPublish (0x0400)
+	sub, err := nc.SubscribeSync(mq.SubjectRoot("acme") + "orders.created")
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	defer sub.Unsubscribe()
+	_ = nc.FlushTimeout(2 * time.Second)
+
+	pubReq := EncodePubSubPublishBin("orders.created", []byte(`{"id":"z_1"}`))
+	pubAck, status, err := mux.Invoke(context.Background(), sess, rpc.Call{Method: MethodPubSubPublish, Payload: pubReq})
+	if err != nil || status != http.StatusOK || len(pubAck) < 13 || pubAck[1] != 1 {
+		t.Fatalf("MethodPubSubPublish = (status=%d, len=%d, err=%v), want 200 ok", status, len(pubAck), err)
+	}
+	msg, err := sub.NextMsg(2 * time.Second)
+	if err != nil || string(msg.Data) != `{"id":"z_1"}` {
+		t.Fatalf("expected published message via ZAP opcode, got msg=%v err=%v", msg, err)
+	}
+
+	// MethodPubSubRequest (0x0401)
+	respSub, err := nc.Subscribe("pub.acme.echo", func(m *natsio.Msg) {
+		_ = m.Respond(append([]byte("pong:"), m.Data...))
+	})
+	if err != nil {
+		t.Fatalf("subscribe responder: %v", err)
+	}
+	defer respSub.Unsubscribe()
+	_ = nc.FlushTimeout(2 * time.Second)
+
+	reqFrame := EncodePubSubRequestBin(2000, "echo", []byte("hi"))
+	repBody, status, err := mux.Invoke(context.Background(), sess, rpc.Call{Method: MethodPubSubRequest, Payload: reqFrame})
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("MethodPubSubRequest = (status=%d, err=%v), want 200", status, err)
+	}
+	sn := int(binary.LittleEndian.Uint16(repBody[1:3]))
+	dn := int(binary.LittleEndian.Uint32(repBody[3+sn : 7+sn]))
+	got := string(repBody[7+sn : 7+sn+dn])
+	if got != "pong:hi" {
+		t.Fatalf("MethodPubSubRequest reply = %q, want pong:hi", got)
 	}
 }

@@ -33,7 +33,18 @@ const (
 	defaultTLSHandshakeFirstFallback = 500 * time.Millisecond
 	defaultPQTLSPath                 = "/etc/hanzo/pq-zap-tls"
 	defaultHanzodRPCTimeout          = 3 * time.Second
+
+	// PubSubZAPOnlyEnv skips binding standalone NATS/PubSub TCP side-ports
+	// (:4222 client, :6222 cluster routes, :8222 monitor, :8223 HA probe) once
+	// all clients speak Pure-PQ ZAP (zap+pq://cloud.zt:9653). The embedded
+	// JetStream broker stays reachable in-process via InProcessConn() and over
+	// :9653 ZAP event-bus opcodes.
+	PubSubZAPOnlyEnv = "PUBSUB_ZAP_ONLY"
 )
+
+func pubsubZAPOnly() bool {
+	return env.Bool(PubSubZAPOnlyEnv, false)
+}
 
 // embeddedBroker wraps a running in-process hanzoai/pubsub server (either via
 // embed.Open for simple single-node boots, or hanzo.ai/pubsub/server +
@@ -41,9 +52,11 @@ const (
 type embeddedBroker struct {
 	embedSrv *psembed.Server
 	natsSrv  *server.Server
+	haSup    *quasarha.Supervisor
 	stopHA   func()
 	// login is how a clustered broker gives up its seat (seat.go).
-	login *server.User
+	login   *server.User
+	zapOnly bool
 }
 
 func (b *embeddedBroker) NATS() *server.Server {
@@ -57,7 +70,7 @@ func (b *embeddedBroker) NATS() *server.Server {
 }
 
 func (b *embeddedBroker) ClientURL() string {
-	if b == nil {
+	if b == nil || b.zapOnly {
 		return ""
 	}
 	if b.embedSrv != nil {
@@ -77,6 +90,7 @@ func (b *embeddedBroker) Shutdown() {
 		b.stopHA()
 		b.stopHA = nil
 	}
+	b.haSup = nil
 	if b.embedSrv != nil {
 		b.embedSrv.Shutdown()
 		b.embedSrv = nil
@@ -117,6 +131,9 @@ func shouldEmbed() bool {
 // 3-node JetStream route mesh, Pure-PQ mTLS 1.3, HTTP monitor, or native hanzod
 // Quasar HA) are enabled and require configuring hanzo.ai/pubsub/server directly.
 func needsClusterBroker() bool {
+	if pubsubZAPOnly() {
+		return true
+	}
 	if strings.TrimSpace(env.Or("PUBSUB_CONFIG", "")) != "" {
 		return true
 	}
@@ -211,26 +228,26 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		opts.MaxPayload = psembed.DefaultMaxPayload
 	}
 
-	if env.ZAPOnly() {
-		// Kill switch: disable legacy plaintext PubSub HTTP monitor (:8222)
-		// even if set via PUBSUB_HTTP_PORT or server.conf.
-		opts.HTTPPort = 0
-		opts.HTTPSPort = 0
-		opts.HTTPHost = ""
-	} else if v := strings.TrimSpace(os.Getenv("PUBSUB_HTTP_PORT")); v != "" {
-		if env.DisabledValue(v) {
-			opts.HTTPPort = 0
-			opts.HTTPHost = ""
-		} else {
+	zapOnly := pubsubZAPOnly()
+
+	// Folded into cloud's unified :9653 ZAP /readyz + /v1/events/health handler.
+	// Standalone HTTP monitor (:8222) defaults OFF (port 0) even if configured in
+	// server.conf, unless explicitly enabled via PUBSUB_HTTP_PORT and neither
+	// CLOUD_ZAP_ONLY/HANZO_ZAP_ONLY nor PUBSUB_ZAP_ONLY is active.
+	opts.HTTPPort = 0
+	opts.HTTPSPort = 0
+	opts.HTTPHost = ""
+	if !env.ZAPOnly() && !zapOnly {
+		if v := strings.TrimSpace(os.Getenv("PUBSUB_HTTP_PORT")); !env.DisabledValue(v) {
 			hp, err := strconv.Atoi(v)
 			if err != nil {
 				return nil, fmt.Errorf("bad PUBSUB_HTTP_PORT %q: %w", v, err)
 			}
-			opts.HTTPPort = hp
+			if hp > 0 {
+				opts.HTTPPort = hp
+				opts.HTTPHost = env.Or("PUBSUB_HTTP_HOST", "0.0.0.0")
+			}
 		}
-	}
-	if opts.HTTPPort > 0 && opts.HTTPHost == "" {
-		opts.HTTPHost = env.Or("PUBSUB_HTTP_HOST", "0.0.0.0")
 	}
 
 	// 3-node JetStream cluster mesh (:6222).
@@ -244,7 +261,25 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	if routesStr := strings.TrimSpace(os.Getenv("PUBSUB_ROUTES")); routesStr != "" {
 		opts.Routes = server.RoutesFromStr(routesStr)
 	}
-	clustered := opts.Cluster.Port != 0 || opts.Cluster.ListenStr != "" || len(opts.Routes) > 0
+
+	if zapOnly {
+		// Single-port Pure-PQ ZAP mode: skip binding standalone NATS client (:4222)
+		// and cluster route (:6222) listeners; in-process apps use InProcessConn()
+		// and external callers speak zap+pq://cloud.zt:9653.
+		opts.DontListen = true
+		opts.Port = 0
+		opts.Host = ""
+		opts.Cluster.Port = 0
+		opts.Cluster.Host = ""
+		opts.Cluster.ListenStr = ""
+		opts.Cluster.Advertise = ""
+		opts.Routes = nil
+		opts.RoutesStr = ""
+		opts.TLSConfig = nil
+		opts.Cluster.TLSConfig = nil
+	}
+
+	clustered := !zapOnly && (opts.Cluster.Port != 0 || opts.Cluster.ListenStr != "" || len(opts.Routes) > 0)
 	if clustered {
 		if opts.Cluster.Host == "" {
 			opts.Cluster.Host = env.Or("PUBSUB_CLUSTER_HOST", "0.0.0.0")
@@ -262,7 +297,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 
 	// Pure-PQ mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA-65) on client and cluster ports.
 	pqEnabled := env.Bool("PUBSUB_PQ_TLS", false)
-	if pqEnabled || opts.TLSConfig != nil {
+	if !zapOnly && (pqEnabled || opts.TLSConfig != nil) {
 		if err := configureBrokerPurePQTLS(opts, clustered); err != nil {
 			return nil, fmt.Errorf("configure Pure-PQ mTLS 1.3 (fail-closed): %w", err)
 		}
@@ -274,7 +309,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		opts.QuasarHA = true
 	}
 
-	if opts.Port > 0 {
+	if !opts.DontListen && opts.Port > 0 {
 		if err := claimable(opts.Host, opts.Port); err != nil {
 			return nil, fmt.Errorf("cannot bind client %s (fail-closed): %w", net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port)), err)
 		}
@@ -304,9 +339,12 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		return nil, fmt.Errorf("pubsub server not ready within %s (fail-closed)", defaultReadyTimeout)
 	}
 
-	var stopHA func()
+	var (
+		haSup  *quasarha.Supervisor
+		stopHA func()
+	)
 	if haEnabled {
-		stopHA, err = startEmbeddedQuasarHA(ns, opts, clustered, log)
+		haSup, stopHA, err = startEmbeddedQuasarHA(ns, opts, clustered, log)
 		if err != nil {
 			ns.Shutdown()
 			ns.WaitForShutdown()
@@ -314,9 +352,14 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		}
 	}
 
+	clientURL := ""
+	if !zapOnly {
+		clientURL = ns.ClientURL()
+	}
 	log.Info("pubsub clustered broker ready",
 		"server_name", opts.ServerName,
-		"client_url", ns.ClientURL(),
+		"client_url", clientURL,
+		"zap_only", zapOnly,
 		"cluster", opts.Cluster.Name,
 		"cluster_port", opts.Cluster.Port,
 		"routes", len(opts.Routes),
@@ -324,7 +367,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 		"quasar_ha", haEnabled,
 		"store_dir", opts.StoreDir)
 
-	return &embeddedBroker{natsSrv: ns, stopHA: stopHA, login: login}, nil
+	return &embeddedBroker{natsSrv: ns, haSup: haSup, stopHA: stopHA, login: login, zapOnly: zapOnly}, nil
 }
 
 func resolveBrokerTLSFiles() quasarha.TLSFiles {
@@ -422,7 +465,7 @@ func enforcePurePQTLS(o *server.Options) error {
 	return nil
 }
 
-func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bool, log luxlog.Logger) (func(), error) {
+func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bool, log luxlog.Logger) (*quasarha.Supervisor, func(), error) {
 	endpointsCSV := cmp.Or(
 		strings.TrimSpace(os.Getenv("PUBSUB_HA_ENDPOINTS")),
 		strings.TrimSpace(os.Getenv("HA_ENDPOINTS")),
@@ -434,7 +477,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 		}
 	}
 	if len(endpoints) == 0 {
-		return nil, fmt.Errorf("HA_ENDPOINTS or PUBSUB_HA_ENDPOINTS is required when Quasar HA is enabled")
+		return nil, nil, fmt.Errorf("HA_ENDPOINTS or PUBSUB_HA_ENDPOINTS is required when Quasar HA is enabled")
 	}
 
 	token := cmp.Or(strings.TrimSpace(os.Getenv("PUBSUB_HA_TOKEN")), strings.TrimSpace(os.Getenv("HA_TOKEN")))
@@ -476,7 +519,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	if useZAP {
 		cfg, err := quasarha.LoadPQTLSConfig(resolveBrokerTLSFiles())
 		if err != nil {
-			return nil, fmt.Errorf("pubsub quasarha Pure-PQ ZAP TLS: %w", err)
+			return nil, nil, fmt.Errorf("pubsub quasarha Pure-PQ ZAP TLS: %w", err)
 		}
 		cfg.ServerName = cmp.Or(
 			strings.TrimSpace(os.Getenv("ZAP_TLS_SERVER_NAME")),
@@ -510,7 +553,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 		HTTPClient:   httpClient,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("hanzod store: %w", err)
+		return nil, nil, fmt.Errorf("hanzod store: %w", err)
 	}
 
 	podName := cmp.Or(strings.TrimSpace(os.Getenv("POD_NAME")), strings.TrimSpace(os.Getenv("CLOUD_POD_NAME")))
@@ -559,17 +602,23 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 	})
 	if err != nil {
 		store.Close()
-		return nil, err
+		return nil, nil, err
 	}
 
 	haCtx, haCancel := context.WithCancel(context.Background())
 	setPodRole("standby")
 	go sup.Run(haCtx)
 
+	// Folded into cloud's unified :9653 ZAP /readyz + /v1/events/health handler.
+	// Standalone :8223 probe listener defaults OFF unless PUBSUB_HA_PROBE_ADDR
+	// is explicitly set (and disabled under PUBSUB_ZAP_ONLY=true or plaintext
+	// CLOUD_ZAP_ONLY/HANZO_ZAP_ONLY=true).
 	if probeAddr := strings.TrimSpace(os.Getenv("PUBSUB_HA_PROBE_ADDR")); !env.DisabledValue(probeAddr) {
 		lowerProbe := strings.ToLower(probeAddr)
 		isPQProbe := strings.HasPrefix(lowerProbe, "zap+pq://") || strings.HasPrefix(lowerProbe, "zap+purepq://")
 		switch {
+		case pubsubZAPOnly():
+			log.Info("pubsub quasarha standalone probe disabled under PUBSUB_ZAP_ONLY=true (served via :9653 /readyz + /v1/events/health)", "disabled_addr", probeAddr)
 		case isPQProbe:
 			bindAddr := probeAddr[strings.Index(probeAddr, "://")+3:]
 			pqCfg := opts.TLSConfig
@@ -579,7 +628,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 					haCancel()
 					sup.Close()
 					store.Close()
-					return nil, fmt.Errorf("load Pure-PQ TLS for Quasar HA probe %s: %w", probeAddr, err)
+					return nil, nil, fmt.Errorf("load Pure-PQ TLS for Quasar HA probe %s: %w", probeAddr, err)
 				}
 				pqCfg = quasarha.PurePQTLSConfig(loaded)
 			}
@@ -588,7 +637,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 				haCancel()
 				sup.Close()
 				store.Close()
-				return nil, fmt.Errorf("bind Pure-PQ Quasar HA probe %s: %w", bindAddr, err)
+				return nil, nil, fmt.Errorf("bind Pure-PQ Quasar HA probe %s: %w", bindAddr, err)
 			}
 			pqLn := transport.WrapPurePQListener(rawLn, pqCfg)
 			go func() {
@@ -604,7 +653,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 				haCancel()
 				sup.Close()
 				store.Close()
-				return nil, fmt.Errorf("bind Quasar HA probe %s: %w", probeAddr, err)
+				return nil, nil, fmt.Errorf("bind Quasar HA probe %s: %w", probeAddr, err)
 			}
 			go func() {
 				if err := sup.ServeProbes(haCtx, ln, nil); err != nil {
@@ -614,7 +663,7 @@ func startEmbeddedQuasarHA(ns *server.Server, opts *server.Options, clustered bo
 		}
 	}
 
-	return func() {
+	return sup, func() {
 		if sup.IsPrimary() {
 			sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			_ = sup.StepDown(sctx, 15*time.Second)

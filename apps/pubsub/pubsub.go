@@ -17,6 +17,8 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/cloud/sdk/zap"
 )
 
 // Mount order is the row position in manifest/apps.go: this infrastructure data
@@ -43,6 +45,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			return err
 		}
 		routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
+		registerZapHandlers(zap.Default())
 		log.Info("pubsub rides the shared cluster; no embedded server", "url", bus.Display(), "door", "/v1/pubsub")
 		startAdapters(deps, log)
 		return nil
@@ -108,8 +111,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// TCP. bus cannot ask — asking would mean importing this package, which is the
 	// import that put a NATS server in 27 binaries.
 	pubsub.Serving(s.NATS())
+	readiness.RegisterPubSubHealth(s.healthSnapshot)
+	readiness.RegisterVitalProbe("pubsub", readiness.DefaultVitalProbeTTL, s.readinessProbe)
 
 	if err := mq.Use(app, deps); err != nil {
+		readiness.UnregisterVitalProbe("pubsub")
+		readiness.UnregisterPubSubHealth()
 		pubsub.Serving(nil)
 		srv = nil
 		s.Shutdown()
@@ -119,6 +126,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// The tenant endpoint rides the server just bound: registered only once the
 	// plane is UP, so a served route always has a real bus behind it.
 	routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
+	registerZapHandlers(zap.Default())
 
 	log.Info("pubsub embedded server serving", "client_url", s.ClientURL(), "store_dir", dataDir, "port", port, "door", "/v1/pubsub",
 		"store_limit", held, "store_declared", store)
@@ -151,6 +159,8 @@ func Shutdown(ctx context.Context) error {
 	if srv != nil {
 		// Withdraw the in-process route BEFORE stopping the server, or a dial
 		// racing this shutdown reaches a server that is going away.
+		readiness.UnregisterVitalProbe("pubsub")
+		readiness.UnregisterPubSubHealth()
 		pubsub.Serving(nil)
 		srv.leave(ctx, luxlog.Default().New("subsystem", "pubsub"))
 		srv.Shutdown()

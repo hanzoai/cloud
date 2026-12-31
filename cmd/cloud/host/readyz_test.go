@@ -556,3 +556,66 @@ func TestO11yMetricsVitalProbeMakesReadyzUnfit(t *testing.T) {
 		t.Fatalf("/readyz unhealthy = %+v, want unfit naming o11y-metrics :4319", out)
 	}
 }
+
+func TestEventsHealthServesFoldedPubSubMonitorAndHAProbes(t *testing.T) {
+	t.Cleanup(func() {
+		readiness.UnregisterPubSubHealth()
+		readiness.UnregisterVitalProbe("pubsub")
+	})
+
+	app := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true})
+	health(app)
+
+	// Without an embedded broker, /v1/events/health answers 200 in zap mode.
+	code, _, body := do(t, app, "/v1/events/health")
+	if code != http.StatusOK || !strings.Contains(body, `"mode":"zap"`) {
+		t.Fatalf("default GET /v1/events/health = %d %s, want 200 mode=zap", code, body)
+	}
+
+	snap := readiness.PubSubHealth{
+		Status: "ok",
+		Mode:   "zap-only",
+		Ready:  true,
+		Varz:   &readiness.PubSubVarz{ServerName: "cloud-pubsub-0", Connections: 2},
+		Jsz:    &readiness.PubSubJsz{Streams: 4, Consumers: 7},
+		HA: &readiness.PubSubHAStatus{
+			Enabled:         true,
+			NodeID:          "cloud-pubsub-0",
+			Role:            "primary",
+			IsPrimary:       true,
+			WriteAuthorized: true,
+			Epoch:           9,
+		},
+	}
+	readiness.RegisterPubSubHealth(func(context.Context) readiness.PubSubHealth { return snap })
+
+	code, _, body = do(t, app, "/v1/events/health")
+	if code != http.StatusOK || !strings.Contains(body, `"server_name":"cloud-pubsub-0"`) || !strings.Contains(body, `"streams":4`) {
+		t.Fatalf("folded GET /v1/events/health = %d %s, want 200 with varz+jsz", code, body)
+	}
+	if code, _, _ = do(t, app, "/v1/events/health?probe=primary"); code != http.StatusOK {
+		t.Fatalf("GET /v1/events/health?probe=primary = %d, want 200 for primary", code)
+	}
+	if code, _, _ = do(t, app, "/v1/events/health?probe=replica"); code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /v1/events/health?probe=replica = %d, want 503 for primary", code)
+	}
+
+	// Degraded HA flips /v1/events/health and /readyz (via vital probe) to 503.
+	snap.Ready = false
+	snap.Status = "degraded"
+	snap.HA.QuorumDegraded = true
+	readiness.RegisterVitalProbe("pubsub", 15*time.Millisecond, func(context.Context) error {
+		return errors.New("pubsub quasar ha quorum degraded")
+	})
+
+	if code, _, _ = do(t, app, "/v1/events/health"); code != http.StatusServiceUnavailable {
+		t.Fatalf("degraded GET /v1/events/health = %d, want 503", code)
+	}
+	if code, _, _ = do(t, app, "/v1/events/health?probe=primary"); code != http.StatusServiceUnavailable {
+		t.Fatalf("degraded GET /v1/events/health?probe=primary = %d, want 503", code)
+	}
+	code, _, body = do(t, app, "/readyz")
+	if code != http.StatusServiceUnavailable || !strings.Contains(body, `"pubsub"`) {
+		t.Fatalf("degraded pubsub GET /readyz = %d %s, want 503 naming pubsub", code, body)
+	}
+}

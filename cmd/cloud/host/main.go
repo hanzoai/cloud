@@ -20,13 +20,14 @@ import (
 
 	"hanzo.ai/cloud/client"
 	inthost "hanzo.ai/cloud/internal/host"
-	"hanzo.ai/cloud/internal/writerlease"
 	"hanzo.ai/cloud/internal/session"
+	"hanzo.ai/cloud/internal/writerlease"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/manifest/profile"
 	"hanzo.ai/cloud/openapi"
 	"hanzo.ai/cloud/plugin"
 	"hanzo.ai/cloud/preview"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/edge"
 	"hanzo.ai/cloud/sdk/egress"
@@ -39,7 +40,6 @@ import (
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
 	"hanzo.ai/cloud/sdk/zap"
-	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/secret"
 	"hanzo.ai/cloud/webui"
 	"hanzo.ai/cloud/webui/release"
@@ -1275,6 +1275,36 @@ func health(app *zip.App) {
 			body["degraded"] = d
 		}
 		return c.JSON(http.StatusOK, body)
+	})
+
+	// /v1/events/health folds the embedded PubSub monitor (varz/jsz, formerly :8222)
+	// and Quasar HA readiness probe (formerly :8223 /healthz, /primary, /replica)
+	// directly onto cloud's unified Pure-PQ ZAP listener (:9653).
+	app.Raw(http.MethodGet, "/v1/events/health", func(c *zip.Ctx) error {
+		snap, ok := readiness.CheckPubSubHealth(c.Context())
+		if !ok {
+			return c.JSON(http.StatusOK, readiness.PubSubHealth{
+				Status: "ok",
+				Mode:   "zap",
+				Ready:  true,
+			})
+		}
+		code := http.StatusOK
+		switch strings.ToLower(strings.TrimSpace(c.Query("probe"))) {
+		case "primary":
+			if snap.HA == nil || !snap.HA.IsPrimary || !snap.HA.WriteAuthorized || snap.HA.QuorumDegraded {
+				code = http.StatusServiceUnavailable
+			}
+		case "replica":
+			if snap.HA == nil || snap.HA.IsPrimary || snap.HA.QuorumDegraded || snap.HA.Role != "replica" || snap.HA.LeaderID == "" {
+				code = http.StatusServiceUnavailable
+			}
+		default:
+			if !snap.Ready {
+				code = http.StatusServiceUnavailable
+			}
+		}
+		return c.JSON(code, snap)
 	})
 
 	// Mount explicit ZAP transport adapters (/v1/zap, /v1/ws, /v1/sse); local host
