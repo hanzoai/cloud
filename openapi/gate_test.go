@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	gatePath    = "gate.txt"
-	gateHeader  = "# Operations that break the naming gate (openapi/gate.go). Lines only leave.\n"
+	gatePath   = "gate.txt"
+	gateHeader = "# Operations that break the naming gate (openapi/gate.go). Lines only leave.\n"
 	// gateCeiling is the line count of gate.txt. Lower it as lines leave; a line
 	// added by hand exceeds it.
 	gateCeiling = 4896
