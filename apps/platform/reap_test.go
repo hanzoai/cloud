@@ -46,8 +46,13 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 		return func(j *unstructured.Unstructured) { j.SetCreationTimestamp(metav1.NewTime(time.Now().Add(-ago))) }
 	}
 	// busy: made 16 minutes ago for a job since cancelled; its pod started 31s
-	// ago and is running another job.
+	// ago and is running another job. Simulate Role/cloud-runners without
+	// secrets/patch so Secrets have no ownerReferences and cleanup must delete them.
+	forbid(s, "patch", "secrets")
 	busy, spent, unborn := start(154095076246), start(2), start(3)
+	busySecret := registrationSecret(t, s, busy)
+	spentSecret := registrationSecret(t, s, spent)
+	unbornSecret := registrationSecret(t, s, unborn)
 	j := edit(busy, made(16*time.Minute))
 	pod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
@@ -84,6 +89,15 @@ func TestARunnerIsReapedOnlyWhenItEndedOrNeverStarted(t *testing.T) {
 	for _, name := range []string{spent, unborn} {
 		if _, err := jobs.Get(ctx, name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 			t.Fatalf("%s is still there (%v); a finished runner is reclaimed and one whose pod never started is stranded", name, err)
+		}
+	}
+	secrets := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo")
+	if _, err := secrets.Get(ctx, busySecret, metav1.GetOptions{}); err != nil {
+		t.Fatalf("running runner's secret %q was deleted: %v", busySecret, err)
+	}
+	for _, sec := range []string{spentSecret, unbornSecret} {
+		if _, err := secrets.Get(ctx, sec, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("reaped/reclaimed runner secret %q leaked: err=%v", sec, err)
 		}
 	}
 }

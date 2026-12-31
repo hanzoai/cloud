@@ -718,6 +718,7 @@ type runner struct {
 	waiting                       time.Time // when its unbound pod was made
 	shape                         shape
 	tolerate                      []toleration
+	secret                        string         // ephemeral iam-credential Secret name, if mounted
 	job                           cloud.JobEvent // parsed Factory assignment, if this Job is managed by platform
 }
 
@@ -1091,6 +1092,7 @@ func readRunner(j *unstructured.Unstructured) runner {
 			r.shape.lim = r.shape.lim.add(read(scanMap(c, "resources", "limits"), 0))
 		}
 	}
+	r.secret = runnerSecretName(j)
 	if ev, ok := runnerJobEvent(j); ok {
 		r.job = ev
 	}
@@ -2043,6 +2045,14 @@ func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v vie
 		if err := deleteJob(ctx, s.State.k8s, ns, name, r.uid); err != nil {
 			s.Log.Error("runner queue: stranded runner not deleted", "runner", name, "why", why, "err", err)
 			continue
+		}
+		if r.secret != "" {
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+			err := deleteRunnerSecret(dctx, s.State.k8s, ns, r.secret)
+			cancel()
+			if err != nil {
+				s.Log.Warn("runner queue: stranded runner registration secret not deleted", "runner", name, "secret", r.secret, "err", err)
+			}
 		}
 		s.Log.Info("runner queue: runner stranded; deleted to place again", "runner", name, "why", why)
 		if next, ok := nextRunnerRetry(r.job); ok {

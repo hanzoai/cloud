@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -433,5 +434,186 @@ func TestQueueNamespaceWaitsForSettingsRecovery(t *testing.T) {
 	_, err = queueNamespace(ctx, wake, func() (string, error) { return "", coord.ErrUnavailable })
 	if err != context.Canceled {
 		t.Fatalf("retry outlived the lease: %v", err)
+	}
+}
+
+func TestTerminalRunnerSecretTransitions(t *testing.T) {
+	makeRunnerJob := func(name, secret string, conds []any) *unstructured.Unstructured {
+		obj := map[string]any{
+			"apiVersion": "batch/v1",
+			"kind":       "Job",
+			"metadata": map[string]any{
+				"name":      name,
+				"namespace": "hanzo-ci",
+				"labels": map[string]any{
+					"hanzo.ai/managed-by": "platform",
+					"hanzo.ai/runner":     "factory",
+				},
+			},
+			"spec": map[string]any{
+				"template": map[string]any{
+					"spec": map[string]any{
+						"volumes": []any{
+							map[string]any{
+								"name":   "iam-credential",
+								"secret": map[string]any{"secretName": secret},
+							},
+						},
+					},
+				},
+			},
+		}
+		if conds != nil {
+			obj["status"] = map[string]any{"conditions": conds}
+		}
+		return &unstructured.Unstructured{Object: obj}
+	}
+
+	active := makeRunnerJob("ci-worker-cloud-1", "ci-worker-cloud-1-abc", nil)
+	complete := makeRunnerJob("ci-worker-cloud-1", "ci-worker-cloud-1-abc", []any{
+		map[string]any{"type": "Complete", "status": "True"},
+	})
+	failed := makeRunnerJob("ci-worker-cloud-1", "ci-worker-cloud-1-abc", []any{
+		map[string]any{"type": "Failed", "status": "True", "reason": "DeadlineExceeded"},
+	})
+	foreign := complete.DeepCopy()
+	foreign.SetLabels(map[string]string{"app": "other"})
+
+	if _, ok := terminalRunnerSecret(nil, active); ok {
+		t.Fatal("active job add must not delete secret")
+	}
+	if _, ok := terminalRunnerSecret(active, active); ok {
+		t.Fatal("active job update must not delete secret")
+	}
+	if _, ok := terminalRunnerSecret(complete, complete); ok {
+		t.Fatal("already-finished job re-update must not re-trigger secret delete")
+	}
+	if _, ok := terminalRunnerSecret(nil, foreign); ok {
+		t.Fatal("non-platform job must never trigger secret delete")
+	}
+
+	for name, pair := range map[string][2]*unstructured.Unstructured{
+		"active to complete":       {active, complete},
+		"active to failed/timeout": {active, failed},
+		"startup already complete": {nil, complete},
+		"startup already failed":   {nil, failed},
+		"job deleted while active": {active, nil},
+		"job deleted after finish": {complete, nil},
+	} {
+		got, ok := terminalRunnerSecret(pair[0], pair[1])
+		if !ok || got.job != "ci-worker-cloud-1" || got.secret != "ci-worker-cloud-1-abc" {
+			t.Errorf("%s: got (%+v, %v), want (ci-worker-cloud-1/ci-worker-cloud-1-abc, true)", name, got, ok)
+		}
+	}
+}
+
+// Even when RBAC forbids secrets/patch (so ownerReferences cannot be bound at
+// launch), the queue leader's Job informer deletes every runner's registration
+// Secret when the Job completes, fails/times out, is deleted, or is already
+// finished at startup — while leaving active runners' Secrets untouched.
+func TestQueueDeletesRunnerSecretOnJobCompletionFailureAndDeletion(t *testing.T) {
+	s := jobService(t)
+	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
+	s.State.queueWake = make(chan struct{}, 8)
+	// Simulate Role/cloud-runners without secrets/patch.
+	forbid(s, "patch", "secrets")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	launchOne := func(id int64) (string, string) {
+		t.Helper()
+		name, err := launchLocal(s, ctx, cloud.JobEvent{
+			Org: "hanzo", Provider: "factory", Repo: "hanzo-inc/cloud",
+			ID: id, Labels: []string{"linux-amd64"},
+		})
+		if err != nil {
+			t.Fatalf("launch %d: %v", id, err)
+		}
+		sec := registrationSecret(t, s, name)
+		return name, sec
+	}
+
+	// Pre-existing finished Job before leader starts (e.g. across pod restart).
+	preFinishedJob, preFinishedSecret := launchOne(900)
+	jobs := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo")
+	secrets := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo")
+	markStatus := func(name, condType, reason string) {
+		t.Helper()
+		j, err := jobs.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get job %s: %v", name, err)
+		}
+		cond := map[string]any{"type": condType, "status": "True"}
+		if reason != "" {
+			cond["reason"] = reason
+		}
+		if err := unstructured.SetNestedSlice(j.Object, []any{cond}, "status", "conditions"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := jobs.Update(ctx, j, metav1.UpdateOptions{}); err != nil {
+			t.Fatalf("update job %s: %v", name, err)
+		}
+	}
+	markStatus(preFinishedJob, "Complete", "")
+
+	// Three live Jobs: one stays running, one completes, one times out/fails, plus one deleted directly.
+	runningJob, runningSecret := launchOne(901)
+	completeJob, completeSecret := launchOne(902)
+	failedJob, failedSecret := launchOne(903)
+	deletedJob, deletedSecret := launchOne(904)
+	_ = runningJob
+
+	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+	attached := make(chan struct{})
+	var once sync.Once
+	dyn.PrependWatchReactor("jobs", func(a clienttesting.Action) (bool, watch.Interface, error) {
+		w, err := dyn.Tracker().Watch(a.GetResource(), a.GetNamespace())
+		once.Do(func() { close(attached) })
+		return true, w, err
+	})
+
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		runQueue(s, ctx)
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+
+	select {
+	case <-attached:
+	case <-ctx.Done():
+		t.Fatal("job watch never attached")
+	}
+
+	markStatus(completeJob, "Complete", "")
+	markStatus(failedJob, "Failed", "DeadlineExceeded")
+	if err := deleteJob(ctx, s.State.k8s, "hanzo", deletedJob, ""); err != nil {
+		t.Fatalf("delete job %s: %v", deletedJob, err)
+	}
+
+	waitGone := func(sec string) {
+		t.Helper()
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := secrets.Get(ctx, sec, metav1.GetOptions{}); apierrors.IsNotFound(err) {
+				return
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("registration secret %q was not deleted after terminal Job transition", sec)
+	}
+
+	waitGone(preFinishedSecret)
+	waitGone(completeSecret)
+	waitGone(failedSecret)
+	waitGone(deletedSecret)
+
+	// The still-running runner's Secret must remain untouched.
+	if _, err := secrets.Get(ctx, runningSecret, metav1.GetOptions{}); err != nil {
+		t.Fatalf("active runner secret %q was unexpectedly removed: %v", runningSecret, err)
 	}
 }

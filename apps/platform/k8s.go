@@ -1798,6 +1798,7 @@ func (k *k8sClient) reclaimSpentRunner(ctx context.Context, ns, name string) (bo
 		}
 		return false, err
 	}
+	_ = cleanupRunnerSecret(ctx, k, ns, job)
 	return true, nil
 }
 

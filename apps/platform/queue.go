@@ -201,6 +201,50 @@ func (st *state) enqueueRetry(ev cloud.JobEvent) {
 	}
 }
 
+type runnerSecretCleanup struct {
+	job    string
+	secret string
+}
+
+// terminalRunnerSecret reports when a jobsGVR informer transition means a
+// platform-managed runner Job no longer needs its ephemeral iam-credential
+// Secret: on transition to Complete/Failed (including timeout), on initial list
+// of an already-finished Job, or on Job deletion.
+func terminalRunnerSecret(old, cur *unstructured.Unstructured) (runnerSecretCleanup, bool) {
+	if cur == nil {
+		if sec := runnerSecretName(old); sec != "" {
+			return runnerSecretCleanup{job: old.GetName(), secret: sec}, true
+		}
+		return runnerSecretCleanup{}, false
+	}
+	if !jobFinished(cur) || (old != nil && jobFinished(old)) {
+		return runnerSecretCleanup{}, false
+	}
+	if sec := runnerSecretName(cur); sec != "" {
+		return runnerSecretCleanup{job: cur.GetName(), secret: sec}, true
+	}
+	return runnerSecretCleanup{}, false
+}
+
+func runSecretCleanupLoop(ctx context.Context, s *cloud.Service[state], ns string, cleanups <-chan runnerSecretCleanup) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case item := <-cleanups:
+			if item.secret == "" {
+				continue
+			}
+			dctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+			err := deleteRunnerSecret(dctx, s.State.k8s, ns, item.secret)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				s.Log.Warn("runner queue: registration secret cleanup failed", "runner", item.job, "secret", item.secret, "err", err)
+			}
+		}
+	}
+}
+
 func runRetryLoop(ctx context.Context, s *cloud.Service[state], retries <-chan cloud.JobEvent, dial func(context.Context, factory.Secrets) (*factory.Client, error)) {
 	if dial == nil {
 		return
@@ -389,6 +433,8 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 		s.State.setRetrySink(retries)
 		defer s.State.setRetrySink(nil)
 		go runRetryLoop(ctx, s, retries, dial)
+		secretCleanups := make(chan runnerSecretCleanup, 1024)
+		go runSecretCleanupLoop(ctx, s, ns, secretCleanups)
 		for _, resource := range []schema.GroupVersionResource{
 			k8s.Pods, k8s.Nodes, k8s.RuntimeClasses, jobsGVR, resourceQuotasGVR, limitRangesGVR,
 		} {
@@ -413,6 +459,13 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 				if resource == jobsGVR {
 					if ev, ok := failedRunner(old, cur); ok {
 						s.State.enqueueRetry(ev)
+					}
+					if item, ok := terminalRunnerSecret(old, cur); ok {
+						select {
+						case secretCleanups <- item:
+						default:
+							s.Log.Warn("runner queue: registration secret cleanup queue full", "runner", item.job, "secret", item.secret)
+						}
 					}
 				}
 			})

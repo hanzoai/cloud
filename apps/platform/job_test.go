@@ -1789,13 +1789,23 @@ func TestRunnerSecretCreatedBeforeJobAndOwnerBound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get job: %v", err)
 	}
+	ttl, found, err := unstructured.NestedInt64(job.Object, "spec", "ttlSecondsAfterFinished")
+	if err != nil || !found || ttl != runnerTTL || ttl <= 0 {
+		t.Fatalf("job spec.ttlSecondsAfterFinished = (%d, found=%v, err=%v), want %d (>0)", ttl, found, err, runnerTTL)
+	}
 	sec, err := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, secretNameAtJobCreate, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("get secret: %v", err)
 	}
 	owners := sec.GetOwnerReferences()
-	if len(owners) != 1 || owners[0].Kind != "Job" || owners[0].Name != name || owners[0].UID != job.GetUID() || owners[0].BlockOwnerDeletion == nil || !*owners[0].BlockOwnerDeletion {
-		t.Fatalf("secret ownerReferences = %+v, want Job %s (%s) with blockOwnerDeletion=true", owners, name, job.GetUID())
+	if len(owners) != 1 ||
+		owners[0].APIVersion != "batch/v1" ||
+		owners[0].Kind != "Job" ||
+		owners[0].Name != name ||
+		owners[0].UID != job.GetUID() ||
+		owners[0].Controller == nil || !*owners[0].Controller ||
+		owners[0].BlockOwnerDeletion == nil || *owners[0].BlockOwnerDeletion {
+		t.Fatalf("secret ownerReferences = %+v, want batch/v1 Job %s (%s) with controller=true blockOwnerDeletion=false", owners, name, job.GetUID())
 	}
 }
 

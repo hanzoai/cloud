@@ -267,6 +267,10 @@ func deleteRunnerSecret(ctx context.Context, k *k8sClient, ns, name string) erro
 
 // bindRunnerSecretOwner attaches the Job's ownerReference onto its pre-created
 // registration Secret so Kubernetes garbage-collects the Secret with its Job.
+// blockOwnerDeletion is false because Kubernetes OwnerReferencesPermissionEnforcement
+// rejects blockOwnerDeletion=true unless the caller also holds update on
+// batch/jobs/finalizers; controller=true with blockOwnerDeletion=false still
+// cascade-deletes the Secret when the owning Job is deleted.
 // It runs on a detached timeout so caller context cancellation right after
 // Job.Create cannot leave an unowned Secret, and retries transient API errors.
 func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, job *unstructured.Unstructured) error {
@@ -277,7 +281,8 @@ func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, j
 				"kind":               "Job",
 				"name":               job.GetName(),
 				"uid":                string(job.GetUID()),
-				"blockOwnerDeletion": true,
+				"controller":         true,
+				"blockOwnerDeletion": false,
 			}},
 		},
 	})
@@ -305,6 +310,48 @@ func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, j
 		lastErr = err
 	}
 	return fmt.Errorf("runner: registration secret owner patch: %w", lastErr)
+}
+
+// runnerSecretName returns the ephemeral registration Secret mounted as
+// "iam-credential" by a platform-managed runner Job, or "" for any other Job.
+func runnerSecretName(job *unstructured.Unstructured) string {
+	if job == nil {
+		return ""
+	}
+	labels := job.GetLabels()
+	if labels["hanzo.ai/managed-by"] != "platform" || labels["hanzo.ai/runner"] == "" {
+		return ""
+	}
+	vols, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "volumes")
+	for _, raw := range vols {
+		v, _ := raw.(map[string]any)
+		if v["name"] != "iam-credential" {
+			continue
+		}
+		if name, ok, _ := unstructured.NestedString(v, "secret", "secretName"); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// cleanupRunnerSecret deletes a runner Job's ephemeral registration Secret on a
+// detached timeout, ignoring NotFound. Called on terminal Job transitions and
+// Job reaping so Secrets never leak even if secrets/patch was forbidden at launch.
+func cleanupRunnerSecret(ctx context.Context, k *k8sClient, ns string, job *unstructured.Unstructured) error {
+	secret := runnerSecretName(job)
+	if secret == "" || k == nil || k.ready() != nil {
+		return nil
+	}
+	if ns == "" {
+		ns = job.GetNamespace()
+	}
+	if ns == "" {
+		return nil
+	}
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	return deleteRunnerSecret(dctx, k, ns, secret)
 }
 
 // registrationName is the name of runner Job name's registration Secret: the
