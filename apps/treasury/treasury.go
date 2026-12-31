@@ -149,8 +149,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g := app.Group("/v1/finance/treasury")
 	// Every route is a TYPED op: ONE registry entry that is at once the REST
 	// route, the OpenAPI operation with its schemas, the MCP tool, the CLI command
-	// and the generated SDK method. The first two read for any validated org,
-	// scoped to it; the rest are SuperAdmin's, checked by each op.
+	// and the generated SDK method.
 	g.Get("", o.myTreasury)             // per-org: reserve transparency + policy
 	g.Get("/accounts", o.myAccounts)    // per-org: own ledger accounts (admin: ?org=/?scope=house)
 	g.Get("/report", o.adminReport)     // SuperAdmin: report + journal + anchor
