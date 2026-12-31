@@ -275,7 +275,7 @@ func (s *degradedSlot) breakerState() BreakerState {
 func (s *degradedSlot) serveHealth(c *zip.Ctx) error {
 	if live := s.live.Load(); live != nil {
 		if live.Declares(http.MethodGet, "/v1/"+s.spec.Name+"/health") {
-			live.Fiber().Handler()(c.Fiber().RequestCtx())
+			redispatch(live, c)
 			return nil
 		}
 		return c.JSON(http.StatusOK, map[string]any{
@@ -293,7 +293,7 @@ func (s *degradedSlot) serveHealth(c *zip.Ctx) error {
 
 func (s *degradedSlot) serve(c *zip.Ctx) error {
 	if live := s.live.Load(); live != nil {
-		live.Fiber().Handler()(c.Fiber().RequestCtx())
+		redispatch(live, c)
 		return nil
 	}
 	return c.JSON(http.StatusServiceUnavailable, map[string]any{
@@ -306,7 +306,8 @@ func (s *degradedSlot) serve(c *zip.Ctx) error {
 // supervise runs a circuit-broken (closed -> open -> half-open) reconnect loop
 // backed by the canonical cloud.Breaker until the plugin recovers or ctx cancels.
 func (s *degradedSlot) adopt(def *zip.App) bool {
-	if buildErr := def.Build(); buildErr != nil {
+	live, buildErr := carrier(def)
+	if buildErr != nil {
 		cleanupMountApp(def)
 		s.breaker.RecordFailure()
 		msg := readiness.SanitizeError(fmt.Errorf("build recovered app: %w", buildErr))
@@ -323,7 +324,7 @@ func (s *degradedSlot) adopt(def *zip.App) bool {
 		s.shutdown = s.spec.Shutdown
 	}
 	s.mu.Unlock()
-	s.live.Store(def)
+	s.live.Store(live)
 	flushPlaneStages()
 	s.breaker.RecordSuccess()
 	readiness.Clear(s.spec.Name)

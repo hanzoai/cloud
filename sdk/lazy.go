@@ -114,10 +114,68 @@ func installLazySlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, lo
 	return slot
 }
 
+// carried names the request value holding the context the outer app established.
+// A request value is the server's alone: no client can state one.
+type carried struct{}
+
+// redispatch serves c's request with live, an app of its own. A second app resets
+// the request's context, which holds who the outer boundary said is calling, so
+// the context is handed over for carry and put back for the middleware still to
+// unwind.
+func redispatch(live *zip.App, c *zip.Ctx) {
+	rc, ctx := c.Fiber().RequestCtx(), c.Context()
+	rc.SetUserValue(carried{}, ctx)
+	defer func() {
+		rc.RemoveUserValue(carried{})
+		c.SetContext(ctx)
+	}()
+	live.Fiber().Handler()(rc)
+}
+
+// carrier is def as redispatch serves it: behind carry, composed. An app with no
+// routes is served as it is, since middleware over nothing is no program.
+func carrier(def *zip.App) (*zip.App, error) {
+	if len(def.Declaration().Routes) == 0 {
+		return def, def.Build()
+	}
+	app := zip.New(zip.Config{
+		AppName:               def.Declaration().Name,
+		Logger:                luxlog.Default(),
+		DisableStartupMessage: true,
+		MCP:                   zip.MCPConfig{Disabled: true},
+		OpenAPI:               zip.OpenAPIConfig{Disabled: true},
+	})
+	app.Use(zip.H(carry))
+	app.Use(def)
+	return app, app.Build()
+}
+
+// carry is the first middleware of an app served by redispatch: it takes up the
+// outer app's context as it stands. Identity is not read again from the request.
+// Only [Request] and the status a typed op writes move to this app's own Ctx,
+// whose route and parameters are the ones being served.
+func carry(c *zip.Ctx) error {
+	ctx, ok := c.Fiber().RequestCtx().UserValue(carried{}).(context.Context)
+	if !ok {
+		return c.Continue()
+	}
+	var b *bound
+	if outer, ok := ctx.Value(boundKey{}).(*bound); ok && outer != nil {
+		b = &bound{req: c}
+		ctx = context.WithValue(ctx, boundKey{}, b)
+	}
+	c.SetContext(ctx)
+	err := c.Continue()
+	if err == nil && b != nil && b.status != 0 {
+		c.Status(b.status)
+	}
+	return err
+}
+
 func (s *lazySlot) serveHealth(c *zip.Ctx) error {
 	if live := s.live.Load(); live != nil {
 		if live.Declares(http.MethodGet, "/v1/"+s.spec.Name+"/health") {
-			live.Fiber().Handler()(c.Fiber().RequestCtx())
+			redispatch(live, c)
 			return nil
 		}
 	}
@@ -136,7 +194,7 @@ func (s *lazySlot) serve(c *zip.Ctx) error {
 			"status":    "degraded",
 		})
 	}
-	live.Fiber().Handler()(c.Fiber().RequestCtx())
+	redispatch(live, c)
 	return nil
 }
 
@@ -201,7 +259,10 @@ func (s *lazySlot) mountOnce() (*zip.App, error) {
 		OpenAPI:               zip.OpenAPIConfig{Disabled: true},
 	})
 
-	var err error
+	var (
+		live *zip.App
+		err  error
+	)
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -216,7 +277,8 @@ func (s *lazySlot) mountOnce() (*zip.App, error) {
 			err = herr
 			return
 		}
-		if berr := def.Build(); berr != nil {
+		var berr error
+		if live, berr = carrier(def); berr != nil {
 			err = fmt.Errorf("build lazy app %s: %w", s.spec.Name, berr)
 			return
 		}
@@ -225,7 +287,7 @@ func (s *lazySlot) mountOnce() (*zip.App, error) {
 		cleanupMountApp(def)
 		return nil, err
 	}
-	return def, nil
+	return live, nil
 }
 
 // WakeLazy triggers single-flight initialization for a lazy-embedded subsystem
