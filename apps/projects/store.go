@@ -496,6 +496,9 @@ CREATE INDEX IF NOT EXISTS ix_releases_org_slug_created ON releases(org, slug, c
 		// then minted per row by backfillKeys below, because a shared default would
 		// be one key for every tenant — the column default cannot be the credential.
 		{"projects", "key", `TEXT NOT NULL DEFAULT ''`},
+		// prior_key is the key a rotation replaced, honoured until prior_until.
+		{"projects", "prior_key", `TEXT NOT NULL DEFAULT ''`},
+		{"projects", "prior_until", `BIGINT NOT NULL DEFAULT 0`},
 		// tags is the per-project browser tag config (platform → non-secret pixel id)
 		// as JSON. '{}' backfills every existing row: no tags until a site connects one.
 		{"projects", "tags", `TEXT NOT NULL DEFAULT '{}'`},
@@ -569,6 +572,10 @@ CREATE INDEX IF NOT EXISTS ix_releases_org_slug_created ON releases(org, slug, c
 	if _, err := tx.ExecContext(ctx,
 		`CREATE UNIQUE INDEX IF NOT EXISTS ux_projects_key ON projects(key) WHERE key != ''`); err != nil {
 		return fmt.Errorf("migrate index key: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS ix_projects_prior_key ON projects(prior_key) WHERE prior_key != ''`); err != nil {
+		return fmt.Errorf("migrate index prior key: %w", err)
 	}
 	return nil
 }
@@ -767,7 +774,8 @@ func (s *Store) ResolveKey(ctx context.Context, key string) (Project, error) {
 	if strings.TrimSpace(key) == "" {
 		return Project{}, errNotFound
 	}
-	row := s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE key=$1`, key)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE key=$1 OR (prior_key=$1 AND prior_until>$2)`,
+		key, time.Now().Unix())
 	p, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, errNotFound

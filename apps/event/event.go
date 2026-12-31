@@ -423,6 +423,13 @@ func ingestDecoded(c *zip.Ctx, org, source string, evs []CaptureEvent, refused r
 	for i := range evs {
 		evs[i] = foldException(evs[i])
 	}
+	evs, held := reserve(evs)
+	if held > 0 {
+		refused.n += held
+		if refused.why == nil {
+			refused.why = errReserved
+		}
+	}
 	if local > 0 && len(evs) == 0 {
 		return c.NoContent(http.StatusNoContent)
 	}

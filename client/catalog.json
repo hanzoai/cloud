@@ -7062,6 +7062,14 @@
    "doc": "Checks the DNS challenge for a pending custom hostname and, when\nit passes, promotes the host so it begins routing at the edge.\n\nIt answers 200 either way, with the host's honest current state: verified once\nthe TXT record is found, still pending — with the records to publish and the\nresolver's own explanation in `detail` — when it is not. A not-yet is not an\nerror: the check ran, DNS simply has not propagated, and the customer retries.\nAn already-verified host is returned unchanged without re-resolving. On a\nsuccessful promotion the edge cache-tag is flushed, since the host routes as\nof that moment.\n\nScope: a validated principal is required (401 without one). Both the site and\nthe claim are resolved within that principal's org, so a host claimed by\nanother tenant is \"not claimed by this site\"."
   },
   {
+   "id": "post_project_by_slug_key_revoke",
+   "doc": "Revokes a project's publishable ingest key, and one still in its rotation\noverlap. Both are refused at once and for good; a new key is issued. An owner\nor admin of the organization only."
+  },
+  {
+   "id": "post_project_by_slug_key_rotate",
+   "doc": "Rotates a project's publishable ingest key. The new key works at once and the\nold one for 24 more hours, so redeploy the site within that time. An owner or\nadmin of the organization only."
+  },
+  {
    "id": "post_project_by_slug_move",
    "doc": "Takes a project from another org into yours, with its key and its\nevent history.\n\nThe key does not change, so the site tag already on the page keeps working and\nits next event lands in your org. Events the site sent before the move are copied\ninto your org's history under the same project; the originals stay in the org\nthe project left. The copy only adds, so calling again copies whatever has\narrived since and nothing twice. If the copy fails after the project moved the\nanswer is 502 and the project is already yours: call again to finish.\n\nYou must be an admin of both orgs, asked of IAM now, with both in the\norganisations your sign-in carries, and acting as yourself rather than as an\noperator. Anything less is one refusal that says nothing about which. A project\nthat has been published (releases, deployments, a live site or a custom domain)\nanswers 409: its files stay under its old org's prefix, and that does not move. So\ndoes a slug your org already holds."
   },

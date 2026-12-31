@@ -1029,6 +1029,96 @@
         "x-tool": true
       }
     },
+    "/v1/project/{slug}/key/revoke": {
+      "post": {
+        "operationId": "post_project_by_slug_key_revoke",
+        "summary": "Revokes a project's publishable ingest key, and one still in its rotation overlap.",
+        "description": "Revokes a project's publishable ingest key, and one still in its rotation\noverlap. Both are refused at once and for good; a new key is issued. An owner\nor admin of the organization only.",
+        "tags": [
+          "project"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug is the project to act on, from the path. It is unique within the\ncaller's org and nowhere else, so another tenant's slug is a 404.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project.projectsKey"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/project/{slug}/key/rotate": {
+      "post": {
+        "operationId": "post_project_by_slug_key_rotate",
+        "summary": "Rotates a project's publishable ingest key.",
+        "description": "Rotates a project's publishable ingest key. The new key works at once and the\nold one for 24 more hours, so redeploy the site within that time. An owner or\nadmin of the organization only.",
+        "tags": [
+          "project"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug is the project to act on, from the path. It is unique within the\ncaller's org and nowhere else, so another tenant's slug is a 404.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project.projectsKey"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/project/{slug}/move": {
       "post": {
         "operationId": "post_project_by_slug_move",
@@ -1983,6 +2073,20 @@
           "variant": {
             "description": "Variant picks a template's format/page/theme (optional; defaults to the\ntemplate's first shape). This is the axis the catalog used to spend\nsibling slugs on, so it is expressed here, where the user's preference is.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "project.projectsKey": {
+        "properties": {
+          "key": {
+            "description": "Key is the new publishable ingest key.",
+            "type": "string"
+          },
+          "previousUntil": {
+            "description": "PreviousUntil is when the replaced key stops working, in unix seconds.\nAbsent when it already has.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"

@@ -95,6 +95,11 @@ struct projectsFork {
     Target  text @24
 }
 
+struct projectsKey {
+    Key           text @0
+    PreviousUntil i64  @8
+}
+
 struct projectsMove {
     Slug text @0
     From text @8
@@ -289,6 +294,14 @@ interface project {
     # the claim are resolved within that principal's org, so a host claimed by
     # another tenant is "not claimed by this site".
     post_project_by_slug_domains_by_host_verify(req: projectsDomainRef) returns (rep: projectsDomain)
+    # Revokes a project's publishable ingest key, and one still in its rotation
+    # overlap. Both are refused at once and for good; a new key is issued. An owner
+    # or admin of the organization only.
+    post_project_by_slug_key_revoke(req: projectsRef) returns (rep: projectsKey)
+    # Rotates a project's publishable ingest key. The new key works at once and the
+    # old one for 24 more hours, so redeploy the site within that time. An owner or
+    # admin of the organization only.
+    post_project_by_slug_key_rotate(req: projectsRef) returns (rep: projectsKey)
     # Promotes a build output into a new release AND goes live with it —
     # create+activate in one call, which is the 99% path.
     # It is exactly the two halves in sequence with no extra semantics, so the
@@ -386,7 +399,7 @@ interface project {
 }
 
 # ---------------------------------------------------------------------
-# 18 op(s) here. What follows is what this schema does not carry.
+# 20 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (11) — the op is absent; the field has no wire form:
 #   get_project_by_slug  projectsProject.Tags  map[string]string  (map)

@@ -581,6 +581,22 @@ func init() {
 			"projectsDomainRef.slug":   "Slug is the project the host is attached to, from the path.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/projects POST /v1/project/:slug/key/revoke", zip.Doc{
+		Description: "Revokes a project's publishable ingest key, and one still in its rotation\noverlap. Both are refused at once and for good; a new key is issued. An owner\nor admin of the organization only.",
+		Fields: map[string]string{
+			"projectsKey.key":           "Key is the new publishable ingest key.",
+			"projectsKey.previousUntil": "PreviousUntil is when the replaced key stops working, in unix seconds.\nAbsent when it already has.",
+			"projectsRef.slug":          "Slug is the project to act on, from the path. It is unique within the\ncaller's org and nowhere else, so another tenant's slug is a 404.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/projects POST /v1/project/:slug/key/rotate", zip.Doc{
+		Description: "Rotates a project's publishable ingest key. The new key works at once and the\nold one for 24 more hours, so redeploy the site within that time. An owner or\nadmin of the organization only.",
+		Fields: map[string]string{
+			"projectsKey.key":           "Key is the new publishable ingest key.",
+			"projectsKey.previousUntil": "PreviousUntil is when the replaced key stops working, in unix seconds.\nAbsent when it already has.",
+			"projectsRef.slug":          "Slug is the project to act on, from the path. It is unique within the\ncaller's org and nowhere else, so another tenant's slug is a 404.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/projects POST /v1/project/:slug/move", zip.Doc{
 		Description: "Takes a project from another org into yours, with its key and its\nevent history.\n\nThe key does not change, so the site tag already on the page keeps working and\nits next event lands in your org. Events the site sent before the move are copied\ninto your org's history under the same project; the originals stay in the org\nthe project left. The copy only adds, so calling again copies whatever has\narrived since and nothing twice. If the copy fails after the project moved the\nanswer is 502 and the project is already yours: call again to finish.\n\nYou must be an admin of both orgs, asked of IAM now, with both in the\norganisations your sign-in carries, and acting as yourself rather than as an\noperator. Anything less is one refusal that says nothing about which. A project\nthat has been published (releases, deployments, a live site or a custom domain)\nanswers 409: its files stay under its old org's prefix, and that does not move. So\ndoes a slug your org already holds.",
 		Fields: map[string]string{

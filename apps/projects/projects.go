@@ -637,6 +637,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	project.Patch("/:slug", o.update)
 	project.Post("/:slug/move", o.move)
 	project.Delete("/:slug", o.del, zip.WithStatus(http.StatusNoContent))
+	project.Post("/:slug/key/rotate", o.rotateKey)
+	project.Post("/:slug/key/revoke", o.revokeKey)
 
 	// UNTYPED BY DESIGN — and by BYTES alone, now that it is one operation. The
 	// request body is a zip or tar(.gz) of the built site, raw or as a multipart
