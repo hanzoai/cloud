@@ -1056,19 +1056,10 @@ func TestScheduledComputeRequests(t *testing.T) {
 	if req["cpu"] != "250m" || req["memory"] != "256Mi" || got.req.disk != original.req.disk || got.lim != original.lim {
 		t.Fatalf("runner scheduled(open) = %+v (requests=%v), want Burstable 250m/256Mi with unchanged limits/disk", got, req)
 	}
-	broker := brokerShape(open)
-	breq := broker.resources()["requests"].(map[string]any)
-	if breq["cpu"] != "0" || breq["memory"] != "0" || broker.req.disk != 16*mi || broker.lim.cpu != 1000 || broker.lim.mem != 128*mi {
-		t.Fatalf("brokerShape(open) = %+v", broker)
-	}
 	b := open
 	b.min.cpu = 500
 	b.ratio.mem = 4000
 	if sh := original.scheduled(b); sh.req.cpu != 500 || sh.req.mem != sh.lim.mem/4 {
 		t.Fatalf("runner namespace constraints ignored: %+v", sh)
-	}
-	b.min.cpu = 200
-	if sh := brokerShape(b); sh.req.cpu != 200 || sh.req.mem != sh.lim.mem/4 {
-		t.Fatalf("broker namespace constraints ignored: %+v", sh)
 	}
 }

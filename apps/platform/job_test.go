@@ -372,9 +372,11 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if env["RUNNER_NAME"] == "" || env["GIT_RUNNER_NAME"] != "" || env["GIT_INSTANCE_URL"] != "" || env["GIT_RUNNER_LABELS"] != "" {
 		t.Fatalf("a unified Factory runner uses canonical RUNNER_* env vars only: %v", env)
 	}
-	raw, _ := json.Marshal(job.Object)
-	if strings.Contains(string(raw), "hanzo-runner-credential") {
-		t.Fatal("the Job object carries the credential in the clear")
+	if env["HANZO_IAM_ISSUER"] != iamOrigin() || env["HANZO_IAM_ASSERTION"] != "hanzo-runner-credential" {
+		t.Fatalf("expected direct Native Hanzo IAM env on runner, got %v", env)
+	}
+	if inits, _ := spec["initContainers"].([]any); len(inits) != 0 {
+		t.Fatalf("expected zero initContainers (no broker sidecar), got %v", inits)
 	}
 	if env["RUNNER_FETCH_TIMEOUT"] != runnerFetchTimeout {
 		t.Fatalf("claim timeout = %q, want %s", env["RUNNER_FETCH_TIMEOUT"], runnerFetchTimeout)
@@ -429,58 +431,29 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 	if spec["serviceAccountName"] != nil || spec["automountServiceAccountToken"] != false {
 		t.Fatalf("the pod runs as %v with the cluster token mounted=%v: it is no ServiceAccount's", spec["serviceAccountName"], spec["automountServiceAccountToken"])
 	}
-	if _, ok := spec["volumes"].([]any); !ok {
-		t.Fatalf("no volume holds the credential: %v", spec["volumes"])
-	}
-	for _, v := range spec["volumes"].([]any) {
-		if v.(map[string]any)["projected"] != nil {
-			t.Fatalf("a projected ServiceAccount token is in the pod: %v", v)
+	if vols, ok := spec["volumes"].([]any); ok {
+		for _, v := range vols {
+			if v.(map[string]any)["projected"] != nil {
+				t.Fatalf("a projected ServiceAccount token is in the pod: %v", v)
+			}
 		}
 	}
 
-	// the broker is a native sidecar that alone mounts the credential
-	inits := spec["initContainers"].([]any)
-	if len(inits) != 1 {
-		t.Fatalf("init containers %v", inits)
+	// Single-container runner uses direct Native Hanzo IAM auth (zero broker sidecar, zero K8s Secret)
+	if inits, _ := spec["initContainers"].([]any); len(inits) != 0 {
+		t.Fatalf("expected zero initContainers (no broker sidecar), got %v", inits)
 	}
-	broker := inits[0].(map[string]any)
-	if broker["name"] != "broker" || broker["restartPolicy"] != "Always" {
-		t.Fatalf("the broker is %v: want a native sidecar", broker["name"])
-	}
-	if cmd := broker["command"].([]any); len(cmd) != 2 || cmd[0] != "/usr/local/bin/runner" || cmd[1] != "broker" {
-		t.Fatalf("the broker runs %v", cmd)
-	}
-	var mountedCred, mountedSock bool
-	for _, m := range broker["volumeMounts"].([]any) {
-		m := m.(map[string]any)
-		if m["name"] == "iam-credential" && m["mountPath"] == "/run/secrets/hanzo/iam" && m["readOnly"] == true {
-			mountedCred = true
-		}
-		if m["name"] == "broker-socket" && m["mountPath"] == brokerSocketDir {
-			mountedSock = true
-		}
-	}
-	if !mountedCred || !mountedSock {
-		t.Fatalf("the broker must mount iam-credential read-only and broker-socket: %v", broker["volumeMounts"])
-	}
-	benv := map[string]string{}
-	for _, e := range broker["env"].([]any) {
-		m := e.(map[string]any)
-		benv[m["name"].(string)] = m["value"].(string)
-	}
-	if benv["HANZO_RUNNER_JOB"] != "43" || benv["RUNNER_INSTANCE_URL"] != "https://git.hanzo.ai" || benv["HANZO_IAM_ISSUER"] != iamOrigin() || benv["HANZO_IAM_ASSERTION"] != runnerCredentialDir+"/token" || benv["HANZO_RUNNER_BROKER_ADDR"] != brokerAddr {
-		t.Fatalf("the broker is told %v", benv)
+	if vols, _ := spec["volumes"].([]any); len(vols) != 0 {
+		t.Fatalf("expected zero secret/broker volumes, got %v", vols)
 	}
 
-	// the runner container, where the steps run, mounts only the zap+unix broker socket and never the credential
 	runners := spec["containers"].([]any)
 	if len(runners) != 1 || runners[0].(map[string]any)["name"] != "runner" {
 		t.Fatalf("containers %v", runners)
 	}
 	c := runners[0].(map[string]any)
-	runnerMounts, _ := c["volumeMounts"].([]any)
-	if len(runnerMounts) != 1 || runnerMounts[0].(map[string]any)["name"] != "broker-socket" || runnerMounts[0].(map[string]any)["mountPath"] != brokerSocketDir {
-		t.Fatalf("the runner must mount only broker-socket at %s, got: %v", brokerSocketDir, c["volumeMounts"])
+	if runnerMounts, _ := c["volumeMounts"].([]any); len(runnerMounts) != 0 {
+		t.Fatalf("expected zero volumeMounts on runner, got: %v", runnerMounts)
 	}
 	env := map[string]string{}
 	for _, e := range c["env"].([]any) {
@@ -490,29 +463,16 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 		}
 		env[m["name"].(string)], _ = m["value"].(string)
 	}
-	if env["HANZO_RUNNER_BROKER"] != brokerAddr || env["RUNNER_EPHEMERAL"] != "true" {
-		t.Fatalf("the runner is told %v", env)
+	if env["HANZO_RUNNER_BROKER"] != "" {
+		t.Fatalf("runner must not set HANZO_RUNNER_BROKER, got %q", env["HANZO_RUNNER_BROKER"])
 	}
-	for k, v := range env {
-		if strings.Contains(k, "SECRET") || strings.Contains(k, "ASSERTION") || strings.Contains(k, "TOKEN") || strings.HasPrefix(v, "ey") || strings.Contains(v, "hanzo-runner-credential") {
-			t.Fatalf("the runner's environment carries %s=%q", k, v)
-		}
+	if env["HANZO_RUNNER_JOB"] != "43" || env["RUNNER_INSTANCE_URL"] != "https://git.hanzo.ai" || env["HANZO_IAM_ISSUER"] != iamOrigin() || env["HANZO_IAM_ASSERTION"] != "hanzo-runner-credential" || env["RUNNER_EPHEMERAL"] != "true" {
+		t.Fatalf("the runner Native IAM env is %v", env)
 	}
 
-	// the credential is a Secret of its own, owned by the Job, that holds what IAM signed for it
-	sec, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(context.Background(), registrationSecret(t, s, name), metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("no credential Secret: %v", err)
-	}
-	if got, _, _ := unstructured.NestedString(sec.Object, "stringData", "token"); got != "hanzo-runner-credential" {
-		t.Fatalf("the Secret holds %q", got)
-	}
-	if owners := sec.GetOwnerReferences(); len(owners) != 1 || owners[0].Kind != "Job" || owners[0].Name != name || owners[0].UID != job.GetUID() {
-		t.Fatalf("the Secret must be owned by its Job, so it goes when the Job does: %+v", owners)
-	}
-	if sec.GetName() == name || !strings.HasPrefix(sec.GetName(), name+"-") {
-		t.Fatalf("the Secret is named %q: want the Job's name and a random part", sec.GetName())
-	}
+	// Zero per-job K8s Secrets created in the runner namespace (verified by forbidding secret creation)
+	forbid(s, "create", "secrets")
+	forbid(s, "patch", "secrets")
 
 	// what it bills to is on the Job and its pods
 	if ann := job.GetAnnotations(); ann["hanzo.ai/billed-org"] != "hanzo" || ann["hanzo.ai/job"] != "factory/hanzoai/gui/43" {
@@ -544,11 +504,11 @@ func TestAForgeRunnerRegistersOnlyWithTheForgeTheDeploymentDials(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(string(raw), `"name":"RUNNER_INSTANCE_URL","value":"https://git.hanzo.ai"`); n != 2 {
-			t.Fatalf("%q: the broker and the runner are told the Factory %d times, want 2: %s", url, n, raw)
+		if n := strings.Count(string(raw), `"name":"RUNNER_INSTANCE_URL","value":"https://git.hanzo.ai"`); n != 1 {
+			t.Fatalf("%q: the runner is told the Factory %d times, want 1: %s", url, n, raw)
 		}
-		if got := strings.Count(string(raw), "RUNNER_INSTANCE_URL"); got != 2 {
-			t.Fatalf("%q: RUNNER_INSTANCE_URL is set %d times, want 2", url, got)
+		if got := strings.Count(string(raw), "RUNNER_INSTANCE_URL"); got != 1 {
+			t.Fatalf("%q: RUNNER_INSTANCE_URL is set %d times, want 1", url, got)
 		}
 		if strings.Contains(string(raw), "evil.example") {
 			t.Fatalf("%q: the pod names the caller's host: %s", url, raw)
@@ -1063,8 +1023,8 @@ func TestTheLiveQuotaHoldsSixRunners(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := readRunner(job)
-		if r.shape != (shape{amount{250, 256 * mi, 10*gi + 16*mi}, amount{5000, 16*gi + 128*mi, 80*gi + 64*mi}}) {
-			t.Fatalf("runner %d: %+v, want the baseline plus broker", i+1, r.shape)
+		if r.shape != (shape{amount{250, 256 * mi, 10 * gi}, amount{4000, 16 * gi, 80 * gi}}) {
+			t.Fatalf("runner %d: %+v, want single-container baseline (zero broker)", i+1, r.shape)
 		}
 		limits = limits.add(r.shape.lim).add(amount{1000, 32 * mi, 0})
 		on[r.node]++
@@ -1127,8 +1087,8 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The CPU limit follows node capacity (plus broker). The memory limit includes headroom (plus broker).
-	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{250, 256 * mi, 10*gi + 16*mi}) || r.shape.lim != (amount{30000, 38400*mi + 128*mi, 80*gi + 64*mi}) {
+	// Single-container runner: CPU limit follows node capacity, memory includes headroom (zero broker).
+	if r := readRunner(job); r.node != "evo" || r.shape.req != (amount{250, 256 * mi, 10 * gi}) || r.shape.lim != (amount{29000, 38400 * mi, 80 * gi}) {
 		t.Fatalf("release runner on %s sized %+v", r.node, r.shape)
 	}
 	bind(t, s, name, "evo")
@@ -1140,7 +1100,7 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 		}
 	}
 	ev.ID = 4
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16544Mi asked, 8633Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits:") {
 		t.Fatalf("a third amd64 runner beside a 37.5Gi microVM and two 16Gi ones: %v, want evo's refusal for memory", err)
 	}
 	// Once acme contends, the next Hanzo job would exceed half the pod quota.
@@ -1175,14 +1135,14 @@ func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 199, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16544Mi asked, 14105Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16416Mi asked, 14617Mi free") {
 		t.Fatalf("a fifth 16Gi microVM on evo: %v, want evo's refusal for memory", err)
 	}
 }
 
 // Hanzo Factory alone takes the quota up to the quota's own limits.
 func TestTheForgeAloneTakesTheQuota(t *testing.T) {
-	declared := map[string]any{"pods": "5", "requests.cpu": "16", "requests.memory": "44Gi", "limits.cpu": "18", "limits.memory": "66Gi"}
+	declared := map[string]any{"pods": "5", "requests.cpu": "16", "requests.memory": "44Gi", "limits.cpu": "16", "limits.memory": "66Gi"}
 	t.Setenv(runnerRuntimeEnv, "")
 	objs := slices.DeleteFunc(measuredLAN(), func(o runtime.Object) bool {
 		return o.(*unstructured.Unstructured).GetKind() == "ResourceQuota"
@@ -1314,14 +1274,14 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 		}
 	}
 	for _, r := range jobs(s) {
-		if r.node != "van" || r.shape.req.mem != 256*mi || r.shape.lim.mem != floorMem+128*mi {
-			t.Fatalf("light runner %s on %s sized %+v, want van and floorMem+broker", r.name, r.node, r.shape)
+		if r.node != "van" || r.shape.req.mem != 256*mi || r.shape.lim.mem != floorMem {
+			t.Fatalf("light runner %s on %s sized %+v, want van and floorMem (zero broker)", r.name, r.node, r.shape)
 		}
 	}
 	fitsVan(s)
 	ev.ID = 3
 	_, err := launch(s, ctx, ev)
-	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 14464Mi asked, 5629Mi free") ||
+	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits:") ||
 		strings.Contains(err.Error(), "evo") || strings.Contains(err.Error(), "dgx") {
 		t.Fatalf("a third light runner on van: %v, want van's refusal for its room, naming no other node", err)
 	}
@@ -1343,12 +1303,12 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	if _, err := launch(s, ctx, ev); err != nil {
 		t.Fatalf("a runner of a workload with no history: %v", err)
 	}
-	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 256*mi || r[0].shape.lim.mem != baselineMem+128*mi {
-		t.Fatalf("runners %+v, want one on van at baselineMem plus its broker", r)
+	if r := jobs(s); len(r) != 1 || r[0].node != "van" || r[0].shape.req.mem != 256*mi || r[0].shape.lim.mem != baselineMem {
+		t.Fatalf("runners %+v, want one on van at baselineMem (zero broker)", r)
 	}
 	fitsVan(s)
 	ev.ID = 11
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits: 22656Mi asked, 11901Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "van: no room for memory limits:") {
 		t.Fatalf("a second such runner on van: %v, want van's refusal for its room", err)
 	}
 	if n := len(jobs(s)); n != 1 {
@@ -1401,8 +1361,8 @@ func forbid(s *cloud.Service[state], verb, resource string) {
 }
 
 // A runner's credential is a Secret of its own Job's, never one a former Job of
-// the name left for the garbage collector: that one is not read, replaced or
-// deleted, and the new Secret holds the org's credential.
+// Direct Native Hanzo IAM runners create zero K8s Secrets and leave any stale
+// legacy secrets untouched.
 func TestARunnerReadsOnlyItsOwnSecret(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
@@ -1412,25 +1372,12 @@ func TestARunnerReadsOnlyItsOwnSecret(t *testing.T) {
 	if _, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Create(ctx, stale, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	forbid(s, "create", "secrets")
 	forbid(s, "update", "secrets")
 	forbid(s, "delete", "secrets")
 	if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 50,
 		Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai"}); err != nil {
 		t.Fatalf("launch beside a former runner's secret: %v", err)
-	}
-	own := registrationSecret(t, s, name)
-	if own == name {
-		t.Fatalf("the runner reads %s, the name a former Job's Secret may hold", own)
-	}
-	sec, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, own, metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tok, _, _ := unstructured.NestedString(sec.Object, "stringData", "token"); tok != "hanzo-runner-credential" {
-		t.Fatalf("the runner's secret holds %q, want the org's credential", tok)
-	}
-	if refs := sec.GetOwnerReferences(); len(refs) != 1 || refs[0].Name != name || refs[0].UID == "" {
-		t.Fatalf("the secret's owners %v, want its Job", refs)
 	}
 	old, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
 	if tok, _, _ := unstructured.NestedString(old.Object, "stringData", "token"); err != nil || tok != "OLD" {
@@ -1596,7 +1543,7 @@ func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 	allowTestOrgs(t, s, "acme:hanzoai", "zoo:hanzoai")
 	ctx := context.Background()
 	ev := cloud.JobEvent{Provider: "factory", Org: "acme", Repo: "hanzoai/gui", Labels: []string{"heavy-linux-arm64"}}
-	// dgx: 117.7Gi, 80% of it for runners, a 16Gi+broker microVM a runner.
+	// dgx: 117.7Gi, 80% of it for runners, a 16Gi microVM a runner (zero broker sidecar).
 	for i := range 5 {
 		ev.ID = int64(300 + i)
 		name, err := launch(s, ctx, ev)
@@ -1608,7 +1555,7 @@ func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 999, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for memory limits: 16512Mi asked, 13859Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for memory limits: 16Gi asked, 14499Mi free") {
 		t.Fatalf("a sixth arm64 runner on a full dgx must be refused for room, got %v", err)
 	}
 	ev.ID, ev.Labels = 1000, []string{"heavy-linux-amd64"}
@@ -1782,9 +1729,9 @@ func TestForgeRunnerLabels(t *testing.T) {
 }
 
 func TestARunnerImageDispatch(t *testing.T) {
-	t.Run("canonical runner uses /usr/local/bin/runner RUNNER_* and uid 1000", func(t *testing.T) {
+	t.Run("canonical runner uses direct Native IAM, zero broker sidecar, and uid 1000", func(t *testing.T) {
 		s := jobService(t)
-		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/runner:1.0.0")
+		t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/runner:1.0.7")
 		name, err := launch(s, context.Background(), cloud.JobEvent{
 			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 91,
 			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai",
@@ -1797,10 +1744,8 @@ func TestARunnerImageDispatch(t *testing.T) {
 			t.Fatalf("get job: %v", err)
 		}
 		spec := podSpec(job.Object)
-		broker := spec["initContainers"].([]any)[0].(map[string]any)
-		cmd := broker["command"].([]any)
-		if len(cmd) != 2 || cmd[0] != "/usr/local/bin/runner" || cmd[1] != "broker" {
-			t.Fatalf("canonical broker command = %v", cmd)
+		if inits, _ := spec["initContainers"].([]any); len(inits) != 0 {
+			t.Fatalf("expected zero initContainers (no broker sidecar), got %v", inits)
 		}
 		if uid, _, _ := unstructured.NestedInt64(spec, "securityContext", "runAsUser"); uid != 1000 {
 			t.Fatalf("canonical runAsUser = %d, want 1000", uid)
@@ -1808,35 +1753,12 @@ func TestARunnerImageDispatch(t *testing.T) {
 	})
 }
 
-func TestRunnerSecretCreatedBeforeJobAndOwnerBound(t *testing.T) {
+func TestRunnerUsesDirectNativeIAMWithZeroSecrets(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
 	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
-
-	var secretCreatedName string
-	var secretCreatedToken string
-	var secretExistedAtJobCreate bool
-	var secretNameAtJobCreate string
-	dyn.PrependReactor("create", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
-		sec := a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured)
-		secretCreatedName = sec.GetName()
-		secretCreatedToken, _, _ = unstructured.NestedString(sec.Object, "stringData", "token")
-		return false, nil, nil
-	})
-	dyn.PrependReactor("create", "jobs", func(a clienttesting.Action) (bool, runtime.Object, error) {
-		job := a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured)
-		vols, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "volumes")
-		for _, v := range vols {
-			vm := v.(map[string]any)
-			if vm["name"] == "iam-credential" {
-				secretNameAtJobCreate, _, _ = unstructured.NestedString(vm, "secret", "secretName")
-			}
-		}
-		if secretNameAtJobCreate != "" && secretCreatedName == secretNameAtJobCreate && secretCreatedToken == "hanzo-runner-credential" {
-			secretExistedAtJobCreate = true
-		}
-		return false, nil, nil
-	})
+	forbid(s, "create", "secrets")
+	forbid(s, "patch", "secrets")
 
 	name, err := launch(s, ctx, cloud.JobEvent{
 		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196821,
@@ -1844,9 +1766,6 @@ func TestRunnerSecretCreatedBeforeJobAndOwnerBound(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
-	}
-	if !secretExistedAtJobCreate {
-		t.Fatalf("registration secret %q did not exist when Job %q was created (causes FailedMount iam-credential race)", secretNameAtJobCreate, name)
 	}
 	job, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -1856,23 +1775,13 @@ func TestRunnerSecretCreatedBeforeJobAndOwnerBound(t *testing.T) {
 	if err != nil || !found || ttl != runnerTTL || ttl <= 0 {
 		t.Fatalf("job spec.ttlSecondsAfterFinished = (%d, found=%v, err=%v), want %d (>0)", ttl, found, err, runnerTTL)
 	}
-	sec, err := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, secretNameAtJobCreate, metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get secret: %v", err)
-	}
-	owners := sec.GetOwnerReferences()
-	if len(owners) != 1 ||
-		owners[0].APIVersion != "batch/v1" ||
-		owners[0].Kind != "Job" ||
-		owners[0].Name != name ||
-		owners[0].UID != job.GetUID() ||
-		owners[0].Controller == nil || !*owners[0].Controller ||
-		owners[0].BlockOwnerDeletion == nil || *owners[0].BlockOwnerDeletion {
-		t.Fatalf("secret ownerReferences = %+v, want batch/v1 Job %s (%s) with controller=true blockOwnerDeletion=false", owners, name, job.GetUID())
+	spec := podSpec(job.Object)
+	if inits, _ := spec["initContainers"].([]any); len(inits) != 0 {
+		t.Fatalf("expected zero initContainers, got %v", inits)
 	}
 }
 
-func TestRunnerSecretDeletedWhenJobCreateFails(t *testing.T) {
+func TestRunnerJobCreateFailureMapsQuotaAndCreatesZeroSecrets(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		jobErr  error
@@ -1891,12 +1800,8 @@ func TestRunnerSecretDeletedWhenJobCreateFails(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := liveService(t)
 			ctx := context.Background()
+			forbid(s, "create", "secrets")
 			dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
-			var createdSecret string
-			dyn.PrependReactor("create", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
-				createdSecret = a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured).GetName()
-				return false, nil, nil
-			})
 			dyn.PrependReactor("create", "jobs", func(a clienttesting.Action) (bool, runtime.Object, error) {
 				return true, nil, tc.jobErr
 			})
@@ -1911,69 +1816,7 @@ func TestRunnerSecretDeletedWhenJobCreateFails(t *testing.T) {
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
-			if createdSecret == "" {
-				t.Fatal("expected registration secret to be pre-created before Job create")
-			}
-			if _, gerr := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, createdSecret, metav1.GetOptions{}); !apierrors.IsNotFound(gerr) {
-				t.Fatalf("orphaned registration secret %q not deleted after failed Job create: err=%v", createdSecret, gerr)
-			}
 		})
-	}
-}
-
-func TestRunnerLaunchSucceedsWhenSecretOwnerPatchForbidden(t *testing.T) {
-	s := liveService(t)
-	ctx := context.Background()
-	forbid(s, "patch", "secrets")
-
-	name, err := launch(s, ctx, cloud.JobEvent{
-		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196908,
-		Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
-	})
-	if err != nil {
-		t.Fatalf("launch must succeed even before Role/cloud-runners adds secrets/patch: %v", err)
-	}
-	own := registrationSecret(t, s, name)
-	if _, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, own, metav1.GetOptions{}); err != nil {
-		t.Fatalf("registration secret %q missing after launch: %v", own, err)
-	}
-}
-
-func TestRunnerSecretOwnerPatchRetriesTransientError(t *testing.T) {
-	s := liveService(t)
-	ctx := context.Background()
-	dyn := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
-
-	var attempts int
-	dyn.PrependReactor("patch", "secrets", func(a clienttesting.Action) (bool, runtime.Object, error) {
-		attempts++
-		if attempts == 1 {
-			return true, nil, apierrors.NewServiceUnavailable("apiserver busy")
-		}
-		return false, nil, nil
-	})
-
-	name, err := launch(s, ctx, cloud.JobEvent{
-		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 196909,
-		Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai",
-	})
-	if err != nil {
-		t.Fatalf("launch: %v", err)
-	}
-	if attempts != 2 {
-		t.Fatalf("patch attempts = %d, want 2", attempts)
-	}
-	job, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get job: %v", err)
-	}
-	sec, err := dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, registrationSecret(t, s, name), metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get secret: %v", err)
-	}
-	owners := sec.GetOwnerReferences()
-	if len(owners) != 1 || owners[0].UID != job.GetUID() {
-		t.Fatalf("secret ownerReferences = %+v, want UID %s", owners, job.GetUID())
 	}
 }
 

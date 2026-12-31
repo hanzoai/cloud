@@ -14,17 +14,6 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// runnerCredentialDir is where the broker finds the credential of the runner's owner, the one
-// place in the pod it exists.
-const runnerCredentialDir = "/run/secrets/hanzo/iam"
-
-// brokerSocketDir is the in-memory emptyDir shared between the broker sidecar
-// and the runner container inside the microVM pod (zero TCP / zero plain HTTP).
-const brokerSocketDir = "/run/hanzo-broker"
-
-// brokerAddr is the binary ZAP Unix Domain Socket where the runner reaches its broker.
-const brokerAddr = "zap+unix:///run/hanzo-broker/broker.sock"
-
 // runnerPaired is nil when the Factory pairs the IAM org the job bills to with the namespace the job's
 // repository is in. Effective pairings come from live admin.hanzo.ai platform settings stored in
 // hanzo-sql, falling back out of the box to the canonical Hanzo estate pairings (defaultForgeRunnerPairs)
@@ -94,97 +83,30 @@ func (s *state) runnerCredential(ctx context.Context, org string) (string, error
 	return out.Credential, nil
 }
 
-// addRunnerBroker gives a Factory runner pod the runner credential held for the org its job bills to, and
-// keeps it away from the job.
+// attachNativeIAMAuth wires direct Native Hanzo IAM authentication onto the
+// single-container Factory runner pod (zero broker sidecar, zero per-job K8s
+// Secret, zero broker-socket emptyDir).
 //
-// A step of a job runs as the runner, in the runner's container, and reads whatever that
-// container holds. So the container that runs the job holds no credential: the broker
-// does, in a container of its own that is the only one to mount it, and the runner asks the
-// broker (over the pod's loopback) for each call of the runner protocol. The broker
-// presents that credential, registers one runner for this one job, and passes on
-// nothing else. A native sidecar (an init container that restarts always) starts before the
-// runner and ends with the pod.
-//
-// The credential is a Secret of its own, owned by the Job, mounted read only in the broker and
-// nowhere else; the cluster's own API token is not mounted at all.
-//
-// Its requests and limits are the admission's to set ([brokerShape]), so the pod meets the
-// namespace's LimitRange as the runner does.
-func addRunnerBroker(pod map[string]any, image, secretName string, ev cloud.JobEvent) (map[string]any, error) {
+// IAM signs a short-lived org runner assertion (runnerDeadline) that the runner
+// loads into memory on boot and immediately scrubs from its process environment
+// (os.Unsetenv) before executing any workflow step, exchanging it directly with
+// Hanzo IAM via RFC 7523 jwt-bearer for 10-minute scope=runner access tokens.
+func attachNativeIAMAuth(pod map[string]any, credential string, ev cloud.JobEvent) error {
 	issuer := iamOrigin()
 	if issuer == "" {
-		return nil, fmt.Errorf("runner: no IAM issuer to exchange the runner credential at")
+		return fmt.Errorf("runner: no IAM issuer to exchange the runner credential at")
+	}
+	if strings.TrimSpace(credential) == "" {
+		return fmt.Errorf("runner: empty IAM runner credential")
 	}
 	pod["automountServiceAccountToken"] = false
-	pod["volumes"] = append(listOf(pod["volumes"]),
-		map[string]any{"name": "iam-credential", "secret": map[string]any{
-			"secretName": secretName,
-			"items":      []any{map[string]any{"key": "token", "path": "token"}},
-			"optional":   false,
-		}},
-		map[string]any{"name": "broker-socket", "emptyDir": map[string]any{
-			"medium":    "Memory",
-			"sizeLimit": "16Mi",
-		}},
-	)
-	broker := map[string]any{
-		"name":          "broker",
-		"image":         image,
-		"restartPolicy": "Always",
-		"command":       []any{"/usr/local/bin/runner", "broker"},
-		"env": []any{
-			envVar("RUNNER_INSTANCE_URL", ev.URL),
-			envVar("HANZO_RUNNER_JOB", strconv.FormatInt(ev.ID, 10)),
-			envVar("HANZO_IAM_ISSUER", issuer),
-			envVar("HANZO_IAM_ASSERTION", runnerCredentialDir+"/token"),
-			envVar("HANZO_RUNNER_BROKER_ADDR", brokerAddr),
-			envVar("HANZO_RUNNER_BROKER_MODE", "0600"),
-		},
-		"startupProbe": map[string]any{
-			"exec": map[string]any{
-				"command": []any{"/bin/sh", "-c", "test -S " + brokerSocketDir + "/broker.sock"},
-			},
-			"periodSeconds":    int64(1),
-			"timeoutSeconds":   int64(1),
-			"failureThreshold": int64(30),
-		},
-		"volumeMounts": []any{
-			map[string]any{"name": "iam-credential", "mountPath": runnerCredentialDir, "readOnly": true},
-			map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},
-		},
-		"securityContext": brokerSecurityContext(),
-	}
-	pod["initContainers"] = append([]any{broker}, listOf(pod["initContainers"])...)
 	runner := pod["containers"].([]any)[0].(map[string]any)
-	runner["volumeMounts"] = append(listOf(runner["volumeMounts"]),
-		map[string]any{"name": "broker-socket", "mountPath": brokerSocketDir},
-	)
 	runner["env"] = append(runner["env"].([]any),
-		envVar("HANZO_RUNNER_BROKER", brokerAddr),
+		envVar("HANZO_RUNNER_JOB", strconv.FormatInt(ev.ID, 10)),
+		envVar("HANZO_IAM_ISSUER", issuer),
+		envVar("HANZO_IAM_ASSERTION", credential),
 		envVar("RUNNER_EPHEMERAL", "true"))
-	return broker, nil
-}
-
-// brokerSecurityContext is the runner's confinement, and a root filesystem that is read only: the
-// broker keeps what it holds in memory.
-func brokerSecurityContext() map[string]any {
-	sc := hardenedContainerSecurityContext(runnerUID, runnerGID)
-	sc["readOnlyRootFilesystem"] = true
-	return sc
-}
-
-// brokerShape is the broker's requests and limits under the namespace's LimitRange: its min
-// raises both and its max holds the limits, and a maxLimitRequestRatio raises the requests, as
-// it does a runner's (size), so the pod is admitted wherever a GitHub runner's is.
-func brokerShape(b bounds) shape {
-	lim := amount{1000, 128 * mi, 64 * mi}.max(b.min).min(b.max)
-	req := amount{disk: 16 * mi}.max(b.min).max(b.least(lim)).min(lim)
-	return shape{req: req, lim: lim}
-}
-
-func listOf(v any) []any {
-	l, _ := v.([]any)
-	return l
+	return nil
 }
 
 // runnerName is what the runner registers as: the Job's name and a random suffix. The Job's name

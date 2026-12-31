@@ -111,19 +111,20 @@ org has a runner the same way; forbidding its `<org>-runner` account in IAM turn
 register with the Factory this deployment dials (`forgeURL`, from `forgeHost`): the `URL` on a job's event
 is not read, because the broker sends the credential to the address it is given.
 
-The pod is two containers (`broker.go`). The broker, a native sidecar (an init container that restarts
-always) running `/usr/local/bin/runner broker`, mounts the credential read-only at `/run/secrets/hanzo/iam`.
-This avoids the `/var/run` symlink in the runner image. The credential comes from the Job’s own
-Secret (named for the Job with a random part, `registrationName`, created before the Job
-so kubelet never hits `FailedMount` on `iam-credential`, then bound with the Job as owner via
-MergePatch so the garbage collector deletes it with the Job). The runner container, where a
-job's steps run, mounts nothing and carries no credential: it reaches the broker on the pod's loopback
-(`HANZO_RUNNER_BROKER`), which forwards each call of the runner protocol, forces the one registration
-to be ephemeral and for this job, and passes on nothing else. The registered name is the Job's name and
-a random suffix (`runnerName`), so a name read off the queue is not one a stranger can ask the Factory for
-first. The broker's requests and limits go through the LimitRange as a runner's do (`brokerShape`: its
-min raises both, its max holds the limits, its ratio raises the requests). The Job carries
-`hanzo.ai/billed-org` and `hanzo.ai/job`, and its pod `hanzo.ai/org`.
+The pod is a single container (`broker.go`, `attachNativeIAMAuth`) — zero broker sidecar
+(`initContainers`) and zero K8s Secrets. `launch` injects `HANZO_RUNNER_JOB`, `HANZO_IAM_ISSUER`,
+`HANZO_IAM_ASSERTION` (the job-scoped, 3h-bounded org runner JWT minted by IAM), and
+`RUNNER_EPHEMERAL=true` directly into the `runner` container with `automountServiceAccountToken=false`.
+On startup, `hanzoai/runner` (`1.0.7+`) loads the assertion into process memory, immediately calls
+`os.Unsetenv("HANZO_IAM_ASSERTION")` so child workflow steps never inherit it, and exchanges it
+directly with Native Hanzo IAM (RFC 7523 `jwt-bearer`) for short-lived 10m `scope=runner` access
+tokens across the full job lifetime. Removing the broker sidecar eliminates the `128Mi`/`1000m`
+sidecar tax, eliminates `hanzo-ci` K8s Secret sprawl (complying with `no-k8s-secrets-native-kms`),
+and eliminates zombie `1/2 Running` sidecar pods on `hanzo-vm`. `runSecretCleanupLoop` remains as
+a backward-compatible sweeper for any legacy `iam-credential` Secrets from pre-upgrade Jobs.
+The registered name is the Job's name and a random suffix (`runnerName`), so a name read off the
+queue is not one a stranger can ask the Factory for first. The Job carries `hanzo.ai/billed-org`
+and `hanzo.ai/job`, and its pod `hanzo.ai/org`.
 
 A launch starts only for an org and namespace pair the Factory holds (`runnerPaired`). Out of the box,
 canonical Hanzo estate pairings (`defaultForgeRunnerPairs`) and the runner namespace (`hanzo-ci` in a

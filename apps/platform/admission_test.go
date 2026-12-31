@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -152,7 +151,7 @@ func TestBuildMicroVMsHoldTheirLimits(t *testing.T) {
 		}
 	}
 	ev.ID, ev.Org = 3, "zoo"
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16544Mi asked, 14361Mi free") {
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits: 16416Mi asked, 14617Mi free") {
 		t.Fatalf("a third runner beside two builds on evo: %v, want evo's refusal for limits", err)
 	}
 }
@@ -316,49 +315,42 @@ func TestReclaimDeletesOnlyTheJobItRead(t *testing.T) {
 	}
 }
 
-// deadAfterJob ends the launch's context once its Job lands and refuses every
-// call on an ended context, as client-go does: the queue lease lost, or the
-// delivery's caller gone, between the Job and its Secret.
+// deadAfterJob cancels the launch's context right before its Job Create and
+// refuses every call on an ended context, as client-go does: the queue lease
+// lost, or the delivery's caller gone, mid-admission.
 type deadAfterJob struct {
 	dynamic.Interface
-	cancel  context.CancelFunc
-	created *string
+	cancel context.CancelFunc
 }
 
 func (d deadAfterJob) Resource(r schema.GroupVersionResource) dynamic.NamespaceableResourceInterface {
-	return deadAfterJobIn{d.Interface.Resource(r), r, d.cancel, d.created}
+	return deadAfterJobIn{d.Interface.Resource(r), r, d.cancel}
 }
 
 type deadAfterJobIn struct {
 	dynamic.NamespaceableResourceInterface
-	r       schema.GroupVersionResource
-	cancel  context.CancelFunc
-	created *string
+	r      schema.GroupVersionResource
+	cancel context.CancelFunc
 }
 
 func (d deadAfterJobIn) Namespace(ns string) dynamic.ResourceInterface {
-	return deadAfterJobNS{d.NamespaceableResourceInterface.Namespace(ns), d.r, d.cancel, d.created}
+	return deadAfterJobNS{d.NamespaceableResourceInterface.Namespace(ns), d.r, d.cancel}
 }
 
 type deadAfterJobNS struct {
 	dynamic.ResourceInterface
-	r       schema.GroupVersionResource
-	cancel  context.CancelFunc
-	created *string
+	r      schema.GroupVersionResource
+	cancel context.CancelFunc
 }
 
 func (d deadAfterJobNS) Create(ctx context.Context, obj *unstructured.Unstructured, opts metav1.CreateOptions, sub ...string) (*unstructured.Unstructured, error) {
+	if d.r == jobsGVR {
+		d.cancel()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out, err := d.ResourceInterface.Create(ctx, obj, opts, sub...)
-	if err == nil && d.r == secretsGVR {
-		if d.created != nil {
-			*d.created = out.GetName()
-		}
-		d.cancel()
-	}
-	return out, err
+	return d.ResourceInterface.Create(ctx, obj, opts, sub...)
 }
 
 func (d deadAfterJobNS) Delete(ctx context.Context, name string, opts metav1.DeleteOptions, sub ...string) error {
@@ -368,15 +360,14 @@ func (d deadAfterJobNS) Delete(ctx context.Context, name string, opts metav1.Del
 	return d.ResourceInterface.Delete(ctx, name, opts, sub...)
 }
 
-// A launch whose context ends between its registration Secret and its Job
-// deletes the pre-created Secret on a detached context and creates no Job:
-// neither an orphaned Secret nor a Job without its registration is left behind.
+// A launch whose context ends before its Job lands creates neither a Job nor
+// any K8s Secret.
 func TestAnAdmissionCutShortLeavesNoJob(t *testing.T) {
 	s := liveService(t)
+	forbid(s, "create", "secrets")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var createdSecret string
-	s.State.k8s.dyn = deadAfterJob{s.State.k8s.dyn, cancel, &createdSecret}
+	s.State.k8s.dyn = deadAfterJob{s.State.k8s.dyn, cancel}
 	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cli", ID: 7, Token: "reg",
 		URL: "https://git.hanzo.ai", Labels: []string{"linux-amd64"}}); err == nil {
 		t.Fatal("a launch whose context ended before its Job succeeded")
@@ -387,12 +378,6 @@ func TestAnAdmissionCutShortLeavesNoJob(t *testing.T) {
 	}
 	if len(jobs.Items) != 0 {
 		t.Fatalf("%d Job(s) left after context cancellation", len(jobs.Items))
-	}
-	if createdSecret == "" {
-		t.Fatal("expected registration Secret to be created before Job")
-	}
-	if _, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(context.Background(), createdSecret, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		t.Fatalf("pre-created Secret %q was not deleted on detached context: %v", createdSecret, err)
 	}
 }
 

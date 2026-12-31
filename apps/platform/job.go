@@ -15,11 +15,9 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
-	mintid "hanzo.ai/cloud/sdk/mint"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/types"
 	"zap-proto.io/zip"
 )
 
@@ -32,7 +30,8 @@ import (
 // (queue.go) as cluster capacity frees.
 //
 // Platform holds the cluster and launches every Factory runner under its org's
-// own IAM runner credential, mounted only in the pod's broker sidecar (broker.go).
+// own Native Hanzo IAM credential injected directly into the single runner
+// container (broker.go) — zero broker sidecar and zero K8s Secrets.
 
 const (
 	// runnerImageEnv is an optional cluster-manifest image pin when no live
@@ -250,88 +249,13 @@ func exposeJob() {
 		zip.WithSummary("Run one queued workflow job on a runner that lives for it"))
 }
 
-// createRunnerSecret writes the credential Secret BEFORE its Job is created so
-// kubelet never races MountVolume.SetUp for volume "iam-credential" against a
-// not-yet-created Secret ("secret ... not found", "object ... not registered",
-// or "failed to sync secret cache"). bindRunnerSecretOwner attaches the Job's
-// ownerReference as soon as Job.Create returns the Job's UID. The name is the
-// Job's own (registrationName), so a former runner's Secret the garbage
-// collector has not reached yet is never this one.
-func createRunnerSecret(ctx context.Context, k *k8sClient, ns, name, jobName, token string) error {
-	secret := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "v1",
-		"kind":       "Secret",
-		"metadata": map[string]any{
-			"name":      name,
-			"namespace": ns,
-			"labels": map[string]any{
-				"hanzo.ai/managed-by": "platform",
-				"hanzo.ai/runner-job": jobName,
-			},
-		},
-		"type":       "Opaque",
-		"stringData": map[string]any{"token": token},
-	}}
-	if _, err := k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("runner: registration secret: %w", err)
-	}
-	return nil
-}
-
-// deleteRunnerSecret deletes a pre-created registration Secret when Job
-// creation fails, ignoring NotFound.
+// deleteRunnerSecret deletes a legacy registration Secret when sweeping
+// pre-upgrade runner Jobs, ignoring NotFound.
 func deleteRunnerSecret(ctx context.Context, k *k8sClient, ns, name string) error {
 	if err := k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return nil
-}
-
-// bindRunnerSecretOwner attaches the Job's ownerReference onto its pre-created
-// registration Secret so Kubernetes garbage-collects the Secret with its Job.
-// blockOwnerDeletion is false because Kubernetes OwnerReferencesPermissionEnforcement
-// rejects blockOwnerDeletion=true unless the caller also holds update on
-// batch/jobs/finalizers; controller=true with blockOwnerDeletion=false still
-// cascade-deletes the Secret when the owning Job is deleted.
-// It runs on a detached timeout so caller context cancellation right after
-// Job.Create cannot leave an unowned Secret, and retries transient API errors.
-func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, job *unstructured.Unstructured) error {
-	patch, err := json.Marshal(map[string]any{
-		"metadata": map[string]any{
-			"ownerReferences": []any{map[string]any{
-				"apiVersion":         "batch/v1",
-				"kind":               "Job",
-				"name":               job.GetName(),
-				"uid":                string(job.GetUID()),
-				"controller":         true,
-				"blockOwnerDeletion": false,
-			}},
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("runner: registration secret owner patch: %w", err)
-	}
-	octx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
-	var lastErr error
-	for attempt := range 3 {
-		if attempt > 0 {
-			select {
-			case <-octx.Done():
-				return fmt.Errorf("runner: registration secret owner patch: %w", octx.Err())
-			case <-time.After(time.Duration(attempt) * 100 * time.Millisecond):
-			}
-		}
-		_, err = k.dyn.Resource(secretsGVR).Namespace(ns).Patch(octx, name, types.MergePatchType, patch, metav1.PatchOptions{})
-		if err == nil {
-			return nil
-		}
-		if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) {
-			return err
-		}
-		lastErr = err
-	}
-	return fmt.Errorf("runner: registration secret owner patch: %w", lastErr)
 }
 
 // runnerSecretName returns the ephemeral registration Secret mounted as
@@ -375,10 +299,6 @@ func cleanupRunnerSecret(ctx context.Context, k *k8sClient, ns string, job *unst
 	defer cancel()
 	return deleteRunnerSecret(dctx, k, ns, secret)
 }
-
-// registrationName is the name of runner Job name's registration Secret: the
-// Job's name and a random part, one Secret to one Job.
-func registrationName(name string) string { return strings.ReplaceAll(mintid.ID(name), "_", "-") }
 
 // forgeURL is where a Factory runner registers: the Factory this deployment dials (forgeHost, from
 // factory.Host), never an address that came with a job.
@@ -549,7 +469,6 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		}
 	}
 	name := cloud.RunnerName(ev.Provider, owner+"/"+repo, ev.ID, ev.Try)
-	secret := registrationName(name)
 	// The runner presents the org's credential to the Factory this deployment dials, and to no address
 	// a caller names: the URL on the event is not read.
 	if ev.URL, err = forgeURL(); err != nil {
@@ -651,8 +570,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		},
 	}}
 	pod := podSpec(job.Object)
-	broker, err := addRunnerBroker(pod, image, secret, ev)
-	if err != nil {
+	if err := attachNativeIAMAuth(pod, credential, ev); err != nil {
 		return "", err
 	}
 	// An org's launch counts as its demand while it runs, and as its waiting
@@ -685,9 +603,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		}
 		container["env"] = append(container["env"].([]any), envVar("MAKEFLAGS", "-j"+workers))
 		container["env"] = append(container["env"].([]any), runnerCacheEnv()...)
-		sidecar := brokerShape(v.bounds)
-		broker["resources"] = sidecar.resources()
-		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem + sidecar.lim.mem
+		memoryMax := pick.shape.lim.mem + v.runtime.overhead.mem
 		pin(pod, pick.node)
 		k8s.AvoidPressure(pod)
 		// The lease is asked again as the Job is made: a process that stalled
@@ -698,34 +614,14 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 		if err := microVMOnly(pod); err != nil {
 			return fmt.Errorf("runner: %w", err)
 		}
-		// Create the registration Secret BEFORE the Job so it is already in etcd
-		// before job-controller spawns a Pod and kubelet mounts volume
-		// "iam-credential" (eliminating FailedMount not-found / not-registered /
-		// secret-cache-sync races).
-		if err := createRunnerSecret(ctx, k, ns, secret, name, credential); err != nil {
-			return err
-		}
-		created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
-		if err != nil {
-			// Roll back the pre-created Secret so no orphaned credential lingers
-			// when Job creation is refused or fails.
-			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-			defer cancel()
-			if derr := deleteRunnerSecret(dctx, k, ns, secret); derr != nil {
-				s.Log.Error("runner: orphaned registration secret not deleted after Job create failure", "runner", name, "secret", secret, "err", derr)
-			}
+		// Direct Native Hanzo IAM auth requires zero per-job K8s Secrets and zero broker sidecars.
+		if _, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{}); err != nil {
 			// A quota on Jobs themselves (count/jobs.batch) refuses here, and is
 			// capacity like any other: the job waits its turn.
 			if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota") {
 				return fmt.Errorf("%w: %v", errTooManyRunners, err)
 			}
 			return err
-		}
-		if err := bindRunnerSecretOwner(ctx, k, ns, secret, created); err != nil {
-			// Both Job and Secret exist and the runner can start cleanly; log
-			// without tearing down the Job (including RBAC 403 before
-			// Role/cloud-runners rolls out secrets/patch).
-			s.Log.Warn("runner: registration secret ownerReference not bound", "runner", name, "secret", secret, "err", err)
 		}
 		if !deploy {
 			serves(s, ctx, ev.Org, pick.arch)

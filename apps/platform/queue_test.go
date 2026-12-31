@@ -515,12 +515,21 @@ func TestQueueDeletesRunnerSecretOnJobCompletionFailureAndDeletion(t *testing.T)
 	s := jobService(t)
 	s.Coord = queueReplicas(t, newValuedMem(), 1)("cloud-0")
 	s.State.queueWake = make(chan struct{}, 8)
-	// Simulate Role/cloud-runners without secrets/patch.
+	// New launches must NEVER create K8s Secrets (zero-broker direct Native Hanzo IAM),
+	// and secrets/patch is forbidden.
+	forbid(s, "create", "secrets")
 	forbid(s, "patch", "secrets")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
+	jobs := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo")
+	secrets := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo")
+	fake := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
+
+	// launchOne verifies a fresh direct-IAM launch creates zero Secrets, then
+	// attaches a legacy iam-credential volume + Secret via Tracker to prove
+	// runSecretCleanupLoop still sweeps leftover pre-upgrade Secrets cleanly.
 	launchOne := func(id int64) (string, string) {
 		t.Helper()
 		name, err := launchLocal(s, ctx, cloud.JobEvent{
@@ -530,14 +539,32 @@ func TestQueueDeletesRunnerSecretOnJobCompletionFailureAndDeletion(t *testing.T)
 		if err != nil {
 			t.Fatalf("launch %d: %v", id, err)
 		}
-		sec := registrationSecret(t, s, name)
+		sec := name + "-legacy-reg"
+		if err := fake.Tracker().Create(secretsGVR, &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Secret",
+			"metadata": map[string]any{"name": sec, "namespace": "hanzo"},
+			"type":     "Opaque",
+		}}, "hanzo"); err != nil {
+			t.Fatalf("seed legacy secret %s: %v", sec, err)
+		}
+		j, err := jobs.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get job %s: %v", name, err)
+		}
+		if err := unstructured.SetNestedSlice(j.Object, []any{map[string]any{
+			"name":   "iam-credential",
+			"secret": map[string]any{"secretName": sec},
+		}}, "spec", "template", "spec", "volumes"); err != nil {
+			t.Fatalf("attach legacy volume %s: %v", name, err)
+		}
+		if _, err := jobs.Update(ctx, j, metav1.UpdateOptions{}); err != nil {
+			t.Fatalf("update job %s: %v", name, err)
+		}
 		return name, sec
 	}
 
 	// Pre-existing finished Job before leader starts (e.g. across pod restart).
 	preFinishedJob, preFinishedSecret := launchOne(900)
-	jobs := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo")
-	secrets := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo")
 	markStatus := func(name, condType, reason string) {
 		t.Helper()
 		j, err := jobs.Get(ctx, name, metav1.GetOptions{})

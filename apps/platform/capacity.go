@@ -2235,7 +2235,8 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		}
 	}
 	pl := v.placement(nd, priority, p, runs)
-	pl.broker = brokerShape(v.bounds)
+	// Single-container Native IAM runners have zero broker sidecar overhead.
+	pl.broker = shape{}
 	pl.standard = standardPool(ev)
 	pl.sizing = ResolveRunnerResources(ev.Repo, ev.Labels)
 	c, err := pl.place(v.nodes)
