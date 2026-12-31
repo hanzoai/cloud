@@ -423,6 +423,8 @@ func meteredPrefixes() []string {
 			add(p)
 		}
 	}
+	// A downstream manifest adds cloudflare's row after this set is built.
+	add("/v1/edge/cloudflare")
 	return out
 }
 

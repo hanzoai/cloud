@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"hanzo.ai/cloud/manifest"
@@ -209,5 +210,11 @@ func TestBillingFollowsTheOwnerNotTheTree(t *testing.T) {
 	}
 	if !Billable("POST", "/v1/code/symbols") {
 		t.Error("Billable(POST /v1/code/symbols) = false; code owns this path and declares cloud.Metered")
+	}
+}
+
+func TestCloudflareUnderEdgeIsMetered(t *testing.T) {
+	if !slices.Contains(meteredTrees, "/v1/edge/cloudflare/") {
+		t.Fatalf("meteredTrees lacks /v1/edge/cloudflare/: %v", meteredTrees)
 	}
 }
