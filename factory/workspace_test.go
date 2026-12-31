@@ -337,11 +337,11 @@ func TestProvisionNumbersATakenNameAndNeverAdoptsIt(t *testing.T) {
 // delivery.
 func TestProvisionNeverReachesTheEstate(t *testing.T) {
 	estateNames := []string{"hanzoai", "hanzo-inc", "hanzo-apps", "hanzo-community", "hanzozt", "charts", "hanzo-docs", "hanzo-dart", "HanzoAI"}
-	y := newYard(t, append(slices.Clone(estateNames[:len(estateNames)-1]), "luxfi", "zooai")...)
+	y := newYard(t, append(slices.Clone(estateNames[:len(estateNames)-1]), "luxdao", "luxfi", "zooai")...)
 	book := newLedger()
 	c := y.machine(t)
 
-	for _, org := range append(estateNames, "luxfi", "zooai") {
+	for _, org := range append(estateNames, "luxdao", "luxfi", "zooai") {
 		ws, err := Provision(t.Context(), c, book, org)
 		if err != nil {
 			t.Fatalf("Provision(%q): %v", org, err)
@@ -353,7 +353,7 @@ func TestProvisionNeverReachesTheEstate(t *testing.T) {
 			t.Fatalf("Provision(%q) made %q, which a delivery would attribute to an org", org, ws.Owner)
 		}
 	}
-	for _, name := range append(estateNames[:len(estateNames)-1], "luxfi", "zooai") {
+	for _, name := range append(estateNames[:len(estateNames)-1], "luxdao", "luxfi", "zooai") {
 		if y.orgs[name] != "public" {
 			t.Fatalf("%s changed: %q", name, y.orgs[name])
 		}

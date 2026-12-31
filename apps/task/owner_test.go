@@ -112,9 +112,9 @@ func TestForgeOwner_TranslatesTheIAMOrgAndRefusesTheRest(t *testing.T) {
 	if got, err := forgeOwner("  HANZO "); err != nil || got != "hanzoai" {
 		t.Fatalf("forgeOwner(%q) = %q, %v; want hanzoai", "  HANZO ", got, err)
 	}
-	// lux and zoo map to their real GitHub/Factory orgs (luxfi, zooai) in the
+	// lux and zoo map to their real GitHub/Factory orgs (luxdao, zooai) in the
 	// same closed table — never non-existent brand aliases.
-	for org, want := range map[string]string{"lux": "luxfi", "zoo": "zooai"} {
+	for org, want := range map[string]string{"lux": "luxdao", "zoo": "zooai"} {
 		if got, err := forgeOwner(org); err != nil || got != want {
 			t.Fatalf("forgeOwner(%q) = %q, %v; want %q", org, got, err, want)
 		}
@@ -124,7 +124,7 @@ func TestForgeOwner_TranslatesTheIAMOrgAndRefusesTheRest(t *testing.T) {
 	// coordinate, and Hanzo Factory namespaces (hanzoai, luxfi, zooai) were names a
 	// customer could take at signup. An org with no Factory is a 403, never a read
 	// of somebody else's namespace.
-	for _, org := range []string{"acme", "zen", "hanzoai", "luxfi", "zooai"} {
+	for _, org := range []string{"acme", "zen", "hanzoai", "luxdao", "luxfi", "zooai"} {
 		if got, err := forgeOwner(org); err == nil {
 			t.Fatalf("forgeOwner(%q) = %q with no error — an unmapped org became Hanzo Factory namespace", org, got)
 		}

@@ -9,7 +9,7 @@ func TestOrgReadsTheEstatesOwnNamespaces(t *testing.T) {
 	for owner, want := range map[string]string{
 		"hanzoai": "hanzo", "hanzo-inc": "hanzo", "hanzozt": "hanzo", "HanzoZT": "hanzo",
 		"charts": "hanzo", "hanzo-apps": "hanzo", "hanzo-community": "hanzo", "hanzo-dart": "hanzo", "hanzo-docs": "hanzo",
-		"luxfi": "lux", "zooai": "zoo", "adnexus": "adnexus",
+		"luxdao": "lux", "zooai": "zoo", "adnexus": "adnexus",
 	} {
 		got, err := Org(owner)
 		if err != nil || got != want {
@@ -26,7 +26,7 @@ func TestOrgReadsTheEstatesOwnNamespaces(t *testing.T) {
 	if o, err := Owner("hanzo"); err != nil || o != "hanzoai" {
 		t.Fatalf("Owner(hanzo) = %q, %v; the write direction must stay the canonical namespace", o, err)
 	}
-	for org, want := range map[string]string{"lux": "luxfi", "zoo": "zooai", "adnexus": "adnexus"} {
+	for org, want := range map[string]string{"lux": "luxdao", "zoo": "zooai", "adnexus": "adnexus"} {
 		if o, err := Owner(org); err != nil || o != want {
 			t.Fatalf("Owner(%q) = %q, %v; want %q", org, o, err, want)
 		}
@@ -47,14 +47,15 @@ func TestSyncTargetAlwaysMapsOneToOneAndGuardsEstate(t *testing.T) {
 		{"hanzoai under hanzo", "hanzo", "hanzoai", "HanzoAI", "AI", "hanzoai", "ai", true, false},
 		{"hanzoskill under hanzo", "hanzo", "hanzoai", "hanzoskill", "create-content", "hanzoskill", "create-content", true, false},
 		{"zenlm under hanzo", "hanzo", "hanzoai", "zenlm", "zen", "zenlm", "zen", true, false},
-		{"luxfi under lux", "lux", "luxfi", "luxfi", "node", "luxfi", "node", true, false},
+		{"luxdao under lux", "lux", "luxdao", "luxdao", "node", "luxdao", "node", true, false},
+		{"luxfi under lux", "lux", "luxdao", "luxfi", "node", "luxfi", "node", true, false},
 		{"zooai under zoo", "zoo", "zooai", "zooai", "gym", "zooai", "gym", true, false},
 		{"third-party under hanzo stays 1:1", "hanzo", "hanzoai", "acme-gh", "widgets", "acme-gh", "widgets", false, false},
 		{"customer own org stays 1:1", "acme", "acme-ws", "acme-gh", "widgets", "acme-gh", "widgets", false, false},
 		{"cross-brand luxfi under hanzo refused", "hanzo", "hanzoai", "luxfi", "node", "", "", false, true},
 		{"customer targeting estate org refused", "acme", "acme-ws", "hanzo-inc", "cloud", "", "", false, true},
 		{"reserved alias hanzo refused", "hanzo", "hanzoai", "hanzo", "universe", "", "", false, true},
-		{"reserved alias lux refused", "lux", "luxfi", "lux", "node", "", "", false, true},
+		{"reserved alias lux refused", "lux", "luxdao", "lux", "node", "", "", false, true},
 		{"reserved alias zoo refused", "zoo", "zooai", "zoo", "gym", "", "", false, true},
 		{"empty account uses workspace without underscore", "hanzo", "hanzoai", "", "orphan", "hanzoai", "orphan", false, false},
 	}

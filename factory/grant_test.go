@@ -649,7 +649,7 @@ func TestOwner_IsClosedSoAnUnmappedOrgIsRefused(t *testing.T) {
 	}
 	// Hanzo Factory namespaces themselves, an ordinary tenant, and the shapes an
 	// attacker would reach for. NONE of them may resolve.
-	for _, org := range []string{"hanzoai", "luxfi", "zooai", "acme", "admin", "", "HANZOAI"} {
+	for _, org := range []string{"hanzoai", "luxdao", "luxfi", "zooai", "acme", "admin", "", "HANZOAI"} {
 		if got, err := Owner(org); err == nil {
 			t.Fatalf("Owner(%q) = %q with no error — an unmapped org became Hanzo Factory namespace", org, got)
 		} else if !errors.Is(err, ErrNoOwner) {

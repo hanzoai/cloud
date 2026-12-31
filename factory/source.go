@@ -369,7 +369,7 @@ var ErrNoOwner = errors.New("factory: this org has no namespace on Hanzo Factory
 // coordinate whenever it was not mapped. That is a cross-tenant write, and it
 // needs no bug to reach — only a signup. Sign up, create the org `hanzoai`
 // (which apps/account's reservedOrgs did not reserve: it reserves the BRAND
-// names hanzo/lux/zoo/pars, not Hanzo Factory namespaces hanzoai/luxfi/zooai), and
+// names hanzo/lux/zoo/pars, not Hanzo Factory namespaces hanzoai/luxdao/zooai), and
 // every read and write this package makes for that tenant addresses the
 // estate's own repositories. On the coding path that is a write deploy key on
 // hanzoai/cloud handed to a pod running model output — and those repositories
@@ -385,7 +385,7 @@ var ErrNoOwner = errors.New("factory: this org has no namespace on Hanzo Factory
 // for it and recorded under the validated org ([Workspace], workspace.go) —
 // never through its name, and never through anything this table or [estate]
 // names.
-var owners = map[string]string{"hanzo": "hanzoai", "lux": "luxfi", "zoo": "zooai", "adnexus": "adnexus"}
+var owners = map[string]string{"hanzo": "hanzoai", "lux": "luxdao", "zoo": "zooai", "adnexus": "adnexus"}
 
 // Owner is Hanzo Factory org for a VALIDATED IAM org, or [ErrNoOwner].
 //

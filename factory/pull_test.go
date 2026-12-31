@@ -366,7 +366,7 @@ func TestOpenPullForPaginatesAndPrefersOpen(t *testing.T) {
 func TestAccountOrgCoversEstateAndRefusesUnknown(t *testing.T) {
 	for owner, want := range map[string]string{
 		"hanzoai": "hanzo", "hanzo-inc": "hanzo", "zenlm": "hanzo", "zap-proto": "hanzo",
-		"luxfi": "lux", "zooai": "zoo",
+		"luxdao": "lux", "luxfi": "lux", "zooai": "zoo",
 	} {
 		if got, err := AccountOrg(owner); err != nil || got != want {
 			t.Fatalf("AccountOrg(%q) = %q, %v; want %q", owner, got, err, want)

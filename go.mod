@@ -37,7 +37,7 @@ require (
 	github.com/hanzoai/pgx/v5 v5.13.2
 	github.com/hanzoai/semantic v0.3.1
 	github.com/hanzoai/trust v0.2.6-0.20261227042212-13e0ef3c87ab
-	github.com/hanzokv/go/v9 v9.22.0
+	github.com/hanzokv/go/v9 v9.23.0
 	github.com/hanzos3/go v1.0.3
 	github.com/hanzozt/sdk-golang v1.6.6
 	github.com/kevinburke/rest v0.0.0-20240617045629-3ed0ad3487f0
