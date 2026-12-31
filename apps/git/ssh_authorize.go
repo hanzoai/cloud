@@ -171,24 +171,24 @@ func DecodeSSHAuthorizeResponse(raw []byte) (SSHAuthorizeResponse, error) {
 	if res.S3Endpoint, pos, err = readU16String(raw, pos, "s3_endpoint"); err != nil {
 		return SSHAuthorizeResponse{}, err
 	}
-	if len(raw) < pos+4 {
+	if len(raw)-pos < 4 {
 		return SSHAuthorizeResponse{}, errors.New("git ssh authorize: truncated refs_blob_len")
 	}
 	refsLen := int(binary.LittleEndian.Uint32(raw[pos : pos+4]))
 	pos += 4
-	if refsLen < 0 || len(raw) < pos+refsLen {
+	if refsLen < 0 || len(raw)-pos < refsLen {
 		return SSHAuthorizeResponse{}, errors.New("git ssh authorize: truncated refs_blob")
 	}
 	if refsLen > 0 {
 		res.RefsBlob = append([]byte(nil), raw[pos:pos+refsLen]...)
 	}
 	pos += refsLen
-	if len(raw) < pos+4 {
+	if len(raw)-pos < 4 {
 		return SSHAuthorizeResponse{}, errors.New("git ssh authorize: truncated pack_manifest_len")
 	}
 	manLen := int(binary.LittleEndian.Uint32(raw[pos : pos+4]))
 	pos += 4
-	if manLen < 0 || len(raw) < pos+manLen {
+	if manLen < 0 || len(raw)-pos < manLen {
 		return SSHAuthorizeResponse{}, errors.New("git ssh authorize: truncated pack_manifest")
 	}
 	if manLen > 0 {

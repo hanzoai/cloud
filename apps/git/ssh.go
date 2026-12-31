@@ -647,7 +647,7 @@ func parseSSHGitExec(raw string) (service, org, project, repo string, err error)
 
 	// Strip at most one leading '/' (OpenSSH scp-style vs ssh:// URLs).
 	arg = strings.TrimPrefix(arg, "/")
-	if arg == "" || strings.HasPrefix(arg, "/") || strings.HasSuffix(arg, "/") || strings.Contains(arg, "..") {
+	if arg == "" || strings.HasPrefix(arg, "/") || strings.HasSuffix(arg, "/") || strings.Contains(arg, "//") || strings.Contains(arg, "..") {
 		return "", "", "", "", errors.New("invalid repository path")
 	}
 
@@ -656,6 +656,9 @@ func parseSSHGitExec(raw string) (service, org, project, repo string, err error)
 	case 2:
 		org, repo = parts[0], parts[1]
 	case 3:
+		if parts[1] == "" {
+			return "", "", "", "", errors.New("invalid project segment")
+		}
 		org, project, repo = parts[0], parts[1], parts[2]
 	default:
 		return "", "", "", "", errors.New("repository path must be <org>/<repo> or <org>/<project>/<repo>")

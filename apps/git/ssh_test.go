@@ -232,6 +232,7 @@ func TestParseSSHGitExecStrict(t *testing.T) {
 		"git-upload-pack '../etc/passwd'",
 		"git-upload-pack 'acme/../other/repo.git'",
 		"git-upload-pack '//acme/repo.git'",
+		"git-upload-pack 'acme//repo.git'",
 		"git-upload-pack 'acme/a/b/c.git'",
 		"git-upload-pack 'acme/$(whoami).git'",
 		"git-upload-pack 'acme/repo.git\nid'",

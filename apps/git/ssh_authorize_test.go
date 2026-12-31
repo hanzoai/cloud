@@ -139,5 +139,53 @@ func TestSSHAuthorizeEndpointEnforcesTenantAndRepo(t *testing.T) {
 		if st != http.StatusNotFound || resp.Allowed {
 			t.Fatalf("missing repo call = (%d, %+v), want (404, Allowed=false)", st, resp)
 		}
+
+		// 4. Unauthenticated request (no identity headers) fails closed with 403.
+		st, resp = callAuth(SSHAuthorizeRequest{
+			OpCode: VMOpUploadPack,
+			Actor:  "usr_alice",
+			KeyID:  "hanzo:acme/alice:usr_alice",
+			Org:    "acme",
+			Repo:   "widgets",
+		}, "", "", "")
+		if st != http.StatusForbidden || resp.Allowed {
+			t.Fatalf("unauthenticated call = (%d, %+v), want (403, Allowed=false)", st, resp)
+		}
+
+		// 5. Forged X-Org-Id without X-User-Id fails closed with 403.
+		st, resp = callAuth(SSHAuthorizeRequest{
+			OpCode: VMOpUploadPack,
+			Actor:  "usr_alice",
+			KeyID:  "hanzo:acme/alice:usr_alice",
+			Org:    "acme",
+			Repo:   "widgets",
+		}, "acme", "", "acme")
+		if st != http.StatusForbidden || resp.Allowed {
+			t.Fatalf("org-only unauthenticated call = (%d, %+v), want (403, Allowed=false)", st, resp)
+		}
+
+		// 6. Actor mismatch (X-User-Id != req.Actor) fails closed with 403.
+		st, resp = callAuth(SSHAuthorizeRequest{
+			OpCode: VMOpUploadPack,
+			Actor:  "usr_alice",
+			KeyID:  "hanzo:acme/alice:usr_alice",
+			Org:    "acme",
+			Repo:   "widgets",
+		}, "acme", "usr_bob", "acme")
+		if st != http.StatusForbidden || resp.Allowed {
+			t.Fatalf("actor mismatch call = (%d, %+v), want (403, Allowed=false)", st, resp)
+		}
+
+		// 7. Certificate org-claims mismatch (X-Git-Orgs excludes target org) fails closed with 403.
+		st, resp = callAuth(SSHAuthorizeRequest{
+			OpCode: VMOpUploadPack,
+			Actor:  "usr_alice",
+			KeyID:  "hanzo:acme/alice:usr_alice",
+			Org:    "acme",
+			Repo:   "widgets",
+		}, "acme", "usr_alice", "other")
+		if st != http.StatusForbidden || resp.Allowed {
+			t.Fatalf("cert org claims mismatch call = (%d, %+v), want (403, Allowed=false)", st, resp)
+		}
 	})
 }
