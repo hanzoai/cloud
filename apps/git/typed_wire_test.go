@@ -78,7 +78,7 @@ var untypedByDesign = map[string]string{
 	// 3. Ephemeral ssh-worker binary Pure-PQ ZAP authorization endpoint (ssh_authorize.go).
 	// Neither direction is JSON: request and response are compact binary structs shared
 	// byte-for-byte with hanzoai/vm crates/ssh-worker over Pure-PQ ZAP (:9653).
-	"POST /v1/git/ssh/authorize": "binary Pure-PQ ZAP authorize RPC for on-demand hanzo-vm ssh-worker " +
+	"POST /v1/ssh/authorize": "binary Pure-PQ ZAP authorize RPC for on-demand hanzo-vm ssh-worker " +
 		"microVMs; both request and response are application/octet-stream binary payloads, not JSON.",
 }
 
@@ -256,7 +256,7 @@ var declaredBodies = map[string]string{
 	"POST /v1/git/{org}/{repo}/git-receive-pack":           "application/octet-stream",
 	"POST /v1/git/{org}/{project}/{repo}/git-upload-pack":  "application/octet-stream",
 	"POST /v1/git/{org}/{project}/{repo}/git-receive-pack": "application/octet-stream",
-	"POST /v1/git/ssh/authorize":                           "application/octet-stream",
+	"POST /v1/ssh/authorize":                               "application/octet-stream",
 }
 
 // TestRefusedRoutesDeclareTheBodyTheyRead holds the description of the 7 refusals

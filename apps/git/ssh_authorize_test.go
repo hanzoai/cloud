@@ -80,7 +80,7 @@ func TestSSHAuthorizeEndpointEnforcesTenantAndRepo(t *testing.T) {
 			if err != nil {
 				t.Fatalf("encode auth req: %v", err)
 			}
-			httpReq := httptest.NewRequest(http.MethodPost, "/v1/git/ssh/authorize", bytes.NewReader(payload))
+			httpReq := httptest.NewRequest(http.MethodPost, "/v1/ssh/authorize", bytes.NewReader(payload))
 			httpReq.Header.Set("Content-Type", "application/octet-stream")
 			if hdrOrg != "" {
 				httpReq.Header.Set("X-Org-Id", hdrOrg)

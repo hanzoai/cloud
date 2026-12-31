@@ -310,7 +310,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	// Embedded in-process SSH (:2222) is disabled by default (GIT_SSH_MODE=worker):
 	// Git SSH terminates in isolated on-demand hanzo-vm ssh-worker microVMs that
-	// authorize over Pure-PQ ZAP (POST /v1/git/ssh/authorize) and dispatch ephemeral
+	// authorize over Pure-PQ ZAP (POST /v1/ssh/authorize) and dispatch ephemeral
 	// git-worker microVMs. Only explicit GIT_SSH_MODE=embedded binds :2222 in-process.
 	if sshEnabled() {
 		if err := startEmbeddedSSH(s); err != nil {
@@ -603,10 +603,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/runs/:id/cancel", o.cancelRun)
 	g.Post("/runs/:id/rerun", o.rerunRun)
 
-	// Ephemeral ssh-worker authorization over Pure-PQ ZAP (:9653 -> POST /v1/git/ssh/authorize).
-	// Registered ahead of /:org/:repo/* so an org named "ssh" can never shadow it.
-	g.Raw(http.MethodPost, "/ssh/authorize", cloud.Handle(s, sshAuthorize))
-
 	// Smart-HTTP git protocol. These live under /v1/git/:org/:repo/* so
 	// `git clone https://<host>/v1/git/<org>/<repo>.git` works natively. They
 	// stay raw because they speak git's own pack protocol — pkt-line
@@ -638,6 +634,12 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// composes "" to "/v1/git/", a different route. Hanzo Factory's web UI is the
 	// browser of what it holds, so this app renders no pages.
 	app.Get("/v1/git", o.listHome)
+
+	// Ephemeral ssh-worker authorization over Pure-PQ ZAP (:9653 -> POST /v1/ssh/authorize).
+	// Mounted on the flat /v1/ssh root (zero /v1/git/ssh shim).
+	sshGrp := app.Group("/v1/ssh")
+	sshGrp.Use(cloud.Bridge())
+	sshGrp.Raw(http.MethodPost, "/authorize", cloud.Handle(s, sshAuthorize))
 
 	// The runner daemon's five operations, at their own root. Registered on the
 	// app and not on g, because /v1/runner is not under /v1/git and must not meet

@@ -423,7 +423,7 @@ var Apps = []App{
 	// meeting none of the principal middleware. Same app, because a run and the
 	// daemon that executes it are one subsystem and one store; separate roots,
 	// because a poll loop must not sit behind a gate designed for a session.
-	{Name: "git", Prefixes: []string{"/v1/git", "/v1/runner", "/v1/admin/git"}, Wire: 2222, Embedded: true},
+	{Name: "git", Prefixes: []string{"/v1/git", "/v1/ssh", "/v1/runner", "/v1/admin/git"}, Wire: 2222, Embedded: true},
 	// Lazy: periodic reconcile scheduler is disabled by default (CLOUD_SYNC_RECONCILE_INTERVAL); webhook and manual triggers wake on demand.
 	{Name: "sync", Prefixes: []string{"/v1/sync"}, Embedded: true},
 	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},

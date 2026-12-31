@@ -14,15 +14,15 @@ import (
 )
 
 // ssh_authorize.go exposes the lightweight Pure-PQ ZAP-native binary authorize
-// endpoint (`POST /v1/git/ssh/authorize`) called by on-demand hanzo-vm
+// endpoint (`POST /v1/ssh/authorize`) called by on-demand hanzo-vm
 // `ssh-worker` microVMs before dispatching an ephemeral `git-worker` pack op.
 //
 // Wire codecs match `hanzoai/vm/crates/ssh-worker/src/zap.rs` byte-for-byte
 // (zero JSON, zero shell execution, zero in-process SSH `:2222` listener).
 
 func init() {
-	spec.Register("/v1/git/ssh/authorize", http.MethodPost, spec.Binary{}, nil)
-	spec.Describe("/v1/git/ssh/authorize", http.MethodPost,
+	spec.Register("/v1/ssh/authorize", http.MethodPost, spec.Binary{}, nil)
+	spec.Describe("/v1/ssh/authorize", http.MethodPost,
 		"Authorize an isolated ssh-worker Git operation",
 		"Internal Pure-PQ ZAP binary authorization endpoint called by on-demand "+
 			"hanzo-vm ssh-worker microVMs after verifying a caller's short-lived Hanzo IAM "+
@@ -32,7 +32,7 @@ func init() {
 }
 
 // SSHAuthorizeRequest is the binary `0x82` payload sent by `hanzoai/vm`
-// `crates/ssh-worker` to `POST /v1/git/ssh/authorize`:
+// `crates/ssh-worker` to `POST /v1/ssh/authorize`:
 //
 //	[op_code: u8 (1=upload-pack, 2=receive-pack, 4=upload-archive)]
 //	[actor_len: u16 LE][actor]
@@ -227,7 +227,7 @@ func csvContainsOrg(raw, target string) bool {
 	return false
 }
 
-// sshAuthorize handles POST /v1/git/ssh/authorize for on-demand hanzo-vm
+// sshAuthorize handles POST /v1/ssh/authorize for on-demand hanzo-vm
 // ssh-worker microVMs over Pure-PQ ZAP (:9653).
 func sshAuthorize(s *cloud.Service[state], c *zip.Ctx) error {
 	req, err := DecodeSSHAuthorizeRequest(c.Body())
