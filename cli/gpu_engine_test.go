@@ -60,7 +60,7 @@ func TestRefreshEngineAdvertises(t *testing.T) {
 	w := &worker{
 		identity:     "gb10",
 		hostname:     "gb10",
-		jobsNS:       "gpu-jobs",
+		jobsNS:       "gpu",
 		serveEngine:  true,
 		engineURL:    srv.URL,
 		engineAdvURL: "http://node.example:1234",
@@ -107,7 +107,7 @@ func TestBuildRegistrationCarriesEngine(t *testing.T) {
 	w := &worker{
 		identity:     "gb10",
 		hostname:     "gb10",
-		jobsNS:       "gpu-jobs",
+		jobsNS:       "gpu",
 		gpus:         []gpuInfo{{Name: "NVIDIA GB10", MemoryTotal: "122880 MiB"}},
 		serveEngine:  true,
 		studioReady:  true,
@@ -205,7 +205,7 @@ func TestConnectServeEngineRoundTrip(t *testing.T) {
 		baseURL:      cloud.URL,
 		identity:     "gb10",
 		hostname:     "gb10",
-		jobsNS:       "gpu-jobs",
+		jobsNS:       "gpu",
 		gpus:         []gpuInfo{{Name: "NVIDIA GB10", MemoryTotal: "122880 MiB"}},
 		handlers:     map[string]jobHandler{},
 		serveEngine:  true,

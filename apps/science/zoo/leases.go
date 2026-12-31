@@ -71,7 +71,7 @@ type ClaimLeaseIn struct {
 	Work string `json:"work,omitempty"`
 	// Node optionally records the executing lab node (strictly stripped on public reads and public SSE).
 	Node string `json:"node,omitempty"`
-	// JobID optionally correlates this lease with a Science gpu-jobs ID.
+	// JobID optionally correlates this lease with a Science GPU job ID.
 	JobID string `json:"job_id,omitempty"`
 	// Track selects an optional parallel experiment branch track (empty = exclusive release/closure track).
 	Track string `json:"track,omitempty"`

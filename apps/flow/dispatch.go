@@ -56,7 +56,7 @@ const (
 // queue that went by it would hand work to whoever took the name first. The
 // spellings a worker polls are `queue:<id>.p1..p4`, `gpu:<id>` and `hanzod:<id>`
 // with an optional `.high` or `.low`, `queue:any.p1..p4` for every machine of the
-// org, and the shared lane `gpu-jobs`. A queue that went by a name, or by an org and
+// org, and the shared lane `gpu`. A queue that went by a name, or by an org and
 // a name, is not one a worker polls.
 const deviceToken = `(?:dev|src)_[0-9a-f]{32}`
 
@@ -67,7 +67,7 @@ var (
 	hostQueue   = regexp.MustCompile(`^queue:(` + deviceToken + `)\.p[1-4]$`)
 	legacyQueue = regexp.MustCompile(`^(?:gpu|hanzod):(` + deviceToken + `)(?:\.(?:high|low))?$`)
 	anyQueue    = regexp.MustCompile(`^queue:any\.p[1-4]$`)
-	sharedLane  = regexp.MustCompile(`^(?:gpu|gpu-jobs)(?:\.(?:high|low))?$`)
+	sharedLane  = regexp.MustCompile(`^gpu(?:\.(?:high|low))?$`)
 )
 
 // shape says whom a queue's work is for.
@@ -123,7 +123,7 @@ func runsShell(typ string) bool {
 // its owner's identity and token: a render graph names URLs the worker fetches from and
 // posts to, a coding job's tools run on the host, a function is user code. Work of any
 // other type, or of none, addressed to a specific machine needs that machine's owner's
-// say; on the org's shared lane (`gpu-jobs`, `queue:any.p1..p4`), any authenticated
+// say; on the org's shared lane (`gpu`, `queue:any.p1..p4`), any authenticated
 // member of the org may submit it and it runs only where servesLane says (the sender's
 // own machine or the org's fleet, never another member's private host).
 func harmless(typ string) bool { return typ == "echo" }

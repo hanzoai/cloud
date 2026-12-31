@@ -19,7 +19,7 @@ const cliRegistrationJSON = `{
   "hostname": "gb10",
   "os": "linux",
   "version": "1.50.0",
-  "jobQueue": "gpu-jobs",
+  "jobQueue": "gpu",
   "gpus": [{"name": "NVIDIA GB10", "memoryTotal": "122880 MiB"}],
   "capabilities": ["studio.render", "engine.serve"],
   "engine": {

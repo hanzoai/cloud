@@ -807,7 +807,7 @@ interface research {
     get_research_runs(req: runsIn) returns (rep: Or_hanzo_ai_cloud_apps_research_runsOut_hanzo_ai_cloud_apps_research_runsSummary_)
     # Returns the live fleet-wide scientist snapshot for
     # the caller's organization: TTL-fresh scientist agent heartbeats across
-    # machines combined with live BYO fleet workers, active gpu-jobs and managed
+    # machines combined with live BYO fleet workers, active GPU jobs and managed
     # dispatch jobs, and the newest canonical runs with normalized scientist
     # attribution.
     get_research_scientists_live(req: liveScientistsIn) returns (rep: LiveScientistsOut)

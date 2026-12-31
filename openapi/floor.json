@@ -1,6 +1,6 @@
 {
-  "paths": 2484,
-  "operations": 3396,
+  "paths": 2481,
+  "operations": 3392,
   "products": {
     "account": 11,
     "ad": 8,
@@ -24,7 +24,7 @@
     "code": 22,
     "commerce": 316,
     "company": 25,
-    "compute": 101,
+    "compute": 97,
     "content": 15,
     "crawl": 4,
     "dataroom": 32,

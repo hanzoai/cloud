@@ -94,7 +94,7 @@ func (v flowRunInput) RawJSON() json.RawMessage {
 }
 
 const (
-	flowRunsNamespace      = "gpu-jobs"
+	flowRunsNamespace      = "gpu"
 	flowRunGPUQueuePrefix  = "gpu:"
 	flowRunQueuePrefix     = "queue:"
 	flowRunDefaultType     = "research.bench"

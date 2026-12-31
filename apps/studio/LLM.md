@@ -16,7 +16,7 @@ the render lane's workers claim from it.
 | `durable.go` | the workflow `studio.run`: flow/core's one Scheduler in `flow.Durable` mode, backed by `stepper`, which runs each step as its parts' activities (a fan-out's parts dispatched together) |
 | `activities.go` | `studio.load`, `studio.part`, `studio.step`, `studio.close` |
 | `exec.go` | the gateway executor (chat via deps.AI; media via the `ai_media` plane op), lane job inputs, the native seam (`flow.run`, no op routed yet) |
-| `lane.go` | the render lane (this engine, shard `studio-render`, namespace `render-jobs`), the GPU lane (the workflow app's `gpu-jobs`, over `workflow_enqueue/activity/cancel`), the render door |
+| `lane.go` | the render lane (this engine, shard `studio-render`, namespace `render-jobs`), the GPU lane (the workflow app's `gpu`, over `workflow_enqueue/activity/cancel`), the render door |
 | `library.go`, `planes.go` | every file is a Library item (`library_put`, or `library_reserve` + PUT + `library_commit`), written and read AS the run's person; `auto_job_track` |
 | `money.go` | estimate, reserve (402), per-part debit, settle |
 | `events.go` | `GET /v1/studio/runs/:id/events`: SSE from the `events` rows, replayable by Last-Event-ID |
@@ -59,7 +59,7 @@ reserved here. Commerce has no credit verb, so the estimate is held, never taken
 caller exactly as `ai_chat` buys a completion: the model API covers it
 (`callerPays`) and Studio's meter charges it.
 
-**GPU (staged).** `studio.render` enqueues on the org's `gpu-jobs` lane with the
+**GPU (staged).** `studio.render` enqueues on the org's `gpu` lane with the
 graph as `prompt` and signed inputs; landing its files needs the GPU worker
 (`hanzo link`) to upload through the door's `output` verb, which it does not yet.
 

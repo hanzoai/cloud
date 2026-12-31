@@ -223,7 +223,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/candidates/status", zip.Doc{
-		Description: "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+		Description: "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\nGPU jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
 		Fields: map[string]string{
 			"CandidateGateSlot.detail":                            "Detail explains the pass summary, failure cause, staleness cause, or missing evidence.",
 			"CandidateGateSlot.gate":                              "Gate is the slot identifier (\"G1\"..\"G12\").",
@@ -246,7 +246,7 @@ func init() {
 			"CandidateStatusCounts.retracted":                     "Retracted counts retracted candidates.",
 			"CandidateStatusCounts.stale_candidates":              "StaleCandidates counts candidates carrying at least one stale gate receipt.",
 			"CandidateStatusCounts.total":                         "Total is the number of candidates matched by the query.",
-			"CandidateStatusOut.active_jobs":                      "ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs).",
+			"CandidateStatusOut.active_jobs":                      "ActiveJobs lists all live queued or running GPU jobs across the org (gpu).",
 			"CandidateStatusOut.as_of":                            "AsOf is the server UTC RFC3339 timestamp when this matrix was derived.",
 			"CandidateStatusOut.by_family":                        "ByFamily aggregates release progress per normalized model family (zen6, zen7, zen8, ...).",
 			"CandidateStatusOut.data":                             "Data holds the enriched per-candidate summaries with 12-gate matrices and path_to_qualified.",
@@ -255,7 +255,7 @@ func init() {
 			"CandidateStatusOut.stale_cutoff":                     "StaleCutoff is the hard UTC RFC3339 floor below which legacy receipts are always flagged stale.",
 			"CandidateStatusOut.summary":                          "Summary holds aggregate release counters across matched candidates and active GPU jobs.",
 			"CandidateStatusOut.total":                            "Total is len(data).",
-			"CandidateSummary.active_jobs":                        "ActiveJobs lists live queued or running GPU jobs (gpu-jobs) matched to this candidate.",
+			"CandidateSummary.active_jobs":                        "ActiveJobs lists live queued or running GPU jobs matched to this candidate.",
 			"CandidateSummary.artifact_digest":                    "ArtifactDigest is the content-addressed sha256:<hex> digest of this candidate's artifact.",
 			"CandidateSummary.blocking_gates":                     "BlockingGates lists gate IDs and provenance/integrity blockers stopping qualification.",
 			"CandidateSummary.blocking_reasons":                   "BlockingReasons lists concise human-readable explanations for every active blocker.",
@@ -307,7 +307,7 @@ func init() {
 			"LiveQueueJob.model":                                  "Model is the target model slug or variant associated with this job, when set.",
 			"LiveQueueJob.phase":                                  "Phase is the worker's latest reported execution phase (e.g. \"gate\", \"train\", \"qat\", \"eval\").",
 			"LiveQueueJob.progress_pct":                           "ProgressPct is the worker's latest reported completion percentage in [0, 100].",
-			"LiveQueueJob.source":                                 "Source identifies which queue produced this job: \"gpu-jobs\".",
+			"LiveQueueJob.source":                                 "Source identifies which queue produced this job: \"gpu\".",
 			"LiveQueueJob.species":                                "Species is the canonical Zoo top-level AI species associated with this job (e.g. \"zen\").",
 			"LiveQueueJob.started_at":                             "StartedAt is the UTC RFC3339 timestamp when the job was queued or started.",
 			"LiveQueueJob.status":                                 "Status is the active lifecycle state: \"queued\" or \"running\".",
@@ -1073,7 +1073,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/scientists/live", zip.Doc{
-		Description: "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active gpu-jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
+		Description: "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active GPU jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
 		Fields: map[string]string{
 			"LiveFleetWorker.busy":                  "Busy is true when the worker reports a local GPU lock or high utilization.",
 			"LiveFleetWorker.busy_reason":           "BusyReason explains why Busy is true, when set.",
@@ -1091,7 +1091,7 @@ func init() {
 			"LiveQueueJob.model":                    "Model is the target model slug or variant associated with this job, when set.",
 			"LiveQueueJob.phase":                    "Phase is the worker's latest reported execution phase (e.g. \"gate\", \"train\", \"qat\", \"eval\").",
 			"LiveQueueJob.progress_pct":             "ProgressPct is the worker's latest reported completion percentage in [0, 100].",
-			"LiveQueueJob.source":                   "Source identifies which queue produced this job: \"gpu-jobs\".",
+			"LiveQueueJob.source":                   "Source identifies which queue produced this job: \"gpu\".",
 			"LiveQueueJob.species":                  "Species is the canonical Zoo top-level AI species associated with this job (e.g. \"zen\").",
 			"LiveQueueJob.started_at":               "StartedAt is the UTC RFC3339 timestamp when the job was queued or started.",
 			"LiveQueueJob.status":                   "Status is the active lifecycle state: \"queued\" or \"running\".",
@@ -1099,7 +1099,7 @@ func init() {
 			"LiveQueueJob.type":                     "Type is the job handler or dispatch kind (e.g. \"research.bench\").",
 			"LiveQueueJob.worker":                   "Worker is the hostname or worker id currently claiming this job, if assigned.",
 			"LiveQueueJob.zoo_family":               "ZooFamily is the canonical Zoo model family associated with this job (e.g. \"zen6\", \"zen7\", \"zen8\").",
-			"LiveScientist.active_job_id":           "ActiveJobID is the active gpu-jobs job id linked to this scientist.",
+			"LiveScientist.active_job_id":           "ActiveJobID is the active GPU job id linked to this scientist.",
 			"LiveScientist.agent_id":                "AgentID uniquely identifies this scientist agent instance on Host.",
 			"LiveScientist.cwd":                     "CWD is the agent's current working directory on Host.",
 			"LiveScientist.expires_at":              "ExpiresAt is the UTC RFC3339 timestamp when this heartbeat expires if not refreshed.",
@@ -1115,7 +1115,7 @@ func init() {
 			"LiveScientist.study_id":                "StudyID is the Hanzo Research study id this scientist is advancing.",
 			"LiveScientist.task_summary":            "TaskSummary is a concise summary of what this scientist is doing right now.",
 			"LiveScientist.ttl_seconds":             "TTLSeconds is the heartbeat liveness window in seconds.",
-			"LiveScientistsOut.active_jobs":         "ActiveJobs are currently queued or running gpu-jobs.",
+			"LiveScientistsOut.active_jobs":         "ActiveJobs are currently queued or running GPU jobs.",
 			"LiveScientistsOut.as_of":               "AsOf is the server UTC RFC3339 timestamp when this snapshot was assembled.",
 			"LiveScientistsOut.default_ttl_seconds": "DefaultTTLSeconds is the default scientist heartbeat TTL window in seconds (300).",
 			"LiveScientistsOut.fleet_workers":       "FleetWorkers are the org's linked BYO compute fleet workers.",
@@ -2266,7 +2266,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/scientists/heartbeat", zip.Doc{
 		Description: "Registers or refreshes a live scientist agent's\nTTL-backed presence record across machines (host, agent_id, canonical harness,\ncanonical model, model_revision, cwd, repo, study_id, active_job_id,\ntask_summary, status). Heartbeats default to a 5-minute TTL and are scoped to\nthe caller's validated organization.",
 		Fields: map[string]string{
-			"LiveScientist.active_job_id":         "ActiveJobID is the active gpu-jobs job id linked to this scientist.",
+			"LiveScientist.active_job_id":         "ActiveJobID is the active GPU job id linked to this scientist.",
 			"LiveScientist.agent_id":              "AgentID uniquely identifies this scientist agent instance on Host.",
 			"LiveScientist.cwd":                   "CWD is the agent's current working directory on Host.",
 			"LiveScientist.expires_at":            "ExpiresAt is the UTC RFC3339 timestamp when this heartbeat expires if not refreshed.",
@@ -2282,7 +2282,7 @@ func init() {
 			"LiveScientist.study_id":              "StudyID is the Hanzo Research study id this scientist is advancing.",
 			"LiveScientist.task_summary":          "TaskSummary is a concise summary of what this scientist is doing right now.",
 			"LiveScientist.ttl_seconds":           "TTLSeconds is the heartbeat liveness window in seconds.",
-			"ScientistHeartbeatIn.active_job_id":  "ActiveJobID is the active gpu-jobs job id currently owned or\nawaited by this scientist.",
+			"ScientistHeartbeatIn.active_job_id":  "ActiveJobID is the active GPU job id currently owned or\nawaited by this scientist.",
 			"ScientistHeartbeatIn.agent_id":       "AgentID uniquely identifies this scientist agent instance on Host (e.g.\nsession id, PID, or worker label). Required.",
 			"ScientistHeartbeatIn.cwd":            "CWD is the agent's current working directory on Host.",
 			"ScientistHeartbeatIn.harness":        "Harness is the agent harness driving execution (e.g. \"antigravity\",\n\"claude-code\", \"codex\", \"hanzo-dev\"). Normalized canonically on write;\nfalls back to X-Agent-Harness header when omitted.",

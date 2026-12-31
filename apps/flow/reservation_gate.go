@@ -1,11 +1,11 @@
 package flow
 
 // reservation_gate.go — enforces active exclusive fleet machine reservations on
-// BOTH gpu-jobs enqueue (POST /v1/workflow/namespaces/gpu-jobs/activities) and
-// worker claim (POST /v1/workflow/namespaces/gpu-jobs/activities/claim).
+// BOTH GPU enqueue (POST /v1/workflow/namespaces/gpu/activities) and worker claim
+// (POST /v1/workflow/namespaces/gpu/activities/claim).
 //
 // Asks compute over the internal ZAP plane (client/compute.ComputeReservationCheck),
-// which runs the single shared checkJobAdmission predicate used by /v1/fleet/jobs.
+// which runs the single shared checkJobAdmission predicate used by POST /v1/gpus/run.
 // A reserved machine takes only the jobs its reservation's holder sent, whether the
 // worker names the lease or not, so work queued by anyone else never starts in an
 // exclusive window.
@@ -37,10 +37,8 @@ import (
 )
 
 const (
-	gpuActivitiesPath     = "/v1/workflow/namespaces/gpu/activities"
-	gpuClaimPath          = "/v1/workflow/namespaces/gpu/activities/claim"
-	gpuJobsActivitiesPath = "/v1/workflow/namespaces/gpu-jobs/activities"
-	gpuJobsClaimPath      = "/v1/workflow/namespaces/gpu-jobs/activities/claim"
+	gpuActivitiesPath = "/v1/workflow/namespaces/gpu/activities"
+	gpuClaimPath      = "/v1/workflow/namespaces/gpu/activities/claim"
 )
 
 func reservationGate(srv *tasks.Embedded, next http.Handler) http.Handler {
@@ -162,7 +160,7 @@ func (h *hold) waits(ctx context.Context, srv *tasks.Embedded, org, path string,
 }
 
 // reservable says whether r is an activity start or a claim on the shared lane's
-// namespace ("gpu" or legacy "gpu-jobs"), as guarded reads the address.
+// namespace, as guarded reads the address.
 func reservable(r *http.Request) (isClaim, isEnqueue bool) {
 	if r.Method != http.MethodPost {
 		return false, false
@@ -227,7 +225,7 @@ func buildReservationCheckIn(r *http.Request, org string, raw []byte, isClaim bo
 //   - "gpu:dev_…"       -> dev_…
 //   - "queue:dev_….p2"  -> dev_…
 //   - "queue:any.p2"    -> ""
-//   - "gpu-jobs"        -> ""
+//   - "gpu"             -> ""
 func reservedDevice(taskQueue string) string {
 	if q, ok := classify(taskQueue); ok && q.shape == shapeHost {
 		return q.device

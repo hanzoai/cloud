@@ -1,8 +1,8 @@
 package cli
 
 // gpu_queue_test.go — the per-GPU claim contract: a job pinned to THIS machine's
-// lane ("gpu:<device id>") is claimed BEFORE the shared any-GPU lane ("gpu-jobs"),
-// both within the gpu-jobs namespace. A stub cloud records the taskQueue of every
+// lane ("gpu:<device id>") is claimed BEFORE the shared any-GPU lane ("gpu"),
+// both within the gpu namespace. A stub cloud records the taskQueue of every
 // claim so the ORDER is the assertion.
 
 import (
@@ -86,7 +86,7 @@ func testWorker(t *testing.T, url string) *worker {
 		identity:    "spark",
 		hostname:    "spark",
 		device:      testDevice,
-		jobsNS:      "gpu-jobs",
+		jobsNS:      "gpu",
 		handlers:    map[string]jobHandler{"echo": echoHandler},
 		studioReady: true, // a render-capable node (preflight passed)
 	}
@@ -189,8 +189,8 @@ func TestAMachineWithoutADeviceClaimsOnlyTheSharedLane(t *testing.T) {
 	if err := w.claimAndRun(context.Background(), io.Discard); err != nil {
 		t.Fatalf("claimAndRun: %v", err)
 	}
-	if !slices.Equal(claims, []string{"gpu-jobs"}) {
-		t.Fatalf("claims = %v, want [gpu-jobs]", claims)
+	if !slices.Equal(claims, []string{"gpu"}) {
+		t.Fatalf("claims = %v, want [gpu]", claims)
 	}
 }
 
@@ -211,13 +211,13 @@ func TestClaimPrefersTargetedLane(t *testing.T) {
 // With its own lane empty, the worker falls through to the shared any-GPU lane.
 func TestClaimFallsBackToSharedLane(t *testing.T) {
 	var claims []string
-	srv := stubJobsCloud(t, &claims, map[string]*claimedActivity{"gpu-jobs": echoJob("j2")})
+	srv := stubJobsCloud(t, &claims, map[string]*claimedActivity{"gpu": echoJob("j2")})
 	defer srv.Close()
 	if err := testWorker(t, srv.URL).claimAndRun(context.Background(), io.Discard); err != nil {
 		t.Fatalf("claimAndRun: %v", err)
 	}
-	if len(claims) != 2 || claims[0] != testQueue || claims[1] != "gpu-jobs" {
-		t.Fatalf("claims = %v, want [testQueue gpu-jobs] (targeted, then shared)", claims)
+	if len(claims) != 2 || claims[0] != testQueue || claims[1] != "gpu" {
+		t.Fatalf("claims = %v, want [testQueue gpu] (targeted, then shared)", claims)
 	}
 }
 
@@ -229,8 +229,8 @@ func TestClaimBothLanesEmpty(t *testing.T) {
 	if err := testWorker(t, srv.URL).claimAndRun(context.Background(), io.Discard); err != nil {
 		t.Fatalf("claimAndRun: %v", err)
 	}
-	if len(claims) != 2 || claims[0] != testQueue || claims[1] != "gpu-jobs" {
-		t.Fatalf("claims = %v, want [testQueue gpu-jobs]", claims)
+	if len(claims) != 2 || claims[0] != testQueue || claims[1] != "gpu" {
+		t.Fatalf("claims = %v, want [testQueue gpu]", claims)
 	}
 }
 
@@ -342,7 +342,7 @@ func TestDecliningARenderReturnsItInsteadOfFailingIt(t *testing.T) {
 	}
 }
 
-// The terminal report must hit the RIGHT activity — namespace gpu-jobs, the CLAIMED
+// The terminal report must hit the RIGHT activity — namespace gpu, the CLAIMED
 // workflow+run ids, the correct verb. A stub that 200s every path lets an ns/id
 // routing regression pass, so assert the exact paths for both complete and fail.
 func TestTerminalReportsHitCorrectActivityPath(t *testing.T) {
@@ -397,10 +397,10 @@ func TestTerminalReportsHitCorrectActivityPath(t *testing.T) {
 	if err := w.claimAndRun(context.Background(), io.Discard); err != nil {
 		t.Fatalf("run2 (unknown→fail): %v", err)
 	}
-	if got := terminal["complete"]; got != "/v1/workflow/namespaces/gpu-jobs/activities/wf1/wf1/complete" {
+	if got := terminal["complete"]; got != "/v1/workflow/namespaces/gpu/activities/wf1/wf1/complete" {
 		t.Fatalf("complete path = %q, want the claimed activity's exact ns+ids", got)
 	}
-	if got := terminal["fail"]; got != "/v1/workflow/namespaces/gpu-jobs/activities/wf2/wf2/fail" {
+	if got := terminal["fail"]; got != "/v1/workflow/namespaces/gpu/activities/wf2/wf2/fail" {
 		t.Fatalf("fail path = %q, want the claimed activity's exact ns+ids", got)
 	}
 }

@@ -23,7 +23,7 @@ const cliHostSpecJSON = `{
   "cpus": 20,
   "memory": 137438953472,
   "version": "1.50.0",
-  "jobQueue": "gpu-jobs",
+  "jobQueue": "gpu",
   "gpus": [{"name": "NVIDIA GB10", "memoryTotal": "122880 MiB"}]
 }`
 

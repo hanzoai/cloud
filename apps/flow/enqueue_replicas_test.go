@@ -52,7 +52,7 @@ func TestTwoReplicasEnqueueOneIdOnce(t *testing.T) {
 		prev := engine
 		engine = func() *tasks.Embedded { return []*tasks.Embedded{a, b}[turn.Add(1)%2] }
 		t.Cleanup(func() { engine = prev })
-		if err := a.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+		if err := a.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 			t.Fatal(err)
 		}
 		ctx := cloud.For(context.Background(), "acme")
@@ -75,7 +75,7 @@ func TestTwoReplicasEnqueueOneIdOnce(t *testing.T) {
 		}
 		close(release)
 		wg.Wait()
-		rows, _, err := b.ActivitiesPageForOrg("acme", "gpu-jobs", "", 0)
+		rows, _, err := b.ActivitiesPageForOrg("acme", "gpu", "", 0)
 		if err != nil || len(rows) != jobs {
 			t.Fatalf("%d jobs were enqueued and the lane holds %d (%v)", jobs, len(rows), err)
 		}
@@ -86,7 +86,7 @@ func TestTwoReplicasEnqueueOneIdOnce(t *testing.T) {
 		}
 
 		// A worker claims one through one pod; a late enqueue through either leaves it claimed.
-		code, body := req(t, httpMux(a), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
+		code, body := req(t, httpMux(a), http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme",
 			map[string]any{"taskQueue": "gpu:dev_64677800000000000000000000000000", "identity": "dgx", "leaseSeconds": 120})
 		if code != http.StatusOK {
 			t.Fatalf("claim = %d %s", code, body)
@@ -99,7 +99,7 @@ func TestTwoReplicasEnqueueOneIdOnce(t *testing.T) {
 			}
 		}
 		claimed := 0
-		after, _, _ := b.ActivitiesPageForOrg("acme", "gpu-jobs", "", 0)
+		after, _, _ := b.ActivitiesPageForOrg("acme", "gpu", "", 0)
 		for _, r := range after {
 			if r.Status == "ACTIVITY_TASK_STATE_STARTED" {
 				claimed++

@@ -642,14 +642,14 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodPost, "/v1/research/claims"},
 		{http.MethodPost, "/v1/research/grants"},
 		{http.MethodPost, "/v1/research/actions/:id/authorize"},
-		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities"},
-		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim"},
 		{http.MethodGet, "/v1/workflow/namespaces"},
 		{http.MethodPost, "/v1/workflow/namespaces/default/workflows"},
+		{http.MethodPost, "/v1/workflow/namespaces/gpu/activities"},
 		{http.MethodGet, "/v1/compute/fleet"},
 		{http.MethodGet, "/v1/compute/fleet/workers"},
-		{http.MethodPost, "/v1/compute/fleet/jobs"},
-		{http.MethodGet, "/v1/compute/fleet/jobs/:id"},
+		{http.MethodPost, "/v1/gpus/run"},
+		{http.MethodGet, "/v1/gpus/queue/:id"},
+		{http.MethodPost, "/v1/workflow/namespaces/gpu/activities"},
 		{http.MethodDelete, "/v1/compute/machines/:id"},
 		{http.MethodPost, "/v1/compute/clusters"},
 	}
@@ -661,7 +661,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodGet, "/v1/research/standard"},
 		{http.MethodPost, "/v1/research/runs"},
 		{http.MethodPost, "/v1/research/experiments"},
-		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities"},
+		{http.MethodPost, "/v1/gpus/run"},
 		{http.MethodGet, "/v1/compute/fleet"},
 	} {
 		seen.reached = false
@@ -670,7 +670,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		}
 	}
 
-	// Delegated science + GPU scopes admit org-scoped research, gpu-jobs, and fleet endpoints.
+	// Delegated science + GPU scopes admit org-scoped research, GPU, and fleet endpoints.
 	sciClaims := delegatedFor("acme", "member", time.Now().Add(time.Hour))
 	sciClaims.Scope = "ai:inference research workflow:gpu"
 	sciTok := k.delegated(t, sciClaims)
@@ -683,12 +683,10 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodPost, "/v1/research/runs"},
 		{http.MethodPost, "/v1/research/hypotheses"},
 		{http.MethodPost, "/v1/research/claims"},
-		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities"},
-		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim"},
 		{http.MethodGet, "/v1/compute/fleet"},
 		{http.MethodGet, "/v1/compute/fleet/workers"},
-		{http.MethodPost, "/v1/compute/fleet/jobs"},
-		{http.MethodGet, "/v1/compute/fleet/jobs/job-1"},
+		{http.MethodPost, "/v1/gpus/run"},
+		{http.MethodGet, "/v1/gpus/queue/job-1"},
 	} {
 		seen.reached = false
 		if got := through(t, app, a[0], a[1], sciTok, func(r *http.Request) { r.Header.Set("X-Org-Id", "other") }); got != 200 || !seen.reached || seen.org != "acme" {
@@ -697,7 +695,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 	}
 
 	// Retrieval remains forbidden on science-scoped endpoints just as on model calls.
-	for _, path := range []string{"/v1/decisions", "/v1/research/experiments", "/v1/workflow/namespaces/gpu-jobs/activities"} {
+	for _, path := range []string{"/v1/decisions", "/v1/research/experiments", "/v1/gpus/run"} {
 		seen.reached = false
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"retrieval":true}`))
 		req.Header.Set("Authorization", "Bearer "+sciTok)
@@ -711,13 +709,14 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		}
 	}
 
-	// Visibility grants, human action authorization, non-gpu-jobs workflow namespaces,
+	// Visibility grants, human action authorization, workflow namespaces,
 	// machine/cluster mutations, KMS, IAM, billing, and MCP/call doors stay strictly 403.
 	for _, a := range [][2]string{
 		{http.MethodPost, "/v1/research/grants"},
 		{http.MethodPost, "/v1/research/actions/act-1/authorize"},
 		{http.MethodGet, "/v1/workflow/namespaces"},
 		{http.MethodPost, "/v1/workflow/namespaces/default/workflows"},
+		{http.MethodPost, "/v1/workflow/namespaces/gpu/activities"},
 		{http.MethodDelete, "/v1/compute/machines/m-1"},
 		{http.MethodPost, "/v1/compute/clusters"},
 		{http.MethodGet, "/v1/kms/secrets"},

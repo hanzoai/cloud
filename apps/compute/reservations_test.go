@@ -64,7 +64,7 @@ func mountReservationApp(t *testing.T, clock func() time.Time) *zip.App {
 	g.Get("/fleet/reservations", o.listFleetReservations, zip.WithOperationID("listFleetReservations"), zip.WithTags("fleet"))
 	g.Post("/fleet/reservations", o.createFleetReservation, zip.WithStatus(http.StatusCreated), zip.WithOperationID("createFleetReservation"), zip.WithTags("fleet"))
 	g.Delete("/fleet/reservations/:id", o.deleteFleetReservation, zip.WithOperationID("deleteFleetReservation"), zip.WithTags("fleet"))
-	g.Post("/fleet/jobs", o.submitFleetJob, zip.WithOperationID("submitFleetJob"), zip.WithTags("fleet"))
+	mountGPURoutes(app, o)
 	return app
 }
 
@@ -116,7 +116,7 @@ func TestReservationValueTypes(t *testing.T) {
 	}
 
 	// A name is display, two machines may carry it: only a device id is a target.
-	for _, bad := range [][]string{nil, {}, {""}, {"shared"}, {"gpu-jobs"}, {"dgx"}, {"gpu:evo"}, {dgxID, "evo"}, {dgxID + "/2"}} {
+	for _, bad := range [][]string{nil, {}, {""}, {"shared"}, {"gpu"}, {"dgx"}, {"gpu:evo"}, {dgxID, "evo"}, {dgxID + "/2"}} {
 		if _, err := parseTargetSet(bad); err == nil {
 			t.Errorf("parseTargetSet(%v) succeeded, want error", bad)
 		}
@@ -435,7 +435,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 
 	// 0. A job at a machine that calls itself dgx but is another device is not held by a
 	// lease on the fleet's dgx: the lease is on the device.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": twinID, "type": "research.bench", "input": map[string]any{"command": "echo 0"}})
 	if code != http.StatusOK {
@@ -444,7 +444,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	enqueued.Store(0)
 
 	// 1. Bob's unheld job targeting dgx is refused 409 and never enqueued.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "type": "research.bench", "input": map[string]any{"command": "echo 1"}})
 	if code != http.StatusConflict {
@@ -455,7 +455,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 2. Shared-lane when_idle_only job (via input JSON) is also deferred 409.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"type": "research.bench", "input": map[string]any{"command": "echo 2", "when_idle_only": true}})
 	if code != http.StatusConflict {
@@ -463,7 +463,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 3. Bob passing Alice's reservation_id is still refused 409 (wrong holder).
-	code, _, _ = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "reservation_id": lease.ID, "command": "echo 3"})
 	if code != http.StatusConflict {
@@ -471,7 +471,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 4. Job targeting unreserved machine spark is admitted immediately.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": sparkID, "command": "echo 4"})
 	if code != http.StatusOK {
@@ -479,7 +479,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	}
 
 	// 5. Alice's job passing her matching reservation_id is admitted immediately.
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-alice", "alice@acme.io", false, nil,
 		map[string]any{"gpu": dgxID, "reservation_id": lease.ID, "command": "echo 5"})
 	if code != http.StatusOK {
@@ -495,7 +495,7 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("release = %d, want 200", code)
 	}
-	code, _, raw = doAs(t, app, http.MethodPost, "/v1/compute/fleet/jobs",
+	code, _, raw = doAs(t, app, http.MethodPost, "/v1/gpus/run",
 		"acme", "u-bob", "", false, nil,
 		map[string]any{"gpu": dgxID, "command": "echo 6"})
 	if code != http.StatusOK {

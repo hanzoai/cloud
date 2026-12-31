@@ -1,8 +1,5 @@
-// gpu_queue.go — The ONE canonical GPU queue implementation (namespace "gpu",
-// with rolling-upgrade compatibility folding legacy "gpu-jobs" reads/cancels).
-//
-// Serves /v1/gpus/queue*, /v1/gpus/run, /v1/gpus/:id/run, and backs the thin
-// /v1/compute/fleet/jobs* aliases in fleet.go with zero duplication.
+// gpu_queue.go — the GPU queue implementation (namespace "gpu"), serving
+// /v1/gpus/queue*, /v1/gpus/run and /v1/gpus/:id/run.
 
 package compute
 
@@ -201,7 +198,7 @@ type gpuActivityRow struct {
 	Progress             json.RawMessage `json:"progress,omitempty"`
 }
 
-// ---- unified GPU queue (canonical "gpu" + rolling-upgrade compat "gpu-jobs") ----
+// ---- the GPU queue ----
 
 // gpuJob is one row of the org's GPU queue, normalized for the console + CLI.
 // The full ComfyUI graph (activity Input) is intentionally OMITTED — the list is
@@ -211,8 +208,7 @@ type gpuJob struct {
 	ID string `json:"id"`
 	// RunID identifies this execution of the job.
 	RunID string `json:"runId,omitempty"`
-	// Namespace is the durable engine namespace holding this job ("gpu", or legacy
-	// "gpu-jobs" for in-flight jobs submitted before rollout).
+	// Namespace is the durable engine namespace holding this job ("gpu").
 	Namespace string `json:"namespace,omitempty"`
 	// Type is the work being done ("research.bench", "engine.serve", "studio.render",
 	// "fn.run", "hanzod.run") — what the claiming worker has to be able to execute.
@@ -264,7 +260,7 @@ type gpuJob struct {
 }
 
 // gpuTarget parses the GPU device id a job targets from its taskQueue:
-// "gpu:<id>" → "<id>"; the shared lane ("gpu", "gpu-jobs") or non-prefixed → "".
+// "gpu:<id>" → "<id>"; the shared lane ("gpu") or non-prefixed → "".
 func gpuTarget(taskQueue string) string {
 	if id, ok := strings.CutPrefix(taskQueue, gpuQueuePrefix); ok {
 		return id
@@ -763,29 +759,20 @@ func isTerminalJob(status string) bool {
 	return false
 }
 
-// gpuJobs reads the org's ENTIRE GPU queue across canonical "gpu" and legacy
-// rolling-upgrade "gpu-jobs" (deduplicated with canonical winning), ordered
-// most-recent-first with every live job kept and terminal history bounded.
+// gpuJobs reads the org's ENTIRE GPU queue, ordered most-recent-first with every
+// live job kept and terminal history bounded.
 func (o ops) gpuJobs(ctx context.Context, org string) ([]gpuJob, error) {
 	now := time.Now().UTC()
-	seen := map[string]struct{}{}
-	all := make([]gpuJob, 0)
-	for _, ns := range []string{gpuNamespace, legacyGPUNamespace} {
-		rows, err := allActivitiesForOrg(ctx, org, ns)
-		if err != nil {
-			o.Log.Warn(queueUnavailable, "org", org, "namespace", ns, "err", terse(err))
-			return nil, err
-		}
-		for _, a := range rows {
-			key := a.Execution.WorkflowId + "\x00" + a.Execution.RunId
-			if _, dup := seen[key]; dup {
-				continue
-			}
-			seen[key] = struct{}{}
-			j := toGPUJobRow(a, now)
-			j.Namespace = ns
-			all = append(all, j)
-		}
+	rows, err := allActivitiesForOrg(ctx, org, gpuNamespace)
+	if err != nil {
+		o.Log.Warn(queueUnavailable, "org", org, "namespace", gpuNamespace, "err", terse(err))
+		return nil, err
+	}
+	all := make([]gpuJob, 0, len(rows))
+	for _, a := range rows {
+		j := toGPUJobRow(a, now)
+		j.Namespace = gpuNamespace
+		all = append(all, j)
 	}
 	return orderAndBoundJobs(all), nil
 }
@@ -820,7 +807,7 @@ func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
 		}
 	}
 	status = strings.ToLower(strings.TrimSpace(status))
-	sharedOnly := gpu == "shared" || gpu == gpuNamespace || gpu == legacyGPUNamespace
+	sharedOnly := gpu == "shared" || gpu == gpuNamespace
 	out := make([]gpuJob, 0, len(jobs))
 	for _, j := range jobs {
 		switch {
@@ -902,7 +889,7 @@ func gpuJobCounts(jobs []gpuJob) map[string]jobCount {
 func jobTarget(raw string) (string, error) {
 	id := strings.ToLower(strings.TrimSpace(raw))
 	switch id {
-	case "", "shared", gpuNamespace, legacyGPUNamespace:
+	case "", "shared", gpuNamespace:
 		return "", nil
 	}
 	id = strings.TrimPrefix(id, gpuQueuePrefix)
@@ -912,13 +899,13 @@ func jobTarget(raw string) (string, error) {
 	return id, nil
 }
 
-// parseGPUTarget parses a /v1/gpus run target: empty/"shared"/"gpu"/"gpu-jobs"
+// parseGPUTarget parses a /v1/gpus run target: empty/"shared"/"gpu"
 // selects the shared org lane; "<device_id>" targets that device; "<device_id>:<index>"
 // targets a specific physical GPU ordinal on that device.
 func parseGPUTarget(raw string, allowShared bool) (deviceID string, gpuIdx *int, err error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	switch s {
-	case "", "shared", "any", gpuNamespace, legacyGPUNamespace:
+	case "", "shared", "any", gpuNamespace:
 		if !allowShared {
 			return "", nil, zip.ErrBadRequest("invalid gpu id: pass <device_id>:<index> or <device_id>")
 		}
@@ -1194,9 +1181,8 @@ func isNotFoundErr(err error) bool {
 
 // ---- /v1/gpus queue + run handlers (and single shared implementation) ----
 
-// listGPUQueue returns the caller org's unified GPU queue across canonical "gpu"
-// and legacy rolling-upgrade "gpu-jobs", filterable by ?gpu=, ?device_id=, and ?status=.
-// Returns 503 if either namespace cannot be read in full.
+// listGPUQueue returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,
+// and ?status=. Returns 503 if the queue cannot be read in full.
 //
 // Response: {"jobs":[{"id":"job-1","runId":"job-1","namespace":"gpu","type":"research.bench","status":"queued","gpu":"dev_0123456789abcdef0123456789abcdef"}]}
 func (o ops) listGPUQueue(ctx context.Context, in *gpuQueueFilter) (*jobList, error) {
@@ -1221,8 +1207,7 @@ func (o ops) listGPUQueue(ctx context.Context, in *gpuQueueFilter) (*jobList, er
 	return &jobList{Jobs: jobs}, nil
 }
 
-// getGPUQueueJob returns one job from the caller org's GPU queue by id, checking
-// canonical "gpu" first and falling back to legacy "gpu-jobs" during rolling upgrades.
+// getGPUQueueJob returns one job from the caller org's GPU queue by id.
 //
 // Response: {"id":"job-1","runId":"job-1","namespace":"gpu","type":"research.bench","status":"completed","gpu":"dev_0123456789abcdef0123456789abcdef","worker":"dgx","attempt":1}
 func (o ops) getGPUQueueJob(ctx context.Context, in *jobRef) (*gpuJob, error) {
@@ -1303,8 +1288,7 @@ func (o ops) runGPUByID(ctx context.Context, in *gpuRunByIDReq) (*jobSubmitted, 
 	}, false)
 }
 
-// cancelGPUQueueJob cancels a queued or running job on the caller org's GPU queue,
-// checking canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+// cancelGPUQueueJob cancels a queued or running job on the caller org's GPU queue.
 //
 // Response: {"canceled":"job-1","run":"job-1"}
 func (o ops) cancelGPUQueueJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
@@ -1903,18 +1887,10 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 	if id == "" {
 		return nil, zip.ErrBadRequest("job id required")
 	}
-	ns := gpuNamespace
 	act, err := flow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
-		Namespace: ns,
+		Namespace: gpuNamespace,
 		ID:        id,
 	})
-	if isNotFoundErr(err) {
-		ns = legacyGPUNamespace
-		act, err = flow.WorkflowActivity(asCaller(ctx, org), &client.ActivityIn{
-			Namespace: ns,
-			ID:        id,
-		})
-	}
 	if err != nil {
 		if errors.Is(err, cloud.ErrNoPeer) {
 			return nil, zip.Errorf(http.StatusServiceUnavailable, "tasks engine not ready")
@@ -1932,7 +1908,7 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 		return nil, zip.Errorf(http.StatusBadGateway, "decode job: %v", err)
 	}
 	j := toGPUJobRow(row, time.Now().UTC())
-	j.Namespace = ns
+	j.Namespace = gpuNamespace
 	if row.Result != nil && !isEvalJob(row.Type.Name) {
 		if b, err := json.Marshal(row.Result); err == nil && string(b) != "null" {
 			j.Result = b
@@ -2001,11 +1977,6 @@ func (o ops) cancelJob(ctx context.Context, c *zip.Ctx, org, rawID, rawRun, rawR
 	_, err := flow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
 		Namespace: gpuNamespace, ID: id, Run: run, Reason: reason,
 	})
-	if isNotFoundErr(err) {
-		_, err = flow.WorkflowCancel(asCaller(ctx, org), &client.CancelIn{
-			Namespace: legacyGPUNamespace, ID: id, Run: run, Reason: reason,
-		})
-	}
 	if err != nil {
 		// If this job is actively held under a Quasar job lease in this org and
 		// no workflow peer is mounted (e.g. direct lease-plane cancel), still

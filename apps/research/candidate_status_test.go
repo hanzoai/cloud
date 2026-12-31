@@ -31,7 +31,7 @@ func b64JSON(t *testing.T, v any) string {
 //     put rerun_stale_gates on path_to_qualified.
 //  3. Missing family provenance flags missing_provenance=true, fails G12, and
 //     prepends fix_provenance on path_to_qualified.
-//  4. Live gpu-jobs (from /v1/workflow) and dispatch jobs join cleanly onto
+//  4. Live gpu (from /v1/workflow) and dispatch jobs join cleanly onto
 //     matching candidates and top-level counters.
 //  5. PTQ1_0 G11 failure produces a BF16-teacher QAT recovery step.
 func TestCandidatesStatusReleaseMatrix(t *testing.T) {
@@ -52,7 +52,7 @@ func TestCandidatesStatusReleaseMatrix(t *testing.T) {
 			[]LiveQueueJob{
 				{
 					ID:          "gpu-job-zen7-coder-gate",
-					Source:      "gpu-jobs",
+					Source:      "gpu",
 					Type:        "research.bench",
 					Status:      "running",
 					Worker:      "dgx",

@@ -374,7 +374,7 @@ func TestBusyClaimDeferralReleaseAndLeaseLapse(t *testing.T) {
 				_ = json.NewEncoder(rw).Encode(job)
 				return
 			}
-			if body.TaskQueue == "gpu-jobs" && nextSharedJob != nil {
+			if body.TaskQueue == "gpu" && nextSharedJob != nil {
 				job := nextSharedJob
 				nextSharedJob = nil
 				_ = json.NewEncoder(rw).Encode(job)
@@ -411,7 +411,7 @@ func TestBusyClaimDeferralReleaseAndLeaseLapse(t *testing.T) {
 	}
 	defer unlock()
 
-	// 1) Pre-claim skip: while busy, shared `gpu-jobs` lane is NOT polled when targeted lane is empty.
+	// 1) Pre-claim skip: while busy, shared `gpu` lane is NOT polled when targeted lane is empty.
 	nextSharedJob = echoJob("shared-1")
 	if err := w.claimAndRun(context.Background(), io.Discard); err != nil {
 		t.Fatalf("busy shared skip: %v", err)
@@ -513,7 +513,7 @@ func TestWatchEventsSSEWakeupAndReconnect(t *testing.T) {
 			return
 		}
 		// Second connection after reconnect: emit deferred event and wait for ctx cancel.
-		_, _ = io.WriteString(rw, "data: {\"kind\":\"activity.deferred\",\"namespace\":\"gpu-jobs\"}\n\n")
+		_, _ = io.WriteString(rw, "data: {\"kind\":\"activity.deferred\",\"namespace\":\"gpu\"}\n\n")
 		if fl != nil {
 			fl.Flush()
 		}
@@ -535,17 +535,17 @@ func TestWatchEventsSSEWakeupAndReconnect(t *testing.T) {
 		t.Fatal("timed out waiting for initial SSE connect wakeup")
 	}
 
-	// Non-matching namespace ("fleet") does NOT wake gpu-jobs worker.
+	// Non-matching namespace ("fleet") does NOT wake gpu worker.
 	streamStep <- "data: {\"kind\":\"activity.scheduled\",\"namespace\":\"fleet\"}\n\n"
 	select {
 	case <-wakeCh:
-		t.Fatal("fleet namespace event must not wake gpu-jobs worker")
+		t.Fatal("fleet namespace event must not wake gpu worker")
 	case <-time.After(40 * time.Millisecond):
 	}
 
-	// Matching gpu-jobs event wakes worker in <50ms!
+	// Matching gpu event wakes worker in <50ms!
 	start := time.Now()
-	streamStep <- "data: {\"kind\":\"activity.scheduled\",\"namespace\":\"gpu-jobs\"}\n\n"
+	streamStep <- "data: {\"kind\":\"activity.scheduled\",\"namespace\":\"gpu\"}\n\n"
 	select {
 	case <-wakeCh:
 		if d := time.Since(start); d > 250*time.Millisecond {

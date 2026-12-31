@@ -37,7 +37,7 @@ import (
 )
 
 // fleetNamespace is the tasks namespace a BYO worker registers its presence in.
-// gpu-jobs (the work queue it claims from) is a SEPARATE namespace — presence and
+// gpu (the work queue it claims from) is a SEPARATE namespace — presence and
 // work never mix.
 const fleetNamespace = "fleet"
 
@@ -89,7 +89,7 @@ type engineAdvertisement struct {
 // machine/gpu unions map from.
 type byoWorker struct {
 	// ID is the node's id in the fleet — the sanitized hostname it registered
-	// under, which is also the `unit` its samples and its gpu-jobs lane key on.
+	// under, which is also the `unit` its samples and its GPU lane key on.
 	// This is the id to use everywhere else on the compute surface.
 	ID string `json:"id"`
 	// Hostname is what the host calls itself. It equals ID for any hostname already
@@ -141,7 +141,7 @@ type byoWorker struct {
 	// when a worker is missing a field a newer registration reports.
 	Version string `json:"version,omitempty"`
 	// JobQueue is the tasks NAMESPACE this worker claims render jobs out of —
-	// "gpu-jobs" unless `hanzo link` was pointed at another. Within it, a job aimed
+	// "gpu" unless `hanzo link` was pointed at another. Within it, a job aimed
 	// at this node alone rides the task-queue value "gpu:<device id>", the id the device
 	// registry issued it.
 	JobQueue string `json:"jobQueue,omitempty"`
@@ -213,23 +213,23 @@ type laneModel struct {
 // fleetRegistration is the JSON the CLI stores as the presence activity's Input.
 // Mirror of the CLI's `registration` (cloud/cli/gpu.go) — extend both in lockstep.
 type fleetRegistration struct {
-	Hostname     string               `json:"hostname"`
-	Os           string               `json:"os"`
-	Arch         string               `json:"arch,omitempty"`
-	CPUs         int                  `json:"cpus,omitempty"`
-	Memory       int64                `json:"memory,omitempty"`
-	CPUModel     string               `json:"cpuModel,omitempty"`
-	Version      string               `json:"version"`
-	JobQueue     string               `json:"jobQueue"`
-	Rocm         string               `json:"rocm,omitempty"`
-	Hip          string               `json:"hip,omitempty"`
-	Cuda         string               `json:"cuda,omitempty"`
-	Driver       string               `json:"driver,omitempty"`
-	GPUs         []byoGPU             `json:"gpus"`
-	Capabilities []string             `json:"capabilities,omitempty"`
-	Engine       *engineAdvertisement `json:"engine,omitempty"`
-	Lanes        []string             `json:"lanes,omitempty"`
-	Models       []laneModel          `json:"models,omitempty"`
+	Hostname                 string               `json:"hostname"`
+	Os                       string               `json:"os"`
+	Arch                     string               `json:"arch,omitempty"`
+	CPUs                     int                  `json:"cpus,omitempty"`
+	Memory                   int64                `json:"memory,omitempty"`
+	CPUModel                 string               `json:"cpuModel,omitempty"`
+	Version                  string               `json:"version"`
+	JobQueue                 string               `json:"jobQueue"`
+	Rocm                     string               `json:"rocm,omitempty"`
+	Hip                      string               `json:"hip,omitempty"`
+	Cuda                     string               `json:"cuda,omitempty"`
+	Driver                   string               `json:"driver,omitempty"`
+	GPUs                     []byoGPU             `json:"gpus"`
+	Capabilities             []string             `json:"capabilities,omitempty"`
+	Engine                   *engineAdvertisement `json:"engine,omitempty"`
+	Lanes                    []string             `json:"lanes,omitempty"`
+	Models                   []laneModel          `json:"models,omitempty"`
 	Busy                     bool                 `json:"busy,omitempty"`
 	BusyReason               string               `json:"busyReason,omitempty"`
 	TeeTier                  string               `json:"tee_tier,omitempty"`
@@ -535,7 +535,7 @@ func byoGPUSummary(gpus []byoGPU) string {
 	return strings.Join(names, ", ")
 }
 
-// ---- /v1/compute/fleet/jobs* thin aliases over the ONE GPU queue in gpus.go ----
+// ---- GPU queue job shapes ----
 
 func allFleetActivitiesForOrg(ctx context.Context, org string) []fleetActivityRow {
 	var out []fleetActivityRow
@@ -559,18 +559,6 @@ func allFleetActivitiesForOrg(ctx context.Context, org string) []fleetActivityRo
 	return out
 }
 
-// jobFilter narrows the queue WITHIN the caller's tenant. Both are optional; the
-// org is never one of them.
-type jobFilter struct {
-	// GPU selects one machine's lane: jobs TARGETED at it (gpu:<device id>) or CLAIMED by
-	// it. The literal "shared" selects the any-GPU lane — no target, no claimant.
-	// Matched case-insensitively.
-	GPU string `json:"gpu"`
-	// Status selects one lifecycle state: queued, running, stalled, completed,
-	// failed or canceled.
-	Status string `json:"status"`
-}
-
 // jobList is the org's GPU queue.
 type jobList struct {
 	// Jobs is the queue, most-recent-first. Every LIVE job is present; terminal
@@ -578,19 +566,7 @@ type jobList struct {
 	Jobs []gpuJob `json:"jobs"`
 }
 
-// listFleetJobs returns the caller org's GPU queue (canonical "gpu" + rolling-upgrade
-// "gpu-jobs"), each row tagged with the GPU it targets (empty = the shared any-GPU lane)
-// and the node claiming it, optionally narrowed to one GPU's queue and/or one status.
-//
-// A job whose worker died — STARTED with an elapsed lease and not yet reclaimed —
-// reads "stalled". An incomplete queue read returns 503.
-//
-// Response: {"jobs":[{"id":"job-1","runId":"job-1","type":"studio.render","status":"running","gpu":"spark","worker":"spark","label":"hero","attempt":1}]}
-func (o ops) listFleetJobs(ctx context.Context, in *jobFilter) (*jobList, error) {
-	return o.listGPUQueue(ctx, &gpuQueueFilter{GPU: in.GPU, Status: in.Status})
-}
-
-// jobSubmit enqueues one job onto the caller org's canonical "gpu" fleet queue.
+// jobSubmit enqueues one job onto the caller org's "gpu" queue.
 type jobSubmit struct {
 	// ID is an optional caller-chosen job id for idempotent submission; re-submitting
 	// an existing id returns the existing job unchanged. Generated when omitted.
@@ -650,7 +626,7 @@ type jobSubmit struct {
 	ScienceRunID string `json:"science_run_id,omitempty"`
 }
 
-// jobSubmitted is the acknowledgement returned when a fleet job is enqueued.
+// jobSubmitted is the acknowledgement returned when a GPU job is enqueued.
 type jobSubmitted struct {
 	// ID is the job's activity id on the gpu namespace, used to poll or cancel it.
 	ID string `json:"id"`
@@ -667,39 +643,10 @@ type jobSubmitted struct {
 	FencingToken uint64 `json:"fencing_token,omitempty"`
 }
 
-// submitFleetJob enqueues a job onto the caller org's canonical `gpu` fleet queue —
-// targeting a specific linked machine (`gpu: "dev_…"` → queue `gpu:dev_…`) or broadcasting
-// on `gpu` when `gpu` is omitted. `type` defaults to `research.bench` when
-// omitted. Idempotent on `id`: re-submitting an existing job id returns that job
-// without duplicating or resetting an active claim.
-//
-// Example: {"gpu":"dev_0123456789abcdef0123456789abcdef","type":"research.bench","input":{"name":"gb10-probe","command":"nvidia-smi"}}
-// Response: {"id":"job-1","runId":"job-1","type":"research.bench","status":"queued","gpu":"dev_0123456789abcdef0123456789abcdef"}
-func (o ops) submitFleetJob(ctx context.Context, in *jobSubmit) (*jobSubmitted, error) {
-	c, org, err := scope(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.enqueueGPUJob(ctx, c, org, in, true)
-}
-
-// jobRef addresses one fleet job on the caller org's GPU queue by path `:id`.
+// jobRef addresses one job on the caller org's GPU queue by path `:id`.
 type jobRef struct {
 	// ID is the job (activity) id on the gpu namespace, bound from the URL path.
 	ID string `json:"id"`
-}
-
-// getFleetJob returns one job from the caller org's GPU queue by id,
-// including its normalized status, claiming worker, `failureCause` when failed,
-// and `result` JSON once completed — the poll companion to `submitFleetJob`.
-//
-// Response: {"id":"job-1","runId":"job-1","type":"research.bench","status":"completed","gpu":"dgx","worker":"dgx","attempt":1,"result":{"exitCode":0}}
-func (o ops) getFleetJob(ctx context.Context, in *jobRef) (*gpuJob, error) {
-	_, org, err := scope(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.getJob(ctx, org, in.ID)
 }
 
 // jobCancel identifies the job to cancel and why.
@@ -727,22 +674,6 @@ type jobCanceled struct {
 	LeaseKey string `json:"lease_key,omitempty"`
 	// Receipt is the FIPS 204 ML-DSA-65 signed cancellation receipt.
 	Receipt *ComputeReceiptEnvelope `json:"receipt,omitempty"`
-}
-
-// cancelFleetJob cancels a queued or running job in the caller's org, through the
-// workflow app, which lets a caller cancel what they sent, what is on a machine they
-// own, and, for an org admin, anything on the org's queues. A job that is another
-// person's is 404, exactly like one in another tenant's shard or one that never
-// existed. An already-finished job is 409.
-//
-// Example: {"reason":"superseded"}
-// Response: {"canceled":"job-1","run":"job-1"}
-func (o ops) cancelFleetJob(ctx context.Context, in *jobCancel) (*jobCanceled, error) {
-	c, org, err := scope(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.cancelJob(ctx, c, org, in.ID, in.Run, in.Reason, in.FencingToken)
 }
 
 // asCaller is the context a call to the workflow app is made in: the request's own

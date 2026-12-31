@@ -18,13 +18,12 @@ func actorCtx(a actor) context.Context {
 	})
 }
 
-// TestCanonicalGPUNamespaceAndLegacyCompat verifies that:
-//   - "gpu" is the canonical namespace & shared queue for org workloads
+// TestGPUNamespace verifies that:
+//   - "gpu" is the namespace & shared queue for org GPU workloads
 //   - authenticated org members can submit, claim (on fleet), and cancel on "gpu"
 //   - unauthenticated/app/foreign/cross-org callers fail closed (403)
-//   - deprecated "gpu-jobs" remains accepted during rolling upgrades with identical guards
-//   - reservationGate covers both /v1/workflow/namespaces/gpu/activities* and legacy gpu-jobs
-func TestCanonicalGPUNamespaceAndLegacyCompat(t *testing.T) {
+//   - reservationGate covers /v1/workflow/namespaces/gpu/activities*
+func TestGPUNamespace(t *testing.T) {
 	srv, h, _ := fleetWorld(t)
 	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: laneNS}}); err != nil {
 		t.Fatal(err)
@@ -32,20 +31,17 @@ func TestCanonicalGPUNamespaceAndLegacyCompat(t *testing.T) {
 
 	const canonicalLane = "/v1/workflow/namespaces/gpu/activities"
 
-	// 1. classify accepts both canonical "gpu" (+ .high/.low) and legacy "gpu-jobs" (+ .high/.low),
-	//    and refuses malformed/padded spellings.
+	// 1. classify accepts "gpu" (+ .high/.low) and refuses malformed/padded spellings.
 	for q, want := range map[string]struct {
 		q  queue
 		ok bool
 	}{
-		"gpu":          {queue{shape: shapeLane}, true},
-		"gpu.high":     {queue{shape: shapeLane}, true},
-		"gpu.low":      {queue{shape: shapeLane}, true},
-		"gpu-jobs":     {queue{shape: shapeLane}, true},
-		"gpu-jobs.low": {queue{shape: shapeLane}, true},
-		" gpu":         {queue{}, false},
-		"gpu ":         {queue{}, false},
-		"GPU":          {queue{}, false},
+		"gpu":      {queue{shape: shapeLane}, true},
+		"gpu.high": {queue{shape: shapeLane}, true},
+		"gpu.low":  {queue{shape: shapeLane}, true},
+		" gpu":     {queue{}, false},
+		"gpu ":     {queue{}, false},
+		"GPU":      {queue{}, false},
 	} {
 		got, ok := classify(q)
 		if ok != want.ok || got != want.q {
@@ -53,8 +49,8 @@ func TestCanonicalGPUNamespaceAndLegacyCompat(t *testing.T) {
 		}
 	}
 
-	// 2. polled protects both "gpu" and legacy "gpu-jobs" (plus "fleet").
-	for _, ns := range []string{"gpu", "GPU", "gpu-jobs", "fleet"} {
+	// 2. polled protects "gpu" and "fleet".
+	for _, ns := range []string{"gpu", "GPU", "fleet"} {
 		if !polled(ns) {
 			t.Errorf("polled(%q) = false, want true", ns)
 		}
@@ -63,15 +59,13 @@ func TestCanonicalGPUNamespaceAndLegacyCompat(t *testing.T) {
 		t.Error("polled(default) = true, want false")
 	}
 
-	// 3. reservable covers both /v1/workflow/namespaces/gpu/activities* and legacy gpu-jobs.
+	// 3. reservable covers /v1/workflow/namespaces/gpu/activities*.
 	for _, tc := range []struct {
 		path               string
 		wantClaim, wantEnq bool
 	}{
 		{gpuActivitiesPath, false, true},
 		{gpuClaimPath, true, false},
-		{gpuJobsActivitiesPath, false, true},
-		{gpuJobsClaimPath, true, false},
 	} {
 		req, _ := http.NewRequest(http.MethodPost, tc.path, nil)
 		c, e := reservable(req)
@@ -113,31 +107,29 @@ func TestCanonicalGPUNamespaceAndLegacyCompat(t *testing.T) {
 		t.Fatalf("canonical gpu claim missing IAM-vouched seal: %v", claimed[vouched])
 	}
 
-	// 5. Plane ops accept BOTH canonical "gpu" and legacy "gpu-jobs", and enforce org isolation.
+	// 5. Plane ops accept "gpu" and enforce org isolation.
 	prevEngine := engine
 	engine = func() *tasks.Embedded { return srv }
 	t.Cleanup(func() { engine = prevEngine })
 
 	bobCtx := actorCtx(bob)
-	for _, ns := range []string{laneNS, legacyLaneNS} {
-		id := "plane-" + ns
-		if _, err := planeEnqueue(bobCtx, &client.EnqueueIn{
-			Namespace: ns, ID: id, Type: "engine.serve", Queue: ns,
-			Input: []byte(`{"model":"zen-4"}`), Attempts: 1,
-			Heartbeat: "2m", Start: "1h", Close: "1h",
-		}); err != nil {
-			t.Fatalf("planeEnqueue(%s): %v", ns, err)
-		}
-		if _, err := planeActivity(bobCtx, &client.ActivityIn{Namespace: ns, ID: id}); err != nil {
-			t.Fatalf("planeActivity(%s): %v", ns, err)
-		}
-		// Cross-org admin (eve) gets 404.
-		if _, err := planeActivity(actorCtx(eve), &client.ActivityIn{Namespace: ns, ID: id}); httpStatus(err) != http.StatusNotFound {
-			t.Fatalf("cross-org planeActivity(%s) = %v, want 404", ns, err)
-		}
-		if _, err := planeCancel(bobCtx, &client.CancelIn{Namespace: ns, ID: id, Reason: "test"}); err != nil {
-			t.Fatalf("planeCancel(%s): %v", ns, err)
-		}
+	id := "plane-run"
+	if _, err := planeEnqueue(bobCtx, &client.EnqueueIn{
+		Namespace: laneNS, ID: id, Type: "engine.serve", Queue: laneNS,
+		Input: []byte(`{"model":"zen-4"}`), Attempts: 1,
+		Heartbeat: "2m", Start: "1h", Close: "1h",
+	}); err != nil {
+		t.Fatalf("planeEnqueue: %v", err)
+	}
+	if _, err := planeActivity(bobCtx, &client.ActivityIn{Namespace: laneNS, ID: id}); err != nil {
+		t.Fatalf("planeActivity: %v", err)
+	}
+	// Cross-org admin (eve) gets 404.
+	if _, err := planeActivity(actorCtx(eve), &client.ActivityIn{Namespace: laneNS, ID: id}); httpStatus(err) != http.StatusNotFound {
+		t.Fatalf("cross-org planeActivity = %v, want 404", err)
+	}
+	if _, err := planeCancel(bobCtx, &client.CancelIn{Namespace: laneNS, ID: id, Reason: "test"}); err != nil {
+		t.Fatalf("planeCancel: %v", err)
 	}
 	// Context with no org still fails closed.
 	if _, err := planeEnqueue(context.Background(), &client.EnqueueIn{Namespace: laneNS, ID: "x", Type: "echo", Queue: laneNS}); err == nil {

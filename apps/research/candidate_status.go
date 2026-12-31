@@ -6,7 +6,7 @@ package research
 // Structurally derives every candidate's model lineage (family, variant, format,
 // quant, parent_sha256, lineage_chain), 12-gate matrix (G1..G12 with strict
 // pass|fail|stale|missing classification), stale-receipt & missing-provenance
-// detection, joined live GPU jobs from /v1/workflow (gpu / gpu-jobs),
+// detection, joined live GPU jobs from /v1/workflow (gpu),
 // and an ordered actionable path_to_qualified.
 //
 // ZERO STALE ILLUSIONS:
@@ -189,7 +189,7 @@ type CandidateSummary struct {
 	GateMatrix []CandidateGateSlot `json:"gate_matrix"`
 	// PathToQualified is the ordered list of remaining actionable steps to reach 12/12 qualified status.
 	PathToQualified []PathStep `json:"path_to_qualified"`
-	// ActiveJobs lists live queued or running GPU jobs (gpu-jobs) matched to this candidate.
+	// ActiveJobs lists live queued or running GPU jobs matched to this candidate.
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 }
 
@@ -260,7 +260,7 @@ type CandidateStatusOut struct {
 	ByFamily map[string]FamilyReleaseSummary `json:"by_family"`
 	// GateSpecs lists the 12 canonical gate definitions (G1..G12).
 	GateSpecs []CandidateGateSpec `json:"gate_specs"`
-	// ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs).
+	// ActiveJobs lists all live queued or running GPU jobs across the org (gpu).
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 	// Data holds the enriched per-candidate summaries with 12-gate matrices and path_to_qualified.
 	Data []CandidateSummary `json:"data"`
@@ -270,7 +270,7 @@ type CandidateStatusOut struct {
 
 // GetCandidatesStatus returns the structured 12-gate release matrix, lineage
 // provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
-// gpu-jobs), and ordered path_to_qualified for every
+// GPU jobs), and ordered path_to_qualified for every
 // canonical EvolutionCandidate in the caller's organization.
 func (o ops) getCandidatesStatus(ctx context.Context, in *candidateStatusIn) (*CandidateStatusOut, error) {
 	st, org, err := o.orgStore(ctx)
@@ -358,7 +358,7 @@ func (o ops) getCandidatesStatus(ctx context.Context, in *candidateStatusIn) (*C
 		}
 	}
 
-	// Load live GPU jobs (canonical "gpu" + legacy "gpu-jobs").
+	// Load live GPU jobs.
 	_, wfJobs := liveFleetFetcher(ctx, org, nowTime)
 	activeJobs := make([]LiveQueueJob, 0, len(wfJobs))
 	activeJobs = append(activeJobs, wfJobs...)
@@ -1017,12 +1017,12 @@ func buildPathToQualified(
 			"rerun_stale_gates",
 			strings.Join(staleGates, ","),
 			fmt.Sprintf("Re-run %d stale gate(s): %s", len(staleGates), strings.Join(staleGates, ", ")),
-			fmt.Sprintf("Run fresh hanzo-gate against current artifact %s via gpu-jobs to replace stale/mismatched receipts.", shortDigest(rec.ArtifactDigest)),
+			fmt.Sprintf("Run fresh hanzo-gate against current artifact %s via /v1/gpus to replace stale/mismatched receipts.", shortDigest(rec.ArtifactDigest)),
 			true,
 		)
 	}
 	if len(missingGates) > 0 {
-		note := fmt.Sprintf("Submit managed gpu-jobs hanzo-gate run covering %s for artifact %s.", strings.Join(missingGates, ", "), shortDigest(rec.ArtifactDigest))
+		note := fmt.Sprintf("Submit managed /v1/gpus hanzo-gate run covering %s for artifact %s.", strings.Join(missingGates, ", "), shortDigest(rec.ArtifactDigest))
 		if len(activeJobs) > 0 {
 			note = fmt.Sprintf("Wait for active GPU job %s (%s) and record receipts for %s.", activeJobs[0].ID, activeJobs[0].Status, strings.Join(missingGates, ", "))
 		}

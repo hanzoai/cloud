@@ -15,7 +15,7 @@ package cli
 //  2. The COMPUTE fleet — this machine's inventory (CPU cores + model, memory, and
 //     each GPU as its own resource) registered as a heartbeating presence in the
 //     org's `fleet` namespace, running the outbound worker loop that claims jobs
-//     from `gpu-jobs`. That machinery lives in gpu.go (runConnect); `link` runs it.
+//     from `gpu`. That machinery lives in gpu.go (runConnect); `link` runs it.
 //
 // `unlink` reverses both: it deregisters the worker (drops the fleet row), then
 // stops the fabric (`hanzo node stop`). `status` is NOT here — the fleet view is

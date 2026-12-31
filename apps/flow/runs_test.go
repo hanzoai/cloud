@@ -24,7 +24,7 @@ func TestFlowRunAlgebraicTypes(t *testing.T) {
 		"":                        "",
 		"any":                     "",
 		"shared":                  "",
-		"gpu-jobs":                "",
+		"gpu":                     "",
 		testDevA:                  testDevA,
 		"gpu:" + testDevA:         testDevA,
 		"device:" + testDevB:      testDevB,
@@ -42,8 +42,8 @@ func TestFlowRunAlgebraicTypes(t *testing.T) {
 	}
 
 	// Priority bounds and deterministic task queue derivation.
-	if q := flowRunTaskQueue("", 0); q != "gpu-jobs" {
-		t.Fatalf("queue(any, 0) = %q, want gpu-jobs", q)
+	if q := flowRunTaskQueue("", 0); q != "gpu" {
+		t.Fatalf("queue(any, 0) = %q, want gpu", q)
 	}
 	if q := flowRunTaskQueue(testDevA, 0); q != "gpu:"+testDevA {
 		t.Fatalf("queue(devA, 0) = %q, want gpu:%s", q, testDevA)
@@ -157,7 +157,7 @@ func TestUnifiedFlowRunsRoundTripAndGuards(t *testing.T) {
 			{
 				Execution: tasks.ExecutionRef{WorkflowId: "run-b", RunId: "run-b"},
 				Type:      tasks.TypeRef{Name: "research.bench"},
-				TaskQueue: "gpu-jobs",
+				TaskQueue: "gpu",
 				Status:    "ACTIVITY_TASK_STATE_COMPLETED",
 				StartTime: "2026-12-20T11:59:00Z",
 				CloseTime: "2026-12-20T12:00:00Z",
@@ -216,7 +216,7 @@ func TestUnifiedFlowRunsRoundTripAndGuards(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("authorized reserved submit = %d %s, want 200", code, body)
 	}
-	if lastEnq == nil || lastEnq.Queue != "queue:"+testDevA+".p1" || lastEnq.Namespace != "gpu-jobs" || string(lastEnq.Input) != `{"cmd":"true"}` {
+	if lastEnq == nil || lastEnq.Queue != "queue:"+testDevA+".p1" || lastEnq.Namespace != "gpu" || string(lastEnq.Input) != `{"cmd":"true"}` {
 		t.Fatalf("unexpected enqueue call: %+v", lastEnq)
 	}
 

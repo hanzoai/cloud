@@ -477,7 +477,7 @@ const (
 	WorkflowActivities = "workflow_activities"
 
 	// The GPU lane's writes, beside the read: put one studio.render job on the
-	// org's gpu-jobs lane, read one back, cancel one. The fleet claims from the
+	// org's GPU lane, read one back, cancel one. The fleet claims from the
 	// workflow app's engine, so an app that renders on it (studio) enqueues there
 	// rather than in its own engine, where no linked GPU would ever look. They
 	// accept that lane and that job type and nothing else.
@@ -487,7 +487,7 @@ const (
 
 	// ComputeReservationCheck asks compute whether a fleet machine (or shared lane
 	// under when_idle_only) is currently held by an active exclusive reservation.
-	// Called by workflow's gpu-jobs enqueue and worker claim gates so pre-queued
+	// Called by workflow's GPU enqueue and worker claim gates so pre-queued
 	// background jobs cannot start on a reserved machine.
 	ComputeReservationCheck = "compute_reservation_check"
 
@@ -3652,12 +3652,12 @@ type FleetReservationCheckOut struct {
 // enqueueing an ID that already exists answers that job unchanged, so a caller that
 // retries after a lost reply never runs the work twice and never resets a claim.
 type EnqueueIn struct {
-	// Namespace is the lane, and only gpu-jobs is accepted.
+	// Namespace is the lane, and only gpu is accepted.
 	Namespace string `json:"namespace" validate:"required"`
 	ID        string `json:"id" validate:"required"`
 	// Type is the job type a worker dispatches on, and only studio.render is accepted.
 	Type string `json:"type" validate:"required"`
-	// Queue is the task queue within the lane a worker claims from: gpu-jobs, or
+	// Queue is the task queue within the lane a worker claims from: gpu, or
 	// gpu:<device id> for one machine.
 	Queue string `json:"queue" validate:"required"`
 	// Input is the job's JSON input, at most 1 MiB, handed to the claimer verbatim.
@@ -3672,7 +3672,7 @@ type EnqueueIn struct {
 	Close     string `json:"close"`
 }
 
-// ActivityIn names one job on the caller's org's GPU lane (gpu-jobs).
+// ActivityIn names one job on the caller's org's GPU lane (gpu).
 type ActivityIn struct {
 	Type      string `json:"type,omitempty"`
 	Namespace string `json:"namespace" validate:"required"`
@@ -3685,7 +3685,7 @@ type Activity struct {
 	Row []byte `json:"row"`
 }
 
-// CancelIn cancels one job on the caller's org's GPU lane (gpu-jobs). Reason is
+// CancelIn cancels one job on the caller's org's GPU lane (gpu). Reason is
 // recorded on the job's history.
 type CancelIn struct {
 	Type      string `json:"type,omitempty"`

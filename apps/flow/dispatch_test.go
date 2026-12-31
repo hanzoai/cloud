@@ -184,7 +184,7 @@ func install(t *testing.T, ms ...machine) *registry {
 func world(t *testing.T) (*tasks.Embedded, http.Handler, *registry) {
 	t.Helper()
 	srv := linked(t)
-	if err := srv.View(tasks.Org("other")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+	if err := srv.View(tasks.Org("other")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 		t.Fatal(err)
 	}
 	reg := install(t,
@@ -203,7 +203,7 @@ func world(t *testing.T) (*tasks.Embedded, http.Handler, *registry) {
 	return srv, httpMux(srv), reg
 }
 
-const lane = "/v1/workflow/namespaces/gpu-jobs/activities"
+const lane = "/v1/workflow/namespaces/gpu/activities"
 
 // start is an activity start body, as a client writes one.
 func start(id, queue, typ string, input any) map[string]any {
@@ -221,7 +221,7 @@ func command() map[string]any { return map[string]any{"command": "echo " + senti
 
 func held(t *testing.T, srv *tasks.Embedded, id string) *tasks.StandaloneActivity {
 	t.Helper()
-	a, ok, err := srv.View(tasks.Org("acme")).DescribeActivity("gpu-jobs", id, id)
+	a, ok, err := srv.View(tasks.Org("acme")).DescribeActivity("gpu", id, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func held(t *testing.T, srv *tasks.Embedded, id string) *tasks.StandaloneActivit
 // nothingStarted fails when the engine holds any activity of acme's lane.
 func nothingStarted(t *testing.T, srv *tasks.Embedded) {
 	t.Helper()
-	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu-jobs", "", 0)
+	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu", "", 0)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("the engine holds %d activities (%v), want none", len(rows), err)
 	}
@@ -531,7 +531,7 @@ func TestOrgQueueAdmitsOrgMembersAndRefusesAppsAndForeignSuper(t *testing.T) {
 			}
 		}
 	}
-	for _, queue := range []string{"queue:any.p3", "gpu-jobs", "gpu-jobs.high"} {
+	for _, queue := range []string{"queue:any.p3", "gpu", "gpu.high"} {
 		for _, typ := range []string{"hanzod.run", "FleetDispatchWorkflow"} {
 			for _, a := range []actor{grid, root} {
 				if code, body := call(t, h, a, http.MethodPost, lane, start("a", queue, typ, command())); code != http.StatusForbidden {
@@ -555,11 +555,11 @@ func TestOrgQueueAdmitsOrgMembersAndRefusesAppsAndForeignSuper(t *testing.T) {
 	}
 	for _, typ := range []string{"research.bench", "fn.run", "engine.serve", "studio.render"} {
 		id := "member-" + strings.ReplaceAll(typ, ".", "-")
-		if code, body := call(t, h, bob, http.MethodPost, lane, start(id, "gpu-jobs", typ, map[string]any{"name": "probe"})); code != http.StatusOK {
+		if code, body := call(t, h, bob, http.MethodPost, lane, start(id, "gpu", typ, map[string]any{"name": "probe"})); code != http.StatusOK {
 			t.Fatalf("a member's %s on the shared lane: %d %s, want 200", typ, code, body)
 		}
 	}
-	if code, body := call(t, h, bob, http.MethodPost, lane, start("echo-1", "gpu-jobs", "echo", map[string]any{"name": "probe"})); code != http.StatusOK {
+	if code, body := call(t, h, bob, http.MethodPost, lane, start("echo-1", "gpu", "echo", map[string]any{"name": "probe"})); code != http.StatusOK {
 		t.Fatalf("a member's echo on the shared lane: %d %s", code, body)
 	}
 	if code, _ := call(t, h, bob, http.MethodPost, lane, start("sh-1", "my-app", "hanzod.run", command())); code != http.StatusForbidden {
@@ -757,11 +757,11 @@ func TestOnlyTheOwnerServesAMachinesQueue(t *testing.T) {
 	}
 
 	// The shared lane is served by the owner of a live machine of the org.
-	if code, body := call(t, h, carol, http.MethodPost, lane, start("l1", "gpu-jobs", "research.bench", map[string]any{"n": 1})); code != http.StatusOK {
+	if code, body := call(t, h, carol, http.MethodPost, lane, start("l1", "gpu", "research.bench", map[string]any{"n": 1})); code != http.StatusOK {
 		t.Fatalf("lane job: %d %s", code, body)
 	}
 	for _, a := range []actor{bob, carol, root} {
-		if code, _ := claim(a, map[string]any{"taskQueue": "gpu-jobs", "identity": "x"}); code != http.StatusForbidden {
+		if code, _ := claim(a, map[string]any{"taskQueue": "gpu", "identity": "x"}); code != http.StatusForbidden {
 			t.Errorf("%s claiming the shared lane with no machine: %d, want 403", a.user, code)
 		}
 	}
@@ -778,7 +778,7 @@ func TestOnlyTheOwnerServesAMachinesQueue(t *testing.T) {
 	// the fleet's, so what was sent goes back and she is told there is nothing. A claim of
 	// the lane reaches the owner of a machine, and a job reaches a machine only where the
 	// lane allows.
-	if code, body := claim(alice, map[string]any{"taskQueue": "gpu-jobs", "identity": machineID("alice-box"), "leaseSeconds": 60}); code != http.StatusNoContent {
+	if code, body := claim(alice, map[string]any{"taskQueue": "gpu", "identity": machineID("alice-box"), "leaseSeconds": 60}); code != http.StatusNoContent {
 		t.Errorf("an owner of a machine claiming an admin's job from the shared lane: %d %s, want 204", code, body)
 	}
 	if a := held(t, srv, "l1"); a == nil || a.Status == "ACTIVITY_TASK_STATE_STARTED" || a.LeaseToken != "" {
@@ -878,7 +878,7 @@ func TestWorkflowScheduleAndMCPAreAdmittedLikeAnActivity(t *testing.T) {
 			"taskQueue": map[string]string{"name": queue}, "input": command(),
 		}
 	}
-	const workflows = "/v1/workflow/namespaces/gpu-jobs/workflows"
+	const workflows = "/v1/workflow/namespaces/gpu/workflows"
 	if code, body := call(t, h, bob, http.MethodPost, workflows, wf("w1", "queue:dev_616c6963652d626f7800000000000000.p3")); code != http.StatusForbidden {
 		t.Errorf("a member's workflow on another's host: %d %s, want 403", code, body)
 	}
@@ -889,16 +889,16 @@ func TestWorkflowScheduleAndMCPAreAdmittedLikeAnActivity(t *testing.T) {
 	if code, body := call(t, h, alice, http.MethodPost, workflows, wf("w3", "queue:dev_616c6963652d626f7800000000000000.p3")); code != http.StatusOK {
 		t.Fatalf("the owner's workflow: %d %s", code, body)
 	}
-	if w, ok, err := view.DescribeWorkflow("gpu-jobs", "w3", ""); err != nil || !ok || fields(t, w.Input)["_submitter"] != alice.user {
+	if w, ok, err := view.DescribeWorkflow("gpu", "w3", ""); err != nil || !ok || fields(t, w.Input)["_submitter"] != alice.user {
 		t.Fatalf("the owner's workflow input: %+v %v %v", w, ok, err)
 	}
-	if w, _, _ := view.DescribeWorkflow("gpu-jobs", "w3", ""); true {
+	if w, _, _ := view.DescribeWorkflow("gpu", "w3", ""); true {
 		if sent, err := vouch("acme", "hanzod.run", "queue:dev_616c6963652d626f7800000000000000.p3", inputOf(w.Input)); err != nil || sent != alice.user {
 			t.Errorf("the workflow's seal: %q, %v, want alice's", sent, err)
 		}
 	}
 
-	const schedules = "/v1/workflow/namespaces/gpu-jobs/schedules"
+	const schedules = "/v1/workflow/namespaces/gpu/schedules"
 	sched := func(id, queue string) map[string]any {
 		return map[string]any{
 			"scheduleId": id, "spec": map[string]any{"interval": []map[string]string{{"interval": "1h"}}},
@@ -911,10 +911,10 @@ func TestWorkflowScheduleAndMCPAreAdmittedLikeAnActivity(t *testing.T) {
 	if code, body := call(t, h, alice, http.MethodPost, schedules, sched("s2", "queue:dev_616c6963652d626f7800000000000000.p3")); code != http.StatusOK {
 		t.Fatalf("the owner's schedule: %d %s", code, body)
 	}
-	if s, ok, err := view.DescribeSchedule("gpu-jobs", "s2"); err != nil || !ok || fields(t, s.Action.Input)["_submitter"] != alice.user {
+	if s, ok, err := view.DescribeSchedule("gpu", "s2"); err != nil || !ok || fields(t, s.Action.Input)["_submitter"] != alice.user {
 		t.Fatalf("the owner's schedule input: %+v %v %v", s, ok, err)
 	}
-	if sc, _, _ := view.DescribeSchedule("gpu-jobs", "s2"); true {
+	if sc, _, _ := view.DescribeSchedule("gpu", "s2"); true {
 		if sent, err := vouch("acme", "hanzod.run", "queue:dev_616c6963652d626f7800000000000000.p3", inputOf(sc.Action.Input)); err != nil || sent != alice.user {
 			t.Errorf("the schedule's seal: %q, %v, want alice's", sent, err)
 		}
@@ -938,30 +938,30 @@ func TestWorkflowScheduleAndMCPAreAdmittedLikeAnActivity(t *testing.T) {
 	}
 	const mcp = "/v1/workflow/mcp"
 	args := func(id, queue string) map[string]any {
-		return map[string]any{"namespace": "gpu-jobs", "workflow_id": id, "workflow_type": "hanzod.run", "task_queue": queue, "input": command()}
+		return map[string]any{"namespace": "gpu", "workflow_id": id, "workflow_type": "hanzod.run", "task_queue": queue, "input": command()}
 	}
 	if code, body := call(t, h, bob, http.MethodPost, mcp, rpc("start_workflow", args("m1", "queue:dev_616c6963652d626f7800000000000000.p3"))); code != http.StatusForbidden {
 		t.Errorf("a member's MCP start on another's host: %d %s, want 403", code, body)
 	}
 	if code, body := call(t, h, bob, http.MethodPost, mcp, rpc("create_schedule", map[string]any{
-		"namespace": "gpu-jobs", "schedule_id": "m2", "cron": "@every 1h", "activity_type": "hanzod.run", "task_queue": "queue:dev_616c6963652d626f7800000000000000.p3"})); code != http.StatusForbidden {
+		"namespace": "gpu", "schedule_id": "m2", "cron": "@every 1h", "activity_type": "hanzod.run", "task_queue": "queue:dev_616c6963652d626f7800000000000000.p3"})); code != http.StatusForbidden {
 		t.Errorf("a member's MCP schedule on another's host: %d %s, want 403", code, body)
 	}
 	if code, body := call(t, h, alice, http.MethodPost, mcp, rpc("start_workflow", args("m3", "queue:dev_616c6963652d626f7800000000000000.p3"))); code != http.StatusOK {
 		t.Fatalf("the owner's MCP start: %d %s", code, body)
 	}
-	if w, ok, err := view.DescribeWorkflow("gpu-jobs", "m3", ""); err != nil || !ok || fields(t, w.Input)["_submitter"] != alice.user {
+	if w, ok, err := view.DescribeWorkflow("gpu", "m3", ""); err != nil || !ok || fields(t, w.Input)["_submitter"] != alice.user {
 		t.Fatalf("the owner's MCP workflow input: %+v %v %v", w, ok, err)
 	}
-	if w, _, _ := view.DescribeWorkflow("gpu-jobs", "m3", ""); true {
+	if w, _, _ := view.DescribeWorkflow("gpu", "m3", ""); true {
 		if sent, err := vouch("acme", "hanzod.run", "queue:dev_616c6963652d626f7800000000000000.p3", inputOf(w.Input)); err != nil || sent != alice.user {
 			t.Errorf("the MCP workflow's seal: %q, %v, want alice's", sent, err)
 		}
 	}
-	if code, _ := call(t, h, bob, http.MethodPost, mcp, rpc("terminate_workflow", map[string]any{"namespace": "gpu-jobs", "workflow_id": "m3"})); code != http.StatusForbidden {
+	if code, _ := call(t, h, bob, http.MethodPost, mcp, rpc("terminate_workflow", map[string]any{"namespace": "gpu", "workflow_id": "m3"})); code != http.StatusForbidden {
 		t.Errorf("a member terminating work in the fleet's namespace over MCP: %d, want 403", code)
 	}
-	if w, ok, _ := view.DescribeWorkflow("gpu-jobs", "m3", ""); !ok || w.Status != "WORKFLOW_EXECUTION_STATUS_RUNNING" {
+	if w, ok, _ := view.DescribeWorkflow("gpu", "m3", ""); !ok || w.Status != "WORKFLOW_EXECUTION_STATUS_RUNNING" {
 		t.Errorf("the workflow after a refused terminate: %+v", w)
 	}
 }
@@ -970,7 +970,7 @@ func TestWorkflowScheduleAndMCPAreAdmittedLikeAnActivity(t *testing.T) {
 // org admin only; reads, and every other namespace, are the engine's.
 func TestFleetNamespacesAreChangedByOrgAdmins(t *testing.T) {
 	_, h, _ := world(t)
-	for _, ns := range []string{"gpu-jobs", "fleet"} {
+	for _, ns := range []string{"gpu", "fleet"} {
 		base := "/v1/workflow/namespaces/" + ns
 		for _, r := range []struct{ method, path string }{
 			{http.MethodDelete, base},
@@ -1021,20 +1021,20 @@ func TestPlaneWritesAreAdmittedLikeTheSurface(t *testing.T) {
 	if err := enqueue(bob, "p1", "queue:dev_616c6963652d626f7800000000000000.p3", "hanzod.run"); httpStatus(err) != http.StatusForbidden {
 		t.Fatalf("a member enqueueing to another's host: %v, want 403", err)
 	}
-	if err := enqueue(grid, "p2-app", "gpu-jobs", "hanzod.run"); httpStatus(err) != http.StatusForbidden {
+	if err := enqueue(grid, "p2-app", "gpu", "hanzod.run"); httpStatus(err) != http.StatusForbidden {
 		t.Fatalf("an app's command for any host: %v, want 403", err)
 	}
-	if err := enqueue(root, "p2-root", "gpu-jobs", "hanzod.run"); httpStatus(err) != http.StatusForbidden {
+	if err := enqueue(root, "p2-root", "gpu", "hanzod.run"); httpStatus(err) != http.StatusForbidden {
 		t.Fatalf("a foreign superadmin's command for any host: %v, want 403", err)
 	}
 	nothingStarted(t, srv)
-	if err := enqueue(bob, "p2", "gpu-jobs", "engine.serve"); err != nil {
-		t.Fatalf("a member enqueueing inference to org gpu-jobs: %v", err)
+	if err := enqueue(bob, "p2", "gpu", "engine.serve"); err != nil {
+		t.Fatalf("a member enqueueing inference to org gpu: %v", err)
 	}
 	if err := enqueue(alice, "p3", "queue:dev_616c6963652d626f7800000000000000.p3", "hanzod.run"); err != nil {
 		t.Fatalf("the owner: %v", err)
 	}
-	if err := enqueue(carol, "p4", "gpu-jobs", "hanzod.run"); err != nil {
+	if err := enqueue(carol, "p4", "gpu", "hanzod.run"); err != nil {
 		t.Fatalf("an org admin's command for any host: %v", err)
 	}
 	if a := held(t, srv, "p3"); a == nil || fields(t, a.Input)["_submitter"] != alice.user || a.Identity != alice.user {
@@ -1042,7 +1042,7 @@ func TestPlaneWritesAreAdmittedLikeTheSurface(t *testing.T) {
 	}
 
 	// An id that names another's job is not a retry of one's own.
-	if err := enqueue(bob, "p3", "gpu-jobs", "echo"); httpStatus(err) != http.StatusConflict {
+	if err := enqueue(bob, "p3", "gpu", "echo"); httpStatus(err) != http.StatusConflict {
 		t.Errorf("a member re-using another's job id: %v, want 409", err)
 	}
 	if err := enqueue(alice, "p3", "queue:dev_616c6963652d626f7800000000000000.p3", "hanzod.run"); err != nil {
@@ -1050,11 +1050,11 @@ func TestPlaneWritesAreAdmittedLikeTheSurface(t *testing.T) {
 	}
 
 	read := func(a actor, id string) error {
-		_, err := planeActivity(as(a), &client.ActivityIn{Namespace: "gpu-jobs", ID: id})
+		_, err := planeActivity(as(a), &client.ActivityIn{Namespace: "gpu", ID: id})
 		return err
 	}
 	cancel := func(a actor, id string) error {
-		_, err := planeCancel(as(a), &client.CancelIn{Namespace: "gpu-jobs", ID: id})
+		_, err := planeCancel(as(a), &client.CancelIn{Namespace: "gpu", ID: id})
 		return err
 	}
 	if err := read(bob, "p3"); httpStatus(err) != http.StatusNotFound {
@@ -1073,7 +1073,7 @@ func TestPlaneWritesAreAdmittedLikeTheSurface(t *testing.T) {
 		t.Errorf("an org admin reading: %v", err)
 	}
 	page := func(a actor) []string {
-		out, err := planeActivities(as(a), &client.ActivitiesIn{Namespace: "gpu-jobs"})
+		out, err := planeActivities(as(a), &client.ActivitiesIn{Namespace: "gpu"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1117,8 +1117,8 @@ func TestClassifyReadsQueuesAsWorkersPollThem(t *testing.T) {
 		"gpu:" + dgx:             {queue{shapeHost, dgx}, true},
 		"gpu:" + dgx + ".high":   {queue{shapeHost, dgx}, true},
 		"hanzod:" + dgx + ".low": {queue{shapeHost, dgx}, true},
-		"gpu-jobs":               {queue{shapeLane, ""}, true},
-		"gpu-jobs.low":           {queue{shapeLane, ""}, true},
+		"gpu":                    {queue{shapeLane, ""}, true},
+		"gpu.low":                {queue{shapeLane, ""}, true},
 		"fleet":                  {queue{}, true},
 		"my-app":                 {queue{}, true},
 		"default":                {queue{}, true},
@@ -1133,10 +1133,10 @@ func TestClassifyReadsQueuesAsWorkersPollThem(t *testing.T) {
 		"GPU:" + dgx:                            {queue{}, false},
 		"gpu:" + dgx + " ":                      {queue{}, false},
 		"HANZOD:" + dgx:                         {queue{}, false},
-		"GPU-JOBS":                              {queue{}, false},
-		"Gpu-Jobs.High":                         {queue{}, false},
-		" gpu-jobs":                             {queue{}, false},
-		"gpu-jobs ":                             {queue{}, false},
+		"GPU":                                   {queue{}, false},
+		"Gpu.High":                              {queue{}, false},
+		" gpu":                                  {queue{}, false},
+		"gpu ":                                  {queue{}, false},
 		"QUEUE:ANY.P2":                          {queue{}, false},
 		"queue:dgx.p3":                          {queue{}, false},
 		"queue:acme.dgx.p1":                     {queue{}, false},
@@ -1279,7 +1279,7 @@ func TestPlaneCancelNamesTheRun(t *testing.T) {
 		return zip.WithCaller(context.Background(), zip.Caller{Org: a.org, User: a.user, OrgAdmin: a.admin, Owner: cmp.Or(a.home, a.org)})
 	}
 	cancel := func(a actor, run string) error {
-		_, err := planeCancel(as(a), &client.CancelIn{Namespace: "gpu-jobs", ID: "r1", Run: run})
+		_, err := planeCancel(as(a), &client.CancelIn{Namespace: "gpu", ID: "r1", Run: run})
 		return err
 	}
 	if err := cancel(alice, ""); httpStatus(err) != http.StatusNotFound {
@@ -1288,13 +1288,13 @@ func TestPlaneCancelNamesTheRun(t *testing.T) {
 	if err := cancel(bob, "run-9"); httpStatus(err) != http.StatusNotFound {
 		t.Errorf("another member cancelling the run: %v, want 404", err)
 	}
-	if a, _, _ := srv.View(tasks.Org("acme")).DescribeActivity("gpu-jobs", "r1", "run-9"); a == nil || a.Status == "ACTIVITY_TASK_STATE_CANCELED" {
+	if a, _, _ := srv.View(tasks.Org("acme")).DescribeActivity("gpu", "r1", "run-9"); a == nil || a.Status == "ACTIVITY_TASK_STATE_CANCELED" {
 		t.Fatalf("a refused cancel changed the job: %+v", a)
 	}
 	if err := cancel(alice, "run-9"); err != nil {
 		t.Fatalf("the owner cancelling: %v", err)
 	}
-	if a, _, _ := srv.View(tasks.Org("acme")).DescribeActivity("gpu-jobs", "r1", "run-9"); a == nil || a.Status != "ACTIVITY_TASK_STATE_CANCELED" {
+	if a, _, _ := srv.View(tasks.Org("acme")).DescribeActivity("gpu", "r1", "run-9"); a == nil || a.Status != "ACTIVITY_TASK_STATE_CANCELED" {
 		t.Fatalf("after the owner's cancel: %+v", a)
 	}
 }

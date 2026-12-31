@@ -39,14 +39,13 @@ const (
 	maxHarnessLen          = 48
 	maxModelLen            = 96
 
-	liveFleetTimeout    = 3 * time.Second
-	liveWorkerWindow    = 90 * time.Second
-	liveFleetMaxPages   = 10
-	liveFleetPageSize   = 100
-	liveFleetNS         = "fleet"
-	liveGPUCanonicalNS  = "gpu"
-	liveGPULegacyNS     = "gpu-jobs"
-	bucketedCLIHarness  = "cli"
+	liveFleetTimeout   = 3 * time.Second
+	liveWorkerWindow   = 90 * time.Second
+	liveFleetMaxPages  = 10
+	liveFleetPageSize  = 100
+	liveFleetNS        = "fleet"
+	liveGPUNS          = "gpu"
+	bucketedCLIHarness = "cli"
 )
 
 func init() {
@@ -56,7 +55,7 @@ func init() {
 var (
 	scientistClock = time.Now
 
-	// liveFleetFetcher loads live BYO fleet workers and active gpu-jobs from
+	// liveFleetFetcher loads live BYO fleet workers and active GPU jobs from
 	// the workflow peer plane. Swappable in tests so combined views are verified
 	// deterministically without a live workflow process.
 	liveFleetFetcher = fetchLiveFleetFromWorkflow
@@ -89,51 +88,51 @@ func (s *Scientist) empty() bool {
 // canonicalModelAliases collapses known short, versioned, and display aliases to
 // one canonical model ID so leaderboard correlation does not fragment.
 var canonicalModelAliases = map[string]string{
-	"neon-high":             "gemini-neon-high",
-	"gemini-neon-high":      "gemini-neon-high",
-	"gemini-4-neon-high":    "gemini-neon-high",
-	"neon-xhigh":            "gemini-neon-xhigh",
-	"gemini-neon-xhigh":     "gemini-neon-xhigh",
-	"gemini-4-neon-xhigh":   "gemini-neon-xhigh",
-	"neon-medium":           "gemini-neon-medium",
-	"gemini-neon-medium":    "gemini-neon-medium",
-	"gemini-4-neon-medium":  "gemini-neon-medium",
-	"neon-low":              "gemini-neon-low",
-	"gemini-neon-low":       "gemini-neon-low",
-	"gemini-4-neon-low":     "gemini-neon-low",
-	"carbon-high":           "gemini-carbon-high",
-	"gemini-carbon-high":    "gemini-carbon-high",
-	"gemini-4-carbon-high":  "gemini-carbon-high",
-	"carbon-medium":         "gemini-carbon-medium",
-	"gemini-carbon-medium":  "gemini-carbon-medium",
-	"gemini-4-carbon-medium": "gemini-carbon-medium",
-	"carbon-low":            "gemini-carbon-low",
-	"gemini-carbon-low":     "gemini-carbon-low",
-	"gemini-4-carbon-low":   "gemini-carbon-low",
-	"helium-high":           "gemini-helium-high",
-	"gemini-helium-high":    "gemini-helium-high",
-	"gemini-4-helium-high":  "gemini-helium-high",
-	"helium-xhigh":          "gemini-helium-xhigh",
-	"gemini-helium-xhigh":   "gemini-helium-xhigh",
-	"gemini-4-helium-xhigh": "gemini-helium-xhigh",
-	"helium-medium":         "gemini-helium-medium",
-	"gemini-helium-medium":  "gemini-helium-medium",
-	"gemini-4-helium-medium": "gemini-helium-medium",
-	"helium-low":            "gemini-helium-low",
-	"gemini-helium-low":     "gemini-helium-low",
-	"gemini-4-helium-low":   "gemini-helium-low",
-	"hydrogen-high":         "gemini-hydrogen-high",
-	"gemini-hydrogen-high":  "gemini-hydrogen-high",
-	"gemini-4-hydrogen-high": "gemini-hydrogen-high",
-	"hydrogen-xhigh":        "gemini-hydrogen-xhigh",
-	"gemini-hydrogen-xhigh": "gemini-hydrogen-xhigh",
-	"gemini-4-hydrogen-xhigh": "gemini-hydrogen-xhigh",
-	"hydrogen-medium":       "gemini-hydrogen-medium",
-	"gemini-hydrogen-medium": "gemini-hydrogen-medium",
+	"neon-high":                "gemini-neon-high",
+	"gemini-neon-high":         "gemini-neon-high",
+	"gemini-4-neon-high":       "gemini-neon-high",
+	"neon-xhigh":               "gemini-neon-xhigh",
+	"gemini-neon-xhigh":        "gemini-neon-xhigh",
+	"gemini-4-neon-xhigh":      "gemini-neon-xhigh",
+	"neon-medium":              "gemini-neon-medium",
+	"gemini-neon-medium":       "gemini-neon-medium",
+	"gemini-4-neon-medium":     "gemini-neon-medium",
+	"neon-low":                 "gemini-neon-low",
+	"gemini-neon-low":          "gemini-neon-low",
+	"gemini-4-neon-low":        "gemini-neon-low",
+	"carbon-high":              "gemini-carbon-high",
+	"gemini-carbon-high":       "gemini-carbon-high",
+	"gemini-4-carbon-high":     "gemini-carbon-high",
+	"carbon-medium":            "gemini-carbon-medium",
+	"gemini-carbon-medium":     "gemini-carbon-medium",
+	"gemini-4-carbon-medium":   "gemini-carbon-medium",
+	"carbon-low":               "gemini-carbon-low",
+	"gemini-carbon-low":        "gemini-carbon-low",
+	"gemini-4-carbon-low":      "gemini-carbon-low",
+	"helium-high":              "gemini-helium-high",
+	"gemini-helium-high":       "gemini-helium-high",
+	"gemini-4-helium-high":     "gemini-helium-high",
+	"helium-xhigh":             "gemini-helium-xhigh",
+	"gemini-helium-xhigh":      "gemini-helium-xhigh",
+	"gemini-4-helium-xhigh":    "gemini-helium-xhigh",
+	"helium-medium":            "gemini-helium-medium",
+	"gemini-helium-medium":     "gemini-helium-medium",
+	"gemini-4-helium-medium":   "gemini-helium-medium",
+	"helium-low":               "gemini-helium-low",
+	"gemini-helium-low":        "gemini-helium-low",
+	"gemini-4-helium-low":      "gemini-helium-low",
+	"hydrogen-high":            "gemini-hydrogen-high",
+	"gemini-hydrogen-high":     "gemini-hydrogen-high",
+	"gemini-4-hydrogen-high":   "gemini-hydrogen-high",
+	"hydrogen-xhigh":           "gemini-hydrogen-xhigh",
+	"gemini-hydrogen-xhigh":    "gemini-hydrogen-xhigh",
+	"gemini-4-hydrogen-xhigh":  "gemini-hydrogen-xhigh",
+	"hydrogen-medium":          "gemini-hydrogen-medium",
+	"gemini-hydrogen-medium":   "gemini-hydrogen-medium",
 	"gemini-4-hydrogen-medium": "gemini-hydrogen-medium",
-	"hydrogen-low":          "gemini-hydrogen-low",
-	"gemini-hydrogen-low":   "gemini-hydrogen-low",
-	"gemini-4-hydrogen-low": "gemini-hydrogen-low",
+	"hydrogen-low":             "gemini-hydrogen-low",
+	"gemini-hydrogen-low":      "gemini-hydrogen-low",
+	"gemini-4-hydrogen-low":    "gemini-hydrogen-low",
 }
 
 // canonicalHarnessAliases maps known agent harness names and aliases to their
@@ -669,7 +668,7 @@ type ScientistHeartbeatIn struct {
 	Repo string `json:"repo,omitempty"`
 	// StudyID is the Hanzo Research study id this scientist is advancing.
 	StudyID string `json:"study_id,omitempty"`
-	// ActiveJobID is the active gpu-jobs job id currently owned or
+	// ActiveJobID is the active GPU job id currently owned or
 	// awaited by this scientist.
 	ActiveJobID string `json:"active_job_id,omitempty"`
 	// TaskSummary is a concise human-readable summary of what the scientist is
@@ -702,7 +701,7 @@ type LiveScientist struct {
 	Repo string `json:"repo,omitempty"`
 	// StudyID is the Hanzo Research study id this scientist is advancing.
 	StudyID string `json:"study_id,omitempty"`
-	// ActiveJobID is the active gpu-jobs job id linked to this scientist.
+	// ActiveJobID is the active GPU job id linked to this scientist.
 	ActiveJobID string `json:"active_job_id,omitempty"`
 	// TaskSummary is a concise summary of what this scientist is doing right now.
 	TaskSummary string `json:"task_summary,omitempty"`
@@ -768,11 +767,11 @@ type LiveFleetWorker struct {
 }
 
 // LiveQueueJob summarizes one active (queued or running) job from the org's
-// gpu-jobs workflow queue.
+// GPU queue (/v1/gpus).
 type LiveQueueJob struct {
 	// ID is the job identifier (workflow activity id).
 	ID string `json:"id"`
-	// Source identifies which queue produced this job: "gpu-jobs".
+	// Source identifies which queue produced this job: "gpu".
 	Source string `json:"source"`
 	// Type is the job handler or dispatch kind (e.g. "research.bench").
 	Type string `json:"type,omitempty"`
@@ -850,7 +849,7 @@ type LiveScientistsOut struct {
 	FleetWorkers []LiveFleetWorker `json:"fleet_workers"`
 	// OnlineWorkers is the count of FleetWorkers currently online.
 	OnlineWorkers int `json:"online_workers"`
-	// ActiveJobs are currently queued or running gpu-jobs.
+	// ActiveJobs are currently queued or running GPU jobs.
 	ActiveJobs []LiveQueueJob `json:"active_jobs"`
 	// TotalActiveJobs is len(active_jobs).
 	TotalActiveJobs int `json:"total_active_jobs"`
@@ -965,7 +964,7 @@ func (o ops) postScientistHeartbeat(ctx context.Context, in *ScientistHeartbeatI
 
 // ListLiveResearchScientists returns the live fleet-wide scientist snapshot for
 // the caller's organization: TTL-fresh scientist agent heartbeats across
-// machines combined with live BYO fleet workers, active gpu-jobs and managed
+// machines combined with live BYO fleet workers, active GPU jobs and managed
 // dispatch jobs, and the newest canonical runs with normalized scientist
 // attribution.
 func (o ops) getLiveScientists(ctx context.Context, in *liveScientistsIn) (*LiveScientistsOut, error) {
@@ -1148,7 +1147,7 @@ func (s *store) putScientistHeartbeat(ctx context.Context, rec scientistHeartbea
 	return err
 }
 
-// ── Fail-soft workflow fleet + gpu-jobs reader ────────────────────────────────
+// ── Fail-soft workflow fleet + GPU queue reader ────────────────────────────────
 
 type wfActivityRow struct {
 	Execution struct {
@@ -1266,93 +1265,89 @@ func fetchLiveFleetFromWorkflow(ctx context.Context, org string, now time.Time) 
 		return workers[i].ID < workers[j].ID
 	})
 
-	// 2. Active jobs from canonical "gpu" and rolling-upgrade "gpu-jobs" namespaces.
-	seenJobs := map[string]bool{}
+	// 2. Active jobs on the GPU queue.
 	var jobs []LiveQueueJob
-	for _, ns := range []string{liveGPUCanonicalNS, liveGPULegacyNS} {
-		for _, a := range listWorkflowNamespace(fctx, org, ns) {
-			id := a.Execution.WorkflowID
-			if id == "" || seenJobs[id] {
-				continue
-			}
-			var st string
-			switch a.Status {
-			case "ACTIVITY_TASK_STATE_SCHEDULED", "SCHEDULED", "queued":
-				st = "queued"
-			case "ACTIVITY_TASK_STATE_STARTED", "STARTED", "running":
-				st = "running"
-			default:
-				continue
-			}
-			seenJobs[id] = true
-			var input struct {
-				StudyID      string `json:"study_id"`
-				ExperimentID string `json:"experiment_id"`
-				ZooFamily    string `json:"zoo_family"`
-				Family       string `json:"family"`
-				Species      string `json:"species"`
-				LineageID    string `json:"lineage_id"`
-				CandidateID  string `json:"candidate_id"`
-				Candidate    string `json:"candidate"`
-				Model        string `json:"model"`
-				ModelSlug    string `json:"model_slug"`
-				Label        string `json:"label"`
-				Name         string `json:"name"`
-			}
-			if len(a.Input) > 0 {
-				_ = json.Unmarshal(a.Input, &input)
-			}
-			var phase, message string
-			var progressPct *float64
-			for _, raw := range []json.RawMessage{a.LastHeartbeatDetails, a.HeartbeatDetails, a.Details} {
-				if len(raw) == 0 {
-					continue
-				}
-				var hb struct {
-					Phase      string   `json:"phase"`
-					Message    string   `json:"message"`
-					Pct        *float64 `json:"pct"`
-					Step       int64    `json:"step"`
-					TotalSteps int64    `json:"total_steps"`
-				}
-				if json.Unmarshal(raw, &hb) == nil {
-					if phase == "" {
-						phase = strings.TrimSpace(hb.Phase)
-					}
-					if message == "" {
-						message = strings.TrimSpace(hb.Message)
-					}
-					if progressPct == nil {
-						if hb.Pct != nil {
-							v := *hb.Pct
-							progressPct = &v
-						} else if hb.TotalSteps > 0 {
-							v := float64(hb.Step) * 100.0 / float64(hb.TotalSteps)
-							progressPct = &v
-						}
-					}
-				}
-			}
-			jobs = append(jobs, LiveQueueJob{
-				ID:           id,
-				Source:       "gpu-jobs",
-				Type:         a.Type.Name,
-				Status:       st,
-				Worker:       strings.TrimSpace(a.Identity),
-				StudyID:      strings.TrimSpace(input.StudyID),
-				ExperimentID: strings.TrimSpace(input.ExperimentID),
-				ZooFamily:    strings.ToLower(strings.TrimSpace(cmp.Or(input.ZooFamily, input.Family))),
-				Species:      strings.ToLower(strings.TrimSpace(input.Species)),
-				LineageID:    strings.TrimSpace(input.LineageID),
-				CandidateID:  strings.TrimSpace(cmp.Or(input.CandidateID, input.Candidate)),
-				Model:        strings.TrimSpace(cmp.Or(input.Model, input.ModelSlug)),
-				Label:        strings.TrimSpace(cmp.Or(input.Label, input.Name)),
-				Phase:        phase,
-				ProgressPct:  progressPct,
-				Message:      message,
-				StartedAt:    a.StartTime,
-			})
+	for _, a := range listWorkflowNamespace(fctx, org, liveGPUNS) {
+		id := a.Execution.WorkflowID
+		if id == "" {
+			continue
 		}
+		var st string
+		switch a.Status {
+		case "ACTIVITY_TASK_STATE_SCHEDULED", "SCHEDULED", "queued":
+			st = "queued"
+		case "ACTIVITY_TASK_STATE_STARTED", "STARTED", "running":
+			st = "running"
+		default:
+			continue
+		}
+		var input struct {
+			StudyID      string `json:"study_id"`
+			ExperimentID string `json:"experiment_id"`
+			ZooFamily    string `json:"zoo_family"`
+			Family       string `json:"family"`
+			Species      string `json:"species"`
+			LineageID    string `json:"lineage_id"`
+			CandidateID  string `json:"candidate_id"`
+			Candidate    string `json:"candidate"`
+			Model        string `json:"model"`
+			ModelSlug    string `json:"model_slug"`
+			Label        string `json:"label"`
+			Name         string `json:"name"`
+		}
+		if len(a.Input) > 0 {
+			_ = json.Unmarshal(a.Input, &input)
+		}
+		var phase, message string
+		var progressPct *float64
+		for _, raw := range []json.RawMessage{a.LastHeartbeatDetails, a.HeartbeatDetails, a.Details} {
+			if len(raw) == 0 {
+				continue
+			}
+			var hb struct {
+				Phase      string   `json:"phase"`
+				Message    string   `json:"message"`
+				Pct        *float64 `json:"pct"`
+				Step       int64    `json:"step"`
+				TotalSteps int64    `json:"total_steps"`
+			}
+			if json.Unmarshal(raw, &hb) == nil {
+				if phase == "" {
+					phase = strings.TrimSpace(hb.Phase)
+				}
+				if message == "" {
+					message = strings.TrimSpace(hb.Message)
+				}
+				if progressPct == nil {
+					if hb.Pct != nil {
+						v := *hb.Pct
+						progressPct = &v
+					} else if hb.TotalSteps > 0 {
+						v := float64(hb.Step) * 100.0 / float64(hb.TotalSteps)
+						progressPct = &v
+					}
+				}
+			}
+		}
+		jobs = append(jobs, LiveQueueJob{
+			ID:           id,
+			Source:       liveGPUNS,
+			Type:         a.Type.Name,
+			Status:       st,
+			Worker:       strings.TrimSpace(a.Identity),
+			StudyID:      strings.TrimSpace(input.StudyID),
+			ExperimentID: strings.TrimSpace(input.ExperimentID),
+			ZooFamily:    strings.ToLower(strings.TrimSpace(cmp.Or(input.ZooFamily, input.Family))),
+			Species:      strings.ToLower(strings.TrimSpace(input.Species)),
+			LineageID:    strings.TrimSpace(input.LineageID),
+			CandidateID:  strings.TrimSpace(cmp.Or(input.CandidateID, input.Candidate)),
+			Model:        strings.TrimSpace(cmp.Or(input.Model, input.ModelSlug)),
+			Label:        strings.TrimSpace(cmp.Or(input.Label, input.Name)),
+			Phase:        phase,
+			ProgressPct:  progressPct,
+			Message:      message,
+			StartedAt:    a.StartTime,
+		})
 	}
 	return workers, jobs
 }

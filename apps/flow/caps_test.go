@@ -22,7 +22,7 @@ func laneJobs(t *testing.T, h http.Handler, pods []*coord.Coord, n int, prefix s
 	var codes []int
 	for i := range n {
 		coord.SetDefault(pods[i%len(pods)])
-		code, _ := call(t, h, carol, http.MethodPost, lane, start(prefix+strconv.Itoa(i), "gpu-jobs", "research.bench", map[string]any{"n": i}))
+		code, _ := call(t, h, carol, http.MethodPost, lane, start(prefix+strconv.Itoa(i), "gpu", "research.bench", map[string]any{"n": i}))
 		codes = append(codes, code)
 	}
 	return codes

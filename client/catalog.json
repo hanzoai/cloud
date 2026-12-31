@@ -1913,12 +1913,8 @@
    "doc": "Binds a cloud Agent to one of the caller org's machines: the\nmachine is recorded as running that Agent's @hanzo/bot runtime. The owning org is\nthe validated tenant, never a client field."
   },
   {
-   "id": "cancelFleetJob",
-   "doc": "Cancels a queued or running job in the caller's org, through the\nworkflow app, which lets a caller cancel what they sent, what is on a machine they\nown, and, for an org admin, anything on the org's queues. A job that is another\nperson's is 404, exactly like one in another tenant's shard or one that never\nexisted. An already-finished job is 409."
-  },
-  {
    "id": "cancelGpuQueueJob",
-   "doc": "Cancels a queued or running job on the caller org's GPU queue,\nchecking canonical \"gpu\" first and falling back to legacy \"gpu-jobs\" on 404."
+   "doc": "Cancels a queued or running job on the caller org's GPU queue."
   },
   {
    "id": "claimCommunityWork",
@@ -1962,7 +1958,7 @@
   },
   {
    "id": "deleteGpuQueueJob",
-   "doc": "Cancels a queued or running job on the caller org's GPU queue,\nchecking canonical \"gpu\" first and falling back to legacy \"gpu-jobs\" on 404."
+   "doc": "Cancels a queued or running job on the caller org's GPU queue."
   },
   {
    "id": "deleteKubernetesCluster",
@@ -1997,13 +1993,8 @@
    "doc": "Removes a BYO cluster from the caller org's fleet. It only ever\ntouches BYO clusters — a managed cluster's nodes are removed through the node-pool\nroutes — and answers 404 when the name is not in this org's fleet."
   },
   {
-   "id": "getFleetJob",
-   "doc": "Returns one job from the caller org's GPU queue by id,\nincluding its normalized status, claiming worker, `failureCause` when failed,\nand `result` JSON once completed — the poll companion to `submitFleetJob`.",
-   "read": true
-  },
-  {
    "id": "getGpuQueueJob",
-   "doc": "Returns one job from the caller org's GPU queue by id, checking\ncanonical \"gpu\" first and falling back to legacy \"gpu-jobs\" during rolling upgrades.",
+   "doc": "Returns one job from the caller org's GPU queue by id.",
    "read": true
   },
   {
@@ -2128,12 +2119,7 @@
   },
   {
    "id": "listFleet",
-   "doc": "Returns every compute unit the caller's org has, from every source, each\ncarrying its latest utilization: agent run-targets, the BYO machines that dialed\nin, attached BYO clusters and Visor-provisioned machines.\n\nA unit with a live snapshot of its own keeps it; the rest are overlaid from the\nutilization series, and only when the sample agrees about the SOURCE — two planes\ncould mint the same unit id, and a board must never show one machine's load on\nanother's row. BYO GPU units also carry their gpu-jobs queue depth. Every source\nis folded in independently: a broken one costs its own rows and nothing else.",
-   "read": true
-  },
-  {
-   "id": "listFleetJobs",
-   "doc": "Returns the caller org's GPU queue (canonical \"gpu\" + rolling-upgrade\n\"gpu-jobs\"), each row tagged with the GPU it targets (empty = the shared any-GPU lane)\nand the node claiming it, optionally narrowed to one GPU's queue and/or one status.\n\nA job whose worker died — STARTED with an elapsed lease and not yet reclaimed —\nreads \"stalled\". An incomplete queue read returns 503.",
+   "doc": "Returns every compute unit the caller's org has, from every source, each\ncarrying its latest utilization: agent run-targets, the BYO machines that dialed\nin, attached BYO clusters and Visor-provisioned machines.\n\nA unit with a live snapshot of its own keeps it; the rest are overlaid from the\nutilization series, and only when the sample agrees about the SOURCE — two planes\ncould mint the same unit id, and a board must never show one machine's load on\nanother's row. BYO GPU units also carry their GPU queue depth. Every source\nis folded in independently: a broken one costs its own rows and nothing else.",
    "read": true
   },
   {
@@ -2158,7 +2144,7 @@
   },
   {
    "id": "listGpuQueue",
-   "doc": "Returns the caller org's unified GPU queue across canonical \"gpu\"\nand legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=.\nReturns 503 if either namespace cannot be read in full.",
+   "doc": "Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,\nand ?status=. Returns 503 if the queue cannot be read in full.",
    "read": true
   },
   {
@@ -2286,10 +2272,6 @@
   {
    "id": "submitCommunityReceipt",
    "doc": "Commits a Plane-1 worker bee's execution result gated\nby its Quasar fencing token, mints a FIPS 204 ML-DSA-65 ComputeReceiptEnvelope,\nand evaluates 2-of-2 deterministic digest quorum (or verified TEE exemption)\nbefore granting promotion or PoAI credit eligibility."
-  },
-  {
-   "id": "submitFleetJob",
-   "doc": "Enqueues a job onto the caller org's canonical `gpu` fleet queue —\ntargeting a specific linked machine (`gpu: \"dev_…\"` → queue `gpu:dev_…`) or broadcasting\non `gpu` when `gpu` is omitted. `type` defaults to `research.bench` when\nomitted. Idempotent on `id`: re-submitting an existing job id returns that job\nwithout duplicating or resetting an active claim."
   },
   {
    "id": "unbindMachineAgent",
@@ -7619,7 +7601,7 @@
   },
   {
    "id": "get_research_candidates_status",
-   "doc": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+   "doc": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\nGPU jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
    "read": true
   },
   {
@@ -7724,7 +7706,7 @@
   },
   {
    "id": "get_research_scientists_live",
-   "doc": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active gpu-jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
+   "doc": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active GPU jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
    "read": true
   },
   {

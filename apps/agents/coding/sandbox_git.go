@@ -727,7 +727,7 @@ func scienceScopes(req RunRequest) []string {
 	directives := strings.ToLower(req.Instructions + "\n" + req.DeveloperInstructions)
 	for _, marker := range []string{
 		"/v1/research/",
-		"/v1/workflow/namespaces/gpu-jobs/",
+		"/v1/gpus/",
 		"research.bench",
 	} {
 		if strings.Contains(directives, marker) {

@@ -633,8 +633,8 @@
     "/v1/research/candidates/status": {
       "get": {
         "operationId": "get_research_candidates_status",
-        "summary": "Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.",
-        "description": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\ngpu-jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
+        "summary": "Returns the structured 12-gate release matrix, lineage provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow GPU jobs), and ordered path_to_qualified for every canonical EvolutionCandidate in the caller's organization.",
+        "description": "Returns the structured 12-gate release matrix, lineage\nprovenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow\nGPU jobs), and ordered path_to_qualified for every\ncanonical EvolutionCandidate in the caller's organization.",
         "tags": [
           "research"
         ],
@@ -3309,8 +3309,8 @@
     "/v1/research/scientists/live": {
       "get": {
         "operationId": "get_research_scientists_live",
-        "summary": "Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normalized scientist attribution.",
-        "description": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active gpu-jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
+        "summary": "Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active GPU jobs and managed dispatch jobs, and the newest canonical runs with normalized scientist attribution.",
+        "description": "Returns the live fleet-wide scientist snapshot for\nthe caller's organization: TTL-fresh scientist agent heartbeats across\nmachines combined with live BYO fleet workers, active GPU jobs and managed\ndispatch jobs, and the newest canonical runs with normalized scientist\nattribution.",
         "tags": [
           "research"
         ],
@@ -4192,7 +4192,7 @@
       "research.CandidateStatusOut": {
         "properties": {
           "active_jobs": {
-            "description": "ActiveJobs lists all live queued or running GPU jobs across the org (gpu-jobs).",
+            "description": "ActiveJobs lists all live queued or running GPU jobs across the org (gpu).",
             "items": {
               "$ref": "#/components/schemas/research.LiveQueueJob"
             },
@@ -4247,7 +4247,7 @@
       "research.CandidateSummary": {
         "properties": {
           "active_jobs": {
-            "description": "ActiveJobs lists live queued or running GPU jobs (gpu-jobs) matched to this candidate.",
+            "description": "ActiveJobs lists live queued or running GPU jobs matched to this candidate.",
             "items": {
               "$ref": "#/components/schemas/research.LiveQueueJob"
             },
@@ -5673,7 +5673,7 @@
             "type": "number"
           },
           "source": {
-            "description": "Source identifies which queue produced this job: \"gpu-jobs\".",
+            "description": "Source identifies which queue produced this job: \"gpu\".",
             "type": "string"
           },
           "species": {
@@ -5710,7 +5710,7 @@
       "research.LiveScientist": {
         "properties": {
           "active_job_id": {
-            "description": "ActiveJobID is the active gpu-jobs job id linked to this scientist.",
+            "description": "ActiveJobID is the active GPU job id linked to this scientist.",
             "type": "string"
           },
           "agent_id": {
@@ -5780,7 +5780,7 @@
       "research.LiveScientistsOut": {
         "properties": {
           "active_jobs": {
-            "description": "ActiveJobs are currently queued or running gpu-jobs.",
+            "description": "ActiveJobs are currently queued or running GPU jobs.",
             "items": {
               "$ref": "#/components/schemas/research.LiveQueueJob"
             },
@@ -7327,7 +7327,7 @@
       "research.ScientistHeartbeatIn": {
         "properties": {
           "active_job_id": {
-            "description": "ActiveJobID is the active gpu-jobs job id currently owned or\nawaited by this scientist.",
+            "description": "ActiveJobID is the active GPU job id currently owned or\nawaited by this scientist.",
             "type": "string"
           },
           "agent_id": {

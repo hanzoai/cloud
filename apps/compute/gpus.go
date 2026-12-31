@@ -1,13 +1,9 @@
-// gpus.go — Top-level /v1/gpus resource group and the ONE canonical GPU queue
-// implementation (namespace "gpu", with rolling-upgrade compatibility folding
-// legacy "gpu-jobs" reads/cancels).
+// gpus.go — the top-level /v1/gpus resource group: GPU inventory and the routes of
+// the GPU queue (namespace "gpu").
 //
 // Composes orthogonally with /v1/devices: 1 linked device can host 0..N
 // independently addressable physical GPUs (<device_id>:<index>), alongside
 // dialed-in BYO fleet workers and Visor-provisioned cloud GPU machines.
-//
-// Existing /v1/compute/fleet/jobs* routes are thin aliases over the exact same
-// queue functions defined here — zero duplicated queue or admission logic.
 
 package compute
 
@@ -29,14 +25,8 @@ import (
 )
 
 const (
-	// gpuNamespace is the canonical tasks namespace for the org's GPU queue.
-	gpuNamespace = "gpu"
-	// legacyGPUNamespace is the deprecated pre-canonical namespace retained during
-	// rolling upgrades so existing hanzod workers polling "gpu-jobs" stay visible
-	// and manageable with zero dropped in-flight jobs.
-	legacyGPUNamespace = "gpu-jobs"
-	// jobsNamespace aliases gpuNamespace for callers inside this package.
-	jobsNamespace  = gpuNamespace
+	// gpuNamespace is the tasks namespace of the org's GPU queue.
+	gpuNamespace   = "gpu"
 	gpuQueuePrefix = "gpu:"
 	// evalJobPrefix begins the type of every job the eval service makes. The queue
 	// takes them from the service and from nobody else.
@@ -465,7 +455,7 @@ func (o ops) composeOrgGPUs(ctx context.Context, c *zip.Ctx, org string) ([]GPU,
 		}
 	}
 
-	// Overlay live GPU queue jobs (canonical "gpu" + legacy "gpu-jobs").
+	// Overlay live GPU queue jobs.
 	jobs, err := o.gpuJobs(ctx, org)
 	if err != nil {
 		meta.degraded = queueDown()

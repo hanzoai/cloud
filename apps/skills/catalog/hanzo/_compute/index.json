@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/compute_clusters/SKILL.md"
     },
     {
-      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's GPU queue (canonical \"",
-      "digest": "sha256:d358729e15736f784db75e99ddf09e014a2cdf1ed178fc27eac652c6d9fb5c0d",
+      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's active fleet machine r",
+      "digest": "sha256:5cacb090ecbf6ffee59be91a24a7b1c05007ab534fc92ec80822536a170cc62b",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",

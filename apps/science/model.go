@@ -367,7 +367,7 @@ type ProtocolHardInvariants struct {
 	MicroGate ProtocolMicroGate `json:"micro_gate"`
 	// WatermarkEveryKKeptEdits specifies how many kept edits trigger a full dev watermark and unreadable reserved-gate check (5).
 	WatermarkEveryKKeptEdits int `json:"watermark_every_k_kept_edits"`
-	// FairQueueRequired mandates pre-registration via /v1/research/expected-runs and execution via the gpu-jobs fair-share queue.
+	// FairQueueRequired mandates pre-registration via /v1/research/expected-runs and execution via the /v1/gpus fair-share queue.
 	FairQueueRequired bool `json:"fair_queue_required"`
 	// NegativeControlsLogged mandates recording every rejected or rolled-back edit as a negative control with falsification credit.
 	NegativeControlsLogged bool `json:"negative_controls_logged"`
@@ -433,7 +433,7 @@ func CanonicalProtocolSpecs() []CanonicalProtocolSpec {
 				GateIntelligenceOrSafetyRegress,
 			},
 			ExpectedRunsEndpoint: "/v1/research/expected-runs",
-			FairQueueName:        "gpu-jobs",
+			FairQueueName:        "gpu",
 		},
 	}
 }

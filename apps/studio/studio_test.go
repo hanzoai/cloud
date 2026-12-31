@@ -769,7 +769,7 @@ func TestTheDoorAdmitsTheRenderWorkerAlone(t *testing.T) {
 			t.Errorf("%s claimed a render job: %d", who, code)
 		}
 	}
-	if code, _ := r.call(http.MethodPost, prefix+"/render/namespaces/gpu-jobs/activities/claim", "studio-render", worker, map[string]any{}); code != 404 {
+	if code, _ := r.call(http.MethodPost, prefix+"/render/namespaces/gpu/activities/claim", "studio-render", worker, map[string]any{}); code != 404 {
 		t.Errorf("the door served another lane: %d", code)
 	}
 }

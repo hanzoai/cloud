@@ -120,7 +120,6 @@ func mountComputeFencingApp(t *testing.T, store lease.Store, clock func() time.T
 	g.Post("/fleet/reservations/:id/renew", o.renewFleetReservation)
 	g.Delete("/fleet/reservations/:id", o.deleteFleetReservation)
 	g.Get("/receipts", o.listComputeReceipts)
-	g.Post("/fleet/jobs", o.submitFleetJob)
 	mountGPURoutes(app, o)
 	return app, leases, signer
 }
@@ -986,8 +985,8 @@ func TestRedTeamFailClosedNilStoresAndOmittedFencingToken(t *testing.T) {
 		},
 	}
 	o := ops{s}
-	nilResApp.Group("/v1/compute").Post("/fleet/jobs", o.submitFleetJob)
-	code, _, raw := doAs(t, nilResApp, http.MethodPost, "/v1/compute/fleet/jobs",
+	mountGPURoutes(nilResApp, o)
+	code, _, raw := doAs(t, nilResApp, http.MethodPost, "/v1/gpus/run",
 		"hanzo", "u-alice", "alice@hanzo.ai", false, nil, map[string]any{
 			"type":  "echo",
 			"input": map[string]any{"when_idle_only": true},

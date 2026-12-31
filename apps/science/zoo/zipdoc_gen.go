@@ -313,7 +313,7 @@ func init() {
 			"ClaimLeaseIn.force":       "Force breaks another holder's live lease; strictly SuperAdmin-only (403 otherwise).",
 			"ClaimLeaseIn.gen":         "Gen is the canonical generation slug (e.g. zen6, zen7, zen8).",
 			"ClaimLeaseIn.holder":      "Holder identifies the agent or operator claiming the lease (defaulted from authenticated principal).",
-			"ClaimLeaseIn.job_id":      "JobID optionally correlates this lease with a Science gpu-jobs ID.",
+			"ClaimLeaseIn.job_id":      "JobID optionally correlates this lease with a Science GPU job ID.",
 			"ClaimLeaseIn.mode":        "Mode is \"exclusive\" (when track is empty) or \"branch\" (when track is non-empty).",
 			"ClaimLeaseIn.node":        "Node optionally records the executing lab node (strictly stripped on public reads and public SSE).",
 			"ClaimLeaseIn.org":         "Org optionally targets an organization (defaults to caller org).",

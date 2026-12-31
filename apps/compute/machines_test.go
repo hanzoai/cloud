@@ -73,7 +73,7 @@ func TestAJobForAnUnknownDeviceIsRefusedBeforeItIsQueued(t *testing.T) {
 	machines(t, dgx)
 	// The id is well formed and no machine of the org holds it: 400, nothing queued
 	// (no workflow peer is bound here, so a job that got further would be a 503).
-	code, body := do(t, app, http.MethodPost, "/v1/compute/fleet/jobs", "acme", map[string]any{"gpu": evoID})
+	code, body := do(t, app, http.MethodPost, "/v1/gpus/run", "acme", map[string]any{"gpu": evoID})
 	if code != http.StatusBadRequest {
 		t.Fatalf("job for a device the org does not hold = %d (%s), want 400", code, body)
 	}

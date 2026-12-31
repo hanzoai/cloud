@@ -16,7 +16,7 @@ func TestFleetWorkerTEECapabilityObservationRoundTrip(t *testing.T) {
   "cpus": 128,
   "memory": 1099511627776,
   "version": "1.60.0",
-  "jobQueue": "gpu-jobs",
+  "jobQueue": "gpu",
   "gpus": [{"name": "NVIDIA B200", "memoryTotal": "192000 MiB"}],
   "tee_tier": "confidential-tee-io",
   "attestation_ready": true,

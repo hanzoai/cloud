@@ -310,13 +310,13 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/flow POST /workflow/enqueue", zip.Doc{
-		Description: "Puts one render job on the org's GPU lane — namespace gpu-jobs, type\nstudio.render — for a fleet worker to claim.\n\nThis is the write the activities read pages back. A worker claims from THIS\nprocess's engine (it reaches it through /v1/workflow), so work enqueued in any\nother app's engine is work no worker will ever see; an app that renders on the\nfleet enqueues here instead.\n\nThe ORG is the caller's and cannot be named in the input. Work addressed to a\nmachine is admitted as it is on /v1/workflow (dispatch.go): the caller is the\nmachine's owner, or the org's admin for its fleet, or the owner opted in, and the\ninput leaves stamped with who sent it. The job states its\nattempts (at least one), its lease, its run window and its wait window; its input\nis JSON of at most 1 MiB. The lane is the one a worker creates when it links, and\nan org with none is refused 409 rather than given one. The job's run is its id and\nthe id is its request id: an enqueue of an id that exists answers that job\nunchanged, so a retried enqueue never resets a claimed job and never runs twice.",
+		Description: "Puts one render job on the org's GPU lane — namespace gpu, type\nstudio.render — for a fleet worker to claim.\n\nThis is the write the activities read pages back. A worker claims from THIS\nprocess's engine (it reaches it through /v1/workflow), so work enqueued in any\nother app's engine is work no worker will ever see; an app that renders on the\nfleet enqueues here instead.\n\nThe ORG is the caller's and cannot be named in the input. Work addressed to a\nmachine is admitted as it is on /v1/workflow (dispatch.go): the caller is the\nmachine's owner, or the org's admin for its fleet, or the owner opted in, and the\ninput leaves stamped with who sent it. The job states its\nattempts (at least one), its lease, its run window and its wait window; its input\nis JSON of at most 1 MiB. The lane is the one a worker creates when it links, and\nan org with none is refused 409 rather than given one. The job's run is its id and\nthe id is its request id: an enqueue of an id that exists answers that job\nunchanged, so a retried enqueue never resets a claimed job and never runs twice.",
 		Fields: map[string]string{
 			"EnqueueIn.attempts":  "Attempts is how many times the engine hands the job out, at least 1.",
 			"EnqueueIn.heartbeat": "Heartbeat, Start and Close are durations in Go syntax (\"1h0m0s\"), each\npositive and at most 30 days: the lease a claimer keeps by heartbeating, how\nlong the job may wait to be claimed, and how long one claim may run.",
 			"EnqueueIn.input":     "Input is the job's JSON input, at most 1 MiB, handed to the claimer verbatim.",
-			"EnqueueIn.namespace": "Namespace is the lane, and only gpu-jobs is accepted.",
-			"EnqueueIn.queue":     "Queue is the task queue within the lane a worker claims from: gpu-jobs, or\ngpu:<device id> for one machine.",
+			"EnqueueIn.namespace": "Namespace is the lane, and only gpu is accepted.",
+			"EnqueueIn.queue":     "Queue is the task queue within the lane a worker claims from: gpu, or\ngpu:<device id> for one machine.",
 			"EnqueueIn.type":      "Type is the job type a worker dispatches on, and only studio.render is accepted.",
 		},
 	})

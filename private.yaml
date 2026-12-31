@@ -26413,13 +26413,13 @@ components:
         id:
           description: |-
             ID is the node's id in the fleet — the sanitized hostname it registered
-            under, which is also the `unit` its samples and its gpu-jobs lane key on.
+            under, which is also the `unit` its samples and its GPU lane key on.
             This is the id to use everywhere else on the compute surface.
           type: string
         jobQueue:
           description: |-
             JobQueue is the tasks NAMESPACE this worker claims render jobs out of —
-            "gpu-jobs" unless `hanzo link` was pointed at another. Within it, a job aimed
+            "gpu" unless `hanzo link` was pointed at another. Within it, a job aimed
             at this node alone rides the task-queue value "gpu:<device id>", the id the device
             registry issued it.
           type: string
@@ -27242,7 +27242,7 @@ components:
         queued:
           description: |-
             Queued is how many renders are waiting on THIS GPU's own lane in the org's
-            gpu-jobs queue. BYO units only — an agent run-target dispatches, it does not
+            GPU queue. BYO units only — an agent run-target dispatches, it does not
             queue — and omitted when nothing is waiting.
           format: int64
           type: integer
@@ -27448,9 +27448,8 @@ components:
             associated with this job.
           type: string
         namespace:
-          description: |-
-            Namespace is the durable engine namespace holding this job ("gpu", or legacy
-            "gpu-jobs" for in-flight jobs submitted before rollout).
+          description: Namespace is the durable engine namespace holding this job
+            ("gpu").
           type: string
         progress:
           $ref: '#/components/schemas/compute.gpuProgress'
@@ -28144,107 +28143,6 @@ components:
           items:
             $ref: '#/components/schemas/compute.gpuJob'
           type: array
-      type: object
-    compute.jobSubmit:
-      properties:
-        attempts:
-          description: Attempts is the maximum number of claim attempts before permanent
-            failure (default 1, max 10).
-          format: int64
-          type: integer
-        backend:
-          description: |-
-            Backend is an optional top-level compute backend ("cuda", "metal", "rocm", "cpu")
-            folded into input.required_backend (uppercased) when not already set.
-          type: string
-        command:
-          description: |-
-            Command is an optional top-level shell command string or argv array folded into
-            input.command when input.command is not already set.
-        experiment_id:
-          description: ExperimentID links this job to a Hanzo Research experiment
-            record and folds into input.experiment_id.
-          type: string
-        fencing_token:
-          description: |-
-            FencingToken optionally pins the expected monotonic Quasar fencing token for the
-            targeted device reservation; stale or expired tokens are rejected fail-closed.
-          format: uint64
-          type: integer
-        gpu:
-          description: |-
-            GPU targets one linked machine by its device id (routing to "gpu:<id>"): the id the
-            device registry issued it, never what it is called. Omit or pass "shared" to
-            broadcast on the shared "gpu" lane.
-          type: string
-        hypothesis_id:
-          description: HypothesisID links this job to a preregistered Science hypothesis
-            and folds into input.hypothesis_id.
-          type: string
-        id:
-          description: |-
-            ID is an optional caller-chosen job id for idempotent submission; re-submitting
-            an existing id returns the existing job unchanged. Generated when omitted.
-          type: string
-        input:
-          description: |-
-            Input is the handler-specific JSON payload handed verbatim to the claiming worker
-            (at most 1 MiB; defaults to {} when empty).
-        lineage_id:
-          description: LineageID links this job to a Zoo model lineage or specimen
-            ancestry id and folds into input.lineage_id.
-          type: string
-        memory_gb:
-          description: |-
-            MemoryGB is an optional top-level required GPU memory in GiB folded into
-            input.memory_gb as a whole-GiB ceiling integer when not already set.
-          format: double
-          type: number
-        reservation_id:
-          description: |-
-            ReservationID authorizes this job to run on a machine held under an active exclusive
-            fleet reservation owned by the caller.
-          type: string
-        science_run_id:
-          description: ScienceRunID links this job to a Science Ledger run identifier
-            and folds into input.science_run_id.
-          type: string
-        species:
-          description: |-
-            Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
-            normalized lowercase/trimmed and folded into input.species when not already set.
-          type: string
-        study_id:
-          description: StudyID links this job to a Hanzo Research study record and
-            folds into input.study_id.
-          type: string
-        timeoutSeconds:
-          description: TimeoutSeconds bounds one execution attempt in seconds (default
-            3600, max 14400).
-          format: int64
-          type: integer
-        type:
-          description: |-
-            Type is the worker handler to invoke: "research.bench", "engine.serve",
-            "studio.render", "fn.run", "hanzod.run", or "echo". Defaults to "research.bench"
-            when omitted. Types that begin "eval." are the eval service's own and are refused here.
-          type: string
-        when_idle:
-          description: |-
-            WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
-            into input.when_idle_only=true.
-          type: boolean
-        when_idle_only:
-          description: |-
-            WhenIdleOnly refuses or defers submission with 409 Conflict when the target machine
-            (or any machine on the shared lane) currently has an active exclusive reservation,
-            and sets input.when_idle_only=true for the claiming worker.
-          type: boolean
-        zoo_family:
-          description: |-
-            ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
-            normalized lowercase/trimmed and folded into input.zoo_family when not already set.
-          type: string
       type: object
     compute.jobSubmitted:
       properties:
@@ -76962,7 +76860,7 @@ components:
       properties:
         active_jobs:
           description: ActiveJobs lists all live queued or running GPU jobs across
-            the org (gpu-jobs).
+            the org (gpu).
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -77008,8 +76906,8 @@ components:
     research.CandidateSummary:
       properties:
         active_jobs:
-          description: ActiveJobs lists live queued or running GPU jobs (gpu-jobs)
-            matched to this candidate.
+          description: ActiveJobs lists live queued or running GPU jobs matched to
+            this candidate.
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -78477,7 +78375,7 @@ components:
           format: double
           type: number
         source:
-          description: 'Source identifies which queue produced this job: "gpu-jobs".'
+          description: 'Source identifies which queue produced this job: "gpu".'
           type: string
         species:
           description: Species is the canonical Zoo top-level AI species associated
@@ -78508,7 +78406,7 @@ components:
     research.LiveScientist:
       properties:
         active_job_id:
-          description: ActiveJobID is the active gpu-jobs job id linked to this scientist.
+          description: ActiveJobID is the active GPU job id linked to this scientist.
           type: string
         agent_id:
           description: AgentID uniquely identifies this scientist agent instance on
@@ -78570,7 +78468,7 @@ components:
     research.LiveScientistsOut:
       properties:
         active_jobs:
-          description: ActiveJobs are currently queued or running gpu-jobs.
+          description: ActiveJobs are currently queued or running GPU jobs.
           items:
             $ref: '#/components/schemas/research.LiveQueueJob'
           type: array
@@ -80195,7 +80093,7 @@ components:
       properties:
         active_job_id:
           description: |-
-            ActiveJobID is the active gpu-jobs job id currently owned or
+            ActiveJobID is the active GPU job id currently owned or
             awaited by this scientist.
           type: string
         agent_id:
@@ -85011,7 +84909,7 @@ components:
             (defaulted from authenticated principal).
           type: string
         job_id:
-          description: JobID optionally correlates this lease with a Science gpu-jobs
+          description: JobID optionally correlates this lease with a Science GPU job
             ID.
           type: string
         mode:
@@ -87097,7 +86995,7 @@ components:
           type: boolean
         fair_queue_required:
           description: FairQueueRequired mandates pre-registration via /v1/research/expected-runs
-            and execution via the gpu-jobs fair-share queue.
+            and execution via the /v1/gpus fair-share queue.
           type: boolean
         micro_gate:
           $ref: '#/components/schemas/science.ProtocolMicroGate'
@@ -145730,7 +145628,7 @@ paths:
         A unit with a live snapshot of its own keeps it; the rest are overlaid from the
         utilization series, and only when the sample agrees about the SOURCE — two planes
         could mint the same unit id, and a board must never show one machine's load on
-        another's row. BYO GPU units also carry their gpu-jobs queue depth. Every source
+        another's row. BYO GPU units also carry their GPU queue depth. Every source
         is folded in independently: a broken one costs its own rows and nothing else.
       operationId: listFleet
       responses:
@@ -145769,207 +145667,6 @@ paths:
       summary: 'Returns every compute unit the caller''s org has, from every source,
         each carrying its latest utilization: agent run-targets, the BYO machines
         that dialed in, attached BYO clusters and Visor-provisioned machines.'
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/compute/fleet/jobs:
-    get:
-      description: |-
-        Returns the caller org's GPU queue (canonical "gpu" + rolling-upgrade
-        "gpu-jobs"), each row tagged with the GPU it targets (empty = the shared any-GPU lane)
-        and the node claiming it, optionally narrowed to one GPU's queue and/or one status.
-
-        A job whose worker died — STARTED with an elapsed lease and not yet reclaimed —
-        reads "stalled". An incomplete queue read returns 503.
-      operationId: listFleetJobs
-      parameters:
-      - description: |-
-          GPU selects one machine's lane: jobs TARGETED at it (gpu:<device id>) or CLAIMED by
-          it. The literal "shared" selects the any-GPU lane — no target, no claimant.
-          Matched case-insensitively.
-        in: query
-        name: gpu
-        required: false
-        schema:
-          type: string
-      - description: |-
-          Status selects one lifecycle state: queued, running, stalled, completed,
-          failed or canceled.
-        in: query
-        name: status
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                jobs:
-                - attempt: 1
-                  gpu: spark
-                  id: job-1
-                  label: hero
-                  runId: job-1
-                  status: running
-                  type: studio.render
-                  worker: spark
-              schema:
-                $ref: '#/components/schemas/compute.jobList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns the caller org's GPU queue (canonical "gpu" + rolling-upgrade
-        "gpu-jobs"), each row tagged with the GPU it targets (empty = the shared any-GPU
-        lane) and the node claiming it, optionally narrowed to one GPU's queue and/or
-        one status.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-    post:
-      description: |-
-        Enqueues a job onto the caller org's canonical `gpu` fleet queue —
-        targeting a specific linked machine (`gpu: "dev_…"` → queue `gpu:dev_…`) or broadcasting
-        on `gpu` when `gpu` is omitted. `type` defaults to `research.bench` when
-        omitted. Idempotent on `id`: re-submitting an existing job id returns that job
-        without duplicating or resetting an active claim.
-      operationId: submitFleetJob
-      requestBody:
-        content:
-          application/json:
-            example:
-              gpu: dev_0123456789abcdef0123456789abcdef
-              input:
-                command: nvidia-smi
-                name: gb10-probe
-              type: research.bench
-            schema:
-              $ref: '#/components/schemas/compute.jobSubmit'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                gpu: dev_0123456789abcdef0123456789abcdef
-                id: job-1
-                runId: job-1
-                status: queued
-                type: research.bench
-              schema:
-                $ref: '#/components/schemas/compute.jobSubmitted'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Enqueues a job onto the caller org''s canonical `gpu` fleet queue
-        — targeting a specific linked machine (`gpu: "dev_…"` → queue `gpu:dev_…`)
-        or broadcasting on `gpu` when `gpu` is omitted.'
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/compute/fleet/jobs/{id}:
-    get:
-      description: |-
-        Returns one job from the caller org's GPU queue by id,
-        including its normalized status, claiming worker, `failureCause` when failed,
-        and `result` JSON once completed — the poll companion to `submitFleetJob`.
-      operationId: getFleetJob
-      parameters:
-      - description: ID is the job (activity) id on the gpu namespace, bound from
-          the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                attempt: 1
-                gpu: dgx
-                id: job-1
-                result:
-                  exitCode: 0
-                runId: job-1
-                status: completed
-                type: research.bench
-                worker: dgx
-              schema:
-                $ref: '#/components/schemas/compute.gpuJob'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns one job from the caller org's GPU queue by id, including its
-        normalized status, claiming worker, `failureCause` when failed, and `result`
-        JSON once completed — the poll companion to `submitFleetJob`.
-      tags:
-      - compute
-      x-app: compute
-      x-public: true
-      x-tool: true
-  /v1/compute/fleet/jobs/{id}/cancel:
-    post:
-      description: |-
-        Cancels a queued or running job in the caller's org, through the
-        workflow app, which lets a caller cancel what they sent, what is on a machine they
-        own, and, for an org admin, anything on the org's queues. A job that is another
-        person's is 404, exactly like one in another tenant's shard or one that never
-        existed. An already-finished job is 409.
-      operationId: cancelFleetJob
-      parameters:
-      - description: ID is the job (activity) id, from the URL path.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            example:
-              reason: superseded
-            schema:
-              $ref: '#/components/schemas/compute.jobCancel'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              example:
-                canceled: job-1
-                run: job-1
-              schema:
-                $ref: '#/components/schemas/compute.jobCanceled'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Cancels a queued or running job in the caller's org, through the workflow
-        app, which lets a caller cancel what they sent, what is on a machine they
-        own, and, for an org admin, anything on the org's queues.
       tags:
       - compute
       x-app: compute
@@ -164139,9 +163836,8 @@ paths:
   /v1/gpus/queue:
     get:
       description: |-
-        Returns the caller org's unified GPU queue across canonical "gpu"
-        and legacy rolling-upgrade "gpu-jobs", filterable by ?gpu=, ?device_id=, and ?status=.
-        Returns 503 if either namespace cannot be read in full.
+        Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,
+        and ?status=. Returns 503 if the queue cannot be read in full.
       operationId: listGpuQueue
       parameters:
       - description: |-
@@ -164214,8 +163910,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns the caller org's unified GPU queue across canonical "gpu" and
-        legacy rolling-upgrade "gpu-jobs", filterable by ?gpu=, ?device_id=, and ?status=.
+      summary: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=,
+        and ?status=.
       tags:
       - compute
       x-app: compute
@@ -164223,9 +163919,7 @@ paths:
       x-tool: true
   /v1/gpus/queue/{id}:
     delete:
-      description: |-
-        Cancels a queued or running job on the caller org's GPU queue,
-        checking canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+      description: Cancels a queued or running job on the caller org's GPU queue.
       operationId: deleteGpuQueueJob
       parameters:
       - description: ID is the job (activity) id, from the URL path.
@@ -164273,17 +163967,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Cancels a queued or running job on the caller org's GPU queue, checking
-        canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+      summary: Cancels a queued or running job on the caller org's GPU queue.
       tags:
       - compute
       x-app: compute
       x-public: true
       x-tool: true
     get:
-      description: |-
-        Returns one job from the caller org's GPU queue by id, checking
-        canonical "gpu" first and falling back to legacy "gpu-jobs" during rolling upgrades.
+      description: Returns one job from the caller org's GPU queue by id.
       operationId: getGpuQueueJob
       parameters:
       - description: ID is the job (activity) id on the gpu namespace, bound from
@@ -164315,8 +164006,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns one job from the caller org's GPU queue by id, checking canonical
-        "gpu" first and falling back to legacy "gpu-jobs" during rolling upgrades.
+      summary: Returns one job from the caller org's GPU queue by id.
       tags:
       - compute
       x-app: compute
@@ -164324,9 +164014,7 @@ paths:
       x-tool: true
   /v1/gpus/queue/{id}/cancel:
     post:
-      description: |-
-        Cancels a queued or running job on the caller org's GPU queue,
-        checking canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+      description: Cancels a queued or running job on the caller org's GPU queue.
       operationId: cancelGpuQueueJob
       parameters:
       - description: ID is the job (activity) id, from the URL path.
@@ -164357,8 +164045,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Cancels a queued or running job on the caller org's GPU queue, checking
-        canonical "gpu" first and falling back to legacy "gpu-jobs" on 404.
+      summary: Cancels a queued or running job on the caller org's GPU queue.
       tags:
       - compute
       x-app: compute
@@ -212631,7 +212318,7 @@ paths:
       description: |-
         Returns the structured 12-gate release matrix, lineage
         provenance, stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow
-        gpu-jobs), and ordered path_to_qualified for every
+        GPU jobs), and ordered path_to_qualified for every
         canonical EvolutionCandidate in the caller's organization.
       operationId: get_research_candidates_status
       parameters:
@@ -212684,7 +212371,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Returns the structured 12-gate release matrix, lineage provenance,
-        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow gpu-jobs),
+        stale-receipt diagnostics, joined live GPU jobs (from /v1/workflow GPU jobs),
         and ordered path_to_qualified for every canonical EvolutionCandidate in the
         caller's organization.
       tags:
@@ -214649,7 +214336,7 @@ paths:
       description: |-
         Returns the live fleet-wide scientist snapshot for
         the caller's organization: TTL-fresh scientist agent heartbeats across
-        machines combined with live BYO fleet workers, active gpu-jobs and managed
+        machines combined with live BYO fleet workers, active GPU jobs and managed
         dispatch jobs, and the newest canonical runs with normalized scientist
         attribution.
       operationId: get_research_scientists_live
@@ -214736,7 +214423,7 @@ paths:
           description: refused
       summary: 'Returns the live fleet-wide scientist snapshot for the caller''s organization:
         TTL-fresh scientist agent heartbeats across machines combined with live BYO
-        fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical
+        fleet workers, active GPU jobs and managed dispatch jobs, and the newest canonical
         runs with normalized scientist attribution.'
       tags:
       - research

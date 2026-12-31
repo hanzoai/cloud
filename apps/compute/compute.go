@@ -142,20 +142,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// console's existing pages show them alongside Visor-provisioned compute.
 	g.Get("/fleet/workers", o.listFleetWorkers,
 		zip.WithOperationID("listFleetWorkers"), zip.WithTags("fleet"))
-	// The org's gpu-jobs fleet queue: list, submit (research.bench / studio.render / fn.run),
-	// inspect one job + its result, or cancel a queued/running job. Deeper literals
-	// register before bare /v1/compute/fleet so neither shadows the other.
-	g.Get("/fleet/jobs", o.listFleetJobs,
-		zip.WithOperationID("listFleetJobs"), zip.WithTags("fleet"))
-	g.Post("/fleet/jobs", o.submitFleetJob,
-		zip.WithOperationID("submitFleetJob"), zip.WithTags("fleet"))
-	g.Get("/fleet/jobs/:id", o.getFleetJob,
-		zip.WithOperationID("getFleetJob"), zip.WithTags("fleet"))
-	g.Post("/fleet/jobs/:id/cancel", o.cancelFleetJob,
-		zip.WithOperationID("cancelFleetJob"), zip.WithTags("fleet"))
 	// Atomic multi-node exclusive fleet machine reservations. Exposed flat at
 	// /v1/compute/reservations and at /v1/compute/fleet/reservations (aliased at
-	// /v1/fleet/reservations). Enforced by /v1/flow/jobs, submitFleetJob, and worker claims.
+	// /v1/fleet/reservations). Enforced by /v1/flow/jobs, POST /v1/gpus/run, and worker claims.
 	g.Get("/reservations", o.listFleetReservations,
 		zip.WithOperationID("listComputeReservations"), zip.WithTags("compute"))
 	g.Post("/reservations", o.createFleetReservation,

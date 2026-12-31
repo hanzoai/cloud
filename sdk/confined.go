@@ -134,7 +134,7 @@ func inferenceOnly(path, method string) error {
 //     evidence, regressions, xp), while visibility/consent grants (/v1/research/grants)
 //     and action authorization (/v1/research/actions/.../authorize) remain blocked.
 //   - A token additionally delegated `workflow:gpu` reaches org-scoped
-//     /v1/workflow/namespaces/gpu-jobs/* and /v1/compute/fleet/*, while every other
+//     /v1/gpus* and /v1/compute/fleet/*, while every
 //     workflow namespace, machine/cluster mutation, KMS, IAM, billing, and MCP/call
 //     doors remain blocked.
 func confinedAllowed(scope, path, method string) error {
@@ -160,7 +160,7 @@ func confinedAllowed(scope, path, method string) error {
 		}
 	}
 	if hasConfinedSubscope(scope, workflowGPUScope) && readOrPost {
-		if strings.HasPrefix(path, "/v1/workflow/namespaces/gpu-jobs/") {
+		if UnderPrefix(path, "/v1/gpus") {
 			return nil
 		}
 		if path == "/v1/compute/fleet" && (method == http.MethodGet || method == http.MethodHead) {

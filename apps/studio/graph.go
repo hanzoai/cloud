@@ -30,7 +30,7 @@ import (
 // The executors a step runs on.
 const (
 	gateway = "gateway"       // api.hanzo.ai's model API, bought for the org
-	gpu     = "studio.render" // a GPU the org linked, through the engine's gpu-jobs lane
+	gpu     = "studio.render" // a GPU the org linked, through the engine's GPU lane
 	cpu     = "render"        // the platform's render workers, through render-jobs
 	native  = "flow.run"      // native flow-core on hanzo-engine; no op routes here yet
 )

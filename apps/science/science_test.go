@@ -672,7 +672,7 @@ func TestScienceCanonicalSurgicalAutopilotProtocol(t *testing.T) {
 			mg["atomic_rollback_on_reject"] != true {
 			t.Fatalf("unexpected micro_gate: %v", mg)
 		}
-		if p["expected_runs_endpoint"] != "/v1/research/expected-runs" || p["fair_queue_name"] != "gpu-jobs" {
+		if p["expected_runs_endpoint"] != "/v1/research/expected-runs" || p["fair_queue_name"] != "gpu" {
 			t.Fatalf("unexpected queue/expected-runs metadata: %v", p)
 		}
 

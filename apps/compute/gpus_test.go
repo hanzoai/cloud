@@ -428,7 +428,7 @@ func TestListAndFilterMultiGPUDevices(t *testing.T) {
 
 func TestGPUQueuePages(t *testing.T) {
 	// Workflow filters rows by access after paging, so even an empty page can
-	// have a successor. A duplicate in the old namespace must lose to gpu.
+	// have a successor.
 	startWorkflowPages(t, func(in *client.ActivitiesIn) (*client.Activities, error) {
 		if in.Cursor == "" {
 			return &client.Activities{Rows: []byte("[]"), Next: "more"}, nil
@@ -436,40 +436,33 @@ func TestGPUQueuePages(t *testing.T) {
 		if in.Cursor != "more" {
 			return nil, zip.ErrBadRequest("unexpected cursor")
 		}
+		if in.Namespace != gpuNamespace {
+			return nil, zip.ErrBadRequest("unexpected namespace")
+		}
 		rows := []tasks.StandaloneActivity{{
-			Execution: tasks.ExecutionRef{WorkflowId: "same", RunId: "one"},
+			Execution: tasks.ExecutionRef{WorkflowId: "one", RunId: "one"},
 			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
 		}}
-		if in.Namespace == legacyGPUNamespace {
-			rows = append(rows, tasks.StandaloneActivity{
-				Execution: tasks.ExecutionRef{WorkflowId: "old", RunId: "one"},
-				Status:    "ACTIVITY_TASK_STATE_STARTED",
-			})
-		}
 		raw, err := json.Marshal(rows)
 		return &client.Activities{Rows: raw}, err
 	})
 	app := mountApp(t, &fakeVisor{})
-	for _, path := range []string{"/v1/gpus/queue", "/v1/compute/fleet/jobs"} {
-		code, body := do(t, app, http.MethodGet, path, "acme", nil)
-		var got jobList
-		if code != http.StatusOK || json.Unmarshal(body, &got) != nil || len(got.Jobs) != 2 ||
-			got.Jobs[0].ID != "same" || got.Jobs[0].Namespace != gpuNamespace ||
-			got.Jobs[1].ID != "old" || got.Jobs[1].Namespace != legacyGPUNamespace {
-			t.Errorf("%s lost or duplicated a visible job: %d %s", path, code, body)
-		}
+	code, body := do(t, app, http.MethodGet, "/v1/gpus/queue", "acme", nil)
+	var got jobList
+	if code != http.StatusOK || json.Unmarshal(body, &got) != nil || len(got.Jobs) != 1 ||
+		got.Jobs[0].ID != "one" || got.Jobs[0].Namespace != gpuNamespace {
+		t.Errorf("lost a visible job: %d %s", code, body)
 	}
 }
 
 func TestGPUQueueIncomplete(t *testing.T) {
 	for _, tc := range []struct{ name, ns, cursor string }{
 		{"missing engine", gpuNamespace, ""},
-		{"legacy failure", legacyGPUNamespace, ""},
 		{"second page", gpuNamespace, "more"},
-		{"malformed page", legacyGPUNamespace, "more"},
+		{"malformed page", gpuNamespace, "more"},
 		{"invalid row", gpuNamespace, "more"},
 		{"cursor cycle", gpuNamespace, "more"},
-		{"page limit", legacyGPUNamespace, "more"},
+		{"page limit", gpuNamespace, "more"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			startWorkflowPages(t, func(in *client.ActivitiesIn) (*client.Activities, error) {
@@ -496,12 +489,10 @@ func TestGPUQueueIncomplete(t *testing.T) {
 				return page, nil
 			})
 			app := mountApp(t, &fakeVisor{})
-			for _, path := range []string{"/v1/gpus/queue", "/v1/compute/fleet/jobs"} {
-				code, body := do(t, app, http.MethodGet, path, "acme", nil)
-				if code != http.StatusServiceUnavailable || !strings.Contains(string(body), "queue unavailable") ||
-					bytes.Contains(body, []byte("private backend detail")) || bytes.Contains(body, []byte(`"jobs"`)) {
-					t.Errorf("%s must reject incomplete results: %d %s", path, code, body)
-				}
+			code, body := do(t, app, http.MethodGet, "/v1/gpus/queue", "acme", nil)
+			if code != http.StatusServiceUnavailable || !strings.Contains(string(body), "queue unavailable") ||
+				bytes.Contains(body, []byte("private backend detail")) || bytes.Contains(body, []byte(`"jobs"`)) {
+				t.Errorf("must reject incomplete results: %d %s", code, body)
 			}
 		})
 	}
@@ -510,7 +501,7 @@ func TestGPUQueueIncomplete(t *testing.T) {
 func TestGPUInventoryWithoutQueue(t *testing.T) {
 	startWorkflowPages(t, func(in *client.ActivitiesIn) (*client.Activities, error) {
 		switch in.Namespace {
-		case legacyGPUNamespace:
+		case gpuNamespace:
 			return nil, zip.ErrInternal("private backend detail")
 		case fleetNamespace:
 			raw, err := json.Marshal([]tasks.StandaloneActivity{{
@@ -562,12 +553,12 @@ func TestGPUInventoryWithoutQueue(t *testing.T) {
 	}
 }
 
-// TestGPURunQueueCancelAndLegacyCompat verifies:
-// - POST /v1/gpus/run submits onto canonical "gpu" namespace across workload types
-// - POST /v1/gpus/:id/run pins to device queue "gpu:<device_id>" with gpu_index in input
-// - GET /v1/gpus/queue folds canonical "gpu" + legacy "gpu-jobs" cleanly and filters by ?gpu=, ?device_id=, ?status=
-// - GET /v1/gpus/queue/:id & DELETE /v1/gpus/queue/:id work for BOTH canonical "gpu" and legacy "gpu-jobs"
-func TestGPURunQueueCancelAndLegacyCompat(t *testing.T) {
+// TestGPURunQueueAndCancel verifies:
+// - POST /v1/gpus/run submits onto the "gpu" namespace across workload types
+// - POST /v1/gpus/{id}/run pins the job to "gpu:<device_id>" with gpu_index in input
+// - GET /v1/gpus/queue and /v1/gpus/queue/{id} read them back
+// - POST and DELETE cancel, and only within the caller's org
+func TestGPURunQueueAndCancel(t *testing.T) {
 	wf := startMockWorkflowPeer(t)
 	stubOrgDevices(t, map[string][]client.HostDevice{
 		"acme": {
@@ -576,34 +567,23 @@ func TestGPURunQueueCancelAndLegacyCompat(t *testing.T) {
 	})
 	app := mountApp(t, &fakeVisor{})
 
-	// Seed a legacy in-flight job on "gpu-jobs" (from an un-upgraded hanzod/0.6.13 worker).
-	wf.seed("acme", legacyGPUNamespace, tasks.StandaloneActivity{
-		Execution: tasks.ExecutionRef{WorkflowId: "legacy-job-1", RunId: "legacy-job-1"},
-		Type:      tasks.TypeRef{Name: "studio.render"},
-		TaskQueue: "gpu-jobs",
-		Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
-		StartTime: time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339),
-	})
-
-	// 1. Submit shared-lane jobs across workload types via POST /v1/gpus/run.
+	// 1. Submit shared-lane jobs across workload types.
 	for _, typ := range []string{"research.bench", "engine.serve", "studio.render", "fn.run", "hanzod.run"} {
-		jobID := "run-" + strings.ReplaceAll(typ, ".", "-")
+		id := "run-" + strings.ReplaceAll(typ, ".", "-")
 		code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-bob", map[string]any{
-			"id":    jobID,
+			"id":    id,
 			"type":  typ,
-			"input": map[string]any{"name": jobID, "command": "echo " + jobID},
+			"input": map[string]any{"name": id, "command": "echo " + id},
 		})
 		if code != http.StatusOK {
 			t.Fatalf("POST /v1/gpus/run (%s) = %d: %s", typ, code, body)
 		}
 		var sub jobSubmitted
 		_ = json.Unmarshal(body, &sub)
-		if sub.ID != jobID || sub.Type != typ || sub.Status != "queued" || sub.GPU != "" {
+		if sub.ID != id || sub.Type != typ || sub.Status != "queued" || sub.GPU != "" {
 			t.Fatalf("submit (%s) = %+v", typ, sub)
 		}
 	}
-
-	// Verify all 5 shared submissions went onto canonical namespace "gpu" and queue "gpu".
 	if len(wf.enqueues) != 5 {
 		t.Fatalf("want 5 enqueues, got %d", len(wf.enqueues))
 	}
@@ -613,14 +593,14 @@ func TestGPURunQueueCancelAndLegacyCompat(t *testing.T) {
 		}
 	}
 
-	// 2. Submit pinned GPU job via POST /v1/gpus/<device_id>:3/run.
+	// 2. Submit a job pinned to one GPU.
 	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/"+multiGPUDevID+":3/run", "acme", "u-bob", map[string]any{
 		"job_id": "pinned-gpu3",
 		"type":   "engine.serve",
 		"input":  map[string]any{"model": "zen-4"},
 	})
 	if code != http.StatusOK {
-		t.Fatalf("POST /v1/gpus/:id/run = %d: %s", code, body)
+		t.Fatalf("POST /v1/gpus/{id}/run = %d: %s", code, body)
 	}
 	last := wf.enqueues[len(wf.enqueues)-1]
 	if last.Namespace != gpuNamespace || last.Queue != "gpu:"+multiGPUDevID || last.Type != "engine.serve" {
@@ -632,71 +612,38 @@ func TestGPURunQueueCancelAndLegacyCompat(t *testing.T) {
 		t.Fatalf("pinned input = %v, want gpu_index=3 and model=zen-4", pinnedIn)
 	}
 
-	// 3. GET /v1/gpus/queue folds BOTH canonical "gpu" (6) + legacy "gpu-jobs" (1) = 7 jobs.
+	// 3. List, and filter by device.
 	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-bob", nil)
-	if code != http.StatusOK {
+	var all jobList
+	if code != http.StatusOK || json.Unmarshal(body, &all) != nil || len(all.Jobs) != 6 {
 		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
 	}
-	var q jobList
-	_ = json.Unmarshal(body, &q)
-	if len(q.Jobs) != 7 {
-		t.Fatalf("want 7 jobs (6 canonical + 1 legacy), got %d", len(q.Jobs))
-	}
-	namespaces := map[string]int{}
-	for _, j := range q.Jobs {
-		namespaces[j.Namespace]++
-	}
-	if namespaces["gpu"] != 6 || namespaces["gpu-jobs"] != 1 {
-		t.Fatalf("namespace fold = %v, want gpu=6 gpu-jobs=1", namespaces)
-	}
-
-	// 4. Filter queue by ?device_id=<multiGPUDevID> returns only pinned-gpu3.
 	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue?device_id="+multiGPUDevID, "acme", "u-bob", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue?device_id = %d: %s", code, body)
-	}
 	var filtered jobList
-	_ = json.Unmarshal(body, &filtered)
-	if len(filtered.Jobs) != 1 || filtered.Jobs[0].ID != "pinned-gpu3" {
-		t.Fatalf("device_id filter = %+v, want [pinned-gpu3]", filtered.Jobs)
+	if code != http.StatusOK || json.Unmarshal(body, &filtered) != nil || len(filtered.Jobs) != 1 || filtered.Jobs[0].ID != "pinned-gpu3" {
+		t.Fatalf("device_id filter = %d: %s", code, body)
 	}
 
-	// 5. GET /v1/gpus/queue/:id finds legacy job via 404 fallback.
-	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/legacy-job-1", "acme", "u-bob", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /v1/gpus/queue/legacy-job-1 = %d: %s", code, body)
+	// 4. Cancel by either method.
+	for _, c := range [][2]string{{http.MethodPost, "/v1/gpus/queue/pinned-gpu3/cancel"}, {http.MethodDelete, "/v1/gpus/queue/run-fn-run"}} {
+		if code, body = doGPUAs(t, app, c[0], c[1], "acme", "u-bob", nil); code != http.StatusOK {
+			t.Fatalf("%s %s = %d: %s", c[0], c[1], code, body)
+		}
 	}
-	var leg gpuJob
-	_ = json.Unmarshal(body, &leg)
-	if leg.ID != "legacy-job-1" || leg.Namespace != legacyGPUNamespace {
-		t.Fatalf("legacy job read = %+v", leg)
-	}
-
-	// 6. DELETE /v1/gpus/queue/:id cancels canonical job AND legacy job.
-	code, body = doGPUAs(t, app, http.MethodDelete, "/v1/gpus/queue/pinned-gpu3", "acme", "u-bob", nil)
-	if code != http.StatusOK {
-		t.Fatalf("DELETE /v1/gpus/queue/pinned-gpu3 = %d: %s", code, body)
-	}
-	code, body = doGPUAs(t, app, http.MethodDelete, "/v1/gpus/queue/legacy-job-1", "acme", "u-bob", nil)
-	if code != http.StatusOK {
-		t.Fatalf("DELETE /v1/gpus/queue/legacy-job-1 = %d: %s", code, body)
-	}
-	// Verify both are now canceled.
 	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue?status=canceled", "acme", "u-bob", nil)
-	var canceledList jobList
-	_ = json.Unmarshal(body, &canceledList)
-	if code != http.StatusOK || len(canceledList.Jobs) != 2 {
-		t.Fatalf("canceled jobs = %d %+v, want 2", code, canceledList.Jobs)
+	var canceled jobList
+	if code != http.StatusOK || json.Unmarshal(body, &canceled) != nil || len(canceled.Jobs) != 2 {
+		t.Fatalf("canceled jobs = %d: %s", code, body)
 	}
 
-	// 7. Cross-org caller sees empty queue and cannot cancel acme's jobs (404).
+	// 5. A cross-org caller sees an empty queue and cannot cancel acme's jobs.
 	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "other", "u-eve", nil)
-	var otherQ jobList
-	if code != http.StatusOK || json.Unmarshal(body, &otherQ) != nil || otherQ.Jobs == nil || len(otherQ.Jobs) != 0 {
-		t.Fatalf("cross-org queue want empty, got %d %+v", code, otherQ.Jobs)
+	var other jobList
+	if code != http.StatusOK || json.Unmarshal(body, &other) != nil || other.Jobs == nil || len(other.Jobs) != 0 {
+		t.Fatalf("cross-org queue want empty, got %d: %s", code, body)
 	}
 	if code, _ := doGPUAs(t, app, http.MethodDelete, "/v1/gpus/queue/run-research-bench", "other", "u-eve", nil); code != http.StatusNotFound {
-		t.Fatalf("cross-org DELETE want 404, got %d", code)
+		t.Fatalf("cross-org cancel want 404, got %d", code)
 	}
 }
 

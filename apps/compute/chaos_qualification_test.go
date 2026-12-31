@@ -243,7 +243,6 @@ func mountChaosApp(t *testing.T, dataDir string, store lease.Store, signer *Comp
 	g.Post("/fleet/reservations/:id/renew", o.renewFleetReservation)
 	g.Delete("/fleet/reservations/:id", o.deleteFleetReservation)
 	g.Get("/receipts", o.listComputeReceipts)
-	g.Post("/fleet/jobs", o.submitFleetJob)
 	mountGPURoutes(app, o)
 	return h
 }

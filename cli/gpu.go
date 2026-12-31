@@ -4,7 +4,7 @@ package cli
 // in link.go). It authenticates against IAM (reusing the `hanzo login` credential
 // store), registers the machine + its CPU/memory/GPU inventory as a heartbeating
 // presence record in the org's `fleet` tasks namespace, and runs an OUTBOUND-only
-// worker loop that CLAIMS jobs from the org's `gpu-jobs` namespace — the NAT-safe
+// worker loop that CLAIMS jobs from the org's `gpu` namespace — the NAT-safe
 // primitive (the worker dials out; nothing dials in). The registered node then shows
 // up on console.hanzo.ai's Machines + GPUs pages (provider="byo") via cloud's
 // /v1/compute/fleet union.
@@ -34,6 +34,7 @@ import (
 	"net"
 	"net/http"
 
+	"hanzo.ai/backoff"
 	"hanzo.ai/cloud/sdk/egress"
 	"net/netip"
 	"net/url"
@@ -41,7 +42,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"hanzo.ai/backoff"
 	"regexp"
 	"runtime"
 	"slices"
@@ -64,10 +64,10 @@ const (
 	// reaches an app that serves no namespaces and is answered 404 for every one.
 	engineAPI     = "/v1/workflow"
 	fleetNS       = "fleet"
-	defaultJobsNS = "gpu-jobs"
-	// gpuQueuePrefix names a per-GPU lane WITHIN the gpu-jobs namespace: a job whose
+	defaultJobsNS = "gpu"
+	// gpuQueuePrefix names a per-GPU lane WITHIN the gpu namespace: a job whose
 	// taskQueue is "gpu:<device id>" is claimed ONLY by that node; the shared
-	// "gpu-jobs" value stays the any-GPU broadcast. ONE convention (shared with the
+	// "gpu" value stays the any-GPU broadcast. ONE convention (shared with the
 	// studio dispatcher + clients/visor), so targeting is the taskQueue VALUE — not a
 	// second store, a new namespace, or a new endpoint.
 	gpuQueuePrefix = "gpu:"
@@ -111,7 +111,7 @@ const (
 )
 
 // Fleet capability names advertised in the presence record. studioCap is always
-// present (the worker claims gpu-jobs); engineCap is added by --serve-engine so the
+// present (the worker claims gpu); engineCap is added by --serve-engine so the
 // gateway can route model calls to a hanzo-engine running on this node.
 const (
 	studioCap       = "studio.render"
@@ -1624,7 +1624,7 @@ func (w *worker) buildRegistration() registration {
 }
 
 // capabilities lists what this worker does for the org. studio.render is always
-// present (it claims gpu-jobs); engine.serve is added when --serve-engine advertises
+// present (it claims gpu); engine.serve is added when --serve-engine advertises
 // a local hanzo-engine model server.
 func (w *worker) capabilities() []string {
 	caps := []string{}
@@ -1667,7 +1667,7 @@ func (w *worker) hasNonRenderLane() bool {
 // time and nothing waits behind it — so the queue route was removed and GET
 // /prompt reports the one slot instead ({"exec_info":{"rendering":N}}). Probing
 // the route that no longer exists answered 404 on every pass, which pinned
-// studioReady false forever: the node claimed jobs off gpu-jobs and then
+// studioReady false forever: the node claimed jobs off gpu and then
 // declined every one of them as "studio not ready", and the work sat until its
 // lease lapsed. Measured on the GB10: /queue 404, /prompt 200.
 func (w *worker) studioReachable(ctx context.Context) bool {
@@ -1871,7 +1871,7 @@ func (w *worker) deferClaimedJob(ctx context.Context, out io.Writer, act claimed
 
 // gpuQueue is this worker's OWN task-queue lane — the value a job names to target
 // THIS machine ("gpu:dev_…"). Targeted jobs land here; the shared w.jobsNS
-// ("gpu-jobs") lane stays the any-GPU broadcast. ONE namespace (w.jobsNS), two
+// ("gpu") lane stays the any-GPU broadcast. ONE namespace (w.jobsNS), two
 // queue VALUES — targeting is the string, not a second store or endpoint. A machine
 // is named by the id the device registry issued it and never by what it is called, so
 // the lane is empty until that id is known.

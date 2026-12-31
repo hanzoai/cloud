@@ -102,22 +102,17 @@ func planeActivities(ctx context.Context, in *client.ActivitiesIn) (*client.Acti
 // The GPU lane, and the fleet job types the plane writes may put on it:
 // studio.render, engine.serve, research.bench, research.tick, hanzod.run, fn.run, and echo.
 const (
-	// laneNS is the canonical tasks namespace for the org's GPU queue.
+	// laneNS is the tasks namespace of the org's GPU queue.
 	laneNS = "gpu"
-	// legacyLaneNS is the deprecated pre-canonical namespace retained during
-	// rolling upgrades so existing hanzod workers polling "gpu-jobs" do not
-	// drop in-flight jobs.
-	legacyLaneNS = "gpu-jobs"
 	// maxInput bounds a job's input: a graph or benchmark spec, never large binary blobs.
 	maxInput = 1 << 20
 	// maxWindow bounds every window a job states.
 	maxWindow = 30 * 24 * time.Hour
 )
 
-// isLaneNS reports whether ns is the canonical GPU namespace ("gpu") or its
-// deprecated rolling-upgrade compatibility alias ("gpu-jobs").
+// isLaneNS reports whether ns is the GPU namespace.
 func isLaneNS(ns string) bool {
-	return strings.EqualFold(ns, laneNS) || strings.EqualFold(ns, legacyLaneNS)
+	return strings.EqualFold(ns, laneNS)
 }
 
 const evalRun = "eval.run"
@@ -142,7 +137,7 @@ func window(name, v string) error {
 	return nil
 }
 
-// Puts one render job on the org's GPU lane — namespace gpu-jobs, type
+// Puts one render job on the org's GPU lane — namespace gpu, type
 // studio.render — for a fleet worker to claim.
 //
 // This is the write the activities read pages back. A worker claims from THIS

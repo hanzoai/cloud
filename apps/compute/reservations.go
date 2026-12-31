@@ -1515,7 +1515,7 @@ func exposeReservationCheck(stores *cloud.OrgStore[*reservationStore]) {
 
 // planeReservationCheck answers whether a fleet machine (or shared lane under
 // when_idle_only) is currently held by an active exclusive reservation in the
-// caller's org. It uses the same checkJobAdmission predicate as submitFleetJob so
+// caller's org. It uses the same checkJobAdmission predicate as POST /v1/gpus/run so
 // job submission and worker claim never disagree.
 func planeReservationCheck(ctx context.Context, in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
 	org := cloud.Who(ctx).Org

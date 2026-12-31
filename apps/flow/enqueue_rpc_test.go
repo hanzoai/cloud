@@ -35,7 +35,7 @@ func linked(t *testing.T) *tasks.Embedded {
 	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: laneNS}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: legacyLaneNS}}); err != nil {
+	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: laneNS}}); err != nil {
 		t.Fatal(err)
 	}
 	return srv
@@ -44,7 +44,7 @@ func linked(t *testing.T) *tasks.Embedded {
 // job is a well-formed lane job.
 func job(id string) *client.EnqueueIn {
 	return &client.EnqueueIn{
-		Namespace: "gpu-jobs", ID: id, Type: "echo", Queue: "gpu:dev_64677800000000000000000000000000",
+		Namespace: "gpu", ID: id, Type: "echo", Queue: "gpu:dev_64677800000000000000000000000000",
 		Input:    []byte(`{"prompt":{"1":{"class_type":"SaveImage","inputs":{}}},"org":"acme"}`),
 		Attempts: 1, Heartbeat: "1h0m0s", Start: "168h0m0s", Close: "4h0m0s",
 	}
@@ -63,7 +63,7 @@ func TestEvalHasOneProducerAndOneReader(t *testing.T) {
 			t.Fatal("accepted external eval via", op)
 		}
 	}
-	for _, q := range []string{"gpu-jobs", "other", "gpu:dgx", in.Queue + ".low"} {
+	for _, q := range []string{"gpu", "other", "gpu:dgx", in.Queue + ".low"} {
 		wrong := *in
 		wrong.Queue = q
 		if _, err := planeEnqueue(ctx, &wrong); httpStatus(err) != http.StatusForbidden {
@@ -116,14 +116,14 @@ func TestEnqueuedJobIsTheOneTheFleetClaims(t *testing.T) {
 			t.Fatalf("enqueue: %v", err)
 		}
 	}
-	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu-jobs", "", 0)
+	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu", "", 0)
 	if err != nil || len(rows) != 1 {
-		t.Fatalf("acme's gpu-jobs holds %d jobs (%v), want 1", len(rows), err)
+		t.Fatalf("acme's gpu holds %d jobs (%v), want 1", len(rows), err)
 	}
 
 	// The fleet claims it through the HTTP surface, as the org it belongs to.
 	mux := httpMux(srv)
-	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
+	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme",
 		map[string]any{"taskQueue": "gpu:dev_64677800000000000000000000000000", "identity": "dgx", "leaseSeconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim = %d %s", code, body)
@@ -135,12 +135,12 @@ func TestEnqueuedJobIsTheOneTheFleetClaims(t *testing.T) {
 	if got := status(t, ctx, in.ID); got != "ACTIVITY_TASK_STATE_STARTED" {
 		t.Fatalf("after the claim the plane reads %s", got)
 	}
-	code, body = req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/"+in.ID+"/"+in.ID+"/complete", "acme",
+	code, body = req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/"+in.ID+"/"+in.ID+"/complete", "acme",
 		map[string]any{"result": map[string]any{"gallery": []string{"studio/r/j_00001_.mp4"}}, "identity": "dgx", "leaseToken": claimed.LeaseToken})
 	if code != http.StatusOK {
 		t.Fatalf("complete = %d %s", code, body)
 	}
-	out, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu-jobs", ID: in.ID})
+	out, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu", ID: in.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,14 +151,14 @@ func TestEnqueuedJobIsTheOneTheFleetClaims(t *testing.T) {
 	}
 
 	// An ended job cannot be cancelled; an unknown one is 404; another org sees nothing.
-	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu-jobs", ID: in.ID}); httpStatus(err) != http.StatusConflict {
+	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu", ID: in.ID}); httpStatus(err) != http.StatusConflict {
 		t.Fatalf("cancel of an ended job: %v, want 409", err)
 	}
-	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu-jobs", ID: "nope"}); httpStatus(err) != http.StatusNotFound {
+	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu", ID: "nope"}); httpStatus(err) != http.StatusNotFound {
 		t.Fatalf("cancel of an unknown job: %v, want 404", err)
 	}
 	other := cloud.For(context.Background(), "other")
-	if _, err := planeActivity(other, &client.ActivityIn{Namespace: "gpu-jobs", ID: in.ID}); httpStatus(err) != http.StatusNotFound {
+	if _, err := planeActivity(other, &client.ActivityIn{Namespace: "gpu", ID: in.ID}); httpStatus(err) != http.StatusNotFound {
 		t.Fatalf("another org read acme's job: %v", err)
 	}
 }
@@ -167,19 +167,19 @@ func TestCancelAQueuedJob(t *testing.T) {
 	srv := linked(t)
 	ctx := cloud.For(context.Background(), "acme")
 	in := job("j")
-	in.Queue = "gpu-jobs"
+	in.Queue = "gpu"
 	if _, err := planeEnqueue(ctx, in); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu-jobs", ID: "j", Reason: "run cancelled"}); err != nil {
+	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu", ID: "j", Reason: "run cancelled"}); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
 	if got := status(t, ctx, "j"); got != "ACTIVITY_TASK_STATE_CANCELED" {
 		t.Fatalf("cancelled job reads %s", got)
 	}
 	// Nothing claims a cancelled job.
-	code, _ := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
-		map[string]any{"taskQueue": "gpu-jobs", "identity": machineID("dgx"), "leaseSeconds": 120})
+	code, _ := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme",
+		map[string]any{"taskQueue": "gpu", "identity": machineID("dgx"), "leaseSeconds": 120})
 	if code != http.StatusNoContent {
 		t.Fatalf("claim after cancel = %d, want 204", code)
 	}
@@ -187,20 +187,20 @@ func TestCancelAQueuedJob(t *testing.T) {
 
 func TestPlaneWritesRefuseACallWithNoOrg(t *testing.T) {
 	ctx := context.Background()
-	if _, err := planeEnqueue(ctx, &client.EnqueueIn{Namespace: "gpu-jobs", ID: "j", Type: "t", Queue: "q"}); err == nil {
+	if _, err := planeEnqueue(ctx, &client.EnqueueIn{Namespace: "gpu", ID: "j", Type: "t", Queue: "q"}); err == nil {
 		t.Fatal("an unattributed enqueue was answered")
 	}
-	if _, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu-jobs", ID: "j"}); err == nil {
+	if _, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu", ID: "j"}); err == nil {
 		t.Fatal("an unattributed read was answered")
 	}
-	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu-jobs", ID: "j"}); err == nil {
+	if _, err := planeCancel(ctx, &client.CancelIn{Namespace: "gpu", ID: "j"}); err == nil {
 		t.Fatal("an unattributed cancel was answered")
 	}
 }
 
 func status(t *testing.T, ctx context.Context, id string) string {
 	t.Helper()
-	out, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu-jobs", ID: id})
+	out, err := planeActivity(ctx, &client.ActivityIn{Namespace: "gpu", ID: id})
 	if err != nil {
 		t.Fatalf("read %s: %v", id, err)
 	}
@@ -242,7 +242,7 @@ func TestPlaneWritesOverTheSocket(t *testing.T) {
 	if _, err := flowpeer.WorkflowEnqueue(ctx, in); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
-	a, err := flowpeer.WorkflowActivity(ctx, &client.ActivityIn{Namespace: "gpu-jobs", ID: "j"})
+	a, err := flowpeer.WorkflowActivity(ctx, &client.ActivityIn{Namespace: "gpu", ID: "j"})
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -253,10 +253,10 @@ func TestPlaneWritesOverTheSocket(t *testing.T) {
 	if row.Input != nil {
 		t.Fatalf("a read relayed the input: %v", row.Input)
 	}
-	if _, err := flowpeer.WorkflowCancel(ctx, &client.CancelIn{Namespace: "gpu-jobs", ID: "j"}); err != nil {
+	if _, err := flowpeer.WorkflowCancel(ctx, &client.CancelIn{Namespace: "gpu", ID: "j"}); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	_, err = flowpeer.WorkflowActivity(ctx, &client.ActivityIn{Namespace: "gpu-jobs", ID: "nope"})
+	_, err = flowpeer.WorkflowActivity(ctx, &client.ActivityIn{Namespace: "gpu", ID: "nope"})
 	if he, ok := errors.AsType[*zip.HTTPError](err); !ok || he.Status != http.StatusNotFound {
 		t.Fatalf("an unknown job read as %T %v, want a 404", err, err)
 	}
@@ -319,11 +319,11 @@ func TestEnqueueNeverResetsAJob(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu-jobs", "", 0)
+	rows, _, err := srv.ActivitiesPageForOrg("acme", "gpu", "", 0)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("16 concurrent enqueues of one id left %d jobs (%v)", len(rows), err)
 	}
-	code, body := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
+	code, body := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme",
 		map[string]any{"taskQueue": "gpu:dev_64677800000000000000000000000000", "identity": "dgx", "leaseSeconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim = %d %s", code, body)

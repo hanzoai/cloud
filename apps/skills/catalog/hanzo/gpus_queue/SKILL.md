@@ -1,7 +1,7 @@
 ---
 name: gpus_queue
 version: "8.0.0"
-description: "Read gpus queue: Returns the caller org's unified GPU queue across canonical \"gpu\" and legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id, checking canonical \"gpu\" first and falling back to leg"
+description: "Read gpus queue: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id.."
 ---
 
 # Hanzo · GPUS · queue
@@ -14,8 +14,8 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/gpus/queue` — Returns the caller org's unified GPU queue across canonical "gpu" and legacy rolling-upgrade "gpu-jobs", filterable by ?gpu=, ?device_id=, and ?status=.
-- `GET https://api.hanzo.ai/v1/gpus/queue/{id}` — Returns one job from the caller org's GPU queue by id, checking canonical "gpu" first and falling back to legacy "gpu-jobs" during rolling upgrades.
+- `GET https://api.hanzo.ai/v1/gpus/queue` — Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=.
+- `GET https://api.hanzo.ai/v1/gpus/queue/{id}` — Returns one job from the caller org's GPU queue by id.
 
 ## Parameters
 

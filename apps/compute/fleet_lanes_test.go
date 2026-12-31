@@ -15,7 +15,7 @@ const laneRegistrationJSON = `{
   "hostname": "dgx",
   "os": "linux",
   "version": "1.50.0",
-  "jobQueue": "gpu-jobs",
+  "jobQueue": "gpu",
   "gpus": [{"name": "NVIDIA GB10"}],
   "capabilities": ["studio.render"],
   "lanes": ["image.zen", "video.wan", "mesh"],

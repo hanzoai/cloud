@@ -546,36 +546,8 @@ struct jobCancel {
     FencingToken u64  @24
 }
 
-struct jobFilter {
-    GPU    text @0
-    Status text @8
-}
-
 struct jobRef {
     ID text @0
-}
-
-struct jobSubmit {
-    ID             text      @0
-    Type           text      @8
-    GPU            text      @16
-    Input          bytes     @24
-    Command        bytes     @32
-    Backend        text      @40
-    MemoryGB       list<f64> @48
-    TimeoutSeconds i64       @56
-    Attempts       i64       @64
-    ReservationID  text      @72
-    FencingToken   u64       @80
-    WhenIdleOnly   bool      @88
-    WhenIdle       bool      @89
-    ZooFamily      text      @96
-    Species        text      @104
-    StudyID        text      @112
-    ExperimentID   text      @120
-    HypothesisID   text      @128
-    LineageID      text      @136
-    ScienceRunID   text      @144
 }
 
 struct jobSubmitted {
@@ -1118,7 +1090,7 @@ interface compute {
     # A unit with a live snapshot of its own keeps it; the rest are overlaid from the
     # utilization series, and only when the sample agrees about the SOURCE — two planes
     # could mint the same unit id, and a board must never show one machine's load on
-    # another's row. BYO GPU units also carry their gpu-jobs queue depth. Every source
+    # another's row. BYO GPU units also carry their GPU queue depth. Every source
     # is folded in independently: a broken one costs its own rows and nothing else.
     listFleet() returns (rep: fleetBoard)
     # Returns the caller org's utilization series, oldest first.
@@ -1312,12 +1284,6 @@ interface compute {
     # Resizes a node pool to an absolute node count and returns the pool as
     # Visor reports it after the change.
     scaleNodePool(req: poolScale) returns (rep: nodePoolView)
-    # Enqueues a job onto the caller org's canonical `gpu` fleet queue —
-    # targeting a specific linked machine (`gpu: "dev_…"` → queue `gpu:dev_…`) or broadcasting
-    # on `gpu` when `gpu` is omitted. `type` defaults to `research.bench` when
-    # omitted. Idempotent on `id`: re-submitting an existing job id returns that job
-    # without duplicating or resetting an active claim.
-    submitFleetJob(req: jobSubmit) returns (rep: jobSubmitted)
     # Detaches the agent runtime from one of the caller org's
     # machines. The machine stays — this halts the bot, it does not terminate the
     # compute. Answers 204.
@@ -1329,14 +1295,13 @@ interface compute {
 }
 
 # ---------------------------------------------------------------------
-# 70 op(s) here. What follows is what this schema does not carry.
+# 69 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   clusterDetailView.clusterView  compute.clusterView  (promoted, not carried)
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
-# blocked (27) — the op is absent; the field has no wire form:
-#   cancelFleetJob  jobCanceled.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
+# blocked (24) — the op is absent; the field has no wire form:
 #   cancelGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
 #   claimCommunityWork  communityClaimOut.Lease  compute.ScopedCommunityLease  (reaches one)
 #   claimCommunityWork  communityClaimOut.Receipt  compute.ComputeReceiptEnvelope  (reaches one)
@@ -1348,13 +1313,11 @@ interface compute {
 #   deleteComputeReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   deleteFleetReservation  FleetReservation  compute.FleetReservation  (reaches one)
 #   deleteGpuQueueJob  jobCanceled  compute.jobCanceled  (reaches one)
-#   getFleetJob  gpuJob.Progress  compute.gpuProgress  (reaches one)
 #   getGpuQueueJob  gpuJob  compute.gpuJob  (reaches one)
 #   getOrgGpu  gpuDetail.ActiveJob  compute.gpuJob  (reaches one)
 #   getOrgGpu  gpuDetail.ActiveReservation  compute.FleetReservation  (reaches one)
 #   listComputeReceipts  computeReceiptList.Receipts  []compute.ComputeReceiptEnvelope  (no wire form)
 #   listComputeReservations  reservationList.Reservations  []compute.FleetReservation  (no wire form)
-#   listFleetJobs  jobList.Jobs  []compute.gpuJob  (no wire form)
 #   listFleetReservations  reservationList  compute.reservationList  (reaches one)
 #   listGpuAlerts  gpuAlertList.Alerts  []interface {}  (no wire form)
 #   listGpuQueue  jobList  compute.jobList  (reaches one)

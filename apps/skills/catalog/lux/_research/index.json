@@ -37,7 +37,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:a85de767b07068cf48619f5e553aca5d4d531d50948cbf5c8bad3abfb9e14834",
+      "digest": "sha256:8cd8fe1c52233f1f3410e300dc1818e647e1f27a5ac4d6713ef2784e1c07c8b0",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -187,8 +187,8 @@
       ]
     },
     {
-      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
-      "digest": "sha256:a10fb4d2daaf395df4ca0f0cf665ecb7541d64c3b53ca2a90f5c1d81abb800e6",
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active GPU jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:dafdf15c53fe9e167b788639c4b84a241562a04f1138066b70f75477db2edb19",
       "name": "research_scientists",
       "service": "research",
       "type": "skill-md",

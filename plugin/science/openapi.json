@@ -9599,7 +9599,7 @@
             "type": "string"
           },
           "job_id": {
-            "description": "JobID optionally correlates this lease with a Science gpu-jobs ID.",
+            "description": "JobID optionally correlates this lease with a Science GPU job ID.",
             "type": "string"
           },
           "mode": {
@@ -12322,7 +12322,7 @@
             "type": "boolean"
           },
           "fair_queue_required": {
-            "description": "FairQueueRequired mandates pre-registration via /v1/research/expected-runs and execution via the gpu-jobs fair-share queue.",
+            "description": "FairQueueRequired mandates pre-registration via /v1/research/expected-runs and execution via the /v1/gpus fair-share queue.",
             "type": "boolean"
           },
           "micro_gate": {

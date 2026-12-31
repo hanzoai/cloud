@@ -155,7 +155,7 @@ type fleetUnit struct {
 	// a run-target, claimed renders for a BYO GPU.
 	Running int `json:"running"`
 	// Queued is how many renders are waiting on THIS GPU's own lane in the org's
-	// gpu-jobs queue. BYO units only — an agent run-target dispatches, it does not
+	// GPU queue. BYO units only — an agent run-target dispatches, it does not
 	// queue — and omitted when nothing is waiting.
 	Queued int `json:"queued,omitempty"`
 }
@@ -435,7 +435,7 @@ type fleetBoard struct {
 // A unit with a live snapshot of its own keeps it; the rest are overlaid from the
 // utilization series, and only when the sample agrees about the SOURCE — two planes
 // could mint the same unit id, and a board must never show one machine's load on
-// another's row. BYO GPU units also carry their gpu-jobs queue depth. Every source
+// another's row. BYO GPU units also carry their GPU queue depth. Every source
 // is folded in independently: a broken one costs its own rows and nothing else.
 //
 // Response: {"units":[{"source":"byo","unit":"spark","kind":"worker","label":"spark","host":"spark","status":"online","spec":{"os":"linux","arch":"arm64","cpus":20,"gpus":1,"gpuModel":"NVIDIA GB10"},"metrics":{"gpuUtil":0.42,"at":"2026-07-27T09:00:00Z"},"sessions":0,"running":1,"queued":2}]}

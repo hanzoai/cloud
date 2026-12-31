@@ -20,8 +20,8 @@
       "url": "/.well-known/agent-skills/gpus_gpus/SKILL.md"
     },
     {
-      "description": "Read gpus queue: Returns the caller org's unified GPU queue across canonical \"gpu\" and legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id, checking canonical \"gpu\" first and falling back to leg",
-      "digest": "sha256:e35af7921b802effb8a67e0560ff02dab9fa1c48a2d694781e9affde5aa48eab",
+      "description": "Read gpus queue: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id..",
+      "digest": "sha256:889e16578b950e96408840b548874cc1d397f3f44f276934415626eba1873a7f",
       "name": "gpus_queue",
       "service": "gpus",
       "type": "skill-md",

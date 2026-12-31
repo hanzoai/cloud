@@ -492,7 +492,6 @@
   "ops": [
    "attachCluster",
    "bindMachineAgent",
-   "cancelFleetJob",
    "cancelGpuQueueJob",
    "claimCommunityWork",
    "claimGpuQueueJob",
@@ -513,7 +512,6 @@
    "delete_devices_by_id_dispatch_by_lease",
    "delete_link_by_id",
    "detachCluster",
-   "getFleetJob",
    "getGpuQueueJob",
    "getKubernetesCluster",
    "getMachine",
@@ -540,7 +538,6 @@
    "listComputeReceipts",
    "listComputeReservations",
    "listFleet",
-   "listFleetJobs",
    "listFleetReservations",
    "listFleetSamples",
    "listFleetWorkers",
@@ -576,7 +573,6 @@
    "runGpuById",
    "scaleNodePool",
    "submitCommunityReceipt",
-   "submitFleetJob",
    "unbindMachineAgent",
    "upsertComputeProvider",
    "verifyCommunityQuorum"

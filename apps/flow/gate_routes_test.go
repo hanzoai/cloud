@@ -166,7 +166,7 @@ func seed(t *testing.T, srv *tasks.Embedded, queue string) {
 	t.Helper()
 	view := srv.View(tasks.Org("acme"))
 	input := json.RawMessage(`{"command":"id","_submitter":"` + alice.user + `"}`)
-	for _, ns := range []string{"default", "gpu-jobs", "fleet"} {
+	for _, ns := range []string{"default", "gpu", "fleet"} {
 		if err := view.RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: ns}}); err != nil && !strings.Contains(strings.ToLower(err.Error()), "exist") {
 			t.Fatalf("namespace %s: %v", ns, err)
 		}
@@ -238,7 +238,7 @@ func TestEveryEngineRouteIsBehindTheGate(t *testing.T) {
 	reachedOpen := map[string]bool{}
 	for _, r := range routes {
 		for _, m := range []string{r.method, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-			for _, ns := range []string{"default", "gpu-jobs", "fleet"} {
+			for _, ns := range []string{"default", "gpu", "fleet"} {
 				rt := served{method: m, path: r.path, kind: r.kind, under: r.under}
 				p := rt.fill(ns)
 				sendEngineReq(h, nil, m, p, rt.hostile(alicesQueue))
@@ -278,7 +278,7 @@ func TestEveryEngineRouteIsBehindTheGate(t *testing.T) {
 		}
 		namespaces := []string{"default"}
 		if r.namespaced {
-			namespaces = []string{"default", "gpu-jobs", "fleet"}
+			namespaces = []string{"default", "gpu", "fleet"}
 		}
 		for _, ns := range namespaces {
 			p := r.fill(ns)
@@ -294,7 +294,7 @@ func TestEveryEngineRouteIsBehindTheGate(t *testing.T) {
 				case strings.Contains(got.body, alicesQueue):
 					t.Errorf("bob %s %s sent the engine a body naming alice's machine", r.method, p)
 				case readOnlyMethod(r.method):
-				case ns == "gpu-jobs" || ns == "fleet":
+				case ns == "gpu" || ns == "fleet":
 					t.Errorf("bob %s %s changed state in the fleet's namespace", r.method, p)
 				case inert[r.kind] != "":
 					reachedInert[r.kind] = true
@@ -368,7 +368,7 @@ func TestEveryEngineRouteIsDecidedBeforeTheEngine(t *testing.T) {
 		if !reaches[name] && !decided[name] {
 			t.Errorf("the engine offers the tool %q and this gate has not decided it", name)
 		}
-		for _, ns := range []string{"default", "gpu-jobs", "fleet"} {
+		for _, ns := range []string{"default", "gpu", "fleet"} {
 			args := map[string]any{
 				"namespace": ns, "workflow_id": "w-victim", "schedule_id": "s-victim", "run_id": "",
 				"workflow_type": "hanzod.run", "activity_type": "hanzod.run", "task_queue": alicesQueue,
@@ -390,7 +390,7 @@ func TestEveryEngineRouteIsDecidedBeforeTheEngine(t *testing.T) {
 					t.Errorf("bob %s in %s sent the engine a body naming alice's machine", name, ns)
 				case !reaches[name]:
 					t.Errorf("bob %s in %s reached the engine: a tool that names work must be decided on it", name, ns)
-				case (ns == "gpu-jobs" || ns == "fleet") && name != "list_namespaces" && name != "describe_namespace":
+				case (ns == "gpu" || ns == "fleet") && name != "list_namespaces" && name != "describe_namespace":
 					t.Errorf("bob %s in the fleet's namespace %s reached the engine", name, ns)
 				}
 			}

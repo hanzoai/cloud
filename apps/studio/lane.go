@@ -14,7 +14,7 @@ package studio
 // origin: its inputs are signed GET URLs and its one output a signed PUT URL, each
 // good for that job's objects alone.
 //
-// THE GPU LANE IS THE ORG'S. A studio.render step goes to the gpu-jobs lane of the
+// THE GPU LANE IS THE ORG'S. A studio.render step goes to the GPU lane of the
 // workflow app's engine, which the org's own linked GPUs (hanzo link) claim; this
 // process asks for it over the plane, in the run's org.
 
@@ -56,15 +56,13 @@ const (
 	cpuAttempts = 3
 )
 
-// The GPU lane (the workflow app's canonical "gpu" namespace, with "gpu-jobs"
-// retained as a rolling-upgrade read/cancel compatibility alias).
+// The GPU lane: the workflow app's "gpu" namespace.
 const (
-	gpuNS       = "gpu"
-	legacyGPUNS = "gpu-jobs"
-	gpuType     = "studio.render"
-	gpuStart    = 7 * 24 * time.Hour
-	gpuClose    = 4 * time.Hour
-	gpuLease    = time.Hour
+	gpuNS    = "gpu"
+	gpuType  = "studio.render"
+	gpuStart = 7 * 24 * time.Hour
+	gpuClose = 4 * time.Hour
+	gpuLease = time.Hour
 )
 
 // The engine's states for a standalone activity.
@@ -165,7 +163,7 @@ func (l cpuLane) cancel(_ context.Context, _ string, id, reason string) error {
 
 // ── the GPU lane ─────────────────────────────────────────────────────────
 
-// gpuLane is the org's gpu-jobs lane in the workflow app's engine, over the plane.
+// gpuLane is the org's GPU lane in the workflow app's engine, over the plane.
 type gpuLane struct{}
 
 func (gpuLane) enqueue(ctx context.Context, org string, j job) error {
@@ -186,9 +184,6 @@ func (gpuLane) enqueue(ctx context.Context, org string, j job) error {
 func (gpuLane) describe(ctx context.Context, org, id string) (task, error) {
 	a, err := flow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: gpuNS, ID: id})
 	if status(err) == http.StatusNotFound {
-		a, err = flow.WorkflowActivity(cloud.For(ctx, org), &client.ActivityIn{Namespace: legacyGPUNS, ID: id})
-	}
-	if status(err) == http.StatusNotFound {
 		return task{}, errNoJob
 	}
 	if err != nil {
@@ -204,9 +199,6 @@ func (gpuLane) describe(ctx context.Context, org, id string) (task, error) {
 
 func (gpuLane) cancel(ctx context.Context, org, id, reason string) error {
 	_, err := flow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: gpuNS, ID: id, Reason: reason})
-	if status(err) == http.StatusNotFound {
-		_, err = flow.WorkflowCancel(cloud.For(ctx, org), &client.CancelIn{Namespace: legacyGPUNS, ID: id, Reason: reason})
-	}
 	switch status(err) {
 	case http.StatusNotFound, http.StatusConflict:
 		return nil

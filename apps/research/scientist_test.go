@@ -295,8 +295,8 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 					{ID: "dgx", Hostname: "dgx", Status: "online", Busy: true, BusyReason: "gpu_job_running", GPUs: []string{"NVIDIA GB10"}, LastHeartbeat: curTime.Format(time.RFC3339)},
 					{ID: "isis", Hostname: "isis", Status: "offline", GPUs: []string{"AMD Radeon 8060S"}},
 				}, []LiveQueueJob{
-					{ID: "gpu-job-42", Source: "gpu-jobs", Type: "research.bench", Status: "running", Worker: "dgx", StudyID: "zen7-qual", StartedAt: baseTime.Format(time.RFC3339)},
-					{ID: "gpu-job-43", Source: "gpu-jobs", Type: "research.bench", Status: "queued", StudyID: "cloud-tracking", StartedAt: baseTime.Format(time.RFC3339)},
+					{ID: "gpu-job-42", Source: "gpu", Type: "research.bench", Status: "running", Worker: "dgx", StudyID: "zen7-qual", StartedAt: baseTime.Format(time.RFC3339)},
+					{ID: "gpu-job-43", Source: "gpu", Type: "research.bench", Status: "queued", StudyID: "cloud-tracking", StartedAt: baseTime.Format(time.RFC3339)},
 				}
 		}
 		t.Cleanup(func() { liveFleetFetcher = origFetcher })
@@ -346,7 +346,7 @@ func TestLiveScientistsHeartbeatTTLFleetAndJobs(t *testing.T) {
 		}
 
 		// 3. GET /v1/research/scientists/live returns both scientists (newest last_seen first),
-		// fleet workers, active jobs (gpu-jobs), and recent runs (newest first).
+		// fleet workers, active jobs (gpu), and recent runs (newest first).
 		code, live := do(t, app, http.MethodGet, "/v1/research/scientists/live", "hanzo", "science", nil)
 		if code != http.StatusOK {
 			t.Fatalf("live get: %d %v", code, live)

@@ -71,11 +71,11 @@ CI runner.
 
 ```sh
 TOKEN=$(hanzo auth token)
-curl -s https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities \
+curl -s https://api.hanzo.ai/v1/gpus/run \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{
-  "activityId": "train-001", "runId": "train-001",
-  "activityType": {"name": "fn.run"}, "taskQueue": "gpu-jobs",
-  "heartbeatTimeout": "120s",
+  "id": "train-001",
+  "type": "fn.run",
+  "timeout_seconds": 3600,
   "input": {
     "name": "smoke",
     "script": "import torch; print(torch.cuda.is_available())",
@@ -84,8 +84,7 @@ curl -s https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities \
   }
 }'
 # poll the result:
-curl -s -H "Authorization: Bearer $TOKEN" \
-  https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities/train-001/train-001
+curl -s -H "Authorization: Bearer $TOKEN" https://api.hanzo.ai/v1/gpus/queue/train-001
 ```
 
 The result carries `output` (last 128 KiB of combined stdout/stderr), `exitCode`,
@@ -96,7 +95,7 @@ cause. Timeout defaults to 1h, caps at 6h.
 
 ### `studio.render` — Studio diffusion worker (default)
 
-`hanzo link` claims `studio.render` jobs from the org's `gpu-jobs` queue and
+`hanzo link` claims `studio.render` jobs from the org's `gpu` queue and
 drives a local ComfyUI/Studio server at `127.0.0.1:8188` (the same prompt graph
 `studio.hanzo.ai` submits). Always on — the worker claims jobs the moment it connects.
 

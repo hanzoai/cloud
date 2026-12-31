@@ -74,7 +74,7 @@ func TestDetectArchMatchesUnameConvention(t *testing.T) {
 // how the same machines already report as code-linked run-targets.
 func TestBuildRegistrationCarriesHostSpec(t *testing.T) {
 	const mem = int64(137438953472) // 128 GiB
-	w := &worker{hostname: "spark", jobsNS: "gpu-jobs", arch: "aarch64", memory: mem}
+	w := &worker{hostname: "spark", jobsNS: "gpu", arch: "aarch64", memory: mem}
 	reg := w.buildRegistration()
 	if reg.Arch != "aarch64" {
 		t.Fatalf("Arch = %q, want the worker's detected arch %q", reg.Arch, "aarch64")

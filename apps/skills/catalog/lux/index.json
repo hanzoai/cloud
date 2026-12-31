@@ -2530,8 +2530,8 @@
       "url": "/.well-known/agent-skills/compute_clusters/SKILL.md"
     },
     {
-      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's GPU queue (canonical \"",
-      "digest": "sha256:417f0c53d9651a05983a5c94ea40419078b56a20e19dd2771e31e173eecf5028",
+      "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's active fleet machine r",
+      "digest": "sha256:0e851ddb2c74af39e7b32340d590a029b222fb805a88ab484dedf6d31caa3d8b",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",
@@ -3541,8 +3541,8 @@
       "url": "/.well-known/agent-skills/gpus_gpus/SKILL.md"
     },
     {
-      "description": "Read gpus queue: Returns the caller org's unified GPU queue across canonical \"gpu\" and legacy rolling-upgrade \"gpu-jobs\", filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id, checking canonical \"gpu\" first and falling back to leg",
-      "digest": "sha256:e35af7921b802effb8a67e0560ff02dab9fa1c48a2d694781e9affde5aa48eab",
+      "description": "Read gpus queue: Returns the caller org's GPU queue, filterable by ?gpu=, ?device_id=, and ?status=., Returns one job from the caller org's GPU queue by id..",
+      "digest": "sha256:889e16578b950e96408840b548874cc1d397f3f44f276934415626eba1873a7f",
       "name": "gpus_queue",
       "service": "gpus",
       "type": "skill-md",
@@ -5917,7 +5917,7 @@
     },
     {
       "description": "Read research candidates: Returns the org's canonical EvolutionCandidates, newest sequence number first., Computes the multi-objective non-dominated Pareto frontier over active EvolutionCandidates with zero safety violations (HIP-1401 §4.1), maximizing verified_success and robust",
-      "digest": "sha256:a85de767b07068cf48619f5e553aca5d4d531d50948cbf5c8bad3abfb9e14834",
+      "digest": "sha256:8cd8fe1c52233f1f3410e300dc1818e647e1f27a5ac4d6713ef2784e1c07c8b0",
       "name": "research_candidates",
       "service": "research",
       "type": "skill-md",
@@ -6067,8 +6067,8 @@
       ]
     },
     {
-      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active gpu-jobs and managed dispatch jobs, and the newest canonical runs with normali",
-      "digest": "sha256:a10fb4d2daaf395df4ca0f0cf665ecb7541d64c3b53ca2a90f5c1d81abb800e6",
+      "description": "Read research scientists: Returns the live fleet-wide scientist snapshot for the caller's organization: TTL-fresh scientist agent heartbeats across machines combined with live BYO fleet workers, active GPU jobs and managed dispatch jobs, and the newest canonical runs with normali",
+      "digest": "sha256:dafdf15c53fe9e167b788639c4b84a241562a04f1138066b70f75477db2edb19",
       "name": "research_scientists",
       "service": "research",
       "type": "skill-md",

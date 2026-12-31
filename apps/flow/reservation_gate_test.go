@@ -95,20 +95,20 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	})
 
 	srv := linked(t)
-	// Pre-queue one background job on the shared gpu-jobs lane BEFORE reservation. It is an
+	// Pre-queue one background job on the shared gpu lane BEFORE reservation. It is an
 	// echo: the dispatch gate seals and checks the sender of every other type, and what
 	// this test pins is the reservation, not who sent the job.
-	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "bg-job-1", "bg-job-1",
-		tasks.TypeRef{Name: "echo"}, "gpu-jobs", json.RawMessage(`{"class":"p3"}`),
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu", "bg-job-1", "bg-job-1",
+		tasks.TypeRef{Name: "echo"}, "gpu", json.RawMessage(`{"class":"p3"}`),
 		&tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-bob", "bg-job-1"); err != nil {
 		t.Fatalf("pre-queue bg-job-1: %v", err)
 	}
 
 	mux := httpMux(srv)
-	claim := "/v1/workflow/namespaces/gpu-jobs/activities/claim"
+	claim := "/v1/workflow/namespaces/gpu/activities/claim"
 	// 1. Direct enqueue to reserved dgx without reservation_id is refused 409. The
 	// machine is the one the queue names by id; nothing in the input says which.
-	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", map[string]any{
+	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", map[string]any{
 		"activityId":   "direct-1",
 		"runId":        "direct-1",
 		"activityType": map[string]any{"name": "hanzod.run"},
@@ -119,9 +119,9 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 		t.Fatalf("direct enqueue to reserved dgx = %d (%s), want 409", code, body)
 	}
 
-	// 2. Worker on reserved dgx polling shared gpu-jobs lane gets 204 No Content (cannot steal pre-queued bg-job-1).
+	// 2. Worker on reserved dgx polling shared gpu lane gets 204 No Content (cannot steal pre-queued bg-job-1).
 	code, body = req(t, mux, http.MethodPost, claim, "acme", map[string]any{
-		"taskQueue":    "gpu-jobs",
+		"taskQueue":    "gpu",
 		"identity":     dgxID,
 		"leaseSeconds": 60,
 	})
@@ -132,7 +132,7 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	// 3. The owner of a linked machine has no machine without an id: a worker of theirs that
 	// claims under a name is refused, not let past the reservation as a machine nobody linked.
 	code, body = req(t, mux, http.MethodPost, claim, "acme", map[string]any{
-		"taskQueue":    "gpu-jobs",
+		"taskQueue":    "gpu",
 		"identity":     "spark",
 		"leaseSeconds": 60,
 	})
@@ -141,7 +141,7 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	}
 
 	// 4. Pre-queue a job pinned to dgx's queue; worker dgx WITHOUT reservation_id gets 204, WITH reservation_id gets 200.
-	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "pinned-1", "pinned-1",
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu", "pinned-1", "pinned-1",
 		tasks.TypeRef{Name: "echo"}, "gpu:"+dgxID, json.RawMessage(`{"class":"p1"}`),
 		&tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-alice", "pinned-1"); err != nil {
 		t.Fatalf("queue pinned-1: %v", err)
@@ -163,7 +163,7 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	}
 
 	// 5. Once reservation releases, worker dgx claims queued work normally without reservation_id.
-	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "after-1", "after-1",
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu", "after-1", "after-1",
 		tasks.TypeRef{Name: "echo"}, "gpu:"+dgxID, json.RawMessage(`{}`),
 		&tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-bob", "after-1"); err != nil {
 		t.Fatalf("queue after-1: %v", err)
@@ -192,22 +192,22 @@ func TestAReservationsHolderClaimsItsOwnWork(t *testing.T) {
 	srv := linked(t)
 	mux := httpMux(srv)
 	queue := "gpu:" + dgxID
-	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "other-1", "other-1",
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu", "other-1", "other-1",
 		tasks.TypeRef{Name: "echo"}, queue, json.RawMessage(`{}`),
 		&tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-bob", "other-1"); err != nil {
 		t.Fatalf("queue other-1: %v", err)
 	}
 	claim := map[string]any{"taskQueue": queue, "identity": dgxID}
-	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", claim); code != http.StatusNoContent {
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme", claim); code != http.StatusNoContent {
 		t.Fatalf("claim with none of the holder's work = %d (%s), want 204", code, body)
 	}
-	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", map[string]any{
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", map[string]any{
 		"activityId": "mine-1", "runId": "mine-1", "activityType": map[string]any{"name": "hanzod.run"},
 		"taskQueue": queue, "input": map[string]any{"command": "true"}, "reservation_id": lease,
 	}); code != http.StatusOK {
 		t.Fatalf("holder enqueue = %d (%s)", code, body)
 	}
-	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", claim)
+	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme", claim)
 	if code != http.StatusOK || !strings.Contains(body, "mine-1") {
 		t.Fatalf("holder's work = %d (%s), want mine-1", code, body)
 	}
@@ -232,12 +232,12 @@ func TestAReservationOnOneDeviceDoesNotHoldAnotherOfTheSameName(t *testing.T) {
 	prev := engine
 	engine = func() *tasks.Embedded { return srv }
 	t.Cleanup(func() { engine = prev })
-	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 		t.Fatal(err)
 	}
 	mux := httpMux(srv)
 	enqueue := func(id, queue string) int {
-		code, _ := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", map[string]any{
+		code, _ := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", map[string]any{
 			"activityId": id, "runId": id, "activityType": map[string]any{"name": "echo"}, "taskQueue": queue, "input": map[string]any{},
 		})
 		return code
@@ -249,15 +249,15 @@ func TestAReservationOnOneDeviceDoesNotHoldAnotherOfTheSameName(t *testing.T) {
 		t.Fatalf("an echo to the other device named dgx = %d, want 200: the lease is on a device", code)
 	}
 	for _, id := range []string{"lane-1", "lane-2"} {
-		if code := enqueue(id, "gpu-jobs"); code != http.StatusOK {
+		if code := enqueue(id, "gpu"); code != http.StatusOK {
 			t.Fatalf("an echo to the shared lane = %d, want 200", code)
 		}
 	}
-	claim := "/v1/workflow/namespaces/gpu-jobs/activities/claim"
-	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": held}); code != http.StatusNoContent {
+	claim := "/v1/workflow/namespaces/gpu/activities/claim"
+	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu", "identity": held}); code != http.StatusNoContent {
 		t.Fatalf("a lane claim by the held device = %d (%s), want 204", code, body)
 	}
-	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": free}); code != http.StatusOK {
+	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu", "identity": free}); code != http.StatusOK {
 		t.Fatalf("a lane claim by the other device named dgx = %d (%s), want the job on the lane", code, body)
 	}
 	// A claim on a machine's own queue names the machine, so the identity is not asked: the
@@ -284,17 +284,17 @@ func TestALaneClaimUnderADeviceThatIsNotTheCallersIsRefused(t *testing.T) {
 	prev := engine
 	engine = func() *tasks.Embedded { return srv }
 	t.Cleanup(func() { engine = prev })
-	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 		t.Fatal(err)
 	}
 	mux := httpMux(srv)
-	claim := "/v1/workflow/namespaces/gpu-jobs/activities/claim"
+	claim := "/v1/workflow/namespaces/gpu/activities/claim"
 	for name, id := range map[string]string{"another person's device": theirs, "a device nobody linked": nobody} {
-		if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": id}); code != http.StatusForbidden {
+		if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu", "identity": id}); code != http.StatusForbidden {
 			t.Errorf("a lane claim under %s = %d (%s), want 403", name, code, body)
 		}
 	}
-	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": mine}); code != http.StatusNoContent {
+	if code, body := req(t, mux, http.MethodPost, claim, "acme", map[string]any{"taskQueue": "gpu", "identity": mine}); code != http.StatusNoContent {
 		t.Fatalf("a lane claim under the caller's own device, nothing on the lane = %d (%s), want 204", code, body)
 	}
 }
@@ -314,14 +314,14 @@ func TestAnOwnerWithALinkedMachineClaimsTheLaneUnderItsDeviceIdAlone(t *testing.
 	engine = func() *tasks.Embedded { return srv }
 	t.Cleanup(func() { engine = prev })
 	for _, org := range []string{"acme", "other"} {
-		if err := srv.View(tasks.Org(org)).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+		if err := srv.View(tasks.Org(org)).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	mux := httpMux(srv)
-	claim := "/v1/workflow/namespaces/gpu-jobs/activities/claim"
+	claim := "/v1/workflow/namespaces/gpu/activities/claim"
 	as := func(org, identity string) int {
-		code, _ := req(t, mux, http.MethodPost, claim, org, map[string]any{"taskQueue": "gpu-jobs", "identity": identity})
+		code, _ := req(t, mux, http.MethodPost, claim, org, map[string]any{"taskQueue": "gpu", "identity": identity})
 		return code
 	}
 	for _, identity := range []string{"mine", "dgx-hanzod", "dgx-hanzod-queue", "u-acme", "", "  ", "dev_short", strings.ToUpper(mine)} {
@@ -334,7 +334,7 @@ func TestAnOwnerWithALinkedMachineClaimsTheLaneUnderItsDeviceIdAlone(t *testing.
 	}
 	// Another org's owner has linked nothing: the gate asks it for no id, and the lane's own
 	// rule refuses it, as it refuses every claim of the lane without a linked machine.
-	if code, body := req(t, mux, http.MethodPost, claim, "other", map[string]any{"taskQueue": "gpu-jobs", "identity": "any-name"}); code != http.StatusForbidden || !strings.Contains(body, noHost) {
+	if code, body := req(t, mux, http.MethodPost, claim, "other", map[string]any{"taskQueue": "gpu", "identity": "any-name"}); code != http.StatusForbidden || !strings.Contains(body, noHost) {
 		t.Errorf("a lane claim by an owner with no linked machine = %d (%s), want the lane's 403", code, body)
 	}
 	// A claim that names no queue takes nothing: the guard answers it, whoever sends it.
@@ -353,11 +353,11 @@ func TestAnotherPersonsMachineDoesNotMakeAWorkerALinkedOne(t *testing.T) {
 	prev := engine
 	engine = func() *tasks.Embedded { return srv }
 	t.Cleanup(func() { engine = prev })
-	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu-jobs"}}); err != nil {
+	if err := srv.View(tasks.Org("acme")).RegisterNamespace(tasks.Namespace{NamespaceInfo: tasks.NamespaceInfo{Name: "gpu"}}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
-		map[string]any{"taskQueue": "gpu-jobs", "identity": "spark"})
+	code, body := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme",
+		map[string]any{"taskQueue": "gpu", "identity": "spark"})
 	if code != http.StatusForbidden || !strings.Contains(body, noHost) {
 		t.Fatalf("a worker whose owner linked nothing = %d (%s), want the lane's 403, not the gate's demand for an id", code, body)
 	}
@@ -376,9 +376,9 @@ func TestAReservationCheckThatFailsRefusesTargetedWork(t *testing.T) {
 	for name, in := range map[string]map[string]any{
 		"an echo to a device": {"activityId": "x1", "runId": "x1", "activityType": map[string]any{"name": "echo"}, "taskQueue": "queue:" + dgxID + ".p2", "input": map[string]any{}},
 		"a job to a device":   {"activityId": "x2", "runId": "x2", "activityType": map[string]any{"name": "hanzod.run"}, "taskQueue": "gpu:" + dgxID, "input": map[string]any{}},
-		"an idle-only job":    {"activityId": "x3", "runId": "x3", "activityType": map[string]any{"name": "echo"}, "taskQueue": "gpu-jobs", "input": map[string]any{"when_idle_only": true}},
+		"an idle-only job":    {"activityId": "x3", "runId": "x3", "activityType": map[string]any{"name": "echo"}, "taskQueue": "gpu", "input": map[string]any{"when_idle_only": true}},
 	} {
-		if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", in); code != http.StatusServiceUnavailable {
+		if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", in); code != http.StatusServiceUnavailable {
 			t.Errorf("%s with the reservations unreadable = %d (%s), want 503", name, code, body)
 		}
 	}
@@ -397,13 +397,13 @@ func TestAReservationCheckWithNoComputePeerRefusesTargetedWork(t *testing.T) {
 	for name, in := range map[string]map[string]any{
 		"an echo to a device": {"activityId": "n1", "runId": "n1", "activityType": map[string]any{"name": "echo"}, "taskQueue": "queue:" + dgxID + ".p2", "input": map[string]any{}},
 		"a job to a device":   {"activityId": "n2", "runId": "n2", "activityType": map[string]any{"name": "hanzod.run"}, "taskQueue": "gpu:" + dgxID, "input": map[string]any{}},
-		"an idle-only job":    {"activityId": "n3", "runId": "n3", "activityType": map[string]any{"name": "echo"}, "taskQueue": "gpu-jobs", "input": map[string]any{"when_idle_only": true}},
+		"an idle-only job":    {"activityId": "n3", "runId": "n3", "activityType": map[string]any{"name": "echo"}, "taskQueue": "gpu", "input": map[string]any{"when_idle_only": true}},
 	} {
-		if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", in); code != http.StatusServiceUnavailable {
+		if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", in); code != http.StatusServiceUnavailable {
 			t.Errorf("%s with no compute peer = %d (%s), want 503", name, code, body)
 		}
 	}
-	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": dgxID}); code != http.StatusServiceUnavailable {
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme", map[string]any{"taskQueue": "gpu", "identity": dgxID}); code != http.StatusServiceUnavailable {
 		t.Errorf("a claim under a device id with no compute peer = %d (%s), want 503", code, body)
 	}
 }
@@ -420,7 +420,7 @@ func TestAnEchoToAReservedDeviceIsHeldWhileTheRegistryIsDown(t *testing.T) {
 	}
 	t.Cleanup(func() { hostsOf = prev })
 	mux := httpMux(srv)
-	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities", "acme", map[string]any{
+	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities", "acme", map[string]any{
 		"activityId": "e1", "runId": "e1", "activityType": map[string]any{"name": "echo"}, "taskQueue": "queue:" + dgxID + ".p2", "input": map[string]any{},
 	})
 	if code != http.StatusConflict {
@@ -428,7 +428,7 @@ func TestAnEchoToAReservedDeviceIsHeldWhileTheRegistryIsDown(t *testing.T) {
 	}
 	// A worker that claims under a device id is refused while the registry cannot say whose
 	// the id is.
-	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", map[string]any{"taskQueue": "gpu-jobs", "identity": dgxID}); code != http.StatusServiceUnavailable {
+	if code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu/activities/claim", "acme", map[string]any{"taskQueue": "gpu", "identity": dgxID}); code != http.StatusServiceUnavailable {
 		t.Fatalf("a lane claim with the registry down = %d (%s), want 503", code, body)
 	}
 }
