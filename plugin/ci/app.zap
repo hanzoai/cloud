@@ -239,7 +239,7 @@ interface ci {
     # Evaluates where one commit stands across all six Genesis states
     # (source_merged, manual_qualification, native_ci_qualified,
     # release_authorization, deployed, live_acceptance_verified) from authoritative
-    # Forge, CI run, and attestation evidence.
+    # Hanzo Factory, CI run, and attestation evidence.
     get_ci_ledger(req: LedgerQuery) returns (rep: GenesisLedger)
     # Resolves an immutable image digest to the source commit
     # recorded by refs/tags/smoked/sha256-<hex> on Hanzo Factory, the latest CI runs
@@ -249,11 +249,11 @@ interface ci {
     # delegating to apps/deploy over the canonical ZAP peer plane.
     get_ci_releases(req: ReleasesQuery) returns (rep: ReleasesResponse)
     # Returns live runner inventory, labels, online/busy status, and capacity
-    # directly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.
+    # directly from Hanzo Factory. Propagates Hanzo Factory errors explicitly as 502/503.
     get_ci_runners(req: RunnersQuery) returns (rep: RunnersResponse)
     # Lists recent builds across the caller's authorized namespaces, newest
     # first, with optional org, repo, ref, sha, status, conclusion, and limit
-    # filters. Upstream Forge failures propagate explicitly as 502/503 instead of
+    # filters. Upstream Hanzo Factory failures propagate explicitly as 502/503 instead of
     # returning a misleading empty list.
     get_ci_runs(req: RunsQuery) returns (rep: Executions)
     # Returns detailed metadata, timing, verdict, and matrix jobs for one CI run.

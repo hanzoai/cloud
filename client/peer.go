@@ -6407,8 +6407,8 @@ type SessionTagIn struct {
 	// Kind is what sort of run the session is the view of: "coding" for a coding
 	// run.
 	Kind string `json:"kind,omitempty"`
-	// Repo is the repository the run works on: owner/name on GitHub, or the
-	// forge's owner/name for a repository Hanzo Factory holds.
+	// Repo is the repository the run works on: owner/name on GitHub, or Hanzo
+	// Factory's owner/name for a repository Hanzo Factory holds.
 	Repo string `json:"repo,omitempty"`
 	// Base is the branch the run started from.
 	Base string `json:"base,omitempty"`

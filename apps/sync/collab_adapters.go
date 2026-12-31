@@ -290,7 +290,7 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 func forgeNames(repo collabRepo) error {
 	for _, name := range []string{repo.Owner, repo.Repo} {
 		if err := factory.Segment(name); err != nil {
-			return fmt.Errorf("forge locator: %w", err)
+			return fmt.Errorf("factory locator: %w", err)
 		}
 	}
 	return nil
@@ -1520,7 +1520,7 @@ func refusal(err error) string {
 	case errors.Is(err, errNoWorkspace):
 		return "the org has no workspace on Hanzo Factory yet"
 	case errors.Is(err, factory.ErrNoToken):
-		return "the deployment holds no credential for its forge"
+		return "the deployment holds no credential for Hanzo Factory"
 	}
 	for _, known := range []error{errLocator, errHost, errNamespace, errProvider} {
 		if errors.Is(err, known) {

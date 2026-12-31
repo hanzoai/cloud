@@ -205,7 +205,7 @@ var coldWait = 8 * time.Second
 
 // RunsQuery narrows GET /v1/ci/runs.
 type RunsQuery struct {
-	// Org filters runs to a single forge organization within the caller's scope.
+	// Org filters runs to a single Hanzo Factory organization within the caller's scope.
 	Org string `json:"org,omitempty"`
 	// Repo filters runs to a repository ("owner/name" or "name" when Org is set).
 	Repo string `json:"repo,omitempty"`
@@ -223,7 +223,7 @@ type RunsQuery struct {
 
 // runs lists recent builds across the caller's authorized namespaces, newest
 // first, with optional org, repo, ref, sha, status, conclusion, and limit
-// filters. Upstream Forge failures propagate explicitly as 502/503 instead of
+// filters. Upstream Hanzo Factory failures propagate explicitly as 502/503 instead of
 // returning a misleading empty list.
 func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, error) {
 	c, ok := cloud.Request(ctx)
@@ -505,9 +505,9 @@ func matchesRunFilter(ex upstream.Execution, wantOrg, wantRepo, wantRef, wantSHA
 func upstreamSourceErr(detail string) error {
 	low := strings.ToLower(detail)
 	if strings.Contains(low, "not configured") || strings.Contains(low, "no workload identity") || strings.Contains(low, "unreachable") {
-		return zip.Errorf(http.StatusServiceUnavailable, "ci upstream forge unavailable: %s", detail)
+		return zip.Errorf(http.StatusServiceUnavailable, "ci upstream Factory unavailable: %s", detail)
 	}
-	return zip.Errorf(http.StatusBadGateway, "ci upstream forge error: %s", detail)
+	return zip.Errorf(http.StatusBadGateway, "ci upstream Factory error: %s", detail)
 }
 
 // callAs asks the mounted surface its own question as org and decodes the answer.

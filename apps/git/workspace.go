@@ -108,12 +108,12 @@ func (o ops) openWorkspace(ctx context.Context, _ *cloud.Unit) (*workspaceView, 
 	}
 	m, err := madeSource(ctx)
 	if err != nil {
-		return nil, zip.Errorf(seatFailed, "the code forge is unreachable: %v", err)
+		return nil, zip.Errorf(seatFailed, "Hanzo Factory is unreachable: %v", err)
 	}
 	got, err := madeEnrol(ctx, m.Machine(), ws.Owner, factory.Person{Subject: sub, Address: who.Address, Name: who.Name})
 	switch {
 	case errors.Is(err, factory.ErrAddressHeld):
-		return nil, zip.ErrConflict("your seat's address belongs to another account on the code forge; contact support to free it")
+		return nil, zip.ErrConflict("your seat's address belongs to another account on Hanzo Factory; contact support to free it")
 	case err != nil:
 		return nil, zip.Errorf(seatFailed, "your seat in this organization's code workspace could not be set up: %v", err)
 	}
@@ -133,7 +133,7 @@ func verified(ctx context.Context) (*client.Email, error) {
 		return nil, zip.Errorf(seatFailed, "your account could not be read: %v", err)
 	}
 	if who == nil || !who.Verified || strings.TrimSpace(who.Address) == "" {
-		return nil, zip.ErrForbidden("verify your email address first: an account on the code forge is tied to a verified address")
+		return nil, zip.ErrForbidden("verify your email address first: an account on Hanzo Factory is tied to a verified address")
 	}
 	return who, nil
 }
@@ -177,7 +177,7 @@ func madeOf(ctx context.Context, t tenant, create bool) (m *factory.Client, owne
 	}
 	c, err := madeSource(ctx)
 	if err != nil {
-		return nil, "", false, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, "", false, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	return c.Machine(), ws.Owner, true, nil
 }
@@ -194,7 +194,7 @@ func madeList(ctx context.Context, t tenant) ([]repoView, error) {
 	}
 	repos, _, err := m.Inventory(ctx, owner)
 	if err != nil {
-		return nil, zip.Errorf(http.StatusBadGateway, "the code forge could not be read: %v", err)
+		return nil, zip.Errorf(http.StatusBadGateway, "Hanzo Factory could not be read: %v", err)
 	}
 	out := make([]repoView, 0, len(repos))
 	for _, r := range repos {
@@ -251,7 +251,7 @@ func madeCreate(s *cloud.Service[state], ctx context.Context, t tenant, in creat
 	}
 	c, err := madeSource(ctx)
 	if err != nil {
-		return nil, true, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, true, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	r, err := madeRepo(ctx, c.Machine(), ws.Owner, name, strings.TrimSpace(in.Description))
 	switch {

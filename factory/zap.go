@@ -19,8 +19,8 @@ import (
 
 const (
 	// ZAPEndpointEnv configures the internal Pure-PQ mTLS 1.3 ZAP endpoint
-	// (e.g. "zap+pq://git.hanzo.svc.cluster.local:9653") for the deployment's
-	// forge while keeping its public origin (Host, Origin, and IAM audience)
+	// (e.g. "zap+pq://git.hanzo.svc.cluster.local:9653") for Hanzo Factory
+	// while keeping its public origin (Host, Origin, and IAM audience)
 	// unchanged. When unset and Hanzo Factory host is HTTPS, standard HTTPS is used.
 	ZAPEndpointEnv = "CLOUD_FORGE_ZAP_ENDPOINT"
 )
@@ -43,24 +43,24 @@ func isZAPScheme(scheme string) bool {
 func parseZAPEndpoint(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "", errors.New("forge zap: empty endpoint")
+		return "", errors.New("factory zap: empty endpoint")
 	}
 	u, err := url.Parse(s)
 	if err != nil {
-		return "", fmt.Errorf("forge zap: bad endpoint %q: %w", raw, err)
+		return "", fmt.Errorf("factory zap: bad endpoint %q: %w", raw, err)
 	}
 	if cloudzt.IsZapHTTPScheme(u.Scheme) {
-		return "", fmt.Errorf("forge zap: %w: scheme=%q", cloudzt.ErrZapHTTPForbidden, u.Scheme)
+		return "", fmt.Errorf("factory zap: %w: scheme=%q", cloudzt.ErrZapHTTPForbidden, u.Scheme)
 	}
 	if !isZAPScheme(u.Scheme) {
-		return "", fmt.Errorf("forge zap: refusing non-ZAP endpoint scheme %q (want zap+native+pq:// or zap+pq://)", u.Scheme)
+		return "", fmt.Errorf("factory zap: refusing non-ZAP endpoint scheme %q (want zap+native+pq:// or zap+pq://)", u.Scheme)
 	}
 	if u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("forge zap: endpoint %q must be scheme://host:port", raw)
+		return "", fmt.Errorf("factory zap: endpoint %q must be scheme://host:port", raw)
 	}
 	host, port, err := net.SplitHostPort(u.Host)
 	if err != nil || host == "" || port == "" {
-		return "", fmt.Errorf("forge zap: endpoint %q must include host:port", raw)
+		return "", fmt.Errorf("factory zap: endpoint %q must include host:port", raw)
 	}
 	return u.Host, nil
 }

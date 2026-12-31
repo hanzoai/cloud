@@ -173,7 +173,7 @@ interface task {
     # one org can legitimately see different boards.
     get_task_projects()
     # Returns one board of your org by its key — the repository name.
-    # 404 when your org has no repository under that key, or when your own forge
+    # 404 when your org has no repository under that key, or when your own Hanzo Factory
     # account cannot see it.
     get_task_projects_by_key(req: projectRef) returns (rep: boardView)
     # Returns a board's issues — work items with their column, priority,
@@ -212,7 +212,7 @@ interface task {
     # Assigning it to `agent` hands it to the coding agent: see `assignee`.
     patch_task_projects_by_key_issues_by_num(req: issueEdit) returns (rep: issueView)
     # Opens a work item on the board, filed as YOU, where the
-    # repository lives: an issue on the deployment's forge, or on GitHub for a
+    # repository lives: an issue on Hanzo Factory, or on GitHub for a
     # repository Hanzo Factory mirrors from there or does not hold at all. Answers 201
     # with the card: its `number`, its `id`, and the issue's address as `url`. A
     # create that cannot say what it made answers 502, never an empty 2xx.

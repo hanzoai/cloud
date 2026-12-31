@@ -72,8 +72,8 @@ func (h *metricsHolder) close() error {
 func metricsOf(s *cloud.Service[state]) (*metricsStore, error) {
 	m, err := s.State.metrics.get(s.State.dataDir)
 	if err != nil {
-		s.Log.Warn("forge metrics store did not open", "err", err)
-		return nil, zip.Errorf(http.StatusServiceUnavailable, "forge metrics are not available")
+		s.Log.Warn("Factory metrics store did not open", "err", err)
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "Factory metrics are not available")
 	}
 	return m, nil
 }
@@ -261,12 +261,12 @@ func withPackages(ctx context.Context, s *cloud.Service[state], views []repoView
 	}
 	m, err := s.State.metrics.get(s.State.dataDir)
 	if err != nil {
-		s.Log.Warn("forge metrics store did not open; repos answered without packages", "err", err)
+		s.Log.Warn("Factory metrics store did not open; repos answered without packages", "err", err)
 		return views
 	}
 	found, err := m.packagesFor(ctx, ups)
 	if err != nil {
-		s.Log.Warn("forge packages lookup failed; repos answered without packages", "err", err)
+		s.Log.Warn("Factory packages lookup failed; repos answered without packages", "err", err)
 		return views
 	}
 	for i, v := range views {

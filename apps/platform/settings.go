@@ -80,10 +80,10 @@ type PlatformSettings struct {
 	// (KUBERNETES_SERVICE_HOST present), or local mode outside a cluster.
 	RunnerNamespace string `json:"runnerNamespace,omitempty" url:"-"`
 	// RunnerPairs lists the Factory `<iam-org>:<namespace>` pairs admitted for
-	// ephemeral Forge/Factory runners. Empty uses the canonical Hanzo estate
+	// ephemeral Hanzo Factory runners. Empty uses the canonical Hanzo estate
 	// defaults; a non-empty list replaces the defaults.
 	RunnerPairs []string `json:"runnerPairs,omitempty" url:"-"`
-	// DisableForgeRunners refuses all Factory/Factory runner launches when true,
+	// DisableForgeRunners refuses all Hanzo Factory runner launches when true,
 	// regardless of RunnerPairs.
 	DisableForgeRunners bool `json:"disableForgeRunners,omitempty" url:"-"`
 	// RunnerImage is the pinned container image for ephemeral CI runner Jobs.

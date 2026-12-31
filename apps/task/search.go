@@ -67,7 +67,7 @@ type issueHit struct {
 	// Kind is what the row IS: issue, pr or epic.
 	Kind string `json:"kind"`
 	// Source is which surface opened it: team, git, crm, helpdesk, cms or agent.
-	// "git" is how the mirrored forge and GitHub rows are spelled.
+	// "git" is how the mirrored Hanzo Factory and GitHub rows are spelled.
 	Source string `json:"source"`
 	// Repo is the git repository the issue is bound to, empty when it is not
 	// repo-bound.

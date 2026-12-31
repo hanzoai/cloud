@@ -583,7 +583,7 @@ func init() {
 		Response: json.RawMessage(`{"entries":[{"name":"server","path":"cmd/server","type":"tree","size":0,"mode":"040000"}]}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/runners", zip.Doc{
-		Description: "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
+		Description: "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on factory.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job Hanzo\nFactory queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
 		Fields: map[string]string{
 			"poolHealth.busy":       "Busy is how many of those are executing a job now.",
 			"poolHealth.labels":     "Labels are the labels in it.",
@@ -593,11 +593,11 @@ func init() {
 			"poolHealth.queued":     "Queued is how many of the caller's jobs are waiting for a runner with this\nlabel set. Queued with nothing Online is a dead pool.",
 			"poolHealth.runners":    "Runners is how many registered Factory runners carry every one of them.",
 			"runnerList.data":       "Data is the runners that can run the caller's work: Hanzo Factory's, then the\ndaemons registered into this org's pools, newest first.",
-			"runnerList.fault":      "Fault says why Hanzo Factory's runners are missing from this answer, when the\nforge could not be read; the daemons here are listed either way.",
+			"runnerList.fault":      "Fault says why Hanzo Factory's runners are missing from this answer, when Hanzo\nFactory could not be read; the daemons here are listed either way.",
 			"runnerList.pools":      "Pools is each label set Hanzo Factory runner answers to or a queued job asks for,\nwith how many runners carry it, how many of those are online, and how many\nof the caller's jobs wait on it. A pool with jobs queued and no runner\nonline is a dead pool.",
 			"runnerView.busy":       "Busy is whether it is executing a job now. Known for Hanzo Factory runner only.",
 			"runnerView.ephemeral":  "Ephemeral means the daemon takes ONE job and exits, so it is not expected\nback and its absence is not a fault.",
-			"runnerView.forge":      "Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
+			"runnerView.forge":      "Forge is true for a runner registered on Hanzo Factory (factory.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
 			"runnerView.labels":     "Labels are what the daemon last said it can do.",
 			"runnerView.lastActive": "LastActive is when it was last EXECUTING a job, in unix seconds. It lags\nLastOnline on an idle daemon, which is how the two differ.",
 			"runnerView.lastOnline": "LastOnline is when it last called at all, in unix seconds.",

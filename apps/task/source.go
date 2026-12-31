@@ -630,7 +630,7 @@ func (o ops) forgeProjects(ctx context.Context, _ *cloud.Unit) (*boardList, erro
 }
 
 // GetProject returns one board of your org by its key — the repository name.
-// 404 when your org has no repository under that key, or when your own forge
+// 404 when your org has no repository under that key, or when your own Hanzo Factory
 // account cannot see it.
 func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, error) {
 	if localTaskEnabled() {
@@ -954,8 +954,8 @@ func hasLabel(labels []string, want string) bool {
 // newIssue opens a work item on a board.
 type newIssue struct {
 	// Key is the board — the repository name, from the path. `owner/name`, or
-	// `github.com/owner/name`, names a repository on GitHub that no board on the
-	// forge stands for.
+	// `github.com/owner/name`, names a repository on GitHub that no board on Hanzo
+	// Factory stands for.
 	Key string `json:"key"`
 	// Title is the one line the card is read by on the board. Blank or whitespace
 	// is refused — an untitled card cannot be told apart from any other.
@@ -1041,7 +1041,7 @@ func taskIdempotencyHeader(ctx context.Context) string {
 }
 
 // CreateIssue opens a work item on the board, filed as YOU, where the
-// repository lives: an issue on the deployment's forge, or on GitHub for a
+// repository lives: an issue on Hanzo Factory, or on GitHub for a
 // repository Hanzo Factory mirrors from there or does not hold at all. Answers 201
 // with the card: its `number`, its `id`, and the issue's address as `url`. A
 // create that cannot say what it made answers 502, never an empty 2xx.

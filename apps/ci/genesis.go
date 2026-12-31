@@ -705,7 +705,7 @@ func (o ops) factoryMerged(ctx context.Context, owner, name, sha string) (bool, 
 		return false, factoryUpstreamErr(err)
 	}
 	if strings.TrimSpace(repo.Branch) == "" {
-		return false, zip.Errorf(http.StatusBadGateway, "forge: %s/%s names no default branch", owner, name)
+		return false, zip.Errorf(http.StatusBadGateway, "factory: %s/%s names no default branch", owner, name)
 	}
 	if _, err := m.Resolve(ctx, owner, name, sha); err != nil {
 		if errors.Is(err, factory.ErrNotFound) {
@@ -849,7 +849,7 @@ func (o ops) listDependencies(ctx context.Context, in *DependencyQuery) (*Depend
 // genesisLedger evaluates where one commit stands across all six Genesis states
 // (source_merged, manual_qualification, native_ci_qualified,
 // release_authorization, deployed, live_acceptance_verified) from authoritative
-// Forge, CI run, and attestation evidence.
+// Hanzo Factory, CI run, and attestation evidence.
 func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger, error) {
 	if in == nil {
 		return nil, zip.ErrBadRequest("ci: repo and commit are required")
@@ -877,7 +877,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 		g.States = append(g.States, v)
 	}
 
-	// 1. Source Merged — authoritative Forge check.
+	// 1. Source Merged — authoritative Hanzo Factory check.
 	merged, err := o.factoryMerged(ctx, owner, name, commit)
 	if err != nil {
 		return nil, err

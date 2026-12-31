@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS ix_forge_packages_upstream ON forge_packages(upstream
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("forge metrics: migrate: %w", err)
+		return nil, fmt.Errorf("Factory metrics: migrate: %w", err)
 	}
 	return m, nil
 }

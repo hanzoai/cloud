@@ -178,7 +178,7 @@ type endpointView struct {
 	// Provider is the concrete integration: "github", "gitlab" or "hanzo-git".
 	Provider string `json:"provider"`
 	// Locator addresses the thing INSIDE that provider, in the provider's own terms —
-	// an https clone URL for a hosted forge, a bare repository name for hanzo-git. It
+	// an https clone URL for a hosted git server, a bare repository name for hanzo-git. It
 	// never carries a credential.
 	Locator string `json:"locator"`
 }
@@ -216,7 +216,7 @@ type syncView struct {
 	Scope string `json:"scope"`
 	// Native is the repo link's copy on Hanzo Factory: where it lives and how it
 	// stands. Absent for an account link, and absent when Hanzo Factory could not be
-	// read — an unread forge is not reported as a healthy one.
+	// read — an unread Hanzo Factory is not reported as a healthy one.
 	Native *nativeView `json:"native,omitempty"`
 	// Refused is why the engine would not reach one of the link's endpoints the
 	// last time it tried, as "source: " or "target: " and one of a fixed set of

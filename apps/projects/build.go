@@ -359,7 +359,7 @@ func source(s *cloud.Service[state], ctx context.Context, org string, p Project)
 	}
 	m, err := machine(s, ctx)
 	if err != nil {
-		return "", "", zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return "", "", zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	owner, repo, ok := forgeRepo(p.RepoURL, m.Host())
 	if !ok {
@@ -397,7 +397,7 @@ func imported(ctx context.Context, m *factory.Client, ns, slug, account, name st
 			return "", "", zip.ErrConflict("projects: " + slug + " is linked to github.com/" + account + "/" + name +
 				", which has not been imported into this organization's code workspace yet; import it, then publish")
 		}
-		return "", "", zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return "", "", zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	return ns, repo, nil
 }

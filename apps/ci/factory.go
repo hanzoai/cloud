@@ -29,7 +29,7 @@ func defaultFetchReleases(ctx context.Context, in *client.DeployReleasesIn) (*cl
 
 // RunRef addresses one workflow run on /v1/ci/runs/:id, /jobs, and /artifacts.
 type RunRef struct {
-	// ID is the numeric Forge workflow run identifier from the :id path segment.
+	// ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.
 	ID string `json:"id"`
 	// Repo is the repository owning the run ("owner/name"). Optional when the
 	// run is present in the CI snapshot or durable event index.
@@ -38,7 +38,7 @@ type RunRef struct {
 
 // RunLogsRef addresses one workflow run's job logs on /v1/ci/runs/:id/logs.
 type RunLogsRef struct {
-	// ID is the numeric Forge workflow run identifier from the :id path segment.
+	// ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.
 	ID string `json:"id"`
 	// Repo is the repository owning the run ("owner/name"). Optional when the
 	// run is present in the CI snapshot or durable event index.
@@ -586,7 +586,7 @@ func (o ops) runArtifacts(ctx context.Context, in *RunRef) (*RunArtifacts, error
 }
 
 // runners returns live runner inventory, labels, online/busy status, and capacity
-// directly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.
+// directly from Hanzo Factory. Propagates Hanzo Factory errors explicitly as 502/503.
 func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, error) {
 	c, ok := cloud.Request(ctx)
 	if !ok {
@@ -814,15 +814,15 @@ func factoryUpstreamErr(err error) error {
 	case errors.Is(err, factory.ErrNotFound):
 		return zip.ErrNotFound(err.Error())
 	case errors.Is(err, factory.ErrNoToken):
-		return zip.Errorf(http.StatusServiceUnavailable, "forge not configured: %v", err)
+		return zip.Errorf(http.StatusServiceUnavailable, "Factory not configured: %v", err)
 	case errors.Is(err, factory.ErrCredentialRejected), errors.Is(err, factory.ErrRefused):
-		return zip.Errorf(http.StatusBadGateway, "upstream forge rejected credential: %v", err)
+		return zip.Errorf(http.StatusBadGateway, "upstream Factory rejected credential: %v", err)
 	default:
 		low := strings.ToLower(err.Error())
 		if strings.Contains(low, "no kms") || strings.Contains(low, "not configured") || strings.Contains(low, "unreachable") {
-			return zip.Errorf(http.StatusServiceUnavailable, "upstream forge unavailable: %v", err)
+			return zip.Errorf(http.StatusServiceUnavailable, "upstream Factory unavailable: %v", err)
 		}
-		return zip.Errorf(http.StatusBadGateway, "upstream forge error: %v", err)
+		return zip.Errorf(http.StatusBadGateway, "upstream Factory error: %v", err)
 	}
 }
 

@@ -219,7 +219,7 @@ func workspace(s *cloud.Service[state], ctx context.Context, org string, create 
 	}
 	m, err := machine(s, ctx)
 	if err != nil {
-		return factory.Workspace{}, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return factory.Workspace{}, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	if ws, err = factory.Provision(ctx, m, b, org); err != nil {
 		return factory.Workspace{}, zip.Errorf(http.StatusBadGateway, "could not make this organization's code workspace: %v", err)
@@ -328,7 +328,7 @@ func copied(s *cloud.Service[state], c *zip.Ctx, org string, body projectsCreate
 	}
 	m, err := machine(s, ctx)
 	if err != nil {
-		return nil, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	var r factory.Repo
 	for n := 1; ; n++ {

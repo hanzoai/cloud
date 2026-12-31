@@ -256,7 +256,7 @@ func (g *httpGitHost) fetchFile(ctx context.Context, host, owner, repo, branch, 
 	}
 	resp, err := g.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("raw forge unreachable: %w", err)
+		return nil, fmt.Errorf("raw git host unreachable: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
@@ -267,7 +267,7 @@ func (g *httpGitHost) fetchFile(ctx context.Context, host, owner, repo, branch, 
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("raw forge status %d", resp.StatusCode)
+		return nil, fmt.Errorf("raw git host status %d", resp.StatusCode)
 	}
 	return body, nil
 }

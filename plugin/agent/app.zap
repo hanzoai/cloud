@@ -945,8 +945,8 @@ interface agent {
     # queued until the run took it and delivered after.
     # A run whose branch is not on Hanzo Factory yet — still working, or finished with
     # nothing to change — answers with no commits, no files and no pull request.
-    # Every read is made as the caller, so a repository they cannot open on the
-    # forge is not found here either, whoever can see the run.
+    # Every read is made as the caller, so a repository they cannot open on Hanzo
+    # Factory is not found here either, whoever can see the run.
     # One answer is bounded, and says where it was cut rather than failing: the
     # newest 250 commits (`moreCommits` when there are more), the change up to 8 MiB
     # of diff or 3000 files (`moreFiles`, the last file marked truncated), and the
@@ -1144,8 +1144,8 @@ interface agent {
     # time is added once, and the retry answers what the first answered. The same id
     # with another request is 422.
     post_agent_coding_by_session_extend(req: CodingExtendIn) returns (rep: CodingExtended)
-    # Merges a coding run's pull request into the branch it proposes into, on the
-    # forge the run pushed to, and answers the pull request after.
+    # Merges a coding run's pull request into the branch it proposes into, on Hanzo
+    # Factory where the run pushed, and answers the pull request after.
     # The caller must be able to read the run: its person, or an admin of its org.
     # What lands is the run's branch at the commit Hanzo Factory holds when this asks —
     # a push after that is refused, not merged unseen — and nothing is forced: a

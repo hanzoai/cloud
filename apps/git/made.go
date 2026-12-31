@@ -126,7 +126,7 @@ func made(s *cloud.Service[state], ctx context.Context, t tenant, name string) (
 func connectedRepo(ctx context.Context, t tenant, owner, repo string) (m *factory.Client, forgeOwner, forgeRepo string, ok bool, err error) {
 	c, err := madeSource(ctx)
 	if err != nil {
-		return nil, "", "", false, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, "", "", false, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	mc := c.Machine()
 	if _, rerr := mc.Repo(ctx, owner, repo); rerr == nil {
@@ -173,7 +173,7 @@ func shelved(ctx context.Context, t tenant, name string) (m *factory.Client, own
 	}
 	c, err := madeSource(ctx)
 	if err != nil {
-		return nil, "", "", false, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, "", "", false, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	return c.Machine(), ws.Owner, name, true, nil
 }
@@ -263,5 +263,5 @@ func madeRefusal(err error, missing string) error {
 	case errors.Is(err, factory.ErrRefused):
 		return zip.ErrForbidden("Hanzo Factory refused this read for you")
 	}
-	return zip.Errorf(http.StatusBadGateway, "the code forge could not be read: %v", err)
+	return zip.Errorf(http.StatusBadGateway, "Hanzo Factory could not be read: %v", err)
 }

@@ -915,7 +915,7 @@ type runnerView struct {
 	// Pool is the declared capacity it entered; for a runner on Hanzo Factory, the
 	// label set it answers to, sorted and joined by "+".
 	Pool string `json:"pool"`
-	// Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which
+	// Forge is true for a runner registered on Hanzo Factory (factory.hanzo.ai), which
 	// runs the repositories whose home is there, and false for a daemon in one of
 	// this org's declared pools.
 	Forge bool `json:"forge"`
@@ -947,17 +947,17 @@ type runnerList struct {
 	// of the caller's jobs wait on it. A pool with jobs queued and no runner
 	// online is a dead pool.
 	Pools []poolHealth `json:"pools"`
-	// Fault says why Hanzo Factory's runners are missing from this answer, when the
-	// forge could not be read; the daemons here are listed either way.
+	// Fault says why Hanzo Factory's runners are missing from this answer, when Hanzo
+	// Factory could not be read; the daemons here are listed either way.
 	Fault string `json:"fault,omitempty"`
 }
 
 // listRunners returns the runners that can run the caller's work, each with
 // when it was last heard from, and the health of every pool.
 //
-// First Hanzo Factory's: the runners registered on git.hanzo.ai, which run every
-// repository whose home is there — the platform starts one for each job the
-// forge queues, labelled as the job asked. Then the daemons registered into this
+// First Hanzo Factory's: the runners registered on factory.hanzo.ai, which run every
+// repository whose home is there — the platform starts one for each job Hanzo
+// Factory queues, labelled as the job asked. Then the daemons registered into this
 // org's own declared pools. Pools groups Hanzo Factory's by label set, with the
 // caller's jobs queued on each, so a label set with work waiting and no runner
 // online — a dead pool — is visible.

@@ -555,14 +555,14 @@ func enlist(ctx context.Context, sub string) error {
 	}
 	fc, err := madeSource(ctx)
 	if err != nil {
-		return zip.Errorf(seatFailed, "the code forge is unreachable: %v", err)
+		return zip.Errorf(seatFailed, "Hanzo Factory is unreachable: %v", err)
 	}
 	_, _, err = fc.Machine().Provision(ctx, factory.Person{Subject: sub, Address: who.Address, Name: who.Name})
 	switch {
 	case errors.Is(err, factory.ErrAddressHeld):
-		return zip.ErrConflict("your address belongs to another account on the code forge; contact support to free it")
+		return zip.ErrConflict("your address belongs to another account on Hanzo Factory; contact support to free it")
 	case err != nil:
-		return zip.Errorf(seatFailed, "your account on the code forge could not be made: %v", err)
+		return zip.Errorf(seatFailed, "your account on Hanzo Factory could not be made: %v", err)
 	}
 	return nil
 }
@@ -999,7 +999,7 @@ var forgeAs = func(ctx context.Context) (*factory.Client, error) {
 	if err != nil {
 		// Hanzo Factory's own refusal of the platform credential is a gateway fault the
 		// caller can read, not an opaque 500.
-		return nil, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return nil, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	login, err := c.Caller(ctx)
 	if err != nil {
@@ -1052,7 +1052,7 @@ func factoryHome(org string) (string, error) {
 var forgeFill = func(ctx context.Context) (gitCred, error) {
 	c, err := madeSource(ctx)
 	if err != nil {
-		return gitCred{}, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return gitCred{}, zip.Errorf(http.StatusBadGateway, "Hanzo Factory is unreachable: %v", err)
 	}
 	user, pass := c.Machine().Basic()
 	return gitCred{User: user, Token: pass}, nil

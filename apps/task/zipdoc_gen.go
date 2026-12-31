@@ -81,7 +81,7 @@ func init() {
 			"issueHit.priority":    "Priority is urgent, high, medium, low or none. Never empty — an unset\npriority is the value \"none\".",
 			"issueHit.project":     "Project is the board key the issue is on. It and Number are the issue's\naddress in every other route on this surface, which is why a hit carries it.",
 			"issueHit.repo":        "Repo is the git repository the issue is bound to, empty when it is not\nrepo-bound.",
-			"issueHit.source":      "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored forge and GitHub rows are spelled.",
+			"issueHit.source":      "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored Hanzo Factory and GitHub rows are spelled.",
 			"issueHit.status":      "Status is the board column: backlog, todo, in_progress, done or canceled.\nClaiming moves backlog and todo to in_progress and leaves the other three\nwhere they are.",
 			"issueHit.title":       "Title is the issue's one-line summary — what the q filter matched, along with\nthe description.",
 			"issueHit.url":         "URL is the row's external anchor — its extRef — which is a link only when the\nfeeder sent one. A mirrored GitHub issue carries \"github:owner/repo#123\" and\nan agent's PR row carries the pushed branch. Empty for a row opened here.",
@@ -111,7 +111,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/task GET /v1/task/projects/:key", zip.Doc{
-		Description: "Returns one board of your org by its key — the repository name.\n404 when your org has no repository under that key, or when your own forge\naccount cannot see it.",
+		Description: "Returns one board of your org by its key — the repository name.\n404 when your org has no repository under that key, or when your own Hanzo Factory\naccount cannot see it.",
 		Fields: map[string]string{
 			"boardView.createdAt":   "CreatedAt is when the board was created, in unix seconds. 0 on Hanzo Factory board\nfor the same reason Description is absent.",
 			"boardView.description": "Description is whatever an index board was created with. Absent on Hanzo Factory\nboard: this projection takes the repository's name and nothing else about the\nrepository.",
@@ -299,7 +299,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/task POST /v1/task/projects/:key/issues", zip.Doc{
-		Description: "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
+		Description: "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on Hanzo Factory, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
 		Fields: map[string]string{
 			"Reply.channel":                 "Channel is the conversation inside that workspace, and it is what decides whether\nthere is an address at all. Empty is the ordinary case: a caller of\n/v1/agent/coding holds a session id and reads the stream instead.",
 			"Reply.provider":                "Provider is the transport the conversation is on — slack, discord,\ntelegram, teams — and it is what decides who can carry the text at all. An\naddress without it names a channel in no particular workspace.",
@@ -340,7 +340,7 @@ func init() {
 			"issueView.url":                 "URL is where a person reads the item: its page on Hanzo Factory or on GitHub.\nAbsent for an index row, which has no page of its own.",
 			"issueView.workflow_id":         "WorkflowID is the workflow identifier bound to a durable checkpoint issue.",
 			"newIssue.description":          "Description becomes the issue body.",
-			"newIssue.key":                  "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on the\nforge stands for.",
+			"newIssue.key":                  "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on Hanzo\nFactory stands for.",
 			"newIssue.priority":             "Priority is one of none, urgent, high, medium or low.",
 			"newIssue.reply":                "Reply is the conversation the issue was asked for in. A chat turn writes\nits own thread here, over anything else (apps/agents replyto.go); it is not\na value to choose. The issue is bound to it, and what happens to the issue\nnext — comments, closing, who holds it, a pull request that closes it — is\nsaid there.",
 			"newIssue.status":               "Status is the board column to open into: backlog, todo, in_progress, done\nor canceled. Empty opens into backlog.",
@@ -357,7 +357,7 @@ func init() {
 			"issueHit.priority": "Priority is urgent, high, medium, low or none. Never empty — an unset\npriority is the value \"none\".",
 			"issueHit.project":  "Project is the board key the issue is on. It and Number are the issue's\naddress in every other route on this surface, which is why a hit carries it.",
 			"issueHit.repo":     "Repo is the git repository the issue is bound to, empty when it is not\nrepo-bound.",
-			"issueHit.source":   "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored forge and GitHub rows are spelled.",
+			"issueHit.source":   "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored Hanzo Factory and GitHub rows are spelled.",
 			"issueHit.status":   "Status is the board column: backlog, todo, in_progress, done or canceled.\nClaiming moves backlog and todo to in_progress and leaves the other three\nwhere they are.",
 			"issueHit.title":    "Title is the issue's one-line summary — what the q filter matched, along with\nthe description.",
 			"issueHit.url":      "URL is the row's external anchor — its extRef — which is a link only when the\nfeeder sent one. A mirrored GitHub issue carries \"github:owner/repo#123\" and\nan agent's PR row carries the pushed branch. Empty for a row opened here.",

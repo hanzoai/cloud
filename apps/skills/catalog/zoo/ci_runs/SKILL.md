@@ -24,11 +24,11 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | yes | string | ID is the numeric Forge workflow run identifier from the :id path segment. |
+| `id` | path | yes | string | ID is the numeric Hanzo Factory workflow run identifier from the :id path segment. |
 | `conclusion` | query | no | string | Conclusion filters completed runs by conclusion (success, failure, cancelled, skipped). |
 | `job` | query | no | string | Job narrows logs to one job by its numeric ID or workflow job name. Empty returns logs for failed jobs (or all jobs up to the per-request bound when none failed). |
 | `limit` | query | no | integer | Limit caps the number of returned runs (0 keeps the default window, max 200). |
-| `org` | query | no | string | Org filters runs to a single forge organization within the caller's scope. |
+| `org` | query | no | string | Org filters runs to a single Hanzo Factory organization within the caller's scope. |
 | `ref` | query | no | string | Ref filters runs to a branch or tag ref name. |
 | `repo` | query | no | string | Repo filters runs to a repository ("owner/name" or "name" when Org is set). |
 | `sha` | query | no | string | SHA filters runs to a commit SHA (full SHA or prefix). |

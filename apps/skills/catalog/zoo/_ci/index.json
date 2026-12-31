@@ -28,8 +28,8 @@
       "url": "/.well-known/agent-skills/ci_events/SKILL.md"
     },
     {
-      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Forge, CI run, and attestation evidence..",
-      "digest": "sha256:397d8b021287077d0156e7c07b4db7b33b89df07e825887ed71340531ae8e69d",
+      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Hanzo Factory, CI run, and attestation evidence..",
+      "digest": "sha256:ccf44171a539373e14d7ca31f219842ef7a7c9c64b45e50d22c22a3c4437163d",
       "name": "ci_ledger",
       "service": "ci",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co",
-      "digest": "sha256:68118bd869de12938191375189539c0fc21ab121e10335325c5e96f962395461",
+      "digest": "sha256:979459ea989a5ec084189ce5dff8ce76488a0fbb1247a6d846d7439ca8208e25",
       "name": "ci_runs",
       "service": "ci",
       "type": "skill-md",

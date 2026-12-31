@@ -116,10 +116,10 @@ type repo struct{ account, name string }
 func newRepo(account, name string) (repo, error) {
 	r := repo{account: fold(account), name: fold(name)}
 	if r.account != "" && !accountRE.MatchString(r.account) {
-		return repo{}, fmt.Errorf("sync: %q is not an account the forge can hold a repository under", r.account)
+		return repo{}, fmt.Errorf("sync: %q is not an account Hanzo Factory can hold a repository under", r.account)
 	}
 	if !nameRE.MatchString(r.name) {
-		return repo{}, fmt.Errorf("sync: %q is not a repository name the forge can hold", r.name)
+		return repo{}, fmt.Errorf("sync: %q is not a repository name Hanzo Factory can hold", r.name)
 	}
 	return r, nil
 }
@@ -167,14 +167,14 @@ func forgeAt(ctx context.Context, s *cloud.Service[state], org string, create bo
 	}
 	c, err := s.State.forge.Client(ctx, s.KMS, s.Domain)
 	if err != nil {
-		return nil, "", fmt.Errorf("sync: the forge is unreachable: %w", err)
+		return nil, "", fmt.Errorf("sync: Hanzo Factory is unreachable: %w", err)
 	}
 	return c, owner, nil
 }
 
 // errNoWorkspace is an org outside the estate that has not imported anything
 // yet, so the forge holds no namespace for it.
-var errNoWorkspace = errors.New("sync: this org has no workspace on the forge yet")
+var errNoWorkspace = errors.New("sync: this org has no workspace on Hanzo Factory yet")
 
 // peerCallTimeout bounds one ask of a sibling app over the plane.
 const peerCallTimeout = 20 * time.Second
@@ -299,7 +299,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	}
 	existing, rerr := c.Machine().Repo(ctx, targetOwner, targetRepo)
 	if rerr != nil && !errors.Is(rerr, factory.ErrNotFound) {
-		return fmt.Errorf("read forge repository %s/%s: %w", targetOwner, targetRepo, rerr)
+		return fmt.Errorf("read Hanzo Factory repository %s/%s: %w", targetOwner, targetRepo, rerr)
 	}
 	if rerr == nil && existing.Mirror {
 		// Pull mirrors on Hanzo Factory follow their upstream origin directly; Factory
@@ -343,7 +343,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 	}
 	dstTips, _, err := refs(ctx, to)
 	if err != nil {
-		return fmt.Errorf("read the forge's refs: %w", err)
+		return fmt.Errorf("read Hanzo Factory's refs: %w", err)
 	}
 
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
@@ -392,7 +392,7 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 		}
 		if oc.Ahead {
 			ahead[ref] = oc.Before
-			s.Log.Info("sync import: the forge is ahead", "org", org, "repo", r.flat(), "ref", ref)
+			s.Log.Info("sync import: Hanzo Factory is ahead", "org", org, "repo", r.flat(), "ref", ref)
 			continue
 		}
 		if oc.Conflict {
@@ -583,7 +583,7 @@ func (importer) InboundSync(ctx context.Context, req cloud.GitInboundReq) (cloud
 	}
 	dstTips, _, err := refs(ctx, to, req.Ref)
 	if err != nil {
-		return cloud.GitSyncResult{}, fmt.Errorf("read the forge's %s: %w", req.Ref, err)
+		return cloud.GitSyncResult{}, fmt.Errorf("read Hanzo Factory's %s: %w", req.Ref, err)
 	}
 
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
@@ -975,10 +975,10 @@ func pushOut(ctx context.Context, org, account, repo string, only ...string) err
 	}
 	tips, _, err := refs(ctx, from, only...)
 	if err != nil {
-		return fmt.Errorf("read the forge's refs: %w", err)
+		return fmt.Errorf("read Hanzo Factory's refs: %w", err)
 	}
 	if len(tips) == 0 {
-		return fmt.Errorf("sync: the forge holds no ref for %s", r.flat())
+		return fmt.Errorf("sync: Hanzo Factory holds no ref for %s", r.flat())
 	}
 	w, err := openTransit(ctx, s.DataDir, org, r.flat())
 	if err != nil {

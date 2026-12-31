@@ -137,8 +137,8 @@ func tell(dial string, a Authority) {
 		return
 	}
 	if a.Advertised {
-		slog.Info("Factory audience", "forge", dial, "audience", a.Audience, "from", "identity-authority")
+		slog.Info("Factory audience", "factory", dial, "audience", a.Audience, "from", "identity-authority")
 		return
 	}
-	slog.Warn("forge names no audience; tokens are minted for the dialed origin", "forge", dial, "audience", a.Audience)
+	slog.Warn("Hanzo Factory names no audience; tokens are minted for the dialed origin", "factory", dial, "audience", a.Audience)
 }

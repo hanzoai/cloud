@@ -693,9 +693,9 @@ interface git {
     get_git_repos_by_name_tree(req: pathRef) returns (rep: treeJSON)
     # Returns the runners that can run the caller's work, each with
     # when it was last heard from, and the health of every pool.
-    # First Hanzo Factory's: the runners registered on git.hanzo.ai, which run every
-    # repository whose home is there — the platform starts one for each job the
-    # forge queues, labelled as the job asked. Then the daemons registered into this
+    # First Hanzo Factory's: the runners registered on factory.hanzo.ai, which run every
+    # repository whose home is there — the platform starts one for each job Hanzo
+    # Factory queues, labelled as the job asked. Then the daemons registered into this
     # org's own declared pools. Pools groups Hanzo Factory's by label set, with the
     # caller's jobs queued on each, so a label set with work waiting and no runner
     # online — a dead pool — is visible.

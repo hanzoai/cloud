@@ -49,7 +49,7 @@ const (
 )
 
 var (
-	errSyncPrivacyRefused = errors.New("forge sync: refusing to mirror private repository to public target")
+	errSyncPrivacyRefused = errors.New("factory sync: refusing to mirror private repository to public target")
 
 	syncMarkerRE = regexp.MustCompile(`(?m)\r?\n?<!--\s*hanzo-sync:v1\s+([^>]+?)\s*-->[ \t]*$`)
 	ghTitleNumRE = regexp.MustCompile(`^GitHub #(\d+):\s*(.*)$`)
@@ -238,7 +238,7 @@ func syncRunOrg(s *cloud.Service[state], org, what string, f func(context.Contex
 		ctx, cancel := context.WithTimeout(cloud.For(context.Background(), org), gateBudget)
 		defer cancel()
 		if err := f(ctx); err != nil && s != nil && s.Log != nil {
-			s.Log.Warn("forge sync: "+what+" failed", "org", org, "err", err)
+			s.Log.Warn("factory sync: "+what+" failed", "org", org, "err", err)
 		}
 	}()
 }
@@ -1132,7 +1132,7 @@ func syncFactoryPullToGitHub(ctx context.Context, s *cloud.Service[state], owner
 	// Ensure the branch has been mirrored to GitHub before proposing the PR.
 	if !githubBranchExists(ctx, tok, owner, repo, pr.Head.Ref) {
 		if s != nil && s.Log != nil {
-			s.Log.Info("forge sync: factory branch not on github yet, deferring PR mirror",
+			s.Log.Info("factory sync: factory branch not on github yet, deferring PR mirror",
 				"owner", owner, "repo", repo, "pr", pr.Number, "head", pr.Head.Ref)
 		}
 		return nil

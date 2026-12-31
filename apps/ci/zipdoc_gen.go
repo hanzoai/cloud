@@ -52,7 +52,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/ledger", zip.Doc{
-		Description: "Evaluates where one commit stands across all six Genesis states\n(source_merged, manual_qualification, native_ci_qualified,\nrelease_authorization, deployed, live_acceptance_verified) from authoritative\nForge, CI run, and attestation evidence.",
+		Description: "Evaluates where one commit stands across all six Genesis states\n(source_merged, manual_qualification, native_ci_qualified,\nrelease_authorization, deployed, live_acceptance_verified) from authoritative\nHanzo Factory, CI run, and attestation evidence.",
 		Fields: map[string]string{
 			"GenesisEvidence.at":     "At is when the fact was recorded, in unix seconds.",
 			"GenesisEvidence.by":     "By identifies who or what stated or authenticated the fact.",
@@ -142,7 +142,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/runners", zip.Doc{
-		Description: "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.",
+		Description: "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Hanzo Factory errors explicitly as 502/503.",
 		Fields: map[string]string{
 			"RunnerDetail.busy":           "Busy is true when the runner is executing a job.",
 			"RunnerDetail.capacity":       "Capacity is the runner's concurrency slots (1 minimum for active runners).",
@@ -171,12 +171,12 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/runs", zip.Doc{
-		Description: "Lists recent builds across the caller's authorized namespaces, newest\nfirst, with optional org, repo, ref, sha, status, conclusion, and limit\nfilters. Upstream Forge failures propagate explicitly as 502/503 instead of\nreturning a misleading empty list.",
+		Description: "Lists recent builds across the caller's authorized namespaces, newest\nfirst, with optional org, repo, ref, sha, status, conclusion, and limit\nfilters. Upstream Hanzo Factory failures propagate explicitly as 502/503 instead of\nreturning a misleading empty list.",
 		Fields: map[string]string{
 			"Execution.status":     "Status and Conclusion are BOTH required to know how a run went, and\nreading only one is wrong in a way that looks fine. Status answers\n\"is it over\" (queued | in_progress | completed); Conclusion answers\n\"how did it end\" and is empty until it is over. A view that buckets on\nStatus alone sees `completed` and cannot tell a pass from a failure, so\nit draws every finished run — successes and cancellations included — the\nsame way.",
 			"RunsQuery.conclusion": "Conclusion filters completed runs by conclusion (success, failure, cancelled, skipped).",
 			"RunsQuery.limit":      "Limit caps the number of returned runs (0 keeps the default window, max 200).",
-			"RunsQuery.org":        "Org filters runs to a single forge organization within the caller's scope.",
+			"RunsQuery.org":        "Org filters runs to a single Hanzo Factory organization within the caller's scope.",
 			"RunsQuery.ref":        "Ref filters runs to a branch or tag ref name.",
 			"RunsQuery.repo":       "Repo filters runs to a repository (\"owner/name\" or \"name\" when Org is set).",
 			"RunsQuery.sha":        "SHA filters runs to a commit SHA (full SHA or prefix).",
@@ -218,7 +218,7 @@ func init() {
 			"RunDetail.url":         "URL is the run's web URL on Hanzo Factory.",
 			"RunDetail.verdict":     "Verdict is the normalized pass/fail verdict (passed, failed, running, queued, none).",
 			"RunDetail.workflow":    "Workflow is the workflow filename that ran.",
-			"RunRef.id":             "ID is the numeric Forge workflow run identifier from the :id path segment.",
+			"RunRef.id":             "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
 			"RunRef.repo":           "Repo is the repository owning the run (\"owner/name\"). Optional when the\nrun is present in the CI snapshot or durable event index.",
 			"StepDetail.conclusion": "Conclusion is how the step ended (success, failure, cancelled, skipped).",
 			"StepDetail.name":       "Name is the step display name declared in the workflow.",
@@ -248,7 +248,7 @@ func init() {
 			"RunArtifacts.runId":         "RunID is Hanzo Factory workflow run identifier.",
 			"RunArtifacts.sha":           "SHA is the run's git commit SHA used to resolve smoked OCI digests.",
 			"RunArtifacts.total":         "Total is the number of artifacts returned.",
-			"RunRef.id":                  "ID is the numeric Forge workflow run identifier from the :id path segment.",
+			"RunRef.id":                  "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
 			"RunRef.repo":                "Repo is the repository owning the run (\"owner/name\"). Optional when the\nrun is present in the CI snapshot or durable event index.",
 		},
 	})
@@ -273,7 +273,7 @@ func init() {
 			"RunJobs.runId":         "RunID is Hanzo Factory workflow run identifier.",
 			"RunJobs.total":         "Total is the number of jobs in this run.",
 			"RunJobs.verdict":       "Verdict is the combined verdict across the run's jobs.",
-			"RunRef.id":             "ID is the numeric Forge workflow run identifier from the :id path segment.",
+			"RunRef.id":             "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
 			"RunRef.repo":           "Repo is the repository owning the run (\"owner/name\"). Optional when the\nrun is present in the CI snapshot or durable event index.",
 			"StepDetail.conclusion": "Conclusion is how the step ended (success, failure, cancelled, skipped).",
 			"StepDetail.name":       "Name is the step display name declared in the workflow.",
@@ -298,7 +298,7 @@ func init() {
 			"RunLogs.org":             "Org is Hanzo Factory namespace owning the repository.",
 			"RunLogs.repo":            "Repo is the repository name.",
 			"RunLogs.runId":           "RunID is Hanzo Factory workflow run identifier.",
-			"RunLogsRef.id":           "ID is the numeric Forge workflow run identifier from the :id path segment.",
+			"RunLogsRef.id":           "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
 			"RunLogsRef.job":          "Job narrows logs to one job by its numeric ID or workflow job name. Empty\nreturns logs for failed jobs (or all jobs up to the per-request bound when\nnone failed).",
 			"RunLogsRef.repo":         "Repo is the repository owning the run (\"owner/name\"). Optional when the\nrun is present in the CI snapshot or durable event index.",
 		},

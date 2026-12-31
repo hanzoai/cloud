@@ -110,7 +110,7 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) er
 	raw, ok, err := vals.Get(ctx, pendingForgeKVKey)
 	if err != nil {
 		if s != nil && s.Log != nil {
-			s.Log.Warn("forge queue: read persisted pending jobs", "err", err)
+			s.Log.Warn("factory queue: read persisted pending jobs", "err", err)
 		}
 		return err
 	}
@@ -118,7 +118,7 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) er
 	if ok && len(raw) > 0 {
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			if s != nil && s.Log != nil {
-				s.Log.Warn("forge queue: decode persisted pending jobs", "err", err)
+				s.Log.Warn("factory queue: decode persisted pending jobs", "err", err)
 			}
 			return err
 		}
@@ -165,7 +165,7 @@ func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) er
 	}
 	err = vals.Set(ctx, pendingForgeKVKey, raw, pendingForgeTTL)
 	if err != nil && s.Log != nil {
-		s.Log.Warn("forge queue: persist pending jobs", "err", err)
+		s.Log.Warn("factory queue: persist pending jobs", "err", err)
 	}
 	return err
 }
@@ -333,7 +333,7 @@ func (q *forgeQueue) loadServedLocked(s *cloud.Service[state], vals *coord.Value
 		}
 	}
 	if err != nil && s.Log != nil {
-		s.Log.Warn("forge queue: read last launches", "err", err)
+		s.Log.Warn("factory queue: read last launches", "err", err)
 	}
 }
 
@@ -362,7 +362,7 @@ func (q *forgeQueue) launch(s *cloud.Service[state], ctx context.Context, ev clo
 			err = vals.Set(ctx, servedForgeKVKey, raw, pendingForgeTTL)
 		}
 		if err != nil && s.Log != nil {
-			s.Log.Warn("forge queue: persist last launches", "err", err)
+			s.Log.Warn("factory queue: persist last launches", "err", err)
 		}
 	}
 }
