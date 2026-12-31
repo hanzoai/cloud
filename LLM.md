@@ -164,6 +164,7 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | deploy | PRIVATE | A: SuperAdmin control of our CD (sync, roll back) |
 | destination | OSS | events forwarded to ad and analytics tools |
 | domain | OSS | domain search and purchase; the registrar account and payment are seams |
+| edge | OSS | CDN, ingress, gateway policy, DNS and domains |
 | email | OSS | commercial mail through the org's own provider |
 | engine | OSS | serving-runtime management plane |
 | entitlement | OSS | what the plan grants; the plan lookup is a seam |
