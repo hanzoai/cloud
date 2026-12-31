@@ -529,7 +529,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			return "", fmt.Errorf("runner: malformed label")
 		}
 	}
-	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
+	name := cloud.RunnerName(ev.Provider, owner+"/"+repo, ev.ID, ev.Try)
 	secret := registrationName(name)
 	// The runner presents the org's credential to the Factory this deployment dials, and to no address
 	// a caller names: the URL on the event is not read.

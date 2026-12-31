@@ -718,7 +718,7 @@ func TestReapStrandedRetriesUnclaimedFactoryJob(t *testing.T) {
 	ns := "hanzo"
 	old := time.Now().Add(-strandGrace - time.Minute)
 	makeJob := func(id int64, try int) (*unstructured.Unstructured, *unstructured.Unstructured) {
-		name := cloud.RunnerName("factory", "app", id, try)
+		name := cloud.RunnerName("factory", "hanzo-inc/app", id, try)
 		podSpec := map[string]any{"priorityClassName": runnerPriorityClass, "containers": []any{map[string]any{"name": "runner"}}}
 		pin(podSpec, "evo")
 		j := &unstructured.Unstructured{Object: map[string]any{

@@ -173,7 +173,7 @@ func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
 	if got := s.State.pending.len(); got != 0 {
 		t.Fatalf("pending len after drain = %d, want 0", got)
 	}
-	wantName := cloud.RunnerName("forge", "cloud", 102, 0)
+	wantName := cloud.RunnerName("forge", "hanzoai/cloud", 102, 0)
 	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
 		t.Fatalf("expected deferred Factory job %s to be launched by drain: %v", wantName, err)
 	}
@@ -492,7 +492,7 @@ func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
 		t.Fatalf("fresh replica started non-empty: %d", s2.State.pending.len())
 	}
 	drain(s2, ctx)
-	wantName := cloud.RunnerName("forge", "cloud", 505, 0)
+	wantName := cloud.RunnerName("forge", "hanzoai/cloud", 505, 0)
 	if _, err := s2.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
 		t.Fatalf("new replica did not recover and launch persisted Factory job %s: %v", wantName, err)
 	}
@@ -651,7 +651,7 @@ func TestForgePendingQueueSkipsBlockedPool(t *testing.T) {
 	if len(s.State.queueWake) != 0 {
 		t.Fatal("capacity retry woke itself")
 	}
-	name := cloud.RunnerName("forge", "node", ev.ID, 0)
+	name := cloud.RunnerName("forge", ev.Repo, ev.ID, 0)
 	if _, err := dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{}); err != nil {
 		t.Fatalf("arm64 job never ran: %v", err)
 	}

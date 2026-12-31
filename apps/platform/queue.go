@@ -129,9 +129,10 @@ func runnerJobEvent(j *unstructured.Unstructured) (cloud.JobEvent, bool) {
 	if err != nil || id <= 0 {
 		return none, false
 	}
+	repo := parts[1] + "/" + parts[2]
 	try := -1
 	for t := 0; t <= maxRunnerRetry; t++ {
-		if j.GetName() == cloud.RunnerName(parts[0], parts[2], id, t) {
+		if j.GetName() == cloud.RunnerName(parts[0], repo, id, t) {
 			try = t
 			break
 		}
@@ -143,7 +144,7 @@ func runnerJobEvent(j *unstructured.Unstructured) (cloud.JobEvent, bool) {
 	if err != nil || org != labels["hanzo.ai/org"] || org != annotations["hanzo.ai/billed-org"] {
 		return none, false
 	}
-	return cloud.JobEvent{Provider: parts[0], Org: org, Repo: parts[1] + "/" + parts[2], ID: id, Try: try}, true
+	return cloud.JobEvent{Provider: parts[0], Org: org, Repo: repo, ID: id, Try: try}, true
 }
 
 func nextRunnerRetry(ev cloud.JobEvent) (cloud.JobEvent, bool) {

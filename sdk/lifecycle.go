@@ -204,17 +204,19 @@ type JobEvent struct {
 }
 
 // RunnerName is the canonical Kubernetes Job name one CI job's runner runs
-// under: always `ci-worker-<repo>-<id>` (with `-r<try>` when try > 0).
+// under: always `ci-worker-<org>-<repo>-<id>` when given `"org/repo"` (or
+// `ci-worker-<repo>-<id>` for a bare repo name), with `-r<try>` when try > 0.
 //
-// repo is the repository's own name, never owner/name, mapped onto the alphabet
-// Kubernetes names objects in: each run of other characters inside it becomes a
-// dot when the run holds one — hanzo.ai keeps its dot, foo._bar is foo.bar, since
-// a dot beside a hyphen is no object name — and as many hyphens as it is long
-// otherwise, and a run at either end goes. The job id and try follow, and the
-// name is held to 63 characters by shortening the repository, never the id: two
-// jobs of one long repository cut at the id were one name, and the second never
-// got a runner. A try past 0 ends in -r<n>, which no try-0 name can, since those
-// end in a digit after a hyphen.
+// repo (normally `"org/repo"`) is mapped onto the alphabet Kubernetes names
+// objects in: `/` and every other non-alphanumeric separator run inside it
+// becomes a single dot when the run holds one — hanzo.ai keeps its dot,
+// foo._bar is foo.bar, since a dot beside a hyphen is no object name — and a
+// single hyphen otherwise (zero leading, trailing, or double hyphens), and a
+// run at either end goes. The job id and try follow, and the name is held to 63
+// characters by shortening the org/repo prefix, never the id: two jobs of one
+// long repository cut at the id were one name, and the second never got a
+// runner. A try past 0 ends in -r<n>, which no try-0 name can, since those end
+// in a digit after a hyphen.
 func RunnerName(_, repo string, id int64, try int) string {
 	alnum := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
 	m := make([]byte, 0, len(repo))
@@ -242,7 +244,7 @@ func RunnerName(_, repo string, id int64, try int) string {
 		case strings.IndexByte(string(m[i:j]), '.') >= 0:
 			seg = append(seg, '.')
 		default:
-			seg = append(seg, m[i:j]...)
+			seg = append(seg, '-')
 		}
 		i = j
 	}
@@ -252,6 +254,9 @@ func RunnerName(_, repo string, id int64, try int) string {
 	}
 	if room := 63 - len(head) - len(tail); len(seg) > room {
 		seg = []byte(strings.TrimRight(string(seg[:max(room, 0)]), "-."))
+	}
+	if len(seg) == 0 {
+		return "ci-worker" + tail
 	}
 	return head + string(seg) + tail
 }

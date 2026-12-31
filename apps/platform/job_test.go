@@ -335,7 +335,7 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
-	if name != "ci-worker-gui-42" {
+	if name != "ci-worker-hanzoai-gui-42" {
 		t.Fatalf("name %q", name)
 	}
 	job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
@@ -897,8 +897,8 @@ func TestLaunchRetryUsesIndexedWorkerName(t *testing.T) {
 	name, err := launch(s, context.Background(), cloud.JobEvent{
 		Org: "hanzo", Provider: "factory", Repo: "hanzoai/gui", ID: 7, Labels: []string{"hanzo-build-linux-amd64"}, Try: 2,
 	})
-	if err != nil || name != "ci-worker-gui-7-r2" {
-		t.Fatalf("try 2: %q, %v; want ci-worker-gui-7-r2", name, err)
+	if err != nil || name != "ci-worker-hanzoai-gui-7-r2" {
+		t.Fatalf("try 2: %q, %v; want ci-worker-hanzoai-gui-7-r2", name, err)
 	}
 }
 
@@ -1367,7 +1367,7 @@ func forbid(s *cloud.Service[state], verb, resource string) {
 func TestARunnerReadsOnlyItsOwnSecret(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
-	name := cloud.RunnerName("forge", "cloud", 50, 0)
+	name := cloud.RunnerName("forge", "hanzo-inc/cloud", 50, 0)
 	stale := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
 		"metadata": map[string]any{"name": name, "namespace": "hanzo"}, "stringData": map[string]any{"token": "OLD"}}}
 	if _, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Create(ctx, stale, metav1.CreateOptions{}); err != nil {
@@ -1494,23 +1494,30 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 	rfc1123 := regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 
 	for _, tc := range []struct{ in, want string }{
+		{"hanzo-inc/cloud", "hanzo-inc-cloud"},
+		{"hanzoai/cloud", "hanzoai-cloud"},
+		{"hanzoai/edge", "hanzoai-edge"},
+		{"hanzo-inc/universe", "hanzo-inc-universe"},
 		{"hanzoai_extension", "hanzoai-extension"},
 		{"hanzoai_universe", "hanzoai-universe"},
 		{"Console", "console"},
 		{"hanzo.ai", "hanzo.ai"},
-		{"weird__name__", "weird--name"},
+		{"weird__name__", "weird-name"},
 		{"_leading", "leading"},
 	} {
 		if got, want := cloud.RunnerName("forge", tc.in, 3903, 0), "ci-worker-"+tc.want+"-3903"; got != want {
 			t.Errorf("RunnerName(%q) = %q, want %q", tc.in, got, want)
 		}
 	}
+	if a, b := cloud.RunnerName("factory", "hanzoai/cloud", 205514, 0), cloud.RunnerName("factory", "hanzo-inc/cloud", 205514, 0); a == b {
+		t.Errorf("hanzoai/cloud and hanzo-inc/cloud collided on %q", a)
+	}
 
 	// The composed name, which is what actually reaches the API server.
-	for _, repo := range []string{"hanzoai_extension", "console", "hanzo.ai", "A_B_C", strings.Repeat("long_", 20)} {
+	for _, repo := range []string{"hanzo-inc/cloud", "hanzoai/edge", "hanzoai_extension", "console", "hanzo.ai", "A_B_C", "hanzo-inc/" + strings.Repeat("long_", 20)} {
 		for try := range 10 {
 			name := cloud.RunnerName("factory", repo, 52011983745, try)
-			if !rfc1123.MatchString(name) || len(name) > 63 {
+			if !rfc1123.MatchString(name) || len(name) > 63 || strings.Contains(name, "--") {
 				t.Errorf("Job name %q (repo %q) is not a valid object name", name, repo)
 			}
 		}
@@ -1518,7 +1525,7 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 
 	// A long repository is shortened and the id kept, so two of its jobs are two
 	// names; a later try ends in -r<n>.
-	long := strings.Repeat("a", 80)
+	long := "hanzo-inc/" + strings.Repeat("a", 80)
 	a, b := cloud.RunnerName("factory", long, 52011983745, 0), cloud.RunnerName("factory", long, 52011983746, 0)
 	if a == b || !strings.HasSuffix(a, "-52011983745") || !strings.HasSuffix(b, "-52011983746") {
 		t.Errorf("long repository: %q and %q, want each to end in its whole job id", a, b)
@@ -1526,8 +1533,8 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 	if got := cloud.RunnerName("factory", long, 52011983745, 3); len(got) > 63 || !strings.HasSuffix(got, "-52011983745-r3") {
 		t.Errorf("try 3 of a long repository: %q", got)
 	}
-	if got := cloud.RunnerName("factory", "dev", 71, 1); got != "ci-worker-dev-71-r1" {
-		t.Errorf("try 1: %q, want ci-worker-dev-71-r1", got)
+	if got := cloud.RunnerName("factory", "hanzoai/dev", 71, 1); got != "ci-worker-hanzoai-dev-71-r1" {
+		t.Errorf("try 1: %q, want ci-worker-hanzoai-dev-71-r1", got)
 	}
 }
 

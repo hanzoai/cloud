@@ -77,9 +77,9 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 		t.Fatalf("unexpected retry %+v", retry)
 	}
 	attemptOne := prev.DeepCopy()
-	attemptOne.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1))
+	attemptOne.SetName(cloud.RunnerName(ev.Provider, ev.Repo, ev.ID, 1))
 	attemptOneCur := cur.DeepCopy()
-	attemptOneCur.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, 1))
+	attemptOneCur.SetName(cloud.RunnerName(ev.Provider, ev.Repo, ev.ID, 1))
 	if retry2, ok := failedRunner(attemptOne, attemptOneCur); !ok || retry2.Try != 2 {
 		t.Fatalf("expected try 1 to retry as try 2, got ok=%v %+v", ok, retry2)
 	}
@@ -91,7 +91,7 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	for what, change := range map[string]func(*unstructured.Unstructured){
 		"replacement": func(j *unstructured.Unstructured) { j.SetUID("second") },
 		"exhausted": func(j *unstructured.Unstructured) {
-			j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, maxRunnerRetry))
+			j.SetName(cloud.RunnerName(ev.Provider, ev.Repo, ev.ID, maxRunnerRetry))
 		},
 		"deletion":  func(j *unstructured.Unstructured) { now := metav1.Now(); j.SetDeletionTimestamp(&now) },
 		"unmanaged": func(j *unstructured.Unstructured) { j.SetLabels(nil) },
@@ -167,7 +167,7 @@ func TestQueueRecoversOrphanedFactoryJobsOnLeader(t *testing.T) {
 	failedJob := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "batch/v1", "kind": "Job",
 		"metadata": map[string]any{
-			"name": cloud.RunnerName("factory", "app", 104, 0), "namespace": "hanzo",
+			"name": cloud.RunnerName("factory", "hanzo-inc/app", 104, 0), "namespace": "hanzo",
 			"labels":      map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory", "hanzo.ai/org": "hanzo"},
 			"annotations": map[string]any{"hanzo.ai/job": "factory/hanzo-inc/app/104", "hanzo.ai/billed-org": "hanzo"},
 		},
@@ -300,7 +300,7 @@ func TestQueueResumesOnDeletion(t *testing.T) {
 	}
 	select {
 	case got := <-created:
-		if got != cloud.RunnerName(ev.Provider, "ci", ev.ID, 0) {
+		if got != cloud.RunnerName(ev.Provider, ev.Repo, ev.ID, 0) {
 			t.Fatalf("unexpected runner %q", got)
 		}
 	case <-ctx.Done():
@@ -381,7 +381,7 @@ func TestQueueRetriesOnlyUntilDeferredJobDispatched(t *testing.T) {
 	}
 	select {
 	case got := <-created:
-		if got != cloud.RunnerName(ev.Provider, "ci", ev.ID, 0) {
+		if got != cloud.RunnerName(ev.Provider, ev.Repo, ev.ID, 0) {
 			t.Fatalf("unexpected runner %s", got)
 		}
 	case <-ctx.Done():
